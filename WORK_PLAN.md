@@ -6,12 +6,11 @@ below is machine-generated and overwritten wholesale on each update; do not
 hand-edit that region.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-11-29T08:51:19Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
-Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
+Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a human merge decision is missing.
 
-- **#513**: chore: resync installed Loom surfaces *(held: champion merge-risk hold)*
+- **#513**: chore: resync installed Loom surfaces
 
 ## Very Important
 
@@ -23,20 +22,14 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#206**: Assemble macro-level GDS with ratified pins; macro DRC and LVS *(held)*
-- **#247**: Assemble the sram_256x32 macro GDS with pins, macro DRC and LVS *(held)*
+- **#206**: Assemble macro-level GDS with ratified pins; macro DRC and LVS
+- **#247**: Assemble the sram_256x32 macro GDS with pins, macro DRC and LVS
 
 ## Ready
 
-Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
+Human-approved issues ready for implementation (`loom:issue`).
 
-_None._
-
-## Issues with Open PRs (Not Dispatchable)
-
-`loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
-
-- **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact) — open PR #264 (held)
+- **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
 
 ## In Progress
 
@@ -48,29 +41,29 @@ _None._
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#264**: feat: store new evidence bytes in the artifact store, commit manifests only *(held)*
+- **#264**: feat: store new evidence bytes in the artifact store, commit manifests only
 
 ## Approved (Awaiting Merge)
 
-PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
+PRs that passed review and are queued for Champion auto-merge (`loom:pr`).
 
-- **#513**: chore: resync installed Loom surfaces *(held: champion merge-risk hold)*
+- **#513**: chore: resync installed Loom surfaces
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#206**: Assemble macro-level GDS with ratified pins; macro DRC and LVS *(curated)* *(held)*
-- **#247**: Assemble the sram_256x32 macro GDS with pins, macro DRC and LVS *(curated)* *(held)*
+- **#206**: Assemble macro-level GDS with ratified pins; macro DRC and LVS *(curated)*
+- **#247**: Assemble the sram_256x32 macro GDS with pins, macro DRC and LVS *(curated)*
 - **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact) *(curated)*
-- **#285**: T1 item 4 (LVS): re-run array LVS under pinned klt 0.8.0 so its input binds a committed file (input_verified is null) *(curated)* *(held)*
-- **#437**: Migrate the pex write-margin by-hand legs off the retired run_corner_sweep.sh (deck-mode port + parity receipt) *(curated)* *(held)*
+- **#285**: T1 item 4 (LVS): re-run array LVS under pinned klt 0.8.0 so its input binds a committed file (input_verified is null) *(curated)*
+- **#437**: Migrate the pex write-margin by-hand legs off the retired run_corner_sweep.sh (deck-mode port + parity receipt) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-- **#252**: Consolidate duplicated layout-generator helpers (_load, save_options) *(hermit)* *(held)*
-- **#476**: Retire sim/lib/parity_compare.py and test_parity_compare.py after #230/#272 (~2,215 LOC) *(hermit)* *(held)*
-- **#477**: Remove mint_records.py corner subcommand: unused alias over mint_corner_records *(hermit)* *(held)*
+- **#252**: Consolidate duplicated layout-generator helpers (_load, save_options) *(hermit)*
+- **#476**: Retire sim/lib/parity_compare.py and test_parity_compare.py after #230/#272 (~2,215 LOC) *(hermit)*
+- **#477**: Remove mint_records.py corner subcommand: unused alias over mint_corner_records *(hermit)*
 
 ## Epics
 
@@ -83,9 +76,8 @@ _None._
 | Operator merge-risk holds | 1 |
 | Very important | 0 |
 | Important | 2 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| Ready (`loom:issue`) | 1 |
 | In Progress (`loom:building`) | 0 |
-| Held, no other bucket | 5 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 5 |
