@@ -86,13 +86,12 @@ from layout.common import (  # noqa: E402  (repo root put on sys.path above)
     L_METAL3,
     L_METAL3_LBL,
     L_VIA2,
+    load_module,
     register_layer,
     save_options,
 )
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bitcell")
-)
-import generate as bitcell  # noqa: E402  (local sibling module, see sys.path above)
+
+bitcell = load_module("_sram_bitcell_generate", "layout/bitcell/generate.py")
 
 ROWS = 256
 COLS = 32

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for layout/common.py and its callers (issues #330 and #475).
+"""Tests for layout/common.py and its callers (issues #330, #475 and #518).
 
 The shared helpers consolidated by issue #330 are pinned here with no PDK
 and no netlists: ``ROOT`` resolves to the repository root, ``load_module``
@@ -21,7 +21,10 @@ The anti-duplication tests assert the consolidation sticks: no local
 ``def _load(`` and no ``def save_options(`` definitions remain anywhere
 under ``layout/`` or ``views/`` -- every generator must take them from
 ``layout.common`` instead -- and (issue #475) no direct ``.set_info(``
-layer-registration call remains either.
+layer-registration call remains either. Issue #518 added the last one: no
+plain ``import generate`` remains under ``layout/`` or ``views/`` -- a
+generator reaches a sibling through ``load_module`` under a distinct
+``sys.modules`` name, never the bare ``generate`` a sibling could also claim.
 
 Run: python3 scripts/ci/test_layout_common.py   (or via `npm run test`)
 """
@@ -83,25 +86,6 @@ class TestLoadModule(unittest.TestCase):
         b = common.load_module(self.NAMES[0], _CHECK_PINS_REL)
         self.assertIsNot(a, b)
         self.assertIs(sys.modules[self.NAMES[0]], b)
-
-    @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed (sram_256x32/generate.py imports it)")
-    def test_distinct_names_never_collide_with_plain_imports(self):
-        # The gen_socket.py contract (its _load_array_generator docstring):
-        # the array generator is held under "sram_array_generate" so the bare
-        # "generate" name stays free for its own `import generate as bitcell`.
-        path_backup = list(sys.path)
-        # The array generator's own `import generate as bitcell` registers the
-        # bare name, so assert it was free *before* the load, not after.
-        sys.modules.pop("generate", None)
-        mod = common.load_module("_loom_test_array_gen", "layout/sram_256x32/generate.py")
-        try:
-            self.assertIsNot(sys.modules["_loom_test_array_gen"], sys.modules["generate"])
-            self.assertIs(sys.modules["_loom_test_array_gen"], mod)
-            self.assertIs(mod.bitcell, sys.modules["generate"])
-        finally:
-            sys.modules.pop("_loom_test_array_gen", None)
-            sys.modules.pop("generate", None)
-            sys.path[:] = path_backup
 
 
 class TestNm(unittest.TestCase):
@@ -188,6 +172,12 @@ class TestNoDuplicateHelpers(unittest.TestCase):
         offenders = self._files_defining(r"\.set_info\(")
         self.assertEqual(offenders, [],
                          ".set_info() layer registration must go through layout.common.register_layer")
+
+    def test_no_plain_generate_imports(self):
+        offenders = self._files_defining(r"^\s*(import\s+generate\b|from\s+generate\b)")
+        self.assertEqual(offenders, [],
+                         "plain `import generate` claims sys.modules['generate']: a sibling is "
+                         "loaded with layout.common.load_module under a distinct name")
 
 
 if __name__ == "__main__":

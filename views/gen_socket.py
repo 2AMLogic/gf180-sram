@@ -83,24 +83,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(_HERE, "..")))
 from layout.common import load_module  # noqa: E402  (repo root put on sys.path above)
 
 
-def _load_array_generator():
-    """Import ``layout/sram_256x32/generate.py`` under a name that will
-    never collide with its own internal ``import generate as bitcell``.
-
-    That module inserts ``layout/bitcell`` onto ``sys.path`` and does
-    ``import generate as bitcell`` (see its own docstring) -- a plain ``import
-    generate`` here would register *this* import under the module name
-    ``"generate"`` in ``sys.modules`` first, so the array module's own later
-    ``import generate as bitcell`` would find itself already cached and bind
-    the array module (not the bitcell module) to ``bitcell``. Loading via
-    ``layout.common.load_module`` under a distinct module name
-    (``sram_array_generate``) leaves the bare ``"generate"`` name free for
-    the array module's own import to resolve correctly, exactly as it does
-    when ``layout/sram_256x32/generate.py`` is run directly as a script.
-    """
-    return load_module("sram_array_generate", "layout/sram_256x32/generate.py")
-
-
 def _classify(name: str) -> tuple[str, str]:
     if name.startswith("WL"):
         return "INPUT", "SIGNAL"
@@ -176,7 +158,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    array_gen = _load_array_generator()
+    array_gen = load_module("sram_array_generate", "layout/sram_256x32/generate.py")
     rows = args.rows if args.rows is not None else array_gen.ROWS
     cols = args.cols if args.cols is not None else array_gen.COLS
 
