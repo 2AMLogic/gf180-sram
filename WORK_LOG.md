@@ -8,6 +8,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 - [2026-08](work_log/WORK_LOG_2026-08.md)
 
+### 2026-11-30
+
+- **PR #513**: chore: resync installed Loom surfaces
+
 ### 2026-11-26
 
 - **PR #510**: fix: ignore Loom account-ranking caches
