@@ -143,8 +143,6 @@ from layout.periphery.engine import (  # noqa: E402
     L_NPLUS,
     L_PPLUS,
     L_VIA1,
-    L_VIA2,  # re-export: layout/macro/generate.py reads col.L_VIA2
-    _LAYER_NAMES,  # re-export: layout/macro/generate.py reads col._LAYER_NAMES
     M1,
     M1_WIDE_SPACE,
     M2,
@@ -156,7 +154,6 @@ from layout.periphery.engine import (  # noqa: E402
     RAIL_H,
     SLICE_W,
     STUB_W,
-    VIA_SZ,  # re-export: layout/macro/generate.py reads col.VIA_SZ
     X,
     X0,
     Y,
