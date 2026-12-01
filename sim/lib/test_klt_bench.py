@@ -11,6 +11,12 @@ the `q{b}_{suffix}` FIND emitter's exact card text and ordering, and the
 request skeleton's literal values and key order -- the order is what keeps
 every bench's committed request JSON byte-identical across the switch.
 
+Since #521 klt_bench also owns the OPS-walking corner loop around that rule
+(`grade_ops_corner`, previously copied between smoke.py and pulse.py), so
+`GradeOpsCornerTest` pins its OPEN > FAIL > PASS roll, the unsampled-row
+skip, the fail-closed verdict for a corner carrying no measurements, and the
+emit/parse round trip with `q_probes`.
+
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -190,6 +196,132 @@ class BaseRequestTest(unittest.TestCase):
             len(block["process"]) * len(block["temperature_c"]) * len(block["supply_v"]["vvdd"]),
             len(cm.corner_ids()),
         )
+
+
+# The OPS shape grade_ops_corner walks, in smoke.py's row shape: only column 6
+# (the word Q must read after that cycle, or None when Q is not sampled in it)
+# is graded; row 0 is an unsampled write.
+OPS = [
+    ("write A7", 0, 0, 0xA7, 0xDEADBEEF, 0x00000000, None),
+    ("read A7", 0, 1, 0xA7, 0x00000000, 0xFFFFFFFF, 0xDEADBEEF),
+    ("read 3C", 0, 1, 0x3C, 0x00000000, 0xFFFFFFFF, 0x12345678),
+]
+WORDS = (0xDEADBEEF, 0x12345678)
+
+
+def corner(measurements, vdd=VDD, **extra) -> dict:
+    """A report corner in the klt-sim-report shape."""
+    c = {"corner_id": "tt_25c_3.30v", "supply_v": {"vvdd": vdd}, "measurements": measurements}
+    c.update(extra)
+    return c
+
+
+def rail_probes(i: int, word: int, vdd=VDD) -> list:
+    """The 32 `q{b}_op{i}` probes of OPS row i, reading `word` rail-clean."""
+    return [
+        {"name": f"q{b}_op{i}", "value": vdd if (word >> b) & 1 else 0.0, "unit": "V"}
+        for b in range(32)
+    ]
+
+
+def both_words(vdd=VDD) -> list:
+    """OPS rows 1 and 2, both rail-clean: the all-passing corner."""
+    return rail_probes(1, WORDS[0], vdd) + rail_probes(2, WORDS[1], vdd)
+
+
+class GradeOpsCornerTest(unittest.TestCase):
+    """The OPS-walking corner loop around read_word (#521): the OPEN > FAIL >
+    PASS roll, the unsampled-row skip, and the q_probes naming it parses."""
+
+    def verdict(self, measurements, vdd=VDD) -> dict:
+        return klt_bench.grade_ops_corner(corner(measurements, vdd), OPS)
+
+    def test_every_sampled_word_matching_is_pass(self):
+        stray = {"name": "q_write", "value": -1.2e-15, "unit": "C"}  # not a Q probe
+        v = self.verdict(both_words() + [stray])
+        self.assertEqual(v, {"status": "PASS", "words_bad": 0, "unmeasured_bits": 0, "undefined_bits": 0})
+
+    def test_expected_word_mismatch_is_fail(self):
+        probes = rail_probes(1, WORDS[0]) + rail_probes(2, WORDS[1] ^ 1)  # bit 0 flipped
+        v = self.verdict(probes)
+        self.assertEqual(v["status"], "FAIL")
+        self.assertEqual(v["words_bad"], 1)
+        self.assertEqual((v["unmeasured_bits"], v["undefined_bits"]), (0, 0))
+
+    def test_one_unmeasured_bit_is_open(self):
+        probes = both_words()
+        probes[32 + 5]["value"] = None  # q5_op2 carries no value
+        v = self.verdict(probes)
+        self.assertEqual(v["status"], "OPEN")
+        self.assertEqual(v["unmeasured_bits"], 1)
+        self.assertEqual(v["words_bad"], 0)
+
+    def test_missing_probe_is_unmeasured_too(self):
+        v = self.verdict(both_words()[:-1])  # q31_op2 absent from the report
+        self.assertEqual((v["status"], v["unmeasured_bits"]), ("OPEN", 1))
+
+    def test_unsampled_row_is_skipped(self):
+        """Row 0 has no expected word, so its probes -- here a word that
+        would mismatch -- are neither required nor graded."""
+        v = self.verdict(rail_probes(0, 0x00000000) + both_words())
+        self.assertEqual(v, self.verdict(both_words()))
+        self.assertEqual(v["status"], "PASS")
+
+    def test_one_undefined_bit_is_counted_bad(self):
+        probes = both_words()
+        probes[32 + 9]["value"] = VDD / 2  # mid-rail: undefined
+        v = self.verdict(probes)
+        self.assertEqual(v["status"], "FAIL")
+        self.assertEqual((v["words_bad"], v["undefined_bits"]), (1, 1))
+
+    def test_open_outranks_fail_and_masks_later_mismatches(self):
+        """An unmeasured bit makes the corner OPEN whatever else is wrong, and
+        once anything is unmeasured no word mismatch adds to words_bad -- the
+        `not missing` guard both copies carried."""
+        probes = both_words()
+        probes[3]["value"] = None  # q3_op1 unmeasured
+        probes[32]["value"] = VDD  # q0_op2 reads 1 where 0x12345678 has 0
+        v = self.verdict(probes)
+        self.assertEqual(v, {"status": "OPEN", "words_bad": 0, "unmeasured_bits": 1, "undefined_bits": 0})
+
+    def test_undefined_bit_is_bad_even_in_an_open_corner(self):
+        probes = both_words()
+        probes[9]["value"] = VDD / 2  # undefined: bad regardless of missing
+        probes[32 + 5]["value"] = None  # unmeasured: makes the corner OPEN
+        v = self.verdict(probes)
+        self.assertEqual(v, {"status": "OPEN", "words_bad": 1, "unmeasured_bits": 1, "undefined_bits": 1})
+
+    def test_corner_without_measurements_is_open_not_a_crash(self):
+        """smoke.py's copy indexed c["measurements"] and raised KeyError; the
+        shared grader takes pulse.py's defensive form, so such a corner fails
+        closed as OPEN (the one deliberate behaviour change of #521)."""
+        absent = {k: v for k, v in corner([]).items() if k != "measurements"}
+        for c in (corner(None), corner([]), absent):
+            with self.subTest(corner=c):
+                v = klt_bench.grade_ops_corner(c, OPS)
+                self.assertEqual((v["status"], v["unmeasured_bits"], v["words_bad"]), ("OPEN", 64, 0))
+
+    def test_grades_against_the_corner_s_own_vdd(self):
+        probes = both_words(vdd=2.97)
+        for m in probes:
+            if m["value"]:
+                m["value"] = 2.40  # a weak 1: above 0.8*2.97 V, inside the band at 3.63 V
+        v = self.verdict(probes, vdd=2.97)
+        self.assertEqual((v["status"], v["undefined_bits"]), ("PASS", 0))
+        v = self.verdict(probes, vdd=3.63)
+        ones = sum(bin(w).count("1") for w in WORDS)
+        self.assertEqual((v["status"], v["words_bad"], v["undefined_bits"]), ("FAIL", 2, ones))
+
+    def test_grades_the_names_q_probes_emits(self):
+        """Emit/parse round trip: measurements named by q_probes, valued by
+        the emitter's documented sample-then-bit ordering rather than by
+        re-parsing the names, grade PASS -- so the two halves of the
+        `q{b}_op{i}` convention cannot drift apart."""
+        probes = []
+        for k, m in enumerate(klt_bench.q_probes([("op1", 14.0), ("op2", 34.0)])):
+            word, b = WORDS[k // 32], k % 32
+            probes.append({**m, "value": VDD if (word >> b) & 1 else 0.0})
+        self.assertEqual(self.verdict(probes), {"status": "PASS", "words_bad": 0, "unmeasured_bits": 0, "undefined_bits": 0})
 
 
 if __name__ == "__main__":
