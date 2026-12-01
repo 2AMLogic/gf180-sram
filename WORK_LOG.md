@@ -8,6 +8,12 @@ by the Guide role's document maintenance phase. Newest entries first.
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 - [2026-08](work_log/WORK_LOG_2026-08.md)
 
+### 2026-12-01
+
+- **PR #516**: chore(loom): resync installed Loom to v0.20.59
+- **PR #522**: refactor(sim): one OPS-walking corner grader in klt_bench for smoke.py and pulse.py
+- **Issue #521** (closed): Consolidate the duplicated OPS-walking corner grader in smoke.py and pulse.py into klt_bench.py (#388 residual)
+
 ### 2026-11-30
 
 - **PR #519**: refactor(layout): load bitcell via load_module, drop generator shims
