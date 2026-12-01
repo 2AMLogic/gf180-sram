@@ -10,6 +10,8 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-11-30
 
+- **PR #519**: refactor(layout): load bitcell via load_module, drop generator shims
+- **Issue #518** (closed): Finish decoupling layout generators onto layout/common.py and engine.py (follow-up to #330/#505)
 - **PR #513**: chore: resync installed Loom surfaces
 
 ### 2026-11-26
