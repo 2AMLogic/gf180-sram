@@ -78,7 +78,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
 # owner, sim/lib/klt_bench.py; its `corners` block is in turn derived from
 # the ratified matrix's own owner, sim/lib/corner_matrix.py (#331), exactly
 # as sim/macro-smoke/smoke.py does.
-from klt_bench import base_request, q_probes, read_word  # noqa: E402
+from klt_bench import base_request, grade_ops_corner, q_probes  # noqa: E402
 
 # The stimulus data and helpers shared with the 10/10 ns baseline are
 # imported, not copied (the sim/access-power/access_power.py pattern, #394):
@@ -254,39 +254,14 @@ PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
 
 
 def grade_corner(corner) -> dict:
-    """Grade one corner of a report: rebuild every sampled Q word against that
-    corner's own VDD (the shared defined-bit rule, sim/lib/klt_bench.py). A
-    corner klt sim did not measure is OPEN with its klt status named,
-    never FAIL: an unmeasured corner is bench evidence, not a macro failure."""
-    vdd = corner["supply_v"]["vvdd"]
-    klt_status = corner.get("status", "?")
-    vals = {}
-    for m in corner.get("measurements") or []:
-        r = re.fullmatch(r"q(\d+)_op(\d+)", m["name"])
-        if r and m.get("value") is not None:
-            vals[(int(r.group(2)), int(r.group(1)))] = float(m["value"])
-    bad = missing = und_total = 0
-    for i, o in enumerate(OPS):
-        if o[6] is None:
-            continue
-        got, und, unmeasured = read_word([vals.get((i, b)) for b in range(32)], vdd)
-        missing += unmeasured
-        und_total += und
-        if und or (not missing and got != o[6]):
-            bad += 1
-    if missing:
-        status = OPEN
-    elif bad:
-        status = FAIL
-    else:
-        status = PASS
-    return {
-        "status": status,
-        "words_bad": bad,
-        "unmeasured_bits": missing,
-        "undefined_bits": und_total,
-        "klt_status": klt_status,
-    }
+    """Grade one corner of a report: the shared OPS-walking grader
+    (`klt_bench.grade_ops_corner`, the inverse of its `q_probes`) plus the
+    corner's klt status. A corner klt sim did not measure is OPEN with its
+    klt status named, never FAIL: an unmeasured corner is bench evidence,
+    not a macro failure."""
+    v = grade_ops_corner(corner, OPS)
+    v["klt_status"] = corner.get("status", "?")
+    return v
 
 
 def grade_report(report) -> tuple[str, dict]:

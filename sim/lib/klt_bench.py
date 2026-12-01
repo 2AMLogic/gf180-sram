@@ -21,12 +21,19 @@ iff `v > VDD/2`; an unmeasured bit (no value in the report) is counted
 separately and contributes 0 to the word, so the caller can fail closed
 (OPEN) instead of grading a partial word.
 
+The loop around that rule -- per corner, gather each sampled word's probes
+out of the report's `measurements`, grade them against the OPS table and roll
+the corner to OPEN > FAIL > PASS -- was copied between `smoke.py` and
+`pulse.py` until #521 took it too (`grade_ops_corner`), which also puts the
+parse side of `q_probes`' `q{b}_op{i}` naming beside its emit side.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
     base_request(netlist, tran_args, measurements)  # the request skeleton
     q_probes(samples)                               # the FIND v(Q[b]) emitter
     read_word(bit_values, vdd)                      # one 32-bit word + counts
+    grade_ops_corner(corner, ops)                   # one corner's OPS verdict
 
 Generated artifacts are unaffected by construction: each bench's committed
 request JSON and testbench must regenerate byte-identically (pinned by the
@@ -35,6 +42,7 @@ sharing the skeleton instead of copying it buys.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -126,3 +134,44 @@ def read_word(bit_values, vdd: float) -> tuple:
             undefined += 1
         word |= (1 if v > vdd / 2 else 0) << b
     return word, undefined, unmeasured
+
+
+# The inverse of `q_probes`' naming: `q{b}_{suffix}`, with both benches
+# passing `op{i}` for OPS row i.
+_OP_PROBE = re.compile(r"q(\d+)_op(\d+)")
+
+
+def grade_ops_corner(corner, ops) -> dict:
+    """Grade one report corner against a bench's OPS table: the per-corner
+    loop around `read_word` (#521). `ops` is smoke.py's row shape --
+    `ops[i][6]` is the word Q must read after cycle i, or None for a cycle Q
+    is not sampled in -- and the corner's probes are the `q{b}_op{i}`
+    measurements `q_probes` emits, read against that corner's own VDD.
+
+    Returns `status`, `words_bad`, `unmeasured_bits` and `undefined_bits`.
+    A word is bad if any of its bits is undefined or, while nothing is
+    unmeasured, it reads other than the expected word. The status is OPEN if
+    any sampled bit is unmeasured, else FAIL if any word is bad, else PASS;
+    a corner carrying no measurements at all is OPEN (fail closed), never a
+    crash."""
+    vdd = corner["supply_v"]["vvdd"]
+    vals = {}
+    for m in corner.get("measurements") or []:
+        r = _OP_PROBE.fullmatch(m["name"])
+        if r and m.get("value") is not None:
+            vals[(int(r.group(2)), int(r.group(1)))] = float(m["value"])
+    bad = missing = und_total = 0
+    for i, o in enumerate(ops):
+        if o[6] is None:
+            continue
+        got, und, unmeasured = read_word([vals.get((i, b)) for b in range(_WORD_BITS)], vdd)
+        missing += unmeasured
+        und_total += und
+        if und or (not missing and got != o[6]):
+            bad += 1
+    return {
+        "status": "OPEN" if missing else "FAIL" if bad else "PASS",
+        "words_bad": bad,
+        "unmeasured_bits": missing,
+        "undefined_bits": und_total,
+    }
