@@ -2,6 +2,22 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-09-30
+
+- **Issue #141** (closed): loom:curating claim label stuck on PR #139 for 2+ days — Curator dispatch mismatched a PR number for an issue
+- **PR #142**: Guard against issue-only claim labels landing on PRs
+
+### 2026-09-29
+
+- **Issue #153** (closed): Consolidate duplicated PVT corner-matrix constants: compare_records.py should reuse render_signoff_table's CORNER_ORDER
+- **PR #154**: refactor: reuse render_signoff_table's CORNER_ORDER in compare_records.py
+- **Issue #149** (closed): Remove duplicated latest_mc_record_for_claim: reuse signoff.latest_record_for_claim
+- **PR #151**: refactor(measurements): remove duplicated latest_mc_record_for_claim
+
+- **Issue #145** (closed): Remove unused repo_relative_path() in sim/lib/env_provenance.py
+- **PR #147**: refactor: drop unused repo_relative_path() from env_provenance
+- **Issue #143** (closed): merge-pr.sh hardcodes squash merge method; fails 405 when repo has allow_squash_merge:false
+
 ### 2026-09-21
 
 - **Issue #135** (closed): layout/README.md Known-tool-gaps #2 caveat is stale: current lvs-array.json does echo options.flatten_reference
