@@ -2,90 +2,27 @@
 """Validate repo-hygiene and evidence-record format invariants for gf180-sram.
 
 Added for issue #28 (T1 checklist item 10) and run by the `evidence-record
-format` CI job. It is pure Python over committed files -- it never runs
-ngspice and needs no PDK -- and it covers two kinds of invariant: the
-structural conventions that keep the repo's evidence findable and clean
-(checks 1-3), and the freshness of every artifact derived from the
-append-only records (checks 4-6). It does not pass judgement on the
-measurements themselves: the spec tier verdict over that evidence is graded
-by `klt signoff`, via scripts/ci/check-signoff-freshness.sh.
+format` CI job. Pure Python over committed files: no ngspice, no PDK, no
+`klt`. These are format checks only; the spec tier verdict over the evidence
+is graded by `klt signoff`, via scripts/ci/check-signoff-freshness.sh.
 
-  1. Every top-level "deliverable" directory (design/, sim/, layout/,
-     views/, measurements/) carries a README.md, so the repo layout
-     documented in the root README stays accurate.
-  2. Raw/scratch simulation artifacts (*.raw, *.log, *.vcd, *.vvp) are never
-     committed under sim/, layout/, or measurements/ -- except the one
-     documented append-only exception already carved out by .gitignore:
-     per-corner ngspice logs under `sim/<experiment>/corners/**/*.log`.
-     This turns a documented .gitignore comment into an enforced CI check
-     instead of an honor-system convention.
-  3. Relative markdown links between tracked docs resolve to a file that
-     actually exists, so cross-references (spec/ <-> design/ <-> sim/ <->
-     README.md) don't silently rot as the repo grows.
-  4. `sim/signoff-summary.md` -- the derived per-corner PASS/FAIL rollup
-     over the append-only records under `sim/*/records/` -- is byte-identical
-     to what `sim/lib/render_signoff_table.py` renders from those records
-     today. The rollup is a *derivation*, so a new corner-sweep record that
-     supersedes an old one silently invalidates it; this check turns that
-     into a CI failure with the regeneration command attached, rather than a
-     stale signoff table nobody notices. Pure Python -- it reads committed
-     records, it does not run ngspice or need a PDK.
-  5. `measurements/characterization-report.md` -- the aggregated per-spec-row
-     characterization report (issue #27) combining the deterministic
-     27-corner evidence with the Monte Carlo / yield evidence (issue #26) --
-     is byte-identical to what `measurements/generate_report.py` renders
-     today, the same freshness enforcement as check 4 above, applied to the
-     report that depends on both the corner records and the MC/yield records.
-  6. `sim/signoff-sim-envelope.json` -- the minted `klt sim`-shaped evidence
-      envelope for T1 item 5 (issue #128), transcribed by
-      `sim/lib/mint_sim_envelope.py` from the same five corner records
-      check 4 rolls up and pinned by the signoff manifest's item-5
-      content hash -- is byte-identical to what that minter renders today,
-      the same freshness enforcement as checks 4/5 above. A new
-      corner-sweep record that supersedes one of the envelope's five
-      sources changes the envelope's `provenance.input.content_hash` with
-      it, so this check turns a stale item-5 citation into a CI failure
-      naming the regeneration command rather than silently pinning
-      transcribed values that no longer match the committed records.
-   7. A receipt's "Files in `<dir>/`" table names bytes that are actually
-      committed: every backticked path in the table's first (File) column
-      must resolve to at least one tracked file under `<dir>/`, with
-      `<...>` placeholders glob-expanded (`<family>/<corner-id>/stdout.log`
-      demands a stdout.log under some family/corner directory, not a
-      literal file of that name). A row whose What cell carries the
-      literal `(none committed)` token is exempt -- the documented way to
-      say a row describes artifacts deliberately not committed. Like
-      check 3, this closes the gap where a receipt cites evidence as
-      inline code in a table rather than as a markdown link, so a receipt
-      asserting evidence it does not commit fails CI naming the row
-      instead of reporting green (issue #356). The gate also reports its
-      own coverage -- tables gated, rows resolved -- in the success line,
-      so a receipt whose heading deviates (table invisible to the gate)
-      shows up as a dropped count plus a warning rather than as silence,
-      and a receipt-shaped table under an unmatched heading in a
-      deck-parity receipt is warned about without failing CI (issue
-      #372). Prose committed-bytes sections are deliberately out of
-      scope: prose claims are not machine-checkable.
-   8. `sim/testbenches.signoff.json` -- the T1 item 9 "Testbenches shipped"
-      attestation -- pins an explicitly enumerated path set, and that
-      enumeration must track what `sim/` actually ships: every tracked
-      `sim/<experiment...>/testbench/tb_*` bench (any experiment depth
-      under `sim/`, #392 -- the one-level #357 shape left the committed
-      `sim/pex/*/testbench/tb_*` post-layout family unattested) must
-      appear in the wrapper's
-      `provenance.input.paths`. Nothing else couples the enumeration to
-      the tree, so every new bench silently lands outside the verdict of
-      record while item 9 keeps grading `met` -- the drift recurred three
-      times (#310, #350, #328), twice while issue #357 was open, which is
-      why this is a CI failure rather than a data fix. Pure Python over
-      committed files -- no ngspice, no PDK, no `klt`.
+Index of checks (the numbers are cited by other docs; the detailed rules sit
+beside the code that enforces them):
+
+  1. Every deliverable directory (DELIVERABLE_DIRS) carries a README.md.
+  2. No raw/scratch simulator artifacts are committed under the evidence
+     directories, except the RAW_ARTIFACT_ALLOW_GLOBS exceptions.
+  3. Relative markdown links between tracked docs resolve.
+  4. `sim/signoff-summary.md` is in sync with its generator (DERIVED_FILES).
+  5. `measurements/characterization-report.md` is in sync with its generator.
+  6. `sim/signoff-sim-envelope.json` is in sync with its generator.
+  7. Every receipt "Files in `<dir>/`" table row names committed files.
+  8. `sim/testbenches.signoff.json` attests every tracked sim testbench.
 
 Checks 4-6 share one shape: re-render a committed derived artifact from the
-records it is derived from, byte-compare, and fail with the regeneration
-command attached. That is what makes a new corner-sweep record that
-supersedes an older one a CI failure rather than a silently stale rollup
-nobody notices. A new derived artifact under sim/, layout/ or measurements/
-belongs here as another check of the same shape.
+records it derives from, byte-compare, and fail with the regeneration command
+attached. A new derived artifact belongs in DERIVED_FILES as another check of
+that shape.
 """
 
 from __future__ import annotations
@@ -272,9 +209,8 @@ def check_raw_artifacts(tracked: set[str], errors: list[str]) -> None:
         errors.append(
             f"disallowed raw artifact committed: {path} (extension {ext!r}) "
             "-- raw/scratch simulator output is not evidence; only "
-            "sim/<experiment>/corners/**/*.log and "
-            "sim/<experiment>/mc/raw-logs/**/*.log are documented "
-            "append-only exceptions (see .gitignore)"
+            + ", ".join(RAW_ARTIFACT_ALLOW_GLOBS)
+            + " are documented append-only exceptions (see .gitignore)"
         )
 
 
