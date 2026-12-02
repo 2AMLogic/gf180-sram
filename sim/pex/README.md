@@ -626,13 +626,10 @@ upstream, independent of this repo-side conclusion.
   during #23, still open.
 - **klayout-tools#1263** -- the `.options rshunt` / floating `vsubs`
   substrate-coupling-node finding above, filed during #95.
-- **klayout-tools#1376** -- `klt extract --pdk-root ...`'s JSON report
-  carries a top-level `pdk.root` field that echoes the (necessarily
-  absolute) `--pdk-root` argument verbatim, redundant with -- and leakier
-  than -- the same report's own `provenance.pdk` block, which already
-  carries the PDK's identity with no path. Filed during #109;
-  `write-margin/dut/generate.sh` nulls the field itself before committing
-  the report in the meantime (see that script's own comment).
+- **klayout-tools#1376** (closed) -- klt 0.2.0 exposed the absolute
+  `--pdk-root` path in the extract report (#109). For an external PDK,
+  klt 0.8.0 writes `pdk.root` as `{"path": null, "scope": "external"}`,
+  so `write-margin/dut/generate.sh` preserves the report as emitted.
 - **klayout-tools#1378** (closed) -- two `klt pex` findings from #109: (1) a
   relative `--outdir` containing a `../` segment corrupts `klt pex`'s own
   internal intermediate-artifact path join and the run fails outright, so
