@@ -8,6 +8,14 @@ by the Guide role's document maintenance phase. Newest entries first.
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 - [2026-08](work_log/WORK_LOG_2026-08.md)
 
+## Entries
+
+### 2026-12-02
+
+- **PR #529**: Bump Repo Skills 0.26.1 -> 0.27.3
+- **PR #530**: fix(sim): reject reused MC record IDs before writing artifacts
+- **Issue #528** (closed): Reject reused Monte Carlo record IDs before writing campaign artifacts
+
 ### 2026-12-01
 
 - **PR #516**: chore(loom): resync installed Loom to v0.20.59
@@ -354,20 +362,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **Issue #144** (closed): Guard telemetry review 2026-09-28: all four logged patterns confirmed correct denials (keep flagged)
 - **Issue #126** (closed): OPERATOR: bronze (T1) grant decision — 10/10 read since 2026-08-22, all holes closed, item 11 now outstanding
 - **PR #155**: Record bronze (T1) grant; re-cite items 1, 2, 9, 10 (#126)
-
-### 2026-09-30
-
-- **Issue #141** (closed): loom:curating claim label stuck on PR #139 for 2+ days — Curator dispatch mismatched a PR number for an issue
-- **PR #142**: Guard against issue-only claim labels landing on PRs
-
-### 2026-09-29
-
-- **Issue #153** (closed): Consolidate duplicated PVT corner-matrix constants: compare_records.py should reuse render_signoff_table's CORNER_ORDER
-- **PR #154**: refactor: reuse render_signoff_table's CORNER_ORDER in compare_records.py
-- **Issue #149** (closed): Remove duplicated latest_mc_record_for_claim: reuse signoff.latest_record_for_claim
-- **PR #151**: refactor(measurements): remove duplicated latest_mc_record_for_claim
-
-- **Issue #145** (closed): Remove unused repo_relative_path() in sim/lib/env_provenance.py
-- **PR #147**: refactor: drop unused repo_relative_path() from env_provenance
-- **Issue #143** (closed): merge-pr.sh hardcodes squash merge method; fails 405 when repo has allow_squash_merge:false
 
