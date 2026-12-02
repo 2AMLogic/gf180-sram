@@ -308,6 +308,71 @@ def test_infra_accounted() -> None:
             check(name, True)
 
 
+def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
+    """#528: a retry under an already-used record ID is refused before any
+    artifact is opened for writing, so every byte of the first mint survives.
+    A partial set from an earlier run also occupies the ID; a fresh ID works."""
+    family = "read-snm"
+    repo = tmp / "repo"
+    tb = repo / "sim" / family / "testbench" / deck_adapter.FAMILIES[family][1]
+    tb.parent.mkdir(parents=True)
+    tb.write_text("* stub\n")
+    request_path, reduced_path, _seed = stub_mc_request(tmp)
+    shim = install_stub_klt(tmp)
+    saved = mint_records.pdk_identity
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    now = mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc)
+
+    def mint(rid: str):
+        return mint_records.mint_mc(family, request_path, reduced_path, supersedes="",
+                                    record_id=rid, repo_root=repo, now=now,
+                                    klt_bin=str(shim))
+
+    def snapshot() -> dict:
+        return {str(p.relative_to(repo)): p.read_bytes()
+                for p in sorted((repo / "sim").rglob("*")) if p.is_file()
+                and "testbench" not in p.parts}
+
+    try:
+        mint("20270101-000001-abc0001")
+        before = snapshot()
+        check("first mint wrote artifacts", len(before) >= 5, str(len(before)))
+
+        # Same request shape, different measurement (0.25 -> 0.50).
+        red = json.loads(reduced_path.read_text())
+        for batches in red["batches"].values():
+            batches["mm"]["samples"][0] = [0, {"stub_v": 0.50}, []]
+        red["measurements"][0]["samples"] = [0.50]
+        reduced_path.write_text(json.dumps(red))
+        refused = False
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                mint("20270101-000001-abc0001")
+        except SystemExit as exc:
+            refused = "already exists" in str(exc)
+        check("reused ID is refused", refused)
+        check("reused ID leaves every byte of the first mint intact",
+              snapshot() == before)
+
+        # Incomplete set from an earlier run (no record, no log dir) occupies the ID.
+        partial = repo / "sim" / family / "mc" / "samples" / "20270101-000002-abc0001.json"
+        partial.write_text("{}\n")
+        refused = False
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                mint("20270101-000002-abc0001")
+        except SystemExit:
+            refused = True
+        check("partial artifact set occupies the ID", refused)
+        check("partial artifact untouched", partial.read_text() == "{}\n")
+
+        mint("20270101-000003-abc0001")
+        check("fresh ID still succeeds",
+              (repo / "sim" / family / "mc" / "records" / "20270101-000003-abc0001.md").exists())
+    finally:
+        mint_records.pdk_identity = saved
+
+
 def test_mc_cli_claim_gating() -> None:
     """Every MC_CLAIMS family resolves in MC_FAMILIES, the mc CLI offers
     exactly the claimed families at argparse, and an unclaimed family is
@@ -348,6 +413,7 @@ def main() -> int:
         tmp = Path(td)
         test_corner_cli_delegates(tmp / "t1")
         test_mc_mint(tmp / "t3")
+        test_mc_reused_id_preserves_evidence(tmp / "t4")
         test_infra_accounted()
         test_mc_cli_claim_gating()
     if FAILURES:
