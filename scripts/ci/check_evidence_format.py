@@ -16,7 +16,8 @@ beside the code that enforces them):
   4. `sim/signoff-summary.md` is in sync with its generator (DERIVED_FILES).
   5. `measurements/characterization-report.md` is in sync with its generator.
   6. `sim/signoff-sim-envelope.json` is in sync with its generator.
-  7. Every receipt "Files in `<dir>/`" table row names committed files.
+  7. File references in non-exempt receipt "Files in `<dir>/`" rows
+     resolve to committed files.
   8. `sim/testbenches.signoff.json` attests every tracked sim testbench.
 
 Checks 4-6 share one shape: re-render a committed derived artifact from the
