@@ -468,8 +468,26 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     samples_dir = mc_dir / "samples"
     reports_dir = mc_dir / "yield-reports"
     records_dir = mc_dir / "records"
-    for d in (logs_dir, samples_dir, reports_dir, records_dir):
+    for d in (samples_dir, reports_dir, records_dir, logs_dir.parent):
         d.mkdir(parents=True, exist_ok=True)
+
+    # One collision decision, before any artifact is written (#528). Any
+    # existing artifact for this ID -- including a partial set left by an
+    # earlier failed run -- means the ID is occupied: campaign evidence is
+    # append-only and a re-run takes a fresh ID (sim/README.md).
+    occupied = [p for p in (samples_dir / f"{rid}.json",
+                            reports_dir / f"{rid}.json",
+                            reports_dir / f"{rid}.txt",
+                            records_dir / f"{rid}.md",
+                            logs_dir) if p.exists()]
+    if occupied:
+        _id_occupied(rid, occupied[0])
+    # Exclusive reservation: mkdir is atomic, so of two concurrent writers
+    # with the same ID exactly one gets past this line.
+    try:
+        logs_dir.mkdir()
+    except FileExistsError:
+        _id_occupied(rid, logs_dir)
 
     sample_doc = build_sample_doc(family, request, reduced, rid, nc_description, klt_ver, sha, pdk, key=key)
     samples_path = samples_dir / f"{rid}.json"
@@ -567,12 +585,6 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
                                    supersedes, f"{rid} ({minted_by()})",
                                    nc_infra=infra_accounted)
     record_path = records_dir / f"{rid}.md"
-    if record_path.exists():
-        raise SystemExit(
-            f"record already exists: {record_path} -- record ids are "
-            "<UTC-timestamp>-<sha>; re-run (or pass --record-id) so two "
-            "records minted in the same second do not collide"
-        )
     record_path.write_text(record_text, encoding="utf-8")
 
     print(f"wrote {samples_path}")
@@ -582,6 +594,15 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     print(f"wrote {record_path}")
     print(f"record-id: {rid}")
     return record_path
+
+
+def _id_occupied(rid: str, path: Path):
+    raise SystemExit(
+        f"record already exists: {path} -- record id {rid} is already used; "
+        "record ids are <UTC-timestamp>-<sha>; re-run (or pass a fresh "
+        "--record-id) so two records minted in the same second do not "
+        "collide. Nothing was written."
+    )
 
 
 def minted_by() -> str:
