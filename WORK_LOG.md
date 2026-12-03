@@ -5,13 +5,21 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Archives
 
+- [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 - [2026-08](work_log/WORK_LOG_2026-08.md)
 
 ## Entries
 
+### 2026-12-03
+
+- **PR #539**: fix: preserve raw write-margin PEX reports
+- **Issue #538** (closed): Remove obsolete pdk.root rewrite from write-margin PEX DUT generator
+
 ### 2026-12-02
 
+- **PR #536**: docs(ci): derive raw-log exceptions in evidence-format message from allowlist
+- **Issue #533** (closed): Remove stale copies of the evidence-format log allowlist
 - **PR #529**: Bump Repo Skills 0.26.1 -> 0.27.3
 - **PR #530**: fix(sim): reject reused MC record IDs before writing artifacts
 - **Issue #528** (closed): Reject reused Monte Carlo record IDs before writing campaign artifacts
@@ -356,10 +364,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **Issue #158** (closed): T1 item 11: move the signoff grader pin from klt 0.5.0 to the released 0.6.0 so the power-delivery row is graded
 - **PR #161**: chore(signoff): grade with released klt 0.6.0 and retire the vendored checklist
 - **Issue #150** (closed): Guard-decision review: rm-scope-unresolved-var never got its own #3898 review, propose keep-flagged
-
-### 2026-10-03
-
-- **Issue #144** (closed): Guard telemetry review 2026-09-28: all four logged patterns confirmed correct denials (keep flagged)
-- **Issue #126** (closed): OPERATOR: bronze (T1) grant decision — 10/10 read since 2026-08-22, all holes closed, item 11 now outstanding
-- **PR #155**: Record bronze (T1) grant; re-cite items 1, 2, 9, 10 (#126)
 
