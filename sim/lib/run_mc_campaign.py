@@ -21,12 +21,14 @@ renderer were removed at cutover; `sim/README.md` "Staged migration to
 `klt sim` deck mode" records the details.
 
 What survives, and why: the deck adapter (`sim/lib/deck_adapter.py`
-`mc-build`/`mc-reduce`) and the comparator (`sim/lib/parity_compare.py`)
-import this module's seed and `corner.inc` derivations, so every fleet MC
-deck stays byte-identical to what the retired pool staged from the same
-(base_seed, corner, kind, index) -- the identity the parity receipts
-asserted. Re-deriving either elsewhere is how that identity would drift;
-they stay here, imported, unchanged:
+`mc-build`/`mc-reduce`) imports this module's seed and `corner.inc`
+derivations, so every fleet MC deck stays byte-identical to what the
+retired pool staged from the same (base_seed, corner, kind, index) -- the
+identity the parity receipts asserted (their comparator,
+`sim/lib/parity_compare.py`, was retired once #230/#272 closed and remains
+in git history at the receipt commits; see `sim/deck-parity/README.md`).
+Re-deriving either elsewhere is how that identity would drift; they stay
+here, imported, unchanged:
 
 - `derive_seed(base_seed, corner_id, kind, sample_index)` -- the per-sample
   ngspice `.options seed=` value.

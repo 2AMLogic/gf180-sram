@@ -39,7 +39,9 @@ sim/deck-parity/
                                  # receipts carry theirs as per-corner
                                  # result-lines.txt -- see the
                                  # committed-bytes rule below
-      parity-compare.md          # parity_compare.py's full comparison table
+      parity-compare.md          # the retired parity_compare.py's full
+                                  # comparison table (see "The comparator
+                                  # step is historical" below)
       parity-summary.json        # its machine-readable summary
       <corner-id>/               # one subdirectory per corner run
         corner.inc               # the generated corner include (MC receipts:
@@ -174,17 +176,19 @@ klt sim [--batch-set <requests> ...] --backend batch --wait-for-capacity 600 \
   -o <out> --report-out <out>/report.json
 python3 sim/lib/deck_adapter.py reduce <family> <out>/report.json \
   --request <scratch>/<family>/request.json
-python3 sim/lib/parity_compare.py <family> <reduced.json> \
-  --request <scratch>/<family>/request.json     # the mechanical comparison
 ```
 
 Note the request lands *inside* its `--stage-dir`: `klt sim` resolves a deck
 request's relative `units/...` paths against the request file's own directory.
 
-The Monte Carlo counterpart uses `mc-build` / `mc-reduce` and the comparator's
-`mc` mode (committed sample-sets are the comparison target, via
-`MC_SAMPLE_SETS`; SNM families additionally need the pre-#213 extractor's
-`--pair` mode and `--sweep-dir` pointing at the collected per-unit tree):
+`--request` pins the reducer's expected coverage to the corners the request
+actually asked for, and checks the executed `deck_sha256` against the composed
+deck; without it the reducer expects all 27 corners and a bounded run grades
+`OPEN`. A single corner may also be probed with `--backend local` as a debug
+probe before spending fleet capacity -- on a host with the pinned PDK; a host
+without one probes through the same batch path instead.
+
+The Monte Carlo counterpart uses `mc-build` / `mc-reduce`:
 
 ```bash
 python3 sim/lib/deck_adapter.py mc-build <family> --corner tt:25:3.30 --corner ff:125:2.97 \
@@ -194,18 +198,68 @@ klt sim --batch-set <scratch>/<fam1>/request.json ... --wait-for-capacity 600 \
   -o <out> --report-out <out>/batch-set-envelope.json
 python3 sim/lib/deck_adapter.py mc-reduce <family> <request.json> <report.json> \
   --outdir <out>/<member> --json-out <family>-reduced.json
-python3 sim/lib/parity_compare.py mc <family> <family>-reduced.json \
-  --request <request.json> --report <report.json> --unit-dir <out>/<member> \
-  [--sweep-dir <out>/<member> --pre213 <pre-#213-snm_extract.py>]
 ```
 
-`--request` pins the reducer's expected coverage to the corners the request
-actually asked for, and checks the executed `deck_sha256` against the composed
-deck; without it the reducer expects all 27 corners and a bounded run grades
-`OPEN`. A single corner may also be probed with `--backend local` as a debug
-probe before spending fleet capacity -- on a host with the pinned PDK; a host
-without one probes through the same batch path instead. `parity_compare.py`
-makes the record comparison mechanical (exact match for the `RESULT:` families,
-pre-#213 crosscheck with the 30 uV gate for the SNM families, plus the
-`deck_sha256` present-and-equal assertion), and exits non-zero on any
-mismatch, coverage gap or `OPEN` corner.
+### The comparator step is historical
+
+The dated receipts that name `sim/lib/parity_compare.py` end their own command
+lists with one more step -- the mechanical comparison that produced the
+committed `<family>/parity-compare.md` and `parity-summary.json`. Corner mode
+required an exact match for the `RESULT:` families and a pre-#213 crosscheck
+within the 30 uV gate for the SNM families. MC mode compared the per-sample
+arrays against the committed sample-sets. Both modes required each returned
+`deck_sha256` to match the request and exited non-zero on a mismatch,
+coverage gap or `OPEN` corner. MC mode also checked the seed in each
+returned unit's `corner.inc` against the seed derived from the request.
+
+The comparator, its offline fixtures (`sim/lib/test_parity_compare.py`) and the
+`MC_SAMPLE_SETS` sample-set bindings its `mc` mode read from
+`render_signoff_table.py` were retired once #230 and #272 closed (operator
+ruling of 2026-12-02, #476): nothing at runtime, in CI or in signoff consumed
+it, and its SNM defaults had gone stale against the post-#272 records. The
+tool stays in git history. Run historical commands from the repository root
+at the commit listed for the receipt.
+
+| Receipt | Comparator as committed at |
+|---|---|
+| `20261114-tt_25c_3.30v.md`, `20261114-tt_25c_3.30v-spiceinit-pin.md` | predates the comparator (no `parity-compare.md`; the receipt's own comparison table is the record) |
+| `20261115-full-grid.md` | `365a88a0` (corner mode) |
+| `20261115-mc-2corner.md` | `d00a258e` (`mc` mode) |
+| `20261116-mc-9corner.md` | `fd3a7117` (`mc` mode) |
+
+For the deterministic full grid, create a worktree with
+`git worktree add ../parity-replay 365a88a0` and run the comparison from
+`../parity-replay`. For the three `RESULT:` families, pass the family's
+committed `reduced.json` and `--request request.json` as in the
+[full-grid receipt](20261115-full-grid.md#how-it-was-run).
+The two SNM families also require their committed per-corner sweeps and the
+pre-#213 extractor.
+
+```bash
+pre213=$(mktemp)
+git show e140796^:sim/lib/snm_extract.py > "$pre213"
+for family in read-snm hold-snm; do
+  dir="sim/deck-parity/20261115-full-grid/$family"
+  python3 sim/lib/parity_compare.py "$family" "$dir/reduced.json" \
+    --request "$dir/request.json" --sweep-dir "$dir" --pre213 "$pre213"
+done
+rm "$pre213"
+```
+
+A full MC replay requires the family's committed `reduced.json`,
+`request.json` and `report.json` **and the collected unit tree**. Pass that
+tree to `--unit-dir` so the comparator can read every `<unit-id>/corner.inc`.
+For `read-snm` and `hold-snm`, also pass the tree to `--sweep-dir` for the
+returned left/right sweep pairs and supply the same pre-#213 extractor.
+
+```bash
+python3 sim/lib/parity_compare.py mc <family> <receipt>/<family>/reduced.json \
+  --request <receipt>/<family>/request.json --report <receipt>/<family>/report.json \
+  --unit-dir <collected-unit-tree> \
+  [--sweep-dir <collected-unit-tree> --pre213 <pre-#213-snm_extract.py>]
+```
+
+The MC archives retain representative includes and selected sweeps. For the
+checks possible from those files alone, see “What is re-derivable from
+committed bytes” in the [two-corner receipt](20261115-mc-2corner.md#what-is-re-derivable-from-committed-bytes)
+and the [nine-corner receipt](20261116-mc-9corner.md#what-is-re-derivable-from-committed-bytes).
