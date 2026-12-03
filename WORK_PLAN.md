@@ -5,12 +5,12 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T08:54:56Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T22:08:59Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#543**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
+- **#545**: chore(loom): resync installed Loom to v0.20.82 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -53,7 +53,7 @@ PRs waiting on Judge (`loom:review-requested`).
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#543**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
+- **#545**: chore(loom): resync installed Loom to v0.20.82 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -69,6 +69,7 @@ Issues carrying `loom:curated`.
 
 - **#252**: Consolidate duplicated layout-generator helpers (_load, save_options) *(hermit)* *(held)*
 - **#477**: Remove mint_records.py corner subcommand: unused alias over mint_corner_records *(hermit)* *(held)*
+- **#547**: Keep the full-grid deck test fixture inside its temporary directory *(hermit)*
 
 ## Epics
 
@@ -87,6 +88,6 @@ _None._
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 5 |
-| Architect / Hermit proposals | 2 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
