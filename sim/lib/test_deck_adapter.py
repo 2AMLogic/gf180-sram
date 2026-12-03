@@ -180,13 +180,14 @@ def test_bounded_corner_selection():
         check("bounded stages nothing else",
               sorted(q.name for q in (Path(td) / "units").iterdir()) == sorted(ids))
         # byte-identical decks and corner.inc to the full-grid build
-        full = da.build_request("read-snm", td + "-full", corner_specs=None)
+        full_stage = Path(td) / "full"
+        full = da.build_request("read-snm", full_stage, corner_specs=None)
         check("full grid default", len(full["decks"]) == 27 and full["x_gf180_sram_adapter"]["full_grid"] is True)
         check("same composed deck",
               meta["composed_deck_sha256"] == full["x_gf180_sram_adapter"]["composed_deck_sha256"])
         for cid in ids:
             a = (Path(td) / "units" / cid / "corner.inc").read_bytes()
-            b = (Path(td + "-full") / "units" / cid / "corner.inc").read_bytes()
+            b = (full_stage / "units" / cid / "corner.inc").read_bytes()
             check(f"same corner.inc {cid}", a == b)
     for bad in ("tt:25", "xx:25:3.30", "tt:30:3.30", "tt:25:3.31", "tt:q:3.30"):
         try:
@@ -199,6 +200,8 @@ def test_bounded_corner_selection():
         check("refuse duplicate corner", False, "accepted a duplicate")
     except ValueError:
         pass
+    leaked = sorted(q.name for q in Path(td).parent.glob(Path(td).name + "*"))
+    check("full-grid stage reclaimed with the request", not leaked, str(leaked))
 
 
 def test_bounded_reduce_scopes_coverage():
