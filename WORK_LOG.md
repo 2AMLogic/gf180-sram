@@ -13,6 +13,8 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-03
 
+- **PR #549**: fix: keep the deck-adapter full-grid test fixture inside its temp directory
+- **Issue #547** (closed): Keep the full-grid deck test fixture inside its temporary directory
 - **PR #540**: chore(sim): retire deck-mode parity comparator and MC_SAMPLE_SETS
 - **Issue #476** (closed): Retire sim/lib/parity_compare.py and test_parity_compare.py after #230/#272 (~2,215 LOC)
 - **PR #539**: fix: preserve raw write-margin PEX reports
