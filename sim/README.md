@@ -222,9 +222,10 @@ the deterministic campaign ran with compatibility modes -- so which
 environment future campaigns standardize on is **decided** (operator
 ruling, 2026-11-17): the pinned `hs a` environment, recorded as
 [`spec/environment-pin-decision.md`](../spec/environment-pin-decision.md).
-`parity_compare.py mc` mechanically asserts
+The comparison was made mechanically, by `parity_compare.py mc` (since
+retired -- see `sim/deck-parity/README.md`, "Reproducing one"): it asserted
 deck bytes and per-unit seeds against the *returned* units (independently
-of `mc-reduce`'s own checks, as defense in depth) and compares per-sample
+of `mc-reduce`'s own checks, as defense in depth) and compared per-sample
 arrays.
 
 1. *Executor capability* -- **met.** A `decks[]` request from this repo was
@@ -248,9 +249,10 @@ arrays.
    SNM values over-read" below): with the pre-#213 extractor applied to the
    fleet's own sweep data they match to <= 1 uV (read SNM) / <= 7 uV (hold
    SNM) on the recorded metric -- no metric on any corner exceeded the 30 uV
-   gate `parity_compare.py` enforces. The Monte Carlo path is evidenced by
-   `sim/deck-parity/20261115-mc-2corner.md` (first live run, 2 corners,
-   3,040 units) and `sim/deck-parity/20261116-mc-9corner.md` (the full
+   gate the since-retired `parity_compare.py` enforced. The Monte Carlo
+   path is evidenced by `sim/deck-parity/20261115-mc-2corner.md` (first
+   live run, 2 corners, 3,040 units) and
+   `sim/deck-parity/20261116-mc-9corner.md` (the full
    committed matrix, 13,680 units): all 5,400 committed mismatch samples
    reproduce within the gate (`write-margin` exact, worst SNM delta 6 uV),
    all determinism-control anchors reproduce the deterministic record
@@ -262,10 +264,11 @@ arrays.
    unpinned) -- an evidence-environment question, not a transport gap.
    `run_mc_campaign.py`'s pool is retired (cutover, below); the identity
    functions the receipts asserted with live on in that module. The
-   mechanical comparison lives in `sim/lib/parity_compare.py` (corner and
-   `mc` modes, + `test_parity_compare.py` offline fixtures), driven per
-   family with the record bindings from `RECORD_CLAIMS` and the MC
-   sample-set bindings from `MC_SAMPLE_SETS` in `render_signoff_table.py`.
+   mechanical comparison was `sim/lib/parity_compare.py` (corner and `mc`
+   modes), driven per family with the record bindings from `RECORD_CLAIMS`
+   in `render_signoff_table.py`; that comparator was retired after #230
+   and #272 closed and remains in git history at the receipt commits (see
+   `sim/deck-parity/README.md`, "Reproducing one").
 3. *Cutover* -- **done.** Retiring `run_corner_sweep.sh`/the MC pool,
    switching the full-grid default to the deck-mode path, and rewriting the
    cold-start section below were gated on "the full MC matrix has its own
@@ -403,10 +406,6 @@ klt sim --batch-set /tmp/stage/*/request.json \
 python3 sim/lib/deck_adapter.py reduce <family> /tmp/out/request-<i>/report.json \
   --request "/tmp/stage/<family>/request.json" \
   --outdir "/tmp/out/request-<i>" --json-out "/tmp/out/<family>-reduced.json"
-
-# 5. (optional) compare against the committed record mechanically:
-python3 sim/lib/parity_compare.py <family> /tmp/out/<family>-reduced.json \
-  --request "/tmp/stage/<family>/request.json"
 ```
 
 Expected output: step 2 reports `wrote 27 decks` per family; step 4 prints

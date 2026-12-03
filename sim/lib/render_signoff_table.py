@@ -65,11 +65,8 @@ CORNER_ORDER = corner_ids()
 # key, unit). render() renders its verdicts from these,
 # sim/lib/mint_sim_envelope.py mints its envelope from them (#128), and
 # measurements/generate_report.py derives its worst-case rows from them --
-# and sim/lib/parity_compare.py (#230 full-grid deck-mode parity) compares
-# fleet results against them -- one owner so the four consumers cannot drift
-# into comparing different records, different metrics, or mislabelling a
-# metric's unit (#359: the comparator renders this unit on every
-# max-|delta| line).
+# one owner so the three consumers cannot drift into reading different
+# records, different metrics, or mislabelling a metric's unit.
 RECORD_CLAIMS = {
     "read-snm": ("read-snm/records", "read SNM", "read_snm_v", "V"),
     "hold-snm": ("hold-snm/records", "hold SNM", "hold_snm_v", "V"),
@@ -145,18 +142,6 @@ FAMILY_LABELS = {
 
 RESULT_RE = re.compile(r"RESULT:\s*(\w+)\s*=\s*([-+0-9.eE]+)\s*;?")
 ROW_RE = re.compile(r"^\s*-\s*\*\*(\S+)\*\*:\s*(.*)$")
-
-# The committed Monte Carlo sample-sets, one per family that has one (family
-# -> path relative to sim/). One owner, same rule as RECORD_CLAIMS above:
-# sim/lib/parity_compare.py's MC mode (#230) compares the deck-mode run's
-# per-sample values against exactly these documents, so the binding lives
-# here beside the record bindings rather than inline in the comparator.
-# read-access/write-access have no committed MC record, so no binding.
-MC_SAMPLE_SETS = {
-    "read-snm": "read-snm/mc/samples/20260921-124232-cf5e975.json",
-    "hold-snm": "hold-snm/mc/samples/20260921-124534-cf5e975.json",
-    "write-margin": "write-margin/mc/samples/20260921-124804-cf5e975.json",
-}
 
 
 def latest_record_for_claim(records_dir: Path, claim_substring: str) -> Path:
@@ -247,8 +232,7 @@ def render(repo_root: Path) -> str:
 
     # The five records come from RECORD_CLAIMS (see its comment): same
     # (records dir, Claim substring) pairs render() has always resolved, now
-    # shared with parity_compare.py, mint_sim_envelope.py, and
-    # measurements/generate_report.py.
+    # shared with mint_sim_envelope.py and measurements/generate_report.py.
     records = {
         family: latest_record_for_claim(sim_dir / records_rel, claim)
         for family, (records_rel, claim, _metric, _unit) in RECORD_CLAIMS.items()
