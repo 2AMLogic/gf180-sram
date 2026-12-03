@@ -1,17 +1,16 @@
 # Work Plan
 
-Prioritized roadmap generated automatically from current GitHub label state by
-the Guide role's document maintenance phase. Everything between the markers
-below is machine-generated and overwritten wholesale on each update; do not
-hand-edit that region.
+Loom Guide generates this backlog snapshot from GitHub labels. Each update
+replaces the section between the markers. For project milestones and priorities,
+see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T20:23:31Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T08:54:56Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#526**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
+- **#543**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -54,8 +53,7 @@ PRs waiting on Judge (`loom:review-requested`).
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#526**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#532**: chore(loom): resync installed Loom to v0.20.69
+- **#543**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -70,9 +68,7 @@ Issues carrying `loom:curated`.
 ## Proposed (Architect / Hermit)
 
 - **#252**: Consolidate duplicated layout-generator helpers (_load, save_options) *(hermit)* *(held)*
-- **#476**: Retire sim/lib/parity_compare.py and test_parity_compare.py after #230/#272 (~2,215 LOC) *(hermit)* *(held)*
 - **#477**: Remove mint_records.py corner subcommand: unused alias over mint_corner_records *(hermit)* *(held)*
-- **#533**: Remove stale copies of the evidence-format log allowlist *(hermit)*
 
 ## Epics
 
@@ -89,8 +85,8 @@ _None._
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 5 |
 | PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 2 |
+| Approved PRs awaiting merge | 1 |
 | Curated | 5 |
-| Architect / Hermit proposals | 4 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
