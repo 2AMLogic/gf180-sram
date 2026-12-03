@@ -206,28 +206,19 @@ The dated receipts that name `sim/lib/parity_compare.py` end their own command
 lists with one more step -- the mechanical comparison that produced the
 committed `<family>/parity-compare.md` and `parity-summary.json`. Corner mode
 required an exact match for the `RESULT:` families and a pre-#213 crosscheck
-within the 30 uV gate for the SNM families; `mc` mode compared the per-sample
-arrays against the committed sample-sets. Both asserted `deck_sha256`
-present-and-equal and every unit's seed against the *returned* units, and
-exited non-zero on any mismatch, coverage gap or `OPEN` corner:
+within the 30 uV gate for the SNM families. MC mode compared the per-sample
+arrays against the committed sample-sets. Both modes required each returned
+`deck_sha256` to match the request and exited non-zero on a mismatch,
+coverage gap or `OPEN` corner. MC mode also checked the seed in each
+returned unit's `corner.inc` against the seed derived from the request.
 
-```bash
-python3 sim/lib/parity_compare.py <family> <reduced.json> \
-  --request <scratch>/<family>/request.json
-python3 sim/lib/parity_compare.py mc <family> <family>-reduced.json \
-  --request <request.json> --report <report.json> --unit-dir <out>/<member> \
-  [--sweep-dir <out>/<member> --pre213 <pre-#213-snm_extract.py>]
-```
-
-**Those commands are historical: they do not run on `main`.** The comparator,
-its offline fixtures (`sim/lib/test_parity_compare.py`) and the
+The comparator, its offline fixtures (`sim/lib/test_parity_compare.py`) and the
 `MC_SAMPLE_SETS` sample-set bindings its `mc` mode read from
 `render_signoff_table.py` were retired once #230 and #272 closed (operator
 ruling of 2026-12-02, #476): nothing at runtime, in CI or in signoff consumed
 it, and its SNM defaults had gone stale against the post-#272 records. The
-tool stays in git history, so a receipt's comparison is replayed from the
-commit that recorded it -- its committed `request.json`, `report.json` and
-`reduced.json` are the inputs it read -- never from `main`:
+tool stays in git history. Run historical commands from the repository root
+at the commit listed for the receipt.
 
 | Receipt | Comparator as committed at |
 |---|---|
@@ -236,4 +227,39 @@ commit that recorded it -- its committed `request.json`, `report.json` and
 | `20261115-mc-2corner.md` | `d00a258e` (`mc` mode) |
 | `20261116-mc-9corner.md` | `fd3a7117` (`mc` mode) |
 
-Check out one with e.g. `git worktree add /tmp/parity-replay 365a88a0`.
+For the deterministic full grid, create a worktree with
+`git worktree add ../parity-replay 365a88a0` and run the comparison from
+`../parity-replay`. For the three `RESULT:` families, pass the family's
+committed `reduced.json` and `--request request.json` as in the
+[full-grid receipt](20261115-full-grid.md#how-it-was-run).
+The two SNM families also require their committed per-corner sweeps and the
+pre-#213 extractor.
+
+```bash
+pre213=$(mktemp)
+git show e140796^:sim/lib/snm_extract.py > "$pre213"
+for family in read-snm hold-snm; do
+  dir="sim/deck-parity/20261115-full-grid/$family"
+  python3 sim/lib/parity_compare.py "$family" "$dir/reduced.json" \
+    --request "$dir/request.json" --sweep-dir "$dir" --pre213 "$pre213"
+done
+rm "$pre213"
+```
+
+A full MC replay requires the family's committed `reduced.json`,
+`request.json` and `report.json` **and the collected unit tree**. Pass that
+tree to `--unit-dir` so the comparator can read every `<unit-id>/corner.inc`.
+For `read-snm` and `hold-snm`, also pass the tree to `--sweep-dir` for the
+returned left/right sweep pairs and supply the same pre-#213 extractor.
+
+```bash
+python3 sim/lib/parity_compare.py mc <family> <receipt>/<family>/reduced.json \
+  --request <receipt>/<family>/request.json --report <receipt>/<family>/report.json \
+  --unit-dir <collected-unit-tree> \
+  [--sweep-dir <collected-unit-tree> --pre213 <pre-#213-snm_extract.py>]
+```
+
+The MC archives retain representative includes and selected sweeps. For the
+checks possible from those files alone, see “What is re-derivable from
+committed bytes” in the [two-corner receipt](20261115-mc-2corner.md#what-is-re-derivable-from-committed-bytes)
+and the [nine-corner receipt](20261116-mc-9corner.md#what-is-re-derivable-from-committed-bytes).
