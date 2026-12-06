@@ -1,15 +1,36 @@
 # views
 
-Generated abstract (`LEF`) and timing (`Liberty`) views of the 256 x 32
-array, plus the behavioural Verilog model of the 1RW macro, driven by
-[klayout-tools](https://github.com/2AMLogic/klayout-tools) (`klt`), per
-`CLAUDE.md`. This directory feeds `spec/sram.md`'s "Deliverables: GDS, LEF
-abstract, Liberty timing" row -- the LEF abstract is the first of the two
-generated views to land (issue #120); Liberty timing (`spec/sram.md`
-deliverable 3) is the next seed, consuming this LEF's pin list plus
-`sim/access-time/`. The behavioural model (issue #468) is a *functional*
-view for consumers' RTL simulation, not one of those two generated views
--- see "The behavioural Verilog model" below.
+Generated abstract (`LEF`) views of the 256 x 32 storage-array core and of
+the full 256 x 32 1RW macro, plus the behavioural Verilog model of that
+macro, driven by [klayout-tools](https://github.com/2AMLogic/klayout-tools)
+(`klt`), per `CLAUDE.md`. This directory feeds `spec/sram.md`'s
+"Deliverables: GDS, LEF abstract, Liberty timing" row -- the LEF abstracts
+are the first of the two generated views to land (the array core's with
+issue #120, the full macro's with issue #199); Liberty timing
+(`spec/sram.md` deliverable 3) is the next seed, consuming the macro LEF's
+pin list plus `sim/access-time/`. The behavioural model (issue #468) is a
+*functional* view for consumers' RTL simulation, not one of those two
+generated views -- see "The behavioural Verilog model" below.
+
+## Status (2026-12-06): a generated LEF abstract of the full 1RW macro
+
+`sram_256x32.lef` is `klt lef-abstract`'s abstract of the committed macro
+GDS (`layout/macro/sram_256x32.gds`) -- the view a consumer places as a hard
+macro (issue #199, the `consumes` edge of the #197 consumer request). It is
+generated, not hand-written, and named `sram_256x32` like the GDS top cell
+and the behavioural model.
+
+| | |
+|---|---|
+| Socket descriptor | `sram_256x32.socket.json` -- the 109 pins of `design/check_macro_pins.py`'s `expected()` (`A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]`, `VDD`, `VSS`), placed where the GDS labels them, by `gen_socket.py`; each `direction` is the behavioural model's own port declaration |
+| `klt socket-check` | **`status: pass`** -- outline pass, all 109 pins matched, both supply ports edge-accessible (`reports/sram_256x32.socket-check.json`) |
+| LEF abstract | `sram_256x32.lef` -- `MACRO sram_256x32`, `CLASS BLOCK`, `SIZE 669.3300 BY 611.6250` (the GDS bounding box), 109 `PIN` blocks, 42,246 `OBS` shapes across Metal1/Metal2/Metal3 |
+| `klt lef-abstract` | **109 drawn, 0 synthesized, 0 none -- `unroutable_pins[]` and `warnings[]` are empty**, `self_check: pass`, `power_pins: pass` (`reports/sram_256x32.lef-abstract.json`) |
+| `views/check_lef.py` | **pass** -- the pin set is exactly the 109 with no duplicate, every `DIRECTION` is the model's, and every `PIN` + `OBS` coordinate is the drawn metal with the GDS origin subtracted |
+
+Everything above is reproduced end-to-end by `./views/verify.sh` (steps 1
+and 3-5). What the abstract does and does not prove is in "The full-macro
+abstract" and "What this does and does not prove" below.
 
 ## Status (2026-09-10): a real, generated LEF abstract of the array core
 
@@ -27,8 +48,8 @@ until the first work lands here").
 | `klt lef-abstract` | Run unmodified under the released `klayout-tools==0.8.0` (`uvx`, never the host `klt`); the committed LEF/JSON are its output (the one `tech_lef` host-path field is `~`-redacted, see "Reproducibility and hygiene"). Issue #182 retired the runtime-patch wrapper that earlier releases needed for klayout-tools#1613 |
 | Pin geometry | **322 drawn, 0 synthesized, 0 none -- `unroutable_pins[]` is empty, `warnings[]` is empty** (was 322 synthesized under klt 0.4.0 -- klayout-tools#1614 fixed; see "Pin geometry" below) |
 
-Everything above is reproduced end-to-end by `./views/verify.sh`. What is
-*not* claimed is in "What this does and does not prove".
+Everything above is reproduced end-to-end by `./views/verify.sh` (step 2).
+What is *not* claimed is in "What this does and does not prove".
 
 ## What's in this directory
 
@@ -36,11 +57,18 @@ Everything above is reproduced end-to-end by `./views/verify.sh`. What is
 views/
   README.md                             this file
   verify.sh                             regenerate + re-run every check quoted here
-  gen_socket.py                         generates sram_256x32_array.socket.json
-                                        from layout/sram_256x32/generate.py's
-                                        own drawn label geometry
+  gen_socket.py                         generates both socket descriptors:
+                                        sram_256x32_array.socket.json from
+                                        layout/sram_256x32/generate.py's own drawn
+                                        label geometry, sram_256x32.socket.json
+                                        from the committed macro GDS
+  sram_256x32.socket.json               committed socket descriptor of the full
+                                        macro (109 pins, issue #199)
+  sram_256x32.lef                       committed LEF abstract of the full macro
   sram_256x32_array.socket.json         committed, deterministic socket descriptor
-  sram_256x32_array.lef                 committed LEF abstract
+  sram_256x32_array.lef                 committed LEF abstract, array core only
+  check_lef.py                          checks sram_256x32.lef against the macro
+                                        GDS, the #198 pin list and the model
   sram_256x32.v                         behavioural (functional-only) Verilog model
                                         of the 1RW macro, written from
                                         spec/macro-interface-decision.md (issue #468)
@@ -50,17 +78,37 @@ views/
                                         runs the bench (engine: icarus)
   check_model.sh                        the one command: pin check + bench, no PDK
   reports/
+    sram_256x32.socket-check.json       committed klt socket-check response
+    sram_256x32.lef-abstract.json       committed klt lef-abstract response
     sram_256x32_array.socket-check.json committed klt socket-check response
     sram_256x32_array.lef-abstract.json committed klt lef-abstract response
 ```
 
-## Scope: the storage-array core's LEF, and the 1RW macro interface's model
+## Scope: two LEF abstracts -- the full macro's, and the array core's
 
-The **LEF abstract** in this directory is generated from
-`layout/sram_256x32/sram_256x32_array.gds`. It exposes the storage-array
-core's 322 pins (`WL0..WL255`, `BL0..BL31`, `BLB0..BLB31`, `VDD`, `VSS`).
-The macro layout with periphery is a separate GDS at
-`layout/macro/sram_256x32.gds`.
+Two **LEF abstracts** are committed here, both generated by `klt
+lef-abstract` under the released `klayout-tools==0.8.0`:
+
+* **`sram_256x32.lef` -- the full 1RW macro (issue #199), the consumer's
+  view.** Generated from the committed macro GDS
+  `layout/macro/sram_256x32.gds` and `sram_256x32.socket.json`, it exposes
+  the ratified 109-pin interface of `spec/macro-interface-decision.md`
+  (`A[7:0] CEN GWEN CLK D[31:0] WEN[31:0] Q[31:0] VDD VSS`). The LEF macro,
+  the GDS top cell and the behavioural model are all named `sram_256x32`;
+  a consumer that instantiates the block under another name maps that name
+  to this master. See "The full-macro abstract" below.
+* **`sram_256x32_array.lef` -- the storage-array core only, kept and
+  labelled core-only.** Generated from
+  `layout/sram_256x32/sram_256x32_array.gds`, it exposes the array's raw
+  322 pins (`WL0..WL255`, `BL0..BL31`, `BLB0..BLB31`, `VDD`, `VSS`): no
+  periphery, no decode, no sense -- **not** the macro's interface. It is
+  kept rather than retired because it is not superseded: `WL*`/`BL*`/`BLB*`
+  stay array-internal in the macro abstract, and
+  `spec/periphery-architecture.md` ("Pin placement and layers") relies on
+  "the array abstract still expos[ing] them for array-level checks";
+  `spec/area-clock-pulse-power-decision.md` cites this file for the
+  core-only per-bit area. Its own evidence is the "Status (2026-09-10)"
+  section and "Pin geometry" below.
 
 The **behavioural model** exposes the 1RW macro pins
 `A[7:0] CEN GWEN CLK D[31:0] WEN[31:0] Q[31:0] VDD VSS` in the order
@@ -147,14 +195,25 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
 ./views/verify.sh
 ```
 
-It regenerates the socket descriptor (fails if it differs from the
-committed bytes), runs `klt socket-check`, then runs `klt lef-abstract`
-(both under the released `klayout-tools==0.8.0` via `uvx`; fails if the
-regenerated `.lef` differs from the committed bytes), and finishes with the
-PDK-free model check of "The behavioural Verilog model" above
-(`views/check_model.sh`, which also runs standalone and in CI's `harness`
-job -- the rest of `verify.sh` needs the PDK, the model check does not).
-Individually:
+1. It regenerates both socket descriptors (fails if either differs from
+   the committed bytes).
+2. For the array core, then 3. for the full macro, it runs `klt
+   socket-check` (fails unless `status: pass`) and `klt lef-abstract` (both
+   under the released `klayout-tools==0.8.0` via `uvx`), fails unless every
+   pin is `drawn`, `unroutable_pins[]` and `warnings[]` are empty and the
+   `self_check` and `power_pins` verdicts pass, and fails if the regenerated
+   `.lef` differs from the committed bytes.
+4. It runs `views/check_lef.py`: the full macro's LEF against the macro
+   GDS, the #198 pin list and the behavioural model (the klayout module
+   only, no PDK).
+5. It fails if anything but the host provenance in the two committed
+   `sram_256x32` reports differs from this run's.
+6. It finishes with the PDK-free model check of "The behavioural Verilog
+   model" above (`views/check_model.sh`, which also runs standalone and in
+   CI's `harness` job).
+
+The commands individually, from the repo root (relative paths, so the
+reports carry no path but the one `tech_lef` field rewritten below):
 
 ```bash
 # 1. socket descriptor (byte-for-byte deterministic -- git diff stays empty)
@@ -176,7 +235,126 @@ uvx --from klayout-tools==0.8.0 klt lef-abstract \
     --class BLOCK --pdk gf180mcuD --format json \
     -o views/sram_256x32_array.lef \
   | sed "s#$HOME#~#g" > views/reports/sram_256x32_array.lef-abstract.json
+
+# 4. the full macro: its descriptor against the committed macro GDS
+uvx --from klayout-tools==0.8.0 klt socket-check \
+    layout/macro/sram_256x32.gds \
+    --socket views/sram_256x32.socket.json --format json \
+  > views/reports/sram_256x32.socket-check.json
+
+# 5. the full macro: LEF abstract, its report minted like the array's
+uvx --from klayout-tools==0.8.0 klt lef-abstract \
+    layout/macro/sram_256x32.gds \
+    --socket views/sram_256x32.socket.json \
+    --macro-name sram_256x32 \
+    --cell-library gf180mcu_fd_sc_mcu9t5v0 \
+    --class BLOCK --pdk gf180mcuD --format json \
+    -o views/sram_256x32.lef \
+  | sed "s#$HOME#~#g" > views/reports/sram_256x32.lef-abstract.json
+
+# 6. the full macro: the LEF against the GDS, the pin list and the model
+uv run --with klayout python3 views/check_lef.py
 ```
+
+## The full-macro abstract (`sram_256x32.lef`, issue #199)
+
+**What it is.** The abstract of the committed macro GDS
+`layout/macro/sram_256x32.gds` (issue #201): its outline, its 109 pins'
+access, and the routing metal a router must stay off, in the form a hard
+macro is placed by. `klt lef-abstract` writes it from two inputs, neither
+hand-edited:
+
+* `sram_256x32.socket.json`, written by `gen_socket.py` from the GDS
+  itself: the top cell's bounding box, and one entry per pin of
+  `design/check_macro_pins.py`'s `expected()` at the position of its GDS
+  label -- `Metal2_Label` (36, 10) for the 107 signals along the bottom
+  edge, `Metal3_Label` (42, 10) for `VDD`/`VSS` along the top. A pin
+  without exactly one label, a label that is not a macro pin, or a model
+  whose ports differ from the pin list stops the generator.
+* The GDS, for the geometry: each `PIN` is the drawn conductor under its
+  label, and `OBS` is every other Metal1/Metal2/Metal3 shape, clipped to
+  the outline.
+
+**Pins.** 109 `PIN` blocks, each one `PORT` with one rectangle:
+
+| Pins | `DIRECTION` / `USE` | `PORT` |
+|---|---|---|
+| `A[7:0]`, `CEN`, `GWEN`, `CLK` (11) | `INPUT` / `SIGNAL` | Metal2 rectangle at the bottom edge, 0.35 um wide, 16.3 um deep |
+| `D[31:0]`, `WEN[31:0]` (64) | `INPUT` / `SIGNAL` | Metal2 rectangle at the bottom edge, 0.35 um wide, 195.025 um deep |
+| `Q[31:0]` (32) | `OUTPUT` / `SIGNAL` | as `D`/`WEN` |
+| `VDD` | `INOUT` / `POWER` | Metal3 strap across the full 669.33 um width at the top, touching the top edge |
+| `VSS` | `INOUT` / `GROUND` | Metal3 strap under `VDD`'s, its top 2.5 um short of the edge |
+
+The slice pins' stubs are far longer than the foundry's 5 um because the
+control block sits below the array bands (`layout/macro/generate.py`).
+`DIRECTION` is the behavioural model's port declaration
+(`verilog_port_directions()` in `design/check_macro_pins.py`), so the LEF
+and `sram_256x32.v` cannot disagree; the vocabulary is the foundry LEF's,
+which `spec/periphery-architecture.md` reads the same `INPUT`/`OUTPUT`/
+`INOUT` and `SIGNAL`/`POWER`/`GROUND` from. Placement follows that record's
+"Pin placement and layers": signals on Metal2 at the bottom edge with
+`D[i]`/`WEN[i]`/`Q[i]` in slice `i` increasing along `x`, supplies as
+Metal3 straps at the top. `klt socket-check` grades the two supplies as
+edge-accessible ports: `VDD` on the left, right and top edges, `VSS` on the
+left and right (its top corridor is `VDD`'s strap).
+
+**Coordinates: the GDS is not drawn at the origin.** The GDS top cell
+spans (0, -252.525) to (669.330, 359.100) um, and `klt lef-abstract` moves
+every coordinate into the macro's own frame: a LEF `x` is the GDS `x`, a
+LEF `y` is the GDS `y` + 252.525, the lower-left corner is (0, 0), and
+`SIZE` is the bounding box's 669.3300 BY 611.6250. `D[0]`, labelled at
+(15.095, -251.875) in the GDS, is `RECT 14.9200 0.0000 15.2700 195.0250`
+in the LEF. `views/check_lef.py` is the check on this. It reads the LEF
+back and requires every `PIN` + `OBS` shape (42,355 of them) to equal the
+drawn Metal1/Metal2/Metal3 once that origin is subtracted, each `PORT` to
+contain its GDS label and reach its edge, `SIZE` to be the GDS bounding
+box, the pin set to be exactly the 109 with no duplicate, and every
+`DIRECTION` to be the model's. It needs only the klayout module, so it runs
+without the PDK: in `views/verify.sh` (step 4), and in CI's `harness` job
+(`npm run test:lef`, a leg of `npm run check:ci` -- not of `npm run test`,
+which stays runnable without klayout). Its own tests are
+`scripts/ci/test_check_lef.py`; they skip when klayout is absent. A LEF
+written in raw GDS coordinates fails it with 221 problems, and the same
+abstract still passes when the whole GDS is moved in its frame.
+
+**Obstructions.** 42,246 `OBS` shapes (38,469 Metal1, 3,322 Metal2, 455
+Metal3; 39,027 of them `POLYGON`s), exact to the drawn metal with the pin
+rectangles removed -- the same no-coarsening behaviour the array abstract
+has, so the file is 7.08 MiB (the array core's is 4.97 MiB). The pinned klt
+has no other mode: `--obs-mode coarse` landed upstream after it
+([klayout-tools#4283](https://github.com/2AMLogic/klayout-tools/issues/4283)), and is the route to a compact file once
+the repo's klt pin moves. The size is under the 8 MiB tracked-blob cap of
+`scripts/ci/check-repo-hygiene.sh`, with 0.92 MiB to spare.
+
+**What it does not prove:**
+
+* **A placed, routed macro.** `klt place-and-route` has not been run
+  against this abstract, any more than against the array core's.
+* **A GDS that lands on its LEF outline in a DEF-to-GDS merge.** The LEF
+  says `FOREIGN sram_256x32 0 0`, although the GDS is drawn 252.525 um
+  lower than the LEF frame, and nothing in the LEF records that offset.
+  KLayout's LEF/DEF reader takes `FOREIGN x y` as the GDS coordinates of
+  the macro's origin: with `FOREIGN sram_256x32 0 -252.525` it puts the
+  GDS on the LEF outline, and with `0 0` the merged content lands
+  252.525 um south of it (measured on a synthetic block, klayout
+  0.30.14). `klt lef-abstract` hardcodes `0 0`
+  ([klayout-tools#9153](https://github.com/2AMLogic/klayout-tools/issues/9153)); the committed file is its unmodified
+  output, so a consumer merging this macro's GDS under a placed instance
+  must apply the offset itself until that is fixed.
+* **Timing.** None, as for the model; that is #200.
+
+**Tool friction filed** while generating it (each reproduced on the pinned
+0.8.0 and still present in the latest release, 0.10.0):
+[klayout-tools#9153](https://github.com/2AMLogic/klayout-tools/issues/9153) -- the `FOREIGN` origin above;
+[klayout-tools#9154](https://github.com/2AMLogic/klayout-tools/issues/9154) -- `klt socket-check`'s `power_ports` facts
+look only at a pin's declared label datatype, so a supply labelled on a
+label-purpose datatype reads `geometry_source: none` although
+`klt lef-abstract` finds its conductor (the descriptor here names
+`metal_layer` for `VDD`/`VSS`, which is what makes the supply verdict
+true); [klayout-tools#9155](https://github.com/2AMLogic/klayout-tools/issues/9155) -- the `lef-abstract` report's
+`tech_lef` is a home-absolute path, which klt's own
+`klt env-provenance lint-envelope` rejects (the committed report has it
+rewritten to `~`).
 
 ## Pin geometry: every pin comes back `drawn`
 
@@ -219,6 +397,10 @@ each whole pad is now its pin's `PORT`, so nothing is left over for `OBS`). `SIZ
 The `PORT` geometry comes from drawn metal in the array core. Routability
 of this LEF remains untested with `klt place-and-route`.
 
+The full macro's abstract gets the same answer for the same reason: its
+pins are labelled on `Metal2_Label`/`Metal3_Label` and drawn on the sibling
+datatypes, so all 109 come back `drawn`.
+
 ## Comparison against the foundry's own abstract
 
 `spec/sram.md` "Corner set" already takes a comparison-not-copy stance for
@@ -226,28 +408,33 @@ Liberty; the same applies here. Read directly from the PDK's shipped
 `libs.ref/gf180mcu_fd_ip_sram/lef/gf180mcu_fd_ip_sram__sram256x8m8wm1.lef`
 (`~/.ciel/gf180mcuD`) against this repo's own generated abstract:
 
-| | Foundry `sram256x8m8wm1` | This repo's `sram_256x32_array` (core) |
-|---|---|---|
-| Scope | Full 1RW macro (`A[7:0]`, `CEN`, `CLK`, `D[7:0]`, `GWEN`, `Q[7:0]`, `WEN[7:0]`, `VDD`, `VSS` -- 37 pins) with periphery | Storage-array core only (`WL0..WL255`, `BL0..BL31`, `BLB0..BLB31`, `VDD`, `VSS` -- 322 pins), no periphery -- **not the same interface**, see "Scope" above |
-| `CLASS` | `BLOCK` | `BLOCK` (same) |
-| `SIZE` | 431.860 BY 340.880 um (0.1472 mm²) | 143.1500 BY 1382.4000 um (0.1979 mm²) -- exactly the GDS bbox (`layout/README.md`); 142.72 um of tiled cells plus the 0.43 um wordline landing-pad strip issue #121 added |
-| `SYMMETRY` | `X Y R90` | **none declared.** The foundry macro's rows/columns are built to be mirror-safe by construction; this array's cells are tiled by plain translation only (`layout/README.md` "Area" #1: "No mirroring"), and mirrored placement of this abstract has never been checked, so this repo does not claim a symmetry it has not verified -- consistent with "no claim without a testbench" |
-| Pin `USE`/`DIRECTION` | Standard LEF vocabulary: `INPUT`/`OUTPUT`/`INOUT`, `SIGNAL`/`POWER`/`GROUND` | Same vocabulary, this repo's own name-based heuristic (issue #120 Scope item 1): `WL*` `INPUT`/`SIGNAL`, `BL*`/`BLB*` `INOUT`/`SIGNAL`, `VDD` `INOUT`/`POWER`, `VSS` `INOUT`/`GROUND` |
-| Pin `geometry_source` | 100% real drawn geometry (a hand/tool-authored macro LEF, not `klt`-generated) | 100% (322/322) drawn, 0% synthesized, 0% none (klt 0.6.0) -- see "Pin geometry" above |
-| `OBS` layers | `Nwell`, `Metal1`, `Metal2`, `Metal3` | `Metal1`, `Metal2` (`Metal3` is entirely `PORT`; `Poly2` and `Nwell` excluded -- neither is `TYPE ROUTING` in the resolved tech LEF, so `klt lef-abstract` never represents them, matching its own documented scope: "irrelevant to a digital router working only in metal") |
-| `OBS` shape count / form | A handful of large `RECT`s per layer (a coarse, macro-interior guard-box abstraction) | 32,896 shapes (32,832 Metal1 + 64 Metal2), a mix of `RECT` and `POLYGON` -- every individually-merged shape reported exactly, no coarsening. This is a real, honest difference in abstraction philosophy, not a defect in either: the foundry's own LEF trades precision for a small file (26 KB); `klt lef-abstract` has no coarsening option today, so this repo's abstract is exact but large (`sram_256x32_array.lef` is ~5 MB) |
-| `FOREIGN`/`ORIGIN` | `FOREIGN gf180mcu_fd_ip_sram__sram256x8m8wm1 ; ORIGIN 0.000 0.000 ;` | `FOREIGN sram_256x32_array 0 0 ; ORIGIN 0 0 ;` (same convention, `klt`'s own default formatting) |
+| | Foundry `sram256x8m8wm1` | This repo's `sram_256x32_array` (core) | This repo's `sram_256x32` (full macro) |
+|---|---|---|---|
+| Scope | Full 1RW macro (`A[7:0]`, `CEN`, `CLK`, `D[7:0]`, `GWEN`, `Q[7:0]`, `WEN[7:0]`, `VDD`, `VSS` -- 37 pins) with periphery | Storage-array core only (`WL0..WL255`, `BL0..BL31`, `BLB0..BLB31`, `VDD`, `VSS` -- 322 pins), no periphery -- **not the same interface**, see "Scope" above | Full 1RW macro (`A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]`, `VDD`, `VSS` -- 109 pins) with periphery: the same interface at 32 bits, the 72 extra pins being the wider `D`/`Q` and the per-bit `WEN` (`spec/macro-interface-decision.md`) |
+| `CLASS` | `BLOCK` | `BLOCK` (same) | `BLOCK` (same) |
+| `SIZE` | 431.860 BY 340.880 um (0.1472 mm²) | 143.1500 BY 1382.4000 um (0.1979 mm²) -- exactly the GDS bbox (`layout/README.md`); 142.72 um of tiled cells plus the 0.43 um wordline landing-pad strip issue #121 added | 669.3300 BY 611.6250 um (0.4094 mm²) -- exactly the GDS bbox |
+| `SYMMETRY` | `X Y R90` | **none declared.** The foundry macro's rows/columns are built to be mirror-safe by construction; this array's cells are tiled by plain translation only (`layout/README.md` "Area" #1: "No mirroring"), and mirrored placement of this abstract has never been checked, so this repo does not claim a symmetry it has not verified -- consistent with "no claim without a testbench" | **none declared**, for the same reason: the macro's two array halves are mirror images of one drawn half (`layout/macro/generate.py`), which is a statement about how it was assembled, and mirrored placement of the whole macro has not been checked |
+| Pin `USE`/`DIRECTION` | Standard LEF vocabulary: `INPUT`/`OUTPUT`/`INOUT`, `SIGNAL`/`POWER`/`GROUND` | Same vocabulary, this repo's own name-based heuristic (issue #120 Scope item 1): `WL*` `INPUT`/`SIGNAL`, `BL*`/`BLB*` `INOUT`/`SIGNAL`, `VDD` `INOUT`/`POWER`, `VSS` `INOUT`/`GROUND` | Same vocabulary, from two stated sources: `DIRECTION` is the behavioural model's port declaration, `USE` is `SIGNAL` or, for `VDD`/`VSS`, `POWER`/`GROUND` |
+| Pin `geometry_source` | 100% real drawn geometry (a hand/tool-authored macro LEF, not `klt`-generated) | 100% (322/322) drawn, 0% synthesized, 0% none (klt 0.6.0) -- see "Pin geometry" above | 100% (109/109) drawn, 0% synthesized, 0% none (klt 0.8.0) |
+| `OBS` layers | `Nwell`, `Metal1`, `Metal2`, `Metal3` | `Metal1`, `Metal2` (`Metal3` is entirely `PORT`; `Poly2` and `Nwell` excluded -- neither is `TYPE ROUTING` in the resolved tech LEF, so `klt lef-abstract` never represents them, matching its own documented scope: "irrelevant to a digital router working only in metal") | `Metal1`, `Metal2`, `Metal3` (`Poly2`/`Nwell` excluded as before) |
+| `OBS` shape count / form | A handful of large `RECT`s per layer (a coarse, macro-interior guard-box abstraction) | 32,896 shapes (32,832 Metal1 + 64 Metal2), a mix of `RECT` and `POLYGON` -- every individually-merged shape reported exactly, no coarsening. This is a real, honest difference in abstraction philosophy, not a defect in either: the foundry's own LEF trades precision for a small file (26 KB); `klt lef-abstract` has no coarsening option today, so this repo's abstract is exact but large (`sram_256x32_array.lef` is ~5 MB) | 42,246 shapes, mostly `POLYGON` -- exact as well, so large in proportion (`sram_256x32.lef` is ~7.1 MB); the upstream coarse mode is noted under "The full-macro abstract" |
+| `FOREIGN`/`ORIGIN` | `FOREIGN gf180mcu_fd_ip_sram__sram256x8m8wm1 ; ORIGIN 0.000 0.000 ;` | `FOREIGN sram_256x32_array 0 0 ; ORIGIN 0 0 ;` (same convention, `klt`'s own default formatting; the array GDS is drawn at the origin) | `FOREIGN sram_256x32 0 0 ; ORIGIN 0 0 ;` -- the same text, but not right for this macro, whose GDS is not drawn at the origin: see "The full-macro abstract" (klayout-tools#9153) |
 
-Macro-level area comparison is not meaningful here for the same reason
-`layout/README.md` "Area" already gives for the bitcell/array: the foundry
-macro is periphery-dominated and this array has none.
+Macro-level area comparison is not meaningful for the array core, for the
+same reason `layout/README.md` "Area" already gives for the bitcell/array:
+the foundry macro is periphery-dominated and the core has no periphery. The
+full macro's own area is now on record in its LEF (`SIZE`, 0.4094 mm²);
+`spec/area-clock-pulse-power-decision.md`'s "Macro area" row still reads
+"not yet measured" because it is a dated record -- updating it is a `spec/`
+change, not this directory's.
 
 ## Reproducibility and hygiene
 
 - `klt` 0.8.0 (`klayout-tools==0.6.0`, PyPI, run via `uvx --from
   klayout-tools==0.8.0 klt`; the same pin `signoff/regenerate.sh` uses -- never
   the `klt` on the host)
-- `klayout` pip package 0.30.12 (resolved by the `uvx` environment)
+- `klayout` pip package 0.30.12 (resolved by the `uvx` environment) when
+  the array core's reports were minted; 0.30.14 for the full macro's
 - PDK: `gf180mcuD`, tech LEF resolved via `--cell-library
   gf180mcu_fd_sc_mcu9t5v0` (the 9-track standard-cell library). Both
   libraries' tech LEFs declare the same Metal1-Metal3 `TYPE ROUTING` and
@@ -281,7 +468,12 @@ macro is periphery-dominated and this array has none.
   the `sed "s#$HOME#~#g"` in the command above (`klt` itself prints the
   absolute path) (`~/.ciel/gf180mcuD/...`), the same symbolic
   convention `layout/README.md`'s own "Tool / PDK versions" section already
-  uses.
+  uses. The full macro's two reports are minted the same way (commands
+  above, from the repo root with relative paths); `views/verify.sh` step 5
+  fails if anything in them but that provenance differs from a fresh run.
+  The rewrite is load-bearing: `klt env-provenance lint-envelope`, klt's
+  own absolute-path linter, rejects the un-rewritten `lef-abstract`
+  report on exactly that field (klayout-tools#9155).
 
 ## What this does and does not prove
 
@@ -294,6 +486,11 @@ macro is periphery-dominated and this array has none.
 * A real LEF abstract exists: `MACRO sram_256x32_array`, `SIZE` matching
   the GDS bbox exactly, one `PIN` per declared port, `OBS` covering every
   routing-layer shape not claimed by a pin.
+* A real LEF abstract of the full 1RW macro exists: `MACRO sram_256x32`,
+  `SIZE` matching the macro GDS bounding box, exactly the 109 ratified pins
+  with the behavioural model's directions, every pin backed by drawn metal
+  (`unroutable_pins[]` empty), and `PIN` + `OBS` covering exactly the drawn
+  routing metal once the GDS origin is subtracted (`views/check_lef.py`).
 * Every declared port has routing-layer metal on its net: `unroutable_pins[]`
   is empty and no pin reports `geometry_source: "none"`. The 256 wordlines
   reach Metal1 through a real Poly2-to-Metal1 contact per row, and that
@@ -318,12 +515,12 @@ macro is periphery-dominated and this array has none.
 **Does not prove**:
 
 * **A routable macro.** Place-and-route and a LEF-vs-netlist wiring
-  cross-check remain untested for this array-core LEF.
-* **The physical 1RW macro interface.** The LEF exposes the array's raw
-  row and column ports. The Verilog model describes the digital behaviour
-  of the macro pins. The periphery schematics (`design/README.md`) and
-  reduced-array SPICE results (`sim/macro-smoke/README.md`) are documented
-  separately.
+  cross-check remain untested for both abstracts.
+* **A placed macro whose GDS lands where its LEF says.** The macro
+  abstract describes the 109-pin interface and `views/check_lef.py` ties
+  its geometry to the GDS; the macro has not been through a flow, and a
+  DEF-to-GDS merge displaces its GDS by the origin offset the LEF does not
+  record (klayout-tools#9153).
 * **Liberty timing.** `spec/sram.md` deliverable 3, not started (the next
   seed after this one). The behavioural model is **not** a substitute for
   it: it has no timing at all, no `specify` block, no delays, and asserts
@@ -348,6 +545,18 @@ macro is periphery-dominated and this array has none.
 - [2AMLogic/klayout-tools#1614](https://github.com/2AMLogic/klayout-tools/issues/1614) --
   the pin-layer gap that made every metal-backed pin report `synthesized`
   (closed).
+- `layout/macro/sram_256x32.gds` and `layout/macro/check_pins.py` -- the
+  macro the full abstract is generated from, and the GDS-side pin check
+  (`layout/verify.sh` step 5f) whose rules `views/check_lef.py` mirrors on
+  the LEF.
+- [klayout-tools#9153](https://github.com/2AMLogic/klayout-tools/issues/9153),
+  [klayout-tools#9154](https://github.com/2AMLogic/klayout-tools/issues/9154),
+  [klayout-tools#9155](https://github.com/2AMLogic/klayout-tools/issues/9155) -- the three gaps met while abstracting
+  the full macro (`FOREIGN` origin, `power_ports` label datatype,
+  `tech_lef` home path).
+- [gf180-sram#199](https://github.com/2AMLogic/gf180-sram/issues/199) --
+  the full-macro LEF abstract; [gf180-sram#201](https://github.com/2AMLogic/gf180-sram/issues/201)
+  the macro GDS it abstracts.
 - [gf180-sram#121](https://github.com/2AMLogic/gf180-sram/issues/121) --
   added the Metal1 wordline landing pads that closed the
   `unroutable_pins[]` gap (all 256 `WL<row>` pins).

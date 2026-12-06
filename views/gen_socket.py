@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Generate ``sram_256x32_array.socket.json`` -- the `klt socket-check` /
-`klt lef-abstract` socket descriptor for the 256 x 32 array, straight from
-``layout/sram_256x32/generate.py``'s own drawn geometry.
+"""Generate the socket descriptors `klt socket-check` / `klt lef-abstract`
+read, one per committed layout:
 
-## Why this reads the layout back instead of re-deriving coordinates
+* ``sram_256x32_array.socket.json`` -- the 256 x 32 storage-array core, straight
+  from ``layout/sram_256x32/generate.py``'s own drawn geometry;
+* ``sram_256x32.socket.json`` -- the full 1RW macro, from the committed
+  ``layout/macro/sram_256x32.gds`` and the behavioural model's port
+  declarations (issue #199).
+
+## The array core: why this reads the layout back instead of re-deriving coordinates
 
 ``layout/sram_256x32/generate.py`` already computes every port's exact
 position once, when it draws that port's text label (``BL<col>``/
@@ -57,17 +62,49 @@ is driven into the array, never driven out of it, in this core-only macro);
 write, and sensed, on a read, by periphery this macro does not draw);
 ``VDD`` -> ``INOUT``/``POWER``; ``VSS`` -> ``INOUT``/``GROUND``.
 
+## The full macro: the committed GDS and the behavioural model
+
+The macro's descriptor (issue #199) is read from the committed
+``layout/macro/sram_256x32.gds`` -- the file `klt lef-abstract` abstracts and
+``layout/macro/check_pins.py`` checks -- not from ``layout/macro/generate.py``'s
+``build()``. That generator re-reads five committed block GDS files and the
+64 x 128 array to assemble the macro, and ``layout/verify.sh`` step 1 already
+proves the committed file is what it draws. There is one ``pins[]`` entry per
+name of ``design/check_macro_pins.py``'s ``expected()``, placed where the GDS
+labels it: ``Metal2_Label`` (36, 10) for the 107 signals at the bottom edge,
+``Metal3_Label`` (42, 10) for ``VDD``/``VSS`` along the top. A pin without
+exactly one label, a label the pin list does not name, or a model whose ports
+differ from that list fails the run; nothing is skipped or defaulted.
+
+``direction`` is the behavioural model ``sram_256x32.v``'s own port
+declaration (``verilog_port_directions``), so the LEF ``PIN DIRECTION``
+cannot drift from the model a consumer simulates with; ``use`` is
+``SIGNAL``, or ``POWER`` for ``VDD`` and ``GROUND`` for ``VSS``. The outline
+is the GDS bounding box in GDS coordinates, lower-left corner at
+(0, -252.525) um, which is the frame `klt socket-check` checks and the one
+`klt lef-abstract` shifts out of.
+
+The two supplies also declare ``metal_layer`` -- the Metal3 they are drawn
+on, where the label datatype (42, 10) carries text only -- and the
+descriptor requests ``power_ports``, so `klt socket-check` grades each supply
+for an edge-accessible port instead of reporting ``geometry_source: none``
+against the label datatype. ``VDD``'s strap touches the top, left and right
+edges; ``VSS``'s sits under ``VDD``'s, its top 2.5 um short of the edge, and
+reaches the left and right edges.
+
 ## Determinism
 
 Run from the repo root::
 
-    uv run --with klayout python3 views/gen_socket.py
+    uv run --with klayout python3 views/gen_socket.py               # both descriptors
+    uv run --with klayout python3 views/gen_socket.py --target macro
 
-Writes ``views/sram_256x32_array.socket.json`` (or ``--out``'s target) with
-a fixed, sorted key order and 2-space indent, so re-running leaves ``git
+Writes ``views/sram_256x32_array.socket.json`` (or ``--out``'s target) and
+``views/sram_256x32.socket.json`` (or ``--macro-out``'s target) with a
+fixed, sorted key order and 2-space indent, so re-running leaves ``git
 diff`` empty -- exactly the same determinism contract
 ``layout/sram_256x32/generate.py``'s GDS output already makes, extended to
-this descriptor.
+these descriptors.
 """
 
 from __future__ import annotations
@@ -80,7 +117,12 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(_HERE, "..")))
 
-from layout.common import load_module  # noqa: E402  (repo root put on sys.path above)
+from layout.common import L_METAL3, ROOT, load_module  # noqa: E402  (repo root put on sys.path above)
+
+MACRO_GDS = "layout/macro/sram_256x32.gds"
+MACRO_MODEL = "views/sram_256x32.v"
+MACRO_TOP = "sram_256x32"
+SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
 
 
 def _classify(name: str) -> tuple[str, str]:
@@ -147,27 +189,111 @@ def build_descriptor(array_gen, rows: int, cols: int) -> dict:
     }
 
 
+def build_macro_descriptor(gds_path: str, model_path: str, pins_mod) -> dict:
+    """``klt.socket/1`` descriptor of the full macro: the top cell's bounding
+    box, and one pin per name of ``pins_mod.expected()`` where the GDS labels
+    it, classified from the model's port declarations."""
+    import klayout.db as kdb
+
+    names = pins_mod.expected()
+    directions = pins_mod.verilog_port_directions(model_path)
+    if sorted(directions) != sorted(names):
+        raise SystemExit(f"{model_path}: its ports differ from the expected() pin list")
+
+    layout = kdb.Layout()
+    layout.read(gds_path)
+    top = layout.cell(MACRO_TOP)
+    if top is None:
+        raise SystemExit(f"{gds_path}: no top cell {MACRO_TOP}")
+    dbu = layout.dbu
+    bbox = top.bbox()
+    labels = {}
+    for layer_index in layout.layer_indexes():
+        info = layout.get_info(layer_index)
+        for shape in top.shapes(layer_index).each():
+            if shape.is_text():
+                labels.setdefault(shape.text.string, []).append(
+                    ((info.layer, info.datatype), shape.text.x, shape.text.y)
+                )
+
+    pins = []
+    for name in names:
+        hits = labels.pop(name, [])
+        if len(hits) != 1:
+            raise SystemExit(f"{gds_path}: {len(hits)} label(s) named {name} in {MACRO_TOP}, expected one")
+        layer_pair, x, y = hits[0]
+        pin = {
+            "name": name,
+            "layer": list(layer_pair),
+            "x": round(x * dbu, 6),
+            "y": round(y * dbu, 6),
+            "direction": directions[name],
+            "use": SUPPLY_USE.get(name, "SIGNAL"),
+        }
+        if name in SUPPLY_USE:
+            pin["metal_layer"] = list(L_METAL3)
+        pins.append(pin)
+    if labels:
+        raise SystemExit(f"{gds_path}: label(s) in {MACRO_TOP} that are not macro pins: {sorted(labels)}")
+    pins.sort(key=lambda p: p["name"])
+
+    return {
+        "schema": "klt.socket/1",
+        "name": MACRO_TOP,
+        "outline": {
+            "x0": round(bbox.left * dbu, 6),
+            "y0": round(bbox.bottom * dbu, 6),
+            "x1": round(bbox.right * dbu, 6),
+            "y1": round(bbox.top * dbu, 6),
+        },
+        "pins": pins,
+        "power_ports": {},
+    }
+
+
+def write_descriptor(descriptor: dict, path: str) -> None:
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(descriptor, handle, indent=2, sort_keys=False)
+        handle.write("\n")
+    print(f"wrote {path}")
+    print(f"{len(descriptor['pins'])} pins, outline {descriptor['outline']}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--target",
+        choices=("all", "array", "macro"),
+        default="all",
+        help="which descriptor to write (default: both)",
+    )
     parser.add_argument("--rows", type=int, default=None, help="default: the array generator's own ROWS (256)")
     parser.add_argument("--cols", type=int, default=None, help="default: the array generator's own COLS (32)")
     parser.add_argument(
         "-o",
         "--out",
         default=os.path.join(_HERE, "sram_256x32_array.socket.json"),
+        help="the array core descriptor's output path",
+    )
+    parser.add_argument(
+        "--macro-out",
+        default=os.path.join(_HERE, "sram_256x32.socket.json"),
+        help="the full-macro descriptor's output path",
     )
     args = parser.parse_args()
 
-    array_gen = load_module("sram_array_generate", "layout/sram_256x32/generate.py")
-    rows = args.rows if args.rows is not None else array_gen.ROWS
-    cols = args.cols if args.cols is not None else array_gen.COLS
+    if args.target in ("all", "array"):
+        array_gen = load_module("sram_array_generate", "layout/sram_256x32/generate.py")
+        rows = args.rows if args.rows is not None else array_gen.ROWS
+        cols = args.cols if args.cols is not None else array_gen.COLS
+        write_descriptor(build_descriptor(array_gen, rows, cols), args.out)
 
-    descriptor = build_descriptor(array_gen, rows, cols)
-    with open(args.out, "w", encoding="utf-8") as handle:
-        json.dump(descriptor, handle, indent=2, sort_keys=False)
-        handle.write("\n")
-    print(f"wrote {args.out}")
-    print(f"{len(descriptor['pins'])} pins, outline {descriptor['outline']}")
+    if args.target in ("all", "macro"):
+        pins_mod = load_module("_gen_socket_macro_pins", "design/check_macro_pins.py")
+        descriptor = build_macro_descriptor(
+            os.path.join(ROOT, MACRO_GDS), os.path.join(ROOT, MACRO_MODEL), pins_mod
+        )
+        write_descriptor(descriptor, args.macro_out)
 
 
 if __name__ == "__main__":
