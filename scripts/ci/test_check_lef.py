@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""Tests for views/check_lef.py (issue #199).
+
+``views/check_lef.py`` holds the full-macro LEF abstract against three
+things it must agree with: the macro GDS it was abstracted from, the #198
+pin list, and the behavioural model's port directions. These tests pin that
+on a four-pin block small enough to read, with no PDK, no klt and no netlist:
+
+* the outline is the GDS bounding box and every LEF coordinate is the GDS
+  one less the bounding box's lower-left corner -- the fixture's origin sits
+  at (1, -5) um, so an abstract written in raw GDS coordinates fails, and
+  FOREIGN must track a move of the design in the GDS frame;
+* PIN + OBS together cover exactly the drawn routing metal: a RECT or POLYGON
+  vertex over no metal, and drawn metal in neither, each fail;
+* a pin's PORT is one rectangle on its layer that contains its GDS label; a
+  signal pin reaches the bottom edge, a supply strap lies in the top 12 um
+  and touches an edge (VSS misses the top edge -- VDD's strap is above it --
+  and reaches the left and right edges instead); DIRECTION is the model's and
+  USE is SIGNAL, POWER or GROUND;
+* the pin set is exactly the expected one: a missing, an extra and a
+  duplicated PIN each fail, as does a second MACRO or an unclosed block.
+
+Each failing case changes one thing and leaves the rest consistent, so the
+one error reported is the rule's own.
+
+Run: python3 scripts/ci/test_check_lef.py   (or via `npm run test`)
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, ROOT)
+
+HAS_KLAYOUT = importlib.util.find_spec("klayout") is not None
+
+if HAS_KLAYOUT:  # views/check_lef.py imports klayout.db at module level
+    import klayout.db as kdb  # noqa: E402
+
+    from layout.common import load_module  # noqa: E402
+
+    check_lef = load_module("_check_lef_test", "views/check_lef.py")
+
+# ---------------------------------------------------------------------------
+# The fixture: 20 x 30 um, lower-left corner at (1, -5) um, dbu 1 nm
+# ---------------------------------------------------------------------------
+TOP = "tiny"
+NAMES = ["A[0]", "Q[0]", "VDD", "VSS"]
+DIRECTIONS = {"A[0]": "INPUT", "Q[0]": "OUTPUT", "VDD": "INOUT", "VSS": "INOUT"}
+
+# Two Metal2 stubs at the bottom edge and an interior wire; two Metal3 straps
+# at the top edge; an L-shaped Metal1 block; a Poly2 gate that no abstract
+# represents.
+GDS_BOXES = {
+    (34, 0): [(4000, 0, 8000, 1000), (4000, 1000, 5000, 2000)],
+    (36, 0): [(2000, -5000, 3000, -2000), (5000, -5000, 6000, -2000), (15000, 1000, 19000, 1500)],
+    (42, 0): [(1000, 24000, 21000, 24500), (1000, 24500, 21000, 25000)],
+    (30, 0): [(12000, -3000, 14000, -2000)],
+}
+GDS_LABELS = {
+    (36, 10): [("A[0]", 2500, -4000), ("Q[0]", 5500, -4000)],
+    (42, 10): [("VSS", 11000, 24250), ("VDD", 11000, 24750)],
+}
+
+# The delivered view records the GDS lower-left in FOREIGN and uses local geometry.
+LEF = """\
+VERSION 5.7 ;
+BUSBITCHARS "[]" ;
+DIVIDERCHAR "/" ;
+
+MACRO tiny
+  CLASS BLOCK ;
+  FOREIGN tiny 1 -5 ;
+  ORIGIN 0 0 ;
+  SIZE 20.0000 BY 30.0000 ;
+  PIN A[0]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER Metal2 ;
+        RECT 1.0000 0.0000 2.0000 3.0000 ;
+    END
+  END A[0]
+  PIN Q[0]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER Metal2 ;
+        RECT 4.0000 0.0000 5.0000 3.0000 ;
+    END
+  END Q[0]
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER Metal3 ;
+        RECT 0.0000 29.5000 20.0000 30.0000 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER Metal3 ;
+        RECT 0.0000 29.0000 20.0000 29.5000 ;
+    END
+  END VSS
+  OBS
+    LAYER Metal1 ;
+        POLYGON 3.0000 5.0000 7.0000 5.0000 7.0000 6.0000 4.0000 6.0000 4.0000 7.0000 3.0000 7.0000 ;
+    LAYER Metal2 ;
+        RECT 14.0000 6.0000 18.0000 6.5000 ;
+  END
+END tiny
+END LIBRARY
+"""
+VSS_STRAP = "RECT 0.0000 29.0000 20.0000 29.5000"
+# A second OBS holding the two ends of a VSS strap shortened in its PORT.
+VSS_ENDS = ("  OBS\n    LAYER Metal3 ;\n      RECT 0.0000 29.0000 1.0000 29.5000 ;\n"
+            "      RECT 19.0000 29.0000 20.0000 29.5000 ;\n  END\nEND tiny\n")
+
+
+def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0)) -> None:
+    """Write the fixture; ``shift`` moves every shape and label in the GDS
+    frame without changing the design."""
+    dx, dy = shift
+    ly = kdb.Layout()
+    ly.dbu = 0.001
+    top = ly.create_cell(TOP)
+    for (layer, datatype), rects in boxes.items():
+        shapes = top.shapes(ly.layer(layer, datatype))
+        for x0, y0, x1, y1 in rects:
+            shapes.insert(kdb.Box(x0 + dx, y0 + dy, x1 + dx, y1 + dy))
+    for (layer, datatype), texts in labels.items():
+        shapes = top.shapes(ly.layer(layer, datatype))
+        for string, x, y in texts:
+            shapes.insert(kdb.Text(string, kdb.Trans(x + dx, y + dy)))
+    ly.write(path)
+
+
+def mutated(*replacements: tuple[str, str]) -> str:
+    """The fixture LEF with statements rewritten; a replacement that does not
+    apply cannot pass as a passing control."""
+    text = LEF
+    for old, new in replacements:
+        assert old in text, old
+        text = text.replace(old, new)
+    return text
+
+
+def vss_moved_to(y_dbu: int):
+    """The fixture with VSS's strap and label at GDS ``y_dbu`` instead of the
+    top edge: boxes and labels for a rewritten GDS, and the matching LEF
+    rectangle in the shifted frame."""
+    boxes = {lp: [r for r in rects if r != (1000, 24000, 21000, 24500)] for lp, rects in GDS_BOXES.items()}
+    boxes[(42, 0)].append((1000, y_dbu, 21000, y_dbu + 500))
+    labels = {lp: [(s, x, y_dbu + 250) if s == "VSS" else (s, x, y) for s, x, y in texts]
+              for lp, texts in GDS_LABELS.items()}
+    return boxes, labels, f"RECT 0.0000 {(y_dbu + 5000) / 1000:.4f} 20.0000 {(y_dbu + 5500) / 1000:.4f}"
+
+
+@unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")
+class CheckLef(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.gds = str(self.dir / "tiny.gds")
+        write_gds(self.gds)
+        self.lef = str(self.dir / "tiny.lef")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def check(self, text: str = LEF, **gds) -> list:
+        Path(self.lef).write_text(text)
+        if gds:
+            write_gds(self.gds, **gds)
+        return check_lef.check(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS)
+
+    def assert_one_error(self, errors: list, message: str) -> None:
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn(message, errors[0])
+
+    # -- the outline: the GDS bounding box, and the frame its origin sets ----
+
+    def test_matching_abstract_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_integer_and_short_precision_numbers_parse(self):
+        text = mutated(("SIZE 20.0000 BY 30.0000", "SIZE 20 BY 30.0"),
+                       ("RECT 1.0000 0.0000 2.0000 3.0000", "RECT 1.0 0 2 3"))
+        self.assertEqual(self.check(text), [])
+
+    def test_missing_lef_file(self):
+        errors = check_lef.check(str(self.dir / "absent.lef"), self.gds,
+                                 top=TOP, names=NAMES, directions=DIRECTIONS)
+        self.assert_one_error(errors, "not a readable LEF abstract")
+
+    def test_size_must_be_the_gds_bounding_box(self):
+        self.assert_one_error(self.check(mutated(("SIZE 20.0000 BY 30.0000", "SIZE 20.0000 BY 30.5000"))),
+                              "SIZE 20 BY 30.5: differs from the GDS bounding box 20 BY 30 um")
+
+    def test_gds_coordinates_without_the_origin_shift_fail(self):
+        errors = self.check(mutated(("RECT 1.0000 0.0000 2.0000 3.0000", "RECT 1.0000 -5.0000 2.0000 -2.0000")))
+        self.assertIn("A[0]: PORT (1, -5) .. (2, -2) um does not contain its GDS label at (1.5, 1) um "
+                      "once the GDS origin (1, -5) is subtracted", errors)
+        self.assertIn("A[0]: PORT (1, -5) .. (2, -2) um does not reach the bottom edge of the macro", errors)
+        self.assertTrue(any(e.startswith("Metal2: ") for e in errors), errors)
+
+    def test_only_foreign_changes_when_the_gds_moves(self):
+        moved = mutated(("FOREIGN tiny 1 -5", "FOREIGN tiny 8 -2"))
+        self.assertEqual(self.check(moved, shift=(7000, 3000)), [])
+
+    def test_zero_foreign_offset_misplaces_the_block(self):
+        self.assert_one_error(self.check(mutated(("FOREIGN tiny 1 -5", "FOREIGN tiny 0 0"))),
+                              "FOREIGN tiny 0 0: expected the GDS lower-left (1, -5) um")
+
+    def test_a_nonzero_origin_is_refused(self):
+        self.assert_one_error(self.check(mutated(("ORIGIN 0 0", "ORIGIN 1 2"))),
+                              "ORIGIN 1 2: expected 0 0")
+
+    def test_macro_name_must_be_the_gds_top_cell(self):
+        self.assert_one_error(self.check(mutated(("MACRO tiny", "MACRO other"), ("END tiny", "END other"))),
+                              "MACRO other: expected the GDS top cell name tiny")
+
+    def test_foreign_must_name_the_gds_cell(self):
+        self.assert_one_error(self.check(mutated(("FOREIGN tiny 1 -5", "FOREIGN other 1 -5"))),
+                              "FOREIGN other: expected the GDS cell tiny")
+
+    def test_two_macros_fail(self):
+        self.assert_one_error(self.check(LEF + LEF), "expected exactly one MACRO, found 2")
+
+    def test_unclosed_macro_is_malformed(self):
+        self.assert_one_error(self.check(LEF.replace("END tiny\n", "")),
+                              "not a readable LEF abstract (unclosed block at the end of the file)")
+
+    def test_end_closing_nothing_is_malformed(self):
+        self.assert_one_error(self.check(LEF.replace("  END VSS\n", "  END VSS\n  END VSS\n")),
+                              "END VSS closes nothing that is open")
+
+    def test_class_must_be_block(self):
+        self.assert_one_error(self.check(mutated(("CLASS BLOCK", "CLASS CORE"))),
+                              "MACRO tiny: CLASS CORE, expected BLOCK")
+
+    def test_a_gds_without_the_top_cell(self):
+        Path(self.lef).write_text(LEF)
+        errors = check_lef.check(self.lef, self.gds, top="absent", names=NAMES, directions=DIRECTIONS)
+        self.assert_one_error(errors, "no top cell absent")
+
+    # -- the pin set ---------------------------------------------------------
+
+    def test_missing_pin_fails(self):
+        pin = ("  PIN Q[0]\n    DIRECTION OUTPUT ;\n    USE SIGNAL ;\n    PORT\n      LAYER Metal2 ;\n"
+               "        RECT 4.0000 0.0000 5.0000 3.0000 ;\n    END\n  END Q[0]\n")
+        # the freed stub is kept as an OBS, so the pin set is the only change
+        obs, obs_with_stub = "    LAYER Metal2 ;\n        RECT 14.0000", (
+            "    LAYER Metal2 ;\n        RECT 4.0000 0.0000 5.0000 3.0000 ;\n        RECT 14.0000")
+        self.assert_one_error(self.check(mutated((pin, ""), (obs, obs_with_stub))),
+                              "missing pins: ['Q[0]']")
+
+    def test_extra_pin_fails(self):
+        spare = "  PIN SPARE\n    DIRECTION INPUT ;\n    USE SIGNAL ;\n  END SPARE\n  OBS\n"
+        self.assertIn("unexpected pins: ['SPARE']", self.check(mutated(("  OBS\n", spare))))
+
+    def test_duplicate_pin_fails(self):
+        pin = ("  PIN A[0]\n    DIRECTION INPUT ;\n    USE SIGNAL ;\n    PORT\n      LAYER Metal2 ;\n"
+               "        RECT 1.0000 0.0000 2.0000 3.0000 ;\n    END\n  END A[0]\n")
+        self.assert_one_error(self.check(mutated((pin, pin + pin))), "duplicate PIN blocks: ['A[0]']")
+
+    # -- one pin: direction, use, layer, label, edge ---------------------------
+
+    def test_direction_must_be_the_model_port_direction(self):
+        self.assert_one_error(self.check(mutated(("    DIRECTION OUTPUT ;", "    DIRECTION INPUT ;"))),
+                              "Q[0]: DIRECTION INPUT, the model declares OUTPUT")
+
+    def test_use_of_a_supply_pin(self):
+        self.assert_one_error(self.check(mutated(("    USE POWER ;", "    USE SIGNAL ;"))),
+                              "VDD: USE SIGNAL, expected POWER")
+
+    def test_use_of_a_signal_pin(self):
+        a0 = "  PIN A[0]\n    DIRECTION INPUT ;\n    USE SIGNAL ;"
+        self.assert_one_error(self.check(mutated((a0, a0.replace("SIGNAL", "GROUND")))),
+                              "A[0]: USE GROUND, expected SIGNAL")
+
+    def test_signal_pin_must_be_on_its_metal_layer(self):
+        old = "      LAYER Metal2 ;\n        RECT 1.0000 0.0000 2.0000 3.0000 ;\n    END\n  END A[0]"
+        errors = self.check(mutated((old, old.replace("Metal2", "Metal3"))))
+        self.assertIn("A[0]: expected one PORT on Metal2 with one RECT, "
+                      "found PORT on Metal3 with 1 shape(s)", errors)
+
+    def test_a_portless_pin_is_reported(self):
+        old = ("    PORT\n      LAYER Metal2 ;\n        RECT 1.0000 0.0000 2.0000 3.0000 ;\n"
+               "    END\n  END A[0]")
+        stub_in_obs = ("    LAYER Metal2 ;\n        RECT 1.0000 0.0000 2.0000 3.0000 ;\n"
+                       "        RECT 14.0000")
+        errors = self.check(mutated((old, "  END A[0]"), ("    LAYER Metal2 ;\n        RECT 14.0000",
+                                                         stub_in_obs)))
+        self.assertIn("A[0]: expected one PORT on Metal2 with one RECT, found no PORT", errors)
+
+    def test_signal_pin_must_reach_the_bottom_edge(self):
+        text = mutated(("RECT 1.0000 0.0000 2.0000 3.0000", "RECT 1.0000 0.5000 2.0000 3.0000"),
+                       ("    LAYER Metal2 ;\n        RECT 14.0000",
+                        "    LAYER Metal2 ;\n        RECT 1.0000 0.0000 2.0000 0.5000 ;\n        RECT 14.0000"))
+        self.assert_one_error(self.check(text),
+                              "A[0]: PORT (1, 0.5) .. (2, 3) um does not reach the bottom edge of the macro")
+
+    def test_supply_pin_must_touch_an_edge(self):
+        # shortened, with its two ends kept as OBS: the ends are the only edges it reached
+        short = "RECT 1.0000 29.0000 19.0000 29.5000"
+        errors = self.check(mutated((VSS_STRAP, short), ("END tiny\n", VSS_ENDS)))
+        self.assert_one_error(errors, "VSS: PORT (1, 29) .. (19, 29.5) um touches no edge of the macro")
+
+    def test_supply_pin_must_lie_along_the_top_edge(self):
+        boxes, labels, rect = vss_moved_to(1000)  # LEF y 6 .. 6.5: it touches the left and right edges
+        errors = self.check(mutated((VSS_STRAP, rect)), boxes=boxes, labels=labels)
+        self.assert_one_error(errors, "VSS: PORT (0, 6) .. (20, 6.5) um does not lie in the top 12 um "
+                                      "of the macro")
+
+    def test_port_must_contain_the_gds_label(self):
+        # the label moves onto the interior wire: still metal, still OBS, no longer under its pin
+        labels = dict(GDS_LABELS)
+        labels[(36, 10)] = [("A[0]", 2500, -4000), ("Q[0]", 16000, 1250)]
+        self.assert_one_error(self.check(labels=labels),
+                              "Q[0]: PORT (4, 0) .. (5, 3) um does not contain its GDS label "
+                              "at (15, 6.25) um once the GDS origin (1, -5) is subtracted")
+
+    def test_pin_without_a_gds_label_fails(self):
+        labels = dict(GDS_LABELS)
+        labels[(36, 10)] = [("A[0]", 2500, -4000), ("Q", 5500, -4000)]
+        self.assert_one_error(self.check(labels=labels),
+                              "Q[0]: 0 GDS label(s) named like the pin, expected one")
+
+    def test_pin_with_two_gds_labels_fails(self):
+        labels = dict(GDS_LABELS)
+        labels[(36, 10)] = GDS_LABELS[(36, 10)] + [("Q[0]", 5501, -4000)]
+        self.assert_one_error(self.check(labels=labels),
+                              "Q[0]: 2 GDS label(s) named like the pin, expected one")
+
+    def test_a_label_on_another_gds_layer_fails(self):
+        labels = dict(GDS_LABELS)
+        labels[(36, 10)] = [("Q[0]", 5500, -4000)]
+        labels[(34, 10)] = [("A[0]", 2500, -4000)]
+        self.assert_one_error(self.check(labels=labels),
+                              "A[0]: GDS label on GDS layer 34, which is not Metal2 (36)")
+
+    # -- PIN + OBS cover exactly the drawn routing metal ---------------------
+
+    def test_drawn_metal_in_neither_pin_nor_obs_fails(self):
+        self.assert_one_error(
+            self.check(mutated(("        RECT 14.0000 6.0000 18.0000 6.5000 ;\n", ""))),
+            "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
+            "2 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
+
+    def test_obs_over_no_metal_fails(self):
+        self.assert_one_error(
+            self.check(mutated(("RECT 14.0000 6.0000 18.0000 6.5000", "RECT 14.0000 6.0000 19.0000 6.5000"))),
+            "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
+            "0 um^2 of metal in neither PIN nor OBS, 0.5 um^2 of PIN/OBS over no metal")
+
+    def test_obs_polygon_vertex_moved_fails(self):
+        self.assert_one_error(
+            self.check(mutated(("7.0000 5.0000 7.0000 6.0000", "6.0000 5.0000 6.0000 6.0000"))),
+            "Metal1: PIN + OBS differ from the drawn metal on GDS layer 34: "
+            "1 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
+
+    def test_obs_on_an_unmapped_lef_layer_fails(self):
+        metal4 = "  OBS\n    LAYER Metal4 ;\n      RECT 0.0000 0.0000 1.0000 1.0000 ;\n  END\n  OBS\n"
+        self.assert_one_error(self.check(mutated(("  OBS\n", metal4))),
+                              "LEF layer(s) no GDS layer is mapped to: ['Metal4']")
+
+    def test_a_stale_abstract_of_a_regenerated_gds_fails(self):
+        # the GDS is regenerated with a wider stub: the committed abstract no longer covers it
+        boxes = {lp: [(x0 - 1000, y0, x1, y1) if (x0, y0) == (2000, -5000) else (x0, y0, x1, y1)
+                      for x0, y0, x1, y1 in rects] for lp, rects in GDS_BOXES.items()}
+        self.assert_one_error(self.check(boxes=boxes),
+                              "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
+                              "3 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
+
+
+@unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")
+class MacroPlacement(unittest.TestCase):
+    def test_committed_gds_lands_at_the_def_placement(self):
+        # Exercise the consumer's LEF/DEF reader, substituting the actual macro GDS.
+        with tempfile.TemporaryDirectory() as tmp:
+            design = Path(tmp) / "placed.def"
+            design.write_text("""VERSION 5.8 ;
+DESIGN placed ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 800000 800000 ) ;
+COMPONENTS 1 ;
+- mem sram_256x32 + PLACED ( 40000 40000 ) N ;
+END COMPONENTS
+END DESIGN
+""")
+            options = kdb.LoadLayoutOptions()
+            config = options.lefdef_config
+            config.lef_files = [str(Path(ROOT) / check_lef.LEF)]
+            config.macro_layout_files = [str(Path(ROOT) / check_lef.GDS)]
+            config.macro_resolution_mode = 0  # substitute the GDS cell named by FOREIGN
+            options.lefdef_config = config
+            layout = kdb.Layout()
+            layout.read(str(design), options)
+
+        instance, = layout.top_cell().each_inst()
+        self.assertEqual(instance.cell.name, check_lef.TOP)
+        self.assertEqual(instance.dbbox().p1, kdb.DPoint(40, 40))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

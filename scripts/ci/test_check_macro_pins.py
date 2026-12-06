@@ -101,5 +101,54 @@ class VerilogPins(unittest.TestCase):
         self.assertEqual(got, cmp_.expected())
 
 
+def directions_of(source: str) -> dict:
+    with tempfile.NamedTemporaryFile("w", suffix=".v", delete=False) as handle:
+        handle.write(source)
+        path = handle.name
+    try:
+        return cmp_.verilog_port_directions(path)
+    finally:
+        os.unlink(path)
+
+
+class VerilogDirections(unittest.TestCase):
+    def test_committed_model_directions(self):
+        got = cmp_.verilog_port_directions(MODEL)
+        self.assertEqual(sorted(got), sorted(cmp_.expected()))
+        self.assertEqual({n for n, d in got.items() if d == "OUTPUT"},
+                         {f"Q[{i}]" for i in range(32)})
+        self.assertEqual({n for n, d in got.items() if d == "INOUT"}, {"VDD", "VSS"})
+        self.assertEqual(sum(d == "INPUT" for d in got.values()), 8 + 3 + 32 + 32)
+
+    def test_a_bare_port_inherits_the_previous_direction(self):
+        got = directions_of(HEADER.replace("input  wire [31:0] WEN", "WEN"))
+        self.assertEqual(got["WEN[0]"], "INPUT")
+        self.assertEqual(got["WEN[31]"], "INPUT")
+        self.assertEqual(got["Q[0]"], "OUTPUT")
+
+    def test_control_inheriting_address_range_reports_that_direction(self):
+        got = directions_of(HEADER.replace("input  wire        CEN", "CEN"))
+        self.assertEqual(got["CEN[7]"], "INPUT")
+
+    def test_direction_keyword_resets_the_bus(self):
+        # `input [7:0] A, output GWEN, CLK`: GWEN is a scalar output, and CLK
+        # (bare after it) inherits that -- neither is an 8-bit input
+        got = directions_of(HEADER.replace("    input  wire        CEN,\n", "")
+                                 .replace("    input  wire        GWEN,", "    output GWEN,")
+                                 .replace("    input  wire        CLK", "CLK"))
+        self.assertEqual(got["GWEN"], "OUTPUT")
+        self.assertEqual(got["CLK"], "OUTPUT")
+        self.assertNotIn("GWEN[7]", got)
+
+    def test_undirectioned_port_refused(self):
+        # a non-ANSI header states no direction for A: nothing to read
+        with self.assertRaises(SystemExit):
+            directions_of("module sram_256x32 (A, CEN, GWEN, CLK, D, WEN, Q, VDD, VSS);\nendmodule\n")
+
+    def test_no_module_header_refused(self):
+        with self.assertRaises(SystemExit):
+            directions_of("module other_macro (\n);\nendmodule\n")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

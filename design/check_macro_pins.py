@@ -13,7 +13,9 @@ A `.v`/`.sv` argument (issue #468) is checked the same way against the
 behavioural model's `module sram_256x32` port list: buses expand in
 declaration order, so a reversed range (`[0:7]`) or a reordered header fails
 exactly like a reordered .subckt. `expected()` stays the single owner of the
-list (layout/macro/check_pins.py imports it).
+list (layout/macro/check_pins.py imports it); `verilog_port_directions()`
+stays the single owner of the port directions (views/check_lef.py checks the
+macro's LEF abstract against it, issue #199).
 
     python3 design/check_macro_pins.py [netlist-or-verilog]
 """
@@ -52,20 +54,26 @@ _VERILOG_PORT = re.compile(
     r"(?P<name>[A-Za-z_][\w$]*)\s*"
 )
 
+_VERILOG_DIRECTIONS = ("input", "output", "inout")
 
-def verilog_ports(path):
-    """Port list of `module sram_256x32 (...)` in a Verilog source, expanded
-    in declaration order: a bus declared `[H:L]` yields bus[H], bus[H-1], ...
-    bus[L], so the descending `[N-1:0]` order of the decision record is what
-    `expected()` matches and a reversed `[0:N-1]` declaration fails."""
+
+def _verilog_header_ports(path):
+    """Yield ``(name, direction)`` for each port of ``module sram_256x32
+    (...)`` in a Verilog source, expanded in declaration order: a bus declared
+    ``[H:L]`` yields bus[H], bus[H-1], ... bus[L], so the descending ``[N-1:0]``
+    order of the decision record is what ``expected()`` matches and a reversed
+    ``[0:N-1]`` declaration fails. ``direction`` is the declared
+    ``input``/``output``/``inout`` in LEF spelling, kept by every port after it
+    until another is declared (``input [7:0] A, B`` makes B an 8-bit input as
+    well); it is ``None`` while no direction has been declared."""
     text = Path(path).read_text()
     text = re.sub(r"//[^\n]*", " ", text)
     text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
     m = re.search(r"\bmodule\s+sram_256x32\s*\((.*?)\)\s*;", text, re.S)
     if not m:
         raise SystemExit("no module sram_256x32(...) header in " + str(path))
-    ports = []
     bits = None
+    direction = None
     for declaration in m.group(1).split(","):
         port = _VERILOG_PORT.fullmatch(declaration)
         if not port:
@@ -76,13 +84,35 @@ def verilog_ports(path):
             bits = range(left, right + step, step)
         elif port["qualifiers"]:
             bits = None
+        declared = [q for q in port["qualifiers"].split() if q in _VERILOG_DIRECTIONS]
+        if declared:
+            direction = declared[-1].upper()
         # A bare name in the same declaration inherits the previous range.
         name = port["name"]
-        if bits is None:
-            ports.append(name)
-        else:
-            ports.extend(f"{name}[{i}]" for i in bits)
-    return ports
+        for bit in ((None,) if bits is None else bits):
+            yield (name if bit is None else f"{name}[{bit}]"), direction
+
+
+def verilog_ports(path):
+    """Port list of `module sram_256x32 (...)` in a Verilog source, expanded
+    in declaration order: a bus declared `[H:L]` yields bus[H], bus[H-1], ...
+    bus[L], so the descending `[N-1:0]` order of the decision record is what
+    `expected()` matches and a reversed `[0:N-1]` declaration fails."""
+    return [name for name, _direction in _verilog_header_ports(path)]
+
+
+def verilog_port_directions(path):
+    """``{name: "INPUT" | "OUTPUT" | "INOUT"}`` over the same expanded port
+    list as :func:`verilog_ports`. The macro's LEF abstract (issue #199) is
+    checked against this, so its ``PIN DIRECTION`` can never drift from the
+    model a consumer simulates with. A port no declaration has given a
+    direction (a non-ANSI header) is refused: there is nothing to read."""
+    directions = {}
+    for name, direction in _verilog_header_ports(path):
+        if direction is None:
+            raise SystemExit(f"no input/output/inout declared for port {name} in " + str(path))
+        directions[name] = direction
+    return directions
 
 
 def main():
