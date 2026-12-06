@@ -12,7 +12,7 @@
 #     ./layout/reports/generate.sh --column-path --native   # ... plus the PDK-native DRC deck
 #     ./layout/reports/generate.sh --row-path       # only the row decoder strip (#204)
 #     ./layout/reports/generate.sh --control        # only sram_ctrl + col_decode (#246)
-#     ./layout/reports/generate.sh --macro          # only the assembled macro, DRC (#326)
+#     ./layout/reports/generate.sh --macro          # only the assembled macro: DRC, extract, LVS (#326, #247)
 #     ./layout/reports/generate.sh --array64        # only the 64 x 128 array trio (#327)
 #
 # Unknown flags (and --native without --column-path) are rejected with a
@@ -116,22 +116,42 @@ ABUT_FILE_NOTE="(scratch composite) committed 64x128 array + io_band + precharge
 # `./layout/reports/generate.sh --row-path` runs only this block (~10 s).
 ROW_GDS=layout/periphery/row/row_path.gds
 
-# --- 0m. the assembled macro (issue #326) -----------------------------------
+# --- 0m. the assembled macro (issues #326, #247) --------------------------
 # One hierarchical top cell, `sram_256x32` (layout/macro/sram_256x32.gds), checked
-# with the curated gf180mcu deck. Macro-level DRC only: no timing, parasitic,
-# wordline-RC or area claim (layout/README.md).
-# `./layout/reports/generate.sh --macro` runs only this block (~1 min).
+# with the curated gf180mcu deck: DRC, a flat extraction, and the macro-level LVS.
+# No timing, parasitic, wordline-RC or area claim (layout/README.md).
+# `./layout/reports/generate.sh --macro` runs only this block (~5 min).
 #
-# There is deliberately no macro extract/LVS counterpart here. Hierarchical macro
-# LVS is blocked on klayout-tools#5322 and stays on issue #247, so this block mints
-# drc-macro.json and nothing else -- neither extraction nor LVS runs, and no stub
-# stands in for either.
+# The LVS (issue #247) is layout/macro/lvs.sh's pipeline, the one verify.sh
+# step 12 runs: the bitcell is a black box on both sides -- compared once by
+# step 3's bitcell request -- and the nets of the schematic's top subcircuit
+# are paired for the comparer from connectivity. That needs a klt carrying
+# klayout-tools#9136, which no release had when lvs-macro.json was first
+# minted; the report's provenance.klt_reinstall_spec names the build.
 MACRO_GDS=layout/macro/sram_256x32.gds
+MACRO_REF=design/netlist/sram_256x32.spice
+# What lvs-macro.json's inputs are, in terms of the committed files. Neither of
+# its two recorded hashes (environment.layout_sha256, reference_sha256) is a
+# committed file's, so the note names both committed inputs -- the GDS by the
+# report that does bind it, the netlist by its own sha256, filled in below.
+MACRO_LVS_NOTE='layout input `macro-leafpins.gds` is a scratch copy of the committed layout/macro/sram_256x32.gds (the file extract-macro.json binds by content hash) with the five bitcell pin texts restored in its sram_bitcell_6t cell (layout/macro/lvs_inputs.py asserts the drawing layers identical to layout/bitcell/sram_bitcell_6t.gds), and `macro-with-stub.spice` is design/netlist/sram_256x32.spice (sha256 __SHA256__) with .subckt bitcell_6t replaced by a pin-only stub at its 8,192 calls. environment.layout_sha256, environment.reference_sha256 and provenance.input.content_hash therefore hash the scratch copies, not the committed files. The 8,192 bitcells are black boxes here (abstracted_cells): their 49,152 transistors are compared once, by lvs-bitcell.json. hints.same_nets (same_nets_applied) are the pairs layout/macro/lvs_hints.py derives from connectivity; the `$<id>` layout names belong to this one extraction. Regenerate via layout/reports/generate.sh --macro.'
 run_macro() {
-hr "0m. macro (issue #326): DRC"
+hr "0m. macro (issues #326, #247): DRC, extract, LVS"
 klt drc --deck gf180mcu --format json "$MACRO_GDS" > "$WORK/drc-macro-raw.json"
 commit_report "$WORK/drc-macro-raw.json" "$OUT/drc-macro.json" \
   --print 'drc-macro: {status} | violations: {violation_count}'
+# Every transistor of the committed GDS, bitcells included (~2 min): the one
+# macro report whose input hash is the committed file's own.
+klt extract --deck gf180mcu --format json "$MACRO_GDS" -o "$WORK/macro-flat.spice" \
+  > "$WORK/extract-macro-full.json"
+commit_report "$WORK/extract-macro-full.json" "$OUT/extract-macro.json" \
+  --drop devices --drop nets \
+  --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/device_counts/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --macro' \
+  --print 'extract-macro: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+bash layout/macro/lvs.sh "$WORK"
+commit_report "$WORK/lvs-macro-raw.json" "$OUT/lvs-macro.json" \
+  --set "_note=${MACRO_LVS_NOTE/__SHA256__/$(sha256sum "$MACRO_REF" | cut -d' ' -f1)}" \
+  --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count}'
 }
 
 # --- 0a. the 64 x 128 array (issue #327) -------------------------------------
@@ -434,7 +454,7 @@ usage: ./layout/reports/generate.sh [flag]
                  run it against the PDK's own DRC deck
   --row-path     only the row decoder strip (#204)
   --control      only sram_ctrl + col_decode (#246)
-  --macro        only the assembled macro, DRC (#326)
+  --macro        only the assembled macro: DRC (#326), extract + LVS (#247)
   --array64      only the 64 x 128 array trio (#327)
 EOF
 }
