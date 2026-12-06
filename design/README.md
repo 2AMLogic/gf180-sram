@@ -1,5 +1,12 @@
 # design — schematics and netlists
 
+> **PINNED INPUT** — read this before editing this file (#461): this README is
+> content-hash-pinned by the T1 item-1 design-sources attestation
+> (`design/design.signoff.json`). ANY edit — even to this note — moves the pin
+> and turns the `klt signoff (T1 tier-verdict freshness)` job red until you
+> run `./signoff/regenerate.sh` and commit the refreshed pins plus
+> `signoff/signoff-report.json` in the same PR.
+
 Schematic capture is [xschem](http://xschem.sourceforge.net/); netlisting is
 xschem's own batch netlister (invoked below); simulation is
 [ngspice](http://ngspice.sourceforge.net/), per `CLAUDE.md`'s stated flow.
@@ -132,7 +139,7 @@ chosen by this issue (the record sizes nothing); none is optimised.
 design/
   generate_periphery.py     generator for everything below (stdlib only)
   regen_periphery.sh        generator + `klt netlist` for every block (--check = drift gate)
-  check_macro_pins.py       asserts the macro netlist's ports == the #198 pin list
+  check_macro_pins.py       asserts macro netlist ports == #198 pin list (CI: check-array-schematics.sh)
   xschemrc.lvs              xschemrc + `lvs_netlist 1` (live top-level .subckt)
   sram_64x128_array.sch/.sym  the 4:1 physical array (generate_array.py --rows 64 --cols 128)
   sram_256x32.sch           macro top (LVS reference): netlist/sram_256x32.spice
@@ -240,7 +247,7 @@ the existing ones.
 ## Regenerating the netlists
 
 ```bash
-export PDK_ROOT="$HOME/.volare"     # parent of gf180mcuD/ -- adjust to your install
+export PDK_ROOT="$HOME/.ciel"       # parent of gf180mcuD/ -- adjust to your install
 export PDK=gf180mcuD
 
 # 1. (Only if sram_256x32_array.sch needs to change) regenerate the array
@@ -256,7 +263,7 @@ xschem -n -x -q -r --rcfile design/xschemrc -o design/netlist design/sram_256x32
 ```
 
 `design/xschemrc` resolves the gf180mcu PDK from `GF180_PDK_PATH`, then
-`PDK_ROOT`+`PDK`, then the usual install-prefix search (volare first,
+`PDK_ROOT`+`PDK`, then the usual install-prefix search (ciel first,
 matching the convention `gf180-bandgap`'s `design/xschemrc` established for
 this org's gf180mcu canary blocks), sources the PDK's own xschemrc so the
 `nfet_03v3`/`pfet_03v3` device symbols are on the library path, and adds
@@ -294,6 +301,12 @@ device-sizing change to `bitcell_6t.sch`, or a `--rows`/`--cols` change),
 that means the committed netlist is stale relative to the committed
 schematic — regenerate and re-commit both together.
 
+The committed `sram_256x32_array.sch` and `sram_64x128_array.sch` are kept
+tracked deliberately (so the derivation is visible without running anything)
+but are not hand-maintained: CI's `array-schematics` job runs
+`scripts/ci/check-array-schematics.sh`, which regenerates both from
+`generate_array.py` and fails on any byte difference.
+
 ## Tool / PDK versions used
 
 - `xschem` V3.4.7 (Homebrew, macOS) for the bitcell and 256 x 32 array
@@ -306,9 +319,8 @@ schematic — regenerate and re-commit both together.
 - Python 3.14 (`generate_array.py`; stdlib only, no third-party
   dependencies)
 - PDK: `gf180mcuD`, `open_pdks` commit
-  `c6d73a35f524070e85faff4a6a9eef49553ebc2b` (same commit
-  `spec/bitcell-decision.md` verified against), installed via
-  [volare](https://github.com/efabless/volare) under `~/.volare/gf180mcuD`
+  `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (pin: `sim/lib/pdk_pin.txt`; re-pinned from `c6d73a35f524070e85faff4a6a9eef49553ebc2b` by
+  issue #173), installed via ciel 2.6.1 under `~/.ciel/gf180mcuD`
   — see `spec/pdk-variant-decision.md` for why `gf180mcuD`, not the
   `gf180mcuC` this section cited before, and why nothing above needed to be
   re-run as a result (SPICE device models are byte-identical between the

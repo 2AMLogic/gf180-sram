@@ -14,8 +14,15 @@ mismatch. Functional only: no timing or margin is derived.
 from __future__ import annotations
 
 import argparse
-import re
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+# The request skeleton and the Q-word grading rule (#388) have a single
+# owner, sim/lib/klt_bench.py; its `corners` block is in turn derived from
+# the ratified matrix's own owner, sim/lib/corner_matrix.py (#331), so this
+# request sweeps exactly the matrix the deck adapter's requests sweep.
+from klt_bench import base_request, grade_ops_corner, q_probes  # noqa: E402
 
 PERIOD = 20.0  # ns
 FIRST_EDGE = 5.0  # ns; edge 0 is an idle (CEN=1) initialisation cycle
@@ -137,65 +144,33 @@ def gen_klt():
 
 
 def klt_request():
-    """The klt sim request for gen_klt(): 27 corners, one FIND per sampled Q bit."""
-    meas = []
-    for i, o in enumerate(OPS):
-        if o[6] is None:
-            continue
-        ts = edge(i) + SAMPLE
-        for b in range(32):
-            meas.append({"name": f"q{b}_op{i}", "spice": f".meas tran q{b}_op{i} FIND v(Q[{b}]) AT={ts:g}n", "unit": "V"})
-    return {
-        "netlist": "../testbench/tb_macro_write_read.klt.spice",
-        "engine": "ngspice",
-        "models": {"lib": "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"},
-        "corners": {
-            "process": [{"name": "ff", "sections": ["ff"]}, {"name": "tt", "sections": ["typical"]}, {"name": "ss", "sections": ["ss"]}],
-            "supply_v": {"vvdd": [2.97, 3.30, 3.63]},
-            "temperature_c": [-40, 25, 125],
-        },
-        "analysis": {"kind": "tran", "args": f"0.02n {edge(len(OPS) - 1) + PERIOD:g}n"},
-        "measurements": meas,
-        "netlist_source": "schematic",
-        "options": {"timeout_s": 1500},
-    }
+    """The klt sim request for gen_klt(): the ratified corner matrix (27 corners
+    today, via the shared sim/lib/klt_bench.py skeleton), one FIND per sampled
+    Q bit."""
+    meas = q_probes(
+        (f"op{i}", edge(i) + SAMPLE) for i, o in enumerate(OPS) if o[6] is not None
+    )
+    return base_request(
+        "../testbench/tb_macro_write_read.klt.spice",
+        f"0.02n {edge(len(OPS) - 1) + PERIOD:g}n",
+        meas,
+    )
 
 
 def check_klt(report):
     """Grade a `klt sim` report of klt_request(): per corner, rebuild every sampled
-    Q word against that corner's own VDD. A corner with a missing/errored measurement
-    is reported OPEN, never dropped. Exit 1 on any FAIL, 2 if only OPEN rows remain."""
+    Q word against that corner's own VDD (the shared OPS-walking grader,
+    sim/lib/klt_bench.py). A corner with a missing/errored measurement is
+    reported OPEN, never dropped. Exit 1 on any FAIL, 2 if only OPEN rows remain."""
     import json
 
     rep = json.load(open(report))
     fail = open_ = 0
     for c in rep["corners"]:
-        vdd = c["supply_v"]["vvdd"]
-        vals = {}
-        for m in c["measurements"]:
-            r = re.fullmatch(r"q(\d+)_op(\d+)", m["name"])
-            if r and m.get("value") is not None:
-                vals[(int(r.group(2)), int(r.group(1)))] = float(m["value"])
-        bad = missing = 0
-        for i, o in enumerate(OPS):
-            if o[6] is None:
-                continue
-            got = 0
-            und = 0
-            for b in range(32):
-                v = vals.get((i, b))
-                if v is None:
-                    missing += 1
-                    continue
-                if not (v < 0.2 * vdd or v > 0.8 * vdd):
-                    und += 1
-                got |= (1 if v > vdd / 2 else 0) << b
-            if und or (not missing and got != o[6]):
-                bad += 1
-        status = "OPEN" if missing else ("FAIL" if bad else "PASS")
-        fail += status == "FAIL"
-        open_ += status == "OPEN"
-        print(f"RESULT: {c['corner_id']} {status} (words_bad={bad} unmeasured_bits={missing})")
+        v = grade_ops_corner(c, OPS)
+        fail += v["status"] == "FAIL"
+        open_ += v["status"] == "OPEN"
+        print(f"RESULT: {c['corner_id']} {v['status']} (words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']})")
     print(f"RESULT: smoke = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(rep['corners'])} corners")
     return 1 if fail else 2 if open_ else 0
 

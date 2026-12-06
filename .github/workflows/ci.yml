@@ -1,21 +1,71 @@
 name: CI
 
-# Validates the design harness and the evidence-record format on every PR
-# (T1 checklist item 10, issue #28). This is intentionally thin scaffolding:
-# no design sources or testbenches have landed yet (#21, #24), so today the
-# `harness` job runs whatever the project's standard `npm run lint` / `npm
-# run test` entry points do (currently a structural evidence-format check
-# and a stub, respectively), and `evidence-format` runs the same lint
-# directly so it is visible as its own status check. Both jobs are meant to
-# grow real content as the design/testbench issues land, per the issue's
-# "Notes" section — they are not meant to invent the eventual evidence
-# grammar themselves.
+# PINNED INPUT -- read this before editing the file (#459): ci.yml is
+# content-hash-pinned by the T1 item-10 repo-hygiene attestation
+# (`repo-hygiene.signoff.json`, which pins `README.md`, `LICENSE` and this
+# file). ANY edit -- even to this comment -- moves the pin and turns the
+# `klt signoff (T1 tier-verdict freshness)` job red until you run
+# `./signoff/regenerate.sh` and commit the refreshed pins plus
+# `signoff/signoff-report.json` in the same PR.
+#
+# Validates the design harness, the evidence-record format, and the freshness
+# of every committed derived artifact on each PR, each push to `main`, and
+# each merge-queue group on `main` (the `merge_group` trigger is what lets
+# the repo's merge queue report its required checks; T1 checklist item 10,
+# issue #28). Six jobs run here:
+#
+#   harness                    -- `npm run check:ci`: the pure-Python unit
+#                                 tests (mostly under sim/lib/, the extraction
+#                                 and campaign math the ngspice testbenches
+#                                 feed, plus sim/access-power/ and
+#                                 scripts/ci/) plus the Loom guard-hook tests
+#                                 (`npm run test:guards`), plus the
+#                                 PDK-free functional check of the
+#                                 views/sram_256x32.v behavioural model
+#                                 (`npm run test:model`: pin check +
+#                                 self-checking Icarus bench via the pinned
+#                                 klt, issue #468).
+#   evidence-record format     -- scripts/ci/check-evidence-format.sh: repo
+#                                 hygiene (per-directory READMEs, no raw
+#                                 simulation artifacts, resolvable markdown
+#                                 links) and freshness of the derived
+#                                 evidence rollups under sim/ and
+#                                 measurements/.
+#   klt signoff                -- re-grades the T1 block manifest with the
+#                                 pinned grading klt and requires the
+#                                 committed signoff report to match.
+#   provenance hygiene         -- tests the layout/reports commit-report
+#                                 scrub/lint helper, self-tests
+#                                 scripts/ci/check-provenance-hygiene.sh,
+#                                 and scans committed layout/ and views/
+#                                 reports for host-path leaks (#340).
+#   generated array schematics -- regenerates the array schematics and
+#                                 requires the committed copies to match.
+#   repo hygiene               -- scripts/ci/check-repo-hygiene.sh: the
+#                                 tracked-tree gate (size cap, binary
+#                                 allowlist, venv shape) plus per-rule
+#                                 fixture self-tests, plus the
+#                                 layout/reports/generate.sh flag-dispatch
+#                                 contract tests under stubbed tools
+#                                 (issue #504).
+#
+# The evidence-format check runs in `evidence-format` ONLY, so it is visible
+# as its own named status check. It is deliberately NOT also invoked from
+# `npm run check:ci`: that second leg ran the repo's heaviest check twice per
+# PR for no extra signal and was removed in #332. `npm run lint` remains the
+# local entry point for the same check -- please do not re-add it to
+# `check:ci`.
+#
+# The ngspice testbenches themselves are not run here: they need the pinned
+# gf180mcu PDK, which CI does not install. See sim/README.md for the
+# cold-start invocation.
 
 on:
   pull_request:
   push:
     branches:
       - main
+  merge_group:
 
 permissions:
   contents: read
@@ -31,7 +81,26 @@ jobs:
         with:
           node-version: "22.23.4"
 
-      - name: Run harness checks (lint + testbenches)
+      # Pinned, not floating "3.x", for the same reason the python jobs
+      # below pin it (klayout wheels lag new CPython releases) -- and
+      # because `pip install` against the runner's system python is
+      # PEP-668-blocked on ubuntu-24.04.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The model bench in `npm run test:model` runs under
+      # `klt functional-verification` with the icarus engine (issue #468);
+      # neither klt nor iverilog is on the stock runner image. Same
+      # klayout-tools pin as the signoff/provenance jobs; Icarus from apt
+      # is enough -- the bench asserts function, not timing.
+      - name: Install Icarus Verilog and the pinned klt for the model bench
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog
+          python3 -m pip install klayout-tools==0.8.0
+
+      - name: Run harness checks (Python unit tests + model bench + Loom guard tests)
         run: npm run check:ci
 
   evidence-format:
@@ -67,7 +136,82 @@ jobs:
       # released registry wheel carries the git tag identity the freshness
       # check asserts; same-version snapshots can grade differently.
       - name: Install the pinned grading klt (klayout-tools)
-        run: pip install klayout-tools==0.7.0
+        run: pip install klayout-tools==0.8.0
+
+      - name: Show the grading klt version (expect klt 0.8.0)
+        run: klt --version
 
       - name: Re-grade the block manifest; require the committed report to match
         run: ./scripts/ci/check-signoff-freshness.sh
+
+  provenance-hygiene:
+    name: provenance hygiene (no new host paths in committed reports)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned, not floating "3.x": klayout wheels lag new CPython releases
+      # (none for cp315), so a floating pin falls back to a source build that
+      # fails. Keep both jobs on the same version.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Same pin as the `signoff` job above -- `klt env-provenance scan` has
+      # shipped since 0.8.0, so no second version is in play here.
+      - name: Install the pinned klt (klayout-tools)
+        run: pip install klayout-tools==0.8.0
+
+      # The mint-time half of the same rule: layout/reports/commit_report.py
+      # is the single path by which generate.sh writes a report. Run here
+      # rather than under `npm run test` because three of its cases need klt,
+      # and a skipped case must not look like a passing one.
+      - name: Test the report scrub/lint helper
+        run: python3 layout/reports/test_commit_report.py
+
+      # The guard is only worth a status check if it can go red: this asserts
+      # on synthetic fixtures that a new leak fails, a baselined one passes,
+      # and a stale baseline entry fails (issue #340).
+      - name: Assert the guard can fail (self-test)
+        run: ./scripts/ci/check-provenance-hygiene.sh --self-test
+
+      - name: Scan committed layout/ and views/ reports for host-path leaks
+        run: ./scripts/ci/check-provenance-hygiene.sh
+
+  array-schematics:
+    name: generated array schematics (drift)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Regenerate array schematics; require the committed copies to match
+        run: ./scripts/ci/check-array-schematics.sh
+
+  # Hygiene gate (issue #361): every job above checks that tracked content
+  # is *well formed*; this one bounds what may be tracked at all (blob
+  # size, binary type, venv-shaped paths). Pure git+bash over the
+  # checked-out tree — no language or PDK setup needed, and the default
+  # shallow checkout carries HEAD's full tree.
+  repo-hygiene:
+    name: repo hygiene (tracked-tree gate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tracked tree (size cap / binary allowlist / venv shape)
+        run: ./scripts/ci/check-repo-hygiene.sh
+
+      - name: Gate self-tests (per-rule fixture repos)
+        run: ./scripts/ci/tests/test-check-repo-hygiene.sh
+
+      # The dispatch contract of the report generator, with every tool
+      # (klt/uv/uvx/python3) stubbed: pure bash, no PDK, seconds. Guards
+      # the "an empty argument must not start a full regeneration"
+      # invariant PR #502 had to add, and the rest of its flag table
+      # (issue #504).
+      - name: Report-generator dispatch contract tests (stubbed tools)
+        run: ./scripts/ci/tests/test-generate-dispatch.sh

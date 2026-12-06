@@ -2,8 +2,9 @@
 """Render an explicit per-corner, per-metric PASS/FAIL signoff table.
 
 Closes the one remaining gap the 2026-08-17 curator pass on issue #25
-identified against the five append-only evidence records `run_corner_sweep.sh`
-already produced under `sim/*/records/` (read SNM, hold SNM, write margin,
+identified against the five append-only evidence records the (since-retired,
+#230 cutover) `run_corner_sweep.sh` launcher produced under `sim/*/records/`
+(read SNM, hold SNM, write margin,
 read access time, write access time -- all covering the ratified
 process x temperature x voltage PVT matrix, `spec/sram.md` "Corner set",
 27 distinct corner points): those records list raw measured values plus a
@@ -46,15 +47,98 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Ratified PVT matrix, spec/sram.md "Corner set" -- process x temperature x
-# voltage, 3x3x3 = 27 points. Same order sim/lib/run_corner_sweep.sh
-# iterates so every record's corner ordering already matches this.
-PROCESSES = ["ff", "tt", "ss"]
-TEMPS = ["-40", "25", "125"]
-VDDS = ["2.97", "3.30", "3.63"]
-CORNER_ORDER = [
-    f"{p}_{t}c_{v}v" for p in PROCESSES for t in TEMPS for v in VDDS
-]
+# voltage. Imported from its single owner (#331), never re-derived here: the
+# "Note on corner count" paragraph below renders the axis product into the
+# committed sim/signoff-summary.md, so a private copy would let that artifact
+# keep asserting a stale product after an axis change. Same order the
+# retired `run_corner_sweep.sh` launcher iterated (and `deck_adapter.py`
+# stages), so every record's corner ordering already matches this.
+from corner_matrix import PROCESSES, TEMPS, VDDS, corner_ids  # noqa: E402
+from repo_root import find_repo_root  # noqa: E402 (path-injected sibling import)
+
+CORNER_ORDER = corner_ids()
+
+# The five characterization families' append-only evidence, in one place:
+# family -> (records dir relative to sim/, Claim substring, recorded metric
+# key, unit). render() renders its verdicts from these,
+# sim/lib/mint_sim_envelope.py mints its envelope from them (#128), and
+# measurements/generate_report.py derives its worst-case rows from them --
+# one owner so the three consumers cannot drift into reading different
+# records, different metrics, or mislabelling a metric's unit.
+RECORD_CLAIMS = {
+    "read-snm": ("read-snm/records", "read SNM", "read_snm_v", "V"),
+    "hold-snm": ("hold-snm/records", "hold SNM", "hold_snm_v", "V"),
+    "write-margin": ("write-margin/records", "write margin", "write_trip_voltage_v", "V"),
+    "read-access": ("access-time/records", "read access time", "read_access_time_s", "s"),
+    "write-access": ("access-time/records", "write access time", "write_access_time_s", "s"),
+}
+
+# Which of those families `spec/sram.md`'s "### Signoff definition"
+# bounds: read SNM, hold SNM, and write margin must be strictly > 0 V at
+# every corner, while the two access-time families are record-only (a
+# measured value is RECORDED, never PASS/FAIL). render()'s verdict rule,
+# mint_sim_envelope.py's limits/worst-case rollup, and
+# measurements/generate_report.py's worst-case rows all branch on this one
+# set, so the consumers cannot disagree about which rows take a threshold
+# verdict.
+BOUNDED_FAMILIES = frozenset({"read-snm", "hold-snm", "write-margin"})
+
+# The complement: families that are deliberately record-only. Omission from
+# BOUNDED_FAMILIES is the *correct* default for these, which is exactly why a
+# new family forgotten there would be silently rendered RECORDED instead of
+# taking the threshold verdict (#490). So every family must be classified
+# explicitly in one of the two sets, enforced at import below.
+RECORD_ONLY_FAMILIES = frozenset({"read-access", "write-access"})
+
+
+def check_family_classification(claims, bounded, record_only) -> None:
+    """Raise unless `bounded` and `record_only` partition `claims`."""
+    both = sorted(bounded & record_only)
+    unclassified = sorted(set(claims) - bounded - record_only)
+    unknown = sorted((bounded | record_only) - set(claims))
+    problems = []
+    if both:
+        problems.append(f"in both BOUNDED_FAMILIES and RECORD_ONLY_FAMILIES: {both}")
+    if unclassified:
+        problems.append(
+            f"RECORD_CLAIMS families in neither BOUNDED_FAMILIES nor "
+            f"RECORD_ONLY_FAMILIES: {unclassified}"
+        )
+    if unknown:
+        problems.append(f"classified but absent from RECORD_CLAIMS: {unknown}")
+    if problems:
+        raise AssertionError("; ".join(problems))
+
+
+def check_claim_units(claims, formatters) -> None:
+    """Raise unless every claim tuple's unit (its 4th field) has a
+    formatter. fmt_value() short-circuits to "--" on a None value, so a
+    unit missing from UNIT_FORMATTERS could otherwise sit silent until a
+    real value first renders (#493)."""
+    missing = sorted({claim[3] for claim in claims.values()} - set(formatters))
+    if missing:
+        raise AssertionError(
+            f"RECORD_CLAIMS units with no UNIT_FORMATTERS entry: {missing}"
+        )
+
+
+check_family_classification(RECORD_CLAIMS, BOUNDED_FAMILIES, RECORD_ONLY_FAMILIES)
+
+# Display labels for the per-family lines and per-corner table columns
+# render() emits (Source records, the per-corner header, and Aggregate),
+# indexed by RECORD_CLAIMS family: every render() loop iterates
+# RECORD_CLAIMS and looks its label up here, so a family added to
+# RECORD_CLAIMS without a label is a loud KeyError, never a short section
+# or a header that disagrees with the body (#488).
+FAMILY_LABELS = {
+    "read-snm": "Read SNM",
+    "hold-snm": "Hold SNM",
+    "write-margin": "Write margin",
+    "read-access": "Read access time",
+    "write-access": "Write access time",
+}
 
 RESULT_RE = re.compile(r"RESULT:\s*(\w+)\s*=\s*([-+0-9.eE]+)\s*;?")
 ROW_RE = re.compile(r"^\s*-\s*\*\*(\S+)\*\*:\s*(.*)$")
@@ -110,6 +194,16 @@ def fmt_s(x: float) -> str:
     return f"{x:.4e}"
 
 
+# unit -> formatter; an unknown unit is a loud KeyError, never a time.
+UNIT_FORMATTERS = {"V": fmt_v, "s": fmt_s}
+
+# Import-time enforcement, same contract as check_family_classification's
+# call above: every RECORD_CLAIMS unit must have a formatter here, so a
+# third unit added to the claims is caught at import (and thus at any
+# render or report generation), not at first use (#493).
+check_claim_units(RECORD_CLAIMS, UNIT_FORMATTERS)
+
+
 def verdict_threshold(value: float | None) -> str:
     if value is None:
         return "OPEN"
@@ -122,90 +216,84 @@ def verdict_recorded(value: float | None) -> str:
     return "RECORDED"
 
 
-def main() -> int:
-    repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
+def default_repo_root() -> Path:
+    return find_repo_root(Path(__file__))
+
+
+def fmt_value(value: float | None, unit: str) -> str:
+    return "--" if value is None else UNIT_FORMATTERS[unit](value)
+
+
+def render(repo_root: Path) -> str:
+    """Render the signoff-summary Markdown for the records latest under
+    repo_root -- the single derivation sim/signoff-summary.md commits and
+    measurements/generate_report.py embeds in-process."""
     sim_dir = repo_root / "sim"
 
-    read_snm_record = latest_record_for_claim(sim_dir / "read-snm" / "records", "read SNM")
-    hold_snm_record = latest_record_for_claim(sim_dir / "hold-snm" / "records", "hold SNM")
-    write_margin_record = latest_record_for_claim(sim_dir / "write-margin" / "records", "write margin")
-    read_at_record = latest_record_for_claim(sim_dir / "access-time" / "records", "read access time")
-    write_at_record = latest_record_for_claim(sim_dir / "access-time" / "records", "write access time")
-
-    read_snm = parse_record(read_snm_record)
-    hold_snm = parse_record(hold_snm_record)
-    write_margin = parse_record(write_margin_record)
-    read_at = parse_record(read_at_record)
-    write_at = parse_record(write_at_record)
-
-    rows = []
-    metric_pass_counts = {
-        "read_snm": [0, 0],  # [pass, total]
-        "hold_snm": [0, 0],
-        "write_margin": [0, 0],
+    # The five records come from RECORD_CLAIMS (see its comment): same
+    # (records dir, Claim substring) pairs render() has always resolved, now
+    # shared with mint_sim_envelope.py and measurements/generate_report.py.
+    records = {
+        family: latest_record_for_claim(sim_dir / records_rel, claim)
+        for family, (records_rel, claim, _metric, _unit) in RECORD_CLAIMS.items()
     }
-    metric_recorded_counts = {
-        "read_access_time": [0, 0],
-        "write_access_time": [0, 0],
+    parsed = {family: parse_record(record) for family, record in records.items()}
+
+    # Per-family working state, all keyed (and therefore ordered) by
+    # RECORD_CLAIMS: the per-corner measured value, its verdict, and the
+    # [verdicted, total] counter the Aggregate section reports. Bounded
+    # families (BOUNDED_FAMILIES) take the strictly-> 0 V threshold
+    # verdict; the two access-time families are record-only.
+    values: dict[str, dict[str, float | None]] = {
+        family: {
+            corner: vals.get(metric) if isinstance(vals, dict) else None
+            for corner, vals in parsed[family].items()
+        }
+        for family, (_records_rel, _claim, metric, _unit) in RECORD_CLAIMS.items()
     }
+    counts: dict[str, list[int]] = {family: [0, 0] for family in RECORD_CLAIMS}
     all_pass = True
 
+    rows = []
     for corner in CORNER_ORDER:
-        rs = read_snm.get(corner)
-        hs = hold_snm.get(corner)
-        wm = write_margin.get(corner)
-        rat = read_at.get(corner)
-        wat = write_at.get(corner)
+        corner_values = {
+            family: values[family].get(corner) for family in RECORD_CLAIMS
+        }
+        verdicts = {
+            family: (
+                verdict_threshold(corner_values[family])
+                if family in BOUNDED_FAMILIES
+                else verdict_recorded(corner_values[family])
+            )
+            for family in RECORD_CLAIMS
+        }
+        for family, verdict in verdicts.items():
+            counts[family][1] += 1
+            if verdict in ("PASS", "RECORDED"):
+                counts[family][0] += 1
 
-        rs_v = rs.get("read_snm_v") if isinstance(rs, dict) else None
-        hs_v = hs.get("hold_snm_v") if isinstance(hs, dict) else None
-        if isinstance(wm, dict) and "write_trip_voltage_v" in wm:
-            wm_v: float | None = wm["write_trip_voltage_v"]
-        else:
-            wm_v = None
-        rat_v = rat.get("read_access_time_s") if isinstance(rat, dict) else None
-        wat_v = wat.get("write_access_time_s") if isinstance(wat, dict) else None
-
-        rs_verdict = verdict_threshold(rs_v)
-        hs_verdict = verdict_threshold(hs_v)
-        wm_verdict = verdict_threshold(wm_v)
-        rat_verdict = verdict_recorded(rat_v)
-        wat_verdict = verdict_recorded(wat_v)
-
-        metric_pass_counts["read_snm"][1] += 1
-        metric_pass_counts["hold_snm"][1] += 1
-        metric_pass_counts["write_margin"][1] += 1
-        metric_recorded_counts["read_access_time"][1] += 1
-        metric_recorded_counts["write_access_time"][1] += 1
-        if rs_verdict == "PASS":
-            metric_pass_counts["read_snm"][0] += 1
-        if hs_verdict == "PASS":
-            metric_pass_counts["hold_snm"][0] += 1
-        if wm_verdict == "PASS":
-            metric_pass_counts["write_margin"][0] += 1
-        if rat_verdict == "RECORDED":
-            metric_recorded_counts["read_access_time"][0] += 1
-        if wat_verdict == "RECORDED":
-            metric_recorded_counts["write_access_time"][0] += 1
-
-        if rs_verdict != "PASS" or hs_verdict != "PASS" or wm_verdict != "PASS":
+        if any(
+            verdicts[family] != "PASS"
+            for family in RECORD_CLAIMS
+            if family in BOUNDED_FAMILIES
+        ):
             all_pass = False
 
-        row_overall = "PASS" if rs_verdict == hs_verdict == wm_verdict == "PASS" else "FAIL"
+        row_overall = (
+            "PASS"
+            if all(
+                verdicts[family] == "PASS"
+                for family in RECORD_CLAIMS
+                if family in BOUNDED_FAMILIES
+            )
+            else "FAIL"
+        )
 
         rows.append(
             {
                 "corner": corner,
-                "rs_v": rs_v,
-                "rs_verdict": rs_verdict,
-                "hs_v": hs_v,
-                "hs_verdict": hs_verdict,
-                "wm_v": wm_v,
-                "wm_verdict": wm_verdict,
-                "rat_v": rat_v,
-                "rat_verdict": rat_verdict,
-                "wat_v": wat_v,
-                "wat_verdict": wat_verdict,
+                "values": corner_values,
+                "verdicts": verdicts,
                 "row_overall": row_overall,
             }
         )
@@ -239,11 +327,15 @@ def main() -> int:
     lines.append("")
     lines.append("## Source records")
     lines.append("")
-    lines.append(f"- Read SNM: `{rel(read_snm_record)}`")
-    lines.append(f"- Hold SNM: `{rel(hold_snm_record)}`")
-    lines.append(f"- Write margin: `{rel(write_margin_record)}` (margin is `write_trip_voltage_v` (WTV) directly -- the minimum write-driver drive that still flips the cell)")
-    lines.append(f"- Read access time: `{rel(read_at_record)}`")
-    lines.append(f"- Write access time: `{rel(write_at_record)}`")
+    for family in RECORD_CLAIMS:
+        label = FAMILY_LABELS[family]
+        entry = f"- {label}: `{rel(records[family])}`"
+        if family == "write-margin":
+            entry += (
+                " (margin is `write_trip_voltage_v` (WTV) directly -- the minimum"
+                " write-driver drive that still flips the cell)"
+            )
+        lines.append(entry)
     lines.append("")
     lines.append(
         "## Verdict rule (`spec/sram.md`, \"### Signoff definition\")"
@@ -265,9 +357,12 @@ def main() -> int:
     lines.append(
         f"**Note on corner count**: the table below has {len(CORNER_ORDER)}"
         " rows, one per distinct `process x temperature x voltage`"
-        " combination actually swept by `sim/lib/run_corner_sweep.sh`"
-        f" (`{len(PROCESSES)} x {len(TEMPS)} x {len(VDDS)} ="
-        f" {len(CORNER_ORDER)}`), matching every one of the five source"
+        " combination in the ratified corner matrix"
+        f" `sim/lib/corner_matrix.py` (`{len(PROCESSES)} x {len(TEMPS)} x"
+        f" {len(VDDS)} = {len(CORNER_ORDER)}`; the committed records were"
+        " swept by the `run_corner_sweep.sh` launcher that #230's deck-mode"
+        " cutover retired, over this same matrix), matching every one of the"
+        " five source"
         " records above (each has exactly this many `- **<corner-id>**:`"
         " rows) and `spec/sram.md`'s \"Corner set\" section. That section"
         " computed the same product as \"9 corners\" until #53 corrected"
@@ -282,47 +377,43 @@ def main() -> int:
     lines.append("")
     lines.append("## Per-corner results")
     lines.append("")
-    lines.append(
-        "| Corner | Read SNM (V) | Verdict | Hold SNM (V) | Verdict |"
-        " Write margin (V) | Verdict | Read access time (s) | Verdict |"
-        " Write access time (s) | Verdict | Row overall (SNM + margin) |"
-    )
-    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    header = ["Corner"]
+    for family, (_records_rel, _claim, _metric, unit) in RECORD_CLAIMS.items():
+        header.append(f"{FAMILY_LABELS[family]} ({unit})")
+        header.append("Verdict")
+    header.append("Row overall (SNM + margin)")
+    lines.append("| " + " | ".join(header) + " |")
+    lines.append("|" + "---|" * len(header))
     for r in rows:
-        lines.append(
-            "| {corner} | {rs_v} | {rs_verdict} | {hs_v} | {hs_verdict} |"
-            " {wm_v} | {wm_verdict} | {rat_v} | {rat_verdict} | {wat_v} |"
-            " {wat_verdict} | {row_overall} |".format(
-                corner=r["corner"],
-                rs_v=fmt_v(r["rs_v"]) if r["rs_v"] is not None else "--",
-                rs_verdict=r["rs_verdict"],
-                hs_v=fmt_v(r["hs_v"]) if r["hs_v"] is not None else "--",
-                hs_verdict=r["hs_verdict"],
-                wm_v=fmt_v(r["wm_v"]) if r["wm_v"] is not None else "--",
-                wm_verdict=r["wm_verdict"],
-                rat_v=fmt_s(r["rat_v"]) if r["rat_v"] is not None else "--",
-                rat_verdict=r["rat_verdict"],
-                wat_v=fmt_s(r["wat_v"]) if r["wat_v"] is not None else "--",
-                wat_verdict=r["wat_verdict"],
-                row_overall=r["row_overall"],
-            )
-        )
+        cells = [r["corner"]]
+        for family, (_records_rel, _claim, _metric, unit) in RECORD_CLAIMS.items():
+            cells.append(fmt_value(r["values"][family], unit))
+            cells.append(r["verdicts"][family])
+        cells.append(r["row_overall"])
+        lines.append("| " + " | ".join(cells) + " |")
     lines.append("")
     lines.append("## Aggregate")
     lines.append("")
-    rs_pass, rs_total = metric_pass_counts["read_snm"]
-    hs_pass, hs_total = metric_pass_counts["hold_snm"]
-    wm_pass, wm_total = metric_pass_counts["write_margin"]
-    rat_rec, rat_total = metric_recorded_counts["read_access_time"]
-    wat_rec, wat_total = metric_recorded_counts["write_access_time"]
-    min_rs = min((r["rs_v"] for r in rows if r["rs_v"] is not None), default=None)
-    min_hs = min((r["hs_v"] for r in rows if r["hs_v"] is not None), default=None)
-    min_wm = min((r["wm_v"] for r in rows if r["wm_v"] is not None), default=None)
-    lines.append(f"- Read SNM: {rs_pass}/{rs_total} PASS (min {fmt_v(min_rs) if min_rs is not None else 'n/a'} V)")
-    lines.append(f"- Hold SNM: {hs_pass}/{hs_total} PASS (min {fmt_v(min_hs) if min_hs is not None else 'n/a'} V)")
-    lines.append(f"- Write margin: {wm_pass}/{wm_total} PASS (min {fmt_v(min_wm) if min_wm is not None else 'n/a'} V)")
-    lines.append(f"- Read access time: {rat_rec}/{rat_total} RECORDED")
-    lines.append(f"- Write access time: {wat_rec}/{wat_total} RECORDED")
+    for family in RECORD_CLAIMS:
+        label = FAMILY_LABELS[family]
+        verdicted, total = counts[family]
+        if family in BOUNDED_FAMILIES:
+            unit = RECORD_CLAIMS[family][3]
+            fmt = UNIT_FORMATTERS[unit]
+            worst = min(
+                (
+                    r["values"][family]
+                    for r in rows
+                    if r["values"][family] is not None
+                ),
+                default=None,
+            )
+            lines.append(
+                f"- {label}: {verdicted}/{total} PASS"
+                f" (min {fmt(worst) if worst is not None else 'n/a'} {unit})"
+            )
+        else:
+            lines.append(f"- {label}: {verdicted}/{total} RECORDED")
     lines.append("")
     overall = "PASS" if all_pass else "FAIL"
     lines.append(
@@ -346,7 +437,12 @@ def main() -> int:
     )
     lines.append("")
 
-    sys.stdout.write("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else default_repo_root()
+    sys.stdout.write(render(repo_root))
     return 0
 
 

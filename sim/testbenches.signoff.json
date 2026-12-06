@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "t1_item": 9,
+  "status": "pass",
+  "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI.",
+  "provenance": {
+    "input": {
+      "content_hash": "sha256:2fd868a772d9b7daceb0e5161142c4071cc2164a95e4efb539c6ff96e5652e73",
+      "paths": [
+        {
+          "path": "sim/README.md",
+          "content_hash": "sha256:268a5fb7391c87227744b574fb23402f3bd273c64e2501987bd4303f4ec8198a"
+        },
+        {
+          "path": "sim/access-power/testbench/tb_access_power.klt.spice",
+          "content_hash": "sha256:7021a61af46c0cb3a3d0b0f15e233f64288b1e084f2fe832c6d478180c5ed95b"
+        },
+        {
+          "path": "sim/access-time/testbench/tb_read_access_time.spice",
+          "content_hash": "sha256:5b39d250f47908dfa5bf618c5ea120d140bdea77eca2e4d602bfa9d3006a698a"
+        },
+        {
+          "path": "sim/access-time/testbench/tb_write_access_time.spice",
+          "content_hash": "sha256:6cab512ce6a6ed1d32afabe959991679f7944c1716f45d0490674e3e65041961"
+        },
+        {
+          "path": "sim/bitcell-leakage/testbench/tb_bitcell_leakage.klt.spice",
+          "content_hash": "sha256:9db22e3c53d6751ba272bc14eeb387955e8c7011010aa228762a2880bbefb6de"
+        },
+        {
+          "path": "sim/hold-snm/testbench/tb_hold_snm.spice",
+          "content_hash": "sha256:44cbfec1f71e84bcc0c8a5845ddb6de7f4962d8f83e7d650e1238b58c2c9170f"
+        },
+        {
+          "path": "sim/lib/pdk_pin.txt",
+          "content_hash": "sha256:f25b4d6a065b9b4c4e3cd78b734d90718bef40e00b09e876c9958757dc1e9cd3"
+        },
+        {
+          "path": "sim/lib/deck_adapter.py",
+          "content_hash": "sha256:982a53eae28461b76e233050b8e586da9b26df0ff171c2a7faf34087e33a2ead"
+        },
+        {
+          "path": "sim/macro-smoke/testbench/tb_ctrl_pulse.klt.spice",
+          "content_hash": "sha256:4b91f85b2efa2033f546b5d9acac4f71167889bfe8af60d4df84ed6b2a886040"
+        },
+        {
+          "path": "sim/macro-smoke/testbench/tb_macro_write_read.klt.spice",
+          "content_hash": "sha256:241e7bf449f9086ac3457f66bcab82590c8cb864a026b99b065c8ba433f9ee2b"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h04_l10.klt.spice",
+          "content_hash": "sha256:0ab8625e7aa45d4cb12f37ff227f9de6b4e7448e7c352f67c8c248b5d99e20fe"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h06_l10.klt.spice",
+          "content_hash": "sha256:b47dc9b4207260b605fbc600bca7f5f41b93e2f3c73e6aaca40e9d13c513be3d"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h08_l10.klt.spice",
+          "content_hash": "sha256:a5ea8eec2b3a0e2d5e9bb7b72fa00d0a6c6e07f83eea7cd67299e65864f824ea"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h10_l04.klt.spice",
+          "content_hash": "sha256:a15aa668b3f7f8ea1cc798bdc130ee2fddcae06025393545d0a47b66790114e9"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h10_l06.klt.spice",
+          "content_hash": "sha256:35b47938e6f5e47d483bb7c8991b3aab3447389395b3c66e863df9ba35f70c34"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h10_l08.klt.spice",
+          "content_hash": "sha256:05e30f345b5b7acfd6cb812be67690de72dbf0d38cd1d25d59f986f94453b43e"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h10_l10.klt.spice",
+          "content_hash": "sha256:a6988bfe306262c14557969d9d63a85a40f465df7f44891f218fb3cb0a0bfa20"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h12_l10.klt.spice",
+          "content_hash": "sha256:133451acba8738ffc2eaf4487227972e95ec315e67b70cf7c265afc37db64dae"
+        },
+        {
+          "path": "sim/min-clock-pulse/testbench/tb_min_clk_h14_l10.klt.spice",
+          "content_hash": "sha256:772e445f58b4abf1f5b464fd19bfcd35df36e0c2e1b485082436007b3a1f6c16"
+        },
+        {
+          "path": "sim/pex/access-time/testbench/tb_read_access_time.pex.spice",
+          "content_hash": "sha256:160ca790e5f16e2f9d8d130492a8ddb1bc672cd32aa9b2fc390a9be965c4aeac"
+        },
+        {
+          "path": "sim/pex/access-time/testbench/tb_write_access_time.pex.spice",
+          "content_hash": "sha256:5455ea8aaa75e2a78d1f29ee0fd1bd1d194fc604a4d4435e5d693328dfa0aac0"
+        },
+        {
+          "path": "sim/pex/write-margin/testbench/tb_write_margin_extracted.spice",
+          "content_hash": "sha256:81b1b860f2eba1ab87b50d47fe7af91009af8bf4cc7a0c99dd12fe906fe81de8"
+        },
+        {
+          "path": "sim/pex/write-margin/testbench/tb_write_margin_schematic.spice",
+          "content_hash": "sha256:4f321b2570b32b8877d170575532fec5c80eec90ba8a9cca5f2e080c548fe9ad"
+        },
+        {
+          "path": "sim/read-snm/testbench/tb_read_snm.spice",
+          "content_hash": "sha256:48a5909be69179051802f794b2ad7c5049506d197224295fb25d8e3f9bf2aebe"
+        },
+        {
+          "path": "sim/wordline-rc/testbench/tb_wl_rc_centre_x1.klt.spice",
+          "content_hash": "sha256:9dd84c62adbef8c3a57faab0ecf34a830e4abf2fcff34ec0da1c2b0604fc1d36"
+        },
+        {
+          "path": "sim/wordline-rc/testbench/tb_wl_rc_centre_x1p5.klt.spice",
+          "content_hash": "sha256:d2e9ba41916a5ec731c67607ea5ca9f32e8d5406a5e1f99f7a1ad0f27c3f1b38"
+        },
+        {
+          "path": "sim/wordline-rc/testbench/tb_wl_rc_row128_x1.klt.spice",
+          "content_hash": "sha256:2a26f9a3bc0cfdda0b71355eafc16123c2e81331e86358fec8a2e237f0b30a46"
+        },
+        {
+          "path": "sim/wordline-rc/testbench/tb_wl_rc_row128_x1p5.klt.spice",
+          "content_hash": "sha256:41b2ff24153baef78e0ee6f0fdf9e9b450fa0baa8ac041ac7b6516b1fe76656a"
+        },
+        {
+          "path": "sim/wordline-rc/testbench/tb_wl_rc_row64_x1.klt.spice",
+          "content_hash": "sha256:dc27ec9f7c9a1a3248c70bff91a03f6df26343b10782b5a9b72fe9b36cb194d8"
+        },
+        {
+          "path": "sim/wordline-rc/testbench/tb_wl_rc_row64_x1p5.klt.spice",
+          "content_hash": "sha256:1bb0f423915bb6f9db6e9949d26bfacdc921a1609cb8f759dde72501d8b8c06c"
+        },
+        {
+          "path": "sim/write-margin/testbench/tb_write_margin.spice",
+          "content_hash": "sha256:318b50cc771f8608c571174736142d7a09b33fee2b7ba50f85c12825f8714a77"
+        }
+      ]
+    }
+  }
+}

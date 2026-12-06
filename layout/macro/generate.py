@@ -53,31 +53,32 @@ foundry's 5 um because the control block (171 um tall) sits below the array band
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import os
 import sys
 
 import klayout.db as kdb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+
+from layout.common import (  # noqa: E402
+    L_METAL3,
+    L_METAL3_LBL,
+    L_VIA2,
+    ROOT,
+    load_module,
+    nm,
+    register_layer,
+    save_options,
+)
+from layout.periphery.engine import SLICE_W, VIA_SZ, _LAYER_NAMES  # noqa: E402
+
 TOP_CELL = "sram_256x32"
 OUT_GDS = os.path.join(HERE, f"{TOP_CELL}.gds")
 ARRAY64_GDS = os.path.join(ROOT, "layout", "sram_64x128", "sram_64x128_array.gds")
 
-
-def _load(name: str, rel: str):
-    path = os.path.join(ROOT, rel)
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-array = _load("_sram_array_generate", "layout/sram_256x32/generate.py")
+array = load_module("_sram_array_generate", "layout/sram_256x32/generate.py")
 bitcell = array.bitcell
-col = _load("_sram_column_generate", "layout/periphery/column/generate.py")
 
 BLOCKS = {
     "io_slice": "layout/periphery/column/io_slice.gds",
@@ -89,22 +90,19 @@ BLOCKS = {
 
 # Layers ----------------------------------------------------------------------
 L_M1, L_V1, L_M2 = bitcell.L_METAL1, bitcell.L_VIA1, bitcell.L_METAL2
-L_V2, L_M3 = col.L_VIA2, col.L_METAL3
-L_M2_LBL, L_M3_LBL = bitcell.L_METAL2_LBL, col.L_METAL3_LBL
-LBL_OF = {L_M1: bitcell.L_METAL1_LBL, L_M2: L_M2_LBL, L_M3: L_M3_LBL}
+L_V2, L_M3 = L_VIA2, L_METAL3
+L_M2_LBL, L_M3_LBL = bitcell.L_METAL2_LBL, L_METAL3_LBL
 
 # Geometry --------------------------------------------------------------------
 W_CELL = bitcell.W_CELL                       # 4.46
 H_CELL = bitcell.H_CELL                       # 5.40
-SLICE_W = col.SLICE_W                         # 17.84
 HALF_COLS = 64
 ROWS = 64
 PB = array.WL_PAD_BAND                        # 0.43 landing-pad strip
 AW = round(HALF_COLS * W_CELL, 3)             # 285.44 tiled cells per half
 H_ARR = round(ROWS * H_CELL, 3)               # 345.6
 HW = 0.175                                    # half of a 0.35 wire
-VIA = col.VIA_SZ                              # 0.26
-HV = 0.5 * VIA
+HV = 0.5 * VIA_SZ                             # 0.13
 TRK = 0.65                                    # track pitch of the channel risers/tracks
 
 CHL = 14.0                                    # left channel (risers, trunks)
@@ -117,10 +115,6 @@ BAND_NETS = ["csel0", "csel1", "csel2", "csel3", "cseln0", "cseln1", "cseln2", "
              "clk_buf", "wl_en_n", "s_en", "q_clk", "wpn"]
 IO_BUS = {n: n for n in BAND_NETS}
 IO_BUS["clk_buf"] = "clk"
-
-
-def nm(v: float) -> int:
-    return int(round(v * 1000))
 
 
 def snap(v: float) -> float:
@@ -205,13 +199,10 @@ class Macro:
         self.ly = kdb.Layout()
         self.ly.dbu = 0.001
         self.top: kdb.Cell | None = None
-        self.nets: dict[str, int] = {}
         self.pins: list[tuple[str, tuple[int, int], float, float]] = []
 
     def li(self, lp: tuple[int, int]) -> int:
-        i = self.ly.layer(*lp)
-        self.ly.set_info(i, kdb.LayerInfo(lp[0], lp[1], col._LAYER_NAMES.get(lp, "")))
-        return i
+        return register_layer(self.ly, lp, _LAYER_NAMES)
 
     def box(self, lp, x0, y0, x1, y1) -> None:
         x0, x1 = sorted((x0, x1))
@@ -220,8 +211,6 @@ class Macro:
 
     def wire(self, lp, x0, y0, x1, y1, hw=HW) -> None:
         """Rectangle between two points, ``hw`` half-width around the segment."""
-        self.box(lp, min(x0, x1) - (hw if y0 == y1 else hw), min(y0, y1) - hw,
-                 max(x0, x1) + hw, max(y0, y1) + hw) if False else None
         self.box(lp, min(x0, x1) - hw, min(y0, y1) - hw, max(x0, x1) + hw, max(y0, y1) + hw)
 
     def via(self, lp, x, y) -> None:
@@ -236,10 +225,6 @@ class Macro:
     def inst_row(self, cell: kdb.Cell, trans: kdb.Trans, n: int, pitch: float) -> None:
         self.top.insert(kdb.CellInstArray(cell.cell_index(), trans,
                                           kdb.Vector(nm(pitch), 0), kdb.Vector(0, 0), n, 1))
-
-    def route_m3_m2(self, x, y) -> None:
-        """Via2 between a Metal2 riser and a Metal3 bar crossing at (x, y)."""
-        self.via(L_V2, x, y)
 
 
 def build() -> kdb.Layout:
@@ -256,7 +241,7 @@ def build() -> kdb.Layout:
     bb = {n: cells[n].dbbox() for n in cells}
     io_h, pre_h = bb["io_slice"].height(), bb["precharge_slice"].height()
     assert abs(bb["io_slice"].width() - SLICE_W) < 1e-6
-    strip_w, strip_h = bb["row_path"].width(), bb["row_path"].height()
+    strip_w = bb["row_path"].width()
 
     def lbl(block, name, lp=None):
         hits = [(x, y) for (l, n, x, y) in lab[block] if n == name and (lp is None or l == lp)]
@@ -277,7 +262,6 @@ def build() -> kdb.Layout:
     Y_PRE_TOP = round(Y_PRE + pre_h, 3)
     SY = round(-y_arr0, 3)                   # strip frame origin y
     Y_STRIP_BOT = SY
-    Y_STRIP_TOP = round(SY + strip_h, 3)
 
     # -- arrays and bands --------------------------------------------------------
     m.inst(half, kdb.Trans(kdb.Trans.M90, nm(XLP), 0))          # mirrored: pads face the strip
@@ -301,10 +285,6 @@ def build() -> kdb.Layout:
         Y_PRE_TOP=Y_PRE_TOP, SY=SY, Y_STRIP_BOT=Y_STRIP_BOT, Y_CTRL_TOP=Y_CTRL_TOP, YA=YA,
         Y_B=Y_B, ctrl_w=ctrl_w, cd_w=cd_w, cd_h=cd_h, wl_y=wl_y))
     return m.ly
-
-
-def spacing_of(lp) -> float:
-    return 0.30
 
 
 def near_region(m: Macro, lp, x0, y0, x1, y1, pad) -> kdb.Region:
@@ -443,8 +423,6 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     # ---- control block pins (bottom): external, and band outputs --------------------------
     ctrl_bot = {n: pin_of("sram_ctrl", n)[0] for n in
                 [f"A{i}" for i in range(8)] + ["CEN", "GWEN", "CLK"] + ["clk_buf", "wl_en_n", "s_en", "q_clk", "wpn"]}
-    for i in range(8):
-        pass
     ext = {f"A{i}": f"A[{i}]" for i in range(8)}
     ext.update({"CEN": "CEN", "GWEN": "GWEN", "CLK": "CLK"})
     for n, pname in ext.items():
@@ -606,10 +584,6 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
 
     for name, lp, x, y in m.pins:
         m.text(lp, name, x, y)
-
-
-def save_options() -> kdb.SaveLayoutOptions:
-    return array.save_options()
 
 
 def main() -> None:

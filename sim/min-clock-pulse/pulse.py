@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""Minimum clock pulse width sweep: klt sim body generator and grader (issue #328).
+
+    pulse.py gen-klt                                  # 9 bodies + 9 requests + DUT copy
+    pulse.py check-klt <klt-sim-report.json>          # grade ONE variant's report
+    pulse.py grade-set <report.json> [...]            # fold variants -> per-corner minimum
+
+`spec/area-clock-pulse-power-decision.md` records "Minimum clock pulse" as
+"shortest `CLK` high/low width at which the macro still completes a correct
+read/write, per corner", status *not yet measured*. The only demonstrated
+operating point is `CLK` 10 ns high / 10 ns low (`sim/macro-smoke/records/
+20261018-082302-37ba562.md`), which is one passing point, not a minimum.
+
+`klt sim`'s corner axes are PVT only, so the swept axis lives outside the
+request: one generated body + request per grid point, the `sim/wordline-rc/`
+shape. The grid is two 1-D sweeps sharing the 10/10 ns baseline (2 ns
+resolution, deliberate):
+
+    high: clk_high in {4, 6, 8, 10, 12, 14} ns at clk_low = 10 ns
+    low:  clk_low  in {4, 6, 8, 10}         ns at clk_high = 10 ns
+
+The grid brackets ABOVE 10 ns on purpose: the internal control chain at
+`ss_125c_2.97v` already consumes 7.78 ns (write) / 8.68 ns (read) of the high
+phase (`sim/macro-smoke/records/20261018-082301-37ba562.md`), so a grid
+stopping at 10 ns would report "no passing width" at the slow corners without
+having bracketed them.
+
+The macro-smoke timing constants are NOT parameterised on pulse width, and
+three of them couple the stimulus schedule to `CLK_HIGH` in ways that would
+fabricate a false minimum if swept naively. This generator derives all of them
+from the swept pair instead (see `derived()`), and the record states the
+derived values per variant so a reader can tell a macro limit from a stimulus
+artifact:
+
+    PERIOD = clk_high + clk_low
+    SAMPLE = clk_high - 1.0   (Q is probed before CLK falls, as in smoke.py,
+                              where the fixed 9.0 ns is only valid while
+                              CLK_HIGH > 9.0)
+    SETUP  = min(6.0, clk_low - 1.0)  (input transitions happen in the low
+                              phase; smoke.py's fixed 6.0 ns violates its own
+                              setup discipline once clk_low < 6.0)
+
+Everything else is `sim/macro-smoke/smoke.py`'s own unchanged stimulus,
+imported rather than copied (the `sim/access-power/access_power.py` pattern,
+#394): its `OPS` table, `FIRST_EDGE`/`TRISE`/`BL_STANDIN_FF` constants and
+`reduced_array()` -- same reduced two-row array, same 20 fF bit-line
+stand-in, same 7 sampled words, so results stay comparable with the 10/10 ns
+baseline. `pwl()` and `gen_klt()` stay local because they thread the derived
+constants as arguments; the `gen_klt` body remains hand-synced with
+smoke.py's, pinned by `sim/lib/test_min_clock_pulse.py`. At (10, 10) the
+derived constants reproduce smoke.py's exactly (PERIOD 20, SAMPLE 9,
+SETUP 6), and the generated body is line-for-line its
+`tb_macro_write_read.klt.spice`.
+
+`check-klt` grades one variant's report per corner against that corner's own
+VDD (a bit is defined if within 20% of a rail); a variant passes a corner only
+if every sampled word matches and no bit is undefined. A corner `klt sim` did
+not measure (errored/failed run, missing values) is OPEN, never FAIL: an
+unmeasured corner is bench evidence, not a macro failure. `grade-set` folds
+the per-variant verdicts into the per-corner minimum on each axis: the
+smallest grid width that passes AND has no failing or unmeasured point above
+it. `>= <max grid>` / `OPEN` are reported as sentinels, never dropped, per
+AC2 and the `sim/README.md` append-only rule; a passing width below the
+reported minimum (a non-monotonic pass island) is recorded in the note, not
+smoothed away.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
+# The request skeleton and the Q-word grading rule (#388) have a single
+# owner, sim/lib/klt_bench.py; its `corners` block is in turn derived from
+# the ratified matrix's own owner, sim/lib/corner_matrix.py (#331), exactly
+# as sim/macro-smoke/smoke.py does.
+from klt_bench import base_request, grade_ops_corner, q_probes  # noqa: E402
+
+# The stimulus data and helpers shared with the 10/10 ns baseline are
+# imported, not copied (the sim/access-power/access_power.py pattern, #394):
+# smoke.py is the ratified generator and is not edited here, so its `OPS`
+# table, timing constants and `reduced_array()` cannot drift. Everything the
+# sweep varies stays local: `derived()` and `pwl()` below, and `gen_klt()`,
+# whose body remains hand-synced with smoke.py's (pinned by
+# `sim/lib/test_min_clock_pulse.py`).
+from smoke import (  # noqa: E402  (path-injected import, as access_power.py does)
+    BL_STANDIN_FF,
+    FIRST_EDGE,
+    M32,
+    OPS,
+    TRISE,
+    reduced_array,
+)
+
+HERE = Path(__file__).resolve().parent
+TB_DIR = HERE / "testbench"
+REQ_DIR = HERE / "requests"
+
+DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
+
+# The swept grid: two 1-D sweeps sharing the 10/10 ns baseline (counted once,
+# so 9 distinct variants, not 10). 2 ns resolution is deliberate and is stated
+# in the record. Extending to 14 ns on the high axis is what brackets the
+# slow corners (see the module docstring).
+CLK_LOW_HELD = 10.0
+CLK_HIGH_HELD = 10.0
+CLK_HIGH_GRID = (4.0, 6.0, 8.0, 10.0, 12.0, 14.0)
+CLK_LOW_GRID = (4.0, 6.0, 8.0, 10.0)
+
+
+def variant_tag(clk_high: float, clk_low: float) -> str:
+    """Grid-point file tag, e.g. (8.0, 10.0) -> `h08_l10`."""
+    return f"h{int(clk_high):02d}_l{int(clk_low):02d}"
+
+
+def parse_variant(tag: str) -> tuple[float, float]:
+    m = re.fullmatch(r"h(\d+)_l(\d+)", tag)
+    if not m:
+        raise ValueError(f"not a variant tag: {tag!r}")
+    return (float(m.group(1)), float(m.group(2)))
+
+
+def grid_points() -> list[tuple[float, float]]:
+    """Every swept (clk_high, clk_low); the 10/10 ns baseline appears once."""
+    pts = [(h, CLK_LOW_HELD) for h in CLK_HIGH_GRID]
+    pts += [(CLK_HIGH_HELD, l) for l in CLK_LOW_GRID if l != CLK_LOW_HELD]
+    return pts
+
+
+def derived(clk_high: float, clk_low: float) -> dict[str, float]:
+    """The stimulus constants smoke.py holds fixed, derived from the swept pair.
+
+    A sweep that left these fixed would measure the testbench schedule, not
+    the macro: SAMPLE must sit inside the high phase (smoke.py's 9.0 ns probe
+    is only valid while CLK_HIGH > 9.0), and SETUP must sit inside the low
+    phase (its 6.0 ns transitions precede the edge). PERIOD is the edge
+    spacing every `.meas ... AT=` time is derived from.
+    """
+    return {
+        "PERIOD": clk_high + clk_low,
+        "SAMPLE": clk_high - 1.0,
+        "SETUP": min(6.0, clk_low - 1.0),
+    }
+
+
+def edge(i: int, period: float) -> float:
+    return FIRST_EDGE + period * i
+
+
+def pwl(values, period: float, setup: float, vdd="VDDC"):
+    """values: list of 0/1 per op -> PWL string, change at edge(i)-setup."""
+    pts = [f"0 {vdd if values[0] else 0}"]
+    prev = values[0]
+    for i, v in enumerate(values[1:], 1):
+        if v != prev:
+            t = edge(i, period) - setup
+            pts.append(f"{t:g}n {vdd if prev else 0}")
+            pts.append(f"{t + TRISE:g}n {vdd if v else 0}")
+            prev = v
+    return "PWL(" + " ".join(pts) + ")"
+
+
+def gen_klt(clk_high: float, clk_low: float) -> str:
+    """klt sim circuit BODY for one grid point: same structure as smoke.py's.
+
+    No corner.inc, .tran, .meas or .end. The supply is `VVDD` (altered by the
+    request's `corners.supply_v.vvdd` axis); every stimulus is a 0..1 PWL
+    scaled by V(VDD) through a B-source, since a body cannot use `.param
+    VDDC`. At (10, 10) every non-comment line equals smoke.py's committed
+    `tb_macro_write_read.klt.spice` (pinned by test_min_clock_pulse.py).
+    """
+    d = derived(clk_high, clk_low)
+    period, clk_high_ns, setup = d["PERIOD"], clk_high, d["SETUP"]
+    out = []
+    w = out.append
+    w(f"* Minimum clock pulse width, variant {variant_tag(clk_high, clk_low)}")
+    w(f"* (CLK high {clk_high:g} ns / low {clk_low:g} ns) -- klt sim circuit BODY (issue #328).")
+    w("* GENERATED by sim/min-clock-pulse/pulse.py gen-klt -- do not hand-edit.")
+    w("*")
+    w(f"* Derived stimulus constants for this variant: PERIOD={period:g},"
+      f" SETUP={setup:g}, SAMPLE={d['SAMPLE']:g} (ns).")
+    w("* Same reduced two-row array and 20 fF bit-line stand-in as")
+    w("* sim/macro-smoke (records stay comparable with the 10/10 ns baseline).")
+    w(".include './sram_256x32.noarray.spice'")
+    w("* PDK default params normally supplied by design.ngspice (via corner.inc)")
+    for p in ("sw_stat_global=0", "sw_stat_mismatch=0", "mc_skew=3", "res_mc_skew=3", "cap_mc_skew=3", "fnoicor=0"):
+        w(f".param {p}")
+    w("VVDD VDD 0 DC 3.3")
+    w("VVSS VSS 0 DC 0")
+    reduced_array(w)
+    w("")
+    n = len(OPS)
+    clk = ["0 0"]
+    for i in range(n):
+        e = edge(i, period)
+        clk += [
+            f"{e:g}n 0",
+            f"{e + TRISE:g}n 1",
+            f"{e + clk_high_ns:g}n 1",
+            f"{e + clk_high_ns + TRISE:g}n 0",
+        ]
+    w("V1CLK CLK_s 0 PWL(" + " ".join(clk) + ")")
+    w("V1CEN CEN_s 0 " + pwl([o[1] for o in OPS], period, setup, "1"))
+    w("V1GWEN GWEN_s 0 " + pwl([o[2] for o in OPS], period, setup, "1"))
+    w("BCLK CLK 0 V='v(VDD)*v(CLK_s)'")
+    w("BCEN CEN 0 V='v(VDD)*v(CEN_s)'")
+    w("BGWEN GWEN 0 V='v(VDD)*v(GWEN_s)'")
+    for b in range(8):
+        w(f"V1A{b} A{b}_s 0 " + pwl([o[3] >> b & 1 for o in OPS], period, setup, "1"))
+        w(f"BA{b} A[{b}] 0 V='v(VDD)*v(A{b}_s)'")
+    for b in range(32):
+        w(f"V1D{b} D{b}_s 0 " + pwl([o[4] >> b & 1 for o in OPS], period, setup, "1"))
+        w(f"BD{b} D[{b}] 0 V='v(VDD)*v(D{b}_s)'")
+        w(f"V1W{b} WEN{b}_s 0 " + pwl([o[5] >> b & 1 for o in OPS], period, setup, "1"))
+        w(f"BW{b} WEN[{b}] 0 V='v(VDD)*v(WEN{b}_s)'")
+    pins = " ".join(
+        [f"A[{b}]" for b in range(7, -1, -1)]
+        + ["CEN", "GWEN", "CLK"]
+        + [f"D[{b}]" for b in range(31, -1, -1)]
+        + [f"WEN[{b}]" for b in range(31, -1, -1)]
+        + [f"Q[{b}]" for b in range(31, -1, -1)]
+    )
+    w(f"XDUT {pins} VDD VSS sram_256x32")
+    for b in range(32):
+        w(f"CQ{b} Q[{b}] 0 20f")
+    w(".option method=gear reltol=2e-3 abstol=1e-12 itl4=100")
+    return "\n".join(out) + "\n"
+
+
+def klt_request(clk_high: float, clk_low: float) -> dict:
+    """The klt sim request for one grid point: the ratified 27-corner matrix
+    (via the shared sim/lib/klt_bench.py skeleton), one FIND per sampled Q
+    bit, every `.meas ... AT=` time derived from this variant's PERIOD."""
+    d = derived(clk_high, clk_low)
+    meas = q_probes(
+        (f"op{i}", edge(i, d["PERIOD"]) + d["SAMPLE"])
+        for i, o in enumerate(OPS)
+        if o[6] is not None
+    )
+    return base_request(
+        f"../testbench/tb_min_clk_{variant_tag(clk_high, clk_low)}.klt.spice",
+        f"0.02n {edge(len(OPS) - 1, d['PERIOD']) + d['PERIOD']:g}n",
+        meas,
+    )
+
+
+# --- grading -----------------------------------------------------------------
+
+PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
+
+
+def grade_corner(corner) -> dict:
+    """Grade one corner of a report: the shared OPS-walking grader
+    (`klt_bench.grade_ops_corner`, the inverse of its `q_probes`) plus the
+    corner's klt status. A corner klt sim did not measure is OPEN with its
+    klt status named, never FAIL: an unmeasured corner is bench evidence,
+    not a macro failure."""
+    v = grade_ops_corner(corner, OPS)
+    v["klt_status"] = corner.get("status", "?")
+    return v
+
+
+def grade_report(report) -> tuple[str, dict]:
+    """Grade a whole report; return (variant_tag, {corner_id: verdict})."""
+    rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
+    m = re.search(r"tb_min_clk_(h\d+_l\d+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
+    if not m:
+        raise ValueError(f"report is not a min-clock-pulse variant: {rep.get('netlist')}")
+    return m.group(1), {c["corner_id"]: grade_corner(c) for c in rep["corners"]}
+
+
+def check_klt(report) -> int:
+    """Grade one variant's report; print RESULT lines in the repo convention.
+    Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
+    tag, verdicts = grade_report(report)
+    fail = open_ = 0
+    for cid, v in verdicts.items():
+        fail += v["status"] == FAIL
+        open_ += v["status"] == OPEN
+        extra = f" words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']}"
+        if v["status"] == OPEN:
+            extra += f" klt_status={v['klt_status']}"
+        elif v["status"] == PASS:
+            extra += f" undefined_bits={v['undefined_bits']}"
+        print(f"RESULT: {cid} {tag} {v['status']} ({extra.strip()})")
+    print(
+        f"RESULT: {tag} = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'}"
+        f" over {len(verdicts)} corners"
+    )
+    return 1 if fail else 2 if open_ else 0
+
+
+def fold_axis(statuses: dict, grid: tuple) -> tuple:
+    """Reduce one corner's one axis ({width: PASS/FAIL/OPEN}) to its report
+    value. Returns (display, note). The reported minimum is the smallest grid
+    width that passes AND has no failing or unmeasured point above it; a pass
+    island below it is recorded in the note, not smoothed. Sentinels per AC2:
+    any unmeasured width -> OPEN (the sweep is incomplete at this corner); no
+    passing width -> OPEN; smallest passing width == largest grid point ->
+    `>= <max grid>` (the grid does not bracket the minimum from above)."""
+    measured = {w: s for w, s in statuses.items() if s != OPEN}
+    if len(measured) != len(statuses):
+        unmeas = sorted(w for w, s in statuses.items() if s == OPEN)
+        return OPEN, f"unmeasured at {[f'{w:g} ns' for w in unmeas]}"
+    if not measured:
+        return OPEN, "no passing width in the swept grid"
+    passing = sorted(w for w, s in measured.items() if s == PASS)
+    if not passing:
+        return OPEN, "no passing width in the swept grid"
+    w_star = None
+    for w in passing:
+        if all(measured[u] == PASS for u in grid if u > w):
+            w_star = w
+            break
+    if w_star is None:
+        return f">= {max(grid):g} ns", (
+            "every passing width has a failing width above it (pass islands);"
+            " no bracketed minimum"
+        )
+    islands = [w for w in passing if w < w_star]
+    note = ""
+    if islands:
+        note = "pass island at " + ", ".join(f"{w:g} ns" for w in islands)
+    if w_star == max(grid):
+        return f">= {max(grid):g} ns", (
+            (note + "; " if note else "")
+            + "smallest passing width is the largest grid point; the grid does not bracket the minimum"
+        )
+    return f"{w_star:g} ns", note
+
+
+def grade_set(reports) -> int:
+    """Fold per-variant verdicts into the per-corner minimum on each axis.
+    Exit 0 if every corner is bracketed on both axes; 2 if any corner carries
+    a sentinel (OPEN / >= max) -- recorded evidence, not a crash; 1 on a
+    structural problem (a variant off the grid, an axis missing or repeating
+    a variant, a corner short of the full variant set, or reports disagreeing
+    on the corner-id set). Completeness is a SET test against grid_tags(axis)
+    per corner and axis -- never a count -- so an on-axis off-grid tag cannot
+    substitute for an omitted grid point (#365, #382); every corner is
+    validated before anything prints, so no MIN line precedes an ERROR."""
+    by_axis = {}  # corner_id -> {"high": {width: status}, "low": {...}}
+    seen_axes = {}  # corner_id -> {"high": [tags], "low": [tags]}: one append
+    # per report-axis visit.
+    corner_ids = None  # every report must carry the same corner-id set
+    first_tag = None  # the report corner_ids was seeded from (#403)
+    sentinels = 0
+    for path in reports:
+        tag, verdicts = grade_report(path)
+        ids = set(verdicts)
+        if corner_ids is None:
+            corner_ids = ids
+            first_tag = tag
+        elif ids != corner_ids:
+            # a short corners[] array (e.g. a reduced re-collection patch
+            # run) must surface here, not later as a per-corner axis
+            # shortfall (#382). Without an expected corner set the code
+            # cannot tell which side is short, so the message names both
+            # reports -- the current tag and the baseline's -- instead of
+            # blaming whichever arrived second (#403).
+            parts = []
+            if missing := sorted(corner_ids - ids):
+                parts.append(f"missing: {missing}")
+            if unexpected := sorted(ids - corner_ids):
+                parts.append(f"unexpected: {unexpected}")
+            print(
+                f"ERROR: {tag}: corner set differs from {first_tag}"
+                f" ({'; '.join(parts)})",
+                file=sys.stderr,
+            )
+            return 1
+        high, low = parse_variant(tag)
+        if low == CLK_LOW_HELD:
+            axes = [("high", high)]  # a high-axis variant (incl. the 10/10 baseline)
+        else:
+            axes = [("low", low)]
+        if high == CLK_HIGH_HELD and low == CLK_LOW_HELD:
+            axes.append(("low", low))  # the shared baseline is the low axis's 10 ns point
+        for axis, width in axes:
+            for cid, v in verdicts.items():
+                by_axis.setdefault(cid, {"high": {}, "low": {}})[axis][width] = v["status"]
+                seen_axes.setdefault(cid, {"high": [], "low": []})[axis].append(tag)
+    # Validation pass: every corner, every axis, checked before any output
+    # (#382 AC3) -- a defect confined to a late-sorting corner must not let
+    # earlier corners print MIN lines first.
+    cells_by_cid = {}
+    for cid in sorted(by_axis):
+        cells = {}
+        for axis, grid in (("high", CLK_HIGH_GRID), ("low", CLK_LOW_GRID)):
+            seen = seen_axes[cid][axis]
+            seen_set, want = set(seen), set(grid_tags(axis))
+            if seen_set != want:  # set equality, not a distinct count (#382)
+                parts = []
+                if missing := sorted(want - seen_set):
+                    parts.append(f"missing: {missing}")
+                if unexpected := sorted(seen_set - want):
+                    parts.append(f"unexpected: {unexpected}")
+                # both halves when both are non-empty (the substitution case
+                # has missing and unexpected at once, and the distinct count
+                # can equal the grid size -- 6 of 6, still wrong -- so no
+                # "N of M" framing here).
+                print(
+                    f"ERROR: {cid}: {axis} axis variant set does not match"
+                    f" the grid ({'; '.join(parts)})",
+                    file=sys.stderr,
+                )
+                return 1
+            repeated = sorted(t for t in set(seen) if seen.count(t) > 1)
+            if repeated:
+                for tag in repeated:
+                    print(
+                        f"ERROR: {cid}: {axis} axis has {tag} more than once"
+                        " (one report per variant)",
+                        file=sys.stderr,
+                    )
+                return 1
+            display, note = fold_axis(by_axis[cid][axis], grid)
+            cells[axis] = (display, note, by_axis[cid][axis])
+            if display == OPEN or display.startswith(">="):
+                sentinels += 1
+        cells_by_cid[cid] = cells
+
+    # Printing pass: reached only when every corner graded cleanly.
+    for cid, cells in cells_by_cid.items():
+
+        def status_str(m):
+            return " ".join(f"{w:g}:{s[0]}" for w, s in sorted(m.items()))
+
+        print(
+            f"MIN: {cid} high={cells['high'][0]} low={cells['low'][0]}"
+            f"  [high {status_str(cells['high'][2])} | low {status_str(cells['low'][2])}]"
+        )
+        for axis in ("high", "low"):
+            if cells[axis][1]:
+                print(f"NOTE: {cid} {axis}: {cells[axis][1]}")
+    print(
+        f"RESULT: grade-set over {len(by_axis)} corners x {len(reports)} variants"
+        f" ({sentinels} sentinel axes: OPEN or >= max grid)"
+    )
+    return 2 if sentinels else 0
+
+
+def grid_tags(axis: str) -> list[str]:
+    """variant_tag for every grid point on one axis."""
+    if axis == "high":
+        return [variant_tag(h, CLK_LOW_HELD) for h in CLK_HIGH_GRID]
+    return [variant_tag(CLK_HIGH_HELD, l) for l in CLK_LOW_GRID]
+
+
+def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
+    """Write every grid point's body + request, plus the DUT copy. A pure
+    function of this module and the committed DUT copy source, so re-running
+    leaves `git status` clean (idempotency is pinned by the offline test)."""
+    out_tb.mkdir(parents=True, exist_ok=True)
+    out_req.mkdir(parents=True, exist_ok=True)
+    written = []
+    src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
+    (out_tb / DUT_COPY).write_bytes(src.read_bytes())
+    written.append(out_tb / DUT_COPY)
+    for high, low in grid_points():
+        tag = variant_tag(high, low)
+        body = out_tb / f"tb_min_clk_{tag}.klt.spice"
+        body.write_text(gen_klt(high, low))
+        req = out_req / f"min_clk_{tag}.json"
+        req.write_text(json.dumps(klt_request(high, low), indent=2) + "\n")
+        written += [body, req]
+    return written
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("gen-klt", help="write all bodies + requests + the DUT copy")
+    ck = sub.add_parser("check-klt", help="grade one variant's klt sim report")
+    ck.add_argument("report")
+    gs = sub.add_parser("grade-set", help="fold variant reports into per-corner minimums")
+    gs.add_argument("reports", nargs="+")
+    a = ap.parse_args()
+    if a.cmd == "gen-klt":
+        for p in gen_all():
+            print(f"wrote {p}")
+    elif a.cmd == "check-klt":
+        sys.exit(check_klt(a.report))
+    else:
+        sys.exit(grade_set(a.reports))

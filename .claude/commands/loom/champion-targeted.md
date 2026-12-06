@@ -1,3 +1,6 @@
+---
+disable-model-invocation: true
+---
 # Champion: Targeted and Non-Item Modes (#11859)
 
 **Load when:** `$ARGUMENTS` carries `--pr N`, `--issue N` or `--non-item`
@@ -30,6 +33,9 @@ outcome vocabulary for each mode is the table in its section. Never invent one.
 When the step held a PR lease, release it with the same word before that line:
 `loom-daemon lease pr release N --role champion --step champion_merge --watch-pid "${LOOM_AGENT_SESSION_PID:-${CLAUDE_PID:-$PPID}}" --outcome <outcome>`
 (#12616: the released lease records it, `outcome=none` if you pass none).
+For a PR outcome of `held`, append `head=<EVALUATED_SHA>` to the final
+`CHAMPION-STEP` line, copying the full SHA pinned in step 1. A push after
+the decision must leave the delay bound to the evaluated commit.
 
 **A `--pr` step that does not merge names its gate (#12715).** On `skipped` and
 `requeued`, add `reason=<gate>` to **both** the `CHAMPION-STEP` line and the
@@ -39,12 +45,13 @@ release (`--reason <gate>`), from this closed list, so the lease comment and
 | `reason=` | Stopped at |
 |---|---|
 | `facts_unread` | "0. PR facts" could not be read (or comments unauthenticated) |
-| `janitor_rc3` | Verdict-State Janitor Part 1 (`champion-hold classify`) exit 3: a foreign park or a failed read |
+| `janitor_rc3` | Verdict-State Janitor Part 1 (`champion-hold classify`) exit 3: a foreign park, a failed read, or a PR stacked on a Loom stack branch (`state=stacked-on-loom-branch`; the work finder passes those as `stacked`, #13737) — or Janitor Part 1c: a PR stacked on another open PR under any branch name, or `forge pr-stack` unanswered (#15970) |
 | `verdict_rc11` | Verdict-State Janitor Part 2 (`verdict-staleness-guard.sh`) exit 11: UNVERIFIABLE approval |
 | `ci_pending` | CI checks were still running when you read them (say it only if that is what you saw) |
 | `mergeable_unknown` | `mergeable` read `UNKNOWN` (GitHub still computing) |
 | `pin_missing` | Step 3 printed `CHAMPION-PIN-MISSING` |
 | `guard_refused` | A guard hook refused the step's own pin or PR-facts write or removal (#13180) |
+| `broker_unavailable` | This session cannot resolve or probe the status broker the repository requires (#16588): Step 3 printed `CHAMPION-MERGE-QUEUE-BROKER-UNAVAILABLE` (`forge merge-queue step` refused with `reason=broker_unavailable`), or the active checkout has no `forge.mergeQueue.statusCommand` while `LOOM_MERGE_QUEUE_BROKER_REQUIRED` names its repository. A placement miss, not the PR's: nothing was granted, posted or enqueued. Say exactly this token; it routes the retry to a session that can, and charges the item nothing |
 | `merge_rc<N>` | `merge-pr.sh` exited `N` (3, 4, 5, 7 or 9) |
 
 Anything else is recorded as `unspecified`; never write `ci_pending` as a
@@ -64,8 +71,10 @@ default.
    UNTRUSTED_FORK=$(printf '%s' "$PR_JSON" | jq -r '(.author_association // "NONE") as $a | select((.head.repo.full_name // "") != .base.repo.full_name and ((["OWNER","MEMBER","COLLABORATOR"] | index($a)) == null)) | "yes"')
    echo "UNTRUSTED_FORK=${UNTRUSTED_FORK:-no}"
    EVALUATED_SHA=$(printf '%s' "$PR_JSON" | jq -r 'select(.state == "open" and any(.labels[]; .name == "loom:pr") and (any(.labels[]; .name | startswith("loom:operator")) | not)) | .head.sha // empty')
-   rm -f "$(git rev-parse --git-common-dir)/loom-champion-pin-pr-N"
-   [ -n "$EVALUATED_SHA" ] && printf '%s %s\n' "$EVALUATED_SHA" "$PPID" > "$(git rev-parse --git-common-dir)/loom-champion-pin-pr-N"
+   CHAMPION_KEY=$(git rev-parse --path-format=absolute --git-common-dir | sha256sum | cut -c1-12)
+   mkdir -p -m 700 /tmp/loom-champion "/tmp/loom-champion/$CHAMPION_KEY"
+   rm -f "/tmp/loom-champion/$CHAMPION_KEY/pin-pr-N"
+   [ -n "$EVALUATED_SHA" ] && printf '%s %s\n' "$EVALUATED_SHA" "$PPID" > "/tmp/loom-champion/$CHAMPION_KEY/pin-pr-N"
    echo "EVALUATED_SHA=${EVALUATED_SHA:-none}"
    ```
 
@@ -90,8 +99,8 @@ default.
    agent process it records still runs (#11902, up to 24h), a Step 3 run without
    that `EXPECTED_HEAD` prints `CHAMPION-PIN-MISSING` and merges nothing.
    **Last action, whatever the outcome:**
-   `rm -f "$(git rev-parse --git-common-dir)/loom-champion-pin-pr-N"`
-   (and the PR facts file, `loom-champion-facts-pr-N.json`, beside it)
+   `rm -f "/tmp/loom-champion/$CHAMPION_KEY/pin-pr-N"` (`CHAMPION_KEY` as in step 1)
+   (and the PR facts file, `/tmp/loom-champion/$CHAMPION_KEY/facts-pr-N.json`, beside it)
 3. **Run `champion-pr-merge.md` for this one PR, as one batch row.** The
    Verdict-State Janitor (Parts 1 and 2), "0. PR facts" (one read for every
    criterion, #12242), all 6 Safety Criteria with the merge-risk
@@ -107,7 +116,7 @@ default.
 | `held` | Champion's hold (`loom:blocked`) binds (Health Pass ran), or Janitor Part 1 / Step 3 exit 10 (`CHAMPION-HOLD-SKIP`) skipped a park |
 | `rejected` | A criterion failed and the PR Rejection Workflow ran (Janitor, stale route, CI) |
 | `skipped` | A stop **before Step 2** (facts unread, Janitor exit 3 / 11, `mergeable` UNKNOWN): nothing evaluated far enough to merge, no writes. Carries `reason=` |
-| `requeued` | A Step 3 exit 3, 4, 5, 7, 9 (`CHAMPION-PIN-MISSING`): not merged, still approved, no "Merge Failed". Carries `reason=` (`merge_rc<N>`, `pin_missing`, or `ci_pending` when CI was running) |
+| `requeued` | A Step 3 exit 3, 4, 5, 7, 9 (`CHAMPION-PIN-MISSING`): not merged, still approved, no "Merge Failed". Carries `reason=` (`merge_rc<N>`, `pin_missing`, `broker_unavailable` when Step 3 printed `CHAMPION-MERGE-QUEUE-BROKER-UNAVAILABLE`, or `ci_pending` when CI was running) |
 | `head-moved` | `merge-pr.sh` exit **8**: the head is no longer `EVALUATED_SHA`. Not a failure: post no "Merge Failed", leave the labels; the next step evaluates the new head |
 | `failed` | Exit 1 (Error Handling's "Merge Failed" comment), or no `CHAMPION-MERGE-OUTCOME` line (its "No exit code at all") |
 | `not-eligible` | Step 1 |
@@ -152,7 +161,11 @@ add `loom:pr`.
    `/pull/` URL, a failed read, or a closed issue: outcome `not-eligible`. It
    must carry a proposal label (`loom:curated`, `loom:architect`, `loom:hermit`
    or `loom:auditor`) and neither `loom:issue` nor `loom:building`; otherwise
-   `not-eligible`; so is `loom:operator`. `loom:blocked` (#11860, #12078): the
+   `not-eligible`; so is `loom:operator`. A proposal carrying `loom:triage` is
+   `not-eligible` too: a revise verdict sent it back to Curator, which keeps
+   the proposal label, so it stays Curator's until Curator restores
+   `loom:curated` — the same turn-based exclusion Priority 3 applies
+   (#13906, #13902). `loom:blocked` (#11860, #12078): the
    work finder draws a curated, dependency-parked issue every time it comes up,
    without checking the blockers first, so this check is the only one. Re-read
    them now: when every blocker `loom-daemon park-record parse` reads from the
@@ -164,7 +177,7 @@ add `loom:pr`.
    ("Issue Promotion Batch Processing" → "Per-issue order in the loop"): the
    Dependency-Defer Fast Path, the Idempotency check, the Claim with `loom:evaluating`
    (staleness-aware: Pass 0b for this issue), Steps 1-4, and the verdict-time
-   recheck. The per-pass level cap and the promotion slice do not apply.
+   recheck.
 3. **Exactly one outcome**, from the verdict set below.
 
 ### Promotion verdict set

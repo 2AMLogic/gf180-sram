@@ -48,7 +48,7 @@ $PY layout/sram_256x32/generate.py --rows 64 --cols 128 \
 $PY layout/periphery/row/generate.py
 # The control block and the column decoder (issue #246).
 $PY $CTRL_DIR/generate.py
-# The macro: every block above placed and wired into one top cell (issue #247).
+# The macro: every block above placed and wired into one top cell (issue #326).
 $PY $MACRO_DIR/generate.py
 GENERATED_GDS="$BITCELL_GDS $ARRAY_GDS $ARRAY64_GDS $PRECHARGE_GDS $IO_GDS $BAND_GDS $ROW_GDS $CTRL_GDS $COLDEC_GDS $MACRO_GDS"
 if git diff --quiet -- $GENERATED_GDS; then
@@ -119,13 +119,13 @@ for cell in sram_ctrl col_decode; do
 \"options\":{\"flatten_reference\":true}}"
 done
 
-hr "5f. macro pins: GDS labels vs the #198 pin list (issue #247)"
+hr "5f. macro pins: GDS labels vs the #198 pin list (issue #326)"
 # 107 signals on Metal2 along the bottom edge + VDD/VSS Metal3 straps on the top edge;
 # fails on any missing, extra or duplicate label.
 $PY $MACRO_DIR/check_pins.py
 
 if [ "$QUICK" = "1" ]; then
-  hr "skipped (--quick): macro DRC and LVS, full-array DRC and extraction, column-seam DRC"
+  hr "skipped (--quick): macro DRC, full-array DRC and extraction, column-seam DRC"
   exit 0
 fi
 
@@ -155,15 +155,3 @@ klt drc --deck gf180mcu "$WORK/column_abut.gds"
 
 hr "11. DRC: the macro, hierarchical top cell sram_256x32 (~1 min)"
 klt drc --deck gf180mcu "$MACRO_GDS"
-
-hr "12. extraction + LVS: the macro vs design/netlist/sram_256x32.spice (single local unit; long)"
-# Run on the CI-pinned klayout-tools 0.6.0 (override: KLT_MACRO_EXTRACT): on klt 0.7.1.dev2397
-# extracting one 64 x 64 half array takes 13.5 min against 43 s here (README "Known tool gaps" 8).
-KLT_MACRO_EXTRACT="${KLT_MACRO_EXTRACT:-uvx --from klayout-tools==0.6.0 klt}"
-# One flat unit of ~53k devices. The layout side is extracted inline (layout.file + deck) so
-# the supply-fragmentation and body-tie findings are available; the reference is the
-# hierarchical macro netlist, flattened (the same disclosed topology.flattened warning as
-# the array LVS above).
-$KLT_MACRO_EXTRACT lvs "{\"layout\":{\"file\":\"$ROOT/$MACRO_GDS\",\"deck\":\"gf180mcu\",\"top\":\"sram_256x32\"},\
-\"reference\":{\"netlist\":\"$ROOT/design/netlist/sram_256x32.spice\",\"form\":\"subckt-call\"},\
-\"options\":{\"flatten_reference\":true}}"

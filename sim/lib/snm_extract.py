@@ -79,8 +79,8 @@ never silently coerced to a passing number.
 Usage:
     snm_extract.py <data-file> <label>
         Single-curve / self-composed mode (unchanged since this script's
-        original version) -- used by sim/lib/run_corner_sweep.sh for the
-        deterministic 27-corner PVT claim.
+        original version) -- used by the retired sim/lib/run_corner_sweep.sh
+        launcher for the deterministic 27-corner PVT claim.
 
     snm_extract.py --pair <data-file-1> <data-file-2> <label>
         Two-curve mode -- used by sim/lib/run_mc_campaign.py for the
@@ -136,29 +136,6 @@ def interp(pts: Curve, x: float) -> float:
     if x1 == x0:
         return y0
     return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-
-
-def solve_inverse(pts: Curve, target_y: float) -> float:
-    """Find x such that interp(pts, x) == target_y, via bisection.
-
-    Assumes `pts` (sorted ascending by x) is monotonic in y -- true for any
-    single-stage CMOS inverter's VTC. Bisection only ever evaluates the
-    well-behaved forward `interp`, so it is immune to the flat-tail
-    pathology a sorted-and-swapped inverse table hits (see module
-    docstring).
-    """
-    lo, hi = pts[0][0], pts[-1][0]
-    y_lo, y_hi = pts[0][1], pts[-1][1]
-    decreasing = y_lo >= y_hi
-    for _ in range(80):
-        mid = (lo + hi) / 2
-        y_mid = interp(pts, mid)
-        above = y_mid >= target_y
-        if above == decreasing:
-            lo = mid
-        else:
-            hi = mid
-    return (lo + hi) / 2
 
 
 def find_crossings(pts1: Curve, pts2: Curve | None = None) -> list[float]:

@@ -3,6 +3,292 @@
 Chronological record of merged PRs and closed issues, maintained automatically
 by the Guide role's document maintenance phase. Newest entries first.
 
+## Archives
+
+- [2026-10](work_log/WORK_LOG_2026-10.md)
+- [2026-09](work_log/WORK_LOG_2026-09.md)
+- [2026-08](work_log/WORK_LOG_2026-08.md)
+
+## Entries
+
+### 2026-12-03
+
+- **PR #540**: chore(sim): retire deck-mode parity comparator and MC_SAMPLE_SETS
+- **Issue #476** (closed): Retire sim/lib/parity_compare.py and test_parity_compare.py after #230/#272 (~2,215 LOC)
+- **PR #539**: fix: preserve raw write-margin PEX reports
+- **Issue #538** (closed): Remove obsolete pdk.root rewrite from write-margin PEX DUT generator
+
+### 2026-12-02
+
+- **PR #536**: docs(ci): derive raw-log exceptions in evidence-format message from allowlist
+- **Issue #533** (closed): Remove stale copies of the evidence-format log allowlist
+- **PR #529**: Bump Repo Skills 0.26.1 -> 0.27.3
+- **PR #530**: fix(sim): reject reused MC record IDs before writing artifacts
+- **Issue #528** (closed): Reject reused Monte Carlo record IDs before writing campaign artifacts
+
+### 2026-12-01
+
+- **PR #516**: chore(loom): resync installed Loom to v0.20.59
+- **PR #522**: refactor(sim): one OPS-walking corner grader in klt_bench for smoke.py and pulse.py
+- **Issue #521** (closed): Consolidate the duplicated OPS-walking corner grader in smoke.py and pulse.py into klt_bench.py (#388 residual)
+
+### 2026-11-30
+
+- **PR #519**: refactor(layout): load bitcell via load_module, drop generator shims
+- **Issue #518** (closed): Finish decoupling layout generators onto layout/common.py and engine.py (follow-up to #330/#505)
+- **PR #513**: chore: resync installed Loom surfaces
+
+### 2026-11-26
+
+- **PR #510**: fix: ignore Loom account-ranking caches
+- **Issue #481** (closed): gitignore the daemon-owned .loom/account-ranking.* runtime cache (trips check-main-clean)
+- **Issue #343** (closed): Set guide.docsMaintenance debounce windows: 64% of merged PRs (75/116 in 30 days) are Guide doc-maintenance
+
+### 2026-11-25
+
+- **PR #506**: refactor(layout): extract shared periphery engine, pass ncols explicitly
+- **PR #508**: sim(pex): regenerate access-time evidence at klt report schema 2
+- **Issue #505** (closed): Extract shared periphery layout engine from layout/periphery/column/generate.py
+- **Issue #498** (closed): Regenerate the access-time PEX evidence under klt report schema 2
+
+### 2026-11-24
+
+- **PR #507**: test(ci): pin generate.sh flag-dispatch contract under stubbed tools
+- **PR #502**: refactor: dedupe flat-block checks and fix flag dispatch in report generator
+- **PR #503**: layout: remove dead Macro.route_m3_m2 and inert statement in wire
+- **Issue #504** (closed): No regression guard for layout/reports/generate.sh's flag-dispatch contract
+- **Issue #500** (closed): Simplify layout/reports/generate.sh: deduplicate PDK pin check, flat-block DRC/extract/LVS, and fix flag dispatch
+- **Issue #501** (closed): Remove dead Macro.route_m3_m2 and no-op statement in Macro.wire
+- **PR #497**: fix: drop obsolete DUT-path rewrite from access-time PEX generator
+- **PR #496**: refactor(sim): enforce RECORD_CLAIMS unit coverage at import
+- **PR #495**: test: cover mixed duplicate IDs in Monte Carlo reports
+- **PR #491**: refactor(sim): make signoff family classification total and unit formatting a checked table
+- **Issue #493** (closed): Unit formatting is a checked table in the renderer only: generate_report.py keeps the silent ternary, and no check covers the unit set
+- **Issue #492** (closed): Remove the obsolete DUT path rewrite from access-time PEX reports
+- **Issue #490** (closed): BOUNDED_FAMILIES and fmt_value are the last two silent lockstep edits with RECORD_CLAIMS in render_signoff_table
+- **Issue #486** (closed): Pin the MC-side None-id duplicate-unit case in test_deck_adapter.py
+- **PR #489**: refactor(sim): derive signoff table header from RECORD_CLAIMS
+- **PR #487**: refactor: drive all three evidence renderers from RECORD_CLAIMS
+- **PR #485**: refactor(sim): deduplicate staging and coverage helpers in deck_adapter
+- **Issue #488** (closed): render_signoff_table's per-corner table header and FAMILY_LABELS loops still need lockstep edits with RECORD_CLAIMS
+- **Issue #479** (closed): Consolidate duplicated RECORD_CLAIMS tables and 5-family unrolling across render_signoff_table, mint_sim_envelope, and generate_report
+- **Issue #482** (closed): Deduplicate deterministic and MC staging, coverage, and reduction helpers in sim/lib/deck_adapter.py
+- **PR #480**: refactor: consolidate layer registration and Via2/Metal3 constants into layout/common.py
+- **Issue #475** (closed): Consolidate layer registration + Metal3/Via2 constants into layout/common.py (follow-up to #330)
+
+### 2026-11-23
+
+- **PR #472**: layout: consolidate duplicated generator helpers into layout/common.py
+- **Issue #330** (closed): Consolidate duplicated layout-generator helpers (_load, save_options, nm) into layout/common.py
+
+### 2026-11-20
+
+- **PR #470**: views: add behavioural sram_256x32 Verilog model, self-checking Icarus bench and pin-guard Verilog leg
+- **Issue #468** (closed): Publish a behavioural Verilog model of sram_256x32 (functional only, no timing) for consumers' simulation
+
+### 2026-11-19
+
+- **PR #462**: docs: flag design/README.md and sim/README.md as hash-pinned by their T1 wrappers
+- **Issue #461** (closed): Two more pinned ordinary-markdown files (design/README.md, sim/README.md) still carry no pin warning
+
+### 2026-11-18
+
+- **PR #460**: docs: flag ci.yml as hash-pinned by the T1 item-10 attestation
+- **Issue #459** (closed): ci.yml is pinned by the T1 item-10 attestation, but nothing says so before you edit it (2nd recurrence)
+- **PR #458**: ci: add merge_group trigger so the merge queue can report required checks
+- **Issue #457** (closed): Merge queue: add the merge_group trigger to the required-check workflow(s)
+- **PR #455**: fix: pdk_identity() fail-closed on a drifted PDK revision (propagate sourced exit status)
+- **Issue #454** (closed): sim: pdk_identity() does not fail closed on a drifted PDK revision (sourced exit status is discarded)
+- **PR #453**: sim: make mint_corner_records the single corner-record minter
+- **Issue #452** (closed): Consolidate duplicated corner-record minters in sim/lib (mint_records vs mint_corner_records)
+
+### 2026-11-17
+
+- **PR #449**: sim: refuse report-declared stream paths escaping the outdir in unit_stream_relpath
+- **PR #446**: sim: re-qualify reference sim records under the f6eeac7 PDK pin (new records, Supersedes)
+- **Issue #448** (closed): Minter/grader resolve report-declared stream paths with no outdir containment check
+- **Issue #272** (closed): Re-qualify reference sim records under open_pdks f6eeac7 (new records, Supersedes)
+- **PR #447**: fix: resolve minter unit streams from the report's declared paths
+- **PR #445**: docs(pex): point write-margin status cell at deck-mode regeneration path
+- **PR #443**: docs(sim): finish the run_corner_sweep.sh tense cleanup in deck_adapter and snm_extract
+- **PR #442**: sim: port the pex write-margin legs to deck mode with a record minter
+- **PR #440**: docs(sim): sweep the stale run_corner_sweep.sh prose left by the #230 cutover
+- **PR #438**: Retire the local sim grid launchers at the deck-mode cutover
+- **Issue #444** (closed): sim: mint_corner_records.py hardcodes <corner>/stdout.bin instead of the report's declared stream paths
+- **Issue #441** (closed): Residual present-tense run_corner_sweep.sh prose in deck_adapter.py and snm_extract.py (outside #439's enumerated set)
+- **Issue #439** (closed): Sweep the stale run_corner_sweep.sh prose left in live sim/lib files after the #230 cutover
+- **Issue #230** (closed): Retire hand-rolled local ngspice corner/MC grid launchers in favour of klt sim
+- **PR #435**: docs: record the pinned hs a environment ruling and annotate the unpinned 2026-09-21 MC sample-sets
+- **PR #434**: chore(loom): resync installed Loom to v0.19.1306
+- **PR #433**: refactor: remove dead solve_inverse helper and its test-only caller
+- **PR #414**: docs(ci): name array-schematics in attestation and fix harness test locations
+- **Issue #421** (closed): Remove dead solve_inverse from sim/lib/snm_extract.py (test-only caller)
+- **Issue #389** (closed): Decide which ngspice environment future sim campaigns standardize on (deterministic 'hs a' vs unpinned MC)
+- **Issue #379** (closed): ci.yml header and repo-hygiene attestation prose: two residual accuracy gaps (1 of 5 jobs unnamed; harness suites not all under sim/lib/)
+- **PR #431**: docs: state corners[].result_lines as a required clause in the deck-parity tree listing
+- **PR #430**: fix: mc-reduce fails closed on deck-bytes drift
+- **PR #426**: docs: exempt the full-grid receipt from the corners[].result_lines clause only
+- **Issue #429** (closed): deck-parity README's directory-tree listing still states corners[].result_lines as a property of committed deterministic receipts
+- **Issue #400** (closed): Committed-bytes rule's corners[].result_lines clause is satisfied by zero committed deterministic receipts
+- **Issue #373** (closed): deck_adapter mc-reduce: the MC path never checks composed_deck_sha256, so MC receipts have no deck-bytes-unchanged check at all
+- **PR #425**: refactor: single-owner klt request skeleton and Q-word grading for the three macro-netlist benches
+- **Issue #423** (closed): ungated_receipt_headings docstring asserts a false fence invariant (and hides a fenced-example hard error)
+- **PR #424**: fix: correct fenced-row slot invariant in ungated_receipt_headings docstring
+- **Issue #420** (closed): Evidence gate: ungated-receipt-table warning misreads a fenced `| File | What |` row as a second table
+- **PR #422**: fix: skip fenced "| File | What |" rows in the ungated-receipt warning
+- **Issue #415** (closed): Ungated-receipt-table warning text misdescribes the newly-surfaced second-table shape
+- **PR #419**: fix: name the second-table cause in the ungated-receipt warning
+- **Issue #392** (closed): Four committed sim/pex/*/testbench/tb_* benches are pinned by no signoff wrapper
+- **PR #418**: fix: pin the four nested sim/pex testbenches, widen the item-9 gate to any depth
+- **Issue #388** (closed): Consolidate duplicated klt request skeleton and Q-word grading across smoke, access-power, min-clock-pulse benches
+
+### 2026-11-16
+
+- **PR #384**: chore(loom): resync installed Loom to v0.19.1302
+- **PR #349**: config: widen Guide doc-maintenance debounce windows to 6h/12h
+- **PR #413**: fix: decide ungated-table warning from the receipt parser's own walk
+- **Issue #408** (closed): Evidence gate: ungated-receipt-table warning's nearest-heading scan diverges from parse_files_tables in two measured shapes
+- **PR #336**: ci: run the evidence-format check once, in its own job only
+- **Issue #332** (closed): Remove the duplicated evidence-format CI run and the stale 'nothing has landed yet' scaffolding framing
+- **PR #411**: docs(sim): state the min-clock-pulse OPS table is imported, not copied
+- **Issue #406** (closed): Stale docstring: test_min_clock_pulse.py OPSVerbatimTest still says 'copied verbatim'
+- **PR #409**: fix(sim): name both reports and omit empty halves in grade-set corner-set error
+- **Issue #403** (closed): grade-set: cross-report corner-set error names the wrong report when the short one is first, and prints empty halves
+- **PR #407**: ci: report receipt files-table gate coverage, warn on ungated receipt tables
+- **Issue #372** (closed): Evidence gate: receipt "Files in" coverage is invisible — a receipt with no matching table heading is silently ungated
+- **PR #405**: refactor(sim): import smoke.py stimulus into pulse.py instead of copying
+- **Issue #394** (closed): Dedupe pulse.py's copied smoke.py stimulus/testbench code (~50-110 LOC)
+- **PR #402**: reports: guard --print templates like --set-format, naming the committed report
+- **Issue #393** (closed): commit_report.py: --print templates are unguarded, so a malformed one tracebacks AFTER out.json is already committed
+- **PR #401**: fix: grade-set completeness becomes a set test; validate before printing
+- **PR #398**: docs: scope deck-parity committed-bytes rule to reduce output, relabel byte figure as raw text
+- **Issue #382** (closed): sim: grade-set completeness is a distinct count, not a set — an off-grid variant can substitute for an omitted grid point
+- **Issue #381** (closed): Amended committed-bytes rule: MC receipts carry no preserved RESULT: lines, and the stated byte cost measures raw line text rather than committed growth
+- **PR #395**: ci: gate the item-9 testbench attestation on what sim/ ships
+- **PR #391**: reports: catch TypeError and AttributeError in --set-format template failures
+- **PR #387**: fix: label MC |delta| distribution stats from summary["unit"]
+- **PR #367**: ci: add repo-hygiene gate bounding tracked blob size, binary type, venv paths
+- **PR #366**: ci: resolve receipt "Files in" table entries against committed bytes
+- **PR #386**: feat(sim): full 9-corner MC deck-mode parity receipt, 13,680 units, with pin-attributed negative-control finding
+- **PR #383**: reports: template _note counts via --set-format; lint failures name the raw input
+- **PR #380**: docs: index the spiceinit-pin receipt in deck-parity README and link the now-landed unpinned receipt
+- **PR #377**: fix: label metric deltas with each family's unit from RECORD_CLAIMS
+- **PR #375**: fix: grade-set counts distinct variant tags and rejects a repeated report
+- **PR #374**: feat: preserve matched RESULT: lines per corner in deck_adapter reduce
+- **Issue #385** (closed): commit_report.py: --set-format does not catch TypeError, so a list-subscript template tracebacks instead of naming the field
+- **Issue #378** (closed): render_mc_markdown still hardcodes "V" on the per-sample |delta| distribution lines
+- **Issue #361** (closed): No CI guard against an accidentally committed venv / vendored binary tree
+- **Issue #357** (closed): Signoff T1 item 9 attests a named testbench set that now omits sim/access-power/testbench/tb_access_power.klt.spice
+- **Issue #356** (closed): check-evidence-format.sh does not verify that a receipt's cited artifact files exist
+- **Issue #371** (closed): commit_report.py: three small follow-ups from the #340 review (templated --set, lint-failure diagnostic, README scoping)
+- **Issue #370** (closed): sim/deck-parity: index the spiceinit-pin receipt and drop its now-stale "not on main yet" note
+- **Issue #365** (closed): sim: grade-set's variant-completeness guard counts occurrences, not distinct grid points
+- **Issue #360** (closed): Full-grid deck-parity receipts commit no raw RESULT: lines, so the RESULT:-family exact-match claim is not re-derivable from committed bytes
+- **Issue #359** (closed): parity_compare.py hardcodes "V" as the unit for every metric delta, mislabelling the access-time families
+
+### 2026-11-15
+
+- **PR #369**: fix: fail closed when a request lacks composed_deck_sha256
+- **PR #364**: feat(sim): first live Monte Carlo deck-mode parity receipt, 3 families x 2 corners
+- **PR #346**: feat(sim): pin the ngspice environment via a staged run-directory .spiceinit
+- **PR #344**: refactor(reports): one guarded scrub path for every committed klt report
+- **Issue #362** (closed): deck_adapter: expected_from_request silently returns no composed_deck_sha256, re-opening the fail-open one level up
+- **Issue #340** (closed): Collapse layout/reports/generate.sh's ten inline python3 -c scrub blocks into one helper, guarded by klt env-provenance scan
+- **Issue #338** (closed): Pin ngspice compatibility mode in deck-mode requests instead of inheriting the executing host's .spiceinit
+- **PR #363**: feat(layout): mint the 64 x 128 array DRC/extract/LVS report trio under the pinned klt
+- **PR #358**: fix: fail closed on unreported deck_sha256 in reduce_report
+- **PR #355**: sim: full-grid deck-mode parity receipt, 27 corners x 5 families, via mechanical parity_compare
+- **PR #354**: refactor: derive the repo root via find_repo_root() at the last five fixed-depth sites
+- **PR #352**: fix: drop dead spacing_of() stub from the macro generator
+- **PR #351**: data: measure minimum clock pulse width per corner on the macro bench (#328)
+- **PR #350**: sim: dynamic access energy per read/write cycle on the macro netlist, 27 corners
+- **PR #348**: build: remove dead worktree:return npm script entry
+- **Issue #347** (closed): deck_adapter reduce: a unit that omits deck_sha256 silently passes the deck-bytes-unchanged check
+- **Issue #345** (closed): deck_adapter.reduce_report() inlines the RESULT:/RESULT-ERROR: grammar its own module already re-exports
+- **Issue #342** (closed): Remove the dead spacing_of() stub in layout/macro/generate.py: no callers, and wrong for M1 and vias
+- **Issue #337** (closed): Adopt sim/lib/repo_root.py at the 5 sites still hand-rolling a fixed-depth repo root
+- **Issue #335** (closed): Remove dead npm script worktree:return — its target was deleted by a Loom resync
+- **Issue #329** (closed): sim: dynamic power per read and write access on the macro-smoke netlist, 27 corners
+- **Issue #328** (closed): sim: minimum clock pulse bench on the macro-smoke netlist over the 27 corners
+- **Issue #327** (closed): Commit DRC and LVS reports for the 64 x 128 array the macro is built on
+- **PR #339**: sim: record the fleet deck-mode parity receipt at tt_25c_3.30v and bound build/reduce to a corner subset
+
+### 2026-11-14
+
+- **PR #334**: feat(layout): land the sram_256x32 macro GDS, pin check and macro DRC report
+- **PR #333**: refactor(sim): give the ratified corner matrix a single owner in sim/lib
+- **PR #325**: docs: roadmap as of 2026-11-13
+- **Issue #331** (closed): Give the ratified 27-corner matrix a single owner: 4 copies, 3 unguarded
+- **Issue #326** (closed): Land the macro GDS, pin check and macro DRC report (split from #247; LVS stays there)
+
+### 2026-11-13
+
+- **Issue #118** (closed): Champion: Merge-Risk Hold Digest
+
+### 2026-11-12
+
+- **PR #321**: Bump Repo Skills 0.25.10 -> 0.26.1
+
+### 2026-11-08
+
+- **PR #317**: fix(sim): record report-relative samples path in klt yield reports
+- **Issue #160** (closed): T1 item 6: make the klt yield report's samples path resolve from any working directory
+
+### 2026-11-07
+
+- **PR #313**: Bump Repo Skills 0.25.1 -> 0.25.10
+
+### 2026-11-06
+
+- **PR #311**: sim: add bitcell standby-leakage bench with 27-corner klt sim record
+- **Issue #310** (closed): sim: add a klt sim bitcell standby-leakage bench over the 27 corners (recorded Power row)
+
+### 2026-11-04
+
+- **PR #294**: docs(spec): record area, min clock pulse and power as no-threshold rows
+- **Issue #293** (closed): spec: no area, min-clock-pulse or power rows in spec/sram.md
+
+### 2026-11-03
+
+- **PR #306**: ci: run check_macro_pins.py from the array-schematics drift gate
+- **Issue #304** (closed): check_macro_pins.py is documented as a guard but never runs: wire it into CI or delete it
+
+### 2026-11-01
+
+- **PR #300**: refactor: share router A* search, override only the heuristic in FastRouter
+- **Issue #299** (closed): Dedupe FastRouter._search: ~50-line copy of the column A* router differing only in heuristic
+- **PR #273**: chore(pdk): default remaining scripts to ~/.ciel and add dated re-pin entries
+- **Issue #173** (closed): Re-pin open_pdks to f6eeac7 (ciel) — fleet retires volare c6d73a3
+
+### 2026-10-31
+
+- **PR #296**: Bump Repo Skills 0.24.7 -> 0.25.1
+
+### 2026-10-29
+
+- **PR #289**: fix(sim): find repo root by .git marker instead of parents[2]
+- **Issue #287** (closed): Signoff scripts default repo root to parents[2], wrong if relocated deeper than sim/lib/
+- **PR #283**: ci: add drift check for tracked generated array schematics
+- **Issue #274** (closed): Stop tracking generated array schematics (sram_256x32_array.sch, sram_64x128_array.sch): ~180k lines of regenerable output
+
+### 2026-10-28
+
+- **PR #286**: feat(signoff): bind array GDS to T1 item 2 via generic layout envelope
+- **Issue #284** (closed): T1 item 2 (layout): replace the DRC-report placeholder with an artifact-anchored envelope binding sram_256x32_array.gds
+- **PR #280**: signoff: cite artifact-anchored generic wrappers for T1 items 1, 9, 10
+- **Issue #277** (closed): Signoff items 1, 9, 10 unmet (wrong_kind) under klt 0.8.0
+- **Issue #278** (closed): Publish full-macro LEF/GDS (and Liberty) for the 1RW 256x32 pin list
+
+### 2026-10-27
+
+- **PR #276**: chore: bump pinned klayout-tools to 0.8.0 and re-grade signoff
+- **Issue #275** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
+- **PR #174**: feat(sim): pin open_pdks f6eeac7 and reject mismatched PDK trees
+
+### 2026-10-26
+
+- **PR #270**: docs(sim): cite the tool-side tracker for the deck-mode executor blocker
+
 ### 2026-10-23
 
 - **Issue #266** (closed): snm_extract.py over-reads SNM: vertical gap, not inscribed square
@@ -81,191 +367,3 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #161**: chore(signoff): grade with released klt 0.6.0 and retire the vendored checklist
 - **Issue #150** (closed): Guard-decision review: rm-scope-unresolved-var never got its own #3898 review, propose keep-flagged
 
-### 2026-10-03
-
-- **Issue #144** (closed): Guard telemetry review 2026-09-28: all four logged patterns confirmed correct denials (keep flagged)
-- **Issue #126** (closed): OPERATOR: bronze (T1) grant decision — 10/10 read since 2026-08-22, all holes closed, item 11 now outstanding
-- **PR #155**: Record bronze (T1) grant; re-cite items 1, 2, 9, 10 (#126)
-
-### 2026-09-30
-
-- **Issue #141** (closed): loom:curating claim label stuck on PR #139 for 2+ days — Curator dispatch mismatched a PR number for an issue
-- **PR #142**: Guard against issue-only claim labels landing on PRs
-
-### 2026-09-29
-
-- **Issue #153** (closed): Consolidate duplicated PVT corner-matrix constants: compare_records.py should reuse render_signoff_table's CORNER_ORDER
-- **PR #154**: refactor: reuse render_signoff_table's CORNER_ORDER in compare_records.py
-- **Issue #149** (closed): Remove duplicated latest_mc_record_for_claim: reuse signoff.latest_record_for_claim
-- **PR #151**: refactor(measurements): remove duplicated latest_mc_record_for_claim
-
-- **Issue #145** (closed): Remove unused repo_relative_path() in sim/lib/env_provenance.py
-- **PR #147**: refactor: drop unused repo_relative_path() from env_provenance
-- **Issue #143** (closed): merge-pr.sh hardcodes squash merge method; fails 405 when repo has allow_squash_merge:false
-
-### 2026-09-21
-
-- **Issue #135** (closed): layout/README.md Known-tool-gaps #2 caveat is stale: current lvs-array.json does echo options.flatten_reference
-- **PR #138**: docs(layout): reword the stale klt options-echo caveat as historical context
-- **Issue #128** (closed): Machine-gradeable T1 rows: re-mint LVS input provenance, a klt sim envelope, and repo-relative MC yield records so signoff items 4-6 can verify
-- **PR #137**: verify: re-mint LVS/corner/MC evidence so T1 items 4-6 grade met
-- **Issue #130** (closed): Guard follow-up to #127: same-command var resolver does not substitute quoted "$VAR" write targets, so the deny message's own remedy fails (06:59 shape)
-- **PR #136**: fix(guard): resolve quoted write targets through same-command var assignments
-- **Issue #133** (closed): layout/reports/README.md's array-level LVS section is stale: documents mismatch, lvs-array.json now reads match
-- **PR #134**: docs(layout): update array-level LVS reporting to current match status
-- **Issue #124** (closed): T1 item 11 (power delivery, structural): no klt erc supply spec or report in this repo
-- **PR #132**: layout: add the klt erc supply spec and array supply report (T1 item 11)
-- **Issue #127** (closed): Guard-decision review: scratch-var exemption misses the klt/KLayout layout cold-start idiom (inline ./layout/verify.sh reproduction denied), propose extending the #65 exemption
-- **PR #131**: fix(guard): exempt the klt layout cold-start idiom from unresolved-var denies (#127)
-- **Issue #125** (closed): Commit a klt signoff block manifest so this block's T1 state is graded, not hand-read
-- **PR #129**: feat: grade this block's T1 checklist state via a klt signoff manifest
-
-### 2026-09-10
-
-- **Issue #121** (closed): layout: add Metal1 landing pads for the 256 wordlines so klt lef-abstract can emit real WL* pin geometry
-- **PR #123**: layout: add Metal1 landing pads for the 256 wordlines
-
-### 2026-09-09
-
-- **Issue #120** (closed): Generate the LEF abstract for the 256x32 array with `klt lef-abstract` — first `views/` deliverable (spec/sram.md "Deliverables")
-- **PR #122**: views: generate the LEF abstract for the 256x32 array (klt lef-abstract)
-
-### 2026-08-27
-
-- **PR #119**: ratification: install the two-key reviewer variant (EE key + market key)
-
-### 2026-08-26
-
-- **Issue #115** (closed): Champion: Merge-Risk Hold Digest
-
-### 2026-08-25
-
-- **Issue #109** (closed): MC/yield evidence-minting scripts leak absolute /Users/ paths — adopt klt env-provenance going forward
-- **PR #117**: fix: stop leaking absolute host paths from evidence-minting scripts (#109)
-
-### 2026-08-24
-
-- **Issue #116** (closed): Track the gap to T1 sim-validated / bronze (klayout-tools design-evidence tiers)
-
-### 2026-08-22
-
-- **Issue #106** (closed): Re-run sim/pex parasitics and 27-corner PEX deltas against the issue #103 bitcell revision
-- **PR #114**: verify: re-run sim/pex parasitics and 27-corner PEX deltas against the issue #103 bitcell
-- **Issue #110** (closed): README.md's Status/maturity-ladder text is stale relative to landed signoff and layout evidence
-- **PR #113**: docs: correct README.md's stale Status/maturity-ladder text
-- **Issue #108** (closed): Array-level LVS now matches with klt lvs's flatten_reference option — refresh layout/reports/lvs-array.json and layout/README.md
-- **PR #112**: fix: enable array-level LVS via klt lvs's flatten_reference option
-- **Issue #100** (closed): T1/bronze checklist re-read against current evidence (first since #13, and the first under klayout-tools 0.3.0)
-- **PR #111**: spec: T1/bronze checklist re-read against current evidence (2026-08-22)
-- **Issue #103** (closed): Native gf180mcu DRC deck finds 21 violations on the custom bitcell the curated deck cannot see
-- **PR #107**: fix(layout): re-derive bitcell implant, contact-M1 and Nwell margins from the rules that actually govern them
-- **Issue #101** (closed): design/README.md still prescribes replacing the placeholder bitcell, which layout/README.md records as already done
-- **PR #105**: docs: correct design/README.md's stale placeholder-bitcell prescription
-- **Issue #8** (closed): Survey gf180mcu's design rules for SRAM-specific allowances, and run the open DRC deck against the foundry's own bitcell
-- **PR #104**: docs(layout): survey gf180mcu SramCore DRC allowances, DRC the foundry bitcell
-- **Issue #7** (closed): Spec gap: the write-margin criterion cites a timing target that does not exist, and signoff as ratified cannot reach T1
-- **PR #102**: spec: ratify no independent write timing target, fixed 2ns pulse width
-- **Issue #10** (closed): Lay out the 6T bitcell as a tileable cell, DRC- and LVS-clean standalone and tiled
-- **Issue #6** (closed): Bootstrap the sim harness, PDK environment, and evidence CI from gf180-bandgap
-
-### 2026-08-21
-
-- **Issue #9** (closed): Draw and size the 6T bitcell, and measure read SNM, hold SNM, write margin and access time across the ratified nine corners
-- **Issue #23** (closed): Run DRC, LVS, and post-layout PEX verification on the SRAM macro (T1 items 3, 4, 7)
-- **Issue #95** (closed): Adapt SRAM PVT testbenches so klt pex can close T1 item 7 (post-layout PEX)
-- **PR #99**: feat: add klt-pex-native and by-hand PEX evidence for SRAM access time and write margin
-- **Issue #97** (closed): guard: rm_scope_mktemp_same_command_safe() (#6520) has no TMPDIR gate, conflicting with local pdk_env.sh scratch-var test intent
-- **Issue #94** (closed): main's harness (npm run check:ci) red again: test:guards symlinked-ancestor cases fail since the f1fa04c resync
-- **PR #98**: fix(guard): restore symlink-ancestor and for-loop-loopvar fixes after resync
-- **PR #96**: verify: run DRC, LVS, and post-layout parasitic extraction on the SRAM macro
-- **Issue #90** (closed): Ratify a numeric target_yield (or explicit 'no target') for read SNM, hold SNM, and write margin
-- **PR #93**: spec: ratify no numeric target_yield for read/hold SNM and write margin
-
-### 2026-08-19
-
-- **Issue #88** (closed): Loom resync (f1fa04c) wiped guard-hook fixes again — restore test:guards pattern (like #80/#83/#84/#85)
-- **PR #92**: fix(guard): restore guard-destructive-generic.sh fixes wiped by the f1fa04c Loom resync
-- **Issue #86** (closed): Pin gf180mcuD (not gf180mcuC) — spec, design/, layout/, and sim/ evidence all cite the wrong shuttle variant
-- **PR #87**: fix(spec): pin gf180mcuD PDK variant, not gf180mcuC
-- **Issue #20** (closed): Operator decision: ratify whether read/hold SNM and write margin are statistical (Monte-Carlo-requiring) spec rows
-- **PR #91**: spec: ratify read/hold SNM and write margin as statistical rows
-- **Issue #19** (closed): Operator decision: ratify this block's T1 evidence-tier kind (analog/digital/mixed-signal) in spec/sram.md
-- **PR #89**: docs(spec): ratify this block's T1 evidence-tier kind as analog
-- **Issue #17** (closed): Guard-decision review: rm-scope-outside-repo fired on own memory-store cleanup, propose scoped allowlist
-- **Issue #11** (closed): Guard-decision review: worktree-write-confinement-unresolved-var fired correctly, propose keep-flagged
-- **Issue #44** (closed): Guard-decision review: git clean -fd ask fired on scoped worktree cleanup, propose keep-flagged
-- **Issue #42** (closed): Guard-decision review: worktree-write-confinement false-DENY on '>=' inside a python3 heredoc body
-- **Issue #41** (closed): Guard-decision review: gh-api-rawfield-body-literal-at fired correctly, propose keep-flagged
-- **Issue #56** (closed): Guard-decision review: stash-scope:create-redirect denied raw 'git stash push' in a linked worktree, propose keep-flagged
-- **Issue #39** (closed): Guard-decision review: worktree-write-confinement fired on scratch ngspice run in /tmp, propose keep-flagged
-- **Issue #82** (closed): rm-scope-unresolved-var (guards.rmScope=repo) also blocks the pdk_env.sh mktemp-scratch cleanup, masking the #65 restoration
-- **PR #85**: fix(guard): exempt the pdk_env.sh mktemp-scratch cleanup from rm-scope-unresolved-var
-- **Issue #81** (closed): The Loom resync (2f8fdd8) also reverted the #65 pdk_env guard fix; several hook test suites are ungated and red
-- **PR #84**: fix(guard): restore write-confinement keyword-strip and redir/cd fixes wiped by the Loom resync
-
-### 2026-08-18
-
-- **PR #83**: fix(guard): restore pdk_env.sh scratch-var exemption (#65) wiped by the Loom resync
-- **Issue #49** (closed): Guard-decision review: sed -i with a quoted script containing space+'../' falsely denies a safe in-worktree write
-- **Issue #78** (closed): main's harness (npm run check:ci) is red: test:guards fails on Linux CI after the Loom resync (2f8fdd8)
-- **PR #80**: fix(guard): restore for-loop binding (#66) and symlinked-root resolution (#70) wiped by the Loom resync
-- **Issue #77** (closed): guard-destructive-generic.sh: main's BSD sed -i fix (#66) fail-opens on crafted out-of-worktree targets
-- **PR #79**: fix(guard): disambiguate BSD sed -i script arg from a real file operand
-- **Issue #75** (closed): layout/verify.sh: bitcell LVS reports mismatch, not the README's documented match
-- **PR #76**: fix(layout): derive LVS reference bulk-net rewrite from actual extraction, not hardcoded names
-- **Issue #33** (closed): Operator: #21's implementation is complete on local branch feature/issue-21 but cannot be pushed (403 Contents write) — same credential gap as #29
-- **Issue #29** (closed): Operator: this session's forge credential cannot push/comment/edit on this repo — blocks #18's PR and closing comment
-
-### 2026-08-17
-
-- **Issue #73** (closed): Document the macro ceiling (512×8) and a recommended KB-scale tiling / DFFRAM path for integrators
-- **PR #74**: docs: record the gf180mcu macro ceiling and a KB-scale integration path
-- **Issue #68** (closed): Two more worktree-write-confinement false positives: cp/mv '2>/dev/null' destination, and unresolved $VAR in the tracked cd argument
-- **PR #72**: fix: exclude >/>> redirection tokens and resolve cd's tracked var in write-confinement scan
-- **Issue #67** (closed): Guard bypass: Bash write-confinement extracts no targets from a one-line 'do'/'then' compound statement
-- **PR #71**: fix(guard): strip leading do/then/else/elif/{ before write-idiom scan
-- **Issue #69** (closed): guard write-confinement: symlinked TMPDIR (macOS) causes main-root path mismatch, denies silently become allows
-- **PR #70**: fix(guard): resolve write targets to physical form for symlinked-TMPDIR write-confinement
-- **Issue #64** (closed): Guard-decision review: worktree-write-confinement-unresolved-var blocks well-formed scratch-dir ngspice pattern
-- **PR #65**: fix: exempt pdk_env.sh-sourced mktemp -d scratch vars from unresolved-var write-confinement deny
-- **Issue #63** (closed): Guard-decision review: worktree-write-confinement false-positives on in-worktree relative-path writes
-- **PR #66**: fix(guard): resolve for-loop vars and BSD sed -i '' suffix in Bash write-confinement scan
-- **Issue #27** (closed): Publish an aggregated characterization report across all spec rows and corners (T1 item 8)
-- **PR #62**: feat: add aggregated per-corner + MC/yield characterization report
-- **Issue #59** (closed): Write margin is derived two different ways in sim/ (WTV vs VDD - WTV), and one of them scores an unwritable cell as best-in-class
-- **PR #61**: fix: report write margin as WTV directly instead of VDD - WTV
-- **Issue #53** (closed): spec/sram.md "Corner set" arithmetic error: 3x3x3 labeled "9 corners" but the actual matrix (and every committed sim/ record) has 27 points
-- **PR #60**: spec: correct the ratified corner count to 27 and compute it in the sweep harness
-- **Issue #26** (closed): Produce Monte Carlo / yield evidence for the SRAM stability margins (T1 item 6)
-- **PR #58**: sim: add Monte Carlo mismatch campaigns and klt yield reports for the three stability margins
-- **Issue #25** (closed): Run the ratified 9-corner PVT verification and record SNM/write-margin/access-time (T1 item 5)
-- **PR #57**: sim: add explicit per-corner PVT PASS/FAIL signoff rollup with CI freshness enforcement
-- **Issue #52** (closed): spec/sram.md says "3 x 3 x 3 = 9 corners" for a 27-point corner set; the harness and every record enumerate 27
-- **Issue #22** (closed): Produce the SRAM macro layout / GDS (T1 item 2)
-- **PR #55**: layout: draw the device-level 6T bitcell and tile it into the 256x32 array
-- **Issue #47** (closed): write-margin testbench: WTV reported as first-fail point, not last-success point (~2.5% VDD quantization)
-- **PR #54**: fix: record last-succeeding write trial in write-margin WTV sweep
-- **Issue #50** (closed): [test] permission probe - please ignore/delete
-- **Issue #24** (closed): Ship the ratified 9-corner spec testbenches (T1 item 9)
-- **PR #46**: sim: add 9-corner PVT testbenches for read SNM, hold SNM, write margin, and access time
-
-### 2026-08-16
-
-- **PR #36**: layout: add 256x32 array-tiling generator infra with placeholder bitcell
-- **Issue #21** (closed): Commit the SRAM bitcell/array schematic sources and derived netlist (T1 item 1)
-- **PR #37**: design: add 6T bitcell + 256x32 array schematics and derived netlists
-- **Issue #28** (closed): Add CI that validates the harness and evidence-record formats (T1 item 10)
-- **PR #31**: ci: add CI workflow validating harness and evidence-record format
-- **Issue #18** (closed): Decompose the T1 re-read's failing items (#13) into dispatchable issues
-
-### 2026-08-15
-
-- **Issue #13** (closed): T1/bronze checklist re-read against current evidence (2026-08-15)
-
-### 2026-08-05
-
-- **Issue #2** (closed): Ratify the target spec
-- **PR #5**: docs: ratify target spec into spec/sram.md, replace README DRAFT table
-- **Issue #3** (closed): permission probe - please ignore
-- **Issue #1** (closed): Answer the bitcell question before ratifying anything
-- **PR #4**: docs: record the bitcell decision — draw a custom array, don't integrate the hardened macro

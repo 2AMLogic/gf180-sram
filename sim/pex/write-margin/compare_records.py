@@ -2,7 +2,9 @@
 """sim/pex/write-margin/compare_records.py -- issue #95.
 
 Compute a per-corner schematic-vs-extracted delta for write margin (write
-trip voltage) from two sim/lib/run_corner_sweep.sh evidence records --
+trip voltage) from two evidence records minted by the since-retired
+`sim/lib/run_corner_sweep.sh` (removed at the #230 deck-mode cutover;
+compare itself only reads committed records and still works) --
 replicating, by hand, the same delta shape `klt pex`'s own JSON report
 produces for the access-time measurements in ../access-time/reports/ (see
 docs/cli/pex.md's `delta[]` schema), since `klt pex` itself cannot run
@@ -23,12 +25,12 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-EXPERIMENT_DIR = ROOT / "sim" / "pex" / "write-margin"
-
-SIM_LIB = ROOT / "sim" / "lib"
+SIM_LIB = Path(__file__).resolve().parents[3] / "sim" / "lib"
 sys.path.insert(0, str(SIM_LIB))
 import render_signoff_table as signoff  # noqa: E402  (path-injected import)
+
+ROOT = signoff.default_repo_root()  # (#337: via the tested helper, never a fixed depth)
+EXPERIMENT_DIR = ROOT / "sim" / "pex" / "write-margin"
 
 RESULT_RE = re.compile(r"RESULT:\s*write_trip_voltage_v\s*=\s*([-\d.eE]+)")
 
