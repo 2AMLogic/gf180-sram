@@ -20,7 +20,7 @@ rules, record line shapes). #452 consolidated them: this module is now the
 whose Claim strings `FAMILY_CLAIMS` below owns, and the by-hand pex
 write-margin legs, which pass theirs via `--claim`. `sim/lib/
 mint_records.py` keeps only the Monte Carlo path (`mint_mc`), which has no
-counterpart here, and its `corner` CLI subcommand delegates to this module.
+counterpart here.
 
 It writes exactly the record format every `sim/<experiment>/` directory
 uses (sim/README.md "Summary record format"; the byte template is the

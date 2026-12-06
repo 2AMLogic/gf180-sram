@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """sim/lib/test_mint_records.py -- offline contract tests for the Monte
-Carlo record minter and the corner-minting delegation (#272, #452).
+Carlo record minter (#272, #452).
 
 `mint_records.py` owns the Monte Carlo path (`mint_mc`) since the #452
-consolidation; its `corner` CLI subcommand delegates the deterministic
-minting to `sim/lib/mint_corner_records.py`'s single minter (whose own
-contract is pinned by test_mint_corner_records.py). These tests pin, with
-stub artifacts -- the same stub-report discipline test_deck_adapter.py
-documents -- the MC contract and the delegation. They are contract checks,
-**not** physical evidence: nothing here ran ngspice.
+consolidation; deterministic corner records are minted by
+`sim/lib/mint_corner_records.py`'s single minter (whose own contract is
+pinned by test_mint_corner_records.py). These tests pin, with stub
+artifacts -- the same stub-report discipline test_deck_adapter.py
+documents -- the MC contract. They are contract checks, **not** physical
+evidence: nothing here ran ngspice.
 
 Covered:
-  * the `corner` CLI delegates: it mints the family's canonical
-    FAMILY_CLAIMS claim through mint_corner_records.mint_record (PDK and
-    Run lines included) into the family's experiment dir, and prints
-    `record-id:`;
   * mc minting rebuilds the sample-set document from the reducer's
     measurements, writes per-draw raw logs (seed + value, or the OPEN
     reason), summary.json, and renders the record from the `klt yield`
@@ -30,7 +26,6 @@ import contextlib
 import io
 import json
 import os
-import shutil
 import stat
 import sys
 import tempfile
@@ -38,11 +33,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402
-import deck_adapter as da  # noqa: E402
-import mint_corner_records as mcr  # noqa: E402
 import mint_records  # noqa: E402
 
-REPO = da.REPO_ROOT
 FAILURES: list[str] = []
 
 STUB_PDK = {
@@ -55,86 +47,6 @@ STUB_PDK = {
 def check(name: str, cond: bool, detail: str = "") -> None:
     if not cond:
         FAILURES.append(f"{name}: {detail}")
-
-
-def _full_grid_stub(family: str, tmp: Path) -> tuple[dict, dict, dict, Path]:
-    """Full-grid request + real reduce grading over stub unit outputs.
-
-    NOT a measurement: every corner's stdout carries one stub RESULT line.
-    Returns (request, report, reduced, unit-dir) -- the artifact triple the
-    `corner` subcommand consumes."""
-    req = da.build_request(family, str(tmp / "stage"))
-    outdir = tmp / "units"
-    units = []
-    for cid in req["x_gf180_sram_adapter"]["corners"]:
-        (outdir / cid).mkdir(parents=True, exist_ok=True)
-        (outdir / cid / "stdout.bin").write_text("RESULT: stub_v = 1.0\n")
-        (outdir / cid / "stderr.bin").write_bytes(b"")
-        units.append({"id": cid, "status": "pass", "exit_code": 0, "timed_out": False,
-                      "missing_outputs": [], "stdout": f"{cid}/stdout.bin",
-                      "stderr": f"{cid}/stderr.bin",
-                      "deck_sha256": req["x_gf180_sram_adapter"]["composed_deck_sha256"]})
-    report = {"mode": "decks", "status": "pass", "unit_count": len(units), "units": units,
-              "outdir": str(outdir),
-              "environment": {"engine_version": "47",
-                              "remote": {"job_id": "klt-sim-stub", "ami_id": "ami-stub"}}}
-    exp_ids, exp_sha = da.expected_from_request(family, req)
-    reduced = da.reduce_report(family, report, outdir=outdir,
-                               expected_ids=exp_ids, expected_deck_sha256=exp_sha)
-    return req, report, reduced, outdir
-
-
-def test_corner_cli_delegates(tmp: Path) -> None:
-    """`mint_records.py corner` mints through the single corner minter
-    (mint_corner_records.mint_record) with the family's canonical
-    FAMILY_CLAIMS claim, PDK and Run lines included, and prints
-    `record-id:` (#452)."""
-    family = "write-margin"
-    req, report, reduced, units = _full_grid_stub(family, tmp)
-    exp = tmp / "exp"
-    (exp / "testbench").mkdir(parents=True)
-    exp_dir, tb, _mode, _staged = da.FAMILIES[family]
-    shutil.copyfile(REPO / exp_dir / "testbench" / tb, exp / "testbench" / tb)
-    (tmp / "request.json").write_text(json.dumps(req))
-    (tmp / "reduced.json").write_text(json.dumps(reduced))
-    (tmp / "report.json").write_text(json.dumps(report))
-
-    rid = "20270101-000000-def5678"
-    saved = mcr.pdk_identity
-    mcr.pdk_identity = lambda: dict(STUB_PDK)
-    out = io.StringIO()
-    try:
-        with contextlib.redirect_stdout(out):
-            rc = mint_records.main([
-                "corner", family,
-                "--request", str(tmp / "request.json"),
-                "--reduced", str(tmp / "reduced.json"),
-                "--report", str(tmp / "report.json"),
-                "--unit-dir", str(units),
-                "--supersedes", "20200101-000000-abc1234 (PDK re-pin, issue #272)",
-                "--record-id", rid,
-                "--exp-dir", str(exp),
-            ])
-    finally:
-        mcr.pdk_identity = saved
-    check("corner CLI exits 0", rc == 0, str(rc))
-    check("corner CLI prints record-id", f"record-id: {rid}" in out.getvalue(),
-          out.getvalue())
-    record = exp / "records" / f"{rid}.md"
-    check("corner CLI wrote the record", record.is_file(), str(record))
-    text = record.read_text()
-    canonical = mint_records.FAMILY_CLAIMS[family][1]
-    check("delegated mint carries the canonical claim",
-          f"- **Claim**: {canonical}" in text, text[:400])
-    check("delegated mint carries the PDK line",
-          f"- **PDK**: `{STUB_PDK['variant']}`, open_pdks `{STUB_PDK['version']}`" in text)
-    check("delegated mint carries the Run line with the fleet job",
-          "job `klt-sim-stub`" in text)
-    check("delegated mint carries Supersedes verbatim",
-          "- **Supersedes**: 20200101-000000-abc1234 (PDK re-pin, issue #272)" in text)
-    check("delegated snapshot is the composed deck",
-          (exp / "netlist-snapshots" / f"{rid}.spice").read_bytes()
-          == da.compose_deck((REPO / exp_dir / "testbench" / tb).read_text(encoding="utf-8")).encode())
 
 
 CANNED_YIELD_JSON = json.dumps({
@@ -411,7 +323,6 @@ def test_mc_cli_claim_gating() -> None:
 def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        test_corner_cli_delegates(tmp / "t1")
         test_mc_mint(tmp / "t3")
         test_mc_reused_id_preserves_evidence(tmp / "t4")
         test_infra_accounted()
