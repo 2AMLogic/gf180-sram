@@ -3,13 +3,12 @@
 
 ``views/sram_256x32.lef`` is ``klt lef-abstract``'s abstract of the committed
 ``layout/macro/sram_256x32.gds``, written through ``views/sram_256x32.socket.json``.
-``views/verify.sh`` proves the committed file is what the pinned klt
-regenerates; this is the content check on top of that. It reads the LEF back
-and fails on
+``views/verify.sh`` regenerates the LEF and sets its FOREIGN offset from the
+socket. This checker independently reads the delivered LEF and fails on
 
 * a ``MACRO`` that is not the GDS top cell ``sram_256x32`` (the behavioural
   model's module name too), is not ``CLASS BLOCK``, or is not the GDS
-  bounding box in size;
+  bounding box in size, or whose FOREIGN offset differs from its lower-left;
 * a pin set that is not exactly ``design/check_macro_pins.py``'s
   ``expected()``, or a duplicated ``PIN``;
 * a ``DIRECTION`` that differs from the model's port declaration, a ``USE``
@@ -33,6 +32,7 @@ Needs the ``klayout`` module (``uv run --with klayout python3 ...``), no PDK.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 from collections import Counter
@@ -161,7 +161,13 @@ def parse_lef(text: str) -> list[dict]:
             if pin is None or section is not None or len(words) != 2:
                 raise LefError(f"{kw} outside a PIN")
             pin[kw.lower()] = words[1].upper()
-        elif kw in ("CLASS", "FOREIGN"):
+        elif kw == "FOREIGN":
+            if macro is None or pin is not None or section is not None or len(words) != 4:
+                raise LefError("expected FOREIGN cell x y inside a MACRO")
+            if macro["foreign"] is not None:
+                raise LefError("duplicate FOREIGN in MACRO")
+            macro["foreign"] = (words[1], *_numbers(words[2:], 2))
+        elif kw == "CLASS":
             if macro is None or len(words) < 2:
                 raise LefError(f"{kw} outside a MACRO or without a value")
             macro[kw.lower()] = words[1]
@@ -201,8 +207,6 @@ def check(lef_path, gds_path, *, top: str, names, directions: dict) -> list[str]
         errors.append(f"MACRO {m['name']}: expected the GDS top cell name {top}")
     if m["class"] != "BLOCK":
         errors.append(f"MACRO {m['name']}: CLASS {m['class']}, expected BLOCK")
-    if m["foreign"] != top:
-        errors.append(f"FOREIGN {m['foreign']}: expected the GDS cell {top}")
     if m["origin"] not in (None, (0.0, 0.0)):
         errors.append(f"ORIGIN {m['origin'][0]:g} {m['origin'][1]:g}: expected 0 0, every "
                       "coordinate is read from the bounding box's lower-left corner")
@@ -214,6 +218,16 @@ def check(lef_path, gds_path, *, top: str, names, directions: dict) -> list[str]
         return [f"{gds_path}: no top cell {top}"]
     bb = cell.bbox()
     dbu = ly.dbu
+    origin = (bb.left * dbu, bb.bottom * dbu)
+    if m["foreign"] is None:
+        errors.append("no FOREIGN cell and origin")
+    else:
+        name, x, y = m["foreign"]
+        if name != top:
+            errors.append(f"FOREIGN {name}: expected the GDS cell {top}")
+        if not all(math.isclose(a, b, rel_tol=0, abs_tol=1e-9) for a, b in zip((x, y), origin)):
+            errors.append(f"FOREIGN {name} {x:g} {y:g}: expected the GDS lower-left "
+                          f"({origin[0]:g}, {origin[1]:g}) um")
     if m["size"] is None:
         errors.append("no SIZE")
     elif tuple(round(v / dbu) for v in m["size"]) != (bb.width(), bb.height()):
@@ -241,7 +255,6 @@ def check(lef_path, gds_path, *, top: str, names, directions: dict) -> list[str]
     if unexpected:
         errors.append(f"unexpected pins: {unexpected}")
 
-    origin = (bb.left * dbu, bb.bottom * dbu)
     for p in pins:
         n = p["name"]
         supply = n in SUPPLY_USE

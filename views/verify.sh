@@ -92,6 +92,7 @@ check_view() { # step name gds pin_count
     --pdk "$PDK_VARIANT" \
     --format json \
     -o "$WORK/$name.regen.lef" > "$WORK/$name.lef-abstract.json"
+  python3 views/set_lef_foreign.py "$socket" "$WORK/$name.regen.lef"
   echo "wrote $WORK/$name.regen.lef"
   require_abstract_verdicts "$WORK/$name.lef-abstract.json" "$name"
 
@@ -120,8 +121,8 @@ check_view 2 "$ARRAY" layout/sram_256x32/sram_256x32_array.gds 322
 check_view 3 "$MACRO" layout/macro/sram_256x32.gds 109
 
 hr "4. $MACRO: the LEF against the GDS, the #198 pin list and the model (views/check_lef.py)"
-# Byte-identical regeneration (step 3) says the committed LEF is what klt
-# writes; this says what klt wrote is right: the pin set, each DIRECTION against
+# Independently compare the delivered FOREIGN offset with the GDS lower-left,
+# the pin set with the ratified interface, each DIRECTION against
 # views/sram_256x32.v, and every PIN + OBS coordinate against the drawn metal
 # with the GDS origin subtracted. No PDK.
 $PY views/check_lef.py

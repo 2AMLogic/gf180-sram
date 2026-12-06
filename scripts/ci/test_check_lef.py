@@ -8,8 +8,8 @@ on a four-pin block small enough to read, with no PDK, no klt and no netlist:
 
 * the outline is the GDS bounding box and every LEF coordinate is the GDS
   one less the bounding box's lower-left corner -- the fixture's origin sits
-  at (1, -5) um, so an abstract written in raw GDS coordinates fails, and one
-  written for the same design moved in the GDS frame still passes;
+  at (1, -5) um, so an abstract written in raw GDS coordinates fails, and
+  FOREIGN must track a move of the design in the GDS frame;
 * PIN + OBS together cover exactly the drawn routing metal: a RECT or POLYGON
   vertex over no metal, and drawn metal in neither, each fail;
 * a pin's PORT is one rectangle on its layer that contains its GDS label; a
@@ -67,7 +67,7 @@ GDS_LABELS = {
     (42, 10): [("VSS", 11000, 24250), ("VDD", 11000, 24750)],
 }
 
-# What `klt lef-abstract` emits for it: GDS coordinates less (1, -5) um.
+# The delivered view records the GDS lower-left in FOREIGN and uses local geometry.
 LEF = """\
 VERSION 5.7 ;
 BUSBITCHARS "[]" ;
@@ -75,7 +75,7 @@ DIVIDERCHAR "/" ;
 
 MACRO tiny
   CLASS BLOCK ;
-  FOREIGN tiny 0 0 ;
+  FOREIGN tiny 1 -5 ;
   ORIGIN 0 0 ;
   SIZE 20.0000 BY 30.0000 ;
   PIN A[0]
@@ -212,8 +212,13 @@ class CheckLef(unittest.TestCase):
         self.assertIn("A[0]: PORT (1, -5) .. (2, -2) um does not reach the bottom edge of the macro", errors)
         self.assertTrue(any(e.startswith("Metal2: ") for e in errors), errors)
 
-    def test_the_abstract_does_not_depend_on_where_the_gds_sits(self):
-        self.assertEqual(self.check(shift=(7000, 3000)), [])
+    def test_only_foreign_changes_when_the_gds_moves(self):
+        moved = mutated(("FOREIGN tiny 1 -5", "FOREIGN tiny 8 -2"))
+        self.assertEqual(self.check(moved, shift=(7000, 3000)), [])
+
+    def test_zero_foreign_offset_misplaces_the_block(self):
+        self.assert_one_error(self.check(mutated(("FOREIGN tiny 1 -5", "FOREIGN tiny 0 0"))),
+                              "FOREIGN tiny 0 0: expected the GDS lower-left (1, -5) um")
 
     def test_a_nonzero_origin_is_refused(self):
         self.assert_one_error(self.check(mutated(("ORIGIN 0 0", "ORIGIN 1 2"))),
@@ -224,7 +229,7 @@ class CheckLef(unittest.TestCase):
                               "MACRO other: expected the GDS top cell name tiny")
 
     def test_foreign_must_name_the_gds_cell(self):
-        self.assert_one_error(self.check(mutated(("FOREIGN tiny 0 0", "FOREIGN other 0 0"))),
+        self.assert_one_error(self.check(mutated(("FOREIGN tiny 1 -5", "FOREIGN other 1 -5"))),
                               "FOREIGN other: expected the GDS cell tiny")
 
     def test_two_macros_fail(self):
@@ -375,6 +380,35 @@ class CheckLef(unittest.TestCase):
         self.assert_one_error(self.check(boxes=boxes),
                               "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
                               "3 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
+
+
+@unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")
+class MacroPlacement(unittest.TestCase):
+    def test_committed_gds_lands_at_the_def_placement(self):
+        # Exercise the consumer's LEF/DEF reader, substituting the actual macro GDS.
+        with tempfile.TemporaryDirectory() as tmp:
+            design = Path(tmp) / "placed.def"
+            design.write_text("""VERSION 5.8 ;
+DESIGN placed ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 800000 800000 ) ;
+COMPONENTS 1 ;
+- mem sram_256x32 + PLACED ( 40000 40000 ) N ;
+END COMPONENTS
+END DESIGN
+""")
+            options = kdb.LoadLayoutOptions()
+            config = options.lefdef_config
+            config.lef_files = [str(Path(ROOT) / check_lef.LEF)]
+            config.macro_layout_files = [str(Path(ROOT) / check_lef.GDS)]
+            config.macro_resolution_mode = 0  # substitute the GDS cell named by FOREIGN
+            options.lefdef_config = config
+            layout = kdb.Layout()
+            layout.read(str(design), options)
+
+        instance, = layout.top_cell().each_inst()
+        self.assertEqual(instance.cell.name, check_lef.TOP)
+        self.assertEqual(instance.dbbox().p1, kdb.DPoint(40, 40))
 
 
 if __name__ == "__main__":
