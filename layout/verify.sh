@@ -2,8 +2,8 @@
 # Regenerate the committed layout and re-run every check layout/README.md
 # reports a number for. Run from the repo root:
 #
-#     ./layout/verify.sh            # bitcell + 3x3 tile + full arrays + column path
-#     ./layout/verify.sh --quick    # skip the full-array and column-seam (minutes) steps
+#     ./layout/verify.sh            # bitcell + 3x3 tile + full arrays + column path + macro LVS
+#     ./layout/verify.sh --quick    # skip the full-array, column-seam and macro DRC/LVS steps (minutes)
 #
 # This is a *layout self-check*, not the signoff flow: DRC/LVS/PEX sign-off
 # evidence (with a recorded, append-only evidence trail) is issue #23's job.
@@ -125,7 +125,7 @@ hr "5f. macro pins: GDS labels vs the #198 pin list (issue #326)"
 $PY $MACRO_DIR/check_pins.py
 
 if [ "$QUICK" = "1" ]; then
-  hr "skipped (--quick): macro DRC, full-array DRC and extraction, column-seam DRC"
+  hr "skipped (--quick): macro DRC and LVS, full-array DRC and extraction, column-seam DRC"
   exit 0
 fi
 
@@ -155,3 +155,10 @@ klt drc --deck gf180mcu "$WORK/column_abut.gds"
 
 hr "11. DRC: the macro, hierarchical top cell sram_256x32 (~1 min)"
 klt drc --deck gf180mcu "$MACRO_GDS"
+
+hr "12. extraction + LVS: the macro vs design/netlist/sram_256x32.spice, then a cut CLK wire as the negative control (issue #247; ~2 min)"
+# The bitcell is a black box on both sides -- step 5 compares it once -- and the
+# nets of the schematic's top subcircuit are paired for the comparer from
+# connectivity: a flat compare of the ~53k-device macro reaches no verdict.
+# macro/lvs.sh owns the pipeline and prints both verdicts.
+bash $MACRO_DIR/lvs.sh "$WORK" --cut
