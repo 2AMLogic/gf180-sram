@@ -669,6 +669,42 @@ class FollowupTest(unittest.TestCase):
             self.assertEqual(units[0]["supply_v"], {"vvdd": 3.3})
             self.assertTrue((out / "arc_d.json").read_text().endswith("\n"))
 
+    def test_write_followups_refuses_a_directory_holding_other_decks_requests(self):
+        ids = mt.corner_ids()
+        _, rep = deck_stub("arc_d", lost_ids={ids[0]})
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "followup"
+            out.mkdir()
+            other = out / "arc_a_r.json"
+            other.write_text("{}")
+            mine = out / "arc_d.json"
+            mine.write_text("old")
+            with self.assertRaises(SystemExit) as cm:
+                mt.write_followups(write_reps([rep], td), out)
+            self.assertIn("arc_a_r.json", str(cm.exception))
+            self.assertEqual(other.read_text(), "{}")  # unrelated files preserved
+            self.assertEqual(mine.read_text(), "old")  # nothing written or removed
+            other.unlink()
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual([p.name for p in mt.write_followups(write_reps([rep], td), out)], ["arc_d.json"])
+            self.assertEqual([p.name for p in out.glob("*.json")], ["arc_d.json"])
+
+    def test_merge_rejects_reports_with_different_netlist_identities(self):
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_d", lost_ids={ids[0]})
+        _, follow = deck_stub("arc_d", keep={ids[0]})
+        campaign["environment"] = {"netlist_identity": "sha256:21a3466e"}
+        follow["environment"] = {"netlist_identity": "sha256:c92fa3ef"}
+        with tempfile.TemporaryDirectory() as td:
+            ps = write_reps([campaign, follow], td)
+            for call in (mt.merged, mt.write_followups, mt.check_klt, mt.record_markdown):
+                with self.subTest(call=call.__name__), redirect_stdout(io.StringIO()):
+                    kw = {"out_dir": Path(td) / "o"} if call is mt.write_followups else {}
+                    with self.assertRaisesRegex(ValueError, "different netlist identities"):
+                        call(ps, **kw)
+            follow["environment"]["netlist_identity"] = "sha256:21a3466e"
+            self.assertEqual(len(mt.merged(write_reps([campaign, follow], td))[0][2]), 2)
+
     def test_committed_followup_requests_are_the_campaigns_open_pairs(self):
         base = REPO / "sim/macro-timing/corners/20261207-002231-6b85c777"
         committed = {p.stem: json.loads(p.read_text()) for p in (mt.FOLLOWUP_DIR).glob("*.json")}

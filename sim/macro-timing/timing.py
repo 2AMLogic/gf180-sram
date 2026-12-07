@@ -562,11 +562,18 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
     """One `<out_dir>/<deck>.json` per deck that is missing corners, in deck
     priority order (`DECKS`) so `--batch-set` collects the most valuable
     decks first. Several reports of one deck merge as in `record`. A deck
-    whose every corner is collected gets no request, and a stale one from an
-    earlier follow-up is removed, so the directory is always exactly the
-    open pairs."""
-    out_dir.mkdir(parents=True, exist_ok=True)
+    whose every corner is collected gets no request, and a stale one for a
+    deck of this invocation is removed. A `*.json` for any other deck is left
+    alone and refused up front, so the directory is exactly the open pairs
+    of these reports or the call writes nothing."""
     decks = {name: (dk, picked, srcs) for name, dk, _, srcs, picked in merged(paths)}
+    unrelated = sorted(p.name for p in out_dir.glob("*.json") if p.stem not in decks) if out_dir.is_dir() else []
+    if unrelated:
+        raise SystemExit(
+            f"{out_dir} holds requests this invocation does not cover ({', '.join(unrelated)}); a batch submit of "
+            f"`{out_dir}/*.json` would run them too. Use an empty --out-dir (nothing was written or removed)."
+        )
+    out_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for name in [n for n in DECKS if n in decks] + [n for n in decks if n not in DECKS]:
         dk, picked, srcs = decks[name]
@@ -836,6 +843,13 @@ def not_collected(corner) -> str:
     return f"not collected ({codes})" if codes else "not collected"
 
 
+def netlist_identity(rep) -> str | None:
+    """The netlist identity a report declares (`environment.netlist_identity`),
+    None when it declares none. The filename names a deck, not a circuit
+    revision, so reports merge only when their declared identities agree."""
+    return (rep.get("environment") or {}).get("netlist_identity")
+
+
 def merged(paths) -> list[tuple]:
     """The decks of `paths` in first-seen order as `(name, dk, reps, paths,
     picked)` tuples: the deck's reports and, per ratified corner id, the
@@ -847,6 +861,10 @@ def merged(paths) -> list[tuple]:
     never duplicates its campaign row and a corner only the campaign carries
     keeps its verdict. A corner no report has values for keeps the record of
     the last report that carries one (the latest attempt's diagnostic).
+
+    Reports of one deck must declare the same netlist identity; a mismatch
+    raises `ValueError` before any corner is selected, so `followup`,
+    `check-klt` and `record` all refuse to mix circuit revisions.
     """
     decks, index = [], {}
     for path in paths:
@@ -855,6 +873,12 @@ def merged(paths) -> list[tuple]:
             index[name] = len(decks)
             decks.append((name, dk, [], [], {}))
         _, _, reps, srcs, picked = decks[index[name]]
+        ident, first_src = netlist_identity(rep), srcs[0] if srcs else None
+        if reps and ident != netlist_identity(reps[0]):
+            raise ValueError(
+                f"{path} and {first_src} are both `{name}` reports but declare different netlist identities "
+                f"({ident} vs {netlist_identity(reps[0])}): they measured different circuits and cannot merge"
+            )
         reps.append(rep)
         srcs.append(str(path))
         for cid, c in matrix_rows(rep):
