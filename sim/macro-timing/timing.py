@@ -2,8 +2,15 @@
 """Macro pin timing at the external pins of the 256 x 32 1RW SRAM (issue #559).
 
     timing.py gen-klt [--decks clkq_c20,...]     # bodies + requests + DUT copy
-    timing.py check-klt <klt-sim-report.json>    # grade ONE deck's report
+    timing.py check-klt <report.json> [...]      # grade one deck's report(s)
     timing.py record <report.json> [...]         # corner-indexed markdown tables
+    timing.py followup <report.json> [...]       # requests for the corners a
+                                                 # report did not collect
+
+A deck may be given to `check-klt` / `record` as several reports (a campaign
+and the follow-up that re-collected what the fleet lost): they grade as one
+table, each corner read from the first report that has values for it, and the
+record names the report that supplied every corner.
 
 Three deck families, all on the macro top netlist with the same reduced array
 and the same 20 fF per-bit-line stand-in as `sim/macro-smoke` (imported from
@@ -44,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -53,12 +61,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
 # Single owners, imported rather than copied (the sim/min-clock-pulse/pulse.py
 # pattern): the request skeleton and the Q-word grading rule (#388), and the
 # ratified 10/10 ns baseline's own OPS row shape, reduced array and constants.
-from klt_bench import base_request, grade_ops_corner, q_probes, read_word  # noqa: E402
+from corner_matrix import corner_id, corner_ids, corners  # noqa: E402
+from klt_bench import base_request, corners_block, grade_ops_corner, q_probes, read_word  # noqa: E402
 from smoke import BL_STANDIN_FF, FIRST_EDGE, M32, TRISE  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
+FOLLOWUP_DIR = REQ_DIR / "followup"  # requests limited to a report's uncollected corners
 DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
 
 PERIOD = 20.0  # ns, the ratified 10/10 ns operating point of sim/macro-smoke
@@ -506,6 +516,72 @@ def gen_all(names=None) -> list[Path]:
     return written
 
 
+# --- follow-up collection ------------------------------------------------------
+
+def ran(corner) -> bool:
+    """A report corner that produced at least one measurement value. A unit
+    the fleet never returned (`lost_shard`: a refused launch, a lost job) is
+    an `error` record without values; so is a job that died before ngspice."""
+    return corner is not None and any(m.get("value") is not None for m in corner.get("measurements") or [])
+
+
+def uncollected(picked) -> list[str]:
+    """The ratified corner ids, in matrix order, that no report has values
+    for (`picked` as `merged` builds it): the pairs a follow-up has to run."""
+    return [cid for cid in corner_ids() if not ran(picked.get(cid, (None, None))[1])]
+
+
+def followup_request(dk: Deck, picked, out_dir: Path) -> dict | None:
+    """`dk`'s request with `corners` replaced by the units no report has
+    values for, or None when every ratified corner is collected.
+
+    `corners.units` runs each record exactly as given, so the batch holds
+    only the missing deck/corner pairs (the deck's own request sweeps the
+    Cartesian product of its corner axes) and a unit keeps the crossed
+    form's `corner_id`, which is what the grader keys a corner by. Nothing
+    else differs from the deck's request: same body, measurements, analysis
+    and per-unit timeout. `netlist` is made relative to `out_dir`.
+    """
+    missing = set(uncollected(picked))
+    if not missing:
+        return None
+    process = {p["name"]: p for p in corners_block()["process"]}
+    req = klt_request(dk)
+    req["corners"] = {
+        "units": [
+            {"process": process[p], "supply_v": {"vvdd": float(v)}, "temperature_c": int(t)}
+            for p, t, v in corners()
+            if corner_id(p, t, v) in missing
+        ]
+    }
+    req["netlist"] = os.path.relpath(TB_DIR / f"tb_macro_timing_{dk.name}.klt.spice", out_dir)
+    return req
+
+
+def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
+    """One `<out_dir>/<deck>.json` per deck that is missing corners, in deck
+    priority order (`DECKS`) so `--batch-set` collects the most valuable
+    decks first. Several reports of one deck merge as in `record`. A deck
+    whose every corner is collected gets no request, and a stale one from an
+    earlier follow-up is removed, so the directory is always exactly the
+    open pairs."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    decks = {name: (dk, picked, srcs) for name, dk, _, srcs, picked in merged(paths)}
+    written = []
+    for name in [n for n in DECKS if n in decks] + [n for n in decks if n not in DECKS]:
+        dk, picked, srcs = decks[name]
+        req = followup_request(dk, picked, out_dir)
+        p = out_dir / f"{name}.json"
+        if req is None:
+            p.unlink(missing_ok=True)
+            print(f"{name}: every corner collected in {', '.join(srcs)}")
+            continue
+        p.write_text(json.dumps(req, indent=2) + "\n")
+        written.append(p)
+        print(f"wrote {p} ({len(req['corners']['units'])} corners: {ids_text(uncollected(picked))})")
+    return written
+
+
 # --- grading -------------------------------------------------------------------
 
 PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
@@ -588,8 +664,8 @@ def grade_clkq(corner, dk) -> dict:
         if clk_complete or len(times_clk) > len(dk.ops):
             next_edges = []
         out["note"] = f"clk_x has {len(times_clk)} recorded rising edges, need a complete series of {len(dk.ops)}"
-        if corner.get("status") == "error" and not any(m.get("value") is not None for m in corner.get("measurements") or []):
-            out["note"] = "not collected (" + ", ".join(sorted({d.get("code", "?") for d in corner.get("diagnostics") or []})) + ")"
+        if not ran(corner):
+            out["note"] = not_collected(corner)
     tstop = transient_stop_ns(dk) * _NS
     q_series = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
     for k in range(TIMED_FIRST, len(next_edges)):
@@ -751,43 +827,93 @@ def matrix_rows(rep) -> list[tuple[str, dict | None]]:
     return [(cid, by.get(cid)) for cid in corner_ids()]
 
 
-def check_klt(report) -> int:
-    """Grade one deck's report; RESULT lines in the repo convention.
+def not_collected(corner) -> str:
+    """`not collected (<diagnostic codes>)` for a report corner that holds
+    no values, `not collected` when no report carries the corner at all."""
+    if corner is None:
+        return "not collected"
+    codes = ", ".join(sorted({d.get("code", "?") for d in corner.get("diagnostics") or []}))
+    return f"not collected ({codes})" if codes else "not collected"
+
+
+def merged(paths) -> list[tuple]:
+    """The decks of `paths` in first-seen order as `(name, dk, reps, paths,
+    picked)` tuples: the deck's reports and, per ratified corner id, the
+    report and corner it is read from (`picked[cid] == (report index, corner)`).
+
+    Several reports of one deck -- a campaign and the follow-up that
+    re-collected what the fleet lost -- grade as one table: a corner is read
+    from the first report that has values for it, so a re-collected corner
+    never duplicates its campaign row and a corner only the campaign carries
+    keeps its verdict. A corner no report has values for keeps the record of
+    the last report that carries one (the latest attempt's diagnostic).
+    """
+    decks, index = [], {}
+    for path in paths:
+        name, dk, rep = deck_of(path)
+        if name not in index:
+            index[name] = len(decks)
+            decks.append((name, dk, [], [], {}))
+        _, _, reps, srcs, picked = decks[index[name]]
+        reps.append(rep)
+        srcs.append(str(path))
+        for cid, c in matrix_rows(rep):
+            if c is None:
+                continue
+            prev = picked.get(cid)
+            if ran(c):
+                if prev is None or not ran(prev[1]):  # the first report with values wins
+                    picked[cid] = (len(reps) - 1, c)
+            elif prev is None or not ran(prev[1]):  # else the latest attempt's record
+                picked[cid] = (len(reps) - 1, c)
+    return decks
+
+
+def check_klt(reports) -> int:
+    """Grade each deck's report(s); RESULT lines in the repo convention.
     Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
-    name, dk, rep = deck_of(report)
     fail = open_ = 0
-    for cid, c in matrix_rows(rep):
-        if c is None:
-            print(f"RESULT: {cid} {name} OPEN (not collected)")
-            open_ += 1
-            continue
-        if name.startswith("clkq"):
-            g = grade_clkq(c, dk)
-            st = g["status"]
-            extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no timed arcs")
-            if g["rise"] and g["fall"]:
-                extra = (
-                    f" rise[min {min(g['rise_first']):.3f} .. max {max(g['rise']):.3f}]"
-                    f" fall[min {min(g['fall_first']):.3f} .. max {max(g['fall']):.3f}] ns"
+    reports = [reports] if isinstance(reports, (str, Path, dict)) else list(reports)
+    for name, dk, reps, _, picked in merged(reports):
+        deck_fail = deck_open = 0
+        for cid in corner_ids():
+            _, c = picked.get(cid, (None, None))
+            if not ran(c):
+                print(f"RESULT: {cid} {name} OPEN ({not_collected(c)})")
+                deck_open += 1
+                continue
+            if name.startswith("clkq"):
+                g = grade_clkq(c, dk)
+                st = g["status"]
+                extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no timed arcs")
+                if g["rise"] and g["fall"]:
+                    extra = (
+                        f" rise[min {min(g['rise_first']):.3f} .. max {max(g['rise']):.3f}]"
+                        f" fall[min {min(g['fall_first']):.3f} .. max {max(g['fall']):.3f}] ns"
+                    )
+                print(
+                    f"RESULT: {cid} {name} {st} (arcs={g['arcs']}/{g['arcs_expected']}"
+                    f" multi_crossing={g['multi']} glitch={g['glitch']} missing={g['missing']}"
+                    f" unmeasured={g['unmeasured']} words_bad={g['functional']['words_bad']}{extra})"
                 )
-            print(
-                f"RESULT: {cid} {name} {st} (arcs={g['arcs']}/{g['arcs_expected']}"
-                f" multi_crossing={g['multi']} glitch={g['glitch']} missing={g['missing']}"
-                f" unmeasured={g['unmeasured']} words_bad={g['functional']['words_bad']}{extra})"
-            )
-            for k, b, xs in g["glitches"]:
-                print(f"RESULT: {cid} {name} glitch cycle={k} Q[{b}] crossings=" + ",".join(f"{e}@{t:+.3f}ns" for e, t in xs))
-        else:
-            g = grade_arc(c, dk)
-            # A failing offset is the sweep's result, not a failed run: the
-            # corner is PASS when every trial was measured, OPEN otherwise.
-            st = sweep_status(g)
-            for (sig, mode, kind), cells in g["maps"].items():
-                print(f"RESULT: {cid} {name} {sig}/{mode}/{kind} [{map_text(cells)}] -> {bracket_text(fold(cells, kind), kind)}")
-            print(f"RESULT: {cid} {name} {st} (precondition_misses={g['pre_bad']})")
-        fail += st == FAIL
-        open_ += st == OPEN
-    print(f"RESULT: {name} = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(rep['corners'])} corners")
+                for k, b, xs in g["glitches"]:
+                    print(f"RESULT: {cid} {name} glitch cycle={k} Q[{b}] crossings=" + ",".join(f"{e}@{t:+.3f}ns" for e, t in xs))
+            else:
+                g = grade_arc(c, dk)
+                # A failing offset is the sweep's result, not a failed run: the
+                # corner is PASS when every trial was measured, OPEN otherwise.
+                st = sweep_status(g)
+                for (sig, mode, kind), cells in g["maps"].items():
+                    print(f"RESULT: {cid} {name} {sig}/{mode}/{kind} [{map_text(cells)}] -> {bracket_text(fold(cells, kind), kind)}")
+                print(f"RESULT: {cid} {name} {st} (precondition_misses={g['pre_bad']})")
+            deck_fail += st == FAIL
+            deck_open += st == OPEN
+        fail += deck_fail > 0
+        open_ += deck_open > 0
+        print(
+            f"RESULT: {name} = {'FAIL' if deck_fail else 'OPEN' if deck_open else 'PASS'}"
+            f" over {len(corner_ids())} corners from {len(reps)} report{'s' if len(reps) != 1 else ''}"
+        )
     return 1 if fail else 2 if open_ else 0
 
 
@@ -861,22 +987,50 @@ def envelope_lines(graded) -> list[str]:
     return rows
 
 
+def ids_text(cids) -> str:
+    return ", ".join(f"`{c}`" for c in cids) if cids else "none"
+
+
+def source_lines(decks) -> list[str]:
+    """Per deck, every report with the corners it supplies, then the corners
+    no report has values for, grouped by the latest attempt's diagnostic. A
+    deck whose every corner was collected says `none` in that column."""
+    rows = ["| Deck | Report | Corners read from it | Not collected |", "|---|---|---|---|"]
+    for name, dk, reps, srcs, picked in decks:
+        for i, src in enumerate(srcs):
+            got = [cid for cid in corner_ids() if picked.get(cid, (None,))[0] == i and ran(picked[cid][1])]
+            rows.append(f"| `{name}` | `{src}` | {len(got)}: {ids_text(got)} | -- |")
+        lost = [cid for cid in corner_ids() if not ran(picked.get(cid, (None, None))[1])]
+        by = {}
+        for cid in lost:
+            by.setdefault(not_collected(picked.get(cid, (None, None))[1]), []).append(cid)
+        for why, cids in by.items():
+            rows.append(f"| `{name}` | -- | 0 | {len(cids)} {why}: {ids_text(cids)} |")
+        if not lost:
+            rows.append(f"| `{name}` | -- | 0 | none |")
+    return rows
+
+
 def record_markdown(paths) -> str:
     """The result tables of the graded reports, in record order (the 27-corner
-    matrix order). One CLK-to-Q table per load, one setup/hold table per arc
-    deck, then every sweep's raw pass/fail map so nothing is smoothed."""
-    from corner_matrix import corner_ids
-
+    matrix order). The source of every corner, one CLK-to-Q table per load,
+    one setup/hold table per arc deck, then every sweep's raw pass/fail map
+    so nothing is smoothed."""
     order = {c: i for i, c in enumerate(corner_ids())}
+    decks = merged(paths)
     out, graded = [], []
-    for path in paths:
-        name, dk, rep = deck_of(path)
+    for name, dk, reps, _, picked in decks:
         rows, errs = {}, {}
-        for cid, c in matrix_rows(rep):
-            rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)) if c else None
-            if c is not None and c.get("status") == "error" and not any(m.get("value") is not None for m in c.get("measurements") or []):
-                errs[cid] = ", ".join(sorted({d.get("code", "?") for d in c.get("diagnostics") or []})) or "error"
+        for cid in order:
+            c = picked.get(cid, (None, None))[1]
+            rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)) if ran(c) else None
+            if rows[cid] is None:
+                errs[cid] = not_collected(c)
         graded.append((name, dk, rows, errs))
+    out.append("#### Sources (the report every corner is read from)\n")
+    out.append("Several reports of one deck (a campaign and the follow-up that re-collected what it lost) grade as one table: each corner is read from the first report that has values for it. Not collected: no report has values for the corner; the diagnostic is the latest attempt's.\n")
+    out += source_lines(decks)
+    out.append("")
     for name, dk, rows, errs in graded:
         if not name.startswith("clkq"):
             continue
@@ -885,9 +1039,8 @@ def record_markdown(paths) -> str:
         out.append("|---|---|---|---|---|---|---|---|---|---|")
         for cid in sorted(rows, key=order.get):
             g = rows[cid]
-            if g is None or (g["status"] == OPEN and g["arcs"] == 0 and g.get("note", "").startswith("not collected")):
-                why = "not collected" if g is None else g["note"]
-                out.append(f"| `{cid}` | {why} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a | n/a | OPEN |")
+            if g is None:
+                out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a | n/a | OPEN |")
                 continue
             f = g["functional"]
             words = f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
@@ -918,15 +1071,11 @@ def record_markdown(paths) -> str:
         out.append("|---|---|" + "---|---|" * len(keys))
         for cid in sorted(rows, key=order.get):
             if rows[cid] is None:
-                out.append(f"| `{cid}` | not collected | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
+                out.append(f"| `{cid}` | {errs[cid]} | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
                 continue
-            g = rows[cid]
-            if errs.get(cid):
-                out.append(f"| `{cid}` | not collected ({errs[cid]}) | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
-                continue
-            maps = g["maps"]
-            st = sweep_status(g)
-            how = "complete" if st == PASS else f"{st.lower()} (precondition misses {g['pre_bad']})"
+            maps = rows[cid]["maps"]
+            st = sweep_status(rows[cid])
+            how = "complete" if st == PASS else f"{st.lower()} (precondition misses {rows[cid]['pre_bad']})"
             cells = []
             for k in keys:
                 for kind in ("setup", "hold"):
@@ -988,15 +1137,20 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     gk = sub.add_parser("gen-klt", help="write the decks' bodies + requests + the DUT copy")
     gk.add_argument("--decks", help="comma-separated deck names (default: every deck)")
-    ck = sub.add_parser("check-klt", help="grade one deck's klt sim report")
-    ck.add_argument("report")
+    ck = sub.add_parser("check-klt", help="grade one deck's klt sim reports (a campaign and its follow-ups grade as one)")
+    ck.add_argument("reports", nargs="+")
     rc = sub.add_parser("record", help="corner-indexed markdown tables from graded reports")
     rc.add_argument("reports", nargs="+")
+    fu = sub.add_parser("followup", help="write a request per deck holding only the corners its report did not collect")
+    fu.add_argument("reports", nargs="+")
+    fu.add_argument("-o", "--out-dir", default=str(FOLLOWUP_DIR), help=f"where the requests go (default: {FOLLOWUP_DIR})")
     a = ap.parse_args()
     if a.cmd == "gen-klt":
         for p in gen_all(a.decks.split(",") if a.decks else None):
             print(f"wrote {p}")
     elif a.cmd == "check-klt":
-        sys.exit(check_klt(a.report))
+        sys.exit(check_klt(a.reports))
+    elif a.cmd == "followup":
+        write_followups(a.reports, Path(a.out_dir))
     else:
         sys.exit(record(a.reports))
