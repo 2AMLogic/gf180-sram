@@ -38,6 +38,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
+# shellcheck source=../lvs_request.sh
+source "$ROOT/layout/lvs_request.sh"
 
 OUT="layout/reports"
 BITCELL_GDS=layout/bitcell/sram_bitcell_6t.gds
@@ -85,11 +87,7 @@ run_flat_block() {
   commit_report "$WORK/drc-$cell-raw.json" "$OUT/drc-$prefix.json"
   klt extract --deck gf180mcu --format json "$gds" -o "$WORK/$cell.spice" > "$WORK/extract-$cell-raw.json"
   commit_report "$WORK/extract-$cell-raw.json" "$OUT/extract-$prefix.json"
-  cat > "$WORK/lvs-$cell-request.json" <<EOF
-{"layout":{"file":"$ROOT/$gds","deck":"gf180mcu","top":"$cell"},
- "reference":{"netlist":"$ROOT/design/netlist/$cell.spice","form":"subckt-call"},
- "options":{"flatten_reference":true}}
-EOF
+  flat_block_lvs_request "$gds" "$cell" > "$WORK/lvs-$cell-request.json"
   klt lvs "$WORK/lvs-$cell-request.json" --format json > "$WORK/lvs-$cell-raw.json"
   commit_report "$WORK/lvs-$cell-raw.json" "$OUT/lvs-$prefix.json" \
     --print "$cell LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}"
