@@ -13,7 +13,6 @@ Run: python3 scripts/ci/test_check_macro_pins.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
-import importlib.util
 import os
 import sys
 import tempfile
@@ -21,12 +20,11 @@ import unittest
 from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, ROOT)
 
-_spec = importlib.util.spec_from_file_location(
-    "_check_macro_pins", os.path.join(ROOT, "design", "check_macro_pins.py")
-)
-cmp_ = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(cmp_)
+import layout.common as common  # noqa: E402  (repo root put on sys.path above)
+
+cmp_ = common.load_module("_check_macro_pins", "design/check_macro_pins.py")
 
 MODEL = os.path.join(ROOT, "views", "sram_256x32.v")
 NETLIST = os.path.join(ROOT, "design", "netlist", "sram_256x32.spice")

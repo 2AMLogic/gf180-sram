@@ -26,7 +26,6 @@ Run: python3 scripts/ci/test_macro_lvs.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
 import os
@@ -37,18 +36,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, ROOT)
 
+import layout.common as common  # noqa: E402  (repo root put on sys.path above)
 
-def _load(name: str, rel: str):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, rel))
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-hints = _load("_lvs_hints", "layout/macro/lvs_hints.py")
-inputs = _load("_lvs_inputs", "layout/macro/lvs_inputs.py")
+hints = common.load_module("_lvs_hints", "layout/macro/lvs_hints.py")
+inputs = common.load_module("_lvs_inputs", "layout/macro/lvs_inputs.py")
 
 NETLIST = os.path.join(ROOT, "design", "netlist", "sram_256x32.spice")
 
