@@ -163,6 +163,15 @@ missing `Q` crossing, or a glitch -- a crossing against the read's direction,
 reported as `glitch=` with each crossing's edge and time, apart from `missing=`), 2 if only OPEN rows remain, 0 when
 every corner passed. `record` prints the tables the summary record carries.
 
+Report corners are joined to the ratified matrix through the shared corner
+index in `sim/lib/klt_bench.py` (the access-power grader's join: the numeric
+axes at millivolt precision), never by the report's own label. A corner the
+report carries more than once is `OPEN` as `duplicate corner in report` in
+`check-klt` and in every `record` table: none of its copies is graded, so no
+verdict, recorded bound or envelope range depends on row order. A supply off
+the matrix grid (`3.301 V`, say) fills no row -- that corner is `not
+collected`.
+
 Single-corner debug probe (the only local run these decks warrant): copy a
 request, keep one entry per corner axis (process `tt`, `vvdd` `[3.3]`,
 temperature `[25]`), point `netlist` at the body, run

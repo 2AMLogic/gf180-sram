@@ -13,6 +13,16 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-07
 
+- **PR #572**: fix: make the klt pin hints resolve signoff/klt-version where they appear
+- **PR #571**: refactor: emit the flat-block LVS request from one shared shell helper
+- **PR #568**: refactor(signoff): re-pin every manifest citation from the cited file in regenerate.sh
+- **PR #567**: feat(sim): measure macro pin timing for the 1RW SRAM Liberty tables
+- **Issue #569** (closed): Share the inline LVS request for five flat layout blocks
+- **Issue #566** (closed): Fix klayout-tools pin examples and missing-tool install hints
+- **Issue #565** (closed): regenerate.sh re-pins only 5 of the 11 manifest citations; one pass over each cited file's own provenance.input.content_hash removes the hand re-pin (item 5, 3d52ee97)
+- **Issue #562** (closed): Give the klayout-tools version pin one owner: 12 hand-synced literals in 9 files, split once already
+- **Issue #477** (closed): Remove mint_records.py corner subcommand: unused alias over mint_corner_records
+- **Issue #199** (closed): Generate LEF abstract of the full 1RW macro interface
 - **PR #564**: refactor: give the klayout-tools pin one owner, signoff/klt-version
 - **PR #563**: chore(loom): resync installed Loom to v0.20.101
 
