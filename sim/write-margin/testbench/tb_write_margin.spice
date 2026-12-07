@@ -9,11 +9,25 @@
 * write driver can present on the losing bit line and still flip the
 * cell -- and reports it, alongside the corner's VDD for context. WTV is
 * itself the recorded margin, in volts: a real write driver presents 0 V on
-* the losing bit line, so WTV is exactly the head-room that driver has
-* before the write stops working, and spec/sram.md's "positive margin at
-* every corner" applies to it verbatim. (Neither this file nor
+* the losing bit line, and spec/sram.md's "positive margin at every
+* corner" applies to it verbatim. (Neither this file nor
 * sim/lib/run_corner_sweep.sh derives any other quantity from the two
 * RESULT lines; both are recorded as measured.)
+*
+* Stiff-complement bias (issue #588): WTV is a CELL-LEVEL figure, not a
+* driver-level one. This bench sweeps BL but holds the complement line BLB
+* stiffly at VDD through the ideal source VBLB below, so the cell is
+* measured against a zero-impedance VDD on BLB -- a condition a real write
+* driver, which also loads the complement line (finite output impedance
+* driving a capacitive line the cell itself draws current from), does not
+* give it. The measured trip point is therefore OPTIMISTIC relative to a
+* real driver on both lines: the head-room a real driver has before the
+* write stops working is at most WTV, by an amount this bench does not
+* measure. Do not read WTV as "exactly the head-room" a driver has -- a
+* port that inherits this figure inherits that bias with it. Re-benching
+* with the complement driven by the modeled driver would remove it; until
+* then the bias is stated here, not corrected (the sky130 sibling bench
+* shares the construct).
 *
 * DUT: design/netlist/bitcell_6t.spice, `.include`d flat (its own
 * `.subckt`/`.ends` wrapper is commented out by xschem's netlister because
