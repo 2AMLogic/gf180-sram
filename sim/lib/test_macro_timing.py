@@ -174,8 +174,25 @@ class FoldTest(unittest.TestCase):
 
     def test_pass_island_is_noted_not_smoothed(self):
         f = mt.fold({-1.0: "FAIL", -0.75: "PASS"}, "setup")
-        self.assertEqual(f["kind"], "ceiling")
+        self.assertEqual(f["kind"], "unresolved")  # a pass beyond the failure: no ceiling claim
         self.assertIn("non-monotonic", f["note"])
+        text = mt.bracket_text(f, "setup")
+        self.assertNotIn("fails at every swept offset", text)
+        self.assertIn("non-monotonic: PASS at -0.75", text)
+
+    def test_unmeasured_beyond_the_failure_is_not_a_ceiling(self):
+        f = mt.fold({0.0: "FAIL", 0.75: "OPEN"}, "setup")
+        self.assertEqual(f["kind"], "unresolved")
+        text = mt.bracket_text(f, "setup")
+        self.assertNotIn("fails at every swept offset", text)
+        self.assertIn("unmeasured at +0.75", text)
+        self.assertEqual(mt.fold({0.0: "FAIL", 0.75: "FAIL"}, "setup")["kind"], "ceiling")
+
+    def test_bracket_text_carries_its_note(self):
+        f = mt.fold({-1.0: "PASS", -0.5: "FAIL", 0.0: "PASS", 0.5: "OPEN"}, "setup")
+        self.assertEqual(f["kind"], "bracket")
+        self.assertIn("non-monotonic: PASS at +0", mt.bracket_text(f, "setup"))
+        self.assertIn("unmeasured at +0.5", mt.bracket_text(f, "setup"))
 
 
 class PulseReuseTest(unittest.TestCase):
@@ -308,6 +325,118 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(mt.fold(cells, "setup")["kind"], "OPEN")
         self.assertEqual(mt.check_klt(rep), 2)
 
+    def test_clkq_glitch_is_counted_apart_from_a_missing_arc(self):
+        dk, rep = self.clkq_corner()
+        c = rep["corners"][0]
+        clk_k = (mt.edge(4) + mt.TRISE / 2) * 1e-9
+        q3 = next(m for m in c["measurements"] if m["name"] == "q3_x")["crossings"]
+        # an up-read (cycle 4: T) where Q[3] rises, falls, rises again
+        base = [i for i, t in enumerate(q3["times"]) if abs(t - (clk_k + 4.0e-9)) < 1e-12]
+        self.assertEqual(len(base), 1)
+        q3["times"] += [clk_k + 5.0e-9, clk_k + 6.0e-9]
+        q3["edges"] += ["fall", "rise"]
+        order = sorted(range(len(q3["times"])), key=q3["times"].__getitem__)
+        q3["times"], q3["edges"] = [q3["times"][i] for i in order], [q3["edges"][i] for i in order]
+        g = mt.grade_clkq(c, dk)
+        self.assertEqual((g["arcs"], g["glitch"], g["missing"], g["multi"]), (g["arcs_expected"] - 1, 1, 0, 0))
+        self.assertEqual(g["status"], "FAIL")
+        (k, b, xs), = g["glitches"]
+        self.assertEqual((k, b), (4, 3))
+        self.assertEqual([e for e, _ in xs], ["rise", "fall", "rise"])
+        self.assertEqual([t for _, t in xs], [4.0, 5.0, 6.0])
+        # a dropped crossing is a missing arc, not a glitch
+        dk, rep = self.clkq_corner(drop={(4, 0)})
+        g = mt.grade_clkq(rep["corners"][0], dk)
+        self.assertEqual((g["glitch"], g["missing"]), (0, 1))
+
+    def test_per_bit_rail_rule_uses_each_bits_own_sample(self):
+        for name, kind in (("arc_d", "setup"), ("arc_wen", "setup")):
+            dk0 = mt.DECKS[name]()
+            t = next(t for t in dk0.trials if t["kind"] == kind)
+            dk, rep = self.arc_corner(name, lambda k, b: dk0.ops[k][6] >> b & 1 if dk0.ops[k][6] is not None else 0)
+            c = rep["corners"][0]
+            for m in c["measurements"]:
+                if m["name"] == f"q7_op{t['result']}":
+                    m["value"] = 0.6 * c["supply_v"]["vvdd"]  # in the undefined band
+                elif m["name"] == f"q0_op{t['result']}":
+                    m["value"] = c["supply_v"]["vvdd"]  # a clean 1 next to it
+            cells = mt.grade_arc(c, dk)["maps"][(t["sig"], "write", kind)]
+            self.assertEqual(cells[mt.BIT_OFFSETS[7]], "FAIL", name)
+            self.assertEqual(cells[mt.BIT_OFFSETS[0]], "PASS", name)
+
+    def test_rail_rule_edges_are_strict(self):
+        dk0 = mt.deck_arc_d()
+        t = next(t for t in dk0.trials if t["kind"] == "setup")
+        dk, rep = self.arc_corner("arc_d", lambda k, b: dk0.ops[k][6] >> b & 1)
+        c = rep["corners"][0]
+        for m in c["measurements"]:
+            if m["name"] == f"q1_op{t['result']}":
+                m["value"] = 0.8 * c["supply_v"]["vvdd"]  # exactly 0.8 x VDD is not defined
+        cells = mt.grade_arc(c, dk)["maps"][("D", "write", "setup")]
+        self.assertEqual(cells[mt.BIT_OFFSETS[1]], "FAIL")
+
+    def test_failed_or_missing_prime_makes_the_write_setup_trial_open(self):
+        for name, key in (("arc_gwen_w", ("GWEN", "write", "setup")), ("arc_wen", ("WEN", "write", "setup"))):
+            dk0 = mt.DECKS[name]()
+            setup = [t for t in dk0.trials if t["kind"] == "setup"]
+            self.assertTrue(all(t["pre"] for t in setup), name)
+            primes = {k for t in setup for k in t["pre"]}
+            self.assertTrue(all(dk0.ops[k][6] == mt.DATA_P for k in primes))
+            ok = lambda k, b: dk0.ops[k][6] >> b & 1
+            dk, rep = self.arc_corner(name, ok)
+            self.assertEqual(mt.grade_arc(rep["corners"][0], dk)["pre_bad"], 0)
+            # prime reads back the written word instead of its own: failed prime
+            dk, rep = self.arc_corner(name, lambda k, b: (mt.DATA_T >> b & 1) if k in primes else ok(k, b))
+            g = mt.grade_arc(rep["corners"][0], dk)
+            self.assertTrue(g["pre_bad"] >= 1 and all(v == "OPEN" for v in g["maps"][key].values()), name)
+            # prime unmeasured: also OPEN
+            dk, rep = self.arc_corner(name, ok, missing={(k, 0) for k in primes})
+            g = mt.grade_arc(rep["corners"][0], dk)
+            self.assertTrue(all(v == "OPEN" for v in g["maps"][key].values()), name)
+
+    def test_record_keeps_each_decks_own_not_collected_rows(self):
+        import corner_matrix as cm
+
+        ids = cm.corner_ids()
+
+        def deck_report(name, lost):
+            dk = mt.DECKS[name]()
+            words = lambda k, b: dk.ops[k][6] >> b & 1 if dk.ops[k][6] is not None else 0
+            _, rep = self.arc_corner(name, words)
+            for c in rep["corners"]:
+                if mt.sim_corner_id(c) in lost:
+                    c.update(status="error", measurements=[], diagnostics=[{"code": "lost_shard"}])
+            return rep
+
+        a = deck_report("arc_a_r", {ids[0]})
+        b = deck_report("arc_cen_r", {ids[1]})
+
+        def rows(order):
+            with tempfile.TemporaryDirectory() as td:
+                paths = []
+                for i, rep in enumerate(order):
+                    p = Path(td) / f"r{i}.json"
+                    p.write_text(json.dumps(rep))
+                    paths.append(p)
+                text = mt.record_markdown(paths)
+            out = {}
+            cur = None
+            for line in text.splitlines():
+                if line.startswith("#### `arc_"):
+                    cur = line.split("`")[1]
+                elif cur and line.startswith("| `") and "| not collected" in line or cur and line.startswith("| `") and "complete" in line:
+                    out.setdefault(cur, []).append(line)
+            return out
+
+        fwd, rev = rows([a, b]), rows([b, a])
+        self.assertEqual(fwd, rev)
+        lost_a = [l for l in fwd["arc_a_r"] if "lost_shard" in l]
+        lost_b = [l for l in fwd["arc_cen_r"] if "lost_shard" in l]
+        self.assertEqual([l.split("`")[1] for l in lost_a], [ids[0]])
+        self.assertEqual([l.split("`")[1] for l in lost_b], [ids[1]])
+        self.assertTrue(any(l.startswith(f"| `{ids[1]}` | complete") for l in fwd["arc_a_r"]))
+        self.assertTrue(any(l.startswith(f"| `{ids[0]}` | complete") for l in fwd["arc_cen_r"]))
+
     def test_record_tables_name_every_corner_and_sweep(self):
         dk, rep = self.clkq_corner()
         with tempfile.TemporaryDirectory() as td:
@@ -316,7 +445,7 @@ class GradeTest(unittest.TestCase):
             text = mt.record_markdown([p])
         self.assertIn("CLK-to-Q rise (ns)", text)
         self.assertIn("`tt_25c_3.30v`", text)
-        self.assertIn("| 4.000..4.000 | 4.500..4.500 | 160/160 | 0 |", text)
+        self.assertIn("| 4.000..4.000 | 4.500..4.500 | 160/160 | 0 | 0 | 0 |", text)
 
 
 if __name__ == "__main__":

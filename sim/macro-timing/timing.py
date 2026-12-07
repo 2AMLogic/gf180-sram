@@ -249,10 +249,10 @@ def deck_arc_gwen(part: str) -> Deck:
         return dk
     for off in PIN_OFFSETS:
         _write(dk, "restore T", T_ADDR, DATA_P)
-        _read(dk, "prime (GWEN=1)", T_ADDR, DATA_P, d=DATA_T, wen=0)
+        pre = _read(dk, "prime (GWEN=1)", T_ADDR, DATA_P, d=DATA_T, wen=0)
         c = dk.cycle(f"GWEN wsetup {off:+.2f}", 0, 1, T_ADDR, DATA_T, 0, late=[("GWEN", off, 0)])
         k = _read(dk, "verify T", T_ADDR, DATA_T)
-        dk.trial("GWEN", "write", "setup", c, k, off)
+        dk.trial("GWEN", "write", "setup", c, k, off, pre=[pre])
     for off in PIN_OFFSETS:
         _write(dk, "restore T", T_ADDR, DATA_P)
         c = _write(dk, f"GWEN whold {off:+.2f}", T_ADDR, DATA_T, late=[("GWEN", off, 1)])
@@ -287,10 +287,10 @@ def deck_arc_wen() -> Deck:
     dk = Deck("arc_wen")
     dk.init_words()
     _write(dk, "restore T", T_ADDR, DATA_P)
-    _read(dk, "prime (WEN=1)", T_ADDR, DATA_P)
+    pre = _read(dk, "prime (WEN=1)", T_ADDR, DATA_P)
     c = dk.cycle("WEN setup (per-bit)", 0, 0, T_ADDR, DATA_T, M32, late=[(f"WEN{i}", off, 0) for i, off in enumerate(BIT_OFFSETS)])
     k = _read(dk, "verify T", T_ADDR, DATA_T)
-    dk.trial("WEN", "write", "setup", c, k, bit_offs=BIT_OFFSETS)
+    dk.trial("WEN", "write", "setup", c, k, bit_offs=BIT_OFFSETS, pre=[pre])
     _write(dk, "restore T", T_ADDR, DATA_P)
     c = _write(dk, "WEN hold (per-bit)", T_ADDR, DATA_T, late=[(f"WEN{i}", off, 1) for i, off in enumerate(BIT_OFFSETS)])
     k = _read(dk, "verify T", T_ADDR, DATA_T)
@@ -523,7 +523,8 @@ def _vals(corner) -> dict:
 
 def verdict_word(vals, k, expect, vdd) -> dict:
     """Grade cycle `k`'s Q sample: the shared defined-bit rule (a bit is
-    defined outside the middle 20 % of the corner's own VDD) and the shared
+    defined only if strictly below 0.2 x or strictly above 0.8 x the
+    corner's own VDD; the band 0.2..0.8 x VDD, ends included, is undefined) and the shared
     unmeasured-is-OPEN rule."""
     word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}", {}).get("value") for b in range(32)], vdd)
     if unmeasured:
@@ -538,13 +539,15 @@ def grade_clkq(corner, dk) -> dict:
     Timed cycle `k` is the read whose expected word is `ops[k][6]`; every Q
     bit must cross 50 % of VDD in that word's direction inside the read's own
     cycle. `first` is the bit's first crossing after the edge, `last` its
-    last (a latch still following its input can cross more than once); a bit
-    with no crossing, or one of the wrong polarity, is an unmeasured arc.
+    last (a latch still following its input can cross more than once). A bit
+    with no crossing is `missing`; one whose crossings include the wrong
+    direction is a `glitch` (listed in `glitches` as (cycle, bit, [(edge,
+    ns after CLK)])). Neither is a timed arc, and the two are counted apart.
     """
     vdd = corner["supply_v"]["vvdd"]
     vals = _vals(corner)
     functional = grade_ops_corner(corner, dk.ops)
-    out = {"functional": functional, "rise": [], "fall": [], "rise_first": [], "fall_first": [], "arcs": 0, "multi": 0}
+    out = {"functional": functional, "rise": [], "fall": [], "rise_first": [], "fall_first": [], "arcs": 0, "multi": 0, "glitch": 0, "missing": 0, "glitches": []}
     n_timed = len(dk.ops) - TIMED_FIRST
     out["arcs_expected"] = n_timed * 32
     clk = (vals.get("clk_x") or {}).get("crossings") or {}
@@ -562,7 +565,14 @@ def grade_clkq(corner, dk) -> dict:
             xs = (vals.get(f"q{b}_x") or {}).get("crossings") or {}
             times, edges = xs.get("times") or [], xs.get("edges") or []
             hits = [j for j, t in enumerate(times) if t0 < t < t1]
-            if not hits or any(edges[j] != direction for j in hits):
+            if not hits:
+                out["missing"] += 1  # no crossing at all: an unmeasured arc
+                continue
+            if any(edges[j] != direction for j in hits):
+                # crossings were observed but one runs against the read's
+                # direction: a glitch, kept with its edges and times
+                out["glitch"] += 1
+                out["glitches"].append((k, b, [(edges[j], round((times[j] - times_clk[k]) / _NS, 3)) for j in hits]))
                 continue
             out["arcs"] += 1
             out["multi"] += len(hits) > 1
@@ -579,8 +589,10 @@ def grade_arc(corner, dk) -> dict:
     A trial's verdict is its result sample; a precondition sample that is not
     PASS makes the trial OPEN (the miss outcome it must be told apart from
     was not established), never FAIL. An unmeasured sample is OPEN. A per-bit
-    trial grades bit `i` as the trial of offset `bit_offs[i]`: PASS iff the
-    bit reads 1 and is defined.
+    trial grades bit `i` as the trial of offset `bit_offs[i]` from that bit's
+    own sample: PASS iff it reads 1 and is defined, i.e. strictly above
+    0.8 x VDD (a sample strictly below 0.2 x VDD reads 0, one in the band
+    0.2..0.8 x VDD is undefined) -- never from the deck-wide undefined count.
     """
     vdd = corner["supply_v"]["vvdd"]
     vals = _vals(corner)
@@ -590,7 +602,6 @@ def grade_arc(corner, dk) -> dict:
         pre_ok = all(verdict_word(vals, k, dk.ops[k][6], vdd)["status"] == PASS for k in t["pre"])
         pre_bad += not pre_ok
         raw = [vals.get(f"q{b}_op{t['result']}", {}).get("value") for b in range(32)]
-        word, undefined, unmeasured = read_word(raw, vdd)
         if t["bit_offs"] is None:
             v = verdict_word(vals, t["result"], dk.ops[t["result"]][6], vdd)
             cells[t["off"]] = OPEN if not pre_ok or v["status"] == OPEN else v["status"]
@@ -599,7 +610,9 @@ def grade_arc(corner, dk) -> dict:
             if raw[b] is None or not pre_ok:
                 cells[off] = OPEN
             else:
-                cells[off] = PASS if word >> b & 1 and not undefined >> b & 1 else FAIL
+                # this bit's own sample: defined only strictly outside 0.2..0.8 VDD
+                v = raw[b]
+                cells[off] = PASS if v > 0.8 * vdd else FAIL
     return {"maps": maps, "pre_bad": pre_bad}
 
 
@@ -621,8 +634,10 @@ def fold(cells: dict, kind: str) -> dict:
     is the guaranteed hold; the grid point below it is the last failure.
     Sentinels, never dropped: `floor` (every swept offset passes: the
     boundary lies beyond the grid's easy end), `ceiling` (every swept offset
-    fails) and OPEN (an unmeasured offset sits where the boundary would be
-    read). A PASS beyond the first failure is kept in `note`, not smoothed.
+    fails), `unresolved` (the easy-end offset fails but a later one passed or
+    was not measured, so no ceiling is claimed) and OPEN (an unmeasured
+    offset sits where the boundary would be read). A PASS or an unmeasured
+    offset beyond the first failure is kept in `note`, not smoothed.
     """
     offs = sorted(cells)
     easy = offs if kind == "setup" else offs[::-1]
@@ -635,16 +650,22 @@ def fold(cells: dict, kind: str) -> dict:
             break
     if first_bad is None:
         return {"kind": "floor", "pass": None, "fail": None, "note": ""}
-    beyond = [o for o in offs if o > first_bad] if kind == "setup" else [o for o in offs if o < first_bad]
+    beyond = easy[easy.index(first_bad) + 1 :]
+    passes = [o for o in beyond if cells[o] == PASS]
+    opens = [o for o in beyond if cells[o] == OPEN]
     note = []
-    if any(cells[o] == PASS for o in beyond):
-        note.append("non-monotonic: PASS at " + ", ".join(f"{o:+g}" for o in beyond if cells[o] == PASS))
+    if passes:
+        note.append("non-monotonic: PASS at " + ", ".join(f"{o:+g}" for o in passes))
+    if opens:
+        note.append("unmeasured at " + ", ".join(f"{o:+g}" for o in opens))
     if star is None:
         if cells[first_bad] == OPEN:
-            return {"kind": OPEN, "pass": None, "fail": None, "note": "first swept offset unmeasured"}
-        return {"kind": "ceiling", "pass": None, "fail": first_bad, "note": "; ".join(note)}
+            return {"kind": OPEN, "pass": None, "fail": None, "note": "; ".join(["first swept offset unmeasured"] + note)}
+        if passes or opens:  # not every swept offset failed: no ceiling claim
+            return {"kind": "unresolved", "pass": None, "fail": first_bad, "note": "; ".join(note)}
+        return {"kind": "ceiling", "pass": None, "fail": first_bad, "note": ""}
     if cells[first_bad] == OPEN:
-        return {"kind": OPEN, "pass": star, "fail": None, "note": "unmeasured at the next grid point"}
+        return {"kind": OPEN, "pass": star, "fail": None, "note": "; ".join(["unmeasured at the next grid point"] + note)}
     return {"kind": "bracket", "pass": star, "fail": first_bad, "note": "; ".join(note)}
 
 
@@ -654,17 +675,20 @@ def _sz(x: float) -> str:
 
 
 def bracket_text(f: dict, kind: str) -> str:
-    """One folded sweep as text, e.g. `+0.00 < T_su <= +0.25 ns` (the
-    guaranteed value is the closed end: -pass for setup, pass for hold)."""
+    """One folded sweep as text, e.g. `-0.25 < T_su <= 0.00 ns` (the closed end
+    is the measured pass bound: -pass for setup, pass for hold). A
+    non-monotonic or unmeasured offset beyond the bracket rides along in
+    square brackets."""
     if f["kind"] == "bracket":
         p, x = f["pass"], f["fail"]
-        if kind == "setup":
-            return f"{_sz(-x)} < T_su <= {_sz(-p)} ns"
-        return f"{_sz(x)} < T_h <= {_sz(p)} ns"
+        txt = f"{_sz(-x)} < T_su <= {_sz(-p)} ns" if kind == "setup" else f"{_sz(x)} < T_h <= {_sz(p)} ns"
+        return f"{txt} [{f['note']}]" if f["note"] else txt
     if f["kind"] == "floor":
         return "passes at every swept offset (boundary beyond the grid)"
     if f["kind"] == "ceiling":
         return f"fails at every swept offset (from {f['fail']:+g} ns)"
+    if f["kind"] == "unresolved":
+        return f"fails at {f['fail']:+g} ns, not at every swept offset ({f['note']})"
     return f"OPEN ({f['note']})"
 
 
@@ -711,8 +735,10 @@ def check_klt(report) -> int:
                 )
             print(
                 f"RESULT: {cid} {name} {st} (arcs={g['arcs']}/{g['arcs_expected']}"
-                f" multi_crossing={g['multi']}{extra})"
+                f" multi_crossing={g['multi']} glitch={g['glitch']} missing={g['missing']}{extra})"
             )
+            for k, b, xs in g["glitches"]:
+                print(f"RESULT: {cid} {name} glitch cycle={k} Q[{b}] crossings=" + ",".join(f"{e}@{t:+.3f}ns" for e, t in xs))
         else:
             g = grade_arc(c, dk)
             # A failing offset is the sweep's result, not a failed run: the
@@ -752,6 +778,51 @@ def _cell(first, last) -> str:
     return span if f == span else f"{f} / {span}"
 
 
+COVERAGE = [
+    "Each bracket below is a measurement of the pin transitions listed here and nothing wider; a",
+    "bound is not a bus-wide or polarity-wide guarantee unless the row says it was measured.",
+    "",
+    "| Arc | Exercised transition | Not exercised (no measurement) |",
+    "|---|---|---|",
+    "| `A` (read, write) | the whole address moves `0xA7 <-> 0x3C` as a group; XOR `0x9B`, so only `A[0]`, `A[1]`, `A[3]`, `A[4]`, `A[7]` transition | `A[2]`, `A[5]`, `A[6]` never transition in these trials; single-bit address changes; other address pairs |",
+    "| `CEN`, `GWEN` | setup: arrives at the capturing level (`CEN` falls, `GWEN` read rises / write falls); hold: leaves it | the opposite polarity of each |",
+    "| `D` (write) | setup: `D[i]` rises `0 -> 1` at grid offset `i`; hold: `D[i]` falls `1 -> 0` at grid offset `i`; one offset per bit | `D` setup of a falling input, `D` hold of a rising input; one offset per bit, so a bit's offset and its bit position are confounded and bit-to-bit equivalence is not shown |",
+    "| `WEN` (write) | setup: `WEN[i]` falls `1 -> 0` (enables the write) at grid offset `i`; hold: `WEN[i]` rises `0 -> 1` at grid offset `i`; one offset per bit | the opposite polarity of each; bit-to-bit equivalence as for `D` |",
+    "",
+]
+
+
+def envelope_lines(graded) -> list[str]:
+    """Per arc sweep, the range over the corners of the bracket's bounds, from
+    the same folded rows the per-corner tables print. A corner whose sweep is
+    not a plain bracket is counted in `other`, never folded into the range."""
+    rows = ["| Deck | Arc | Sweep | corners bracketed | closed end (ns) range | open end (ns) range | other (sentinel / OPEN / noted) |", "|---|---|---|---|---|---|---|"]
+    for name, dk, corner_rows, _ in graded:
+        if name.startswith("clkq"):
+            continue
+        keys = []
+        for t in dk.trials:
+            k = (t["sig"], t["mode"], t["kind"])
+            if k not in keys:
+                keys.append(k)
+        for key in keys:
+            closed, opened, other, n = [], [], 0, 0
+            for g in corner_rows.values():
+                if g is None or sweep_status(g) != PASS:
+                    continue
+                n += 1
+                f = fold(g["maps"][key], key[2])
+                if f["kind"] == "bracket" and not f["note"]:
+                    sg = -1 if key[2] == "setup" else 1
+                    closed.append(sg * f["pass"])
+                    opened.append(sg * f["fail"])
+                else:
+                    other += 1
+            rng = lambda xs: f"{_sz(min(xs))} .. {_sz(max(xs))}" if xs else "n/a"
+            rows.append(f"| `{name}` | {ARC_TITLE[key[:2]]} | {key[2]} | {len(closed)} of {n} complete | {rng(closed)} | {rng(opened)} | {other} |")
+    return rows
+
+
 def record_markdown(paths) -> str:
     """The result tables of the graded reports, in record order (the 27-corner
     matrix order). One CLK-to-Q table per load, one setup/hold table per arc
@@ -767,28 +838,33 @@ def record_markdown(paths) -> str:
             rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)) if c else None
             if c is not None and c.get("status") == "error" and not any(m.get("value") is not None for m in c.get("measurements") or []):
                 errs[cid] = ", ".join(sorted({d.get("code", "?") for d in c.get("diagnostics") or []})) or "error"
-        graded.append((name, dk, rows))
-        c_err = errs
-    for name, dk, rows in graded:
+        graded.append((name, dk, rows, errs))
+    for name, dk, rows, errs in graded:
         if not name.startswith("clkq"):
             continue
         out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
-        out.append("| Corner | words | CLK-to-Q rise (ns) | CLK-to-Q fall (ns) | arcs timed | multi-crossing arcs |")
-        out.append("|---|---|---|---|---|---|")
+        out.append("| Corner | words | CLK-to-Q rise (ns) | CLK-to-Q fall (ns) | arcs timed | multi-crossing arcs | glitch arcs | missing arcs |")
+        out.append("|---|---|---|---|---|---|---|---|")
         for cid in sorted(rows, key=order.get):
             g = rows[cid]
             if g is None or (g["status"] == OPEN and g["arcs"] == 0 and g.get("note", "").startswith("not collected")):
                 why = "not collected" if g is None else g["note"]
-                out.append(f"| `{cid}` | {why} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 |")
+                out.append(f"| `{cid}` | {why} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a |")
                 continue
             f = g["functional"]
             words = f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
             out.append(
                 f"| `{cid}` | {words} | {_cell(g['rise_first'], g['rise'])} | {_cell(g['fall_first'], g['fall'])}"
-                f" | {g['arcs']}/{g['arcs_expected']} | {g['multi']} |"
+                f" | {g['arcs']}/{g['arcs_expected']} | {g['multi']} | {g['glitch']} | {g['missing']} |"
             )
         out.append("")
-    for name, dk, rows in graded:
+    out.append("#### Exercised patterns (what each setup / hold bracket covers)\n")
+    out += COVERAGE
+    out.append("#### Measured envelope over the corners (derived from the graded rows below)\n")
+    out.append("Closed end: `-pass` for setup (`T_su <=`), `pass` for hold (`T_h <=`); open end: the first failing grid point, same sign. Only complete corners (every trial measured) with a clean bracket are ranged.\n")
+    out += envelope_lines(graded)
+    out.append("")
+    for name, dk, rows, errs in graded:
         if name.startswith("clkq"):
             continue
         keys = []
@@ -797,7 +873,7 @@ def record_markdown(paths) -> str:
             if k not in keys:
                 keys.append(k)
         out.append(f"#### `{name}`\n")
-        out.append("`T_su` / `T_h` in ns against the `CLK` rising 50 % crossing; a bracket's closed end is the guaranteed value, a sentinel is an explicit non-result. Sweep: `complete` when every trial was measured.\n")
+        out.append("`T_su` / `T_h` in ns against the `CLK` rising 50 % crossing; a bracket's closed end is the measured pass bound for the exercised pattern only (see the exercised-patterns section), a bracket note in square brackets is a non-monotonic or unmeasured offset, a sentinel is an explicit non-result. Sweep: `complete` when every trial was measured.\n")
         head = "| Corner | sweep | " + " | ".join(f"{ARC_TITLE[k]}: T_su | {ARC_TITLE[k]}: T_h" for k in keys) + " |"
         out.append(head)
         out.append("|---|---|" + "---|---|" * len(keys))
@@ -806,8 +882,8 @@ def record_markdown(paths) -> str:
                 out.append(f"| `{cid}` | not collected | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
                 continue
             g = rows[cid]
-            if c_err.get(cid):
-                out.append(f"| `{cid}` | not collected ({c_err[cid]}) | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
+            if errs.get(cid):
+                out.append(f"| `{cid}` | not collected ({errs[cid]}) | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
                 continue
             maps = g["maps"]
             st = sweep_status(g)

@@ -63,8 +63,9 @@ Every trial is told apart from its miss outcome by construction: a base read
 puts the miss word on `Q` before a read trial, both words are restored before
 a write trial, and an idle or prime cycle puts the swept flop in the opposite
 state before a setup trial (a flop that already holds the target value cannot
-show a miss). `check-klt` grades a trial OPEN when its precondition sample is
-not PASS.
+show a miss). `check-klt` grades a trial OPEN when its precondition sample
+(the base read, or the prime read before the `GWEN`-write and `WEN` setup
+trials) is missing or not PASS.
 
 ### Grids
 
@@ -76,6 +77,25 @@ not PASS.
 - `D`, `WEN`: bit `i` transitions at grid point `i`, `off` in -1.6 … +1.5 ns
   in 0.1 ns steps, so one write covers 32 offsets; the window is 0.1 ns.
 
+### What each bracket covers
+
+A bracket is a measurement of the transitions the deck exercises, not a
+bus-wide or opposite-polarity constraint:
+
+- `A`: the whole address moves `0xA7 <-> 0x3C` as a group; XOR `0x9B`, so only
+  `A[0]`, `A[1]`, `A[3]`, `A[4]`, `A[7]` transition. `A[2]`, `A[5]`, `A[6]`
+  never transition in these trials.
+- `CEN`, `GWEN`: one polarity each (arrival at the capturing level for setup,
+  departure from it for hold).
+- `D`: setup is a rising input (`0 -> 1`), hold a falling one (`1 -> 0`);
+  `WEN`: setup is a falling input (`1 -> 0`, write enabled), hold a rising one.
+  The opposite polarities are not measured. Each bit supplies one offset per
+  sweep, so a bit's offset and its position are confounded and bit-to-bit
+  equivalence is not shown.
+
+The record's `Measured envelope` table derives every summary range from the
+graded rows; quote it, not hand-typed figures.
+
 ### Thresholds, loads and pass/fail rule
 
 - CLK-to-Q: `t(`Q[b]` 50 % crossing) - t(CLK 50 % rising crossing)` of the
@@ -84,9 +104,10 @@ not PASS.
   does not resolve in the crossing series). `first` is a bit's first crossing
   after the edge, `last` its last: a latch still following its input can cross
   more than once, and the record carries both.
-- A bit is defined outside the middle 20 % of the corner's own VDD (the shared
-  `sim/lib/klt_bench.py` rule); an undefined or unmeasured sample never
-  passes.
+- A bit is defined only if its sample is strictly below 0.2 x or strictly
+  above 0.8 x the corner's own VDD (the shared `sim/lib/klt_bench.py` rule); a
+  sample at either threshold or between them, or an unmeasured one, never
+  passes. `D` / `WEN` trials apply the rule to each bit's own sample.
 - `Q` load 20 fF per bit (the load every macro bench in this repo uses) in
   every deck; `clkq_c100` repeats the CLK-to-Q deck at 100 fF.
 - Input slew 0.1 ns 0-100 % on every pin and on `CLK`.
@@ -103,7 +124,8 @@ python3 sim/macro-timing/timing.py record <outdir>/<deck>/report.json ...
 ```
 
 `check-klt` exits 1 on any FAIL (a word mismatch, an undefined bit, a
-missing or wrong-polarity `Q` crossing), 2 if only OPEN rows remain, 0 when
+missing `Q` crossing, or a glitch -- a crossing against the read's direction,
+reported as `glitch=` with each crossing's edge and time, apart from `missing=`), 2 if only OPEN rows remain, 0 when
 every corner passed. `record` prints the tables the summary record carries.
 
 Single-corner debug probe (the only local run these decks warrant): copy a
@@ -118,4 +140,4 @@ physical evidence.
 
 | Record | Result |
 |---|---|
-| `records/20261207-002231-6b85c777.md` | first campaign (243 corner-runs): CLK-to-Q 2.485 .. 5.845 ns rising and 2.466 .. 5.795 ns falling at 24 of 27 corners with the 20 fF load; every measured corner of every arc puts the capture window after the external edge -- `D` and `WEN` resolve it to 0.1 ns (`-0.70 < T_su <= -0.30` and `+0.20 < T_h <= +0.70` ns over the corners), `A`, `CEN` and `GWEN` confirm `-0.75 < T_su <= 0` and `0 < T_h <= +0.75` ns in read and write mode; `CLK` high / low widths reused from `sim/min-clock-pulse`. Collection stopped at the campaign's time box: 3 to 12 corners per deck are explicit not-collected rows (fleet capacity), `clkq_c100` was not run |
+| `records/20261207-002231-6b85c777.md` | first campaign (243 corner-runs): CLK-to-Q 2.485 .. 5.845 ns rising and 2.466 .. 5.795 ns falling at 24 of 27 corners with the 20 fF load; every measured corner of every arc puts the capture window after the external edge -- `D` and `WEN` resolve it to 0.1 ns (`D`: `-0.70 < T_su <= -0.30` and `+0.20 < T_h <= +0.70` ns; `WEN`: `-0.50 < T_su <= -0.20` and `+0.30 < T_h <= +0.60` ns, each over the corners it measured), `A`, `CEN` and `GWEN` confirm `-0.75 < T_su <= 0` and `0 < T_h <= +0.75` ns in read and write mode; `CLK` high / low widths reused from `sim/min-clock-pulse`. Collection stopped at the campaign's time box: 3 to 12 corners per deck are explicit not-collected rows (fleet capacity), `clkq_c100` was not run |
