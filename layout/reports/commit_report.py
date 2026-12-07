@@ -89,6 +89,12 @@ TEMPLATE_ERRORS = (KeyError, IndexError, ValueError, TypeError, AttributeError)
 
 LINT_SUBCOMMAND = ("env-provenance", "lint-envelope")
 
+KLT_VERSION_FILE = os.path.normpath(
+    os.path.join(
+        os.path.dirname(os.path.realpath(__file__)), "..", "..", "signoff", "klt-version"
+    )
+)
+
 
 def _prefixes(root: str, work: str) -> list[tuple[str, str]]:
     """Path prefixes to strip, longest first, each with its replacement.
@@ -142,11 +148,13 @@ def _lint(path: str, raw: str, allow_prefix: list[str]) -> None:
     value.
     """
     if shutil.which("klt") is None:
+        with open(KLT_VERSION_FILE) as handle:
+            klt_version = handle.read().strip()
         sys.exit(
             "FATAL: klt (klayout-tools) is required on PATH to lint "
             f"the report built from {raw} before committing it.\n"
-            "       pip install \"klayout-tools==$(cat signoff/klt-version)\"   "
-            "# pinned released version"
+            f"       pip install \"klayout-tools=={klt_version}\"   "
+            "# pinned released version (signoff/klt-version)"
         )
     cmd = ["klt", *LINT_SUBCOMMAND, "--format", "json"]
     for prefix in allow_prefix:

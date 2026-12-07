@@ -12,12 +12,13 @@
 # .github/workflows/ci.yml's `signoff` job.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 if ! command -v klt >/dev/null 2>&1; then
+    KLT_VERSION="$(cat "$SCRIPT_DIR/../../signoff/klt-version")"
     echo "FATAL: klt (klayout-tools) is required on PATH." >&2
-    echo "       pip install \"klayout-tools==\$(cat signoff/klt-version)\"   # pinned released version" >&2
+    echo "       pip install \"klayout-tools==$KLT_VERSION\"   # pinned released version (signoff/klt-version)" >&2
     exit 1
 fi
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 exec python3 "$SCRIPT_DIR/check_signoff_freshness.py"
