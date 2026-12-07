@@ -21,9 +21,9 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 PY="uv run --with klayout python3"
-# Released klt pinned the same way signoff/regenerate.sh pins it -- never the
-# klt already on the host.
-KLT_VERSION="0.8.0"
+# Released klt from the repo pin (signoff/klt-version) -- never the klt
+# already on the host.
+KLT_VERSION="$(cat "$ROOT/signoff/klt-version")"
 KLT="uvx --from klayout-tools==$KLT_VERSION klt"
 CELL_LIBRARY=gf180mcu_fd_sc_mcu9t5v0
 PDK_VARIANT=gf180mcuD
