@@ -17,6 +17,15 @@ Since #521 klt_bench also owns the OPS-walking corner loop around that rule
 skip, the fail-closed verdict for a corner carrying no measurements, and the
 emit/parse round trip with `q_probes`.
 
+Since #582 it owns the report side of the corner matrix too (`corner_key`,
+`matrix_keys`, `index_corners`): the identity a report corner is joined to
+the ratified matrix by, shared by the access-power and macro-timing graders.
+`CornerIndexTest` pins that the identity is the three numeric axes at
+millivolt precision (never the label, never a two-decimal supply string, so
+3.301 V is not the 3.300 V row), that the expected keys are the ratified
+matrix in its own order, and that the index keeps every copy of a repeated
+corner instead of letting the last one win.
+
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -320,6 +329,53 @@ class GradeOpsCornerTest(unittest.TestCase):
             word, b = WORDS[k // 32], k % 32
             probes.append({**m, "value": VDD if (word >> b) & 1 else 0.0})
         self.assertEqual(self.verdict(probes), {"status": "PASS", "words_bad": 0, "unmeasured_bits": 0, "undefined_bits": 0})
+
+
+def axis_corner(process, vdd, temp, **extra) -> dict:
+    """A report corner carrying only what the corner index reads: the three
+    axis fields `klt sim` reports (`process`, `supply_v.vvdd`, `temperature_c`)."""
+    return dict(extra, process=process, supply_v={"vvdd": vdd}, temperature_c=temp)
+
+
+class CornerIndexTest(unittest.TestCase):
+    """The report side of the corner matrix (#582): one identity for a report
+    corner, the ratified matrix as those identities, and an index that keeps
+    every copy of a repeated corner instead of merging them."""
+
+    def test_key_is_process_supply_and_temperature(self):
+        self.assertEqual(klt_bench.corner_key(axis_corner("tt", 3.3, 25)), ("tt", 3.3, 25))
+        self.assertEqual(klt_bench.corner_key(axis_corner("ff", 2.97, -40)), ("ff", 2.97, -40))
+
+    def test_key_reads_the_axes_not_the_label_or_the_measurements(self):
+        a = axis_corner("tt", 3.3, 25, corner_id="tt/3.300V/25C", measurements=[{"name": "q", "value": 1.0}])
+        b = axis_corner("tt", 3.3, 25, corner_id="tt_25c_3.30v", measurements=[])
+        self.assertEqual(klt_bench.corner_key(a), klt_bench.corner_key(b))
+
+    def test_supply_is_indexed_at_millivolt_precision(self):
+        self.assertEqual(klt_bench.corner_key(axis_corner("tt", 3.3 + 1e-12, 25.0)), ("tt", 3.3, 25))
+
+    def test_off_grid_supply_is_its_own_key(self):
+        """3.301 V is not the 3.300 V row: a two-decimal key merged the two."""
+        self.assertEqual(klt_bench.corner_key(axis_corner("tt", 3.301, 25)), ("tt", 3.301, 25))
+        self.assertIn(("tt", 3.3, 25), klt_bench.matrix_keys())
+        self.assertNotIn(("tt", 3.301, 25), klt_bench.matrix_keys())
+
+    def test_matrix_keys_are_the_ratified_matrix_in_its_order(self):
+        keys = klt_bench.matrix_keys()
+        self.assertEqual(keys, [(p, float(v), int(t)) for p, t, v in cm.corners()])
+        self.assertEqual(len(keys), len(cm.corner_ids()))
+
+    def test_index_groups_every_copy_under_one_key(self):
+        a, b = axis_corner("tt", 3.3, 25), axis_corner("tt", 3.3, 25)
+        c = axis_corner("ss", 3.63, 125)
+        index = klt_bench.index_corners([a, c, b])
+        self.assertEqual(list(index), [("tt", 3.3, 25), ("ss", 3.63, 125)])
+        self.assertEqual(index[("tt", 3.3, 25)], [a, b])
+        self.assertEqual(index[("ss", 3.63, 125)], [c])
+
+    def test_index_of_no_corners_is_empty(self):
+        self.assertEqual(klt_bench.index_corners([]), {})
+        self.assertEqual(klt_bench.index_corners(None), {})
 
 
 if __name__ == "__main__":

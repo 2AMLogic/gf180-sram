@@ -5,8 +5,10 @@ No ngspice, no PDK, no fleet. The reports built here are hand-made STUBS in
 the real klt-sim-report shape: they exercise the generator's stimulus
 contract (where an input transition lands, what each trial samples) and the
 grader's contract (50 %-of-VDD crossing delays, PASS/FAIL/OPEN verdicts, the
-setup/hold bracket and its sentinels), not physical evidence, and nothing
-here may be quoted as a measurement.
+setup/hold bracket and its sentinels, and since #582 the fail-closed join of
+report rows to the matrix: a corner carried twice is OPEN by name in either
+row order and an off-grid supply fills no row), not physical evidence, and
+nothing here may be quoted as a measurement.
 
 Run: python3 sim/lib/test_macro_timing.py   (or via `npm run test`)
 """
@@ -536,8 +538,8 @@ class GradeTest(unittest.TestCase):
             dk = mt.DECKS[name]()
             words = lambda k, b: dk.ops[k][6] >> b & 1 if dk.ops[k][6] is not None else 0
             _, rep = self.arc_corner(name, words)
-            for c in rep["corners"]:
-                if mt.sim_corner_id(c) in lost:
+            for c, cid in zip(rep["corners"], ids):  # stub_report emits the corners in matrix order
+                if cid in lost:
                     c.update(status="error", measurements=[], diagnostics=[{"code": "lost_shard"}])
             return rep
 
@@ -579,6 +581,78 @@ class GradeTest(unittest.TestCase):
         self.assertIn("CLK-to-Q rise (ns)", text)
         self.assertIn("`tt_25c_3.30v`", text)
         self.assertIn("| 4.000..4.000 | 4.500..4.500 | 160/160 | 0 | 0 | 0 |", text)
+
+    def with_duplicate(self, rep, i, complete_last):
+        """`rep` with corner `i` carried twice: its own complete row and a copy
+        with an empty measurement list, the complete copy last or first."""
+        full = copy.deepcopy(rep["corners"][i])
+        empty = copy.deepcopy(full)
+        empty["measurements"] = []
+        rep["corners"][i : i + 1] = [empty, full] if complete_last else [full, empty]
+        return rep
+
+    def record_text(self, rep) -> str:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "r.json"
+            p.write_text(json.dumps(rep))
+            return mt.record_markdown([p])
+
+    def test_clkq_duplicate_corner_is_open_whichever_copy_is_last(self):
+        """#582: a corner the report carries twice is ambiguous. Neither copy
+        is graded, `check-klt` and `record` name the duplication, and the
+        record does not depend on row order."""
+        import corner_matrix as cm
+
+        cid = cm.corner_ids()[0]
+        self.assertEqual(cid, "ff_-40c_2.97v")
+        texts = []
+        for complete_last in (True, False):
+            with self.subTest(complete_last=complete_last):
+                _, rep = self.clkq_corner()
+                rep = self.with_duplicate(rep, 0, complete_last)
+                with redirect_stdout(io.StringIO()) as stdout:
+                    self.assertEqual(mt.check_klt(rep), 2)
+                lines = [ln for ln in stdout.getvalue().splitlines() if ln.startswith(f"RESULT: {cid} ")]
+                self.assertEqual(lines, [f"RESULT: {cid} clkq_c20 OPEN (duplicate corner in report, 2 rows)"])
+                texts.append(self.record_text(rep))
+        self.assertEqual(texts[0], texts[1])
+        why = f"| `{cid}` | duplicate corner in report, 2 rows |"
+        rows = [ln for ln in texts[0].splitlines() if ln.startswith(why)]
+        self.assertEqual(rows, [f"{why} n/a | n/a | 0/160 | 0 | 0 | n/a | n/a | OPEN |"])
+        self.assertIn("| `tt_25c_3.30v` | PASS (bad=0, undefined=0, unmeasured=0) | 4.000..4.000 | 4.500..4.500 | 160/160 |", texts[0])
+
+    def test_arc_duplicate_corner_is_open_and_stays_out_of_the_envelope(self):
+        import corner_matrix as cm
+
+        dk0 = mt.DECKS["arc_a_r"]()
+        dk, rep = self.arc_corner("arc_a_r", lambda k, b: dk0.ops[k][6] >> b & 1 if dk0.ops[k][6] is not None else 0)
+        cid = cm.corner_ids()[0]
+        rep = self.with_duplicate(rep, 0, True)
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 2)
+        lines = [ln for ln in stdout.getvalue().splitlines() if ln.startswith(f"RESULT: {cid} ")]
+        self.assertEqual(lines, [f"RESULT: {cid} arc_a_r OPEN (duplicate corner in report, 2 rows)"])
+        text = self.record_text(rep)
+        why = f"| `{cid}` | duplicate corner in report, 2 rows |"
+        rows = [ln for ln in text.splitlines() if ln.startswith(why)]
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0].startswith(f"{why} duplicate corner in report |"), rows[0])
+        self.assertEqual(rows[0].count("duplicate corner in report"), 1 + 2 * len({(t["sig"], t["mode"]) for t in dk0.trials}))
+        self.assertNotIn(f"| `{cid}` | A/read/", text)  # no raw map of either copy
+        self.assertNotIn("of 27 complete", text)
+        self.assertEqual(text.count(" of 26 complete |"), len({(t["sig"], t["mode"], t["kind"]) for t in dk0.trials}))
+
+    def test_off_grid_supply_does_not_fill_the_nearest_matrix_row(self):
+        """A 3.301 V row is not the 3.300 V corner (a two-decimal key merged
+        them): the row it would have filled is not collected."""
+        dk, rep = self.clkq_corner()
+        off = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == ("tt", 25, 3.3))
+        off["supply_v"]["vvdd"] = 3.301
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 2)
+        out = stdout.getvalue()
+        self.assertIn("RESULT: tt_25c_3.30v clkq_c20 OPEN (not collected)", out)
+        self.assertEqual(sum(" PASS " in ln for ln in out.splitlines()), 26)
 
 
 if __name__ == "__main__":
