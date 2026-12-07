@@ -1,0 +1,288 @@
+/*
+ * Liberty timing view: sram_256x32, corner ff_125C_3v63 (gf180-sram issue
+ * #200). sim/ corner id ff_125c_3.63v, supply 3.63 V. Logic-library partner:
+ * `ff_125C_3v60` (+30 mV).
+ *
+ * Source of every number (append-only evidence; nothing is re-simulated or
+ * extrapolated here): sim/macro-timing/records/20261207-161405-0f6deee1.md
+ * (issue #559: the macro top netlist, design/netlist/sram_256x32.spice at
+ * 8b483b6d, with a reduced array -- rows 0, 15 and 41 populated, a 20 fF
+ * stand-in per bit line for the other rows, no wire RC -- at schematic level
+ * with nominal devices);
+ * sim/min-clock-pulse/records/20261115-010427-185a422.md (issue #328: the
+ * external CLK high/low widths); spec/macro-interface-decision.md (pin widths,
+ * polarity, corner name); views/reports/sram_256x32.liberty-coverage.json (the
+ * record row behind each value).
+ *
+ * Characterization conditions (the record's own): CLK 10 ns high / 10 ns low,
+ * 0.1 ns linear input ramps (0.08 ns at this library's 10-90 % slew
+ * thresholds), delays at 50 % of VDD, Q load 20 fF and 100 fF per bit, ideal
+ * input sources.
+ *
+ * What is written, and which end of each bracket: cell_rise / cell_fall -- CLK
+ * 50 % rising crossing to the LAST Q 50 % crossing, the slowest of all 32 bits
+ * and timed reads, at each measured load (index_2) and at the one input slew
+ * (index_1); setup_rising -- the closed end of T_su, the latest passing
+ * arrival (the capture edge is the macro's buffered clock, so these values are
+ * NEGATIVE); hold_rising -- the closed end of T_h, the earliest passing
+ * departure; min_pulse_width -- rise_constraint is the smallest swept CLK high
+ * width that passed and fall_constraint the low width (2 ns grid, 4 ns floor;
+ * a 4 ns value is the grid floor, not a measured minimum).
+ *
+ * Not in this file because it was not measured: Q output transition times (a
+ * reader warns of the missing rise_transition/fall_transition and propagates a
+ * zero slew on Q), pin capacitances, max_capacitance, min_period, any power,
+ * and dependence on slew or load beyond the points above. The address trials
+ * moved A[0], A[1], A[3], A[4], A[7] as a group and each D / WEN bit supplied
+ * one grid offset, so bit-to-bit equivalence is not shown.
+ *
+ * Use: CEN and GWEN select the arc by `when`; set_case_analysis 0 CEN and
+ * set_case_analysis 1 GWEN (read) or 0 GWEN (write) resolves them. Only the
+ * polarity each deck exercised carries a constraint, so a reader reports no
+ * check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise
+ * (hold), or a WEN rise (setup) or fall (hold); a GWEN rise is checked against
+ * the read bracket and a GWEN fall against the write bracket.
+ *
+ * The macro layout is not LVS-verified (gf180-sram#247).
+ */
+library (sram_256x32__ff_125C_3v63) {
+  delay_model : table_lookup;
+  time_unit : "1ns";
+  voltage_unit : "1V";
+  capacitive_load_unit (1, pf);
+  nom_process : 1;
+  nom_temperature : 125;
+  nom_voltage : 3.63;
+  slew_derate_from_library : 1.000;
+  slew_lower_threshold_pct_fall : 10.000;
+  slew_upper_threshold_pct_fall : 90.000;
+  slew_lower_threshold_pct_rise : 10.000;
+  slew_upper_threshold_pct_rise : 90.000;
+  input_threshold_pct_fall : 50.000;
+  input_threshold_pct_rise : 50.000;
+  output_threshold_pct_fall : 50.000;
+  output_threshold_pct_rise : 50.000;
+  operating_conditions (ff_125C_3v63) {
+    process : 1;
+    temperature : 125;
+    voltage : 3.63;
+    tree_type : "balanced_tree";
+  }
+  default_operating_conditions : ff_125C_3v63;
+  voltage_map (VDD, 3.63);
+  voltage_map (VSS, 0);
+  lu_table_template (clk_to_q) {
+    variable_1 : input_net_transition;
+    variable_2 : total_output_net_capacitance;
+  }
+  type (A_BUS) {
+    base_type : array;
+    data_type : bit;
+    bit_width : 8;
+    bit_from : 7;
+    bit_to : 0;
+    downto : true;
+  }
+  type (DATA_BUS) {
+    base_type : array;
+    data_type : bit;
+    bit_width : 32;
+    bit_from : 31;
+    bit_to : 0;
+    downto : true;
+  }
+  cell (sram_256x32) {
+    interface_timing : true;
+    area : 409378.9612;
+    bus (A) {
+      bus_type : A_BUS;
+      direction : input;
+      timing () {
+        related_pin : "CLK";
+        timing_type : setup_rising;
+        when : "!CEN & GWEN";
+        rise_constraint (scalar) {
+          values ("0.00");
+        }
+        fall_constraint (scalar) {
+          values ("0.00");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : hold_rising;
+        when : "!CEN & GWEN";
+        rise_constraint (scalar) {
+          values ("0.75");
+        }
+        fall_constraint (scalar) {
+          values ("0.75");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : setup_rising;
+        when : "!CEN & !GWEN";
+        rise_constraint (scalar) {
+          values ("0.00");
+        }
+        fall_constraint (scalar) {
+          values ("0.00");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : hold_rising;
+        when : "!CEN & !GWEN";
+        rise_constraint (scalar) {
+          values ("0.75");
+        }
+        fall_constraint (scalar) {
+          values ("0.75");
+        }
+      }
+    }
+    pin (CEN) {
+      direction : input;
+      timing () {
+        related_pin : "CLK";
+        timing_type : setup_rising;
+        when : "GWEN";
+        fall_constraint (scalar) {
+          values ("0.00");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : hold_rising;
+        when : "GWEN";
+        rise_constraint (scalar) {
+          values ("0.75");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : setup_rising;
+        when : "!GWEN";
+        fall_constraint (scalar) {
+          values ("0.00");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : hold_rising;
+        when : "!GWEN";
+        rise_constraint (scalar) {
+          values ("0.75");
+        }
+      }
+    }
+    pin (GWEN) {
+      direction : input;
+      timing () {
+        related_pin : "CLK";
+        timing_type : setup_rising;
+        when : "!CEN";
+        rise_constraint (scalar) {
+          values ("0.00");
+        }
+        fall_constraint (scalar) {
+          values ("0.00");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : hold_rising;
+        when : "!CEN";
+        fall_constraint (scalar) {
+          values ("0.75");
+        }
+        rise_constraint (scalar) {
+          values ("0.75");
+        }
+      }
+    }
+    pin (CLK) {
+      direction : input;
+      clock : true;
+      timing () {
+        related_pin : "CLK";
+        timing_type : min_pulse_width;
+        rise_constraint (scalar) {
+          values ("6.00");
+        }
+        fall_constraint (scalar) {
+          values ("4.00");
+        }
+      }
+    }
+    bus (D) {
+      bus_type : DATA_BUS;
+      direction : input;
+      timing () {
+        related_pin : "CLK";
+        timing_type : setup_rising;
+        when : "!CEN & !GWEN";
+        rise_constraint (scalar) {
+          values ("-0.40");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : hold_rising;
+        when : "!CEN & !GWEN";
+        fall_constraint (scalar) {
+          values ("0.40");
+        }
+      }
+    }
+    bus (WEN) {
+      bus_type : DATA_BUS;
+      direction : input;
+      timing () {
+        related_pin : "CLK";
+        timing_type : setup_rising;
+        when : "!CEN & !GWEN";
+        fall_constraint (scalar) {
+          values ("-0.30");
+        }
+      }
+      timing () {
+        related_pin : "CLK";
+        timing_type : hold_rising;
+        when : "!CEN & !GWEN";
+        rise_constraint (scalar) {
+          values ("0.50");
+        }
+      }
+    }
+    bus (Q) {
+      bus_type : DATA_BUS;
+      direction : output;
+      timing () {
+        related_pin : "CLK";
+        timing_type : rising_edge;
+        timing_sense : non_unate;
+        when : "!CEN & GWEN";
+        cell_rise (clk_to_q) {
+          index_1 ("0.080");
+          index_2 ("0.020, 0.100");
+          values ("3.473, 3.983");
+        }
+        cell_fall (clk_to_q) {
+          index_1 ("0.080");
+          index_2 ("0.020, 0.100");
+          values ("3.451, 3.920");
+        }
+      }
+    }
+    pg_pin (VDD) {
+      voltage_name : VDD;
+      pg_type : primary_power;
+    }
+    pg_pin (VSS) {
+      voltage_name : VSS;
+      pg_type : primary_ground;
+    }
+  }
+}
