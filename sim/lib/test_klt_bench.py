@@ -274,15 +274,13 @@ class GradeOpsCornerTest(unittest.TestCase):
         self.assertEqual(v["status"], "FAIL")
         self.assertEqual((v["words_bad"], v["undefined_bits"]), (1, 1))
 
-    def test_open_outranks_fail_and_masks_later_mismatches(self):
-        """An unmeasured bit makes the corner OPEN whatever else is wrong, and
-        once anything is unmeasured no word mismatch adds to words_bad -- the
-        `not missing` guard both copies carried."""
+    def test_open_corner_counts_mismatches_in_measured_bits(self):
         probes = both_words()
         probes[3]["value"] = None  # q3_op1 unmeasured
+        probes[32 + 4]["value"] = None  # q4_op2 unmeasured
         probes[32]["value"] = VDD  # q0_op2 reads 1 where 0x12345678 has 0
         v = self.verdict(probes)
-        self.assertEqual(v, {"status": "OPEN", "words_bad": 0, "unmeasured_bits": 1, "undefined_bits": 0})
+        self.assertEqual(v, {"status": "OPEN", "words_bad": 1, "unmeasured_bits": 2, "undefined_bits": 0})
 
     def test_undefined_bit_is_bad_even_in_an_open_corner(self):
         probes = both_words()
