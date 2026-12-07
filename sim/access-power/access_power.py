@@ -34,13 +34,9 @@ sys.path.insert(0, str(REPO_ROOT / "sim" / "macro-smoke"))
 sys.path.insert(0, str(REPO_ROOT / "sim" / "lib"))
 import smoke  # noqa: E402  (path-injected import, as measurements/generate_report.py does)
 
-# The ratified corner matrix has a single owner, sim/lib/corner_matrix.py
-# (#331) -- `expected_corners()` below is converted from it, so the
-# completeness this grader asserts cannot drift from the ratified matrix.
-from corner_matrix import corners as ratified_corners  # noqa: E402
-# The request skeleton and the Q-word grading rule (#388) have a single
-# owner, sim/lib/klt_bench.py, next to corner_matrix.
-from klt_bench import base_request, q_probes, read_word  # noqa: E402
+# The request skeleton, the Q-word grading rule (#388) and the report-corner
+# index (#582) have a single owner, sim/lib/klt_bench.py, next to corner_matrix.
+from klt_bench import base_request, index_corners, matrix_keys, q_probes, read_word  # noqa: E402
 
 # The DUT include as this body needs it (one checked-in copy, not a second one here).
 OUR_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
@@ -82,9 +78,10 @@ def corner_id(process, vdd, temp):
 
 
 def expected_corners():
-    """The 27 (process, supply, temperature) points the request declares: the
+    """The 27 (process, supply, temperature) points the request declares, as
+    the shared report-corner identities (`klt_bench.matrix_keys()`): the
     owner's loop order, converted to this grader's numeric boundary types."""
-    return [(p, float(v), int(t)) for p, t, v in ratified_corners()]
+    return matrix_keys()
 
 
 def gen_klt():
@@ -199,39 +196,32 @@ def check_klt(report):
             "the functional read check cannot be graded."
         )
 
-    seen = {}
-    dups = set()
-    for c in rep.get("corners") or []:
-        key = (c["process"], round(float(c["supply_v"]["vvdd"]), 3), int(c["temperature_c"]))
-        if key in seen:
-            # The report carries two corners under one identity: whichever
-            # copy graded better, the report is ambiguous. Fail closed.
-            dups.add(key)
-        seen[key] = c
+    index = index_corners(rep.get("corners") or [])
 
     fail = open_ = 0
-    for process, vdd, temp in expected_corners():
-        key = (process, round(vdd, 3), temp)
-        c = seen.pop(key, None)
-        label = corner_id(process, vdd, temp)
-        if key in dups:
+    for key in expected_corners():
+        rows = index.pop(key, [])
+        label = corner_id(*key)
+        if len(rows) > 1:
+            # The report carries two corners under one identity: whichever
+            # copy graded better, the report is ambiguous. Fail closed.
             status, note = "OPEN", "duplicate corner in report"
-        elif c is None:
+        elif not rows:
             status, note = "OPEN", "corner absent from report"
         else:
-            label = c.get("corner_id") or label
-            status, note = grade_corner(c, expected_word)
+            label = rows[0].get("corner_id") or label
+            status, note = grade_corner(rows[0], expected_word)
         fail += status == "FAIL"
         open_ += status == "OPEN"
         print(f"RESULT: {label} {status} ({note})")
-    for key, c in sorted(seen.items()):
+    for key, rows in sorted(index.items()):
         open_ += 1
         note = "corner not in the ratified 27-point matrix"
-        if key in dups:
+        if len(rows) > 1:
             note = f"duplicate corner in report; {note}"
-        print(f"RESULT: {c.get('corner_id') or key} OPEN ({note})")
+        print(f"RESULT: {rows[-1].get('corner_id') or key} OPEN ({note})")
 
-    total = len(expected_corners()) + len(seen)
+    total = len(expected_corners()) + len(index)
     roll = "FAIL" if fail else "OPEN" if open_ else "PASS"
     print(f"RESULT: access_power = {roll} over {total} corners ({open_} open, {fail} fail)")
     return 1 if fail else 2 if open_ else 0

@@ -38,7 +38,11 @@ With the 0.1 ns linear ramp both 50 % points sit `TRISE/2` after the PWL
 corner, so the PWL corner of an input transition is `edge + off`.
 
 Grading is against the corner's own VDD through the shared rules in
-`sim/lib/klt_bench.py`; an unmeasured sample is OPEN, never FAIL.
+`sim/lib/klt_bench.py`; an unmeasured sample is OPEN, never FAIL. Report
+corners are joined to the ratified matrix through the same module's corner
+index (#582): a corner the report carries more than once is OPEN as
+`duplicate corner in report` and none of its copies is graded, so no verdict
+or recorded bound depends on row order.
 """
 from __future__ import annotations
 
@@ -53,7 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
 # Single owners, imported rather than copied (the sim/min-clock-pulse/pulse.py
 # pattern): the request skeleton and the Q-word grading rule (#388), and the
 # ratified 10/10 ns baseline's own OPS row shape, reduced array and constants.
-from klt_bench import base_request, grade_ops_corner, q_probes, read_word  # noqa: E402
+from klt_bench import base_request, grade_ops_corner, index_corners, matrix_keys, q_probes, read_word  # noqa: E402
 from smoke import BL_STANDIN_FF, FIRST_EDGE, M32, TRISE  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -733,22 +737,25 @@ def map_text(cells: dict) -> str:
     return " ".join(f"{o:+g}:{s[0]}" for o, s in sorted(cells.items()))
 
 
-def sim_corner_id(corner) -> str:
-    """A report corner's `sim/` corner id (`ff_-40c_2.97v`), built from its
-    own axes: `klt sim` reports label corners `ff/2.970V/-40C`."""
-    from corner_matrix import corner_id
-
-    return corner_id(corner["process"], str(corner["temperature_c"]), f"{corner['supply_v']['vvdd']:.2f}")
+DUPLICATE = "duplicate corner in report"
 
 
-def matrix_rows(rep) -> list[tuple[str, dict | None]]:
-    """Every ratified corner id in matrix order with its report corner, or
-    None where the run did not collect it: a corner the fleet never returned
-    is an unmeasured row, never a missing one."""
+def duplicate_note(n: int) -> str:
+    """The diagnostic of a corner the report carries `n` times, the same text
+    in `check-klt` and in the record's tables."""
+    return f"{DUPLICATE}, {n} rows"
+
+
+def matrix_rows(rep) -> list[tuple[str, list]]:
+    """Every ratified corner id in matrix order with the report's rows under
+    it, joined through the shared corner index (`klt_bench.index_corners`):
+    none where the run did not collect the corner -- an unmeasured row, never
+    a missing one -- exactly one where it did, and more than one where the
+    report carries the corner repeatedly, of which no copy may be graded."""
     from corner_matrix import corner_ids
 
-    by = {sim_corner_id(c): c for c in rep["corners"]}
-    return [(cid, by.get(cid)) for cid in corner_ids()]
+    index = index_corners(rep["corners"])
+    return [(cid, index.get(key, [])) for cid, key in zip(corner_ids(), matrix_keys())]
 
 
 def check_klt(report) -> int:
@@ -756,11 +763,16 @@ def check_klt(report) -> int:
     Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
     name, dk, rep = deck_of(report)
     fail = open_ = 0
-    for cid, c in matrix_rows(rep):
-        if c is None:
+    for cid, rows in matrix_rows(rep):
+        if len(rows) > 1:
+            print(f"RESULT: {cid} {name} OPEN ({duplicate_note(len(rows))})")
+            open_ += 1
+            continue
+        if not rows:
             print(f"RESULT: {cid} {name} OPEN (not collected)")
             open_ += 1
             continue
+        c = rows[0]
         if name.startswith("clkq"):
             g = grade_clkq(c, dk)
             st = g["status"]
@@ -835,7 +847,7 @@ def envelope_lines(graded) -> list[str]:
     the same folded rows the per-corner tables print. A corner whose sweep is
     not a plain bracket is counted in `other`, never folded into the range."""
     rows = ["| Deck | Arc | Sweep | corners bracketed | closed end (ns) range | open end (ns) range | other (sentinel / OPEN / noted) |", "|---|---|---|---|---|---|---|"]
-    for name, dk, corner_rows, _ in graded:
+    for name, dk, corner_rows, _, _ in graded:
         if name.startswith("clkq"):
             continue
         keys = []
@@ -871,13 +883,19 @@ def record_markdown(paths) -> str:
     out, graded = [], []
     for path in paths:
         name, dk, rep = deck_of(path)
-        rows, errs = {}, {}
-        for cid, c in matrix_rows(rep):
+        rows, errs, dups = {}, {}, {}
+        for cid, cs in matrix_rows(rep):
+            if len(cs) > 1:
+                # Ambiguous: no copy is graded, so none reaches a table or the envelope.
+                dups[cid] = len(cs)
+                rows[cid] = None
+                continue
+            c = cs[0] if cs else None
             rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)) if c else None
             if c is not None and c.get("status") == "error" and not any(m.get("value") is not None for m in c.get("measurements") or []):
                 errs[cid] = ", ".join(sorted({d.get("code", "?") for d in c.get("diagnostics") or []})) or "error"
-        graded.append((name, dk, rows, errs))
-    for name, dk, rows, errs in graded:
+        graded.append((name, dk, rows, errs, dups))
+    for name, dk, rows, errs, dups in graded:
         if not name.startswith("clkq"):
             continue
         out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
@@ -885,6 +903,9 @@ def record_markdown(paths) -> str:
         out.append("|---|---|---|---|---|---|---|---|---|---|")
         for cid in sorted(rows, key=order.get):
             g = rows[cid]
+            if cid in dups:
+                out.append(f"| `{cid}` | {duplicate_note(dups[cid])} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a | n/a | OPEN |")
+                continue
             if g is None or (g["status"] == OPEN and g["arcs"] == 0 and g.get("note", "").startswith("not collected")):
                 why = "not collected" if g is None else g["note"]
                 out.append(f"| `{cid}` | {why} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a | n/a | OPEN |")
@@ -903,7 +924,7 @@ def record_markdown(paths) -> str:
     out.append("Closed end: `-pass` for setup (`T_su <=`), `pass` for hold (`T_h <=`); open end: the first failing grid point, same sign. Only complete corners (every trial measured) with a clean bracket are ranged.\n")
     out += envelope_lines(graded)
     out.append("")
-    for name, dk, rows, errs in graded:
+    for name, dk, rows, errs, dups in graded:
         if name.startswith("clkq"):
             continue
         keys = []
@@ -917,6 +938,9 @@ def record_markdown(paths) -> str:
         out.append(head)
         out.append("|---|---|" + "---|---|" * len(keys))
         for cid in sorted(rows, key=order.get):
+            if cid in dups:
+                out.append(f"| `{cid}` | {duplicate_note(dups[cid])} | " + " | ".join([DUPLICATE] * (2 * len(keys))) + " |")
+                continue
             if rows[cid] is None:
                 out.append(f"| `{cid}` | not collected | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
                 continue

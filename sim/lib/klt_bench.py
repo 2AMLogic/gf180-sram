@@ -27,6 +27,18 @@ the corner to OPEN > FAIL > PASS -- was copied between `smoke.py` and
 `pulse.py` until #521 took it too (`grade_ops_corner`), which also puts the
 parse side of `q_probes`' `q{b}_op{i}` naming beside its emit side.
 
+The report side of the corner matrix is here too (#582). Two graders join a
+`klt sim` report back to the ratified matrix -- access power, to assert the
+report is complete, and macro timing, to print every matrix row collected or
+not -- and each keyed that join its own way: access power on the numeric
+axes at millivolt precision with duplicate tracking, macro timing on a
+two-decimal supply string with last-wins. The disagreement mattered: a
+report carrying one corner twice graded PASS or OPEN in macro timing by row
+order alone, and a 3.301 V row filled the 3.300 V one, where access power
+called both OPEN. `corner_key`, `matrix_keys` and `index_corners` are now
+the one join; a corner the report carries more than once stays visible in
+the index as several rows under one key, for each grader to fail closed on.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
@@ -34,6 +46,9 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     q_probes(samples)                               # the FIND v(Q[b]) emitter
     read_word(bit_values, vdd)                      # one 32-bit word + counts
     grade_ops_corner(corner, ops)                   # one corner's OPS verdict
+    corner_key(corner)                              # a report corner's identity
+    matrix_keys()                                   # every ratified corner's
+    index_corners(corners)                          # a report's corners, grouped
 
 Generated artifacts are unaffected by construction: each bench's committed
 request JSON and testbench must regenerate byte-identically (pinned by the
@@ -51,7 +66,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # (#331). The `corners` block every macro-netlist request declares is derived
 # from it rather than hand-listed, so every bench sweeps exactly the matrix
 # the deck adapter's requests sweep.
-from corner_matrix import LIB_SECTION, PROCESSES, TEMPS, VDDS  # noqa: E402
+from corner_matrix import LIB_SECTION, PROCESSES, TEMPS, VDDS, corners as ratified_corners  # noqa: E402
 
 # The model library every macro-netlist request points at, and the per-unit
 # simulator timeout it allows. Held once here because a change made in one
@@ -176,3 +191,36 @@ def grade_ops_corner(corner, ops) -> dict:
         "unmeasured_bits": missing,
         "undefined_bits": und_total,
     }
+
+
+# The decimals of the supply axis: the matrix's own resolution (`3.30`), so a
+# report's 3.3, 3.30 or 3.3000000001 are one corner and 3.301 is another.
+_SUPPLY_DECIMALS = 3
+
+
+def corner_key(corner) -> tuple:
+    """A report corner's identity on the ratified axes, as `klt sim` reports
+    them: `(process, vvdd rounded to the millivolt, temperature_c)`. Only the
+    three axis fields take part -- not the `corner_id` label, which the
+    reports spell as `ff/2.970V/-40C` and the repo as `ff_-40c_2.97v`, and
+    not the measurements."""
+    return (corner["process"], round(float(corner["supply_v"]["vvdd"]), _SUPPLY_DECIMALS), int(corner["temperature_c"]))
+
+
+def matrix_keys() -> list:
+    """`corner_key` of every ratified corner, in the matrix owner's own order
+    (`corner_matrix.corners()`): the keys a complete report carries, one per
+    entry of `corner_matrix.corner_ids()` in the same positions."""
+    return [(p, round(float(v), _SUPPLY_DECIMALS), int(t)) for p, t, v in ratified_corners()]
+
+
+def index_corners(corners) -> dict:
+    """A report's corners grouped by `corner_key`: `{key: [corner, ...]}` in
+    first-seen order. Every copy is kept, so a corner the report carries more
+    than once is a key with two or more rows -- for the caller to fail closed
+    on -- rather than one row that happens to be whichever copy came last.
+    A key outside `matrix_keys()` is a corner the report should not carry."""
+    index = {}
+    for c in corners or []:
+        index.setdefault(corner_key(c), []).append(c)
+    return index
