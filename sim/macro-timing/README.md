@@ -102,8 +102,11 @@ graded rows; quote it, not hand-typed figures.
   read's own cycle, 50 % of each corner's own VDD (the `crossings` level
   `frac_of`), read on ideal buffer aliases `Qn[b]` (a bracketed node name
   does not resolve in the crossing series). `first` is a bit's first crossing
-  after the edge, `last` its last: a latch still following its input can cross
-  more than once, and the record carries both.
+  after the edge and `last` its last. Each read window ends before the next
+  measured CLK rise, and the final window runs through the request's transient
+  stop. A wrong-way Q crossing or a complete series with no expected crossing
+  in the window fails the corner. A missing or truncated CLK or Q series
+  makes the verdict OPEN unless the available evidence already shows a failure.
 - A bit is defined only if its sample is strictly below 0.2 x or strictly
   above 0.8 x the corner's own VDD (the shared `sim/lib/klt_bench.py` rule); a
   sample at either threshold or between them, or an unmeasured one, never

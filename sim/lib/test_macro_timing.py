@@ -13,10 +13,12 @@ Run: python3 sim/lib/test_macro_timing.py   (or via `npm run test`)
 from __future__ import annotations
 
 import copy
+import io
 import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 LIB = Path(__file__).resolve().parent
@@ -213,8 +215,8 @@ class PulseReuseTest(unittest.TestCase):
 
 
 class GradeTest(unittest.TestCase):
-    def clkq_corner(self, delay_rise=4.0, delay_fall=4.5, drop=(), flip=()):
-        dk = mt.deck_clkq(20)
+    def clkq_corner(self, delay_rise=4.0, delay_fall=4.5, drop=(), load_ff=20):
+        dk = mt.deck_clkq(load_ff)
         vdd = 3.3
         clk = [((mt.edge(k) + mt.TRISE / 2) * 1e-9, "rise") for k in range(len(dk.ops))]
         values = {}
@@ -228,7 +230,7 @@ class GradeTest(unittest.TestCase):
                 if k >= mt.TIMED_FIRST:
                     t = clk[k][0] + (delay_rise if up else delay_fall) * 1e-9
                     if (k, b) not in drop:
-                        x.setdefault(f"q{b}_x", []).append((t, ("fall" if (k, b) in flip else "rise") if up else "fall"))
+                        x.setdefault(f"q{b}_x", []).append((t, "rise" if up else "fall"))
         return dk, stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))])
 
     def test_clkq_delays_and_status(self):
@@ -242,13 +244,77 @@ class GradeTest(unittest.TestCase):
         self.assertAlmostEqual(max(g["fall"]), 4.5, places=6)
         self.assertEqual(mt.check_klt(rep), 0)
 
-    def test_clkq_missing_or_wrong_way_crossing_is_an_unmeasured_arc(self):
+    def test_clkq_complete_series_without_an_expected_crossing_fails(self):
         dk, rep = self.clkq_corner(drop={(4, 0)})
         g = mt.grade_clkq(rep["corners"][0], dk)
         self.assertEqual(g["status"], "FAIL")
         self.assertEqual(g["arcs"], g["arcs_expected"] - 1)
-        dk, rep = self.clkq_corner(flip={(6, 3)})
-        self.assertEqual(mt.grade_clkq(rep["corners"][0], dk)["arcs"], g["arcs_expected"] - 1)
+        self.assertEqual(g["missing"], 1)
+
+    def test_clkq_incomplete_crossing_series_are_open(self):
+        for load_ff in (20, 100):
+            for name in ("clk_x", "q3_x"):
+                for defect in ("absent", "truncated", "unpaired"):
+                    with self.subTest(load_ff=load_ff, name=name, defect=defect):
+                        dk, rep = self.clkq_corner(load_ff=load_ff)
+                        corner = rep["corners"][0]
+                        corner["measurements"] = list(corner["measurements"])
+                        measurement = next(m for m in corner["measurements"] if m["name"] == name)
+                        if defect == "absent":
+                            corner["measurements"].remove(measurement)
+                        elif defect == "truncated":
+                            measurement["crossings"]["truncated"] = True
+                        else:
+                            measurement["crossings"]["edges"].pop()
+                        g = mt.grade_clkq(corner, dk)
+                        self.assertEqual(g["status"], "OPEN")
+                        self.assertEqual(g["missing"], 0)
+                        self.assertLess(g["arcs"], g["arcs_expected"])
+                        with redirect_stdout(io.StringIO()) as stdout:
+                            self.assertEqual(mt.check_klt(rep), 2)
+                        unmeasured = g["arcs_expected"] if name == "clk_x" else mt.CLKQ_READS
+                        self.assertEqual(g["unmeasured"], unmeasured)
+                        self.assertIn(f"glitch=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
+
+    def test_clkq_late_glitches_fail_even_with_incomplete_evidence(self):
+        for load_ff in (20, 100):
+            for cycle, delay in ((4, 18.5), (4, 20.1), (8, 19.5)):
+                with self.subTest(load_ff=load_ff, cycle=cycle, delay=delay):
+                    dk, rep = self.clkq_corner(load_ff=load_ff)
+                    corner = rep["corners"][0]
+                    measurements = {m["name"]: m for m in corner["measurements"]}
+                    clk = measurements["clk_x"]["crossings"]["times"]
+                    if delay > 20:
+                        clk[cycle + 1] += 0.5e-9
+                    q = measurements["q3_x"]["crossings"]
+                    index = cycle - mt.TIMED_FIRST + 1
+                    q["times"][index:index] = [clk[cycle] + delay * 1e-9, clk[cycle] + (delay + 0.2) * 1e-9]
+                    q["edges"][index:index] = ["fall", "rise"]
+                    measurements["q3_x"]["value"] += 2
+                    # The wrong-way crossing is known even though later Q
+                    # crossings and a separate functional probe are unavailable.
+                    q["truncated"] = True
+                    measurements["q0_op3"]["value"] = None
+                    g = mt.grade_clkq(corner, dk)
+                    self.assertEqual(g["status"], "FAIL")
+                    self.assertEqual(g["glitch"], 1)
+                    crossings = [("rise", 4.0), ("fall", delay), ("rise", round(delay + 0.2, 3))]
+                    self.assertEqual(g["glitches"][0], (cycle, 3, crossings))
+                    self.assertEqual(g["unmeasured"], 4)
+                    with redirect_stdout(io.StringIO()) as stdout:
+                        self.assertEqual(mt.check_klt(rep), 1)
+                    self.assertIn(f"glitch cycle={cycle} Q[3]", stdout.getvalue())
+
+    def test_clkq_final_read_ends_at_the_request_stop(self):
+        dk, rep = self.clkq_corner()
+        corner = rep["corners"][0]
+        q = next(m for m in corner["measurements"] if m["name"] == "q3_x")["crossings"]
+        stop = int(mt.klt_request(dk)["analysis"]["args"].split()[1].removesuffix("n")) * 1e-9
+        q["times"].append(stop + 0.01e-9)
+        q["edges"].append("fall")
+        self.assertEqual(mt.grade_clkq(corner, dk)["status"], "PASS")
+        q["times"][-1] = stop
+        self.assertEqual(mt.grade_clkq(corner, dk)["status"], "FAIL")
 
     def test_clkq_bad_word_fails_even_with_crossings(self):
         dk, rep = self.clkq_corner()
