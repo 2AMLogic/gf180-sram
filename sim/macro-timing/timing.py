@@ -1,0 +1,800 @@
+#!/usr/bin/env python3
+"""Macro pin timing at the external pins of the 256 x 32 1RW SRAM (issue #559).
+
+    timing.py gen-klt [--decks clkq_c20,...]     # bodies + requests + DUT copy
+    timing.py check-klt <klt-sim-report.json>    # grade ONE deck's report
+    timing.py record <report.json> [...]         # corner-indexed markdown tables
+
+Three deck families, all on the macro top netlist with the same reduced array
+and the same 20 fF per-bit-line stand-in as `sim/macro-smoke` (imported from
+`smoke.py`, not copied):
+
+`clkq_c<load>`  rising-edge CLK-to-Q. Two words of opposite data are written,
+                then read alternately so every `Q` bit rises and falls. The
+                `CLK` rising 50 % crossing and every `Q[b]` 50 % crossing are
+                collected as `crossings` series (supply-relative level, so the
+                threshold follows the corner's own VDD); each delay is
+                `t(Q crossing) - t(CLK rising edge)` of the read's own cycle.
+                `<load>` is the per-bit `Q` load in fF.
+
+`arc_<sig>`     setup / hold of one registered input, graded functionally.
+                The input's transition is moved across the sampling `CLK`
+                edge at a fixed grid of offsets and every offset's cycle is
+                graded by what the macro did: a read must return the target
+                word, a write must store the target word (read back next
+                cycle). Two schedules per arc:
+                  - setup sweep: the input arrives (transitions TO the value
+                    the edge must capture) at `edge + off`;
+                  - hold sweep: the input leaves (transitions AWAY from the
+                    captured value) at `edge + off`.
+                `arc_<sig>_<m>` (`m`: `r` read, `w` write) run one offset per
+                trial for the single pins A, CEN, GWEN; `arc_d`, `arc_wen`
+                use the 32 per-bit pins as 32 parallel trials (bit `i`
+                transitions at grid point `i`).
+
+Offset convention: `off` is the input's 50 % crossing relative to the `CLK`
+50 % crossing of the cycle's rising edge, in ns (negative = before the edge).
+With the 0.1 ns linear ramp both 50 % points sit `TRISE/2` after the PWL
+corner, so the PWL corner of an input transition is `edge + off`.
+
+Grading is against the corner's own VDD through the shared rules in
+`sim/lib/klt_bench.py`; an unmeasured sample is OPEN, never FAIL.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
+# Single owners, imported rather than copied (the sim/min-clock-pulse/pulse.py
+# pattern): the request skeleton and the Q-word grading rule (#388), and the
+# ratified 10/10 ns baseline's own OPS row shape, reduced array and constants.
+from klt_bench import base_request, grade_ops_corner, q_probes, read_word  # noqa: E402
+from smoke import BL_STANDIN_FF, FIRST_EDGE, M32, TRISE  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+TB_DIR = HERE / "testbench"
+REQ_DIR = HERE / "requests"
+DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
+
+PERIOD = 20.0  # ns, the ratified 10/10 ns operating point of sim/macro-smoke
+CLK_HIGH = 10.0
+SETUP = 6.0  # ns before the edge: every non-trial input transition
+SAMPLE = 9.0  # ns after the edge: every Q sample (smoke.py's own probe time)
+
+# The two words the macro-smoke bench populates (rows 41 and 15 of the array).
+P_ADDR, T_ADDR = 0xA7, 0x3C
+DATA_P, DATA_T = 0x00000000, 0xFFFFFFFF
+
+# CLK-to-Q: per-bit Q load of each deck (fF).
+CLKQ_READS = 5  # timed read cycles (Q toggles on each)
+
+# Setup/hold offset grid of the single-pin arcs (ns): -0.25 and +0.5. The
+# sampling edge inside the macro is `clk_buf`, one inverter pair behind the
+# pin, so the critical offset sits near 0 on either side and a hold limit
+# near its slow corners is the larger of the two. Two offsets per sweep keep
+# these decks (one trial per offset, 2-4 cycles each) inside one fleet
+# campaign at all 27 corners: setup is bracketed as "passes at -0.25, fails
+# at +0.5" or a sentinel, hold as "fails at -0.25, passes at +0.5" or a
+# sentinel. `arc_d` / `arc_wen` carry the fine grid: their 32 per-bit pins run
+# 32 parallel trials at 0.1 ns steps over [-1.6, +1.5], bit i at grid point i.
+PIN_OFFSETS = (-0.25, 0.5)
+BIT_OFFSETS = tuple(round(-1.6 + 0.1 * i, 2) for i in range(32))
+
+
+def edge(i: int) -> float:
+    return FIRST_EDGE + PERIOD * i
+
+
+# --- deck construction --------------------------------------------------------
+
+class Deck:
+    """A cycle list in smoke.py's OPS row shape, the late transitions and the
+    trials the grader grades.
+
+    `cycle()` records the inputs' nominal state at the edge; those values are
+    driven from `edge - SETUP`. A `late` entry `(signal, off, value)` moves one
+    input (`"CEN"`, `"GWEN"`, `"A"` as a whole address, or a named bit such as
+    `"D3"`) to `value` at `edge + off` instead.
+
+    `trial()` registers one swept offset: the Q sample of cycle `result` is
+    the verdict (its OPS word for a single-pin arc, bit `i` at offset
+    `bit_offs[i]` for a per-bit arc) and every cycle in `pre` must have
+    returned its own OPS word first (the trial's precondition).
+    """
+
+    def __init__(self, name: str):
+        self.name = name
+        self.ops: list[tuple] = []
+        self.late: dict[int, list[tuple[str, float, int]]] = {}
+        self.trials: list[dict] = []
+
+    def cycle(self, label, cen, gwen, addr, d, wen, expect=None, late=None) -> int:
+        self.ops.append((label, cen, gwen, addr, d, wen, expect))
+        k = len(self.ops) - 1
+        if late:
+            self.late[k] = list(late)
+        return k
+
+    def trial(self, sig, mode, kind, cycle, result, off=None, pre=(), bit_offs=None) -> None:
+        """`cycle` carries the swept transition(s), `result` the Q sample."""
+        assert (off is None) != (bit_offs is None), "one offset or a per-bit grid"
+        self.trials.append(
+            {"sig": sig, "mode": mode, "kind": kind, "off": off, "cycle": cycle, "result": result, "pre": list(pre), "bit_offs": bit_offs}
+        )
+
+    def init_words(self, p_data=DATA_P, t_data=DATA_T) -> None:
+        """smoke.py's own opening: an idle cycle, then the two words written."""
+        self.cycle("idle-init", 1, 1, 0x00, 0, M32)  # A=0x00 as in smoke.py: row 0 stays populated
+        self.cycle(f"write {P_ADDR:#04x}", 0, 0, P_ADDR, p_data, 0)
+        self.cycle(f"write {T_ADDR:#04x}", 0, 0, T_ADDR, t_data, 0)
+
+
+def _read(dk, label, addr, expect, d=0, wen=M32, late=None) -> int:
+    return dk.cycle(label, 0, 1, addr, d, wen, expect, late)
+
+
+def _write(dk, label, addr, data, late=None) -> int:
+    return dk.cycle(label, 0, 0, addr, data, 0, None, late)
+
+
+def deck_clkq(load_ff: int) -> Deck:
+    dk = Deck(f"clkq_c{load_ff}")
+    dk.qload = load_ff
+    dk.init_words()
+    addrs = [P_ADDR, T_ADDR]
+    _read(dk, "read P (untimed settle)", P_ADDR, DATA_P)
+    for i in range(CLKQ_READS):
+        a = addrs[(i + 1) % 2]
+        _read(dk, f"timed read {i}", a, DATA_T if a == T_ADDR else DATA_P)
+    return dk
+
+
+def deck_arc_a(part: str) -> Deck:
+    """A in read mode (GWEN=1: `r`) or write mode (GWEN=0: `w`).
+
+    Read slot: a base read of P (Q = DATA_P, the miss outcome) precedes every
+    trial; the trial reads T and passes only if T was captured (Q = DATA_T).
+    Write slot: both words are restored to DATA_P, then the trial writes
+    DATA_T to whichever address the edge captured; a read of T next cycle
+    returns DATA_T only if the trial wrote it.
+    """
+    dk = Deck(f"arc_a_{part}")
+    dk.init_words()
+    if part == "w":
+        for kind in ("setup", "hold"):
+            for off in PIN_OFFSETS:
+                _write(dk, "restore T", T_ADDR, DATA_P)
+                _write(dk, "restore P", P_ADDR, DATA_P)
+                if kind == "setup":
+                    c = _write(dk, f"A wsetup {off:+.2f}", P_ADDR, DATA_T, late=[("A", off, T_ADDR)])
+                else:
+                    c = _write(dk, f"A whold {off:+.2f}", T_ADDR, DATA_T, late=[("A", off, P_ADDR)])
+                k = _read(dk, "verify T", T_ADDR, DATA_T)
+                dk.trial("A", "write", kind, c, k, off)
+        return dk
+    for kind in ("setup", "hold"):
+        for off in PIN_OFFSETS:
+            pre = _read(dk, "read P (base)", P_ADDR, DATA_P)
+            if kind == "setup":
+                k = _read(dk, f"A setup {off:+.2f}", P_ADDR, DATA_T, late=[("A", off, T_ADDR)])
+            else:
+                k = _read(dk, f"A hold {off:+.2f}", T_ADDR, DATA_T, late=[("A", off, P_ADDR)])
+            dk.trial("A", "read", kind, k, k, off, pre=[pre])
+    return dk
+
+
+def deck_arc_cen(part: str) -> Deck:
+    """CEN in read mode (CEN=0 at the edge: `r`) or write mode (`w`).
+
+    Read setup trials need Q to hold the base word (a disabled cycle) and the
+    CEN flop to hold 1, so an idle cycle sits between the base read and the
+    trial. Write trials: T_ADDR is restored to all zeros, the trial writes
+    all ones only if CEN was captured low, and a read of T_ADDR decides.
+    """
+    dk = Deck(f"arc_cen_{part}")
+    dk.init_words()
+    if part == "r":
+        _read(dk, "read P (base)", P_ADDR, DATA_P)
+        for off in PIN_OFFSETS:
+            pre = dk.cycle("idle (CEN=1)", 1, 1, T_ADDR, 0, M32, DATA_P)
+            k = dk.cycle(f"CEN setup {off:+.2f}", 1, 1, T_ADDR, 0, M32, DATA_T, late=[("CEN", off, 0)])
+            dk.trial("CEN", "read", "setup", k, k, off, pre=[pre])
+            _read(dk, "read P (base)", P_ADDR, DATA_P)
+        for off in PIN_OFFSETS:
+            pre = _read(dk, "read P (base)", P_ADDR, DATA_P)
+            k = _read(dk, f"CEN hold {off:+.2f}", T_ADDR, DATA_T, late=[("CEN", off, 1)])
+            dk.trial("CEN", "read", "hold", k, k, off, pre=[pre])
+        return dk
+    for off in PIN_OFFSETS:
+        _write(dk, "restore T", T_ADDR, DATA_P)
+        dk.cycle("idle (CEN=1)", 1, 0, T_ADDR, DATA_T, 0)
+        c = dk.cycle(f"CEN wsetup {off:+.2f}", 1, 0, T_ADDR, DATA_T, 0, late=[("CEN", off, 0)])
+        k = _read(dk, "verify T", T_ADDR, DATA_T)
+        dk.trial("CEN", "write", "setup", c, k, off)
+    for off in PIN_OFFSETS:
+        _write(dk, "restore T", T_ADDR, DATA_P)
+        c = _write(dk, f"CEN whold {off:+.2f}", T_ADDR, DATA_T, late=[("CEN", off, 1)])
+        k = _read(dk, "verify T", T_ADDR, DATA_T)
+        dk.trial("CEN", "write", "hold", c, k, off)
+    return dk
+
+
+def deck_arc_gwen(part: str) -> Deck:
+    """GWEN in read mode (GWEN=1 at the edge: `r`) or write mode (`w`).
+
+    A read-mode miss is a write of DATA_T into T_ADDR, which already holds
+    DATA_T: the array state stays defined and Q keeps the base word. A write
+    setup trial needs the GWEN flop to hold 1, so a read cycle primes it
+    after every restore write.
+    """
+    dk = Deck(f"arc_gwen_{part}")
+    dk.init_words()
+    if part == "r":
+        _read(dk, "read P (base)", P_ADDR, DATA_P)
+        for off in PIN_OFFSETS:
+            pre = dk.cycle("idle (CEN=1, GWEN=0)", 1, 0, T_ADDR, DATA_T, 0, DATA_P)
+            k = dk.cycle(f"GWEN setup {off:+.2f}", 0, 0, T_ADDR, DATA_T, 0, DATA_T, late=[("GWEN", off, 1)])
+            dk.trial("GWEN", "read", "setup", k, k, off, pre=[pre])
+            _read(dk, "read P (base)", P_ADDR, DATA_P)
+        for off in PIN_OFFSETS:
+            pre = _read(dk, "read P (base)", P_ADDR, DATA_P)
+            k = _read(dk, f"GWEN hold {off:+.2f}", T_ADDR, DATA_T, d=DATA_T, wen=0, late=[("GWEN", off, 0)])
+            dk.trial("GWEN", "read", "hold", k, k, off, pre=[pre])
+        return dk
+    for off in PIN_OFFSETS:
+        _write(dk, "restore T", T_ADDR, DATA_P)
+        _read(dk, "prime (GWEN=1)", T_ADDR, DATA_P, d=DATA_T, wen=0)
+        c = dk.cycle(f"GWEN wsetup {off:+.2f}", 0, 1, T_ADDR, DATA_T, 0, late=[("GWEN", off, 0)])
+        k = _read(dk, "verify T", T_ADDR, DATA_T)
+        dk.trial("GWEN", "write", "setup", c, k, off)
+    for off in PIN_OFFSETS:
+        _write(dk, "restore T", T_ADDR, DATA_P)
+        c = _write(dk, f"GWEN whold {off:+.2f}", T_ADDR, DATA_T, late=[("GWEN", off, 1)])
+        k = _read(dk, "verify T", T_ADDR, DATA_T)
+        dk.trial("GWEN", "write", "hold", c, k, off)
+    return dk
+
+
+def deck_arc_d() -> Deck:
+    """D in write mode, 32 parallel trials per sweep: bit i arrives at (setup)
+    or leaves at (hold) grid point i. T_ADDR is restored to all zeros first;
+    a read returns 1 on exactly the bits the edge captured."""
+    dk = Deck("arc_d")
+    dk.init_words()
+    for kind in ("setup", "hold"):
+        _write(dk, "restore T", T_ADDR, DATA_P)
+        if kind == "setup":
+            c = _write(dk, "D setup (per-bit)", T_ADDR, DATA_P, late=[(f"D{i}", off, 1) for i, off in enumerate(BIT_OFFSETS)])
+        else:
+            c = _write(dk, "D hold (per-bit)", T_ADDR, DATA_T, late=[(f"D{i}", off, 0) for i, off in enumerate(BIT_OFFSETS)])
+        k = _read(dk, "verify T", T_ADDR, DATA_T)
+        dk.trial("D", "write", kind, c, k, bit_offs=BIT_OFFSETS)
+    return dk
+
+
+def deck_arc_wen() -> Deck:
+    """WEN in write mode, 32 parallel trials per sweep (bit i, grid point i).
+
+    The setup sweep needs the WEN flops to hold 1 (masked) before the trial,
+    so a read cycle with WEN=1 primes them after every restore write.
+    """
+    dk = Deck("arc_wen")
+    dk.init_words()
+    _write(dk, "restore T", T_ADDR, DATA_P)
+    _read(dk, "prime (WEN=1)", T_ADDR, DATA_P)
+    c = dk.cycle("WEN setup (per-bit)", 0, 0, T_ADDR, DATA_T, M32, late=[(f"WEN{i}", off, 0) for i, off in enumerate(BIT_OFFSETS)])
+    k = _read(dk, "verify T", T_ADDR, DATA_T)
+    dk.trial("WEN", "write", "setup", c, k, bit_offs=BIT_OFFSETS)
+    _write(dk, "restore T", T_ADDR, DATA_P)
+    c = _write(dk, "WEN hold (per-bit)", T_ADDR, DATA_T, late=[(f"WEN{i}", off, 1) for i, off in enumerate(BIT_OFFSETS)])
+    k = _read(dk, "verify T", T_ADDR, DATA_T)
+    dk.trial("WEN", "write", "hold", c, k, bit_offs=BIT_OFFSETS)
+    return dk
+
+
+# Submission priority order: the record is written from whatever the fleet
+# returned when the campaign is cut off, most valuable decks first.
+DECKS = {
+    "clkq_c20": lambda: deck_clkq(20),
+    "arc_d": deck_arc_d,
+    "arc_wen": deck_arc_wen,
+    "arc_a_r": lambda: deck_arc_a("r"),
+    "arc_a_w": lambda: deck_arc_a("w"),
+    "arc_cen_r": lambda: deck_arc_cen("r"),
+    "arc_gwen_r": lambda: deck_arc_gwen("r"),
+    "arc_cen_w": lambda: deck_arc_cen("w"),
+    "arc_gwen_w": lambda: deck_arc_gwen("w"),
+    "clkq_c100": lambda: deck_clkq(100),
+}
+CLKQ_LOADS = tuple(sorted(k[len("clkq_c") :] for k in DECKS if k.startswith("clkq_c")))
+
+DECK_HEADER = {
+    "clkq": "Rising-edge CLK-to-Q of the 256x32 macro (issue #559)",
+    "arc": "Setup / hold of a registered macro input (issue #559)",
+}
+
+
+# --- body and request ---------------------------------------------------------
+
+def signals(dk: Deck) -> dict[str, list[tuple[float, int]]]:
+    """Per-stimulus PWL breakpoints {signal: [(t_ns, 0/1), ...]}.
+
+    Every cycle drives its nominal state from `edge - SETUP`; a late entry
+    moves one input to its value at `edge + off`. A breakpoint equal to the
+    value already held is dropped, so a late transition always lands.
+    """
+    first = dk.ops[0]
+    init = {"CEN": first[1], "GWEN": first[2]}
+    for b in range(8):
+        init[f"A{b}"] = first[3] >> b & 1
+    for b in range(32):
+        init[f"D{b}"] = first[4] >> b & 1
+        init[f"WEN{b}"] = first[5] >> b & 1
+
+    def nominal(op):
+        yield "CEN", op[1]
+        yield "GWEN", op[2]
+        for b in range(8):
+            yield f"A{b}", op[3] >> b & 1
+        for b in range(32):
+            yield f"D{b}", op[4] >> b & 1
+            yield f"WEN{b}", op[5] >> b & 1
+
+    ev = {s: [] for s in init}
+    cur = dict(init)
+    for k, op in enumerate(dk.ops):
+        for s, v in nominal(op):
+            if v != cur[s]:
+                ev[s].append((edge(k) - SETUP, v))
+                cur[s] = v
+        for sig, off, value in dk.late.get(k, []):
+            targets = [(f"A{b}", value >> b & 1) for b in range(8)] if sig == "A" else [(sig, value)]
+            for s, v in targets:
+                if v != cur[s]:
+                    ev[s].append((edge(k) + off, v))
+                    cur[s] = v
+    return {s: [(0.0, init[s])] + e for s, e in ev.items()}
+
+
+def pwl(bps: list[tuple[float, int]]) -> str:
+    pts = []
+    cur = bps[0][1]
+    pts.append(f"0 {cur}")
+    for t, v in bps[1:]:
+        if v != cur:
+            pts.append(f"{t:g}n {cur}")
+            pts.append(f"{t + TRISE:g}n {v}")
+            cur = v
+    return "PWL(" + " ".join(pts) + ")"
+
+
+def reduced_array_rows(w, ops) -> None:
+    """smoke.py's `reduced_array()` for this deck's cycles.
+
+    smoke.py's reads its module-level `OPS`; only the row set differs here.
+    Every deck addresses 0xA7 and 0x3C (rows 41 and 15), so the emitted block
+    is the macro-smoke bench's own (pinned by sim/lib/test_macro_timing.py).
+    """
+    rows = sorted({o[3] >> 2 for o in ops})
+    pins = [f"WL{r}" for r in range(64)]
+    for p in range(128):
+        pins += [f"BL{p}", f"BLB{p}"]
+    w(".subckt sram_64x128_array " + " ".join(pins) + " VDD VSS")
+    for r in rows:
+        for p in range(128):
+            w(f"Xr{r}c{p} BL{p} BLB{p} WL{r} VDD VSS bitcell_6t")
+    for p in range(128):
+        w(f"Cbl{p} BL{p} VSS {BL_STANDIN_FF}f")
+        w(f"Cblb{p} BLB{p} VSS {BL_STANDIN_FF}f")
+    w(".ends")
+
+
+def gen_klt(dk: Deck) -> str:
+    """klt sim circuit BODY, the structure of smoke.py's `gen_klt()`."""
+    out = []
+    w = out.append
+    kind = "clkq" if dk.name.startswith("clkq") else "arc"
+    w(f"* {DECK_HEADER[kind]}, deck {dk.name} -- klt sim circuit BODY.")
+    w("* GENERATED by sim/macro-timing/timing.py gen-klt -- do not hand-edit.")
+    w("*")
+    if kind == "clkq":
+        w(f"* Two words of opposite data (A7=0x00000000, 3C=0xFFFFFFFF), then {CLKQ_READS} alternating")
+        w(f"* reads; every Q bit rises and falls. Q load {dk.qload} fF per bit.")
+    else:
+        w("* One trial per swept input offset (see the cycle labels); Q is sampled")
+        w(f"* {SAMPLE:g} ns after each edge and graded by what the macro did.")
+    w("* Same reduced array (two populated rows, 20 fF bit-line stand-in) and the")
+    w("* same 0.1 ns linear input ramps as sim/macro-smoke.")
+    w(".include './sram_256x32.noarray.spice'")
+    w("* PDK default params normally supplied by design.ngspice (via corner.inc)")
+    for p in ("sw_stat_global=0", "sw_stat_mismatch=0", "mc_skew=3", "res_mc_skew=3", "cap_mc_skew=3", "fnoicor=0"):
+        w(f".param {p}")
+    w("VVDD VDD 0 DC 3.3")
+    w("VVSS VSS 0 DC 0")
+    reduced_array_rows(w, dk.ops)
+    w("")
+    clk = ["0 0"]
+    for i in range(len(dk.ops)):
+        e = edge(i)
+        clk += [f"{e:g}n 0", f"{e + TRISE:g}n 1", f"{e + CLK_HIGH:g}n 1", f"{e + CLK_HIGH + TRISE:g}n 0"]
+    w("V1CLK CLK_s 0 PWL(" + " ".join(clk) + ")")
+    sig = signals(dk)
+    w("V1CEN CEN_s 0 " + pwl(sig["CEN"]))
+    w("V1GWEN GWEN_s 0 " + pwl(sig["GWEN"]))
+    w("BCLK CLK 0 V='v(VDD)*v(CLK_s)'")
+    w("BCEN CEN 0 V='v(VDD)*v(CEN_s)'")
+    w("BGWEN GWEN 0 V='v(VDD)*v(GWEN_s)'")
+    for b in range(8):
+        w(f"V1A{b} A{b}_s 0 " + pwl(sig[f"A{b}"]))
+        w(f"BA{b} A[{b}] 0 V='v(VDD)*v(A{b}_s)'")
+    for b in range(32):
+        w(f"V1D{b} D{b}_s 0 " + pwl(sig[f"D{b}"]))
+        w(f"BD{b} D[{b}] 0 V='v(VDD)*v(D{b}_s)'")
+        w(f"V1W{b} WEN{b}_s 0 " + pwl(sig[f"WEN{b}"]))
+        w(f"BW{b} WEN[{b}] 0 V='v(VDD)*v(WEN{b}_s)'")
+    pins = " ".join(
+        [f"A[{b}]" for b in range(7, -1, -1)]
+        + ["CEN", "GWEN", "CLK"]
+        + [f"D[{b}]" for b in range(31, -1, -1)]
+        + [f"WEN[{b}]" for b in range(31, -1, -1)]
+        + [f"Q[{b}]" for b in range(31, -1, -1)]
+    )
+    w(f"XDUT {pins} VDD VSS sram_256x32")
+    for b in range(32):
+        w(f"CQ{b} Q[{b}] 0 {dk.qload if kind == 'clkq' else 20}f")
+    if kind == "clkq":
+        # ideal buffers: the crossing series is read on a bracket-free alias
+        for b in range(32):
+            w(f"BQ{b} Qn{b} 0 V='v(Q[{b}])'")
+    w(".option method=gear reltol=2e-3 abstol=1e-12 itl4=100")
+    return "\n".join(out) + "\n"
+
+
+def half_vdd(signal: str, edge_kind: str = "either") -> dict:
+    """A 50 %-of-the-corner's-own-VDD crossing series on one signal."""
+    return {
+        "crossings": {
+            "signal": f"v({signal})",
+            "level": {"frac_of": "vvdd", "fraction": 0.5},
+            "edge": edge_kind,
+        }
+    }
+
+
+def klt_request(dk: Deck) -> dict:
+    """The `klt sim` request of one deck: the ratified 27-corner matrix (the
+    shared skeleton), one FIND per sampled Q bit, and for the CLK-to-Q decks
+    the CLK and Q crossing series the delays are read from."""
+    tstop = edge(len(dk.ops) - 1) + PERIOD
+    meas = q_probes((f"op{i}", edge(i) + SAMPLE) for i, o in enumerate(dk.ops) if o[6] is not None)
+    if dk.name.startswith("clkq"):
+        meas.append({"name": "clk_x", **half_vdd("CLK", "rise")})
+        for b in range(32):
+            meas.append({"name": f"q{b}_x", **half_vdd(f"Qn{b}")})
+    return base_request(f"../testbench/tb_macro_timing_{dk.name}.klt.spice", f"0.02n {tstop:g}n", meas)
+
+
+def gen_all(names=None) -> list[Path]:
+    """Write the named decks' bodies + requests, plus the DUT copy. A pure
+    function of this module and the committed DUT copy source, so re-running
+    leaves `git status` clean (idempotency is pinned by the offline test)."""
+    out_tb, out_req = TB_DIR, REQ_DIR
+    out_tb.mkdir(parents=True, exist_ok=True)
+    out_req.mkdir(parents=True, exist_ok=True)
+    written = []
+    src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
+    dst = out_tb / DUT_COPY
+    if not dst.exists() or dst.read_bytes() != src.read_bytes():
+        dst.write_bytes(src.read_bytes())
+    written.append(dst)
+    for name in names or DECKS:
+        dk = DECKS[name]()
+        body = out_tb / f"tb_macro_timing_{dk.name}.klt.spice"
+        body.write_text(gen_klt(dk))
+        req = out_req / f"{dk.name}.json"
+        req.write_text(json.dumps(klt_request(dk), indent=2) + "\n")
+        written += [body, req]
+    return written
+
+
+# --- grading -------------------------------------------------------------------
+
+PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
+TIMED_FIRST = 4  # clkq: the first read whose Q transition is timed (cycle 4)
+_NS = 1e-9
+
+
+def deck_of(report) -> tuple[str, Deck]:
+    """(deck name, its Deck) from a report; the report dict if it was a path."""
+    rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
+    m = re.search(r"tb_macro_timing_(\w+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
+    if not m:
+        raise ValueError(f"report is not a macro-timing deck: {rep.get('netlist')}")
+    return m.group(1), DECKS[m.group(1)](), rep
+
+
+def _vals(corner) -> dict:
+    return {m["name"]: m for m in corner.get("measurements") or []}
+
+
+def verdict_word(vals, k, expect, vdd) -> dict:
+    """Grade cycle `k`'s Q sample: the shared defined-bit rule (a bit is
+    defined outside the middle 20 % of the corner's own VDD) and the shared
+    unmeasured-is-OPEN rule."""
+    word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}", {}).get("value") for b in range(32)], vdd)
+    if unmeasured:
+        return {"status": OPEN, "word": word, "undefined": undefined, "unmeasured": unmeasured}
+    ok = not undefined and word == expect
+    return {"status": PASS if ok else FAIL, "word": word, "undefined": undefined, "unmeasured": 0}
+
+
+def grade_clkq(corner, dk) -> dict:
+    """Rising-edge CLK-to-Q of one corner, from the crossing series.
+
+    Timed cycle `k` is the read whose expected word is `ops[k][6]`; every Q
+    bit must cross 50 % of VDD in that word's direction inside the read's own
+    cycle. `first` is the bit's first crossing after the edge, `last` its
+    last (a latch still following its input can cross more than once); a bit
+    with no crossing, or one of the wrong polarity, is an unmeasured arc.
+    """
+    vdd = corner["supply_v"]["vvdd"]
+    vals = _vals(corner)
+    functional = grade_ops_corner(corner, dk.ops)
+    out = {"functional": functional, "rise": [], "fall": [], "rise_first": [], "fall_first": [], "arcs": 0, "multi": 0}
+    n_timed = len(dk.ops) - TIMED_FIRST
+    out["arcs_expected"] = n_timed * 32
+    clk = (vals.get("clk_x") or {}).get("crossings") or {}
+    times_clk = clk.get("times") or []
+    if len(times_clk) < len(dk.ops):
+        out["status"] = OPEN
+        out["note"] = f"clk_x has {len(times_clk)} rising edges, need {len(dk.ops)}"
+        return out
+    for k in range(TIMED_FIRST, len(dk.ops)):
+        direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
+        t0, t1 = times_clk[k], times_clk[k] + (PERIOD - 2.0) * _NS
+        for b in range(32):
+            xs = (vals.get(f"q{b}_x") or {}).get("crossings") or {}
+            times, edges = xs.get("times") or [], xs.get("edges") or []
+            hits = [j for j, t in enumerate(times) if t0 < t < t1]
+            if not hits or any(edges[j] != direction for j in hits):
+                continue
+            out["arcs"] += 1
+            out["multi"] += len(hits) > 1
+            out[direction].append((times[hits[-1]] - times_clk[k]) / _NS)
+            out[direction + "_first"].append((times[hits[0]] - times_clk[k]) / _NS)
+    ok = functional["status"] == PASS and out["arcs"] == out["arcs_expected"]
+    out["status"] = OPEN if functional["status"] == OPEN else PASS if ok else FAIL
+    return out
+
+
+def grade_arc(corner, dk) -> dict:
+    """Every trial of one arc deck at one corner: {(sig, mode, kind): {off: status}}.
+
+    A trial's verdict is its result sample; a precondition sample that is not
+    PASS makes the trial OPEN (the miss outcome it must be told apart from
+    was not established), never FAIL. An unmeasured sample is OPEN. A per-bit
+    trial grades bit `i` as the trial of offset `bit_offs[i]`: PASS iff the
+    bit reads 1 and is defined.
+    """
+    vdd = corner["supply_v"]["vvdd"]
+    vals = _vals(corner)
+    maps, pre_bad = {}, 0
+    for t in dk.trials:
+        cells = maps.setdefault((t["sig"], t["mode"], t["kind"]), {})
+        pre_ok = all(verdict_word(vals, k, dk.ops[k][6], vdd)["status"] == PASS for k in t["pre"])
+        pre_bad += not pre_ok
+        raw = [vals.get(f"q{b}_op{t['result']}", {}).get("value") for b in range(32)]
+        word, undefined, unmeasured = read_word(raw, vdd)
+        if t["bit_offs"] is None:
+            v = verdict_word(vals, t["result"], dk.ops[t["result"]][6], vdd)
+            cells[t["off"]] = OPEN if not pre_ok or v["status"] == OPEN else v["status"]
+            continue
+        for b, off in enumerate(t["bit_offs"]):
+            if raw[b] is None or not pre_ok:
+                cells[off] = OPEN
+            else:
+                cells[off] = PASS if word >> b & 1 and not undefined >> b & 1 else FAIL
+    return {"maps": maps, "pre_bad": pre_bad}
+
+
+def fold(cells: dict, kind: str) -> dict:
+    """Reduce one sweep's {off: status} to its bracket.
+
+    Setup sweep (the input arrives at `off`): the latest passing arrival with
+    every earlier arrival passing (`pass`) is the guaranteed setup; the next
+    grid point (`fail`) is the first failure. Hold sweep (the input leaves at
+    `off`): the earliest passing departure with every later departure passing
+    is the guaranteed hold; the grid point below it is the last failure.
+    Sentinels, never dropped: `floor` (every swept offset passes: the
+    boundary lies beyond the grid's easy end), `ceiling` (every swept offset
+    fails) and OPEN (an unmeasured offset sits where the boundary would be
+    read). A PASS beyond the first failure is kept in `note`, not smoothed.
+    """
+    offs = sorted(cells)
+    easy = offs if kind == "setup" else offs[::-1]
+    star, first_bad = None, None
+    for o in easy:
+        if cells[o] == PASS:
+            star = o
+        else:
+            first_bad = o
+            break
+    if first_bad is None:
+        return {"kind": "floor", "pass": None, "fail": None, "note": ""}
+    beyond = [o for o in offs if o > first_bad] if kind == "setup" else [o for o in offs if o < first_bad]
+    note = []
+    if any(cells[o] == PASS for o in beyond):
+        note.append("non-monotonic: PASS at " + ", ".join(f"{o:+g}" for o in beyond if cells[o] == PASS))
+    if star is None:
+        if cells[first_bad] == OPEN:
+            return {"kind": OPEN, "pass": None, "fail": None, "note": "first swept offset unmeasured"}
+        return {"kind": "ceiling", "pass": None, "fail": first_bad, "note": "; ".join(note)}
+    if cells[first_bad] == OPEN:
+        return {"kind": OPEN, "pass": star, "fail": None, "note": "unmeasured at the next grid point"}
+    return {"kind": "bracket", "pass": star, "fail": first_bad, "note": "; ".join(note)}
+
+
+def _sz(x: float) -> str:
+    """Signed 2-decimal text without a signed zero."""
+    return f"{x:+.2f}" if round(x, 2) else "0.00"
+
+
+def bracket_text(f: dict, kind: str) -> str:
+    """One folded sweep as text, e.g. `+0.00 < T_su <= +0.25 ns` (the
+    guaranteed value is the closed end: -pass for setup, pass for hold)."""
+    if f["kind"] == "bracket":
+        p, x = f["pass"], f["fail"]
+        if kind == "setup":
+            return f"{_sz(-x)} < T_su <= {_sz(-p)} ns"
+        return f"{_sz(x)} < T_h <= {_sz(p)} ns"
+    if f["kind"] == "floor":
+        return "passes at every swept offset (boundary beyond the grid)"
+    if f["kind"] == "ceiling":
+        return f"fails at every swept offset (from {f['fail']:+g} ns)"
+    return f"OPEN ({f['note']})"
+
+
+def map_text(cells: dict) -> str:
+    return " ".join(f"{o:+g}:{s[0]}" for o, s in sorted(cells.items()))
+
+
+def check_klt(report) -> int:
+    """Grade one deck's report; RESULT lines in the repo convention.
+    Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
+    name, dk, rep = deck_of(report)
+    fail = open_ = 0
+    for c in rep["corners"]:
+        cid = c["corner_id"]
+        if name.startswith("clkq"):
+            g = grade_clkq(c, dk)
+            st = g["status"]
+            extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no timed arcs")
+            if g["rise"] and g["fall"]:
+                extra = (
+                    f" rise[min {min(g['rise_first']):.3f} .. max {max(g['rise']):.3f}]"
+                    f" fall[min {min(g['fall_first']):.3f} .. max {max(g['fall']):.3f}] ns"
+                )
+            print(
+                f"RESULT: {cid} {name} {st} (arcs={g['arcs']}/{g['arcs_expected']}"
+                f" multi_crossing={g['multi']}{extra})"
+            )
+        else:
+            g = grade_arc(c, dk)
+            states = [v for m in g["maps"].values() for v in m.values()]
+            worst = FAIL if FAIL in states else OPEN if OPEN in states else PASS
+            st = OPEN if c.get("status") == "error" else worst
+            for (sig, mode, kind), cells in g["maps"].items():
+                print(f"RESULT: {cid} {name} {sig}/{mode}/{kind} [{map_text(cells)}] -> {bracket_text(fold(cells, kind), kind)}")
+            print(f"RESULT: {cid} {name} {st} (precondition_misses={g['pre_bad']})")
+        fail += st == FAIL
+        open_ += st == OPEN
+    print(f"RESULT: {name} = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(rep['corners'])} corners")
+    return 1 if fail else 2 if open_ else 0
+
+
+# --- record --------------------------------------------------------------------
+
+ARC_TITLE = {
+    ("A", "read"): "A (read, GWEN=1)",
+    ("A", "write"): "A (write, GWEN=0)",
+    ("CEN", "read"): "CEN (read)",
+    ("CEN", "write"): "CEN (write)",
+    ("GWEN", "read"): "GWEN (read)",
+    ("GWEN", "write"): "GWEN (write)",
+    ("D", "write"): "D (write)",
+    ("WEN", "write"): "WEN (write, per-bit)",
+}
+
+
+def _mm(xs):
+    return f"{min(xs):.3f}..{max(xs):.3f}" if xs else "n/a"
+
+
+def record_markdown(paths) -> str:
+    """The result tables of the graded reports, in record order (the 27-corner
+    matrix order). One CLK-to-Q table per load, one setup/hold table per arc
+    deck, then every sweep's raw pass/fail map so nothing is smoothed."""
+    from corner_matrix import corner_ids
+
+    order = {c: i for i, c in enumerate(corner_ids())}
+    out, graded = [], []
+    for path in paths:
+        name, dk, rep = deck_of(path)
+        rows = {}
+        for c in rep["corners"]:
+            rows[c["corner_id"]] = grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)
+        graded.append((name, dk, rows))
+    for name, dk, rows in graded:
+        if not name.startswith("clkq"):
+            continue
+        out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
+        out.append("| Corner | words | CLK-to-Q rise (ns) | CLK-to-Q fall (ns) | arcs timed | multi-crossing arcs |")
+        out.append("|---|---|---|---|---|---|")
+        for cid in sorted(rows, key=order.get):
+            g = rows[cid]
+            f = g["functional"]
+            words = f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
+            out.append(
+                f"| `{cid}` | {words} | {_mm(g['rise_first'])} / {_mm(g['rise'])} | {_mm(g['fall_first'])} / {_mm(g['fall'])}"
+                f" | {g['arcs']}/{g['arcs_expected']} | {g['multi']} |"
+            )
+        out.append("")
+    for name, dk, rows in graded:
+        if name.startswith("clkq"):
+            continue
+        keys = []
+        for t in dk.trials:
+            k = (t["sig"], t["mode"])
+            if k not in keys:
+                keys.append(k)
+        out.append(f"#### `{name}`\n")
+        head = "| Corner | " + " | ".join(f"{ARC_TITLE[k]}: T_su | {ARC_TITLE[k]}: T_h" for k in keys) + " |"
+        out.append(head)
+        out.append("|---|" + "---|---|" * len(keys))
+        for cid in sorted(rows, key=order.get):
+            maps = rows[cid]["maps"]
+            cells = []
+            for k in keys:
+                for kind in ("setup", "hold"):
+                    cells.append(bracket_text(fold(maps.get((k[0], k[1], kind), {}), kind), kind))
+            out.append(f"| `{cid}` | " + " | ".join(cells) + " |")
+        out.append("")
+        out.append(f"Raw pass/fail maps of `{name}` (`offset:status`, P pass, F fail, O open/unmeasured):\n")
+        out.append("| Corner | sweep | map |")
+        out.append("|---|---|---|")
+        for cid in sorted(rows, key=order.get):
+            for key, cells in rows[cid]["maps"].items():
+                out.append(f"| `{cid}` | {'/'.join(key)} | `{map_text(cells)}` |")
+        out.append("")
+    return "\n".join(out)
+
+
+def record(paths) -> int:
+    print(record_markdown(paths))
+    return 0
+
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    gk = sub.add_parser("gen-klt", help="write the decks' bodies + requests + the DUT copy")
+    gk.add_argument("--decks", help="comma-separated deck names (default: every deck)")
+    ck = sub.add_parser("check-klt", help="grade one deck's klt sim report")
+    ck.add_argument("report")
+    rc = sub.add_parser("record", help="corner-indexed markdown tables from graded reports")
+    rc.add_argument("reports", nargs="+")
+    a = ap.parse_args()
+    if a.cmd == "gen-klt":
+        for p in gen_all(a.decks.split(",") if a.decks else None):
+            print(f"wrote {p}")
+    elif a.cmd == "check-klt":
+        sys.exit(check_klt(a.report))
+    else:
+        sys.exit(record(a.reports))
