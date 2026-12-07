@@ -316,8 +316,7 @@ class GradeTest(unittest.TestCase):
             text = mt.record_markdown([p])
         self.assertIn("CLK-to-Q rise (ns)", text)
         self.assertIn("`tt_25c_3.30v`", text)
-        self.assertIn("4.000..4.000 / 4.000..4.000", text)
-        self.assertIn("| 160/160 | 0 |", text)
+        self.assertIn("| 4.000..4.000 | 4.500..4.500 | 160/160 | 0 |", text)
 
 
 if __name__ == "__main__":

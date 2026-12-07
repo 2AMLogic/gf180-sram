@@ -1,0 +1,100 @@
+{
+  "fingerprint": "00344f602134a5f83878850ba61f23af3e7b1748aab8dd441db936addde370a2",
+  "hosts": 9,
+  "jobs_prefix": "jobs",
+  "profile": "batch-runner-submit",
+  "region": "us-east-1",
+  "schema_version": 1,
+  "shards": [
+    {
+      "collected_at": "2026-12-07T00:30:03.493782+00:00",
+      "index": 0,
+      "job_id": "klt-sim-afca1e3e68bf",
+      "launch_started_at": "2026-12-07T00:22:39.151163+00:00",
+      "launched_at": "2026-12-07T00:23:18.712155+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:22:39.148285+00:00",
+      "units_sha256": "ed62531c0610ba7fcb88c5a4efbdb69620c372b9cf4ba749fb33f5acea86189e"
+    },
+    {
+      "collected_at": "2026-12-07T00:29:05.003838+00:00",
+      "index": 1,
+      "job_id": "klt-sim-c6f27a5c4f63",
+      "launch_started_at": "2026-12-07T00:22:39.352696+00:00",
+      "launched_at": "2026-12-07T00:23:20.328001+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:22:39.337968+00:00",
+      "units_sha256": "f025438629aada4f98d84bac7969f36feff580e9921305b1a4a32787062b5f80"
+    },
+    {
+      "collected_at": "2026-12-07T00:35:47.973654+00:00",
+      "index": 2,
+      "job_id": "klt-sim-d1a4e83f1ea5",
+      "launch_started_at": "2026-12-07T00:29:09.205967+00:00",
+      "launched_at": "2026-12-07T00:29:35.175236+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:29:09.204982+00:00",
+      "units_sha256": "ab1fcebde188dd9b8788db86d7bb7fc178e1a531ff6c658313ceead24c630790"
+    },
+    {
+      "collected_at": "2026-12-07T00:38:21.213207+00:00",
+      "index": 3,
+      "job_id": "klt-sim-d0151920c172",
+      "launch_started_at": "2026-12-07T00:30:06.929832+00:00",
+      "launched_at": "2026-12-07T00:30:33.063431+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:30:06.928425+00:00",
+      "units_sha256": "8fcf7558922a16c747f9f7321452ea3df4d326ca466ffbb467d1363e6466f194"
+    },
+    {
+      "collected_at": "2026-12-07T01:11:43.523357+00:00",
+      "index": 4,
+      "job_id": "klt-sim-ca1aec57c0f9",
+      "launch_started_at": "2026-12-07T00:35:51.071380+00:00",
+      "launched_at": "2026-12-07T00:36:10.438458+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:35:51.070512+00:00",
+      "units_sha256": "f06f0f6d69eaf8097efc9582a9cf86bed55e16499c36b7b77d45c9e67371cbdc"
+    },
+    {
+      "collected_at": null,
+      "index": 5,
+      "job_id": "klt-sim-1963b2625740",
+      "launch_started_at": "2026-12-07T01:26:29.800101+00:00",
+      "launched_at": null,
+      "state": "submitted",
+      "submitted_at": "2026-12-07T01:26:29.797170+00:00",
+      "units_sha256": "ed36c38cff52b7fc3cf290e5d07f5fea44aa1fc33f412b29e0c5bf92bfa5f244"
+    },
+    {
+      "collected_at": "2026-12-07T01:26:42.834852+00:00",
+      "index": 6,
+      "job_id": "klt-sim-d5fe5d27334d",
+      "launch_started_at": "2026-12-07T00:38:39.725182+00:00",
+      "launched_at": "2026-12-07T01:26:40.744073+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:38:39.724166+00:00",
+      "units_sha256": "4b0e40c071706d91ae71fa68144b3955ba539d2f40ff6830ef88f5aa794dfaaa"
+    },
+    {
+      "collected_at": "2026-12-07T01:27:48.856703+00:00",
+      "index": 7,
+      "job_id": "klt-sim-049cd334225f",
+      "launch_started_at": "2026-12-07T00:38:51.539952+00:00",
+      "launched_at": "2026-12-07T01:26:44.664063+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:38:51.538983+00:00",
+      "units_sha256": "825691eedbebb3232eb51216b742f6d8babdeb756eeedb9e2fdcb69fc0814e9a"
+    },
+    {
+      "collected_at": "2026-12-07T01:29:26.018129+00:00",
+      "index": 8,
+      "job_id": "klt-sim-f113778af0ce",
+      "launch_started_at": "2026-12-07T00:39:02.906371+00:00",
+      "launched_at": "2026-12-07T01:27:51.159494+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:39:02.904787+00:00",
+      "units_sha256": "35c6f02a909c81eef48898fcb41a13cbe702526fca895bf183cda9069daeb5b1"
+    }
+  ]
+}

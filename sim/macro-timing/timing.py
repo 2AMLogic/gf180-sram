@@ -70,22 +70,20 @@ SAMPLE = 9.0  # ns after the edge: every Q sample (smoke.py's own probe time)
 P_ADDR, T_ADDR = 0xA7, 0x3C
 DATA_P, DATA_T = 0x00000000, 0xFFFFFFFF
 
-# CLK-to-Q: per-bit Q load of each deck (fF).
-CLKQ_READS = 5  # timed read cycles (Q toggles on each)
+# Timed read cycles of the CLK-to-Q deck (Q toggles on each).
+CLKQ_READS = 5
 
 # Setup/hold offset grid of the single-pin arcs (ns): 0 and +0.75. The
 # sampling edge inside the macro is `clk_buf`, one inverter pair behind the
-# pin, so both limits sit on the late side of the external edge: the fine
-# `arc_d` / `arc_wen` grids put the capture window at roughly
-# `T_su <= -0.3 ns` (an input arriving after the edge is still captured) and
-# `T_h` between +0.3 and +0.5 ns at the fast corners. Two offsets per sweep
-# keep these decks (one trial per offset, 2-4 cycles each) inside one fleet
-# campaign at all 27 corners: setup is bracketed as "passes at 0, fails at
-# +0.75" (`-0.75 < T_su <= 0`) or a sentinel, hold as "fails at 0, passes at
-# +0.75" (`0 < T_h <= +0.75`) or a sentinel. `arc_d` / `arc_wen` carry the
-# fine grid: their 32 per-bit pins run 32 parallel trials at 0.1 ns steps
-# over [-1.6, +1.5], bit i at grid point i.
+# pin, so the critical offsets sit on the late side of the external edge
+# (the fine `arc_d` / `arc_wen` grids locate them to 0.1 ns). Two offsets per
+# sweep keep these decks (one trial per offset, 2-4 cycles each) inside one
+# fleet campaign at all 27 corners: setup is bracketed as "passes at 0, fails
+# at +0.75" (`-0.75 < T_su <= 0`) or a sentinel, hold as "fails at 0, passes
+# at +0.75" (`0 < T_h <= +0.75`) or a sentinel.
 PIN_OFFSETS = (0.0, 0.75)
+# `arc_d` / `arc_wen` fine grid: their 32 per-bit pins run 32 parallel trials
+# at 0.1 ns steps over [-1.6, +1.5], bit i at grid point i.
 BIT_OFFSETS = tuple(round(-1.6 + 0.1 * i, 2) for i in range(32))
 
 
@@ -554,6 +552,8 @@ def grade_clkq(corner, dk) -> dict:
     if len(times_clk) < len(dk.ops):
         out["status"] = OPEN
         out["note"] = f"clk_x has {len(times_clk)} rising edges, need {len(dk.ops)}"
+        if corner.get("status") == "error" and not any(m.get("value") is not None for m in corner.get("measurements") or []):
+            out["note"] = "not collected (" + ", ".join(sorted({d.get("code", "?") for d in corner.get("diagnostics") or []})) + ")"
         return out
     for k in range(TIMED_FIRST, len(dk.ops)):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
@@ -601,6 +601,14 @@ def grade_arc(corner, dk) -> dict:
             else:
                 cells[off] = PASS if word >> b & 1 and not undefined >> b & 1 else FAIL
     return {"maps": maps, "pre_bad": pre_bad}
+
+
+def sweep_status(g: dict) -> str:
+    """One corner's arc-deck status: PASS when every trial of every sweep was
+    measured (its precondition held and its Q sample is defined), else OPEN.
+    The FAIL entries a sweep finds are its result and live in the maps."""
+    states = [v for m in g["maps"].values() for v in m.values()]
+    return OPEN if g["pre_bad"] or OPEN in states else PASS
 
 
 def fold(cells: dict, kind: str) -> dict:
@@ -707,9 +715,9 @@ def check_klt(report) -> int:
             )
         else:
             g = grade_arc(c, dk)
-            states = [v for m in g["maps"].values() for v in m.values()]
-            worst = FAIL if FAIL in states else OPEN if OPEN in states else PASS
-            st = OPEN if c.get("status") == "error" else worst
+            # A failing offset is the sweep's result, not a failed run: the
+            # corner is PASS when every trial was measured, OPEN otherwise.
+            st = sweep_status(g)
             for (sig, mode, kind), cells in g["maps"].items():
                 print(f"RESULT: {cid} {name} {sig}/{mode}/{kind} [{map_text(cells)}] -> {bracket_text(fold(cells, kind), kind)}")
             print(f"RESULT: {cid} {name} {st} (precondition_misses={g['pre_bad']})")
@@ -737,6 +745,13 @@ def _mm(xs):
     return f"{min(xs):.3f}..{max(xs):.3f}" if xs else "n/a"
 
 
+def _cell(first, last) -> str:
+    """`min..max` over every bit and cycle of the last crossing, with the first
+    crossing's span in front when it differs (a latch can cross twice)."""
+    f, span = _mm(first), _mm(last)
+    return span if f == span else f"{f} / {span}"
+
+
 def record_markdown(paths) -> str:
     """The result tables of the graded reports, in record order (the 27-corner
     matrix order). One CLK-to-Q table per load, one setup/hold table per arc
@@ -747,10 +762,13 @@ def record_markdown(paths) -> str:
     out, graded = [], []
     for path in paths:
         name, dk, rep = deck_of(path)
-        rows = {}
+        rows, errs = {}, {}
         for cid, c in matrix_rows(rep):
             rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)) if c else None
+            if c is not None and c.get("status") == "error" and not any(m.get("value") is not None for m in c.get("measurements") or []):
+                errs[cid] = ", ".join(sorted({d.get("code", "?") for d in c.get("diagnostics") or []})) or "error"
         graded.append((name, dk, rows))
+        c_err = errs
     for name, dk, rows in graded:
         if not name.startswith("clkq"):
             continue
@@ -759,13 +777,14 @@ def record_markdown(paths) -> str:
         out.append("|---|---|---|---|---|---|")
         for cid in sorted(rows, key=order.get):
             g = rows[cid]
-            if g is None:
-                out.append(f"| `{cid}` | not collected | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 |")
+            if g is None or (g["status"] == OPEN and g["arcs"] == 0 and g.get("note", "").startswith("not collected")):
+                why = "not collected" if g is None else g["note"]
+                out.append(f"| `{cid}` | {why} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 |")
                 continue
             f = g["functional"]
             words = f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
             out.append(
-                f"| `{cid}` | {words} | {_mm(g['rise_first'])} / {_mm(g['rise'])} | {_mm(g['fall_first'])} / {_mm(g['fall'])}"
+                f"| `{cid}` | {words} | {_cell(g['rise_first'], g['rise'])} | {_cell(g['fall_first'], g['fall'])}"
                 f" | {g['arcs']}/{g['arcs_expected']} | {g['multi']} |"
             )
         out.append("")
@@ -778,19 +797,26 @@ def record_markdown(paths) -> str:
             if k not in keys:
                 keys.append(k)
         out.append(f"#### `{name}`\n")
-        head = "| Corner | " + " | ".join(f"{ARC_TITLE[k]}: T_su | {ARC_TITLE[k]}: T_h" for k in keys) + " |"
+        out.append("`T_su` / `T_h` in ns against the `CLK` rising 50 % crossing; a bracket's closed end is the guaranteed value, a sentinel is an explicit non-result. Sweep: `complete` when every trial was measured.\n")
+        head = "| Corner | sweep | " + " | ".join(f"{ARC_TITLE[k]}: T_su | {ARC_TITLE[k]}: T_h" for k in keys) + " |"
         out.append(head)
-        out.append("|---|" + "---|---|" * len(keys))
+        out.append("|---|---|" + "---|---|" * len(keys))
         for cid in sorted(rows, key=order.get):
             if rows[cid] is None:
-                out.append(f"| `{cid}` | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
+                out.append(f"| `{cid}` | not collected | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
                 continue
-            maps = rows[cid]["maps"]
+            g = rows[cid]
+            if c_err.get(cid):
+                out.append(f"| `{cid}` | not collected ({c_err[cid]}) | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
+                continue
+            maps = g["maps"]
+            st = sweep_status(g)
+            how = "complete" if st == PASS else f"{st.lower()} (precondition misses {g['pre_bad']})"
             cells = []
             for k in keys:
                 for kind in ("setup", "hold"):
                     cells.append(bracket_text(fold(maps.get((k[0], k[1], kind), {}), kind), kind))
-            out.append(f"| `{cid}` | " + " | ".join(cells) + " |")
+            out.append(f"| `{cid}` | {how} | " + " | ".join(cells) + " |")
         out.append("")
         out.append(f"Raw pass/fail maps of `{name}` (`offset:status`, P pass, F fail, O open/unmeasured):\n")
         out.append("| Corner | sweep | map |")

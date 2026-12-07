@@ -39,9 +39,9 @@ unmodified macro netlist.
 
 Every input is registered inside the macro by the same `dff` cell on the same
 buffered clock (`clk_buf`): `A`, `CEN`, `GWEN` in `sram_ctrl`, `D` and `WEN`
-in each `io_slice`. The arcs are therefore measured at the pin, where the
-`clk_buf` delay appears as skew: a hold limit is expected to be the larger of
-the two numbers and may be positive while setup is close to zero.
+in each `io_slice`. The arcs are measured at the pin, where the `clk_buf`
+delay appears as skew: the capture window starts after the external edge (a
+negative setup time in Liberty terms) and ends a little later still.
 
 ### Offset convention
 
@@ -68,9 +68,11 @@ not PASS.
 
 ### Grids
 
-- `A`, `CEN`, `GWEN`: `off` in {-0.25, +0.5} ns, one trial per offset. The
+- `A`, `CEN`, `GWEN`: `off` in {0, +0.75} ns, one trial per offset. The
   result is a bracket with a 0.75 ns window or an explicit sentinel
   (`passes at every swept offset`, `fails at every swept offset`, `OPEN`).
+  Both limits sit after the external edge (the `clk_buf` skew), so the
+  points bracket `-0.75 < T_su <= 0` and `0 < T_h <= +0.75`.
 - `D`, `WEN`: bit `i` transitions at grid point `i`, `off` in -1.6 … +1.5 ns
   in 0.1 ns steps, so one write covers 32 offsets; the window is 0.1 ns.
 
@@ -116,4 +118,4 @@ physical evidence.
 
 | Record | Result |
 |---|---|
-| `records/20261207-002231-6b85c777.md` | see the record |
+| `records/20261207-002231-6b85c777.md` | first campaign (243 corner-runs): CLK-to-Q 2.485 .. 5.845 ns rising and 2.466 .. 5.795 ns falling at 24 of 27 corners with the 20 fF load; every measured corner of every arc puts the capture window after the external edge -- `D` and `WEN` resolve it to 0.1 ns (`-0.70 < T_su <= -0.30` and `+0.20 < T_h <= +0.70` ns over the corners), `A`, `CEN` and `GWEN` confirm `-0.75 < T_su <= 0` and `0 < T_h <= +0.75` ns in read and write mode; `CLK` high / low widths reused from `sim/min-clock-pulse`. Collection stopped at the campaign's time box: 3 to 12 corners per deck are explicit not-collected rows (fleet capacity), `clkq_c100` was not run |

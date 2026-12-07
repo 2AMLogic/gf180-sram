@@ -1,0 +1,100 @@
+{
+  "fingerprint": "631869408b316791380fafc8342a5667d2cb2454bf41459e8e3f496fd50c25a7",
+  "hosts": 9,
+  "jobs_prefix": "jobs",
+  "profile": "batch-runner-submit",
+  "region": "us-east-1",
+  "schema_version": 1,
+  "shards": [
+    {
+      "collected_at": "2026-12-07T01:02:59.046834+00:00",
+      "index": 0,
+      "job_id": "klt-sim-20182d9709ee",
+      "launch_started_at": "2026-12-07T00:53:46.467326+00:00",
+      "launched_at": "2026-12-07T00:54:08.169397+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:53:46.466900+00:00",
+      "units_sha256": "ed62531c0610ba7fcb88c5a4efbdb69620c372b9cf4ba749fb33f5acea86189e"
+    },
+    {
+      "collected_at": "2026-12-07T01:02:28.069778+00:00",
+      "index": 1,
+      "job_id": "klt-sim-af2d7c85d663",
+      "launch_started_at": "2026-12-07T00:53:46.496756+00:00",
+      "launched_at": "2026-12-07T00:54:08.114059+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T00:53:46.496318+00:00",
+      "units_sha256": "f025438629aada4f98d84bac7969f36feff580e9921305b1a4a32787062b5f80"
+    },
+    {
+      "collected_at": "2026-12-07T01:13:29.609201+00:00",
+      "index": 2,
+      "job_id": "klt-sim-bd558f92a804",
+      "launch_started_at": "2026-12-07T01:02:32.191347+00:00",
+      "launched_at": "2026-12-07T01:02:59.583841+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T01:02:32.190934+00:00",
+      "units_sha256": "ab1fcebde188dd9b8788db86d7bb7fc178e1a531ff6c658313ceead24c630790"
+    },
+    {
+      "collected_at": "2026-12-07T01:14:34.882569+00:00",
+      "index": 3,
+      "job_id": "klt-sim-39797a33f207",
+      "launch_started_at": "2026-12-07T01:03:02.972153+00:00",
+      "launched_at": "2026-12-07T01:03:32.752600+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T01:03:02.971670+00:00",
+      "units_sha256": "8fcf7558922a16c747f9f7321452ea3df4d326ca466ffbb467d1363e6466f194"
+    },
+    {
+      "collected_at": null,
+      "index": 4,
+      "job_id": "klt-sim-c3b7b548c1b7",
+      "launch_started_at": "2026-12-07T01:13:35.053934+00:00",
+      "launched_at": null,
+      "state": "submitted",
+      "submitted_at": "2026-12-07T01:13:35.053494+00:00",
+      "units_sha256": "f06f0f6d69eaf8097efc9582a9cf86bed55e16499c36b7b77d45c9e67371cbdc"
+    },
+    {
+      "collected_at": null,
+      "index": 5,
+      "job_id": "klt-sim-ae62a628233f",
+      "launch_started_at": "2026-12-07T01:13:52.036344+00:00",
+      "launched_at": null,
+      "state": "submitted",
+      "submitted_at": "2026-12-07T01:13:52.035950+00:00",
+      "units_sha256": "ed36c38cff52b7fc3cf290e5d07f5fea44aa1fc33f412b29e0c5bf92bfa5f244"
+    },
+    {
+      "collected_at": "2026-12-07T01:23:19.253590+00:00",
+      "index": 6,
+      "job_id": "klt-sim-43deab2e2f1e",
+      "launch_started_at": "2026-12-07T01:14:11.049328+00:00",
+      "launched_at": "2026-12-07T01:14:56.742968+00:00",
+      "state": "collected",
+      "submitted_at": "2026-12-07T01:14:11.048956+00:00",
+      "units_sha256": "4b0e40c071706d91ae71fa68144b3955ba539d2f40ff6830ef88f5aa794dfaaa"
+    },
+    {
+      "collected_at": null,
+      "index": 7,
+      "job_id": "klt-sim-0559d3112baf",
+      "launch_started_at": "2026-12-07T01:14:41.312359+00:00",
+      "launched_at": null,
+      "state": "submitted",
+      "submitted_at": "2026-12-07T01:14:41.312035+00:00",
+      "units_sha256": "825691eedbebb3232eb51216b742f6d8babdeb756eeedb9e2fdcb69fc0814e9a"
+    },
+    {
+      "collected_at": null,
+      "index": 8,
+      "job_id": "klt-sim-c61555a19670",
+      "launch_started_at": "2026-12-07T01:14:59.514491+00:00",
+      "launched_at": null,
+      "state": "submitted",
+      "submitted_at": "2026-12-07T01:14:59.514053+00:00",
+      "units_sha256": "35c6f02a909c81eef48898fcb41a13cbe702526fca895bf183cda9069daeb5b1"
+    }
+  ]
+}
