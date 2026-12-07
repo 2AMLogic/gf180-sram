@@ -286,11 +286,11 @@ def main() -> int:
     )
     lines.append("")
     lines.append(
-        "**Netlist provenance**: schematic-level for every record cited"
-        " here -- this repo has not yet produced a DRC/LVS-clean, extracted"
-        " netlist (`layout/` is in progress). A post-layout re-run of any"
-        " measurement would supersede its record and this report would be"
-        " regenerated to reflect it. **Bitcell sizing status**:"
+        "**Netlist provenance**: All measurement records summarized here use"
+        " schematic netlists. The [post-layout bitcell evidence](../sim/pex/README.md)"
+        " documents the extraction and compares schematic and extracted results"
+        " for read/write access time and write margin across all 27 corners."
+        " **Bitcell sizing status**:"
         " `design/README.md` records the current `bitcell_6t` sizing as"
         " \"an independent first cut,\" not yet deliberately optimized for"
         " SNM or write margin -- the margins below are real evidence for"
@@ -382,10 +382,10 @@ def main() -> int:
         " samples (must reproduce the deterministic corner record exactly),"
         " and 100 negative-control samples (a deliberately degraded"
         " variant, which must show a detectably lower yield) per corner."
-        " No `target_yield` is declared -- `spec/sram.md` ratifies no yield"
-        " target for these rows (open decision, issue #20) -- so these"
-        " numbers are *reported* against the `> 0` spec limit via Cpk /"
-        " sigma-to-spec, never graded pass/fail."
+        " The [ratified yield decision](../spec/target-yield-decision.md)"
+        " sets no numeric `target_yield` for these rows. It requires reporting"
+        " Cpk, sigma-to-spec, and the exact empirical-yield lower bound, each"
+        " with its own confidence interval, against the `> 0` spec limit."
     )
     lines.append("")
     lines.append(

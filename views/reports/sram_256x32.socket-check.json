@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "file": "layout/macro/sram_256x32.gds",
+  "socket": "views/sram_256x32.socket.json",
+  "socket_name": "sram_256x32",
+  "dbu_um": 0.001,
+  "status": "pass",
+  "check_count": 4,
+  "checks": [
+    {
+      "name": "pins",
+      "status": "pass",
+      "violation_count": 0,
+      "violations": [],
+      "skip_reason": null
+    },
+    {
+      "name": "outline",
+      "status": "pass",
+      "violation_count": 0,
+      "violations": [],
+      "skip_reason": null
+    },
+    {
+      "name": "reserved_layers",
+      "status": "skipped",
+      "violation_count": 0,
+      "violations": [],
+      "skip_reason": "socket descriptor declares no reserved layers"
+    },
+    {
+      "name": "power_ports",
+      "status": "pass",
+      "violation_count": 0,
+      "violations": [],
+      "skip_reason": null
+    }
+  ],
+  "budgets": [],
+  "power_ports": {
+    "requested": true,
+    "parameters": {
+      "edge_band_um": 0.0,
+      "edges": [
+        "left",
+        "bottom",
+        "right",
+        "top"
+      ],
+      "allowed_layers": null,
+      "provisional": true
+    },
+    "outline_um": {
+      "x0": 0.0,
+      "y0": -252.525,
+      "x1": 669.33,
+      "y1": 359.1
+    },
+    "ports": [
+      {
+        "name": "VDD",
+        "use": "POWER",
+        "use_source": "declared",
+        "layer": "42/10",
+        "metal_layer": "42/0",
+        "x_um": 334.665,
+        "y_um": 358.35,
+        "label_found": true,
+        "label_reason": null,
+        "geometry_source": "drawn",
+        "bbox_um": {
+          "x0": 0.0,
+          "y0": 357.6,
+          "x1": 669.33,
+          "y1": 359.1
+        },
+        "edge_distance_um": {
+          "left": 0.0,
+          "bottom": 610.125,
+          "right": 0.0,
+          "top": 0.0
+        },
+        "channel_clear": {
+          "left": true,
+          "bottom": false,
+          "right": true,
+          "top": true
+        }
+      },
+      {
+        "name": "VSS",
+        "use": "GROUND",
+        "use_source": "declared",
+        "layer": "42/10",
+        "metal_layer": "42/0",
+        "x_um": 334.665,
+        "y_um": 355.85,
+        "label_found": true,
+        "label_reason": null,
+        "geometry_source": "drawn",
+        "bbox_um": {
+          "x0": 0.0,
+          "y0": 355.1,
+          "x1": 669.33,
+          "y1": 356.6
+        },
+        "edge_distance_um": {
+          "left": 0.0,
+          "bottom": 607.625,
+          "right": 0.0,
+          "top": 2.5
+        },
+        "channel_clear": {
+          "left": true,
+          "bottom": false,
+          "right": true,
+          "top": false
+        }
+      }
+    ]
+  }
+}

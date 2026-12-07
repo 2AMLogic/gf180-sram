@@ -8,13 +8,13 @@
 # Re-runs `klt signoff --manifest` against the committed block manifest and
 # requires the rendered tier report to be byte-identical to the committed
 # signoff/signoff-report.json, the verdict of record. Requires klt on PATH —
-# the pinned released version, installed by .github/workflows/ci.yml's
-# `signoff` job (keep that pin in sync with signoff/regenerate.sh).
+# the pinned released version (`signoff/klt-version`), installed by
+# .github/workflows/ci.yml's `signoff` job.
 set -euo pipefail
 
 if ! command -v klt >/dev/null 2>&1; then
     echo "FATAL: klt (klayout-tools) is required on PATH." >&2
-    echo "       pip install klayout-tools==0.8.0   # pinned released version" >&2
+    echo "       pip install \"klayout-tools==\$(cat signoff/klt-version)\"   # pinned released version" >&2
     exit 1
 fi
 

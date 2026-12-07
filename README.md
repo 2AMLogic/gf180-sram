@@ -32,8 +32,11 @@ of record, re-graded on every PR (see
 `spec/` is retained as a dated audit snapshot only.**
 
 The assembled 1RW macro GDS is committed at `layout/macro/sram_256x32.gds`.
-Its DRC report records zero violations on the gf180mcu deck. Macro-level LVS
-is pending in #247. [Macro DRC report](layout/reports/drc-macro.json)
+Its DRC report records zero violations on the gf180mcu deck, and its LVS
+report matches `design/netlist/sram_256x32.spice` with the bitcell kept
+hierarchical on both sides ([macro DRC report](layout/reports/drc-macro.json),
+[macro LVS report](layout/reports/lvs-macro.json) — see `layout/README.md`
+"The macro" for what that compare rests on).
 
 **Built agent-native.** Every specification, decision record, testbench, and
 line of documentation here is produced by AI agents working from a ratified

@@ -13,7 +13,8 @@ checklist state lives here and is re-derived, not re-read.
 | `block-manifest.json` | The block manifest: this block's declared `kind` and, per T1 item, the evidence envelope cited behind it, each pinned to a `content_hash` of the committed artifact it grades. This is the file the fleet roll-up (2AMLogic/2am#956) consumes. |
 | `signoff-report.json` | The committed `klt signoff --manifest block-manifest.json --format json` output — the graded per-item `met`/`unmet` table with a `reason` on every `unmet` row. Regenerate with `./signoff/regenerate.sh`. |
 | `regenerate.sh` | Refreshes the item-8 evidence pin and re-grades the manifest with the pinned released klt, overwriting `signoff-report.json`. |
-| *(retired)* `design-evidence-tiers.md` | Formerly a vendored copy of `klayout-tools`' checklist definition, passed via `--tiers-doc` because no released `klt` before 0.6.0 bundled the eleventh item (item 11, "Power delivery (structural)", klayout-tools#2025). Retired by issue #158: the then-pinned `klayout-tools==0.6.0` wheel (now 0.7.0, which bundles it too) bundles the eleven-item checklist itself (`t1_item_count: 11`, `build_t1_item_count: 11`), so grading passes no `--tiers-doc`. The report's `source_doc` is now the bundled `docs/design-evidence-tiers.md`, and `source_doc_content_hash` pins the bundled copy's content, so a checklist change inside the grading wheel shows up as report drift. |
+| `klt-version` | The one owner of the `klayout-tools` version pin: a bare version string that every site installing or asserting the grader reads (`git grep -n klt-version` lists them). A bump edits this one line, then re-runs `./signoff/regenerate.sh`. |
+| *(retired)* `design-evidence-tiers.md` | Formerly a vendored copy of `klayout-tools`' checklist definition, passed via `--tiers-doc` because no released `klt` before 0.6.0 bundled the eleventh item (item 11, "Power delivery (structural)", klayout-tools#2025). Retired by issue #158: the then-pinned `klayout-tools` 0.6.0 wheel (0.7.0, which bundles it too) bundles the eleven-item checklist itself (`t1_item_count: 11`, `build_t1_item_count: 11`), so grading passes no `--tiers-doc`. The report's `source_doc` is now the bundled `docs/design-evidence-tiers.md`, and `source_doc_content_hash` pins the bundled copy's content, so a checklist change inside the grading wheel shows up as report drift. |
 
 CI (the `signoff` job in `.github/workflows/ci.yml`) re-grades the manifest on
 every PR and requires byte-identical output to the committed
@@ -38,10 +39,11 @@ too — each carries the same warning in a note at the top of the file it pins
 
 ## Grader distribution discipline
 
-Regeneration and CI grade with the **released PyPI registry wheel** of
-`klayout-tools==0.8.0`, never the `klt` already on this host. Under the same
-version string, a `uv tool install git+...` snapshot or a full-checkout
-install of the klayout-tools repo can grade differently. This was observed
+Regeneration and CI grade with the **released PyPI registry wheel** of the
+`klayout-tools` version pinned in `klt-version`, never the `klt` already on
+this host. Under the same version string, a `uv tool install git+...`
+snapshot or a full-checkout install of the klayout-tools repo can grade
+differently. This was observed
 live under the previous 0.5.0 pin: an 11-item-era full-repo install under
 the name "0.5.0", and the v0.5.0 tag snapshot whose bundled checklist
 predated item 11 entirely (filed upstream as klayout-tools#2216). The
@@ -52,9 +54,10 @@ released wheel reports the git tag it was built from. For the active pin,
 `sha256:46c446d84423b7399ee1cf957b3d49801ae4f42a0bda53da92f435776cf977c4`;
 the report's own `build` block echoes the same identity). `regenerate.sh`
 and `scripts/ci/check_signoff_freshness.py` both assert that identity
-before grading. Keep the version pin in `regenerate.sh`, the CI job,
-`check_signoff_freshness.py`, and the install hint in
-`scripts/ci/check-signoff-freshness.sh` in sync (all say `0.8.0` today).
+before grading. `klt-version` is the one owner of the version pin: every
+site that installs or asserts the grader's version reads it, so a bump edits
+that one line, re-runs `./signoff/regenerate.sh` and refreshes the release
+identity quoted above.
 
 Re-grade on 0.8.0 (issue #275): the pin moved from 0.7.0 to 0.8.0 and the
 record was regenerated with no evidence artifact or manifest edited. **The

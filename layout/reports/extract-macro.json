@@ -1,0 +1,127 @@
+{
+  "schema_version": 4,
+  "file": {
+    "path": "layout/macro/sram_256x32.gds",
+    "scope": "repo"
+  },
+  "deck": "gf180mcu",
+  "top": "sram_256x32",
+  "dbu_um": 0.001,
+  "netlist_path": "macro-flat.spice",
+  "netlist_sha256": "75e76931fc13e41694588763c92d859d796a9836a1c789dc1335eecc036e1d49",
+  "netlist_normalized_sha256": "cefb76a78d710705aec0038ebb8975b9f6febe1b205407ed68c21d46b279e478",
+  "status": "extracted",
+  "device_count": 53628,
+  "net_count": 18247,
+  "pin_count": 109,
+  "device_counts": {
+    "nfet": 34830,
+    "pfet": 18798
+  },
+  "dummy_devices_dropped": 0,
+  "ignored_layers": [],
+  "device_recognition_only_layers": [],
+  "device_classes": [
+    "nfet",
+    "pfet",
+    "bjt",
+    "cap_mim_2f0_m4m5_noshield",
+    "cap_nmos_03v3",
+    "cap_nmos_03v3_dn",
+    "cap_pmos_03v3",
+    "cap_pmos_03v3_dn",
+    "cap_nmos_06v0",
+    "cap_nmos_06v0_dn",
+    "cap_pmos_06v0",
+    "cap_pmos_06v0_dn",
+    "cap_nmos_03v3_b",
+    "cap_pmos_03v3_b",
+    "cap_nmos_06v0_b",
+    "cap_pmos_06v0_b",
+    "resistor",
+    "diode_nd2ps_06v0",
+    "diode_pd2nw_06v0",
+    "sc_diode"
+  ],
+  "warnings": [],
+  "black_box_regions": [],
+  "abstracted_cells": [],
+  "unmodelled_poly": [],
+  "merged_net_labels": [],
+  "split_net_labels": [],
+  "voltage_domain_warnings": [],
+  "missing_flavour_markers": [],
+  "unsupported_devices": [],
+  "unbiased_pmos_body_nets": [],
+  "single_terminal_nets": [],
+  "dead_metal": [],
+  "dead_metal_omitted": false,
+  "dead_metal_summary": {
+    "clusters": 0,
+    "shapes": 0,
+    "area_um2": 0.0,
+    "by_layer": []
+  },
+  "matched_device_groups": [],
+  "def_pin_promotion": null,
+  "pin_renames": null,
+  "rename_declared_pins": false,
+  "declared_pins": null,
+  "def_pins": null,
+  "label_layers": null,
+  "device_models": null,
+  "probes": [],
+  "pdk": null,
+  "provenance": {
+    "klt_version": "0.10.1.dev656+g7f7de7a5d7cb",
+    "klt_git_commit": "7f7de7a5d7cba7c00277988609d18544999344f9",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7f7de7a5d7cba7c00277988609d18544999344f9",
+    "klayout_version": "0.30.13",
+    "pdk": null,
+    "deck": {
+      "name": "gf180mcu",
+      "content_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+      "released": false,
+      "options": {
+        "metal_top": "9K",
+        "mim_cap": "cap_mim_2f0_m4m5_noshield",
+        "poly_res": "1k"
+      },
+      "options_explicit": {
+        "metal_top": false,
+        "mim_cap": false,
+        "poly_res": false
+      },
+      "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
+    },
+    "input": {
+      "content_hash": "sha256:6f676f00bea7d557c714a2cf58403ce512060a32fe4e0b88a5346166a3a9657c",
+      "role": "layout"
+    },
+    "klayout_version_mismatch": false
+  },
+  "parasitics": null,
+  "spef_path": null,
+  "subcircuit": null,
+  "metrics": {
+    "extract__device__count": 53628,
+    "extract__net__count": 18247,
+    "extract__pin__count": 109
+  },
+  "timing": {
+    "stages": {
+      "read_layout": 0.019,
+      "l2n_extract_netlist": 81.524,
+      "device_extraction": 18.417,
+      "diagnostics": 0.0,
+      "unsupported_devices": 1.426,
+      "unmodeled_marker_diagnostic": 0.0,
+      "netlist_write": 0.821,
+      "netlist_hash": 0.011,
+      "netlist_normalized_hash": 1.514
+    },
+    "total_seconds": 105.479,
+    "unattributed_seconds": 1.748
+  },
+  "_note": "devices[]/nets[] omitted from this committed report (53628 devices / 18247 nets -- see device_count/device_counts/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --macro"
+}

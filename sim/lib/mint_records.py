@@ -15,9 +15,6 @@ deterministic path into `mint_corner_records.mint_record` -- the single
 corner minter for every family in `deck_adapter.FAMILIES`, whose Claim
 strings its `FAMILY_CLAIMS` owns -- leaving this module what has no
 counterpart there: the Monte Carlo path (`mint_mc`) and its artifacts.
-The `corner` CLI subcommand below remains as the #272 re-qualification
-flow's entry point and delegates to that single minter, so there is one
-corner-record template and one set of corner fail-closed rules.
 
 * `mc` -- one Monte Carlo record per family plus the artifact set
   sim/README.md's MC convention requires:
@@ -40,31 +37,17 @@ install location. `--supersedes` is written verbatim into the record's
 Supersedes field and is how #272's records point at the `c6d73a3` records
 they replace.
 
-The deterministic-record fields the retired launcher did not have (and
-#272's records need) -- a **PDK** identity line and a **Run** line carrying
-the fleet `environment.remote` job id and the pinned run-directory
-`.spiceinit` (issue #338; spec/environment-pin-decision.md) -- are part of
-the single corner minter's template; the `corner` subcommand below mints
-records that carry both.
-
 Usage:
-    python3 sim/lib/mint_records.py corner <family> \
-        --request <stage>/<family>/request.json \
-        --reduced <out>/<family>-reduced.json \
-        --report <out>/request-<i>/report.json \
-        --unit-dir <out>/request-<i> \
-        --supersedes "<record-id> (<reason>)"
-
     python3 sim/lib/mint_records.py mc <family> \
         --request <scratch>/<family>.json \
         --reduced <scratch>/<family>-reduced.json \
         --supersedes "<record-id> (<reason>)"
 
-`corner` accepts exactly the families FAMILY_CLAIMS names and mints each
-one's canonical Claim string; `mint_corner_records.py`'s CLI is the single
-minter's own surface (it also serves the by-hand pex legs, whose claims
-arrive via `--claim`). `--record-id` overrides the freshly minted
-`<YYYYMMDD>-<HHMMSS>-<sha>` id (tests use this; live runs should not).
+`--record-id` overrides the freshly minted `<YYYYMMDD>-<HHMMSS>-<sha>` id
+(tests use this; live runs should not). Deterministic corner records have no
+subcommand here: `mint_corner_records.py`'s CLI is the single minter's own
+surface (it also serves the by-hand pex legs, whose claims arrive via
+`--claim`).
 """
 from __future__ import annotations
 
@@ -612,17 +595,6 @@ def minted_by() -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("corner", help="mint one deterministic corner record")
-    c.add_argument("family", choices=sorted(FAMILY_CLAIMS))
-    c.add_argument("--request", required=True, type=Path)
-    c.add_argument("--reduced", required=True, type=Path)
-    c.add_argument("--report", required=True, type=Path)
-    c.add_argument("--unit-dir", required=True, type=Path)
-    c.add_argument("--supersedes", default="")
-    c.add_argument("--record-id")
-    c.add_argument("--exp-dir", type=Path,
-                   help="experiment dir (default: the family's own under the "
-                        "repo root; offline tests override)")
     m = sub.add_parser("mc", help="mint one Monte Carlo campaign record + artifacts")
     m.add_argument("family", choices=sorted(MC_CLAIMS))
     m.add_argument("--request", required=True, type=Path)
@@ -632,21 +604,8 @@ def main(argv=None) -> int:
     m.add_argument("--klt", help="klt binary to run `klt yield` with (default: KLT env or PATH)")
     args = ap.parse_args(argv)
 
-    if args.cmd == "corner":
-        # #452: the single corner minter is mint_corner_records.mint_record;
-        # this subcommand stays as the #272 re-qualification flow's entry
-        # point, minting each family's canonical FAMILY_CLAIMS claim.
-        exp_dir = args.exp_dir or (REPO_ROOT / "sim" / FAMILY_CLAIMS[args.family][0])
-        record_md = mcr.mint_record(
-            args.family, _load(args.reduced), _load(args.request),
-            report=_load(args.report), unit_dir=args.unit_dir,
-            exp_dir=exp_dir, record_id=args.record_id or mcr.new_record_id(),
-            supersedes=args.supersedes,
-        )
-        print(f"record-id: {record_md.stem}")
-    else:
-        mint_mc(args.family, args.request, args.reduced, args.supersedes,
-                record_id=args.record_id, klt_bin=args.klt)
+    mint_mc(args.family, args.request, args.reduced, args.supersedes,
+            record_id=args.record_id, klt_bin=args.klt)
     return 0
 
 

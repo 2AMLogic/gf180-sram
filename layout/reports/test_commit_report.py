@@ -34,12 +34,13 @@ HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "commit_report.py"
 HAVE_KLT = shutil.which("klt") is not None
 
-# The array `_note` templates generate.sh hands to `commit_report
-# --set-format` (issue #371). They are single-quoted in the shell and carry
-# no single quote of their own, so this extraction is exact -- and reading
-# them out of generate.sh (rather than re-typing them here) is what makes the
-# byte-identity test below fail if the generator's template drifts.
-ARRAY_NOTE_TEMPLATE = re.compile(r"--set-format '_note=([^']*)'")
+# Match the output report and its single-quoted _note in one commit_report
+# command after joining shell line continuations.
+REPORT_NOTE_TEMPLATE = re.compile(
+    r'^commit_report \S+ "\$OUT/([^"]+)"'
+    r".*?--set-format '_note=([^']*)'",
+    re.MULTILINE,
+)
 
 
 def run(args, check=True, env=None):
@@ -357,19 +358,16 @@ class CommitTest(unittest.TestCase):
         the notes changed nothing in the artifacts, so re-minting them is
         not needed to prove the swap safe."""
         text = (HERE / "generate.sh").read_text()
-        templates = ARRAY_NOTE_TEMPLATE.findall(text)
-        self.assertEqual(
-            len(templates), 2, "generate.sh should carry exactly two _note templates"
+        templates = REPORT_NOTE_TEMPLATE.findall(text.replace("\\\n", ""))
+        self.assertCountEqual(
+            [report for report, _ in templates],
+            ["extract-array.json", "extract-array-64x128.json", "extract-macro.json"],
         )
-        for template in templates:
-            report = (
-                "extract-array-64x128.json"
-                if template.endswith("--array64")
-                else "extract-array.json"
-            )
-            committed = json.loads((HERE / report).read_text())
-            rendered = template.format(**committed)
-            self.assertEqual(rendered, committed["_note"], f"{report}: drift")
+        for report, template in templates:
+            with self.subTest(report=report):
+                committed = json.loads((HERE / report).read_text())
+                rendered = template.format(**committed)
+                self.assertEqual(rendered, committed["_note"])
 
     def test_status_subcommand_prints_from_a_committed_report(self):
         self.out.write_text(json.dumps({"status": "clean", "violation_count": 7}))

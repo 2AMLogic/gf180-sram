@@ -307,7 +307,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:2460b3fb1ac89c0f413c19bbba65e3f4b279007f6a19fab60e3ffb53a9ced81f",
+        "content_hash": "sha256:41e658bac5397d6aba56c58120155f642b48a61b00201d8d41d556cbfb9a9298",
         "input_verified": null,
         "exit_status": 0
       }
@@ -511,18 +511,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:ca7c9e3bd4b4de3e50a448124392959e429d59c915732a18f86aa5ffb458dc0a",
+        "content_hash": "sha256:64e461714c1de907f41c6fb22f05aa80fe61a19fd7dfe638ab625d277acb6c7c",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": null,
-          "content_hash": "sha256:ca7c9e3bd4b4de3e50a448124392959e429d59c915732a18f86aa5ffb458dc0a",
+          "content_hash": "sha256:64e461714c1de907f41c6fb22f05aa80fe61a19fd7dfe638ab625d277acb6c7c",
           "input_verified": true,
           "members": [
             {
               "path": "README.md",
-              "content_hash": "sha256:d1af512374e997f3680e13a49b96a7fa1576ed45c56cffa0b2966c7eda3b4f09",
+              "content_hash": "sha256:93467b0fde6f58e80b871c2f3b625e6990303612b45f77bebf84a221ebbfc3d9",
               "status": "verified"
             },
             {
@@ -532,7 +532,7 @@
             },
             {
               "path": ".github/workflows/ci.yml",
-              "content_hash": "sha256:05958a030c04a187e045e037111f49b0909b4ede093cb5ec19006bf82a2e24d5",
+              "content_hash": "sha256:f03cae6d62763a3a6ca6db7626bf8bb7a6bebf1b8b6a92f860d7d70ea326b80c",
               "status": "verified"
             }
           ],
