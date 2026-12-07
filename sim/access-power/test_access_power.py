@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -32,6 +33,8 @@ RAW_Q_WRITE = -8.54123e-11
 RAW_Q_READ = -8.25659e-11
 
 EXPECTED_WORD = 0xDEADBEEF
+
+INCLUDE_CARD = re.compile(r"^\.include\s+'([^']+)'", re.MULTILINE)
 
 
 def corner(process, vdd, temp, q_write=RAW_Q_WRITE, q_read=RAW_Q_READ, word=EXPECTED_WORD):
@@ -74,6 +77,14 @@ def line_for(lines, label):
     hits = [ln for ln in lines if f" {label} " in ln]
     assert len(hits) == 1, f"expected exactly one line for {label}, got {hits}"
     return hits[0]
+
+
+def include_targets(deck_text):
+    """`.include` targets of a committed deck that must exist relative to the
+    deck's own directory. A `@@REPO_ROOT@@` placeholder is not among them: the
+    launcher substitutes the checkout path before the deck reaches ngspice, so
+    there is no on-disk path to check for it here."""
+    return [t for t in INCLUDE_CARD.findall(deck_text) if "@@REPO_ROOT@@" not in t]
 
 
 class TestAllPass(unittest.TestCase):
@@ -283,7 +294,7 @@ class TestGeneratorContract(unittest.TestCase):
         theirs = [ln for ln in smoke.gen_klt().splitlines() if not ln.startswith("*")]
         self.assertEqual(len(ours), len(theirs))
         diff = [(a, b) for a, b in zip(theirs, ours) if a != b]
-        self.assertEqual(diff, [(ap.SMOKE_INCLUDE, ap.OUR_INCLUDE)])
+        self.assertEqual(diff, [(smoke.DUT_INCLUDE, ap.OUR_INCLUDE)])
 
     def test_committed_body_and_request_match_the_generator(self):
         here = Path(__file__).resolve().parent
@@ -294,6 +305,28 @@ class TestGeneratorContract(unittest.TestCase):
             json.loads((here / "requests" / "access_power.json").read_text()),
             ap.klt_request(),
         )
+
+    def test_committed_decks_include_cards_resolve_to_checked_in_files(self):
+        here = Path(__file__).resolve().parent
+        decks = (
+            here / "testbench" / "tb_access_power.klt.spice",
+            here.parent / "macro-smoke" / "testbench" / "tb_macro_write_read.klt.spice",
+        )
+        for deck in decks:
+            with self.subTest(deck=deck.name):
+                targets = include_targets(deck.read_text())
+                self.assertTrue(targets, f"{deck.name}: no .include card")
+                for target in targets:
+                    self.assertTrue(
+                        (deck.parent / target).is_file(), f"{deck.name}: {target!r} is not a file"
+                    )
+
+    def test_repo_root_placeholder_include_is_skipped(self):
+        text = (
+            ".include '@@REPO_ROOT@@/design/netlist/bitcell_6t.spice'\n"
+            ".include './sram_256x32.noarray.spice'\n"
+        )
+        self.assertEqual(include_targets(text), ["./sram_256x32.noarray.spice"])
 
 
 if __name__ == "__main__":
