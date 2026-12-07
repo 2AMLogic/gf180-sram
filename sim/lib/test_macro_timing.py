@@ -17,6 +17,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -28,6 +29,7 @@ sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(LIB.parent / "macro-smoke"))
 sys.path.insert(0, str(LIB.parent / "macro-timing"))
 
+import klt_bench  # noqa: E402
 import timing as mt  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
@@ -80,8 +82,10 @@ class GenTest(unittest.TestCase):
             finally:
                 mt.TB_DIR, mt.REQ_DIR = mt.HERE / "testbench", mt.HERE / "requests"
         self.assertEqual(first, second)
+        # the decks' own requests sit directly in requests/; requests/followup/
+        # is derived from the committed reports and pinned by FollowupTest
         committed = {p.name: p.read_bytes() for p in (mt.TB_DIR).glob("*")}
-        committed.update({p.name: p.read_bytes() for p in mt.REQ_DIR.glob("*")})
+        committed.update({p.name: p.read_bytes() for p in mt.REQ_DIR.glob("*.json")})
         self.assertEqual(first, committed, "run: python3 sim/macro-timing/timing.py gen-klt")
 
     def test_dut_copy_and_reduced_array_are_the_macro_smoke_bench(self):
@@ -595,7 +599,8 @@ class GradeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "r.json"
             p.write_text(json.dumps(rep))
-            return mt.record_markdown([p])
+            # The Sources table names the report file; a temp path is not content.
+            return re.sub(r"`[^`]*/r\.json`", "`r.json`", mt.record_markdown([p]))
 
     def test_clkq_duplicate_corner_is_open_whichever_copy_is_last(self):
         """#582: a corner the report carries twice is ambiguous. Neither copy
@@ -654,6 +659,191 @@ class GradeTest(unittest.TestCase):
         self.assertIn("RESULT: tt_25c_3.30v clkq_c20 OPEN (not collected)", out)
         self.assertEqual(sum(" PASS " in ln for ln in out.splitlines()), 26)
 
+
+def lost(corner, code="lost_shard"):
+    """A report corner as the fleet returns an unrun unit: `error`, no values."""
+    return dict(corner, status="error", measurements=[], diagnostics=[{"code": code}])
+
+
+def deck_stub(name, lost_ids=(), code="lost_shard", keep=()):
+    """`name`'s complete stub report with the corners in `lost_ids` unrun and
+    only the corners in `keep` present (every corner when `keep` is empty)."""
+    dk = mt.DECKS[name]()
+    values = {
+        f"q{b}_op{k}": 3.3 if o[6] >> b & 1 else 0.0
+        for k, o in enumerate(dk.ops)
+        if o[6] is not None
+        for b in range(32)
+    }
+    rep = stub_report(dk, [stub_corner("x", 3.3, values)])
+    corners = []
+    ids_by_key = dict(zip(klt_bench.matrix_keys(), mt.corner_ids()))
+    for c in rep["corners"]:
+        cid = ids_by_key[klt_bench.corner_key(c)]
+        if keep and cid not in keep:
+            continue
+        corners.append(lost(c, code) if cid in lost_ids else c)
+    return dk, dict(rep, corners=corners)
+
+
+def write_reps(reps, td):
+    paths = []
+    for i, rep in enumerate(reps):
+        p = Path(td) / f"r{i}.json"
+        p.write_text(json.dumps(rep))
+        paths.append(p)
+    return paths
+
+
+class FollowupTest(unittest.TestCase):
+    def test_followup_request_holds_only_the_uncollected_corners(self):
+        dk, rep = deck_stub("arc_d", lost_ids={"ss_25c_3.30v", "tt_25c_2.97v", "tt_125c_2.97v"})
+        with tempfile.TemporaryDirectory() as td:
+            _, _, _, _, picked = mt.merged(write_reps([rep], td))[0]
+            req = mt.followup_request(dk, picked, mt.FOLLOWUP_DIR)
+        tt = {"name": "tt", "sections": ["typical"]}
+        ss = {"name": "ss", "sections": ["ss"]}
+        self.assertEqual(
+            req["corners"],
+            {
+                "units": [
+                    {"process": tt, "supply_v": {"vvdd": 2.97}, "temperature_c": 25},
+                    {"process": tt, "supply_v": {"vvdd": 2.97}, "temperature_c": 125},
+                    {"process": ss, "supply_v": {"vvdd": 3.3}, "temperature_c": 25},
+                ]
+            },
+        )
+        strip = lambda r: {k: v for k, v in r.items() if k not in ("corners", "netlist")}
+        self.assertEqual(strip(req), strip(mt.klt_request(dk)))
+        self.assertEqual(req["netlist"], "../../testbench/tb_macro_timing_arc_d.klt.spice")
+        self.assertEqual(mt.uncollected(picked), ["tt_25c_2.97v", "tt_125c_2.97v", "ss_25c_3.30v"])
+
+    def test_followup_is_none_once_every_corner_has_values(self):
+        # a measured failure is a result: kept, never re-run
+        dk, rep = deck_stub("arc_d")
+        with tempfile.TemporaryDirectory() as td:
+            picked = mt.merged(write_reps([rep], td))[0][4]
+        self.assertEqual(mt.uncollected(picked), [])
+        self.assertIsNone(mt.followup_request(dk, picked, mt.FOLLOWUP_DIR))
+
+    def test_write_followups_merges_reports_and_removes_a_stale_request(self):
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_d", lost_ids=set(ids[:3]))
+        _, follow = deck_stub("arc_d", keep={ids[0]})
+        _, complete = deck_stub("clkq_c20")
+        with tempfile.TemporaryDirectory() as td:
+            paths = write_reps([complete, campaign, follow], td)
+            out = Path(td) / "requests" / "followup"
+            out.mkdir(parents=True)
+            stale = out / "clkq_c20.json"
+            stale.write_text("{}")
+            with redirect_stdout(io.StringIO()) as log:
+                written = mt.write_followups(paths, out)
+            self.assertEqual([p.name for p in written], ["arc_d.json"])  # deck priority order
+            self.assertFalse(stale.exists())
+            self.assertIn("clkq_c20: every corner collected", log.getvalue())
+            units = json.loads((out / "arc_d.json").read_text())["corners"]["units"]
+            self.assertEqual(len(units), 2)
+            self.assertEqual(units[0]["supply_v"], {"vvdd": 3.3})
+            self.assertTrue((out / "arc_d.json").read_text().endswith("\n"))
+
+    def test_write_followups_refuses_a_directory_holding_other_decks_requests(self):
+        ids = mt.corner_ids()
+        _, rep = deck_stub("arc_d", lost_ids={ids[0]})
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "followup"
+            out.mkdir()
+            other = out / "arc_a_r.json"
+            other.write_text("{}")
+            mine = out / "arc_d.json"
+            mine.write_text("old")
+            with self.assertRaises(SystemExit) as cm:
+                mt.write_followups(write_reps([rep], td), out)
+            self.assertIn("arc_a_r.json", str(cm.exception))
+            self.assertEqual(other.read_text(), "{}")  # unrelated files preserved
+            self.assertEqual(mine.read_text(), "old")  # nothing written or removed
+            other.unlink()
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual([p.name for p in mt.write_followups(write_reps([rep], td), out)], ["arc_d.json"])
+            self.assertEqual([p.name for p in out.glob("*.json")], ["arc_d.json"])
+
+    def test_merge_rejects_reports_with_different_netlist_identities(self):
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_d", lost_ids={ids[0]})
+        _, follow = deck_stub("arc_d", keep={ids[0]})
+        campaign["environment"] = {"netlist_identity": "sha256:21a3466e"}
+        follow["environment"] = {"netlist_identity": "sha256:c92fa3ef"}
+        with tempfile.TemporaryDirectory() as td:
+            ps = write_reps([campaign, follow], td)
+            for call in (mt.merged, mt.write_followups, mt.check_klt, mt.record_markdown):
+                with self.subTest(call=call.__name__), redirect_stdout(io.StringIO()):
+                    kw = {"out_dir": Path(td) / "o"} if call is mt.write_followups else {}
+                    with self.assertRaisesRegex(ValueError, "different netlist identities"):
+                        call(ps, **kw)
+            follow["environment"]["netlist_identity"] = "sha256:21a3466e"
+            self.assertEqual(len(mt.merged(write_reps([campaign, follow], td))[0][2]), 2)
+
+    def test_committed_followup_requests_are_the_campaigns_open_pairs(self):
+        base = REPO / "sim/macro-timing/corners/20261207-002231-6b85c777"
+        committed = {p.stem: json.loads(p.read_text()) for p in (mt.FOLLOWUP_DIR).glob("*.json")}
+        paths = sorted(base.glob("*/report.json"))
+        self.assertEqual(len(paths), len(mt.DECKS) - 1)  # clkq_c100 was never run
+        decks = {name: (dk, picked) for name, dk, _, _, picked in mt.merged(paths)}
+        self.assertEqual(set(committed), {n for n, (_, picked) in decks.items() if mt.uncollected(picked)})
+        for name, (dk, picked) in decks.items():
+            if name in committed:
+                self.assertEqual(mt.followup_request(dk, picked, mt.FOLLOWUP_DIR), committed[name], name)
+            else:
+                self.assertEqual(mt.uncollected(picked), [], name)
+
+    def test_check_klt_merges_a_campaign_and_its_followup(self):
+        ids = mt.corner_ids()
+        dk, campaign = deck_stub("arc_a_r", lost_ids={ids[0]})
+        _, follow = deck_stub("arc_a_r", keep={ids[0]})
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as td, redirect_stdout(out):
+            self.assertEqual(mt.check_klt(write_reps([campaign, follow], td)), 0)
+            self.assertEqual(mt.check_klt(write_reps([campaign], td)), 2)
+        self.assertIn(f"RESULT: arc_a_r = PASS over {len(ids)} corners from 2 reports", out.getvalue())
+        self.assertIn(f"RESULT: {ids[0]} arc_a_r OPEN (not collected (lost_shard))", out.getvalue())
+        self.assertIn(f"RESULT: arc_a_r = OPEN over {len(ids)} corners from 1 report", out.getvalue())
+
+    def test_record_reads_each_corner_from_the_first_report_with_values(self):
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_cen_w", lost_ids={ids[0], ids[1]})
+        _, follow = deck_stub("arc_cen_w", keep={ids[0]})
+        with tempfile.TemporaryDirectory() as td:
+            ps = write_reps([campaign, follow], td)
+
+            def corner_rows(order):
+                text = mt.record_markdown(order)
+                rows = [
+                    l
+                    for l in text.splitlines()
+                    if (l.startswith(f"| `{ids[0]}` |") or l.startswith(f"| `{ids[1]}` |")) and ("complete" in l or "not collected" in l)
+                ]
+                return rows, text
+
+            fwd, text = corner_rows(ps)
+            rev, _ = corner_rows(ps[::-1])
+        self.assertEqual(fwd, rev)
+        self.assertEqual(len(fwd), 2)
+        self.assertTrue(fwd[0].startswith(f"| `{ids[0]}` | complete |"), fwd[0])
+        self.assertTrue(fwd[1].startswith(f"| `{ids[1]}` | not collected (lost_shard) |"), fwd[1])
+        self.assertIn(f"| `arc_cen_w` | `{ps[0]}` | 25: ", text)
+        self.assertIn(f"| `arc_cen_w` | `{ps[1]}` | 1: `{ids[0]}` | -- |", text)
+        self.assertIn(f"| `arc_cen_w` | -- | 0 | 1 not collected (lost_shard): `{ids[1]}` |", text)
+        # the re-collected corner is one row, never one per report
+        self.assertEqual(sum(l.startswith(f"| `{ids[0]}` | complete |") for l in text.splitlines()), 1)
+
+    def test_a_still_uncollected_corner_keeps_the_latest_attempts_diagnostic(self):
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_wen", lost_ids={ids[0]}, code="lost_shard")
+        _, follow = deck_stub("arc_wen", lost_ids={ids[0]}, code="batch_no_capacity", keep={ids[0]})
+        with tempfile.TemporaryDirectory() as td:
+            text = mt.record_markdown(write_reps([campaign, follow], td))
+        self.assertIn(f"| `{ids[0]}` | not collected (batch_no_capacity) |", text)
+        self.assertIn(f"| `arc_wen` | -- | 0 | 1 not collected (batch_no_capacity): `{ids[0]}` |", text)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -40,6 +40,11 @@ env/
 # results under .klt/ beside the request file (views/fv_sram_256x32.json);
 # run output is never repo content.
 .klt/
+# klt sim's --resume unit checkpoint beside a batch report
+# (batch-complete.json): a duplicate of what the committed report.json
+# carries. batch-run-history.json is kept: once a run closes, klt replaces
+# the shard map with it, and it is where a completed member's job ids live.
+sim/**/corners/**/batch-complete.json
 /.loom/account-ranking.*
 # >>> loom-managed (do not edit) >>>
 # Loom runtime state (don't commit these)
