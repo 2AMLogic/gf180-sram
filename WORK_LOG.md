@@ -13,10 +13,17 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-07
 
+- **PR #583**: fix(sim): join timing reports to the corner matrix through the shared index
+- **PR #580**: test(sim): assert committed decks' DUT includes resolve to checked-in files
+- **PR #577**: refactor(sim): give the smoke renderer explicit banner and DUT include inputs
+- **PR #574**: chore(loom): resync installed Loom to v0.20.103
 - **PR #572**: fix: make the klt pin hints resolve signoff/klt-version where they appear
 - **PR #571**: refactor: emit the flat-block LVS request from one shared shell helper
 - **PR #568**: refactor(signoff): re-pin every manifest citation from the cited file in regenerate.sh
 - **PR #567**: feat(sim): measure macro pin timing for the 1RW SRAM Liberty tables
+- **Issue #582** (closed): Share KLT report corner indexing between access power and macro timing
+- **Issue #578** (closed): Assert each generated SPICE deck's DUT include resolves to a checked-in file
+- **Issue #576** (closed): Remove rendered SPICE parsing from the access-power generator
 - **Issue #569** (closed): Share the inline LVS request for five flat layout blocks
 - **Issue #566** (closed): Fix klayout-tools pin examples and missing-tool install hints
 - **Issue #565** (closed): regenerate.sh re-pins only 5 of the 11 manifest citations; one pass over each cited file's own provenance.input.content_hash removes the hand re-pin (item 5, 3d52ee97)
