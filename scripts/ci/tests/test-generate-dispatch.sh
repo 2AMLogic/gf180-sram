@@ -165,17 +165,18 @@ fi
 
 echo "=== 5. mutation self-check: '' routed to the full run (pre-0d20c24 defect) is caught ==="
 MUT="$FX/mut"
-mkdir -p "$MUT"
+mkdir -p "$MUT/layout/reports"
 sed -e 's/^if \[ \$# -eq 0 \]; then$/if [ $# -eq 0 ] || [ -z "${1:-}" ]; then/' \
-    "$GEN" > "$MUT/generate.sh"
-if ! grep -q '^if \[ \$# -eq 0 \] || \[ -z "\${1:-}" \]; then$' "$MUT/generate.sh"; then
+    "$GEN" > "$MUT/layout/reports/generate.sh"
+if ! grep -q '^if \[ \$# -eq 0 \] || \[ -z "\${1:-}" \]; then$' "$MUT/layout/reports/generate.sh"; then
     fail "mutation template drifted — sed no longer matches generate.sh's dispatch; update it"
 else
-    chmod +x "$MUT/generate.sh"
+    cp "$REPO_ROOT/layout/lvs_request.sh" "$MUT/layout/lvs_request.sh"
+    chmod +x "$MUT/layout/reports/generate.sh"
     : > "$CALL_LOG"
     mrc=0
     STUB_LOG="$CALL_LOG" STUB_EXIT=1 PATH="$FX/bin:$PATH" \
-        "$MUT/generate.sh" '' >"$FX/out" 2>"$FX/err" || mrc=$?
+        "$MUT/layout/reports/generate.sh" '' >"$FX/out" 2>"$FX/err" || mrc=$?
     GOT="$(keys_line "$FX/out")"
     if [ "$mrc" -eq 1 ] && [ "$GOT" = "0r." ] && [ -s "$CALL_LOG" ]; then
         pass "mutated dispatch reroutes '' to the full run (rc 1, 0r. entered, tool called) — the section-2 row fails on it"

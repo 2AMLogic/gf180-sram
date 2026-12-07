@@ -11,6 +11,30 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #564**: refactor: give the klayout-tools pin one owner, signoff/klt-version
+- **PR #563**: chore(loom): resync installed Loom to v0.20.101
+
+### 2026-12-06
+
+- **PR #561**: refactor(sim): remove the unused mint_records.py corner subcommand
+- **PR #560**: feat(views): generate the full-macro sram_256x32 LEF abstract
+- **Issue #201** (closed): Draw 1RW macro periphery and macro-level GDS with ratified pins
+- **Issue #252** (closed): Consolidate duplicated layout-generator helpers (_load, save_options)
+- **Issue #206** (closed): Assemble macro-level GDS with ratified pins; macro DRC and LVS
+- **PR #558**: feat: macro-level LVS with the bitcell kept hierarchical
+
+### 2026-12-05
+
+- **PR #556**: chore(loom): resync installed Loom to v0.20.92
+- **PR #553**: chore(loom): resync installed Loom to v0.20.87
+
+### 2026-12-04
+
+- **Issue #554** (closed): Remove stale extraction and yield status from the characterization report
+- **PR #555**: docs: clarify netlist provenance and yield criteria in the T1 report
+
 ### 2026-12-03
 
 - **PR #549**: fix: keep the deck-adapter full-grid test fixture inside its temp directory
