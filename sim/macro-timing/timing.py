@@ -44,7 +44,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import re
 import sys
 from pathlib import Path
@@ -74,16 +73,19 @@ DATA_P, DATA_T = 0x00000000, 0xFFFFFFFF
 # CLK-to-Q: per-bit Q load of each deck (fF).
 CLKQ_READS = 5  # timed read cycles (Q toggles on each)
 
-# Setup/hold offset grid of the single-pin arcs (ns): -0.25 and +0.5. The
+# Setup/hold offset grid of the single-pin arcs (ns): 0 and +0.75. The
 # sampling edge inside the macro is `clk_buf`, one inverter pair behind the
-# pin, so the critical offset sits near 0 on either side and a hold limit
-# near its slow corners is the larger of the two. Two offsets per sweep keep
-# these decks (one trial per offset, 2-4 cycles each) inside one fleet
-# campaign at all 27 corners: setup is bracketed as "passes at -0.25, fails
-# at +0.5" or a sentinel, hold as "fails at -0.25, passes at +0.5" or a
-# sentinel. `arc_d` / `arc_wen` carry the fine grid: their 32 per-bit pins run
-# 32 parallel trials at 0.1 ns steps over [-1.6, +1.5], bit i at grid point i.
-PIN_OFFSETS = (-0.25, 0.5)
+# pin, so both limits sit on the late side of the external edge: the fine
+# `arc_d` / `arc_wen` grids put the capture window at roughly
+# `T_su <= -0.3 ns` (an input arriving after the edge is still captured) and
+# `T_h` between +0.3 and +0.5 ns at the fast corners. Two offsets per sweep
+# keep these decks (one trial per offset, 2-4 cycles each) inside one fleet
+# campaign at all 27 corners: setup is bracketed as "passes at 0, fails at
+# +0.75" (`-0.75 < T_su <= 0`) or a sentinel, hold as "fails at 0, passes at
+# +0.75" (`0 < T_h <= +0.75`) or a sentinel. `arc_d` / `arc_wen` carry the
+# fine grid: their 32 per-bit pins run 32 parallel trials at 0.1 ns steps
+# over [-1.6, +1.5], bit i at grid point i.
+PIN_OFFSETS = (0.0, 0.75)
 BIT_OFFSETS = tuple(round(-1.6 + 0.1 * i, 2) for i in range(32))
 
 
@@ -312,8 +314,6 @@ DECKS = {
     "arc_gwen_w": lambda: deck_arc_gwen("w"),
     "clkq_c100": lambda: deck_clkq(100),
 }
-CLKQ_LOADS = tuple(sorted(k[len("clkq_c") :] for k in DECKS if k.startswith("clkq_c")))
-
 DECK_HEADER = {
     "clkq": "Rising-edge CLK-to-Q of the 256x32 macro (issue #559)",
     "arc": "Setup / hold of a registered macro input (issue #559)",
@@ -664,13 +664,34 @@ def map_text(cells: dict) -> str:
     return " ".join(f"{o:+g}:{s[0]}" for o, s in sorted(cells.items()))
 
 
+def sim_corner_id(corner) -> str:
+    """A report corner's `sim/` corner id (`ff_-40c_2.97v`), built from its
+    own axes: `klt sim` reports label corners `ff/2.970V/-40C`."""
+    from corner_matrix import corner_id
+
+    return corner_id(corner["process"], str(corner["temperature_c"]), f"{corner['supply_v']['vvdd']:.2f}")
+
+
+def matrix_rows(rep) -> list[tuple[str, dict | None]]:
+    """Every ratified corner id in matrix order with its report corner, or
+    None where the run did not collect it: a corner the fleet never returned
+    is an unmeasured row, never a missing one."""
+    from corner_matrix import corner_ids
+
+    by = {sim_corner_id(c): c for c in rep["corners"]}
+    return [(cid, by.get(cid)) for cid in corner_ids()]
+
+
 def check_klt(report) -> int:
     """Grade one deck's report; RESULT lines in the repo convention.
     Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
     name, dk, rep = deck_of(report)
     fail = open_ = 0
-    for c in rep["corners"]:
-        cid = c["corner_id"]
+    for cid, c in matrix_rows(rep):
+        if c is None:
+            print(f"RESULT: {cid} {name} OPEN (not collected)")
+            open_ += 1
+            continue
         if name.startswith("clkq"):
             g = grade_clkq(c, dk)
             st = g["status"]
@@ -727,8 +748,8 @@ def record_markdown(paths) -> str:
     for path in paths:
         name, dk, rep = deck_of(path)
         rows = {}
-        for c in rep["corners"]:
-            rows[c["corner_id"]] = grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)
+        for cid, c in matrix_rows(rep):
+            rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)) if c else None
         graded.append((name, dk, rows))
     for name, dk, rows in graded:
         if not name.startswith("clkq"):
@@ -738,6 +759,9 @@ def record_markdown(paths) -> str:
         out.append("|---|---|---|---|---|---|")
         for cid in sorted(rows, key=order.get):
             g = rows[cid]
+            if g is None:
+                out.append(f"| `{cid}` | not collected | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 |")
+                continue
             f = g["functional"]
             words = f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
             out.append(
@@ -758,6 +782,9 @@ def record_markdown(paths) -> str:
         out.append(head)
         out.append("|---|" + "---|---|" * len(keys))
         for cid in sorted(rows, key=order.get):
+            if rows[cid] is None:
+                out.append(f"| `{cid}` | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
+                continue
             maps = rows[cid]["maps"]
             cells = []
             for k in keys:
@@ -769,10 +796,44 @@ def record_markdown(paths) -> str:
         out.append("| Corner | sweep | map |")
         out.append("|---|---|---|")
         for cid in sorted(rows, key=order.get):
+            if rows[cid] is None:
+                continue
             for key, cells in rows[cid]["maps"].items():
                 out.append(f"| `{cid}` | {'/'.join(key)} | `{map_text(cells)}` |")
         out.append("")
+    out.append("#### External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)\n")
+    out += pulse_width_table()
+    out.append("")
     return "\n".join(out)
+
+
+PULSE_RECORD = HERE.parent / "min-clock-pulse" / "records" / "20261115-010427-185a422.md"
+_PULSE_ROW = re.compile(r"^\| `(\w+)/(\d\.\d{3})V/(-?\d+)C` \| ([^|]+) \| `([^`]+)` \| ([^|]+) \| `([^`]+)` \|$")
+
+
+def pulse_width_table(path=PULSE_RECORD) -> list[str]:
+    """The external CLK high/low limits of the ratified 27-corner functional
+    pulse sweep (`sim/min-clock-pulse`), re-keyed to the `sim/` corner ids.
+    Reused, not re-run: that sweep uses this bench's reduced array, 20 fF
+    bit-line stand-ins, 20 fF `Q` load and 0.1 ns input ramps, at 2 ns
+    resolution with a 4 ns floor."""
+    from corner_matrix import corner_ids
+
+    order = {c: i for i, c in enumerate(corner_ids())}
+    body = {}
+    for line in Path(path).read_text().splitlines():
+        m = _PULSE_ROW.match(line.strip())
+        if not m:
+            continue
+        proc, vdd, temp, hi, hmap, lo, lmap = m.groups()
+        cid = f"{proc}_{temp}c_{float(vdd):.2f}v"
+        body[cid] = f"| `{cid}` | {hi.strip()} | `{hmap}` | {lo.strip()} | `{lmap}` |"
+    if not body:
+        raise ValueError(f"no per-corner pulse rows found in {path}")
+    return [
+        "| Corner | min CLK high | high-axis map (ns:P/F) | min CLK low | low-axis map (ns:P/F) |",
+        "|---|---|---|---|---|",
+    ] + [body[c] for c in sorted(body, key=order.get)]
 
 
 def record(paths) -> int:

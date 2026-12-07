@@ -47,7 +47,18 @@ def stub_corner(cid, vdd, values, crossings=None):
 
 
 def stub_report(deck, corners):
-    return {"netlist": {"path": f"sim/macro-timing/testbench/tb_macro_timing_{deck.name}.klt.spice"}, "corners": corners}
+    """The stub corner at every ratified corner, in a report's own corner
+    shape (`process` / `temperature_c` / `supply_v` axes, klt's label): the
+    grader enumerates the whole matrix, and a stub with one corner would read
+    as 26 uncollected."""
+    import corner_matrix as cm
+
+    out = []
+    for proc, temp, vdd in cm.corners():
+        for c in corners:
+            d = dict(c, corner_id=f"{proc}/{float(vdd):.3f}V/{temp}C", process=proc, temperature_c=int(temp), supply_v={"vvdd": float(vdd)})
+            out.append(d)
+    return {"netlist": {"path": f"sim/macro-timing/testbench/tb_macro_timing_{deck.name}.klt.spice"}, "corners": out}
 
 
 def full_words(dk, k_by_label, vdd, word):
@@ -167,6 +178,23 @@ class FoldTest(unittest.TestCase):
         self.assertIn("non-monotonic", f["note"])
 
 
+class PulseReuseTest(unittest.TestCase):
+    def test_pulse_table_is_the_ratified_sweep_in_matrix_order(self):
+        import corner_matrix as cm
+
+        rows = mt.pulse_width_table()
+        self.assertEqual(len(rows), len(cm.corner_ids()) + 2)
+        self.assertEqual([r.split("|")[1].strip().strip("`") for r in rows[2:]], cm.corner_ids())
+        self.assertEqual(sum(r.count("grid floor") for r in rows[2:]), 28, "2 high-axis + 26 low-axis floors")
+
+    def test_pulse_table_refuses_a_record_without_rows(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "r.md"
+            p.write_text("# nothing\n")
+            with self.assertRaises(ValueError):
+                mt.pulse_width_table(p)
+
+
 class GradeTest(unittest.TestCase):
     def clkq_corner(self, delay_rise=4.0, delay_fall=4.5, drop=(), flip=()):
         dk = mt.deck_clkq(20)
@@ -234,15 +262,15 @@ class GradeTest(unittest.TestCase):
             if hit is None:
                 return dk0.ops[k][6] >> b & 1  # every other sampled cycle returns its own word
             kind, off = hit
-            captured = off <= -0.25 if kind == "setup" else off >= 0.25  # the modeled flop
+            captured = off <= 0.0 if kind == "setup" else off >= 0.25  # the modeled flop
             return (mt.DATA_T if captured else mt.DATA_P) >> b & 1
 
         dk, rep = self.arc_corner("arc_a_r", words)
         maps = mt.grade_arc(rep["corners"][0], dk)["maps"]
-        self.assertEqual(maps[("A", "read", "setup")], {-0.25: "PASS", 0.5: "FAIL"})
-        self.assertEqual(mt.bracket_text(mt.fold(maps[("A", "read", "setup")], "setup"), "setup"), "-0.50 < T_su <= +0.25 ns")
-        self.assertEqual(maps[("A", "read", "hold")], {-0.25: "FAIL", 0.5: "PASS"})
-        self.assertEqual(mt.bracket_text(mt.fold(maps[("A", "read", "hold")], "hold"), "hold"), "-0.25 < T_h <= +0.50 ns")
+        self.assertEqual(maps[("A", "read", "setup")], {0.0: "PASS", 0.75: "FAIL"})
+        self.assertEqual(mt.bracket_text(mt.fold(maps[("A", "read", "setup")], "setup"), "setup"), "-0.75 < T_su <= 0.00 ns")
+        self.assertEqual(maps[("A", "read", "hold")], {0.0: "FAIL", 0.75: "PASS"})
+        self.assertEqual(mt.bracket_text(mt.fold(maps[("A", "read", "hold")], "hold"), "hold"), "0.00 < T_h <= +0.75 ns")
 
     def test_precondition_miss_makes_the_trial_open(self):
         dk0 = mt.deck_arc_cen("r")

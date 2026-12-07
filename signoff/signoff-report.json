@@ -327,18 +327,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:2fd868a772d9b7daceb0e5161142c4071cc2164a95e4efb539c6ff96e5652e73",
+        "content_hash": "sha256:5aaec88230c7bba8218e9d908f15842c5fd381e6bac71bdede9151608a68b83b",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:2fd868a772d9b7daceb0e5161142c4071cc2164a95e4efb539c6ff96e5652e73",
+          "content_hash": "sha256:5aaec88230c7bba8218e9d908f15842c5fd381e6bac71bdede9151608a68b83b",
           "input_verified": true,
           "members": [
             {
               "path": "sim/README.md",
-              "content_hash": "sha256:268a5fb7391c87227744b574fb23402f3bd273c64e2501987bd4303f4ec8198a",
+              "content_hash": "sha256:b673d804ef75fff8034ef21d19d3a4822f264e74a5f29788da3c17d29ff6b722",
               "status": "verified"
             },
             {
@@ -384,6 +384,56 @@
             {
               "path": "sim/macro-smoke/testbench/tb_macro_write_read.klt.spice",
               "content_hash": "sha256:241e7bf449f9086ac3457f66bcab82590c8cb864a026b99b065c8ba433f9ee2b",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_a_r.klt.spice",
+              "content_hash": "sha256:847d63d61c4dbb0aad2d778184b44e6f1d53f675acc8a80997da59c543a0dbcf",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_a_w.klt.spice",
+              "content_hash": "sha256:af8a3b3fb945d1dfc7653ddfbee8b01b6be1125c423487bf71407338602ada02",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_cen_r.klt.spice",
+              "content_hash": "sha256:a34d186525fe3d82aeca864bd2c7ae70fa2b1bfbf754cb1552c5f97e7d6b5c3c",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_cen_w.klt.spice",
+              "content_hash": "sha256:4a4d64f1983c35cc7c83c4799f300430c25306b3f6813fd06de3621645ccc0f9",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_d.klt.spice",
+              "content_hash": "sha256:b1c53c24e9c9bb46ff89cd8fe48d624a70616aba2ab4a2f97a2c626133509502",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_gwen_r.klt.spice",
+              "content_hash": "sha256:5284353e20957836597185c3989b97d4f58e323df1ba726fddeecb8b1c9dccf8",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_gwen_w.klt.spice",
+              "content_hash": "sha256:f06334accac82c28bffb4940f52ab54ef330e29b71695032b1ccba393f67a8c6",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_wen.klt.spice",
+              "content_hash": "sha256:ec891fcad8a0f70afff237d50c3ddfa61e9644026c7dedbbfa9a89e833dbb99b",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_c100.klt.spice",
+              "content_hash": "sha256:59edc88bb1af60a1dbfe805a955af1facd7a929ffb740d473675b4f8a2123d11",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_c20.klt.spice",
+              "content_hash": "sha256:66b37085091a70054138bdfcb289342454e7dbcc899833c0515d89eb2feda0f2",
               "status": "verified"
             },
             {
@@ -492,7 +542,7 @@
               "status": "verified"
             }
           ],
-          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
+          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
         }
       }
     },
