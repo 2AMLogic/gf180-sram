@@ -6,7 +6,7 @@
 #
 #     ./views/check_model.sh
 #
-# klt resolution: `uvx --from klayout-tools=$(cat signoff/klt-version) klt`
+# klt resolution: `uvx --from klayout-tools==$(cat signoff/klt-version) klt`
 # when uv is present (the repo pin -- never a klt already on the host), else
 # a `klt` on PATH (how CI's harness job provides it, pip-installed from the
 # same pin).
