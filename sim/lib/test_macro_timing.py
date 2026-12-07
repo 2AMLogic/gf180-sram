@@ -619,7 +619,6 @@ def write_reps(reps, td):
 
 class FollowupTest(unittest.TestCase):
     def test_followup_request_holds_only_the_uncollected_corners(self):
-        ids = mt.corner_ids()
         dk, rep = deck_stub("arc_d", lost_ids={"ss_25c_3.30v", "tt_25c_2.97v", "tt_125c_2.97v"})
         with tempfile.TemporaryDirectory() as td:
             _, _, _, _, picked = mt.merged(write_reps([rep], td))[0]

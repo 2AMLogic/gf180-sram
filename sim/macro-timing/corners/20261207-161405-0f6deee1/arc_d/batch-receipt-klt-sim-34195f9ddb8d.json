@@ -1,0 +1,12 @@
+{
+  "completed_at": "2026-12-07T16:19:40.707073+00:00",
+  "job_id": "klt-sim-34195f9ddb8d",
+  "jobs_prefix": "jobs",
+  "launched_at": "2026-12-07T16:14:31.980083+00:00",
+  "profile": "batch-runner-submit",
+  "region": "us-east-1",
+  "request_sha256": "68fba819d1fb643ef47e4c4fc4f6881600704301c16b85e5f52a5738c0a79702",
+  "state": "done",
+  "unit_count": 2,
+  "units_sha256": "abf567218ebd4ef16f6ed52440d21d789020ccc3d979ab29f6603bab248b23cc"
+}
