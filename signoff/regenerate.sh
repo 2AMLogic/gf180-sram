@@ -19,16 +19,13 @@
 # checklist and item 11's grading rules itself, so no `--tiers-doc` is
 # passed and the report's `source_doc` is the bundled checklist. Grading
 # with the same distribution CI grades with (.github/workflows/ci.yml
-# `signoff` job) is what makes the committed report byte-reproducible;
-# keep this pin and that pin in sync.
+# `signoff` job) is what makes the committed report byte-reproducible.
 set -euo pipefail
-
-# Keep in sync with the `signoff` job's pip install in
-# .github/workflows/ci.yml.
-KLT_VERSION="0.8.0"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+
+KLT_VERSION="$(cat "$ROOT/signoff/klt-version")"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

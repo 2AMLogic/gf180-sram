@@ -145,8 +145,8 @@ def _lint(path: str, raw: str, allow_prefix: list[str]) -> None:
         sys.exit(
             "FATAL: klt (klayout-tools) is required on PATH to lint "
             f"the report built from {raw} before committing it.\n"
-            "       pip install klayout-tools==0.8.0   # first release with "
-            "`klt env-provenance lint-envelope`"
+            "       pip install \"klayout-tools==$(cat signoff/klt-version)\"   "
+            "# pinned released version"
         )
     cmd = ["klt", *LINT_SUBCOMMAND, "--format", "json"]
     for prefix in allow_prefix:
