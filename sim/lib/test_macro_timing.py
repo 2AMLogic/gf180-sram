@@ -204,6 +204,18 @@ class FoldTest(unittest.TestCase):
 
 
 class PulseReuseTest(unittest.TestCase):
+    FLOOR_ROW = "| `ff/3.300V/-40C` | 4 ns (grid floor) |"  # the pinned record's own `ff` high-supply grid-floor row
+
+    def pinned_lines(self) -> list[str]:
+        return mt.PULSE_RECORD.read_text().splitlines(keepends=True)
+
+    def table_of(self, lines) -> list[str]:
+        """`pulse_width_table` of a record holding `lines` in place of the pinned one."""
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "r.md"
+            p.write_text("".join(lines))
+            return mt.pulse_width_table(p)
+
     def test_pulse_table_is_the_ratified_sweep_in_matrix_order(self):
         import corner_matrix as cm
 
@@ -218,6 +230,35 @@ class PulseReuseTest(unittest.TestCase):
             p.write_text("# nothing\n")
             with self.assertRaises(ValueError):
                 mt.pulse_width_table(p)
+
+    def test_pulse_table_refuses_a_row_filed_under_another_voltage(self):
+        # `3.301V` rounds to the same `3.30v` id: no row may be accepted for a corner it does not name
+        lines = self.pinned_lines()
+        i = next(k for k, l in enumerate(lines) if l.startswith(self.FLOOR_ROW))
+        lines[i] = lines[i].replace("ff/3.300V/-40C", "ff/3.301V/-40C")
+        with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]; unexpected: \['ff/3\.301V/-40C'\]"):
+            self.table_of(lines)
+
+    def test_pulse_table_refuses_a_missing_corner(self):
+        lines = [l for l in self.pinned_lines() if not l.startswith(self.FLOOR_ROW)]
+        with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]"):
+            self.table_of(lines)
+
+    def test_pulse_table_refuses_a_repeated_corner(self):
+        # a second row under the same label used to replace the corner's own 4 ns grid-floor bound
+        lines = self.pinned_lines()
+        i = next(k for k, l in enumerate(lines) if l.startswith(self.FLOOR_ROW))
+        lines.insert(i + 1, lines[i].replace("| 4 ns (grid floor) | `4:P", "| 12 ns | `4:F"))
+        with self.assertRaisesRegex(ValueError, r"duplicate: \['ff/3\.300V/-40C'\]"):
+            self.table_of(lines)
+
+    def test_pulse_table_names_a_row_labelled_off_the_matrix_axes(self):
+        # a label no axis spells (`3.3V`) is unexpected by name, not silently skipped as a non-row
+        lines = self.pinned_lines()
+        i = next(k for k, l in enumerate(lines) if l.startswith(self.FLOOR_ROW))
+        lines[i] = lines[i].replace("ff/3.300V/-40C", "ff/3.3V/-40C")
+        with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]; unexpected: \['ff/3\.3V/-40C'\]"):
+            self.table_of(lines)
 
 
 class GradeTest(unittest.TestCase):
