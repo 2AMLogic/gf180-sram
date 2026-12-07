@@ -933,7 +933,7 @@ as the rollup above (`scripts/ci/check_evidence_format.py` check 6):
 
 ```bash
 python3 sim/lib/mint_sim_envelope.py > sim/signoff-sim-envelope.json
-./signoff/regenerate.sh   # re-pins items 5 and 8 from the cited files and re-grades the manifest
+./signoff/regenerate.sh   # re-pins the manifest from the cited files and re-grades it
 ```
 
 A superseding corner-sweep record changes the envelope's input pin with
@@ -942,5 +942,5 @@ transcribed values that no longer match the committed records -- re-mint,
 then re-run `./signoff/regenerate.sh`, which re-pins the manifest from the
 re-minted files and re-grades. If a future `klt sim` release grows a way
 to host these methodologies natively, re-run the sweep under the verb and
-first-party envelope.
+retire the mint in favor of a first-party envelope.
 
