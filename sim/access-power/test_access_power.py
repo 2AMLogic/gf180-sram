@@ -283,7 +283,7 @@ class TestGeneratorContract(unittest.TestCase):
         theirs = [ln for ln in smoke.gen_klt().splitlines() if not ln.startswith("*")]
         self.assertEqual(len(ours), len(theirs))
         diff = [(a, b) for a, b in zip(theirs, ours) if a != b]
-        self.assertEqual(diff, [(ap.SMOKE_INCLUDE, ap.OUR_INCLUDE)])
+        self.assertEqual(diff, [(smoke.DUT_INCLUDE, ap.OUR_INCLUDE)])
 
     def test_committed_body_and_request_match_the_generator(self):
         here = Path(__file__).resolve().parent
