@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate the socket descriptors + LEF abstracts (the storage-array core's
-# and the full 1RW macro's), re-run every check views/README.md reports a number
-# for, and re-run the PDK-free behavioural model check (issue #468). Run from
-# the repo root:
+# and the full 1RW macro's), the Liberty timing views, re-run every check
+# views/README.md reports a number for, and re-run the PDK-free behavioural
+# model check (issue #468). Run from the repo root:
 #
 #     ./views/verify.sh
 #
@@ -10,8 +10,10 @@
 # a *views self-check*, not a substitute for reading views/README.md's own
 # "Pin geometry" section on what geometry_source: synthesized/none mean here.
 # Steps 1-5 need the PDK (step 4, views/check_lef.py, needs only the klayout
-# module); step 6 (views/check_model.sh) does not and can be run on its own
-# from a fresh clone.
+# module; step 7's first half needs nothing but python3 and its second half
+# needs openroad plus the PDK's tech LEF); step 6 (views/check_model.sh) does
+# not and can be run on its own from a fresh clone. SKIP_LIBERTY_STA=1 skips
+# only the OpenSTA read of step 7.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -168,11 +170,25 @@ EOF
 hr "6. behavioural model (PDK-free): pin check + self-checking Icarus bench"
 ./views/check_model.sh
 
+hr "7. Liberty timing views: regenerate (twice), check, and read in OpenSTA"
+# views/check_liberty.py --fresh regenerates the views twice, requires both
+# runs and the committed files to be byte-identical, and reads every file
+# back with its own Liberty parser (also in CI: npm run test:liberty).
+# views/check_liberty_sta.py is the second read: OpenSTA reads each view
+# beside the macro LEF and must use the view's numbers in its timing checks
+# (needs openroad on PATH and the PDK's tech LEF; SKIP_LIBERTY_STA=1 skips).
+python3 views/check_liberty.py --fresh
+if [[ "${SKIP_LIBERTY_STA:-0}" == "1" ]]; then
+  echo "SKIP: SKIP_LIBERTY_STA=1 -- the OpenSTA read of the Liberty views was not run"
+else
+  python3 views/check_liberty_sta.py
+fi
+
 echo
 echo "All views/ checks passed."
-echo "(The committed reports under views/reports/ carry host-specific"
+echo "(The committed LEF reports under views/reports/ carry host-specific"
 echo " provenance -- klt/klayout versions, PDK content hashes -- that is"
-echo " expected to vary by install. Only the .lef and .socket.json files are"
-echo " checked byte-identical, matching layout/verify.sh's convention of not"
-echo " diffing JSON reports; the $MACRO reports' verdict fields are compared"
-echo " in step 5, the $ARRAY reports were minted by an older klt and are not.)"
+echo " expected to vary by install. The .lef and .socket.json files, and the"
+echo " Liberty views with their coverage report, are checked byte-identical;"
+echo " the $MACRO LEF reports' verdict fields are compared in step 5, the"
+echo " $ARRAY reports were minted by an older klt and are not.)"

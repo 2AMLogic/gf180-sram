@@ -1,16 +1,40 @@
 # views
 
 Generated abstract (`LEF`) views of the 256 x 32 storage-array core and of
-the full 256 x 32 1RW macro, plus the behavioural Verilog model of that
-macro, driven by [klayout-tools](https://github.com/2AMLogic/klayout-tools)
-(`klt`), per `CLAUDE.md`. This directory feeds `spec/sram.md`'s
-"Deliverables: GDS, LEF abstract, Liberty timing" row -- the LEF abstracts
-are the first of the two generated views to land (the array core's with
-issue #120, the full macro's with issue #199); Liberty timing
-(`spec/sram.md` deliverable 3) is the next seed, consuming the macro LEF's
-pin list plus `sim/access-time/`. The behavioural model (issue #468) is a
-*functional* view for consumers' RTL simulation, not one of those two
-generated views -- see "The behavioural Verilog model" below.
+the full 256 x 32 1RW macro, the generated Liberty timing views of that
+macro, plus the behavioural Verilog model of it, driven by
+[klayout-tools](https://github.com/2AMLogic/klayout-tools) (`klt`) where a
+`klt` verb exists, per `CLAUDE.md`. This directory is where `spec/sram.md`'s
+"Deliverables: GDS, LEF abstract, Liberty timing" row lands: the LEF
+abstracts (the array core's with issue #120, the full macro's with issue
+#199) and the Liberty timing views (`spec/sram.md` deliverable 3, issue
+#200, read from the macro pin-timing records of issue #559). The behavioural
+model (issue #468) is a *functional* view for consumers' RTL simulation, not
+one of the three deliverables -- see "The behavioural Verilog model" below.
+
+## Status (2026-12-07): Liberty timing views of the full 1RW macro
+
+`liberty/sram_256x32__<corner>.lib` holds one NLDM Liberty view per ratified
+corner, 27 files, generated (not hand-written) by `gen_liberty.py` from the
+append-only `sim/` records alone. Every number in them is the conservative
+end of a cell in a clean PASS row of the record it cites, and
+`reports/sram_256x32.liberty-coverage.json` names that row for each value.
+
+| | |
+|---|---|
+| Records | `sim/macro-timing/records/20261207-161405-0f6deee1.md` (#559, the merged 27-corner view of both collections) for CLK-to-Q and the setup / hold brackets; `sim/min-clock-pulse/records/20261115-010427-185a422.md` (#328) for the external `CLK` widths |
+| Corners | **27 shipped, 0 omitted.** Every deck the #200 acceptance criteria list carries a clean PASS row at every corner; any other corner would be in the coverage report as omitted with the cells of its own row |
+| Names | `spec/macro-interface-decision.md`'s rule `<macro>__<process>_<temp>_<volt>` (`sram_256x32__tt_025C_3v30`); `library (...)` equals the file stem; the cell is `sram_256x32`, the LEF `MACRO` and the model's module |
+| Interface | `A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]` as `pin` / `bus` groups and `VDD` / `VSS` as `pg_pin` -- the 109 pins of `design/check_macro_pins.py`'s `expected()`, the list the LEF is held to |
+| Clock-to-Q | one input slew (0.08 ns) by two `Q` loads (20 fF, 100 fF per bit): rise 2.485 .. 5.845 ns and fall 2.466 .. 5.795 ns at 20 fF, 2.888 .. 6.691 ns and 2.843 .. 6.544 ns at 100 fF over the 27 corners -- the last 50 % crossing of the slowest bit and read |
+| Setup / hold | the closed end of each bracket: `A`, `CEN` and `GWEN` 0.00 ns setup and 0.75 ns hold in read and in write mode; `D` setup -0.60 .. -0.30 ns and hold 0.30 .. 0.70 ns; `WEN` setup -0.60 .. -0.20 ns and hold 0.40 .. 0.70 ns. The `D` and `WEN` setup values are negative by measurement: the capture edge is the macro's buffered clock |
+| Min `CLK` width | high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` |
+| `views/check_liberty.py --fresh` | **pass** -- regenerates the views twice (byte-identical to each other and to the committed files) and reads every file back with its own Liberty parser: the 109-pin interface, each corner's own operating conditions, every timing check the acceptance criteria list, and every value traced to a clean PASS row of the record it cites. Runs in CI (`npm run test:liberty`); its tests are `scripts/ci/test_gen_liberty.py` (`npm run test`) |
+| `views/check_liberty_sta.py` | **pass** -- OpenROAD's OpenSTA reads all 27 views beside the macro LEF (no pin in one and not the other, no error, only the expected missing-`Q`-transition warnings) and uses the views' own numbers in 35 setup / hold / CLK-to-Q / pulse-width checks per corner. Not in CI: it needs `openroad` and the PDK |
+
+Everything above is reproduced end-to-end by `./views/verify.sh` (step 7,
+and the PDK-free half of it in CI). What the views do and do not state is in
+"The Liberty timing views" and "What this does and does not prove" below.
 
 ## Status (2026-12-06): a generated LEF abstract of the full 1RW macro
 
@@ -58,31 +82,43 @@ views/
   README.md                             this file
   verify.sh                             regenerate + re-run every check quoted here
   gen_socket.py                         generates both socket descriptors:
-                                        sram_256x32_array.socket.json from
-                                        layout/sram_256x32/generate.py's own drawn
-                                        label geometry, sram_256x32.socket.json
-                                        from the committed macro GDS
+                                         sram_256x32_array.socket.json from
+                                         layout/sram_256x32/generate.py's own drawn
+                                         label geometry, sram_256x32.socket.json
+                                         from the committed macro GDS
+  gen_liberty.py                        generates the Liberty timing views from the
+                                         sim/ records: liberty/*.lib (one per corner)
+                                         and reports/sram_256x32.liberty-coverage.json
+  check_liberty.py                      regenerates the Liberty views and checks every
+                                         file with its own Liberty parser (runs in CI)
+  check_liberty_sta.py                  reads every Liberty view in OpenSTA (OpenROAD)
+                                         beside the macro LEF and checks its arcs' numbers
   sram_256x32.socket.json               committed socket descriptor of the full
-                                        macro (109 pins, issue #199)
+                                         macro (109 pins, issue #199)
   sram_256x32.lef                       committed LEF abstract of the full macro
   sram_256x32_array.socket.json         committed, deterministic socket descriptor
   sram_256x32_array.lef                 committed LEF abstract, array core only
+  liberty/                              committed Liberty timing views of the full
+                                         macro, sram_256x32__<corner>.lib x 27 (#200)
   set_lef_foreign.py                    copies the socket origin into the klt LEF
   check_lef.py                          checks sram_256x32.lef against the macro
-                                        GDS, the #198 pin list and the model
+                                         GDS, the #198 pin list and the model
   sram_256x32.v                         behavioural (functional-only) Verilog model
-                                        of the 1RW macro, written from
-                                        spec/macro-interface-decision.md (issue #468)
+                                         of the 1RW macro, written from
+                                         spec/macro-interface-decision.md (issue #468)
   tb_sram_256x32.v                      self-checking Icarus bench for the model,
-                                        incl. the sim/macro-smoke OPS replay
+                                         incl. the sim/macro-smoke OPS replay
   fv_sram_256x32.json                   klt functional-verification request that
-                                        runs the bench (engine: icarus)
+                                         runs the bench (engine: icarus)
   check_model.sh                        the one command: pin check + bench, no PDK
   reports/
     sram_256x32.socket-check.json       committed klt socket-check response
     sram_256x32.lef-abstract.json       committed klt lef-abstract response
     sram_256x32_array.socket-check.json committed klt socket-check response
     sram_256x32_array.lef-abstract.json committed klt lef-abstract response
+    sram_256x32.liberty-coverage.json   committed coverage and provenance report of
+                                         the Liberty views: every corner shipped or
+                                         omitted, and the record row behind each value
 ```
 
 ## Scope: two LEF abstracts -- the full macro's, and the array core's
@@ -210,9 +246,17 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
    only, no PDK).
 5. It fails if anything but the host provenance in the two committed
    `sram_256x32` reports differs from this run's.
-6. It finishes with the PDK-free model check of "The behavioural Verilog
-   model" above (`views/check_model.sh`, which also runs standalone and in
-   CI's `harness` job).
+6. The PDK-free model check of "The behavioural Verilog model" above
+   (`views/check_model.sh`, which also runs standalone and in CI's `harness`
+   job).
+7. The Liberty timing views: `views/check_liberty.py --fresh` regenerates
+   them twice, requires both runs and the committed files to be
+   byte-identical, and reads every committed file back with its own Liberty
+   parser (the same command runs in CI as `npm run test:liberty`). Then
+   `views/check_liberty_sta.py` reads each view in OpenSTA beside the macro
+   LEF and requires OpenSTA to use the view's own numbers in its setup, hold,
+   CLK-to-Q and pulse-width checks; it needs `openroad` on `PATH` and the
+   PDK's tech LEF, and `SKIP_LIBERTY_STA=1` skips it.
 
 The commands individually, from the repo root (relative paths, so the
 reports carry no path but the one `tech_lef` field rewritten below):
@@ -257,6 +301,15 @@ python3 views/set_lef_foreign.py views/sram_256x32.socket.json views/sram_256x32
 
 # 6. the full macro: the LEF against the GDS, the pin list and the model
 uv run --with klayout python3 views/check_lef.py
+
+# 7. the Liberty timing views: regenerate (deterministic), then check. No PDK,
+# no klt, no openroad
+python3 views/gen_liberty.py
+python3 views/check_liberty.py --fresh
+
+# 8. the second read: every view in OpenSTA beside the macro LEF (openroad +
+# the PDK's tech LEF, resolved from $PDK_ROOT or `klt pdk find`)
+python3 views/check_liberty_sta.py
 ```
 
 ## The full-macro abstract (`sram_256x32.lef`, issue #199)
@@ -342,7 +395,8 @@ the repo's klt pin moves. The size is under the 8 MiB tracked-blob cap of
 
 * **A placed, routed macro.** `klt place-and-route` has not been run
   against this abstract, any more than against the array core's.
-* **Timing.** None, as for the model; that is #200.
+* **Timing.** None in the LEF or in the model; the Liberty timing views
+  are "The Liberty timing views" below.
 
 **Tool friction filed** while generating it (each reproduced on the pinned
 0.8.0 and still present in the latest release, 0.10.0):
@@ -356,6 +410,185 @@ true); [klayout-tools#9155](https://github.com/2AMLogic/klayout-tools/issues/915
 `tech_lef` is a home-absolute path, which klt's own
 `klt env-provenance lint-envelope` rejects (the committed report has it
 rewritten to `~`).
+
+## The Liberty timing views (`liberty/`, issue #200)
+
+**What they are.** 27 NLDM Liberty files, `sram_256x32__<corner>.lib`, one
+per corner of the ratified set of `spec/sram.md`, each carrying the timing
+the macro showed at its external pins: clock-to-`Q`, setup and hold on `A`,
+`CEN`, `GWEN`, `D` and `WEN`, and the minimum `CLK` high and low widths.
+`gen_liberty.py` writes them from committed evidence alone -- no PDK, no
+`klt`, no simulation -- so, like `sim/signoff-summary.md`, they are a
+derived artifact of the `sim/` records and are regenerated and byte-compared
+on every run of the checker.
+
+**Where every number comes from.** The generator reads the graded record
+`sim/macro-timing/records/20261207-161405-0f6deee1.md` (issue #559) and the
+pulse-width record `sim/min-clock-pulse/records/20261115-010427-185a422.md`
+(issue #328) that the timing record reuses; it does not re-grade the raw
+`klt sim` reports. The #559 record is the merged 27-corner view of both of
+its collections: the first, `20261207-002231-6b85c777.md`, stands as written
+with 73 corner-runs not collected and its 100 fF deck not run, and the
+second re-collected all 73 and ran that deck, so every deck now has 27 of 27
+corners with none failed or unmeasured. A corner ships only when every deck
+the acceptance criteria list carries a *clean* PASS row for it -- a complete
+sweep whose bracket carries no note, a CLK-to-Q row with every arc timed and
+no glitch. Any other corner would be written to the coverage report as
+omitted with the cells of its own row, never back-filled; against the
+committed records none is. Run against the first record alone the generator
+ships nothing and names, for every corner, the decks it lacks
+(`scripts/ci/test_gen_liberty.py` pins both outcomes).
+
+The record is read defensively, the pulse table included (#585: that table
+was imported elsewhere by a rounded label, so a wrong-voltage or duplicated
+row could slip in). Its 27 rows must be the ratified matrix, each once,
+joined by numeric axes at millivolt precision: an off-grid supply, a
+duplicated or a missing row, a minimum that its own pass/fail map
+contradicts, and a misstated grid-floor marker each stop the run. So do a
+copy of that table inside the timing record that disagrees with the pulse
+record, a deck table that disagrees with the record's own summary line, a
+corner that appears twice or not at all, a renamed column, a bracket whose
+open end is not below its closed end, and an "Exercised patterns" row that
+no longer states the transition the arc table below assumes. A record whose
+shape changed fails the generator rather than feeding it a wrong number.
+
+**Which end of a bracket is written.** The record brackets each
+constraint: `-0.50 < T_su <= -0.40 ns` for a setup sweep, `+0.40 < T_h <=
++0.50 ns` for a hold sweep, the closed end being the measured pass bound and
+the open end the first failing grid point. The view writes the closed end,
+which asks the more of the input in both cases: the latest arrival that
+passed for setup, the earliest departure that passed for hold. `T_su` is
+negative at the slow corners because the capture edge is the macro's
+buffered clock, one inverter pair behind the pin. Clock-to-`Q` is the *last*
+50 % crossing of each `Q` bit, the slowest over all 32 bits and every timed
+read (the record's own advice), which equals the first crossing here: no
+bit crossed twice at any corner. A pulse width is the smallest swept width
+that passed, so a corner at the sweep's 4 ns floor states 4 ns, which is the
+floor and not a measured minimum; the coverage report marks those 28 axes.
+
+**Table shape: what was measured, stated.** One input slew (the bench's
+0.1 ns linear ramp, 0 to 100 % of VDD, 0.08 ns at the library's 10-90 %
+thresholds, which the header sets) and two `Q` loads (20 and 100 fF per
+bit) were measured, so `cell_rise` and `cell_fall` are one-row, two-column
+tables and every constraint is a scalar. The header comment of each file
+says so and the checker holds the files to it.
+
+**Which arcs, under which condition.** Every `timing()` group carries the
+state its deck measured it under as its `when`, so one file serves read,
+write and idle cycles:
+
+| Pin | `timing_type` | `when` | Tables | Decks |
+|---|---|---|---|---|
+| `Q` (bus) | `rising_edge`, `non_unate` | `!CEN & GWEN` | `cell_rise`, `cell_fall`: 1 slew x 2 loads | `clkq_c20`, `clkq_c100` |
+| `A` (bus) | `setup_rising`, `hold_rising` | `!CEN & GWEN` (read) | rise and fall constraint | `arc_a_r` |
+| `A` (bus) | `setup_rising`, `hold_rising` | `!CEN & !GWEN` (write) | rise and fall constraint | `arc_a_w` |
+| `CEN` | `setup_rising` / `hold_rising` | `GWEN` (read), `!GWEN` (write) | `fall_constraint` / `rise_constraint` | `arc_cen_r`, `arc_cen_w` |
+| `GWEN` | `setup_rising` | `!CEN` | `rise_constraint` (a rise reads: the read bracket), `fall_constraint` (a fall writes: the write bracket) | `arc_gwen_r`, `arc_gwen_w` |
+| `GWEN` | `hold_rising` | `!CEN` | `fall_constraint` (read), `rise_constraint` (write) | `arc_gwen_r`, `arc_gwen_w` |
+| `D` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `rise_constraint` / `fall_constraint` | `arc_d` |
+| `WEN` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `fall_constraint` / `rise_constraint` | `arc_wen` |
+| `CLK` | `min_pulse_width` | -- | `rise_constraint` (the high width), `fall_constraint` (the low width) | `sim/min-clock-pulse` |
+
+`A` carries both rise and fall because its deck moved the address
+`0xA7 <-> 0x3C` as a group, bits `A[0]`, `A[1]`, `A[7]` falling while
+`A[3]`, `A[4]` rose. `CEN`, `GWEN`, `D` and `WEN` carry only the polarity
+their deck exercised -- `CEN` falls into a capture and rises out of it, `D`
+rises for setup and falls for hold, `WEN` the reverse -- because the record
+lists the opposite polarity as not exercised and #200 forbids claiming it.
+
+**Using a view.** `CEN` and `GWEN` select the arc. `set_case_analysis 0 CEN`
+with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
+`when`. What OpenSTA then does, read from its own reports on these files
+(`views/check_liberty_sta.py`, OpenROAD 26Q3-1510):
+
+* A negative setup is honoured as measured: with `D` setup `-0.40` the
+  data required time is 0.40 ns *after* the clock edge.
+* A `when` that case analysis leaves unknown does not drop the check: with
+  no case analysis at all every check of every mode is reported.
+* An unexercised polarity has no check -- a falling `D` gets no setup
+  check, a rising `D` no hold check, likewise `WEN` and `CEN` -- and a pin
+  held by `set_case_analysis` has none either. A consumer whose data changes
+  in the other polarity gets no report on it; that is the honest content of
+  the evidence, not an oversight.
+* `rise_constraint` is the minimum high pulse and `fall_constraint` the
+  minimum low pulse; the 1 x 2 tables interpolate linearly between the two
+  measured loads (3.80 ns at 0.06 pF between 3.622 and 4.185 ns) and a
+  reader extrapolates outside them on its own.
+* `Q` has no `rise_transition` / `fall_transition`, so OpenSTA warns
+  `STA-1210` twice per file and propagates a zero slew on `Q`: the delays
+  of whatever a consumer connects to `Q` are then computed from that zero
+  slew.
+
+**What a view does not state.** Nothing that was not measured: `Q` output
+transition times; any pin capacitance or `max_capacitance`; `min_period`
+and any cycle time (`spec/macro-interface-decision.md` ratifies none; the
+two pulse widths bound it instead); any power; dependence on slew; the
+opposite polarity of each single-polarity arc; and bit-to-bit equivalence
+of `D` and `WEN` (each bit supplied one grid offset per sweep) or of `A`
+(`A[2]`, `A[5]`, `A[6]` never moved, and only as a group). The numbers are
+schematic-level and nominal: the macro top netlist
+`design/netlist/sram_256x32.spice` at `8b483b6d` with a reduced array
+(rows 0, 15 and 41 populated, a 20 fF stand-in per bit line for the other
+rows) and no wire RC -- a full-array or extracted run would move every
+delay. **The macro is not LVS-verified** (issue #247 is open), so nothing
+yet ties that netlist to the committed layout.
+
+**Checks.** The views are read back three ways:
+
+1. `views/check_liberty.py` (CI, `npm run test:liberty`) does not import the
+   generator. It regenerates the views twice, requires both runs and the
+   committed files to be byte-identical, then reads each file with its own
+   parser of the Liberty grammar -- the same parser reads the foundry's 60
+   `gf180mcu_fd_ip_sram` files, with their tabs, `memory()` groups, omitted
+   semicolons and multi-row values -- and fails on a file that is not
+   ASCII, does not parse, repeats an attribute, carries the wrong library
+   name, corner or operating conditions, departs from the 109-pin interface
+   or the model's directions, has a `when` or `related_pin` naming no pin,
+   an unknown timing type or attribute, a repeated table, a table whose
+   values do not fit its template, or lacks a timing check the acceptance
+   criteria list. It then holds every table to the coverage report, every
+   coverage entry to the corner's own row of the record it cites, and the
+   number in the file to the conservative end of that cell, re-read
+   independently. The coverage report itself must be the ratified matrix,
+   each corner once, shipped with a file or omitted for cells its own row
+   carries. `scripts/ci/test_gen_liberty.py` (`npm run test`) pins each of
+   these on a fault that changes one thing.
+2. `views/check_liberty_sta.py` (`views/verify.sh` step 7) is the second,
+   independent read #200's acceptance criteria name, "a parser such as
+   OpenSTA read": OpenROAD's OpenSTA reads each view beside the committed
+   macro LEF and fails on a pin in one and not the other, on any error, and
+   on any warning but `STA-1210`; it then must use the view's own numbers
+   in 35 checks per corner -- `A`, `CEN`, `GWEN`, `D` and `WEN` setup and
+   hold in the mode each was measured, `Q` rise and fall at both loads, the
+   high and low pulse widths -- and must report none where the record has
+   no arc.
+3. `views/verify.sh` runs both after regenerating everything else in this
+   directory.
+
+**Comparison against the foundry's Liberty** (a cited sanity check, per
+#200's out-of-scope row; comparison, not copy). The nearest foundry macro's
+`gf180mcu_fd_ip_sram__sram256x8m8wm1__tt_025C_3v30.lib`
+(`~/.ciel/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/lib/`) states `CLK -> Q`
+6.50 .. 7.71 ns (`cell_rise`, 49 values) over seven slew points
+(0.02 .. 3.18 ns) and seven loads (0.010 .. 1.042 pF), two-dimensional
+setup / hold tables over
+slew, the clock widths as pin attributes (`min_pulse_width_high :
+3.287265`, `min_pulse_width_low : 3.891015`) and `min_period : 8.55972`.
+This repo's `sram_256x32__tt_025C_3v30.lib` states `CLK -> Q` 3.622 ns at
+20 fF and 4.185 ns at 100 fF at one slew, scalar constraints, the widths as
+a `min_pulse_width` timing group (6 ns and 4 ns, the 2 ns grid of a
+functional sweep), and no `min_period`. Same order of magnitude at the same
+corner; faster because it is a reduced-array schematic simulation with no
+wire RC rather than a characterized layout, and wider (32 bits against 8).
+Nothing more is concluded from the comparison.
+
+**Tool friction filed** while checking the views
+([klayout-tools#9384](https://github.com/2AMLogic/klayout-tools/issues/9384)):
+no `klt` verb reads a bare Liberty file, so #200's "`klt` verb if one
+exists" has no answer -- `klt sta` needs a netlist, a PDK and `openroad`,
+and the Liberty readers behind `techmap` / `synthesize` have no command-line
+surface. The checks above are this repo's own parser and OpenSTA until one
+exists.
 
 ## Pin geometry: every pin comes back `drawn`
 
@@ -512,15 +745,26 @@ change, not this directory's.
   self-checking Icarus bench. The bench checks first-edge access after
   reset, per-bit masking, output hold and the seven expected words in the
   reduced-array SPICE smoke trace.
+* Liberty timing views of the 1RW macro exist at all 27 ratified corners,
+  generated from the `sim/` records by `gen_liberty.py`, byte-deterministic,
+  and read back two ways: by this repo's own Liberty parser against the
+  ratified interface, the decision record's corner table and every value's
+  record row (`views/check_liberty.py`, in CI), and by OpenSTA beside the
+  macro LEF, every arc used at its stated number and every absent arc
+  absent (`views/check_liberty_sta.py`).
 
 **Does not prove**:
 
 * **A routable macro.** Place-and-route and a LEF-vs-netlist wiring
   cross-check remain untested for both abstracts.
-* **Liberty timing.** `spec/sram.md` deliverable 3, not started (the next
-  seed after this one). The behavioural model is **not** a substitute for
-  it: it has no timing at all, no `specify` block, no delays, and asserts
-  nothing about cycle time, clock-to-`Q`, or setup/hold.
+* **Timing of the shipped layout.** The Liberty views time the schematic
+  netlist with a reduced array and no wire RC, not the committed layout:
+  the macro is not LVS-verified (issue #247) and nothing was extracted.
+  They also state only what was measured -- no `Q` slew, no pin
+  capacitance, no cycle time, no power, and no constraint for the polarity
+  a deck did not exercise ("The Liberty timing views" above). The
+  behavioural model is **not** a substitute for them either: it has no
+  timing at all, no `specify` block, no delays.
 * **Model-vs-SPICE equivalence.** The `OPS` replay is agreement on one
   recorded vector set, not a proof the two descriptions agree everywhere --
   see "What the bench checks" above.
@@ -556,6 +800,19 @@ change, not this directory's.
 - [gf180-sram#121](https://github.com/2AMLogic/gf180-sram/issues/121) --
   added the Metal1 wordline landing pads that closed the
   `unroutable_pins[]` gap (all 256 `WL<row>` pins).
+- `sim/macro-timing/records/20261207-161405-0f6deee1.md` and
+  `sim/min-clock-pulse/records/20261115-010427-185a422.md` -- the records
+  every Liberty number is read from (issues #559 and #328);
+  `reports/sram_256x32.liberty-coverage.json` names the row behind each.
+- [gf180-sram#200](https://github.com/2AMLogic/gf180-sram/issues/200) --
+  the Liberty timing views; [gf180-sram#585](https://github.com/2AMLogic/gf180-sram/issues/585) --
+  the rounded-label pulse-table import this directory's generator checks
+  instead of trusting; [gf180-sram#247](https://github.com/2AMLogic/gf180-sram/issues/247) --
+  macro LVS, still open, which the Liberty views do not wait for and do not
+  claim.
+- [klayout-tools#9384](https://github.com/2AMLogic/klayout-tools/issues/9384) --
+  no `klt` verb reads a bare Liberty file, so the views are checked by this
+  repo's own parser and by OpenSTA.
 - [gf180-sram#468](https://github.com/2AMLogic/gf180-sram/issues/468) --
   published the behavioural model, its bench and its pin guard (this
   directory's `sram_256x32.v` / `tb_sram_256x32.v` / `fv_sram_256x32.json`
