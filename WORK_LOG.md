@@ -13,6 +13,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-07
 
+- **PR #586**: fix(sim): take the clock-pulse table's corners from the ratified matrix
+- **PR #581**: feat(sim): complete the macro pin timing corner coverage and add the 100 fF load point
+- **Issue #585** (closed): Use the ratified corner matrix for clock-pulse evidence
+- **Issue #559** (closed): Measure macro pin timing for the 1RW SRAM Liberty tables
 - **PR #583**: fix(sim): join timing reports to the corner matrix through the shared index
 - **PR #580**: test(sim): assert committed decks' DUT includes resolve to checked-in files
 - **PR #577**: refactor(sim): give the smoke renderer explicit banner and DUT include inputs
