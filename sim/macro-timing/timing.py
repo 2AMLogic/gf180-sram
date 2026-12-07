@@ -1154,7 +1154,7 @@ def record_markdown(paths) -> str:
 
 
 PULSE_RECORD = HERE.parent / "min-clock-pulse" / "records" / "20261115-010427-185a422.md"
-_PULSE_ROW = re.compile(r"^\| `(\w+)/(\d\.\d{3})V/(-?\d+)C` \| ([^|]+) \| `([^`]+)` \| ([^|]+) \| `([^`]+)` \|$")
+_PULSE_ROW = re.compile(r"^\| `([^`|]+)` \| ([^|]+) \| `([^`]+)` \| ([^|]+) \| `([^`]+)` \|$")
 
 
 def pulse_width_table(path=PULSE_RECORD) -> list[str]:
@@ -1162,24 +1162,45 @@ def pulse_width_table(path=PULSE_RECORD) -> list[str]:
     pulse sweep (`sim/min-clock-pulse`), re-keyed to the `sim/` corner ids.
     Reused, not re-run: that sweep uses this bench's reduced array, 20 fF
     bit-line stand-ins, 20 fF `Q` load and 0.1 ns input ramps, at 2 ns
-    resolution with a 4 ns floor."""
-    from corner_matrix import corner_ids
+    resolution with a 4 ns floor.
 
-    order = {c: i for i, c in enumerate(corner_ids())}
-    body = {}
+    Which corners the table holds, what each is called here and in what order
+    they print come from the ratified matrix (`corner_matrix`), never from
+    the record (#585). The record labels a corner as `klt sim` reported it --
+    process, supply to the millivolt, temperature, `ff/2.970V/-40C` -- and
+    each row's whole label is looked up among the labels the matrix owner
+    expects. Exactly one row per expected label: a duplicate, a missing or an
+    unexpected label is refused, so no bound can be filed under another
+    corner or replace the corner's own row."""
+    from corner_matrix import corner_id, corners
+
+    corner_of = {f"{p}/{float(v):.3f}V/{t}C": corner_id(p, t, v) for p, t, v in corners()}
+    rows = {}
     for line in Path(path).read_text().splitlines():
         m = _PULSE_ROW.match(line.strip())
-        if not m:
-            continue
-        proc, vdd, temp, hi, hmap, lo, lmap = m.groups()
-        cid = f"{proc}_{temp}c_{float(vdd):.2f}v"
-        body[cid] = f"| `{cid}` | {hi.strip()} | `{hmap}` | {lo.strip()} | `{lmap}` |"
-    if not body:
+        if m:
+            rows.setdefault(m.group(1), []).append(m.groups()[1:])
+    if not rows:
         raise ValueError(f"no per-corner pulse rows found in {path}")
+    faults = [
+        f"{what}: {labels}"
+        for what, labels in (
+            ("duplicate", sorted(k for k, r in rows.items() if len(r) > 1)),
+            ("missing", [k for k in corner_of if k not in rows]),
+            ("unexpected", sorted(k for k in rows if k not in corner_of)),
+        )
+        if labels
+    ]
+    if faults:
+        raise ValueError(f"pulse rows in {path} do not match the ratified corner matrix ({'; '.join(faults)})")
+    body = []
+    for source, cid in corner_of.items():
+        hi, hmap, lo, lmap = rows[source][0]
+        body.append(f"| `{cid}` | {hi.strip()} | `{hmap}` | {lo.strip()} | `{lmap}` |")
     return [
         "| Corner | min CLK high | high-axis map (ns:P/F) | min CLK low | low-axis map (ns:P/F) |",
         "|---|---|---|---|---|",
-    ] + [body[c] for c in sorted(body, key=order.get)]
+    ] + body
 
 
 def record(paths) -> int:
