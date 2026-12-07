@@ -273,6 +273,8 @@ class GradeTest(unittest.TestCase):
                         with redirect_stdout(io.StringIO()) as stdout:
                             self.assertEqual(mt.check_klt(rep), 2)
                         unmeasured = g["arcs_expected"] if name == "clk_x" else mt.CLKQ_READS
+                        if defect == "truncated":
+                            unmeasured = 32 if name == "clk_x" else 1
                         self.assertEqual(g["unmeasured"], unmeasured)
                         self.assertIn(f"glitch=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
 
@@ -300,10 +302,52 @@ class GradeTest(unittest.TestCase):
                     self.assertEqual(g["glitch"], 1)
                     crossings = [("rise", 4.0), ("fall", delay), ("rise", round(delay + 0.2, 3))]
                     self.assertEqual(g["glitches"][0], (cycle, 3, crossings))
-                    self.assertEqual(g["unmeasured"], 4)
+                    self.assertEqual(g["unmeasured"], int(cycle != len(dk.ops) - 1))
                     with redirect_stdout(io.StringIO()) as stdout:
                         self.assertEqual(mt.check_klt(rep), 1)
                     self.assertIn(f"glitch cycle={cycle} Q[3]", stdout.getvalue())
+
+    def test_clkq_clock_prefix_bounds_a_read_with_a_late_glitch(self):
+        for load_ff in (20, 100):
+            with self.subTest(load_ff=load_ff):
+                dk, rep = self.clkq_corner(load_ff=load_ff)
+                corner = rep["corners"][0]
+                measurements = {m["name"]: m for m in corner["measurements"]}
+                clk = measurements["clk_x"]["crossings"]
+                read = mt.TIMED_FIRST
+                t0 = clk["times"][read]
+                del clk["times"][read + 2:]
+                del clk["edges"][read + 2:]
+                clk["truncated"] = True
+                q = measurements["q3_x"]["crossings"]
+                q["times"][1:1] = [t0 + 18.5e-9, t0 + 19e-9]
+                q["edges"][1:1] = ["fall", "rise"]
+
+                g = mt.grade_clkq(corner, dk)
+                self.assertEqual(g["status"], "FAIL")
+                self.assertEqual((g["arcs"], g["glitch"], g["missing"], g["unmeasured"]), (31, 1, 0, 128))
+                self.assertEqual(g["glitches"], [(read, 3, [("rise", 4.0), ("fall", 18.5), ("rise", 19.0)])])
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(mt.check_klt(rep), 1)
+
+    def test_clkq_q_prefix_proves_a_missing_crossing_in_a_covered_read(self):
+        for load_ff in (20, 100):
+            with self.subTest(load_ff=load_ff):
+                read = mt.TIMED_FIRST
+                dk, rep = self.clkq_corner(drop={(read, 3)}, load_ff=load_ff)
+                corner = rep["corners"][0]
+                measurements = {m["name"]: m for m in corner["measurements"]}
+                q = measurements["q3_x"]["crossings"]
+                del q["times"][1:]
+                del q["edges"][1:]
+                q["truncated"] = True
+                measurements[f"q3_op{read}"]["value"] = None
+
+                g = mt.grade_clkq(corner, dk)
+                self.assertEqual(g["status"], "FAIL")
+                self.assertEqual((g["arcs"], g["glitch"], g["missing"], g["unmeasured"]), (155, 0, 1, 4))
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(mt.check_klt(rep), 1)
 
     def test_clkq_final_read_ends_at_the_request_stop(self):
         dk, rep = self.clkq_corner()
@@ -324,6 +368,29 @@ class GradeTest(unittest.TestCase):
                 m["value"] = 1.6  # inside the middle 20 % band: undefined
         self.assertEqual(mt.grade_clkq(c, dk)["status"], "FAIL")
         self.assertEqual(mt.check_klt(rep), 1)
+
+    def test_clkq_wrong_sample_fails_with_other_probes_missing(self):
+        for load_ff in (20, 100):
+            for missing_op in (3, 4, 5):
+                for clock_available in (True, False):
+                    with self.subTest(load_ff=load_ff, missing_op=missing_op, clock_available=clock_available):
+                        dk, rep = self.clkq_corner(load_ff=load_ff)
+                        corner = rep["corners"][0]
+                        measurements = {m["name"]: m for m in corner["measurements"]}
+                        t0 = measurements["clk_x"]["crossings"]["times"][mt.TIMED_FIRST]
+                        measurements["q3_x"]["crossings"]["times"][0] = t0 + 10e-9
+                        measurements["q3_op4"]["value"] = 0
+                        measurements[f"q0_op{missing_op}"]["value"] = None
+                        if not clock_available:
+                            corner["measurements"].remove(measurements["clk_x"])
+
+                        g = mt.grade_clkq(corner, dk)
+                        self.assertEqual(g["status"], "FAIL")
+                        self.assertEqual(g["functional"]["words_bad"], 1)
+                        self.assertEqual(g["functional"]["unmeasured_bits"], 1)
+                        with redirect_stdout(io.StringIO()) as stdout:
+                            self.assertEqual(mt.check_klt(rep), 1)
+                        self.assertIn("words_bad=1", stdout.getvalue())
 
     def arc_corner(self, name, word_fn, missing=()):
         dk = mt.DECKS[name]()

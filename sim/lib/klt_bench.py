@@ -149,11 +149,10 @@ def grade_ops_corner(corner, ops) -> dict:
     measurements `q_probes` emits, read against that corner's own VDD.
 
     Returns `status`, `words_bad`, `unmeasured_bits` and `undefined_bits`.
-    A word is bad if any of its bits is undefined or, while nothing is
-    unmeasured, it reads other than the expected word. The status is OPEN if
-    any sampled bit is unmeasured, else FAIL if any word is bad, else PASS;
-    a corner carrying no measurements at all is OPEN (fail closed), never a
-    crash."""
+    A word is bad if any measured bit is undefined or differs from the
+    expected bit. The status is OPEN if any sampled bit is unmeasured, else
+    FAIL if any word is bad, else PASS. A corner with no measurements is
+    OPEN."""
     vdd = corner["supply_v"]["vvdd"]
     vals = {}
     for m in corner.get("measurements") or []:
@@ -164,10 +163,12 @@ def grade_ops_corner(corner, ops) -> dict:
     for i, o in enumerate(ops):
         if o[6] is None:
             continue
-        got, und, unmeasured = read_word([vals.get((i, b)) for b in range(_WORD_BITS)], vdd)
+        probes = [vals.get((i, b)) for b in range(_WORD_BITS)]
+        got, und, unmeasured = read_word(probes, vdd)
         missing += unmeasured
         und_total += und
-        if und or (not missing and got != o[6]):
+        unknown_bits = sum(1 << b for b, value in enumerate(probes) if value is None)
+        if und or ((got ^ o[6]) & ~unknown_bits):
             bad += 1
     return {
         "status": "OPEN" if missing else "FAIL" if bad else "PASS",

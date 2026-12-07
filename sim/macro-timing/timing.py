@@ -554,10 +554,12 @@ def grade_clkq(corner, dk) -> dict:
     bit must cross 50 % of VDD in that word's direction inside the read's own
     cycle, up to the next measured CLK rise or the transient stop in the
     deck request. `first` and `last` are the first and last crossing delays.
-    An arc with a complete series and no crossing is `missing` (FAIL).
-    An unavailable or truncated series leaves the arc `unmeasured` (OPEN)
-    unless a wrong-way crossing proves a `glitch` (FAIL). The glitch report
-    records the cycle, bit, edges and crossing delays.
+    A returned CLK prefix bounds reads between its recorded edges. A Q
+    prefix covers crossings through its last timestamp. Within a bounded
+    read, a wrong-way crossing proves a glitch and a fully covered window
+    without a crossing proves a missing arc. Other incomplete arcs are
+    unmeasured. Proven failures, including bad functional samples, take
+    precedence over unmeasured evidence.
     """
     vals = _vals(corner)
     functional = grade_ops_corner(corner, dk.ops)
@@ -573,31 +575,34 @@ def grade_clkq(corner, dk) -> dict:
         "multi": 0,
         "glitch": 0,
         "missing": 0,
-        "unmeasured": 0,
         "glitches": [],
     }
     clk, clk_complete = _crossing_series(vals.get("clk_x", {}))
     times_clk = [t for t, direction in clk if direction == "rise"]
-    if not clk_complete or len(times_clk) != len(dk.ops):
-        out["status"] = FAIL if functional["status"] == FAIL else OPEN
-        out["unmeasured"] = out["arcs_expected"]
+    next_edges = times_clk[1:]
+    if clk_complete and len(times_clk) == len(dk.ops):
+        next_edges.append(float("inf"))
+    else:
+        # An unexpected edge count in a complete CLK series leaves the
+        # cycle numbering ambiguous. A truncated prefix can bound early reads.
+        if clk_complete or len(times_clk) > len(dk.ops):
+            next_edges = []
         out["note"] = f"clk_x has {len(times_clk)} recorded rising edges, need a complete series of {len(dk.ops)}"
         if corner.get("status") == "error" and not any(m.get("value") is not None for m in corner.get("measurements") or []):
             out["note"] = "not collected (" + ", ".join(sorted({d.get("code", "?") for d in corner.get("diagnostics") or []})) + ")"
-        return out
     tstop = transient_stop_ns(dk) * _NS
-    next_edges = times_clk[1:] + [float("inf")]
     q_series = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
-    for k in range(TIMED_FIRST, len(dk.ops)):
+    for k in range(TIMED_FIRST, len(next_edges)):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         t0, t1 = times_clk[k], next_edges[k]
+        window_end = min(t1, tstop)
         for b, (series, complete) in enumerate(q_series):
             hits = [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
             if any(e != direction for _, e in hits):
                 out["glitch"] += 1
                 out["glitches"].append((k, b, [(e, round((t - t0) / _NS, 3)) for t, e in hits]))
-            elif not complete:
-                out["unmeasured"] += 1
+            elif not complete and (not series or series[-1][0] < window_end):
+                continue
             elif not hits:
                 out["missing"] += 1
             else:
@@ -605,7 +610,8 @@ def grade_clkq(corner, dk) -> dict:
                 out["multi"] += len(hits) > 1
                 out[direction].append((hits[-1][0] - t0) / _NS)
                 out[direction + "_first"].append((hits[0][0] - t0) / _NS)
-    if functional["status"] == FAIL or out["glitch"] or out["missing"]:
+    out["unmeasured"] = out["arcs_expected"] - out["arcs"] - out["glitch"] - out["missing"]
+    if functional["words_bad"] or out["glitch"] or out["missing"]:
         out["status"] = FAIL
     elif functional["status"] == OPEN or out["unmeasured"]:
         out["status"] = OPEN
@@ -767,7 +773,7 @@ def check_klt(report) -> int:
             print(
                 f"RESULT: {cid} {name} {st} (arcs={g['arcs']}/{g['arcs_expected']}"
                 f" multi_crossing={g['multi']} glitch={g['glitch']} missing={g['missing']}"
-                f" unmeasured={g['unmeasured']}{extra})"
+                f" unmeasured={g['unmeasured']} words_bad={g['functional']['words_bad']}{extra})"
             )
             for k, b, xs in g["glitches"]:
                 print(f"RESULT: {cid} {name} glitch cycle={k} Q[{b}] crossings=" + ",".join(f"{e}@{t:+.3f}ns" for e, t in xs))
