@@ -174,9 +174,9 @@ commit_report "$WORK/lvs-macro-raw.json" "$OUT/lvs-macro.json" \
 # once at the end of the block.
 ARRAY64_GDS=layout/sram_64x128/sram_64x128_array.gds
 ARRAY64_REF=design/netlist/sram_64x128_array.spice
-KLT64=(uvx --from klayout-tools==0.8.0 --with klayout==0.30.12 klt)
 run_array64() {
 hr "0a. 64 x 128 array (issue #327): DRC, extract, LVS"
+KLT64=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" --with klayout==0.30.12 klt)
 "${KLT64[@]}" drc --deck gf180mcu --format json "$ARRAY64_GDS" > "$WORK/drc-array64-raw.json"
 commit_report "$WORK/drc-array64-raw.json" "$OUT/drc-array-64x128.json" \
   --print 'drc-array-64x128: {status} | violations: {violation_count}'
@@ -360,7 +360,7 @@ hr "5. ERC: array supply + tie read vs erc-supply-spec.json (klt erc, T1 item 11
 # reported degenerate lands in erc_coverage.skipped[] and is NOT evidence.
 # Needs the released klt 0.6.0 (ties[].well_layer:null + well_boxes,
 # klayout-tools#2255; tie fix klayout-tools#2186), e.g. put
-#     uvx --from "klayout-tools==0.8.0" klt
+#     uvx --from "klayout-tools==$(cat signoff/klt-version)" klt
 # in place of `klt` below.
 ERC_SPEC=layout/sram_256x32/erc-supply-spec.json
 klt erc "$ARRAY_GDS" "$ERC_SPEC" --format json > "$WORK/erc-array-full.json" || test $? -eq 4

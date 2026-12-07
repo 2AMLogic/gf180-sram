@@ -91,14 +91,13 @@ jobs:
 
       # The model bench in `npm run test:model` runs under
       # `klt functional-verification` with the icarus engine (issue #468);
-      # neither klt nor iverilog is on the stock runner image. Same
-      # klayout-tools pin as the signoff/provenance jobs; Icarus from apt
+      # neither klt nor iverilog is on the stock runner image. Icarus from apt
       # is enough -- the bench asserts function, not timing.
       - name: Install Icarus Verilog and the pinned klt for the model bench
         run: |
           sudo apt-get update
           sudo apt-get install -y iverilog
-          python3 -m pip install klayout-tools==0.8.0
+          python3 -m pip install "klayout-tools==$(cat signoff/klt-version)"
 
       - name: Run harness checks (Python unit tests + model bench + Loom guard tests)
         run: npm run check:ci
@@ -132,13 +131,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Keep this pin in sync with signoff/regenerate.sh's KLT_VERSION. The
-      # released registry wheel carries the git tag identity the freshness
+      # The released registry wheel carries the git tag identity the freshness
       # check asserts; same-version snapshots can grade differently.
       - name: Install the pinned grading klt (klayout-tools)
-        run: pip install klayout-tools==0.8.0
+        run: pip install "klayout-tools==$(cat signoff/klt-version)"
 
-      - name: Show the grading klt version (expect klt 0.8.0)
+      - name: Show the grading klt version
         run: klt --version
 
       - name: Re-grade the block manifest; require the committed report to match
@@ -157,10 +155,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Same pin as the `signoff` job above -- `klt env-provenance scan` has
-      # shipped since 0.8.0, so no second version is in play here.
+      # `klt env-provenance scan` has shipped since 0.8.0, so no second
+      # version is in play here.
       - name: Install the pinned klt (klayout-tools)
-        run: pip install klayout-tools==0.8.0
+        run: pip install "klayout-tools==$(cat signoff/klt-version)"
 
       # The mint-time half of the same rule: layout/reports/commit_report.py
       # is the single path by which generate.sh writes a report. Run here

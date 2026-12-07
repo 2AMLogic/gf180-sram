@@ -6,16 +6,16 @@
 #
 #     ./views/check_model.sh
 #
-# klt resolution: `uvx --from klayout-tools==0.8.0 klt` when uv is present
-# (the repo pin, the same way views/verify.sh and signoff/regenerate.sh pin
-# it -- never a klt already on the host), else a `klt` on PATH (how CI's
-# harness job provides it, pip-installed at the same version).
+# klt resolution: `uvx --from klayout-tools=$(cat signoff/klt-version) klt`
+# when uv is present (the repo pin -- never a klt already on the host), else
+# a `klt` on PATH (how CI's harness job provides it, pip-installed from the
+# same pin).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-KLT_VERSION="0.8.0"
+KLT_VERSION="$(cat "$ROOT/signoff/klt-version")"
 if command -v uvx >/dev/null 2>&1; then
   KLT="uvx --from klayout-tools==$KLT_VERSION klt"
 else
