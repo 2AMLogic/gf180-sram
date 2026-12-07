@@ -15,6 +15,8 @@ QUICK=0
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=lvs_request.sh
+source "$ROOT/layout/lvs_request.sh"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -93,9 +95,7 @@ hr "5c. extraction + LVS: column slices vs design/netlist/{precharge,io}_slice.s
 # each slice has several same-net supply rails.
 for cell in precharge_slice io_slice; do
   klt extract --deck gf180mcu "$COLUMN_DIR/$cell.gds" -o "$WORK/$cell.spice"
-  klt lvs "{\"layout\":{\"file\":\"$ROOT/$COLUMN_DIR/$cell.gds\",\"deck\":\"gf180mcu\",\"top\":\"$cell\"},\
-\"reference\":{\"netlist\":\"$ROOT/design/netlist/$cell.spice\",\"form\":\"subckt-call\"},\
-\"options\":{\"flatten_reference\":true}}"
+  klt lvs "$(flat_block_lvs_request "$COLUMN_DIR/$cell.gds" "$cell")"
 done
 
 hr "5d. DRC + extraction + LVS: row decoder / wordline-driver strip vs design/netlist/row_path.spice (issue #204)"
@@ -103,9 +103,7 @@ hr "5d. DRC + extraction + LVS: row decoder / wordline-driver strip vs design/ne
 # the strip fitting the array or the wordline RC (README "Row path").
 klt drc --deck gf180mcu "$ROW_GDS"
 klt extract --deck gf180mcu "$ROW_GDS" -o "$WORK/row_path.spice"
-klt lvs "{\"layout\":{\"file\":\"$ROOT/$ROW_GDS\",\"deck\":\"gf180mcu\",\"top\":\"row_path\"},\
-\"reference\":{\"netlist\":\"$ROOT/design/netlist/row_path.spice\",\"form\":\"subckt-call\"},\
-\"options\":{\"flatten_reference\":true}}"
+klt lvs "$(flat_block_lvs_request "$ROW_GDS" row_path)"
 
 hr "5e. DRC + extraction + LVS: sram_ctrl and col_decode vs design/netlist/{sram_ctrl,col_decode}.spice (issue #246)"
 # Block level only: two flat cells, each its own top. Says nothing about timing,
@@ -114,9 +112,7 @@ hr "5e. DRC + extraction + LVS: sram_ctrl and col_decode vs design/netlist/{sram
 for cell in sram_ctrl col_decode; do
   klt drc --deck gf180mcu "$CTRL_DIR/$cell.gds"
   klt extract --deck gf180mcu "$CTRL_DIR/$cell.gds" -o "$WORK/$cell.spice"
-  klt lvs "{\"layout\":{\"file\":\"$ROOT/$CTRL_DIR/$cell.gds\",\"deck\":\"gf180mcu\",\"top\":\"$cell\"},\
-\"reference\":{\"netlist\":\"$ROOT/design/netlist/$cell.spice\",\"form\":\"subckt-call\"},\
-\"options\":{\"flatten_reference\":true}}"
+  klt lvs "$(flat_block_lvs_request "$CTRL_DIR/$cell.gds" "$cell")"
 done
 
 hr "5f. macro pins: GDS labels vs the #198 pin list (issue #326)"
