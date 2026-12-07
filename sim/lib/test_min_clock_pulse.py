@@ -522,6 +522,42 @@ class FixtureGradingTest(unittest.TestCase):
         self.assertNotIn("Traceback", err)
         self.assertNotIn("MIN:", out)
 
+    def test_grade_set_axis_errors_are_one_per_axis_and_prefer_high(self):
+        """The axis diagnostics belong to the axis, not to a corner (#590):
+        both tag lists are validated once, high before low, before anything
+        folds. The message keeps naming the first sorted corner id as its
+        attribution, so a defect on both axes reports only the high one, and
+        a low-axis-only defect (a complete high axis) reports exactly one
+        low-axis line under that same corner id -- always exit 1, zero MIN
+        lines."""
+        by_tag = self.fixture_reports_by_tag()
+        first = min(EXPECTED_FOLD)  # the first sorted fixture corner: ff_-40c_2.97v
+        high_bad = self.fabricated("h04_l10", "h07_l10")
+        low_bad = self.fabricated("h10_l04", "h10_l03")
+        try:
+            both = [by_tag[t] for t in sorted(by_tag) if t not in ("h04_l10", "h10_l04")] + [high_bad, low_bad]
+            code, out, err = self.grade_set_captured(both)
+            self.assertEqual(code, 1)
+            self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
+            self.assertIn(
+                f"ERROR: {first}: high axis variant set does not match the grid"
+                " (missing: ['h04_l10']; unexpected: ['h07_l10'])",
+                err,
+            )
+            self.assertNotIn("low axis", err)  # the high axis is validated first
+            self.assertNotIn("Traceback", err)
+            low_only = [by_tag[t] for t in sorted(by_tag) if t != "h10_l08"]
+            code, out, err = self.grade_set_captured(low_only)
+            self.assertEqual(code, 1)
+            self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
+            self.assertEqual(
+                err.splitlines(),
+                [f"ERROR: {first}: low axis variant set does not match the grid (missing: ['h10_l08'])"],
+            )
+        finally:
+            Path(high_bad).unlink()
+            Path(low_bad).unlink()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
