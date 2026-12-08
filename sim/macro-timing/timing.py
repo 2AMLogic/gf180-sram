@@ -578,7 +578,7 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
     deck of this invocation is removed. A `*.json` for any other deck is left
     alone and refused up front, so the directory is exactly the open pairs
     of these reports or the call writes nothing."""
-    decks = {name: (dk, picked, srcs) for name, dk, _, srcs, picked in merged(paths)}
+    decks = {name: (dk, picked, srcs) for name, (dk, _, srcs, picked) in merged(paths).items()}
     unrelated = sorted(p.name for p in out_dir.glob("*.json") if p.stem not in decks) if out_dir.is_dir() else []
     if unrelated:
         raise SystemExit(
@@ -608,13 +608,15 @@ TIMED_FIRST = 4  # clkq: the first read whose Q transition is timed (cycle 4)
 _NS = 1e-9
 
 
-def deck_of(report) -> tuple[str, Deck]:
-    """(deck name, its Deck) from a report; the report dict if it was a path."""
+def deck_of(report) -> tuple[str, dict]:
+    """(deck name, the report) from a report; the report dict if it was a
+    path. Names the deck without constructing it: `merged` builds one Deck
+    per deck name, however many reports name it."""
     rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
     m = re.search(r"tb_macro_timing_(\w+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a macro-timing deck: {rep.get('netlist')}")
-    return m.group(1), DECKS[m.group(1)](), rep
+    return m.group(1), rep
 
 
 def _vals(corner) -> dict:
@@ -876,10 +878,12 @@ def netlist_identity(rep) -> str | None:
     return (rep.get("environment") or {}).get("netlist_identity")
 
 
-def merged(paths) -> list[tuple]:
-    """The decks of `paths` in first-seen order as `(name, dk, reps, paths,
-    picked)` tuples: the deck's reports and, per ratified corner id, the
-    report and corner it is read from (`picked[cid] == (report index, corner)`).
+def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
+    """The decks of `paths` in first-seen order as `{name: (dk, ident,
+    srcs, picked)}`: the deck, the netlist identity its first report
+    declares, the report paths in input order and, per ratified corner id,
+    the report and corner it is read from (`picked[cid] == (report index,
+    corner)`, an index into `srcs`).
 
     Several reports of one deck -- a campaign and the follow-up that
     re-collected what the fleet lost -- grade as one table: a corner is read
@@ -890,22 +894,21 @@ def merged(paths) -> list[tuple]:
 
     Reports of one deck must declare the same netlist identity; a mismatch
     raises `ValueError` before any corner is selected, so `followup`,
-    `check-klt` and `record` all refuse to mix circuit revisions.
+    `check-klt` and `record` all refuse to mix circuit revisions. Only the
+    selected corner rows outlive a report: the deck is built once per deck
+    name and a decoded report is dropped once its corners are selected.
     """
-    decks, index = [], {}
+    decks: dict[str, tuple[Deck, str | None, list[str], dict]] = {}
     for path in paths:
-        name, dk, rep = deck_of(path)
-        if name not in index:
-            index[name] = len(decks)
-            decks.append((name, dk, [], [], {}))
-        _, _, reps, srcs, picked = decks[index[name]]
-        ident, first_src = netlist_identity(rep), srcs[0] if srcs else None
-        if reps and ident != netlist_identity(reps[0]):
+        name, rep = deck_of(path)
+        if name not in decks:
+            decks[name] = (DECKS[name](), netlist_identity(rep), [], {})
+        _, ident, srcs, picked = decks[name]
+        if netlist_identity(rep) != ident:
             raise ValueError(
-                f"{path} and {first_src} are both `{name}` reports but declare different netlist identities "
-                f"({ident} vs {netlist_identity(reps[0])}): they measured different circuits and cannot merge"
+                f"{path} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
+                f"({netlist_identity(rep)} vs {ident}): they measured different circuits and cannot merge"
             )
-        reps.append(rep)
         srcs.append(str(path))
         for cid, rows in matrix_rows(rep):
             if not rows:
@@ -914,9 +917,9 @@ def merged(paths) -> list[tuple]:
             prev = picked.get(cid)
             if ran(c):
                 if prev is None or not ran(prev[1]):  # the first report with values wins
-                    picked[cid] = (len(reps) - 1, c)
+                    picked[cid] = (len(srcs) - 1, c)
             elif prev is None or not ran(prev[1]):  # else the latest attempt's record
-                picked[cid] = (len(reps) - 1, c)
+                picked[cid] = (len(srcs) - 1, c)
     return decks
 
 
@@ -925,7 +928,7 @@ def check_klt(reports) -> int:
     Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
     fail = open_ = 0
     reports = [reports] if isinstance(reports, (str, Path, dict)) else list(reports)
-    for name, dk, reps, _, picked in merged(reports):
+    for name, (dk, _, srcs, picked) in merged(reports).items():
         deck_fail = deck_open = 0
         for cid in corner_ids():
             _, c = picked.get(cid, (None, None))
@@ -963,7 +966,7 @@ def check_klt(reports) -> int:
         open_ += deck_open > 0
         print(
             f"RESULT: {name} = {'FAIL' if deck_fail else 'OPEN' if deck_open else 'PASS'}"
-            f" over {len(corner_ids())} corners from {len(reps)} report{'s' if len(reps) != 1 else ''}"
+            f" over {len(corner_ids())} corners from {len(srcs)} report{'s' if len(srcs) != 1 else ''}"
         )
     return 1 if fail else 2 if open_ else 0
 
@@ -1047,7 +1050,7 @@ def source_lines(decks) -> list[str]:
     no report has values for, grouped by the latest attempt's diagnostic. A
     deck whose every corner was collected says `none` in that column."""
     rows = ["| Deck | Report | Corners read from it | Not collected |", "|---|---|---|---|"]
-    for name, dk, reps, srcs, picked in decks:
+    for name, (dk, _, srcs, picked) in decks.items():
         for i, src in enumerate(srcs):
             got = [cid for cid in corner_ids() if picked.get(cid, (None,))[0] == i and ran(picked[cid][1])]
             rows.append(f"| `{name}` | `{src}` | {len(got)}: {ids_text(got)} | -- |")
@@ -1070,7 +1073,7 @@ def record_markdown(paths) -> str:
     order = {c: i for i, c in enumerate(corner_ids())}
     decks = merged(paths)
     out, graded = [], []
-    for name, dk, reps, _, picked in decks:
+    for name, (dk, _, _, picked) in decks.items():
         rows, errs, dups = {}, {}, {}
         for cid in order:
             c = picked.get(cid, (None, None))[1]

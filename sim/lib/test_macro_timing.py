@@ -740,7 +740,7 @@ class FollowupTest(unittest.TestCase):
     def test_followup_request_holds_only_the_uncollected_corners(self):
         dk, rep = deck_stub("arc_d", lost_ids={"ss_25c_3.30v", "tt_25c_2.97v", "tt_125c_2.97v"})
         with tempfile.TemporaryDirectory() as td:
-            _, _, _, _, picked = mt.merged(write_reps([rep], td))[0]
+            _, _, _, picked = mt.merged(write_reps([rep], td))["arc_d"]
             req = mt.followup_request(dk, picked, mt.FOLLOWUP_DIR)
         tt = {"name": "tt", "sections": ["typical"]}
         ss = {"name": "ss", "sections": ["ss"]}
@@ -763,7 +763,7 @@ class FollowupTest(unittest.TestCase):
         # a measured failure is a result: kept, never re-run
         dk, rep = deck_stub("arc_d")
         with tempfile.TemporaryDirectory() as td:
-            picked = mt.merged(write_reps([rep], td))[0][4]
+            picked = mt.merged(write_reps([rep], td))["arc_d"][3]
         self.assertEqual(mt.uncollected(picked), [])
         self.assertIsNone(mt.followup_request(dk, picked, mt.FOLLOWUP_DIR))
 
@@ -822,14 +822,46 @@ class FollowupTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "different netlist identities"):
                         call(ps, **kw)
             follow["environment"]["netlist_identity"] = "sha256:21a3466e"
-            self.assertEqual(len(mt.merged(write_reps([campaign, follow], td))[0][2]), 2)
+            self.assertEqual(len(mt.merged(write_reps([campaign, follow], td))["arc_d"][2]), 2)
+
+    def test_merging_builds_each_deck_once_and_keeps_only_the_selected_rows(self):
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_d", lost_ids={ids[0]})
+        _, follow = deck_stub("arc_d", keep={ids[0]})
+        _, other = deck_stub("clkq_c20")
+        for rep in (campaign, follow):
+            rep["environment"] = {"netlist_identity": "sha256:21a3466e"}
+        built, orig = [], mt.Deck.__init__
+
+        def counting(self, name):
+            built.append(name)
+            orig(self, name)
+
+        mt.Deck.__init__ = counting
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                paths = write_reps([campaign, follow, other], td)
+                decks = mt.merged(paths)
+        finally:
+            mt.Deck.__init__ = orig
+        self.assertEqual(built, ["arc_d", "clkq_c20"])  # one Deck per deck name, however many reports name it
+        self.assertEqual(list(decks), ["arc_d", "clkq_c20"])  # first-seen order
+        dk, ident, srcs, picked = decks["arc_d"]
+        self.assertEqual((dk.name, ident), ("arc_d", "sha256:21a3466e"))  # the first report's identity
+        self.assertEqual(srcs, [str(p) for p in paths[:2]])
+        self.assertEqual({i for i, _ in picked.values()}, {0, 1})  # every report index addresses `srcs`
+        self.assertEqual([cid for cid, (i, _) in picked.items() if i == 1], [ids[0]])  # the re-collected corner
+        self.assertEqual(picked[ids[0]][1], follow["corners"][0])
+        row_of = {klt_bench.corner_key(c): c for c in campaign["corners"]}
+        self.assertEqual(picked[ids[1]][1], row_of[klt_bench.matrix_keys()[1]])
+        self.assertEqual(decks["clkq_c20"][2], [str(paths[2])])
 
     def test_committed_followup_requests_are_the_campaigns_open_pairs(self):
         base = REPO / "sim/macro-timing/corners/20261207-002231-6b85c777"
         committed = {p.stem: json.loads(p.read_text()) for p in (mt.FOLLOWUP_DIR).glob("*.json")}
         paths = sorted(base.glob("*/report.json"))
         self.assertEqual(len(paths), len(mt.DECKS) - 1)  # clkq_c100 was never run
-        decks = {name: (dk, picked) for name, dk, _, _, picked in mt.merged(paths)}
+        decks = {name: (dk, picked) for name, (dk, _, _, picked) in mt.merged(paths).items()}
         self.assertEqual(set(committed), {n for n, (_, picked) in decks.items() if mt.uncollected(picked)})
         for name, (dk, picked) in decks.items():
             if name in committed:
