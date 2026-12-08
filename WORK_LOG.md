@@ -13,6 +13,13 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-08
 
+- **PR #614**: chore(loom): resync installed Loom to v0.20.112
+- **PR #613**: docs: drop closed-issue rows from ROADMAP "Blocked and waiting"
+- **PR #612**: refactor: share one klt report corner label formatter in klt_bench
+- **PR #593**: docs(sim): state write-margin bench's stiff-VDD BLB bias
+- **Issue #611** (closed): Share the klt report corner label formatter instead of two hand-built copies
+- **Issue #609** (closed): ROADMAP.md "Blocked and waiting" still lists four closed issues as waiting (#230, #272, #252, #197)
+- **Issue #588** (closed): write-margin bench: stiff VDD complement bit line makes L_trip optimistic; state or re-bench
 - **PR #608**: docs: refresh ROADMAP entries that still name landed or closed work
 - **PR #607**: refactor: build Liberty corner lookups once per record table in gen_liberty
 - **Issue #606** (closed): ROADMAP.md Now list and Blocked table still name landed work (items 2-4, closed #201/#206)
