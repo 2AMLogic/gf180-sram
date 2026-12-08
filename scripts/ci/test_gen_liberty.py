@@ -13,6 +13,9 @@ must catch it:
   CLK-to-Q crossing and the smallest passing pulse width;
 * each shipped corner's tables are built once, in matrix order, and its
   Liberty file and the coverage report are both written from that one list;
+* the corner matrix is materialized once per record table -- one ordered id
+  list per timing table, one numeric-axes lookup per pulse table -- and never
+  once per row (#603);
 * only the polarity a deck exercised gets a constraint, and each ``when``
   selects the mode its deck measured;
 * a corner lacking a clean PASS row for one deck is omitted with the cells of
@@ -379,6 +382,20 @@ class GeneratorTest(Scratch):
             built_for(self.single_omission()),
             [c for c in gl.corner_ids() if c != "ss_25c_3.30v"],
         )
+
+    def test_the_corner_matrix_is_built_once_per_table(self):
+        """`collect()` materializes the matrix once per table it reads -- one
+        numeric-axes lookup for the pulse record, one ordered id list per
+        timing table -- and once more to walk the corners, never once per
+        row (#603)."""
+        with mock.patch.object(
+            gl, "corners", wraps=gl.corners
+        ) as axes, mock.patch.object(
+            gl, "corner_ids", wraps=gl.corner_ids
+        ) as ids:
+            gl.collect(TIMING, PULSE)
+        self.assertEqual(axes.call_count, 2)
+        self.assertEqual(ids.call_count, 1 + len(gl.REQUIRED_DECKS))
 
     def test_a_noted_bracket_is_not_a_clean_pass(self):
         cid = "ff_25c_3.63v"
