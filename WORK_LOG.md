@@ -11,8 +11,31 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-08
+
+- **PR #608**: docs: refresh ROADMAP entries that still name landed or closed work
+- **PR #607**: refactor: build Liberty corner lookups once per record table in gen_liberty
+- **Issue #606** (closed): ROADMAP.md Now list and Blocked table still name landed work (items 2-4, closed #201/#206)
+- **PR #605**: docs: refresh README and ROADMAP deliverable status for the shipped macro views
+- **PR #604**: refactor(sim): merge macro timing reports into one deck group per deck name
+- **Issue #603** (closed): Build Liberty record corner lookups once per table
+- **PR #602**: refactor: build Liberty corner tables once per corner in gen_liberty
+- **PR #601**: test: generate the Liberty checker fixture once per class
+- **Issue #600** (closed): Write-margin pass rule is strictly positive, but the margin's net bias near zero is unbounded
+- **Issue #599** (closed): Generate the Liberty checker test fixture once per class
+- **Issue #598** (closed): Build Liberty timing tables once per corner
+- **PR #597**: test(ci): dedupe scripts/ci file-path loaders onto load_module
+- **Issue #595** (closed): Dedupe _load in test_macro_lvs.py onto layout.common.load_module
+- **Issue #594** (closed): Keep only selected corner rows when merging macro timing reports
+- **PR #592**: refactor(sim): validate pulse sweep variants once per axis in grade-set
+- **Issue #591** (closed): Root README.md and ROADMAP.md understate which spec/sram.md deliverables are on main
+- **Issue #590** (closed): Validate pulse sweep variants once per axis
+- **Issue #197** (closed): Macro-interface LEF and Liberty views, and unratified pin details, needed by an SoC consumer
+
 ### 2026-12-07
 
+- **PR #589**: feat: generate Liberty timing views of the 1RW SRAM macro
+- **Issue #200** (closed): Generate Liberty timing views for the 1RW macro across ratified corners
 - **PR #586**: fix(sim): take the clock-pulse table's corners from the ratified matrix
 - **PR #581**: feat(sim): complete the macro pin timing corner coverage and add the 100 fF load point
 - **Issue #585** (closed): Use the ratified corner matrix for clock-pulse evidence
