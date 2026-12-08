@@ -573,9 +573,23 @@ class GeneratorTest(Scratch):
 
 
 class CheckerTest(Scratch):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._baseline_tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._baseline_tmp.cleanup)
+        cls.baseline = Path(cls._baseline_tmp.name) / "out"
+        proc = generate(cls.baseline, TIMING, PULSE)
+        if proc.returncode != 0:
+            raise AssertionError(
+                "the baseline generator failed: "
+                f"{proc.stdout.strip()} {proc.stderr.strip()}"
+            )
+
     def setUp(self):
         super().setUp()
-        self.out = self.gen()
+        self.out = self.tmp / "out"
+        shutil.copytree(self.baseline, self.out)
         self.spec, (self.pins, self.directions) = cl.spec_corners(), cl.expected_pins()
         self.timing, self.pulse = cl.record_tables(TIMING), cl.record_tables(PULSE)
         self.report = coverage(self.out)
