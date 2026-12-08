@@ -327,18 +327,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:be2d1da6eff54b900231692396c58a1fd3a37bccf3d945ac0f98d6bad6c9d3d4",
+        "content_hash": "sha256:0c7c2bba04d3ff09ed1e708ef2de262246c2ac796c0bee081862db900054c6a8",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:be2d1da6eff54b900231692396c58a1fd3a37bccf3d945ac0f98d6bad6c9d3d4",
+          "content_hash": "sha256:0c7c2bba04d3ff09ed1e708ef2de262246c2ac796c0bee081862db900054c6a8",
           "input_verified": true,
           "members": [
             {
               "path": "sim/README.md",
-              "content_hash": "sha256:1f26e0619d413411150ba6ed61b21da6389b6288951aec9485c3255da220dd71",
+              "content_hash": "sha256:8930b6e880b54501aa39982b7cf250f63d51f72b381e5e77d56761fc916d91ae",
               "status": "verified"
             },
             {
@@ -538,7 +538,7 @@
             },
             {
               "path": "sim/write-margin/testbench/tb_write_margin.spice",
-              "content_hash": "sha256:318b50cc771f8608c571174736142d7a09b33fee2b7ba50f85c12825f8714a77",
+              "content_hash": "sha256:c8bbf79faabbf628b34e9470b8c67074f8e486b5057841b875b44c2dc3c3190c",
               "status": "verified"
             }
           ],
