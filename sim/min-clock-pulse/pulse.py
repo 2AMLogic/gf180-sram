@@ -339,13 +339,15 @@ def grade_set(reports) -> int:
     a sentinel (OPEN / >= max) -- recorded evidence, not a crash; 1 on a
     structural problem (a variant off the grid, an axis missing or repeating
     a variant, a corner short of the full variant set, or reports disagreeing
-    on the corner-id set). Completeness is a SET test against grid_tags(axis)
-    per corner and axis -- never a count -- so an on-axis off-grid tag cannot
-    substitute for an omitted grid point (#365, #382); every corner is
-    validated before anything prints, so no MIN line precedes an ERROR."""
+    on the corner-id set). Every report must carry the same corner-id set, so
+    the supplied variant tags are the same under every corner: completeness
+    is therefore a SET test against grid_tags(axis) ONCE per axis -- never a
+    count, never per corner -- so an on-axis off-grid tag cannot substitute
+    for an omitted grid point (#365, #382); both tag lists are validated
+    before anything folds, so no MIN line precedes an ERROR."""
     by_axis = {}  # corner_id -> {"high": {width: status}, "low": {...}}
-    seen_axes = {}  # corner_id -> {"high": [tags], "low": [tags]}: one append
-    # per report-axis visit.
+    seen_axes = {"high": [], "low": []}  # axis -> [tags], one append per
+    # report-axis visit (the 10/10 baseline lands on both).
     corner_ids = None  # every report must carry the same corner-id set
     first_tag = None  # the report corner_ids was seeded from (#403)
     sentinels = 0
@@ -381,17 +383,19 @@ def grade_set(reports) -> int:
         if high == CLK_HIGH_HELD and low == CLK_LOW_HELD:
             axes.append(("low", low))  # the shared baseline is the low axis's 10 ns point
         for axis, width in axes:
+            seen_axes[axis].append(tag)
             for cid, v in verdicts.items():
                 by_axis.setdefault(cid, {"high": {}, "low": {}})[axis][width] = v["status"]
-                seen_axes.setdefault(cid, {"high": [], "low": []})[axis].append(tag)
-    # Validation pass: every corner, every axis, checked before any output
-    # (#382 AC3) -- a defect confined to a late-sorting corner must not let
-    # earlier corners print MIN lines first.
-    cells_by_cid = {}
-    for cid in sorted(by_axis):
-        cells = {}
-        for axis, grid in (("high", CLK_HIGH_GRID), ("low", CLK_LOW_GRID)):
-            seen = seen_axes[cid][axis]
+    # Validation pass: each axis's tag list once, high before low, checked
+    # before anything folds or prints (#382 AC3). Every report carries the
+    # same corner set (checked above), so one list stands for every corner;
+    # the diagnostics keep the first sorted corner id as their attribution.
+    # With no corner to fold (no reports, or reports with an empty corners[])
+    # there is nothing to validate, as before.
+    if by_axis:
+        first_cid = min(by_axis)
+        for axis in ("high", "low"):
+            seen = seen_axes[axis]
             seen_set, want = set(seen), set(grid_tags(axis))
             if seen_set != want:  # set equality, not a distinct count (#382)
                 parts = []
@@ -404,7 +408,7 @@ def grade_set(reports) -> int:
                 # can equal the grid size -- 6 of 6, still wrong -- so no
                 # "N of M" framing here).
                 print(
-                    f"ERROR: {cid}: {axis} axis variant set does not match"
+                    f"ERROR: {first_cid}: {axis} axis variant set does not match"
                     f" the grid ({'; '.join(parts)})",
                     file=sys.stderr,
                 )
@@ -413,11 +417,17 @@ def grade_set(reports) -> int:
             if repeated:
                 for tag in repeated:
                     print(
-                        f"ERROR: {cid}: {axis} axis has {tag} more than once"
+                        f"ERROR: {first_cid}: {axis} axis has {tag} more than once"
                         " (one report per variant)",
                         file=sys.stderr,
                     )
                 return 1
+    # Fold pass: reached only when both tag lists are complete, so every
+    # corner's axis map holds exactly the grid.
+    cells_by_cid = {}
+    for cid in sorted(by_axis):
+        cells = {}
+        for axis, grid in (("high", CLK_HIGH_GRID), ("low", CLK_LOW_GRID)):
             display, note = fold_axis(by_axis[cid][axis], grid)
             cells[axis] = (display, note, by_axis[cid][axis])
             if display == OPEN or display.startswith(">="):
