@@ -966,8 +966,15 @@ def render_liberty(
 
 
 def render_coverage(
-    provenance: dict, values: dict, missing: dict, interface: dict, area: str
+    provenance: dict,
+    tables: dict[str, list[dict]],
+    missing: dict,
+    interface: dict,
+    area: str,
 ) -> str:
+    """The coverage report: every ratified corner in matrix order, shipped
+    with the very tables `generate` handed `render_liberty` for it (`tables`,
+    keyed by corner id) or omitted with the record's own `missing` text."""
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
@@ -986,7 +993,7 @@ def render_coverage(
                 {
                     **base,
                     "file": f"{LIB_SUBDIR}/{MACRO}__{liberty_corner(cid)}.lib",
-                    "tables": corner_tables(cid, values[cid]),
+                    "tables": tables[cid],
                 }
             )
     report = {
@@ -1029,7 +1036,10 @@ def render_coverage(
 def generate(
     out_dir: Path, timing: Path, pulse: Path, interface_path: Path, lef_path: Path
 ) -> list[Path]:
-    """Write `liberty/` and the coverage report under `out_dir`; the paths written."""
+    """Write `liberty/` and the coverage report under `out_dir`; the paths
+    written. Each shipped corner's tables are built once, here, and that one
+    list is what its Liberty file is rendered from and what the coverage
+    report records."""
     interface = interface_mapping(interface_path)
     provenance, values, missing = collect(timing, pulse)
     widths = pin_widths()
@@ -1038,15 +1048,16 @@ def generate(
             f"design/check_macro_pins.py: bus widths are no longer A 8, D/WEN/Q 32: {widths}"
         )
     area = lef_area(lef_path)
+    per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for cid, entry in values.items():
+    for cid, tables in per_corner.items():
         path = lib_dir / f"{MACRO}__{liberty_corner(cid)}.lib"
         path.write_text(
             render_liberty(
                 cid,
-                corner_tables(cid, entry),
+                tables,
                 area,
                 interface[cid]["partner"],
                 provenance,
@@ -1059,7 +1070,7 @@ def generate(
             stale.unlink()
     report = out_dir / COVERAGE_REPORT
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(render_coverage(provenance, values, missing, interface, area))
+    report.write_text(render_coverage(provenance, per_corner, missing, interface, area))
     return written + [report]
 
 

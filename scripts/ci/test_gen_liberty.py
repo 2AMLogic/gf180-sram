@@ -11,6 +11,8 @@ must catch it:
 * the generator writes all 27 corners from the committed records, writes the
   same bytes twice, and writes the conservative end of each bracket, the last
   CLK-to-Q crossing and the smallest passing pulse width;
+* each shipped corner's tables are built once, in matrix order, and its
+  Liberty file and the coverage report are both written from that one list;
 * only the polarity a deck exercised gets a constraint, and each ``when``
   selects the mode its deck measured;
 * a corner lacking a clean PASS row for one deck is omitted with the cells of
@@ -55,6 +57,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -144,6 +147,35 @@ class Scratch(unittest.TestCase):
         for word in words:
             self.assertIn(word, proc.stdout)
         self.assertFalse(out.exists())
+
+    def single_omission(self) -> Path:
+        """The committed record with `ss_25c_3.30v`'s `arc_wen` sweep not
+        collected and the summary agreeing: 26 corners ship, that one is
+        omitted with the cells of its own row."""
+        cid = "ss_25c_3.30v"
+        mutated = self.rewritten(
+            TIMING,
+            [
+                (
+                    f"| `{cid}` | complete | -0.50 < T_su <= -0.40 ns | +0.50 < T_h <= +0.60 ns |",
+                    f"| `{cid}` | not collected (lost_shard) | not collected | not collected |",
+                ),
+            ],
+            (ARC_WEN, "#### `arc_a_r`"),
+        )
+        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | 15 + 12 | pass 27 | 165 |"
+        return self.rewritten(
+            mutated,
+            [
+                (
+                    summary,
+                    summary.replace(
+                        "27 / 27 | 15 + 12 | pass 27",
+                        "26 / 27 | 15 + 11 | pass 26, not collected 1",
+                    ),
+                )
+            ],
+        )
 
 
 def coverage(out: Path) -> dict:
@@ -315,29 +347,7 @@ class GeneratorTest(Scratch):
 
     def test_corner_without_a_clean_row_is_omitted_with_its_own_cells(self):
         cid = "ss_25c_3.30v"
-        mutated = self.rewritten(
-            TIMING,
-            [
-                (
-                    f"| `{cid}` | complete | -0.50 < T_su <= -0.40 ns | +0.50 < T_h <= +0.60 ns |",
-                    f"| `{cid}` | not collected (lost_shard) | not collected | not collected |",
-                ),
-            ],
-            (ARC_WEN, "#### `arc_a_r`"),
-        )
-        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | 15 + 12 | pass 27 | 165 |"
-        mutated = self.rewritten(
-            mutated,
-            [
-                (
-                    summary,
-                    summary.replace(
-                        "27 / 27 | 15 + 12 | pass 27",
-                        "26 / 27 | 15 + 11 | pass 26, not collected 1",
-                    ),
-                )
-            ],
-        )
+        mutated = self.single_omission()
         out = self.gen(mutated)
         report = coverage(out)
         self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
@@ -350,6 +360,25 @@ class GeneratorTest(Scratch):
             (out / gl.LIB_SUBDIR / "sram_256x32__ss_025C_3v30.lib").exists()
         )
         self.assertEqual(cl.check_out_dir(out, mutated, PULSE), [])
+
+    def test_each_shipped_corner_s_tables_are_built_once(self):
+        def built_for(timing: Path) -> list[str]:
+            self.n += 1
+            out = self.tmp / f"counted-{self.n}"
+            with mock.patch.object(
+                gl, "corner_tables", wraps=gl.corner_tables
+            ) as built:
+                gl.generate(
+                    out, timing, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+                )
+            self.assertEqual(cl.check_out_dir(out, timing, PULSE), [])
+            return [c.args[0] for c in built.call_args_list]
+
+        self.assertEqual(built_for(TIMING), gl.corner_ids())
+        self.assertEqual(
+            built_for(self.single_omission()),
+            [c for c in gl.corner_ids() if c != "ss_25c_3.30v"],
+        )
 
     def test_a_noted_bracket_is_not_a_clean_pass(self):
         cid = "ff_25c_3.63v"
