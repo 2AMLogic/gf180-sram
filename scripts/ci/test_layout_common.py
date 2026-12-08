@@ -19,12 +19,18 @@ five times.
 
 The anti-duplication tests assert the consolidation sticks: no local
 ``def _load(`` and no ``def save_options(`` definitions remain anywhere
-under ``layout/`` or ``views/`` -- every generator must take them from
-``layout.common`` instead -- and (issue #475) no direct ``.set_info(``
-layer-registration call remains either. Issue #518 added the last one: no
-plain ``import generate`` remains under ``layout/`` or ``views/`` -- a
-generator reaches a sibling through ``load_module`` under a distinct
-``sys.modules`` name, never the bare ``generate`` a sibling could also claim.
+under ``layout/``, ``views/`` or ``scripts/ci`` -- every generator must take
+them from ``layout.common`` instead -- and (issue #475) no direct ``.set_info(``
+layer-registration call remains either. Issue #518 added: no plain
+``import generate`` remains under those trees -- a generator reaches a sibling
+through ``load_module`` under a distinct ``sys.modules`` name, never the bare
+``generate`` a sibling could also claim. Issue #595 walked ``scripts/ci`` as
+well (a ``_load`` copy there was invisible while only ``layout/`` and
+``views/`` were scanned) and added the last one: no direct
+``spec_from_file_location`` call remains -- a repo file loaded by path goes
+through ``load_module``, wrapped in a local ``_load`` or not. This file is
+exempt from its own scan: its docstrings and failure messages name the
+patterns.
 
 Run: python3 scripts/ci/test_layout_common.py   (or via `npm run test`)
 """
@@ -48,7 +54,7 @@ _CHECK_PINS_REL = "design/check_macro_pins.py"
 
 
 def _python_files():
-    for base in ("layout", "views"):
+    for base in ("layout", "views", "scripts/ci"):
         for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, base)):
             for fn in sorted(filenames):
                 if fn.endswith(".py"):
@@ -150,9 +156,10 @@ class TestRegisterLayer(unittest.TestCase):
 class TestNoDuplicateHelpers(unittest.TestCase):
     def _files_defining(self, pattern):
         offenders = []
+        exempt = {os.path.realpath(p) for p in (os.path.join(ROOT, "layout", "common.py"), __file__)}
         for path in _python_files():
-            if os.path.realpath(path) == os.path.realpath(os.path.join(ROOT, "layout", "common.py")):
-                continue  # the single shared definition site
+            if os.path.realpath(path) in exempt:
+                continue  # the single shared definition site, and this guard's own prose
             with open(path, encoding="utf-8") as handle:
                 if re.search(pattern, handle.read(), re.MULTILINE):
                     offenders.append(os.path.relpath(path, ROOT))
@@ -178,6 +185,11 @@ class TestNoDuplicateHelpers(unittest.TestCase):
         self.assertEqual(offenders, [],
                          "plain `import generate` claims sys.modules['generate']: a sibling is "
                          "loaded with layout.common.load_module under a distinct name")
+
+    def test_no_direct_spec_from_file_location_calls(self):
+        offenders = self._files_defining(r"\bspec_from_file_location\s*\(")
+        self.assertEqual(offenders, [],
+                         "spec_from_file_location() must go through layout.common.load_module")
 
 
 if __name__ == "__main__":
