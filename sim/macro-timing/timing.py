@@ -74,6 +74,7 @@ from klt_bench import (  # noqa: E402
     matrix_keys,
     q_probes,
     read_word,
+    report_label,
 )
 from smoke import BL_STANDIN_FF, FIRST_EDGE, M32, TRISE  # noqa: E402
 
@@ -1170,14 +1171,14 @@ def pulse_width_table(path=PULSE_RECORD) -> list[str]:
     Which corners the table holds, what each is called here and in what order
     they print come from the ratified matrix (`corner_matrix`), never from
     the record (#585). The record labels a corner as `klt sim` reported it --
-    process, supply to the millivolt, temperature, `ff/2.970V/-40C` -- and
-    each row's whole label is looked up among the labels the matrix owner
-    expects. Exactly one row per expected label: a duplicate, a missing or an
-    unexpected label is refused, so no bound can be filed under another
-    corner or replace the corner's own row."""
+    process, supply to the millivolt, temperature, `ff/2.970V/-40C`, spelled
+    by `klt_bench.report_label` -- and each row's whole label is looked up
+    among the labels the matrix owner expects. Exactly one row per expected
+    label: a duplicate, a missing or an unexpected label is refused, so no
+    bound can be filed under another corner or replace the corner's own row."""
     from corner_matrix import corner_id, corners
 
-    corner_of = {f"{p}/{float(v):.3f}V/{t}C": corner_id(p, t, v) for p, t, v in corners()}
+    corner_of = {report_label(p, v, t): corner_id(p, t, v) for p, t, v in corners()}
     rows = {}
     for line in Path(path).read_text().splitlines():
         m = _PULSE_ROW.match(line.strip())

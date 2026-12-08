@@ -26,6 +26,11 @@ millivolt precision (never the label, never a two-decimal supply string, so
 matrix in its own order, and that the index keeps every copy of a repeated
 corner instead of letting the last one win.
 
+Since #611 it owns the label a report corner carries too (`report_label`):
+`ReportLabelTest` pins the spelling of all 27 labels -- what access-power and
+macro-timing each hand-built before -- and that a `corner_key`'s numbers and
+the matrix's text axes spell the same label.
+
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -376,6 +381,42 @@ class CornerIndexTest(unittest.TestCase):
     def test_index_of_no_corners_is_empty(self):
         self.assertEqual(klt_bench.index_corners([]), {})
         self.assertEqual(klt_bench.index_corners(None), {})
+
+
+# What `klt sim` spells a report corner's `corner_id`, in the matrix owner's
+# order: the labels both hand-built copies produced before #611 and a
+# committed report carries.
+REPORT_LABELS = [
+    "ff/2.970V/-40C", "ff/3.300V/-40C", "ff/3.630V/-40C",
+    "ff/2.970V/25C", "ff/3.300V/25C", "ff/3.630V/25C",
+    "ff/2.970V/125C", "ff/3.300V/125C", "ff/3.630V/125C",
+    "tt/2.970V/-40C", "tt/3.300V/-40C", "tt/3.630V/-40C",
+    "tt/2.970V/25C", "tt/3.300V/25C", "tt/3.630V/25C",
+    "tt/2.970V/125C", "tt/3.300V/125C", "tt/3.630V/125C",
+    "ss/2.970V/-40C", "ss/3.300V/-40C", "ss/3.630V/-40C",
+    "ss/2.970V/25C", "ss/3.300V/25C", "ss/3.630V/25C",
+    "ss/2.970V/125C", "ss/3.300V/125C", "ss/3.630V/125C",
+]
+
+
+class ReportLabelTest(unittest.TestCase):
+    """The label of a report corner (#611): one spelling for the graders
+    that print or match a report row by it, whatever type the axes arrive as."""
+
+    def test_every_ratified_corner_keeps_its_label(self):
+        self.assertEqual([klt_bench.report_label(p, v, t) for p, t, v in cm.corners()], REPORT_LABELS)
+        self.assertEqual(len(REPORT_LABELS), len(cm.corner_ids()))
+
+    def test_text_axes_and_numeric_keys_spell_the_same_labels(self):
+        """Macro timing holds the axes as the matrix's text (`'-40'`, `'3.30'`),
+        access power as a `corner_key` (`-40`, `3.3`). The two copies agreed
+        only because the text temperatures are integer strings."""
+        self.assertEqual([klt_bench.report_label(*key) for key in klt_bench.matrix_keys()], REPORT_LABELS)
+        self.assertEqual(klt_bench.report_label("tt", 3.3, 25), klt_bench.report_label("tt", "3.30", "25"))
+
+    def test_supply_is_spelled_to_the_millivolt_even_off_grid(self):
+        self.assertEqual(klt_bench.report_label("tt", 3.301, 25), "tt/3.301V/25C")
+        self.assertEqual(klt_bench.report_label("tt", 3.3, 25.0), "tt/3.300V/25C")
 
 
 if __name__ == "__main__":
