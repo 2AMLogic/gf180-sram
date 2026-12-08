@@ -47,7 +47,7 @@ def corner(process, vdd, temp, q_write=RAW_Q_WRITE, q_read=RAW_Q_READ, word=EXPE
         v = vdd if word is not None and (word >> b) & 1 else 0.0
         meas.append({"name": f"q{b}_rd", "value": v, "unit": "V", "status": "pass"})
     return {
-        "corner_id": ap.corner_id(process, vdd, temp),
+        "corner_id": ap.report_label(process, vdd, temp),
         "process": process,
         "supply_v": {"vvdd": vdd},
         "temperature_c": temp,

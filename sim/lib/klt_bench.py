@@ -39,6 +39,13 @@ called both OPEN. `corner_key`, `matrix_keys` and `index_corners` are now
 the one join; a corner the report carries more than once stays visible in
 the index as several rows under one key, for each grader to fail closed on.
 
+The label a report corner carries (`corner_id`, `ff/2.970V/-40C`) is spelled
+here too (#611). Access power names an absent corner by it and macro timing
+looks a reused record's rows up by it, and each hand-built it from the axes
+-- one with the temperature as a number, one with the matrix's text -- so
+they agreed only while the text temperatures were integer strings.
+`report_label` is the one spelling, for either type of axis.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
@@ -49,6 +56,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     corner_key(corner)                              # a report corner's identity
     matrix_keys()                                   # every ratified corner's
     index_corners(corners)                          # a report's corners, grouped
+    report_label(process, vdd, temp)                # a report corner's label
 
 Generated artifacts are unaffected by construction: each bench's committed
 request JSON and testbench must regenerate byte-identically (pinned by the
@@ -205,6 +213,17 @@ def corner_key(corner) -> tuple:
     reports spell as `ff/2.970V/-40C` and the repo as `ff_-40c_2.97v`, and
     not the measurements."""
     return (corner["process"], round(float(corner["supply_v"]["vvdd"]), _SUPPLY_DECIMALS), int(corner["temperature_c"]))
+
+
+def report_label(process, vdd, temp) -> str:
+    """The label `klt sim` reports a corner's `corner_id` as: `ff/2.970V/-40C`
+    -- process, supply to the millivolt, integer temperature. `corner_key`'s
+    three fields spelled, for a grader that prints or matches a report row by
+    its label. Takes the axes as either caller holds them: a `corner_key`'s
+    numbers (`3.3`, `-40`) or the matrix's own text (`'3.30'`, `'-40'`).
+    Not `corner_matrix.corner_id`, the repo's own and different id
+    (`ff_-40c_2.97v`)."""
+    return f"{process}/{float(vdd):.3f}V/{int(temp)}C"
 
 
 def matrix_keys() -> list:

@@ -34,9 +34,10 @@ sys.path.insert(0, str(REPO_ROOT / "sim" / "macro-smoke"))
 sys.path.insert(0, str(REPO_ROOT / "sim" / "lib"))
 import smoke  # noqa: E402  (path-injected import, as measurements/generate_report.py does)
 
-# The request skeleton, the Q-word grading rule (#388) and the report-corner
-# index (#582) have a single owner, sim/lib/klt_bench.py, next to corner_matrix.
-from klt_bench import base_request, index_corners, matrix_keys, q_probes, read_word  # noqa: E402
+# The request skeleton, the Q-word grading rule (#388), the report-corner
+# index (#582) and the report corner label (#611) have a single owner,
+# sim/lib/klt_bench.py, next to corner_matrix.
+from klt_bench import base_request, index_corners, matrix_keys, q_probes, read_word, report_label  # noqa: E402
 
 # The DUT include as this body needs it (one checked-in copy, not a second one here).
 OUR_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
@@ -70,11 +71,6 @@ def op_index(label):
 def window(i):
     """The full clock cycle of `smoke.OPS[i]`, in ns: edge to the next edge."""
     return smoke.edge(i), smoke.edge(i) + smoke.PERIOD
-
-
-def corner_id(process, vdd, temp):
-    """`klt sim`'s own corner label, as it appears in a report's `corner_id`."""
-    return f"{process}/{vdd:.3f}V/{temp:g}C"
 
 
 def expected_corners():
@@ -201,7 +197,7 @@ def check_klt(report):
     fail = open_ = 0
     for key in expected_corners():
         rows = index.pop(key, [])
-        label = corner_id(*key)
+        label = report_label(*key)
         if len(rows) > 1:
             # The report carries two corners under one identity: whichever
             # copy graded better, the report is ambiguous. Fail closed.
