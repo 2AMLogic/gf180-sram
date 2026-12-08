@@ -22,9 +22,13 @@ LVS-clean (`status: match` for both — see `layout/README.md`'s "Status
 hold SNM + write margin, all 27 corner points — see
 `sim/signoff-summary.md`'s Overall signoff line). Generated LEF abstracts
 cover the 109-pin 1RW macro and the 322-pin array core. Both pass
-`klt socket-check` on outline and pins. See [the LEF verification
-results](views/README.md). Liberty timing views have not been generated yet.
-The block's T1 checklist state is graded
+`klt socket-check` on outline and pins. The macro's Liberty timing views are
+generated too, as of 2026-12-07 (issue #200): 27 NLDM views under
+[`views/liberty/`](views/liberty/), one per ratified corner, every value
+traced to a recorded `sim/` result. See [the LEF verification
+results](views/README.md) and [the Liberty timing
+views](views/README.md#the-liberty-timing-views-liberty-issue-200). The
+block's T1 checklist state is graded
 mechanically — the `klt signoff` block manifest at
 [`signoff/block-manifest.json`](signoff/block-manifest.json) is the verdict
 of record, re-graded on every PR (see
@@ -92,8 +96,9 @@ positive-margin signoff requirement complete — overall verdict PASS, see
 `sim/signoff-summary.md`); array assembled and DRC/LVS-clean (256 x 32
 array, `status: match` LVS, see `layout/README.md`'s "Status (2026-08-16)"
 section); full macro GDS assembled with clean DRC and matching LVS; macro
-and array-core LEF abstracts generated and checked. Liberty timing views,
-a shuttle seat, and measured silicon are the remaining steps.**
+and array-core LEF abstracts generated and checked; Liberty timing views
+generated for all 27 ratified corners and checked (as of 2026-12-07, issue
+#200). A shuttle seat and measured silicon are the remaining steps.**
 
 ## Macro ceiling, and where this block sits relative to it
 
@@ -150,6 +155,7 @@ pinned PDK revision, a released `klt`) are stated in the linked section.
 | Monte Carlo / yield | `sim/lib/deck_adapter.py mc-build` + `klt sim` + `mc-reduce` | [`sim/README.md`](sim/README.md) § "Running a campaign" |
 | Layout, DRC, LVS, extraction | `./layout/verify.sh` (`--quick` for a subset) | [`layout/README.md`](layout/README.md) § "Reproducing and re-checking" |
 | LEF abstract | `./views/verify.sh` | [`views/README.md`](views/README.md) § "Reproducing and re-checking" |
+| Liberty timing views | `python3 views/gen_liberty.py` + `python3 views/check_liberty.py --fresh` (no PDK; CI runs the check as `npm run test:liberty`) | [`views/README.md`](views/README.md) § "Reproducing and re-checking" |
 | Behavioural Verilog model for RTL simulation | `./views/check_model.sh` checks the macro pins and runs the self-checking Icarus bench | [`views/README.md`](views/README.md#the-behavioural-verilog-model-sram_256x32v-issue-468) |
 | Characterization report | `python3 measurements/generate_report.py > measurements/characterization-report.md` | [`measurements/README.md`](measurements/README.md) |
 | Signoff tier verdict | `./signoff/regenerate.sh` | [`signoff/README.md`](signoff/README.md) |
@@ -161,7 +167,8 @@ spec/          ratified spec + decision records
 design/        bitcell and periphery schematics
 sim/           testbenches + PVT corner results (ngspice)
 layout/        GDS + DRC/LVS reports (klayout-tools driven)
-views/         macro and array-core LEF abstracts, plus the 1RW macro's behavioural Verilog model
+views/         macro and array-core LEF abstracts, the macro's 27 Liberty
+                timing views (liberty/), plus its behavioural Verilog model
 measurements/  aggregated characterization report (schematic-level today;
                silicon measurements supersede it after tape-out)
 signoff/       block manifest + committed `klt signoff` tier report — the
