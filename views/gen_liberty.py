@@ -363,20 +363,23 @@ def index_rows(
     rows: list[list[str]], head: list[str], label: str
 ) -> dict[str, list[str]]:
     """{corner id: cells} of a per-corner table with header `head`; a corner
-    twice, a corner that is not ratified, or a missing corner is an error."""
+    twice, a corner that is not ratified, or a missing corner is an error. The
+    ratified ids are built once per table and reused for every row's
+    membership check and for the missing-row report, in matrix order (#603)."""
     if rows[0] != head:
         raise RecordError(f"{label}: header is {rows[0]}, expected {head}")
+    ratified = corner_ids()
     out: dict[str, list[str]] = {}
     for row in rows[1:]:
         m = re.fullmatch(r"`([\w.-]+)`", row[0])
-        if not m or m.group(1) not in corner_ids():
+        if not m or m.group(1) not in ratified:
             raise RecordError(
                 f"{label}: corner cell is not a ratified corner id: {row[0]!r}"
             )
         if m.group(1) in out:
             raise RecordError(f"{label}: corner {m.group(1)} appears twice")
         out[m.group(1)] = row
-    missing = [c for c in corner_ids() if c not in out]
+    missing = [c for c in ratified if c not in out]
     if missing:
         raise RecordError(f"{label}: no row for {', '.join(missing)}")
     return out
@@ -530,7 +533,9 @@ def parse_pulse(path: Path) -> dict[str, dict]:
     """The pulse sweep's per-corner minimum CLK high/low widths, joined to the
     ratified matrix by numeric axes at millivolt precision (#585): the rows
     must be exactly the matrix, each once, each map monotonic and consistent
-    with its stated minimum and floor marker."""
+    with its stated minimum and floor marker. The matrix is materialized once
+    per table as ``(process, temp, millivolts) -> corner id`` in matrix order,
+    which resolves every row and orders the missing-row report (#603)."""
     out: dict[str, dict] = {}
     result = read_sections(path.read_text(), PULSE_RECORD)["Result"]
     rows = table_rows(result, f"{PULSE_RECORD}: Result")
@@ -538,22 +543,19 @@ def parse_pulse(path: Path) -> dict[str, dict]:
         raise RecordError(
             f"{PULSE_RECORD}: Result: header is {rows[0]}, expected {PULSE_HEAD}"
         )
+    corner_of = {
+        (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
+    }
     for row in rows[1:]:
         label = f"{PULSE_RECORD}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:
             raise RecordError(f"{label}: corner cell is not <process>/<volts>V/<temp>C")
         millivolt = int(Decimal(m.group("volt")) * 1000)
-        cids = [
-            corner_id(p, t, v)
-            for p, t, v in corners()
-            if p == m.group("process")
-            and t == m.group("temp")
-            and int(Decimal(v) * 1000) == millivolt
-        ]
-        if not cids:
+        cid = corner_of.get((m.group("process"), m.group("temp"), millivolt))
+        if cid is None:
             raise RecordError(f"{label}: not on the ratified matrix")
-        if cids[0] in out:
+        if cid in out:
             raise RecordError(f"{label}: duplicate pulse row")
         entry = {"record_corner": row[0].strip("`")}
         for axis, text, map_text in (
@@ -586,8 +588,8 @@ def parse_pulse(path: Path) -> dict[str, dict]:
                 "map": map_text,
                 "grid_floor": at_floor,
             }
-        out[cids[0]] = entry
-    missing = [c for c in corner_ids() if c not in out]
+        out[cid] = entry
+    missing = [c for c in corner_of.values() if c not in out]
     if missing:
         raise RecordError(f"{PULSE_RECORD}: no pulse row for {', '.join(missing)}")
     return out
