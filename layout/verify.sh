@@ -78,8 +78,7 @@ klt drc --deck gf180mcu "$WORK/tile3x3.gds"
 
 hr "5. device extraction + LVS: bitcell vs design/netlist/bitcell_6t.spice"
 klt extract --deck gf180mcu "$BITCELL_GDS" -o "$WORK/bitcell.spice"
-klt lvs "{\"layout\":{\"netlist\":\"$WORK/bitcell.spice\",\"top\":\"sram_bitcell_6t\"},\
-\"reference\":{\"netlist\":\"$ROOT/design/netlist/bitcell_6t.spice\",\"form\":\"subckt-call\"}}"
+klt lvs "$(pre_extracted_lvs_request "$WORK/bitcell.spice" sram_bitcell_6t design/netlist/bitcell_6t.spice)"
 
 hr "5b. DRC: column path -- both slices and the 32-slice bands (issue #205)"
 for gds in "$PRECHARGE_GDS" "$IO_GDS" "$BAND_GDS"; do
@@ -136,9 +135,7 @@ klt drc --deck gf180mcu "$ARRAY64_GDS"
 
 hr "9. device extraction + LVS: full 64x128 array vs design/netlist/sram_64x128_array.spice"
 klt extract --deck gf180mcu "$ARRAY64_GDS" -o "$WORK/array64.spice"
-klt lvs "{\"layout\":{\"netlist\":\"$WORK/array64.spice\",\"top\":\"sram_64x128_array\"},\
-\"reference\":{\"netlist\":\"$ROOT/design/netlist/sram_64x128_array.spice\",\"form\":\"subckt-call\"},\
-\"options\":{\"flatten_reference\":true}}"
+klt lvs "$(pre_extracted_lvs_request "$WORK/array64.spice" sram_64x128_array design/netlist/sram_64x128_array.spice flatten)"
 
 hr "10. DRC: column bands abutted to the committed 64x128 array (bit-line seam, ~1 min)"
 # #202 row 1: the 4:1 array is 64 rows x 128 columns (committed, step 8).
