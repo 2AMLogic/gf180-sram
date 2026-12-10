@@ -28,6 +28,43 @@ from layout.common import load_module  # noqa: E402
 sta = load_module("_check_liberty_sta_test", "views/check_liberty_sta.py")
 
 COVERAGE = json.loads((sta.HERE / sta.COVERAGE_REPORT).read_text())
+RISE_REPORT = "report_checks -path_delay max -rise_to [get_ports {Q[0]}]"
+FALL_REPORT = "report_checks -path_delay min -fall_to [get_ports {Q[0]}]"
+
+
+def read_q_commands():
+    tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"), Path("/l"))
+    read_index = None
+    for line in tcl.splitlines():
+        if line.startswith('puts "LIBSTA: BEGIN '):
+            marker = line.removeprefix('puts "LIBSTA: BEGIN ').removesuffix('"')
+            scene, index = marker.split("|")
+            read_index = int(index) if scene == "read" else None
+        elif read_index is not None and (
+            (line.startswith("set_load ") and line.endswith("[get_ports Q]"))
+            or "[get_ports {Q[0]}]" in line
+        ):
+            yield read_index, line.partition(" -digits ")[0]
+
+
+def read_q_reports():
+    """Map each read report's marker to its coverage table and active load (pF)."""
+    tables = {RISE_REPORT: "cell_rise", FALL_REPORT: "cell_fall"}
+    load = None
+    for index, command in read_q_commands():
+        if command.startswith("set_load "):
+            load = command.split()[1]
+        else:
+            yield index, (tables[command], load)
+
+
+def q_delays(entry):
+    return {
+        (table["table"], load): Decimal(value)
+        for table in entry["tables"]
+        if table["pin"] == "Q"
+        for load, value in zip(table["index_2"], table["values"], strict=True)
+    }
 
 
 def block(check, value: Decimal) -> str:
@@ -47,19 +84,22 @@ def block(check, value: Decimal) -> str:
 
 
 def transcript(entry: dict, override: dict | None = None) -> str:
-    """override maps (scene, index) to the value to print for that check."""
-    want = {
-        (t["pin"], t["timing_type"], t["when"], t["table"]): [
-            Decimal(v) for v in t["values"]
-        ]
+    """Use the applied Q load and edge in the Tcl to synthesize arrival times."""
+    delays = q_delays(entry)
+    delays.update(override or {})
+    arrivals = {i: delays[key] for i, key in read_q_reports()}
+    first_value = {
+        (t["pin"], t["timing_type"], t["when"], t["table"]): Decimal(t["values"][0])
         for t in entry["tables"]
     }
     out = ["LIBSTA: LINK-OK"]
     for scene, _analysis, checks in sta.SCENES:
         for i, check in enumerate(checks):
-            value = (override or {}).get((scene, i))
-            if value is None and check.key is not None:
-                value = want[check.key][check.value_index]
+            value = (
+                arrivals[i]
+                if scene == "read" and i in arrivals
+                else first_value.get(check.key)
+            )
             out += [
                 f"LIBSTA: BEGIN {scene}|{i}",
                 block(check, value),
@@ -81,51 +121,42 @@ class QLoadSelection(unittest.TestCase):
 
     def test_label_rename_does_not_change_the_load(self):
         entry = COVERAGE["shipped"][0]
+        output = transcript(entry)
         saved = sta.SCENES
         try:
             sta.SCENES = [
                 (s, a, [c._replace(label=f"renamed {n}") for n, c in enumerate(cs)])
                 for s, a, cs in saved
             ]
-            self.assertEqual(sta.check_corner("c", transcript(entry), entry), [])
+            self.assertEqual(sta.check_corner("c", output, entry), [])
         finally:
             sta.SCENES = saved
 
     def test_wrong_load_value_is_rejected(self):
         entry = COVERAGE["shipped"][0]
-        checks = dict(enumerate(sta.SCENES[0][2]))
-        q100 = [i for i, c in checks.items() if c.label == "Q rise at 100 fF"][0]
-        q20 = [i for i, c in checks.items() if c.label == "Q rise at 20 fF"][0]
-        v20 = Decimal(entry["tables"][0]["values"][0])
-        v100 = Decimal(entry["tables"][0]["values"][1])
-        self.assertNotEqual(v20, v100)
-        errors = sta.check_corner("c", transcript(entry, {("read", q100): v20}), entry)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Q rise at 100 fF", errors[0])
-        errors = sta.check_corner("c", transcript(entry, {("read", q20): v100}), entry)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Q rise at 20 fF", errors[0])
+        checks = next(checks for scene, _, checks in sta.SCENES if scene == "read")
+        delays = q_delays(entry)
+        for index, (table, load) in read_q_reports():
+            with self.subTest(table=table, load=load):
+                other_load = "0.100" if load == "0.020" else "0.020"
+                wrong = delays[table, other_load]
+                self.assertNotEqual(wrong, delays[table, load])
+                output = transcript(entry, {(table, load): wrong})
+                errors = sta.check_corner("c", output, entry)
+                self.assertEqual(len(errors), 1)
+                self.assertIn(checks[index].label, errors[0])
 
     def test_tcl_order_one_set_load_per_pair(self):
-        tcl = sta.tcl_script(
-            Path("/w"), Path("/t"), Path("/m"), Path("/l")
-        ).splitlines()
-        i = tcl.index(
-            'puts "LIBSTA: BEGIN read|%d"'
-            % next(
-                n
-                for n, c in enumerate(sta.SCENES[0][2])
-                if c.label == "Q rise at 20 fF"
-            )
-        )
-        body = [l.split(" -digits")[0] for l in tcl[i + 1 : i + 14]]
-        loads = [l for l in body if l.startswith("set_load")]
         self.assertEqual(
-            loads[:2], ["set_load 0.020 [get_ports Q]", "set_load 0.100 [get_ports Q]"]
-        )
-        self.assertLess(
-            body.index("report_checks -path_delay max -rise_to [get_ports {Q[0]}]"),
-            body.index("report_checks -path_delay min -fall_to [get_ports {Q[0]}]"),
+            [command for _, command in read_q_commands()],
+            [
+                "set_load 0.020 [get_ports Q]",
+                RISE_REPORT,
+                FALL_REPORT,
+                "set_load 0.100 [get_ports Q]",
+                RISE_REPORT,
+                FALL_REPORT,
+            ],
         )
 
 
