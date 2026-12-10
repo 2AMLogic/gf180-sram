@@ -11,6 +11,13 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-10
+
+- **PR #622**: refactor(sim): macro timing reuses smoke reduced_array via optional ops
+- **PR #619**: refactor: share pre-extracted LVS request construction
+- **Issue #579** (closed): Reuse the smoke reduced-array renderer in macro timing
+- **Issue #618** (closed): Share construction of pre-extracted bitcell and array LVS requests
+
 ### 2026-12-08
 
 - **PR #614**: chore(loom): resync installed Loom to v0.20.112
