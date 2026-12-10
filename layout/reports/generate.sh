@@ -195,11 +195,7 @@ commit_report "$WORK/extract-array64-full.json" "$OUT/extract-array-64x128.json"
 # does not bind the GDS (the #285 defect, disclosed in layout/reports/README.md),
 # so the _note states what the layout input actually binds to and the report
 # cannot be read as GDS-fresh evidence.
-cat > "$WORK/lvs-array64-request.json" <<EOF
-{"layout":{"netlist":"$WORK/array64.spice","top":"sram_64x128_array"},
- "reference":{"netlist":"$ROOT/$ARRAY64_REF","form":"subckt-call"},
- "options":{"flatten_reference":true}}
-EOF
+pre_extracted_lvs_request "$WORK/array64.spice" sram_64x128_array "$ARRAY64_REF" flatten > "$WORK/lvs-array64-request.json"
 "${KLT64[@]}" lvs "$WORK/lvs-array64-request.json" --format json > "$WORK/lvs-array64-raw.json"
 commit_report "$WORK/lvs-array64-raw.json" "$OUT/lvs-array-64x128.json" \
   --set '_note=layout input is the scratch extracted netlist array64.spice (klt extract of the committed GDS into a temp dir at generation time): environment.layout_sha256 and provenance.input.content_hash hash that scratch netlist, not the GDS, and environment.extracted_netlist is null -- nothing in this report binds it to layout/sram_64x128/sram_64x128_array.gds (issue #285). Regenerate via layout/reports/generate.sh --array64.' \
@@ -306,10 +302,7 @@ commit_report "$WORK/drc-array-raw.json" "$OUT/drc-array.json" \
 hr "3. Extract + LVS: bitcell vs $BITCELL_REF"
 klt extract --deck gf180mcu --format json "$BITCELL_GDS" -o "$WORK/bitcell.spice" > "$WORK/extract-bitcell-raw.json"
 commit_report "$WORK/extract-bitcell-raw.json" "$OUT/extract-bitcell.json"
-cat > "$WORK/lvs-bitcell-request.json" <<EOF
-{"layout":{"netlist":"$WORK/bitcell.spice","top":"sram_bitcell_6t"},
- "reference":{"netlist":"$ROOT/$BITCELL_REF","form":"subckt-call"}}
-EOF
+pre_extracted_lvs_request "$WORK/bitcell.spice" sram_bitcell_6t "$BITCELL_REF" > "$WORK/lvs-bitcell-request.json"
 klt lvs "$WORK/lvs-bitcell-request.json" --format json > "$WORK/lvs-bitcell-raw.json"
 commit_report "$WORK/lvs-bitcell-raw.json" "$OUT/lvs-bitcell.json" \
   --print 'status: {status} | mismatches: {mismatch_count}'
@@ -326,8 +319,9 @@ commit_report "$WORK/extract-array-full.json" "$OUT/extract-array.json" \
 # `klt lvs` resolves a request document's "reference.netlist" relative to
 # the *request document's own directory* (verified empirically -- a
 # repo-cwd-relative path here fails with "reference netlist not found",
-# resolved against `$WORK`, not `$ROOT`), so this has to stay `$ROOT/
-# $ARRAY_REF` (absolute) for the run to work at all; `klt lvs` then echoes
+# resolved against `$WORK`, not `$ROOT`), so the request has to carry
+# `$ROOT/$ARRAY_REF` (absolute; `pre_extracted_lvs_request` prepends `$ROOT/`
+# to the bare `$ARRAY_REF` passed here) for the run to work at all; `klt lvs` then echoes
 # that argument back verbatim into the "reference" field of the JSON report
 # below (klayout-tools#1205's response-echo behavior). Issue #109: rewrite
 # just that one echoed field to the known repo-relative equivalent
@@ -336,11 +330,7 @@ commit_report "$WORK/extract-array-full.json" "$OUT/extract-array.json" \
 # path) -- the same "strip what shouldn't be committed" treatment this
 # script's own extract-array.json step already applies to the bulk
 # devices[]/nets[] arrays below.
-cat > "$WORK/lvs-array-request.json" <<EOF
-{"layout":{"netlist":"$WORK/array.spice","top":"sram_256x32_array"},
- "reference":{"netlist":"$ROOT/$ARRAY_REF","form":"subckt-call"},
- "options":{"flatten_reference":true}}
-EOF
+pre_extracted_lvs_request "$WORK/array.spice" sram_256x32_array "$ARRAY_REF" flatten > "$WORK/lvs-array-request.json"
 klt lvs "$WORK/lvs-array-request.json" --format json > "$WORK/lvs-array-raw.json"
 commit_report "$WORK/lvs-array-raw.json" "$OUT/lvs-array.json" \
   --print 'status: {status} | mismatches: {mismatch_count}'
