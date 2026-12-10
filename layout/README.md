@@ -796,7 +796,9 @@ Everything in one command, from the repo root:
 
 It regenerates all GDS files (bitcell, array, column path, row strip, control,
 macro), fails if any differs from the committed bytes, then runs `klt precheck`,
-`klt drc`, `klt extract` and `klt lvs` and prints each verdict. Individually:
+`klt drc`, `klt extract` and `klt lvs` and prints each verdict. The periphery blocks
+(column slices, row strip, control, column decoder) are extracted inline by their LVS
+requests rather than by a separate `klt extract` call. Individually:
 
 ```bash
 # 1. bitcell (byte-for-byte deterministic -- git diff stays empty)

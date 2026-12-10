@@ -85,7 +85,7 @@ for gds in "$PRECHARGE_GDS" "$IO_GDS" "$BAND_GDS"; do
   klt drc --deck gf180mcu "$gds"
 done
 
-hr "5c. extraction + LVS: column slices vs design/netlist/{precharge,io}_slice.spice"
+hr "5c. LVS (inline extraction): column slices vs design/netlist/{precharge,io}_slice.spice"
 # The reference netlists are hierarchical (dff -> inv/tg_s); the layout is
 # drawn flat per slice, so the reference is flattened (same option, and the same
 # disclosed topology.flattened warning, as the array LVS -- see README). The
@@ -93,24 +93,21 @@ hr "5c. extraction + LVS: column slices vs design/netlist/{precharge,io}_slice.s
 # the drawn labels `net.supply_fragmented` needs, which matters here because
 # each slice has several same-net supply rails.
 for cell in precharge_slice io_slice; do
-  klt extract --deck gf180mcu "$COLUMN_DIR/$cell.gds" -o "$WORK/$cell.spice"
   klt lvs "$(flat_block_lvs_request "$COLUMN_DIR/$cell.gds" "$cell")"
 done
 
-hr "5d. DRC + extraction + LVS: row decoder / wordline-driver strip vs design/netlist/row_path.spice (issue #204)"
+hr "5d. DRC + LVS (inline extraction): row decoder / wordline-driver strip vs design/netlist/row_path.spice (issue #204)"
 # Strip only: 16 predecoders + 64 rowdrv, one flat cell. This says nothing about
 # the strip fitting the array or the wordline RC (README "Row path").
 klt drc --deck gf180mcu "$ROW_GDS"
-klt extract --deck gf180mcu "$ROW_GDS" -o "$WORK/row_path.spice"
 klt lvs "$(flat_block_lvs_request "$ROW_GDS" row_path)"
 
-hr "5e. DRC + extraction + LVS: sram_ctrl and col_decode vs design/netlist/{sram_ctrl,col_decode}.spice (issue #246)"
+hr "5e. DRC + LVS (inline extraction): sram_ctrl and col_decode vs design/netlist/{sram_ctrl,col_decode}.spice (issue #246)"
 # Block level only: two flat cells, each its own top. Says nothing about timing,
 # delay-chain calibration or parasitics, nor about how the macro places or routes
 # to the pins (README "Control block and column decoder").
 for cell in sram_ctrl col_decode; do
   klt drc --deck gf180mcu "$CTRL_DIR/$cell.gds"
-  klt extract --deck gf180mcu "$CTRL_DIR/$cell.gds" -o "$WORK/$cell.spice"
   klt lvs "$(flat_block_lvs_request "$CTRL_DIR/$cell.gds" "$cell")"
 done
 
