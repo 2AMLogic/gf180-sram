@@ -129,46 +129,14 @@ for entry in manifest["evidence"].values():
 manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 EOF
 
-# 2. Grade the block manifest with the pinned registry wheel. Exit code 3 is
-#    `klt signoff`'s documented "ran successfully, but at least one T1 item
-#    is unmet" -- expected for this block today -- so only the other exit
-#    codes (1 = bad manifest/unparseable doc, 2 = usage error) are failures.
-
-# The *identity* of the grading build matters as much as its version string:
-# a `uv tool install git+...` snapshot or a full-checkout install of the
-# same version can grade differently (observed live under the old 0.5.0
-# pin: an 11-item-era full-repo install under the name "0.5.0"). The
-# released registry wheel reports the git tag it was built from -- assert it.
-python3 - "$WORK" "$KLT_VERSION" <<'EOF'
-import json
-import subprocess
-import sys
-
-venv_bin, version = sys.argv[1], sys.argv[2]
-info = json.loads(subprocess.run(
-    [f"{venv_bin}/venv/bin/klt", "version", "--format", "json"],
-    capture_output=True, text=True, check=True).stdout)
-if info.get("package_version") != version or info.get("git_tag") != f"v{version}" \
-        or info.get("is_release") is not True:
-    print(f"FATAL: grading klt is not the released {version} registry wheel -- "
-          f"got package_version={info.get('package_version')} "
-          f"git_tag={info.get('git_tag')} is_release={info.get('is_release')}. "
-          "A same-version snapshot/full-checkout install grades differently "
-          "(e.g. its bundled checklist or grading rules may differ from "
-          "the release's); refusing to grade with it.", file=sys.stderr)
-    sys.exit(1)
-EOF
-
-set +e
-"$WORK/venv/bin/klt" signoff \
-    --manifest signoff/block-manifest.json \
-    --format json > signoff/signoff-report.json
-SIGNOFF_RC=$?
-set -e
-if [ "$SIGNOFF_RC" -ne 0 ] && [ "$SIGNOFF_RC" -ne 3 ]; then
-    echo "FATAL: klt signoff exited $SIGNOFF_RC (not a rendered tier report)" >&2
-    exit "$SIGNOFF_RC"
-fi
+# 2. Grade the block manifest with the pinned registry wheel. The release
+#    identity check (package version, v<version> tag, strict Boolean
+#    is_release) and the grading invocation (exit 0/3 = rendered report) are
+#    the one contract shared with CI, scripts/ci/signoff_grader.py. The report
+#    lands in $WORK first, so a failed grade never truncates the committed one.
+python3 "$ROOT/scripts/ci/signoff_grader.py" --klt "$WORK/venv/bin/klt" \
+    > "$WORK/signoff-report.json"
+mv "$WORK/signoff-report.json" signoff/signoff-report.json
 
 python3 - "$KLT_VERSION" <<'EOF'
 import json
