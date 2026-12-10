@@ -53,8 +53,9 @@ released wheel reports the git tag it was built from. For the active pin,
 `c572046be644e0407f693f2410f3abb799d68a3a`, `grading_ruleset_id`
 `sha256:46c446d84423b7399ee1cf957b3d49801ae4f42a0bda53da92f435776cf977c4`;
 the report's own `build` block echoes the same identity). `regenerate.sh`
-and `scripts/ci/check_signoff_freshness.py` both assert that identity
-before grading. `klt-version` is the one owner of the version pin: every
+and `scripts/ci/check_signoff_freshness.py` both grade through
+`scripts/ci/signoff_grader.py`, which asserts that identity before grading
+(one implementation of the release guard and the grading invocation). `klt-version` is the one owner of the version pin: every
 site that installs or asserts the grader's version reads it, so a bump edits
 that one line, re-runs `./signoff/regenerate.sh` and refreshes the release
 identity quoted above.
