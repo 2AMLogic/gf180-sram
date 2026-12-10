@@ -95,6 +95,20 @@ class GenTest(unittest.TestCase):
         self.assertIn(".include './sram_256x32.noarray.spice'", body)
         self.assertEqual(array_block(body), array_block(SMOKE_BODY.read_text()))
 
+    def test_reduced_array_follows_the_ops_it_is_given(self):
+        """smoke.reduced_array() populates the rows of the `ops` passed in and
+        defaults to smoke's own OPS."""
+        import smoke
+
+        def rows(ops=None):
+            out = []
+            smoke.reduced_array(out.append) if ops is None else smoke.reduced_array(out.append, ops)
+            return {m.group(1) for m in (re.match(r"Xr(\d+)c0 ", x) for x in out) if m}
+
+        self.assertEqual(rows(), {"0", "15", "41"})
+        other = [(0, 1, 1, 0x08, 0, 0)]  # address 0x08 -> row 2
+        self.assertEqual(rows(other), {"2"})
+
     def test_requests_sweep_the_ratified_matrix(self):
         import corner_matrix as cm
 
