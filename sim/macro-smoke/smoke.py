@@ -68,9 +68,11 @@ def pwl(values, vdd="VDDC"):
     return "PWL(" + " ".join(pts) + ")"
 
 
-def reduced_array(w):
-    """The reduced `sram_64x128_array`: only the rows OPS addresses, 20 fF stand-ins."""
-    rows = sorted({o[3] >> 2 for o in OPS})
+def reduced_array(w, ops=None):
+    """The reduced `sram_64x128_array`: only the rows `ops` addresses, 20 fF stand-ins.
+
+    `ops` is an OPS-shaped cycle table; the default is this bench's own OPS."""
+    rows = sorted({o[3] >> 2 for o in (OPS if ops is None else ops)})
     pins = [f"WL{r}" for r in range(64)]
     for p in range(128):
         pins += [f"BL{p}", f"BLB{p}"]

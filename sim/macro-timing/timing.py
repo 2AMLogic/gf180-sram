@@ -76,7 +76,7 @@ from klt_bench import (  # noqa: E402
     read_word,
     report_label,
 )
-from smoke import BL_STANDIN_FF, FIRST_EDGE, M32, TRISE  # noqa: E402
+from smoke import FIRST_EDGE, M32, TRISE, reduced_array  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 TB_DIR = HERE / "testbench"
@@ -395,27 +395,6 @@ def pwl(bps: list[tuple[float, int]]) -> str:
     return "PWL(" + " ".join(pts) + ")"
 
 
-def reduced_array_rows(w, ops) -> None:
-    """smoke.py's `reduced_array()` for this deck's cycles.
-
-    smoke.py's reads its module-level `OPS`; only the row set differs here.
-    Every deck addresses 0xA7 and 0x3C (rows 41 and 15), so the emitted block
-    is the macro-smoke bench's own (pinned by sim/lib/test_macro_timing.py).
-    """
-    rows = sorted({o[3] >> 2 for o in ops})
-    pins = [f"WL{r}" for r in range(64)]
-    for p in range(128):
-        pins += [f"BL{p}", f"BLB{p}"]
-    w(".subckt sram_64x128_array " + " ".join(pins) + " VDD VSS")
-    for r in rows:
-        for p in range(128):
-            w(f"Xr{r}c{p} BL{p} BLB{p} WL{r} VDD VSS bitcell_6t")
-    for p in range(128):
-        w(f"Cbl{p} BL{p} VSS {BL_STANDIN_FF}f")
-        w(f"Cblb{p} BLB{p} VSS {BL_STANDIN_FF}f")
-    w(".ends")
-
-
 def gen_klt(dk: Deck) -> str:
     """klt sim circuit BODY, the structure of smoke.py's `gen_klt()`."""
     out = []
@@ -438,7 +417,7 @@ def gen_klt(dk: Deck) -> str:
         w(f".param {p}")
     w("VVDD VDD 0 DC 3.3")
     w("VVSS VSS 0 DC 0")
-    reduced_array_rows(w, dk.ops)
+    reduced_array(w, dk.ops)
     w("")
     clk = ["0 0"]
     for i in range(len(dk.ops)):
