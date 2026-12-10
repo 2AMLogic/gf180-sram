@@ -232,8 +232,8 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
 ./views/verify.sh
 ```
 
-1. It regenerates both socket descriptors (fails if either differs from
-   the committed bytes).
+1. It regenerates both socket descriptors in a scratch directory (fails if
+   either differs from the committed bytes; the checkout is not rewritten).
 2. For the array core, then 3. for the full macro, it runs `klt
    socket-check` (fails unless `status: pass`) and `klt lef-abstract` (both
    under the released `klayout-tools==0.8.0` via `uvx`), fails unless every

@@ -107,14 +107,18 @@ check_view() { # step name gds pin_count
   fi
 }
 
-hr "1. regenerate the socket descriptors (determinism: must not change)"
-$PY views/gen_socket.py
-for socket in "views/$ARRAY.socket.json" "views/$MACRO.socket.json"; do
-  if git diff --quiet -- "$socket"; then
+hr "1. regenerate the socket descriptors in scratch (determinism: must match the checkout)"
+# Generate into $WORK so the descriptors under test are never overwritten.
+$PY views/gen_socket.py \
+  --out "$WORK/$ARRAY.socket.json" \
+  --macro-out "$WORK/$MACRO.socket.json"
+for name in "$ARRAY" "$MACRO"; do
+  socket="views/$name.socket.json"
+  if cmp -s "$WORK/$name.socket.json" "$socket"; then
     echo "PASS: regenerated $socket is byte-identical to the committed descriptor"
   else
     echo "FAIL: regenerated $socket differs from the committed descriptor"
-    git diff --stat -- "$socket"
+    diff "$WORK/$name.socket.json" "$socket" | head -60
     exit 1
   fi
 done
