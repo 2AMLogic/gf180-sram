@@ -14,7 +14,6 @@ pin which of a Q table's values each check is compared with.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
 import unittest
@@ -22,12 +21,11 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location(
-    "sta", ROOT / "views" / "check_liberty_sta.py"
-)
-sta = importlib.util.module_from_spec(spec)
-sys.modules["sta"] = sta
-spec.loader.exec_module(sta)
+sys.path.insert(0, str(ROOT))
+
+from layout.common import load_module  # noqa: E402
+
+sta = load_module("_check_liberty_sta_test", "views/check_liberty_sta.py")
 
 COVERAGE = json.loads((sta.HERE / sta.COVERAGE_REPORT).read_text())
 
