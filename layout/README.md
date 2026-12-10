@@ -33,9 +33,11 @@ and does not prove".
 layout/
   README.md                             this file
   verify.sh                             regenerate + re-run every check quoted here
-  lvs_request.sh                        the `klt lvs` request for the five flat blocks (row_path, sram_ctrl,
-                                        col_decode, precharge_slice, io_slice): the one request verify.sh and
-                                        reports/generate.sh both run (issue #569)
+  lvs_request.sh                        the shared `klt lvs` request formatters verify.sh and reports/generate.sh
+                                        both source: `flat_block_lvs_request` (GDS layout; the five flat blocks
+                                        row_path, sram_ctrl, col_decode, precharge_slice, io_slice; issue #569)
+                                        and `pre_extracted_lvs_request` (extracted-netlist layout; the bitcell
+                                        and the 64x128 / 256x32 arrays; issue #618)
   bitcell/
     generate.py                         draws the 6T bitcell (klayout.db API)
     sram_bitcell_6t.gds                 committed, deterministic GDS

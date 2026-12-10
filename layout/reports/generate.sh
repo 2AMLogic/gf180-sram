@@ -319,8 +319,9 @@ commit_report "$WORK/extract-array-full.json" "$OUT/extract-array.json" \
 # `klt lvs` resolves a request document's "reference.netlist" relative to
 # the *request document's own directory* (verified empirically -- a
 # repo-cwd-relative path here fails with "reference netlist not found",
-# resolved against `$WORK`, not `$ROOT`), so this has to stay `$ROOT/
-# $ARRAY_REF` (absolute) for the run to work at all; `klt lvs` then echoes
+# resolved against `$WORK`, not `$ROOT`), so the request has to carry
+# `$ROOT/$ARRAY_REF` (absolute; `pre_extracted_lvs_request` prepends `$ROOT/`
+# to the bare `$ARRAY_REF` passed here) for the run to work at all; `klt lvs` then echoes
 # that argument back verbatim into the "reference" field of the JSON report
 # below (klayout-tools#1205's response-echo behavior). Issue #109: rewrite
 # just that one echoed field to the known repo-relative equivalent
