@@ -41,6 +41,7 @@ import sys
 import tempfile
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -67,6 +68,17 @@ def hold(pin: str, edge: str) -> str:
     return f"report_checks -path_delay min -{edge}_to [get_pins {{u0/{pin}}}]"
 
 
+class Check(NamedTuple):
+    """One report: its label, commands, how to read the report, the Liberty
+    table it must match, and which of that table's values (the load index)."""
+
+    label: str
+    commands: list[str]
+    kind: tuple
+    key: tuple | None
+    value_index: int = 0
+
+
 def to_q(edge: str, load: str | None) -> list[str]:
     return ([f"set_load {load} [get_ports Q]"] if load else []) + [
         f"report_checks -path_delay {edge[1]} -{edge[0]}_to [get_ports {{Q[0]}}]"
@@ -86,6 +98,28 @@ Q_RISE, Q_FALL = (
     ("Q", "rising_edge", READ, "cell_rise"),
     ("Q", "rising_edge", READ, "cell_fall"),
 )
+# The two ordered Q loads (pF), matching the coverage values' load index.
+Q_LOADS = [("20 fF", "0.020"), ("100 fF", "0.100")]
+Q_ARRIVALS = [
+    check
+    for index, (label, load) in enumerate(Q_LOADS)
+    for check in (
+        Check(
+            f"Q rise at {label}",
+            to_q(("rise", "max"), load),
+            ("arrival",),
+            Q_RISE,
+            index,
+        ),
+        Check(
+            f"Q fall at {label}",
+            to_q(("fall", "min"), None),
+            ("arrival",),
+            Q_FALL,
+            index,
+        ),
+    )
+]
 SCENES = [
     (
         "read",
@@ -115,10 +149,7 @@ SCENES = [
                 HOLD_LINE,
                 ("A", "hold_rising", READ, "fall_constraint"),
             ),
-            ("Q rise at 20 fF", to_q(("rise", "max"), "0.020"), ("arrival",), Q_RISE),
-            ("Q fall at 20 fF", to_q(("fall", "min"), None), ("arrival",), Q_FALL),
-            ("Q rise at 100 fF", to_q(("rise", "max"), "0.100"), ("arrival",), Q_RISE),
-            ("Q fall at 100 fF", to_q(("fall", "min"), None), ("arrival",), Q_FALL),
+            *Q_ARRIVALS,
             (
                 "D has no setup check in read mode",
                 [setup("D[0]", "rise")],
@@ -278,12 +309,9 @@ SCENES = [
         ],
     ),
 ]
-LOAD_INDEX = {
-    "Q rise at 20 fF": 0,
-    "Q fall at 20 fF": 0,
-    "Q rise at 100 fF": 1,
-    "Q fall at 100 fF": 1,
-}
+SCENES = [
+    (scene, analysis, [Check(*c) for c in checks]) for scene, analysis, checks in SCENES
+]
 PATTERNS = {
     "library": re.compile(
         r"^\s+([-\d.]+)\s+([-\d.]+)\s+library (setup|hold) time", re.M
@@ -344,13 +372,13 @@ def tcl_script(work: Path, tech: Path, lef: Path, lib: Path) -> str:
     ]
     for scene, analysis, checks in SCENES:
         lines.append(analysis)
-        for i, (_label, commands, _kind, _key) in enumerate(checks):
+        for i, check in enumerate(checks):
             lines.append(f'puts "LIBSTA: BEGIN {scene}|{i}"')
             lines += [
                 f"{c} -digits 4 -format full_clock_expanded"
                 if c.startswith("report_checks")
                 else c
-                for c in commands
+                for c in check.commands
             ]
             lines.append(f'puts "LIBSTA: END {scene}|{i}"')
     lines.append('puts "LIBSTA: DONE"')
@@ -374,7 +402,8 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
         for t in entry["tables"]
     }
     for scene, _analysis, checks in SCENES:
-        for i, (label, _commands, kind, key) in enumerate(checks):
+        for i, check in enumerate(checks):
+            label, kind, key = check.label, check.kind, check.key
             report = re.search(
                 rf"LIBSTA: BEGIN {re.escape(scene)}\|{i}\n(.*?)LIBSTA: END {scene}\|{i}",
                 output,
@@ -415,7 +444,7 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
                 )
             else:
                 used = Decimal(found.group(1))
-            expected = want[key][LOAD_INDEX.get(label, 0)]
+            expected = want[key][check.value_index]
             if used != expected.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP):
                 errors.append(
                     f"{name}: {scene}: {label}: OpenSTA used {used}, the view states {expected}"
