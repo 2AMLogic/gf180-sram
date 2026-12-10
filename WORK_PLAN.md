@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-08T11:40:09Z (snapshot; compare against live labels)_
+_Generated: 2026-12-10T07:56:32Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -41,6 +41,8 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
+- **#573**: Remove five duplicate extraction runs from the layout self-check
+- **#579**: Reuse the smoke reduced-array renderer in macro timing
 
 ## PRs Awaiting Review
 
@@ -65,8 +67,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#573**: Remove five duplicate extraction runs from the layout self-check *(hermit)* *(held)*
-- **#579**: Reuse the smoke reduced-array renderer in macro timing *(hermit)* *(held)*
+_None._
 
 ## Epics
 
@@ -80,11 +81,11 @@ _None._
 | Very important | 0 |
 | Important | 1 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 4 |
-| Architect / Hermit proposals | 2 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
