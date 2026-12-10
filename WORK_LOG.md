@@ -440,14 +440,3 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #166**: chore(loom): drop onIdle [auditor] — follow the fleet idle-role setting
 - **Issue #140** (closed): README: embed the fleet burndown chart (one line)
 
-### 2026-10-09
-
-- **PR #163**: T1 item 11: ties[] in the array supply spec, ERC re-mint, compound ERC + LVS citation
-- **Issue #159** (closed): T1 item 11: declare ties[] in the array supply spec, re-run klt erc, and cite the ERC and LVS reports together
-
-### 2026-10-08
-
-- **Issue #158** (closed): T1 item 11: move the signoff grader pin from klt 0.5.0 to the released 0.6.0 so the power-delivery row is graded
-- **PR #161**: chore(signoff): grade with released klt 0.6.0 and retire the vendored checklist
-- **Issue #150** (closed): Guard-decision review: rm-scope-unresolved-var never got its own #3898 review, propose keep-flagged
-
