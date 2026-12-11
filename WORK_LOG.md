@@ -13,6 +13,16 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-10
 
+- **PR #624**: refactor(views): key OpenSTA Q load index on the check, not its label
+- **Issue #620** (closed): Keep OpenSTA Q load selection independent of diagnostic labels
+- **PR #628**: refactor(signoff): share the pinned klt grader between regeneration and CI
+- **Issue #623** (closed): Share the pinned klt grader between signoff regeneration and CI
+- **PR #630**: fix(views): compare regenerated socket descriptors in scratch
+- **Issue #626** (closed): Compare regenerated socket descriptors without rewriting the checkout
+- **PR #627**: test: gate generate-dispatch stubs on exec check (noexec /tmp)
+- **Issue #621** (closed): Dispatch test can overwrite tracked LVS and DRC reports when /tmp is noexec
+- **PR #625**: refactor(layout): drop redundant standalone extracts in self-check 5c-5e
+- **Issue #573** (closed): Remove five duplicate extraction runs from the layout self-check
 - **PR #622**: refactor(sim): macro timing reuses smoke reduced_array via optional ops
 - **PR #619**: refactor: share pre-extracted LVS request construction
 - **Issue #579** (closed): Reuse the smoke reduced-array renderer in macro timing
