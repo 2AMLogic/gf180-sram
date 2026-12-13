@@ -17,11 +17,21 @@ loudly:
   - a manifest edit changes rows or citations,
   - a grading-klt change (including its bundled checklist, pinned in the
     report's `source_doc_content_hash`) renders differently under the same
-    manifest.
+    manifest,
+  - a cited envelope's versioned checked-work coverage block is malformed
+    (issue #635). The pinned grader has no per-part coverage gate on item
+    11, so it rendered `met` off the klt-0.6.0-era ERC report whose
+    `coverage.skipped` was a placeholder string, while `klt signoff` 0.10.0
+    rendered the same citation `unmet` / `malformed_coverage`. The pinned
+    wheel carries the same validator; this check runs it over every cited
+    envelope (`coverage_contract.py`), so the byte-identical re-grade can
+    no longer vouch for a block its own validator rejects.
 
 The fix for any of those is the same one-liner: ./signoff/regenerate.sh
 (then commit the refreshed report — that is the ceremony that keeps the
-mechanical verdict honest instead of hand-patched).
+mechanical verdict honest instead of hand-patched). For a malformed
+coverage block, re-mint the report through layout/reports/generate.sh
+first: the block must hold `{id, reason}` work records.
 """
 
 from __future__ import annotations
@@ -34,9 +44,12 @@ from pathlib import Path
 # wrong depth is a loud ImportError instead of a silently wrong tree.
 SIM_LIB = Path(__file__).resolve().parents[2] / "sim" / "lib"
 sys.path.insert(0, str(SIM_LIB))
-from repo_root import find_repo_root  # noqa: E402  (path-injected import)
-
-import signoff_grader  # noqa: E402  (sibling module; script dir is on sys.path)
+import signoff_grader
+from coverage_contract import (
+    cited_evidence_files,
+    coverage_contract_errors,
+)
+from repo_root import find_repo_root
 
 REPO_ROOT = find_repo_root(Path(__file__))
 MANIFEST = REPO_ROOT / "signoff" / "block-manifest.json"
@@ -107,10 +120,47 @@ def summarize_item_differences(
     return "\n".join(f"  - {line}" for line in lines) or "  - byte drift only"
 
 
+def malformed_cited_coverage() -> list[str]:
+    """``"<cited file>: <block>: <validator message>"`` per malformed block.
+
+    A citation that is unreadable or not a JSON object is left to the
+    grader's own verdict (`invalid_evidence`); this check only speaks for
+    envelopes it could read.
+    """
+    manifest = json.loads(MANIFEST.read_text())
+    errors = []
+    for cited in sorted(set(cited_evidence_files(manifest))):
+        try:
+            envelope = json.loads((REPO_ROOT / cited).read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(envelope, dict):
+            errors += [f"{cited}: {error}" for error in coverage_contract_errors(envelope)]
+    return errors
+
+
 def main() -> None:
     for path in (MANIFEST, COMMITTED_REPORT):
         if not path.is_file():
             fail(f"missing {path.relative_to(REPO_ROOT)}")
+    malformed = malformed_cited_coverage()
+    if malformed:
+        print(
+            f"{FATAL}malformed checked-work coverage in cited evidence:{RESET} "
+            "a versioned coverage block must hold {id, reason} work records, "
+            "never a placeholder string.",
+            file=sys.stderr,
+        )
+        for error in malformed:
+            print(f"  - {error}", file=sys.stderr)
+        print(
+            "The pinned grader renders item 11 without a per-part coverage "
+            "gate, so its `met` is not evidence here; klt signoff 0.10.0 "
+            "renders this `unmet` / `malformed_coverage`. Re-mint the report "
+            "through layout/reports/generate.sh (issue #635).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     fresh_text = render_fresh_report()
     committed_text = COMMITTED_REPORT.read_text()
 

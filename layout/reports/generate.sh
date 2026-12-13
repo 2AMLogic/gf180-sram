@@ -7,11 +7,12 @@
 # distinction is deliberate here).
 #
 # Run from the repo root:
-#     ./layout/reports/generate.sh                  # everything (step 5 is ~26 min)
+#     ./layout/reports/generate.sh                  # everything (array64 is ~1 h)
 #     ./layout/reports/generate.sh --column-path    # only step 0, the column path (#205)
 #     ./layout/reports/generate.sh --column-path --native   # ... plus the PDK-native DRC deck
 #     ./layout/reports/generate.sh --row-path       # only the row decoder strip (#204)
 #     ./layout/reports/generate.sh --control        # only sram_ctrl + col_decode (#246)
+#     ./layout/reports/generate.sh --erc            # only step 5, the array supply ERC (#124, #159, #635)
 #     ./layout/reports/generate.sh --macro          # only the assembled macro: DRC, extract, LVS (#326, #247)
 #     ./layout/reports/generate.sh --array64        # only the 64 x 128 array trio (#327)
 #
@@ -29,11 +30,15 @@
 # post-#1969 checkout klt). Re-minting the LVS pair alone, ERC-style, is:
 # bump PATH to a post-#1969 klt and re-run the step 3-4 blocks below.
 #
-# Step 5 (klt erc, issues #124/#159 / T1 item 11) needs the released klt
-# 0.6.0 (status+provenance block, #1968; ties[] incl. well_boxes, #2255;
-# erc_coverage, #2179); the committed report was minted with it. It is also
-# slow on this design (~26 min on the fleet host): klt erc walks every
-# gate net x stackup level over the full array (16,640 gate nets).
+# Step 5 (klt erc, issues #124/#159/#635 / T1 item 11) runs under the pinned
+# released klt (`signoff/klt-version`) with `--findings-only
+# --omit-antenna-tables` so the committed `erc-array-supply.json` is verbatim
+# tool output with valid machine-readable `{id, reason}` coverage records
+# (no post-hoc placeholder collapse) and finishes in ~15 s (the bbox-indexed
+# `active_layer` fix shipped in klt 0.8.0). The unabridged non-`--findings-only`
+# run (~30 MB, retaining all 16,640 `gates[]` and all 49,920/16,640 per-level
+# antenna coverage records) exceeds the 8 MiB tracked-tree cap and is archived
+# via `klt artifact` in `layout/reports/erc-array-full.manifest.json`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -288,6 +293,41 @@ fi
 }
 
 # --- 1-5. bitcell + array core, then ERC (issues #23, #124, #159) -----------
+run_erc() {
+hr "5. ERC: array supply + tie read vs erc-supply-spec.json (klt erc, T1 item 11)"
+# T1 item 11 (power delivery, structural), issues #124, #159 and #635. The
+# declared supplies (VDD/VSS) must each resolve to exactly ONE electrical
+# island, and every declared tie (ties[]: the Nwell/VDD tap and the undrawn-well
+# substrate/VSS tap) must be CHECKED and satisfied. erc_finding_count counts
+# erc.unconnected_net/erc.supply_short/erc.missing_tie findings -- zero is the
+# pass condition, not the report's top-level status (which reads "not_checked"
+# because antenna limits are not graded; the antenna half of the report is
+# distinct from connectivity). A zero count only counts if erc_coverage lists
+# each tie as checked and none as skipped: a tie reported degenerate lands in
+# erc_coverage.skipped[] and is NOT evidence.
+#
+# Minted under the pinned released klt (`signoff/klt-version`) with
+# `--findings-only --omit-antenna-tables`: klt emits valid machine-readable
+# `{id, reason}` coverage work records directly (~707 KB, under the 8 MiB
+# tracked-tree cap) with zero post-hoc collapsing, keeping `erc_coverage`,
+# `nets`, `erc_findings`, `erc_status`, `ties_disclosure` and `provenance`
+# identical to the full unabridged run. (The historical klt-0.6.0 abridgement
+# that replaced `coverage` arrays with placeholder strings is archived under
+# `layout/reports/pre-issue-635/`; the unabridged ~30 MB full run without
+# `--findings-only` is stored via `klt artifact` and pinned in
+# `layout/reports/erc-array-full.manifest.json`.)
+ERC_SPEC=layout/sram_256x32/erc-supply-spec.json
+KLT_ERC=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" klt)
+"${KLT_ERC[@]}" erc "$ARRAY_GDS" "$ERC_SPEC" --findings-only --omit-antenna-tables \
+  --format json > "$WORK/erc-array-supply-raw.json" || test $? -eq 4
+# (klt erc exits 4 when its overall status is not a clean antenna pass; this
+# run's antenna half reads not_checked by design -- see above.)
+commit_report "$WORK/erc-array-supply-raw.json" "$OUT/erc-array-supply.json" \
+  --print 'status: {status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
+uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
+  python3 "$ROOT/scripts/ci/coverage_contract.py" "$OUT/erc-array-supply.json"
+}
+
 run_core_and_erc() {
 hr "1. DRC: bitcell (klt drc --deck gf180mcu)"
 klt drc --deck gf180mcu --format json "$BITCELL_GDS" > "$WORK/drc-bitcell-raw.json"
@@ -335,91 +375,7 @@ klt lvs "$WORK/lvs-array-request.json" --format json > "$WORK/lvs-array-raw.json
 commit_report "$WORK/lvs-array-raw.json" "$OUT/lvs-array.json" \
   --print 'status: {status} | mismatches: {mismatch_count}'
 
-hr "5. ERC: array supply + tie read vs erc-supply-spec.json (klt erc, T1 item 11, ~26 min)"
-# T1 item 11 (power delivery, structural), issues #124 and #159. The declared
-# supplies (VDD/VSS) must each resolve to exactly ONE electrical island, and
-# every declared tie (ties[]: the Nwell/VDD tap and the undrawn-well
-# substrate/VSS tap) must be CHECKED and satisfied. erc_finding_count counts
-# erc.unconnected_net/erc.supply_short/erc.missing_tie findings -- zero is the
-# pass condition, not the report's top-level status (which reads
-# "not_checked" because klt has no transcribed gf180mcu antenna-limit table;
-# the antenna half of the report is informational). A zero count only counts
-# if erc_coverage lists each tie as checked and none as skipped: a tie
-# reported degenerate lands in erc_coverage.skipped[] and is NOT evidence.
-# Needs the released klt 0.6.0 (ties[].well_layer:null + well_boxes,
-# klayout-tools#2255; tie fix klayout-tools#2186), e.g. put
-#     uvx --from "klayout-tools==$(cat signoff/klt-version)" klt
-# in place of `klt` below.
-ERC_SPEC=layout/sram_256x32/erc-supply-spec.json
-klt erc "$ARRAY_GDS" "$ERC_SPEC" --format json > "$WORK/erc-array-full.json" || test $? -eq 4
-# (klt erc exits 4 when its overall status is not a clean antenna pass; this
-# run's antenna half reads not_checked by design -- see above.)
-# The full report is ~30 MB (16,640 gate nets x 4 stackup levels in gates[],
-# plus 66,560 antenna-coverage row entries). Bulk omission, same treatment
-# extract-array.json applies to devices[]/nets[]:
-#  * gates[] is kept as a list (klt signoff 0.6.0 recognizes a klt erc
-#    envelope by a top-level `gates` list plus `gate_role`) but truncated to
-#    its first GATES_KEPT real entries, verbatim; gate_count keeps the true
-#    total and _note says so. No gate data is invented.
-#  * coverage (antenna) row arrays are collapsed as before.
-#  * erc_coverage (connectivity -- the tie-check evidence) is kept IN FULL,
-#    as are erc_status, erc_findings, erc_finding_count, ties_disclosure and
-#    provenance.
-#  * the abridged file is written into $WORK and committed by commit_report
-#    below, so it passes the same rewrite + lint-envelope guard as every other
-#    report here (issue #340) -- hence ERC_WORK, and no ERC_OUT.
-ERC_WORK="$WORK" python3 - <<'PYEOF'
-import json, os
-
-GATES_KEPT = 4
-d = json.load(open(os.path.join(os.environ['ERC_WORK'], 'erc-array-full.json')))
-gate_count = d['gate_count']
-verdicts = sorted({g['antenna_verdict'] for g in d['gates']})
-cov = d['coverage']
-n_checked = len(cov.get('checked', []))
-n_skipped = len(cov.get('skipped', []))
-n_inapplicable = len(cov.get('inapplicable', []))
-skip_reasons = sorted({e.get('reason') for e in cov.get('skipped', [])})
-inapp_reasons = sorted({e.get('reason') for e in cov.get('inapplicable', [])})
-for key in ('checked', 'skipped', 'inapplicable'):
-    n = {'checked': n_checked, 'skipped': n_skipped, 'inapplicable': n_inapplicable}[key]
-    cov[key] = ['<%d entries omitted as bulk -- see _note>' % n]
-d['gates'] = d['gates'][:GATES_KEPT]
-d['_note'] = (
-    'gates[] is truncated to its first %d of %d entries (verbatim; ~29.7 MB '
-    'unabridged at this array size: %d gate nets x 4 stackup levels, every '
-    'antenna_verdict reading "%s") so the envelope stays recognizable to klt '
-    'signoff (top-level gates list + gate_role) -- gate_count is the true total. '
-    'The antenna `coverage` row arrays are collapsed (%d checked, %d skipped all '
-    'reason %s, %d inapplicable all reason %s); its scalar summary is kept. '
-    '`erc_coverage` (the connectivity half: which ERC work was checked, '
-    'skipped, or inapplicable -- including each declared ties[] entry) is kept '
-    'in full, as are status, erc_status, erc_findings, erc_finding_count, '
-    'ties_disclosure and provenance (input content_hash matching the committed '
-    'GDS; spec content_hash). Full output reproducible via '
-    'layout/reports/generate.sh step 5.'
-) % (GATES_KEPT, gate_count, gate_count, '", "'.join(verdicts), n_checked,
-     n_skipped, '/'.join(skip_reasons), n_inapplicable, '/'.join(inapp_reasons))
-ordered = {k: d[k] for k in ['schema_version', 'status', 'erc_status', 'file',
-                             'spec', 'pdk', 'findings_only', 'gate_role',
-                             'gate_count', 'gates', 'erc_finding_count',
-                             'erc_findings', 'coverage', 'erc_coverage',
-                             'ties_disclosure', 'provenance', '_note']
-           if k in d}
-out_path = os.path.join(os.environ['ERC_WORK'], 'erc-array-supply-abridged.json')
-with open(out_path, 'w') as f:
-    json.dump(ordered, f, indent=2)
-    f.write('\n')
-print('status:', d['status'], '| gates:', d['gate_count'],
-      '| erc_findings:', d['erc_finding_count'],
-      '| erc_checked:', len(d['erc_coverage']['checked']),
-      '| erc_skipped:', len(d['erc_coverage']['skipped']))
-PYEOF
-# The abridgement above is bespoke (its own key ordering and _note), so it
-# stays python -- but the file it produces is still committed through the one
-# guarded path, which is what makes README.md's "every report in this
-# directory is scrubbed and linted, without exception" true.
-commit_report "$WORK/erc-array-supply-abridged.json" "$OUT/erc-array-supply.json"
+run_erc
 
 run_array64
 
@@ -442,6 +398,7 @@ usage: ./layout/reports/generate.sh [flag]
                  run it against the PDK's own DRC deck
   --row-path     only the row decoder strip (#204)
   --control      only sram_ctrl + col_decode (#246)
+  --erc          only step 5, the array supply ERC (#124, #159, #635)
   --macro        only the assembled macro: DRC (#326), extract + LVS (#247)
   --array64      only the 64 x 128 array trio (#327)
 EOF
@@ -464,6 +421,7 @@ case "$1" in
   --row-path)    run_row_path ;;
   --control)     run_control ;;
   --column-path) run_column_path "${2:-}" ;;
+  --erc)         run_erc ;;
   --macro)       run_macro ;;
   --array64)     run_array64 ;;
   *)             echo "layout/reports/generate.sh: unknown flag: $1" >&2; usage; exit 2 ;;
