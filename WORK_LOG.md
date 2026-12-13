@@ -11,6 +11,11 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-13
+
+- **PR #636**: fix(erc): mint array supply report with valid coverage records
+- **Issue #635** (closed): T1 item 11 — reproduce the array ERC record without lossy coverage placeholders
+
 ### 2026-12-10
 
 - **PR #624**: refactor(views): key OpenSTA Q load index on the check, not its label
@@ -444,9 +449,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 - **PR #170**: Bump Repo Skills 0.19.5 -> 0.24.1
 - **PR #168**: loom: unpin curator.md and guard-loom-workflow.sh (2am#4345 Q7)
-
-### 2026-10-13
-
-- **PR #166**: chore(loom): drop onIdle [auditor] — follow the fleet idle-role setting
-- **Issue #140** (closed): README: embed the fleet burndown chart (one line)
 

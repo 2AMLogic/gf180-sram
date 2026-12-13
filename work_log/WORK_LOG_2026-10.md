@@ -2,6 +2,11 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-13
+
+- **PR #166**: chore(loom): drop onIdle [auditor] — follow the fleet idle-role setting
+- **Issue #140** (closed): README: embed the fleet burndown chart (one line)
+
 ### 2026-10-09
 
 - **PR #163**: T1 item 11: ties[] in the array supply spec, ERC re-mint, compound ERC + LVS citation
