@@ -477,9 +477,12 @@ too -- see "Control block and column decoder" and "The macro".
 * The array tiles into the ratified organization with the right connectivity:
   49,152 devices, wordlines shared per row, bitline pairs shared per column,
   single `VDD`/`VSS` nets.
-* Structural power delivery (T1 item 11, issues #124 and #159): `klt erc`'s
+* Structural power delivery (T1 item 11, issues #124, #159 and #635): `klt erc`'s
   supply read (`layout/sram_256x32/erc-supply-spec.json` →
-  `layout/reports/erc-array-supply.json`, klt 0.6.0) proves each declared
+  `layout/reports/erc-array-supply.json`, pinned klt 0.8.0 `--findings-only
+  --omit-antenna-tables`; historical klt-0.6.0 baseline archived under
+  `layout/reports/pre-issue-635/` and unabridged ~30 MB full run pinned in
+  `layout/reports/erc-array-full.manifest.json`) proves each declared
   supply (`VDD`, `VSS`) resolves to exactly **one** electrical island on the
   pure metal-connectivity graph — zero `erc.unconnected_net`, zero
   `erc.supply_short` — with a negative control proving the check computes.

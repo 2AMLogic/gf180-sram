@@ -164,6 +164,7 @@ ff_row "--row-path enters only the row decoder strip" "0r." --row-path
 ff_row "--control enters only the control block" "0c." --control
 ff_row "--column-path enters only the column path" "0." --column-path
 ff_row "--column-path --native enters the column path (0n. sub-branch covered in section 4)" "0." --column-path --native
+ff_row "--erc enters only step 5, the array supply ERC" "5." --erc
 ff_row "--macro enters only the assembled-macro block" "0m." --macro
 ff_row "--array64 enters only the 64 x 128 array block" "0a." --array64
 

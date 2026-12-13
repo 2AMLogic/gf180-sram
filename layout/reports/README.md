@@ -16,20 +16,22 @@ whatever `layout/*.gds` and `design/netlist/*.spice` are currently checked
 out and overwrites the files below in place. `./layout/reports/generate.sh
 --column-path` regenerates only the column-path reports (~2 min), and adding
 `--native` also runs them against the PDK's native DRC deck (~3 min more);
-`./layout/reports/generate.sh --macro` regenerates only
+`./layout/reports/generate.sh --erc` regenerates only step 5
+([`erc-array-supply.json`](erc-array-supply.json), ~15 s under the pinned
+`klayout-tools==0.8.0`); `./layout/reports/generate.sh --macro` regenerates only
 [`drc-macro.json`](drc-macro.json), [`extract-macro.json`](extract-macro.json) and
 [`lvs-macro.json`](lvs-macro.json) (~5 min; the LVS needs a klt build newer than
 the pin, see "The macro LVS pair" below); `./layout/reports/generate.sh
 --array64` regenerates only the 64 x 128 array trio (~1 h, dominated by
 `klt extract` on 8,192 bitcells under the pinned engine -- `timing.total_seconds`
 in the committed extract report is 3,629 s for that stage alone; see the trio's
-row below for the pin); the full run's `klt erc` step alone is ~26 min. Every
+row below for the pin). Every
 report it writes goes through one scrub-and-lint path -- see "Provenance
 hygiene: one scrub path" below -- and that path refuses to write a report
 carrying a host-absolute path, so a run that would leak one fails rather than
 committing it.
 
-## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247)
+## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124, re-minted verbatim under klt 0.8.0 in issue #635; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247)
 
 | Report | Command | Result |
 |---|---|---|
@@ -40,7 +42,7 @@ committing it.
 | `extract-array.json` | `klt extract --deck gf180mcu layout/sram_256x32/sram_256x32_array.gds` | 49,152 devices (32,768 nfet + 16,384 pfet), 16,706 nets, 322 pins -- `devices[]`/`nets[]` omitted from the committed file (~18 MB unabridged; every other field, including counts and provenance, is kept in full) |
 | `lvs-array.json` | `klt lvs` vs. `design/netlist/sram_256x32_array.spice` (`options.flatten_reference: true`, see below) | `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins matched -- the sole `mismatches[]` entry is a `severity: warning` `topology.flattened` disclosure, not a defect (see "Known gap: array-level LVS" below) |
 | `drc-foundry-bitcell.json` | `klt drc --deck gf180mcu` vs. the foundry's own `gf180mcu_fd_ip_sram__sram64x8m8wm1.gds` | `status: violations`, 2010 violations, all `comp.enclosing.contact.1` -- **expected**, see `sram-rule-survey.md` (issue #8) |
-| `erc-array-supply.json` | `klt erc layout/sram_256x32/sram_256x32_array.gds layout/sram_256x32/erc-supply-spec.json --format json` | `erc_finding_count: 0` -- declared supplies VDD/VSS each resolve to exactly one electrical island and both declared ties (`nwell_tie`, `substrate_tie`) are checked, none skipped; `status: not_checked` is the antenna half's rollup, not the supply verdict (see "Item 11" below) |
+| `erc-array-supply.json` | `klt erc layout/sram_256x32/sram_256x32_array.gds layout/sram_256x32/erc-supply-spec.json --findings-only --omit-antenna-tables --format json` (pinned klt 0.8.0; `generate.sh --erc`) | `erc_status: clean`, `erc_finding_count: 0` -- declared supplies VDD/VSS each resolve to exactly one electrical island (`matched_islands: 1`), both declared ties (`nwell_tie`, `substrate_tie`) are checked, none skipped, valid machine-readable `{id, reason}` coverage records throughout (no placeholder strings); `status: not_checked` is the antenna half's rollup, not the supply verdict; unabridged ~30 MB full run pinned in [`erc-array-full.manifest.json`](erc-array-full.manifest.json) and historical klt-0.6.0 baseline archived under [`pre-issue-635/`](pre-issue-635/README.md) (see "Item 11" below) |
 | `drc-column-precharge-slice.json`, `drc-column-io-slice.json`, `drc-column-band.json` | `klt drc --deck gf180mcu` on `layout/periphery/column/{precharge_slice,io_slice,column_band}.gds` (issue #205) | `status: clean`, 0 violations each |
 | `drc-column-abut.json` | `klt drc --deck gf180mcu` on the scratch composite `periphery/column/generate.py --abut` builds: the committed 64 x 128 array with `io_band` below and `precharge_band` above (the composite is not committed; `file` says so) | `status: clean`, 0 violations -- the bit-line seam and the first/last slice against the array's edges |
 | `drc-native-column-precharge-slice.json`, `drc-native-column-io-slice.json`, `drc-native-column-abut.json` | `klt drc --engine klayout` with the PDK's native deck (`generate.sh --column-path --native`) | `status: clean`, 0 violations, `coverage_assertion` 640 expected = 640 observed rule categories |
@@ -169,20 +171,72 @@ What the other report fields do and do not mean:
   one `well_boxes` entry per row, tap = Comp 22/0 AND Pplus 31/0, net VSS;
   klayout-tools#2255). The earlier omission (false `erc.supply_short`,
   klayout-tools#2169) is fixed upstream (#2186) and in the released klt
-  0.6.0. In the committed report `erc_coverage` has `checked: 16644`
-  (16,640 `erc.floating_gate` + `erc.missing_tie` for each tie +
-  `erc.net_connectivity` for VDD and VSS), `skipped: 0`,
-  `checked_by_well_assertion: 1` (the substrate tie: its well region is the
-  spec's assertion, which `klt erc` accepts only if non-degenerate and
-  falsifiable; disclosed, not hidden). `erc_coverage` is kept in full in the
-  committed abridgement, as are `erc_findings`, `erc_finding_count`,
-  `ties_disclosure` and `provenance`; `gates[]` is truncated to its first 4
-  of 16,640 entries (verbatim; `gate_count` is the true total) so the
-  envelope stays recognizable to `klt signoff` (a top-level `gates` list
-  plus `gate_role`), and the antenna `coverage` row arrays are collapsed.
-  A zero finding count is only evidence because those tie entries sit in
-  `checked` and `skipped` is empty. `lvs-array.json` is still cited beside
-  it (the manifest's item 11 is the list [ERC report, LVS report]).
+  0.6.0. In the committed report `erc_coverage` (scope `connectivity`) has
+  `checked: 16644` (16,640 `erc.floating_gate` + `erc.missing_tie` for each
+  tie + `erc.net_connectivity` for VDD and VSS), `skipped: []`,
+  `inapplicable: []`, `layers_in_stream_without_declaration: []`, and
+  `checked_by_well_assertion: ["erc.missing_tie:[\"substrate_tie\"]"]` (the
+  substrate tie: its well region is the spec's assertion, which `klt erc`
+  accepts only if non-degenerate and falsifiable; disclosed, not hidden).
+  `erc_coverage.well_assertion_coverage` reports for `substrate_tie`
+  (`tap_layer: "22/0"`): `drawn_tap_area_um2: 32971.1616`,
+  `uncovered_tap_area_um2: 13808.4352` (`uncovered_tap_fraction: 0.418803`),
+  `extent_uncovered_fraction: 0.366855`; `drawn_tap_area_um2` measures all
+  drawn `Comp 22/0` before `Pplus 31/0` narrowing, and 100% of that
+  `13808.4352 um^2` uncovered area lies inside `Nwell 21/0` (covered
+  separately by `nwell_tie`), with `0.0 um^2` of substrate `Comp` outside
+  `substrate_tie`'s `well_boxes`.
+- **Verbatim tool output without placeholder collapse (issue #635).**
+  `generate.sh --erc` (step 5) mints `erc-array-supply.json` directly with the
+  pinned `klayout-tools==0.8.0` using `--findings-only --omit-antenna-tables`:
+  `schema_version: 2`, `findings_only: true`, `antenna_tables_omitted: true`,
+  `gates: []` (`gate_count: 16640`), valid machine-readable antenna `coverage`
+  records (`skipped: [{"id": "antenna:[]", "reason": "findings_only"}]`,
+  `inapplicable: [{"id": "antenna:[\"gate_reference_level\"]", "reason": "gate_reference_level"}]`),
+  and full `erc_coverage`, `nets`, `erc_findings`, `erc_finding_count`,
+  `ties_disclosure` and `provenance`. No post-hoc Python edits touch the
+  coverage arrays, and `scripts/ci/coverage_contract.py` validates every
+  versioned coverage block both at mint time and in CI (`check-signoff-freshness.sh`).
+  Both the pinned `klt signoff` 0.8.0 and direct `klt signoff` 0.10.0 grade
+  item 11 `met` (`11/11`, `input_verified: true`). The superseded klt-0.6.0
+  abridgement and its `_note` are preserved verbatim under
+  [`pre-issue-635/erc-array-supply.json`](pre-issue-635/erc-array-supply.json)
+  (see [`pre-issue-635/README.md`](pre-issue-635/README.md)).
+- **Complete unabridged full ERC report in the fleet artifact store.** The
+  full non-`--findings-only` step-5 output (`klt erc` 0.8.0 without
+  `--findings-only`, retaining all 16,640 `gates[]` rows and all 49,920
+  per-(gate, level) `coverage.skipped` (`missing_antenna_pdk`) and 16,640
+  `coverage.inapplicable` (`gate_reference_level`) work records) is
+  30,339,633 bytes (28.93 MiB), exceeding the 8 MiB tracked-tree cap
+  (`scripts/ci/check-repo-hygiene.sh`). It is stored via `klt artifact` and
+  pinned by [`erc-array-full.manifest.json`](erc-array-full.manifest.json)
+  (`sha256:43d929886dfa854ed202f1a2acb527e6a2bdbeb4138c04d6fffbad43fa452199`).
+  On a host admitted to the fleet artifact broker (`$KLT_ARTIFACT_BROKER`),
+  verify its digest and retrieve the verified bytes with:
+
+  ```sh
+  uvx --from "klayout-tools==$(cat signoff/klt-version)" klt artifact verify \
+      layout/reports/erc-array-full.manifest.json
+  uvx --from "klayout-tools==$(cat signoff/klt-version)" klt artifact get \
+      layout/reports/erc-array-full.manifest.json#layout/reports/erc-array-full.json \
+      -o /tmp/erc-array-full.json
+  ```
+
+  `klt artifact get` streams to a temporary file and moves it into place only
+  after recomputing the manifest SHA-256 and byte size. Under `klt 0.10.0`,
+  the stored URI can also be graded directly with
+  `klt signoff --manifest <manifest> --artifact-manifest layout/reports/erc-array-full.manifest.json`.
+  `signoff/block-manifest.json` cites the committed `erc-array-supply.json`
+  beside `lvs-array.json` so offline CI (`check-signoff-freshness.sh`, 0.8.0)
+  and direct root `klt signoff` (0.10.0) both run without broker access.
+- **Remaining supply gaps (disclosed, not hidden):** `nets[].roles` is not
+  declared in `erc-supply-spec.json`, so `power_delivery.supply_unlabelled_islands`
+  is `{}` (severed unlabelled rail segments are not measured); `substrate_tie`
+  relies on caller-asserted `well_boxes` with no recorded negative control on
+  `substrate_tie`; antenna limits are ungraded (`status: not_checked`);
+  `lvs-array.json` still binds a scratch extracted netlist rather than the
+  committed GDS (tracked separately in #285); and full-macro power-delivery
+  ERC is outside this 256 x 32 array T1 signoff slice.
 - The supply check demonstrably computes on this layout: declaring a net
   with no label anywhere in the GDS (negative control, `VDX`, issue #124)
   fires `erc.unconnected_net` on the same spec/run shape.
@@ -192,7 +246,8 @@ What the other report fields do and do not mean:
   `"VDD"` -> `"VSS"` (the N-well tap is then declared to be tied to the
   wrong supply); nothing else differs (spec saved temporarily as
   `spec-wrongnet.json`, content hash `sha256:b39bfb63...`; the committed
-  spec is untouched). Command (run from the repo root, ~26 min):
+  spec is untouched). Command (run from the repo root, ~26 min on 0.6.0;
+  ~15 s on 0.8.0+):
 
   ```sh
   uvx --from "klayout-tools==0.8.0" klt erc \
@@ -212,9 +267,10 @@ What the other report fields do and do not mean:
 - `provenance.input.content_hash` matches the committed GDS
   (`sha256:c566b015...`, the same hash `drc-array.json` and
   `extract-array.json` grade), and `provenance.spec.content_hash`
-  (`sha256:f4ff7786...`) pins the committed spec. The report was minted with
-  the released klt 0.6.0 (klayout 0.30.12); the ~26-minute runtime is what
-  this 16,640-gate array costs `klt erc`.
+  (`sha256:f4ff7786...`) pins the committed spec. The live report was minted
+  with the pinned released `klayout-tools==0.8.0` (`klayout 0.30.14`); the
+  archived historical baseline under `pre-issue-635/` was minted with
+  `klayout-tools==0.6.0` (`klayout 0.30.12`).
 
 
 ## The macro LVS pair (issue #247): what it compares, and what it rests on

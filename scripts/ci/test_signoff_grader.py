@@ -61,6 +61,7 @@ class Scratch(unittest.TestCase):
         for rel in (
             "scripts/ci/signoff_grader.py",
             "scripts/ci/check_signoff_freshness.py",
+            "scripts/ci/coverage_contract.py",
             "sim/lib/repo_root.py",
             "signoff/klt-version",
         ):
