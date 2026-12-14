@@ -501,6 +501,66 @@ def test_mc_build_identity():
             check(f"{family} mc deck bytes", u0.read_bytes() == src.replace(b"@@REPO_ROOT@@", b"."))
 
 
+def test_mc_mode_derived_from_family():
+    """The MC mode is derived from FAMILIES, never declared a second time:
+    MC_FAMILIES keeps its explicit membership and measurement keys, and its
+    mode names the shared testbench's own output file and result label, so
+    a renamed sweep file in the family configuration reaches the MC
+    request's declared outputs and the reducer's data path with it."""
+    pinned = {
+        "read-snm": ("snm-pair:read_snm_sweep.txt:read_snm", "read_snm_v"),
+        "hold-snm": ("snm-pair:hold_snm_sweep.txt:hold_snm", "hold_snm_v"),
+        "write-margin": ("direct", "write_trip_voltage_v"),
+        "read-access": ("direct", "read_access_time_s"),
+        "write-access": ("direct", "write_access_time_s"),
+    }
+    check("mc families are the five legacy families", sorted(da.MC_FAMILIES) == sorted(pinned),
+          str(sorted(da.MC_FAMILIES)))
+    for family, (mode, key) in pinned.items():
+        check(f"{family} MC_FAMILIES pinned value", da.MC_FAMILIES[family] == (mode, key),
+              repr(da.MC_FAMILIES[family]))
+        kind, datafile, label = da.parse_mode(da.FAMILIES[family][2])
+        mc_kind, mc_file, mc_label = da.parse_mc_mode(da.MC_FAMILIES[family][0])
+        check(f"{family} mc output file and label are the family's own",
+              (mc_file, mc_label) == (datafile, label), f"{(mc_file, mc_label)} != {(datafile, label)}")
+        check(f"{family} mc kind", mc_kind == {"direct": "direct", "snm": "snm-pair"}[kind], mc_kind)
+    with tempfile.TemporaryDirectory() as bd:
+        base = _mc_build("read-snm", bd)["x_gf180_sram_adapter"]["units"]
+    saved = da.FAMILIES["read-snm"]
+    da.FAMILIES["read-snm"] = (saved[0], saved[1], "snm:renamed_sweep.txt:read_snm", saved[3])
+    try:
+        check("renamed sweep file reaches the mc mode",
+              da.MC_FAMILIES["read-snm"] == ("snm-pair:renamed_sweep.txt:read_snm", "read_snm_v"),
+              repr(da.MC_FAMILIES["read-snm"]))
+        with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+            req = _mc_build("read-snm", bd)
+            meta = req["x_gf180_sram_adapter"]
+            check("renamed sweep file in the mc request mode",
+                  meta["mode"] == "snm-pair:renamed_sweep.txt:read_snm", meta["mode"])
+            check("renamed sweep file declared on every mc deck",
+                  all(d["outputs"] == ["renamed_sweep.txt"] for d in req["decks"]), json.dumps(req["decks"][0]))
+            shape = [(m["id"], m["seed"], m["side"]) for m in meta["units"]]
+            check("rename leaves the paired seeds untouched",
+                  shape == [(m["id"], m["seed"], m["side"]) for m in base], str(shape[:2]))
+            r = da.reduce_mc_report("read-snm", req, _mc_stub("read-snm", req, rd), outdir=rd)
+            check("mc reducer reads the renamed sweep file", r["overall"] == "recorded",
+                  json.dumps(r["coverage_errors"] + r["infra_failures"])[:300])
+            # the old filename on disk is now a missing declared output
+            stale = _mc_stub("read-snm", req, rd)
+            for m in meta["units"]:
+                for sweep in (Path(rd) / m["id"]).glob("*sweep.txt"):
+                    if sweep.name != "read_snm_sweep.txt":
+                        sweep.rename(sweep.with_name("read_snm_sweep.txt"))
+            r = da.reduce_mc_report("read-snm", req, stale, outdir=rd)
+            check("mc reducer no longer looks for the old sweep file", r["overall"] == "OPEN"
+                  and any("renamed_sweep.txt not produced" in f["reason"] for f in r["infra_failures"]),
+                  json.dumps(r["infra_failures"])[:300])
+    finally:
+        da.FAMILIES["read-snm"] = saved
+    check("family mode restored", da.FAMILIES["read-snm"] == saved
+          and da.MC_FAMILIES["read-snm"] == pinned["read-snm"], repr(da.MC_FAMILIES["read-snm"]))
+
+
 def test_mc_n1_and_guard():
     with tempfile.TemporaryDirectory() as td:
         req = _mc_build("write-margin", td, n=1, n_control=0, n_nc=0)
@@ -822,7 +882,8 @@ def main():
               test_build_all_families, test_legacy_families_unchanged_requests,
               test_pex_family_staging, test_klt_accepts_requests, test_reducer_direct, test_reducer_snm,
               test_bounded_corner_selection, test_bounded_reduce_scopes_coverage,
-              test_mc_seed_pins, test_mc_build_identity, test_mc_n1_and_guard,
+              test_mc_seed_pins, test_mc_build_identity, test_mc_mode_derived_from_family,
+              test_mc_n1_and_guard,
               test_mc_reduce_shapes, test_mc_reduce_fails_closed, test_unit_stream_containment,
               test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
         t()
