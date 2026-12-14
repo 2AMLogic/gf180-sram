@@ -53,9 +53,6 @@ LEG_STEPS = ["build", "sim", "reduce", "grade", "mint"]
 SUCCESS = ["extract"] + [f"{step}:{leg}" for leg in ("sch", "ext") for step in LEG_STEPS]
 SUCCESS.append("compare")
 
-SIM_ARGV = (r"\Asim \S+/{family}/request\.json --backend batch --wait-for-capacity 600 "
-            r"-o \S+/out-{family} --report-out \S+/report-{family}\.json --format json\Z")
-
 STUB = '''#!{python}
 import json
 import os
@@ -118,16 +115,21 @@ def exec_capable_dir() -> Path:
                           os.environ.get("XDG_RUNTIME_DIR"),
                           str(Path.home() / ".cache")))
     for base in dict.fromkeys(bases):
-        if not os.path.isdir(base):
+        try:
+            tmp = Path(tempfile.mkdtemp(prefix="wm-generate.", dir=os.path.abspath(base)))
+        except OSError:
             continue
-        tmp = Path(tempfile.mkdtemp(prefix="wm-generate.", dir=base))
-        probe = tmp / "probe.sh"
-        probe.write_text("#!/bin/sh\nexit 0\n")
-        probe.chmod(0o755)
-        if subprocess.run([str(probe)], capture_output=True).returncode == 0:
+
+        try:
+            probe = tmp / "probe.sh"
+            probe.write_text("#!/bin/sh\nexit 0\n")
+            probe.chmod(0o755)
+            subprocess.run([str(probe)], capture_output=True, check=True)
             probe.unlink()
-            return tmp
-        shutil.rmtree(tmp, ignore_errors=True)
+        except (OSError, subprocess.CalledProcessError):
+            shutil.rmtree(tmp, ignore_errors=True)
+            continue
+        return tmp
     raise RuntimeError(
         "test_write_margin_generate: no exec-capable directory for the tool stubs "
         "(tried TMPDIR, /tmp, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); the runner was NOT run")
@@ -163,6 +165,7 @@ class Scratch(unittest.TestCase):
     def env(self, **scenario):
         env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
         env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
+        env["TMPDIR"] = str(self.tree.parent)
         env["WM_LOG"] = str(self.log)
         env.update({f"WM_{key}": value for key, value in scenario.items()})
         return env
@@ -214,11 +217,17 @@ class ControlFlow(Scratch):
         run = self.generate()
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(self.trace(), SUCCESS)
-        for family in (SCH, EXT):
-            sims = [call["argv"] for call in self.calls()
-                    if call["tool"] == "klt" and family in call["argv"][1]]
-            self.assertEqual(len(sims), 1, "one klt sim per leg")
-            self.assertRegex(" ".join(sims[0]), SIM_ARGV.format(family=family))
+        sims = [call["argv"] for call in self.calls() if call["tool"] == "klt"]
+        self.assertEqual(len(sims), 2, "one klt sim per leg")
+        for family, argv in zip((SCH, EXT), sims):
+            scratch = Path(argv[1]).parent.parent
+            self.assertEqual(argv, [
+                "sim", str(scratch / family / "request.json"),
+                "--backend", "batch", "--wait-for-capacity", "600",
+                "-o", str(scratch / f"out-{family}"),
+                "--report-out", str(scratch / f"report-{family}.json"),
+                "--format", "json",
+            ])
         mints = self.python_calls_to("mint_corner_records.py")
         self.assertEqual([argv[1] for argv in mints], [SCH, EXT])
         self.assertEqual([argv[-2:] for argv in mints],
