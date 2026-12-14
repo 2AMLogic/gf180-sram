@@ -18,10 +18,16 @@ Run: python3 scripts/ci/test_check_evidence_format.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import contextlib
 import inspect
+import io
+import shutil
 import sys
+import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -504,17 +510,16 @@ class FilesTableCoverageTest(unittest.TestCase):
             [("## Files in `run-a/`", cef.UNGATED_REASON_CONSUMED)],
         )
 
-    def test_receipt_docs_scope(self):
-        tracked = {
-            "sim/deck-parity/20261114-tt_25c_3.30v.md",  # top-level receipt
-            "sim/deck-parity/README.md",  # excluded
-            "sim/deck-parity/20261115-full-grid/parity-compare.md",  # nested
-            "sim/macro-smoke/README.md",  # other experiment
-            "README.md",  # repo root
+    def test_is_receipt_doc_scope(self):
+        docs = {
+            "sim/deck-parity/20261114-tt_25c_3.30v.md": True,  # top-level receipt
+            "sim/deck-parity/README.md": False,  # excluded
+            "sim/deck-parity/20261115-full-grid/parity-compare.md": False,  # nested
+            "sim/macro-smoke/README.md": False,  # other experiment
+            "README.md": False,  # repo root
         }
-        self.assertEqual(cef.receipt_docs(tracked), [
-            "sim/deck-parity/20261114-tt_25c_3.30v.md"
-        ])
+        for doc, expected in docs.items():
+            self.assertEqual(cef.is_receipt_doc(doc), expected, doc)
 
     def test_non_receipt_readme_tables_stay_silent(self):
         # The three sim/*/README.md directory listings are not receipts:
@@ -530,15 +535,13 @@ class FilesTableCoverageTest(unittest.TestCase):
                 cef.ungated_receipt_headings(text),
                 f"{readme} fixture: expected an ungated-shaped table",
             )
-            self.assertEqual(
-                cef.receipt_docs({readme}), [], f"{readme} must be out of scope"
-            )
+            self.assertFalse(cef.is_receipt_doc(readme), f"{readme} must be out of scope")
 
     def test_live_receipts_emit_no_warnings(self):
         tracked = set(p.relative_to(REPO).as_posix()
                       for p in (REPO / "sim" / "deck-parity").glob("*.md"))
         warnings: list[str] = []
-        cef.check_ungated_receipt_tables(tracked, warnings)
+        cef.check_ungated_receipt_tables(cef.load_link_check_docs(tracked), warnings)
         self.assertEqual(warnings, [])
 
     def test_live_coverage_is_nonzero_and_consistent(self):
@@ -557,6 +560,152 @@ class FilesTableCoverageTest(unittest.TestCase):
         )
         self.assertEqual(coverage.tables, 1)
         self.assertEqual(coverage.rows + coverage.rows_exempt, 10)
+
+
+class SingleReadTest(unittest.TestCase):
+    """The entry point reads each Markdown document once (issue #672).
+
+    A scratch tree stands in for the repo: one receipt carrying a broken
+    link, an unresolved "Files in" token and an ungated table, plus a
+    document that cannot be read. `Path.read_text` is wrapped to record
+    every read, so the assertions pin the property the issue is about --
+    one read attempt per document -- alongside the diagnostics the
+    refactor must leave alone.
+    """
+
+    RECEIPT = "sim/deck-parity/20261214-fixture.md"
+    UNREADABLE = "spec/decisions/unreadable.md"
+    RECEIPT_TEXT = (
+        "# Fixture receipt\n\n"
+        "See [gone](gone.md).\n\n"
+        "## Files in `20261214-fixture/`\n\n"
+        "| File | What |\n"
+        "|---|---|\n"
+        "| `missing.json` | the envelope |\n\n"
+        "## Committed bytes\n\n"
+        "| File | What |\n"
+        "|---|---|\n"
+        "| `other.json` | not gated |\n"
+    )
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.write("README.md", f"# Fixture\n\nSee [the receipt]({self.RECEIPT}).\n")
+        for d in cef.DELIVERABLE_DIRS:
+            self.write(f"{d}/README.md", f"# {d}\n")
+        self.write(self.RECEIPT, self.RECEIPT_TEXT)
+        # A directory where a tracked document should be: read_text() fails
+        # on it whoever runs the check, root or not (a chmod 000 file would
+        # still be readable as root).
+        (self.tmp / self.UNREADABLE).mkdir(parents=True)
+        self.tracked = [
+            "README.md",
+            *(f"{d}/README.md" for d in cef.DELIVERABLE_DIRS),
+            self.RECEIPT,
+            self.UNREADABLE,
+        ]
+
+        self.reads: list[str] = []
+        read_text = Path.read_text
+
+        def counting_read_text(path, *args, **kwargs):
+            self.reads.append(path.as_posix())
+            return read_text(path, *args, **kwargs)
+
+        gate = mock.patch.multiple(
+            cef, REPO_ROOT=self.tmp, tracked_files=lambda: list(self.tracked)
+        )
+        gate.start()
+        self.addCleanup(gate.stop)
+        counted = mock.patch.object(Path, "read_text", counting_read_text)
+        counted.start()
+        self.addCleanup(counted.stop)
+
+        self.stdout, self.stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(self.stdout), contextlib.redirect_stderr(
+            self.stderr
+        ):
+            self.rc = cef.main()
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.tmp / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def read_counts(self) -> Counter:
+        """read_text() calls per repo-relative path."""
+        return Counter(read[len(f"{self.tmp}/"):] for read in self.reads)
+
+    def test_each_document_is_read_once(self):
+        scope = cef.link_check_docs(set(self.tracked))
+        for doc in (self.RECEIPT, self.UNREADABLE):
+            self.assertIn(doc, scope)
+        self.assertEqual(self.read_counts(), Counter({doc: 1 for doc in scope}))
+
+    def test_unreadable_document_is_reported_once(self):
+        self.assertEqual(self.rc, 1)
+        read_errors = [
+            line
+            for line in self.stderr.getvalue().splitlines()
+            if "could not read" in line
+        ]
+        self.assertEqual(len(read_errors), 1, read_errors)
+        self.assertTrue(
+            read_errors[0].startswith(f"  - could not read {self.UNREADABLE}: "),
+            read_errors[0],
+        )
+
+    def test_link_table_and_warning_diagnostics_are_unchanged(self):
+        receipt = self.RECEIPT
+        expected = [
+            (
+                f"warning: ungated receipt table in {receipt}: a \"| File | What |\" "
+                f'table sits under heading \'## Committed bytes\', which does not '
+                "match the gated '## Files in `<dir>/`' heading grammar -- the "
+                "table is NOT checked by the receipt files gate. Fix the heading "
+                "(## Files in `<receipt-dir>/`) or document the artifacts in prose "
+                "if they are not a committed-bytes inventory"
+            ),
+            "evidence-format check FAILED:",
+            "",
+            (
+                f"  - broken relative link in {receipt}: target 'gone.md' does not "
+                "resolve to an existing file "
+                f"({self.tmp}/sim/deck-parity/gone.md)"
+            ),
+            (
+                "  - could not read spec/decisions/unreadable.md: [Errno 21] Is a "
+                f"directory: '{self.tmp / self.UNREADABLE}'"
+            ),
+            (
+                f'  - unresolved "Files in" table entry in {receipt}: '
+                "'missing.json' matches no committed file (pattern "
+                "'sim/deck-parity/20261214-fixture/missing.json' resolved to 0 "
+                "files); commit the artifact, or annotate the row's What cell with "
+                "'(none committed)' if nothing is intentionally committed for it"
+            ),
+            "",
+            "3 error(s)",
+        ]
+        self.assertEqual(self.stderr.getvalue().splitlines(), expected)
+        self.assertEqual(self.stdout.getvalue(), "")
+
+    def test_loader_hands_every_pass_the_same_text(self):
+        docs = cef.load_link_check_docs(set(self.tracked))
+        self.assertEqual(
+            [doc.path for doc in docs], sorted(cef.link_check_docs(set(self.tracked)))
+        )
+        by_path = {doc.path: doc for doc in docs}
+        self.assertEqual(by_path[self.RECEIPT].text, self.RECEIPT_TEXT)
+        self.assertIsNone(by_path[self.RECEIPT].read_error)
+        self.assertIsNone(by_path[self.UNREADABLE].text)
+        self.assertTrue(
+            by_path[self.UNREADABLE].read_error.startswith(
+                f"could not read {self.UNREADABLE}: "
+            ),
+            by_path[self.UNREADABLE].read_error,
+        )
 
 
 class BenchAttestationTest(unittest.TestCase):
