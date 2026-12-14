@@ -186,6 +186,15 @@ def parse_liberty(text: str, label: str) -> list[Group]:
             take(",")
         return out
 
+    def one_arg(name: str, pos: int, vals: list[str]) -> str | None:
+        """A group's argument: the one value ``vals`` may hold, or an error
+        naming the line of the group's name."""
+        if len(vals) > 1:
+            raise LibertyError(
+                f"{line(pos)}: {name} takes at most one argument, found {vals}"
+            )
+        return vals[0] if vals else None
+
     def body(g: Group) -> Group:
         """The statements of a group: ``name : value ;``, ``name (args) ;`` or
         a subgroup, until the closing brace."""
@@ -196,7 +205,7 @@ def parse_liberty(text: str, label: str) -> list[Group]:
             if tokens[index][0] == "}":
                 take()
                 return g
-            start, (name, pos), tok = index, word(), take()[0]
+            (name, pos), tok = word(), take()[0]
             if tok == ":":
                 value = word()[0]
                 take(";")
@@ -205,8 +214,10 @@ def parse_liberty(text: str, label: str) -> list[Group]:
                 vals = args()
                 take(")")
                 if tokens[index][0] == "{":
-                    index = start
-                    g.groups.append(group())
+                    take("{")
+                    g.groups.append(
+                        body(Group(unquote(name), one_arg(name, pos, vals)))
+                    )
                     continue
                 if tokens[index][0] == ";":
                     take()
@@ -222,12 +233,7 @@ def parse_liberty(text: str, label: str) -> list[Group]:
         tok = take()[0]
         arg = None
         if tok == "(":
-            vals = args()
-            if len(vals) > 1:
-                raise LibertyError(
-                    f"{line(pos)}: {name} takes at most one argument, found {vals}"
-                )
-            arg = vals[0] if vals else None
+            arg = one_arg(name, pos, args())
             take(")")
             tok = take()[0]
         if tok != "{":
