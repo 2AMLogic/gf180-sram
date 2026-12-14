@@ -967,16 +967,17 @@ def render_liberty(
     return "\n".join(out) + "\n"
 
 
-def render_coverage(
+def coverage_report(
     provenance: dict,
     tables: dict[str, list[dict]],
     missing: dict,
     interface: dict,
     area: str,
-) -> str:
+) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
-    with the very tables `generate` handed `render_liberty` for it (`tables`,
-    keyed by corner id) or omitted with the record's own `missing` text."""
+    with the very tables `generate_views` handed `render_liberty` for it
+    (`tables`, keyed by corner id) or omitted with the record's own `missing`
+    text."""
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
@@ -1032,16 +1033,17 @@ def render_coverage(
         "shipped": shipped,
         "omitted": omitted,
     }
-    return json.dumps(report, indent=2) + "\n"
+    return report
 
 
-def generate(
+def generate_views(
     out_dir: Path, timing: Path, pulse: Path, interface_path: Path, lef_path: Path
-) -> list[Path]:
-    """Write `liberty/` and the coverage report under `out_dir`; the paths
-    written. Each shipped corner's tables are built once, here, and that one
-    list is what its Liberty file is rendered from and what the coverage
-    report records."""
+) -> tuple[list[Path], str]:
+    """Write `liberty/` and the coverage report under `out_dir`: the paths
+    written and the summary line the CLI prints, whose counts are the report's
+    own, never read back from the file. Each shipped corner's tables are built
+    once, here, and that one list is what its Liberty file is rendered from
+    and what the coverage report records."""
     interface = interface_mapping(interface_path)
     provenance, values, missing = collect(timing, pulse)
     widths = pin_widths()
@@ -1072,8 +1074,20 @@ def generate(
             stale.unlink()
     report = out_dir / COVERAGE_REPORT
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(render_coverage(provenance, per_corner, missing, interface, area))
-    return written + [report]
+    coverage = coverage_report(provenance, per_corner, missing, interface, area)
+    report.write_text(json.dumps(coverage, indent=2) + "\n")
+    summary = (
+        f"wrote {len(written)} Liberty views under {lib_dir}: "
+        f"{coverage['shipped_count']} shipped, {coverage['omitted_count']} omitted"
+    )
+    return written + [report], summary
+
+
+def generate(
+    out_dir: Path, timing: Path, pulse: Path, interface_path: Path, lef_path: Path
+) -> list[Path]:
+    """:func:`generate_views`'s written paths alone."""
+    return generate_views(out_dir, timing, pulse, interface_path, lef_path)[0]
 
 
 def main(argv=None) -> int:
@@ -1110,17 +1124,13 @@ def main(argv=None) -> int:
     )
     a = ap.parse_args(argv)
     try:
-        written = generate(
+        _written, summary = generate_views(
             a.out_dir, a.timing_record, a.pulse_record, a.interface_decision, a.lef
         )
     except (RecordError, OSError, KeyError, ValueError) as exc:
         print(f"FAIL: {type(exc).__name__}: {exc}")
         return 1
-    report = json.loads((a.out_dir / COVERAGE_REPORT).read_text())
-    print(
-        f"wrote {len(written) - 1} Liberty views under {a.out_dir / LIB_SUBDIR}: "
-        f"{report['shipped_count']} shipped, {report['omitted_count']} omitted"
-    )
+    print(summary)
     return 0
 
 

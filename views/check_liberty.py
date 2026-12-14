@@ -887,27 +887,30 @@ def check_coverage(
     return errors
 
 
-def check_out_dir(
+def validate_out_dir(
     out_dir: Path, timing: Path | None = None, pulse: Path | None = None
-) -> list[str]:
-    """Every failure of the views under `out_dir`; [] when they pass."""
+) -> tuple[list[str], str | None]:
+    """Every failure of the views under `out_dir` and, when there is none, the
+    PASS line the CLI prints -- both from the one coverage report the checks
+    read, its counts never read back from the file. `[]` when they pass;
+    beside any error the line is `None`."""
     report_path = out_dir / COVERAGE_REPORT
     try:
         report = json.loads(report_path.read_text())
     except (OSError, ValueError) as exc:
-        return [f"{report_path}: {exc}"]
+        return [f"{report_path}: {exc}"], None
     sources = report.get("sources", {})
     if not isinstance(sources, dict) or not {"timing_record", "pulse_record"} <= set(
         sources
     ):
-        return [f"{report_path}: names no timing_record and pulse_record"]
+        return [f"{report_path}: names no timing_record and pulse_record"], None
     errors = []
     try:
         spec, (pins, directions) = spec_corners(), expected_pins()
         timing_tables = record_tables(timing or ROOT / sources["timing_record"])
         pulse_tables = record_tables(pulse or ROOT / sources["pulse_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
-        return [f"cannot read the ratified interface or the records: {exc}"]
+        return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
     errors += check_coverage(report, out_dir / LIB_SUBDIR, timing_tables, pulse_tables)
     for entry in report.get("shipped", []):
@@ -924,7 +927,20 @@ def check_out_dir(
             errors.append(
                 f"{path.name}: coverage entry cannot be read: {type(exc).__name__}: {exc}"
             )
-    return errors
+    if errors:
+        return errors, None
+    return [], (
+        f"PASS: {report['shipped_count']} Liberty views parse, carry the 109-pin interface, their corner's own "
+        f"operating conditions and every required timing check, and trace every value to a clean PASS row of "
+        f"their record; {report['omitted_count']} corner(s) omitted with the record's own text"
+    )
+
+
+def check_out_dir(
+    out_dir: Path, timing: Path | None = None, pulse: Path | None = None
+) -> list[str]:
+    """:func:`validate_out_dir`'s diagnostics alone."""
+    return validate_out_dir(out_dir, timing, pulse)[0]
 
 
 def check_fresh(out_dir: Path, timing: Path | None, pulse: Path | None) -> list[str]:
@@ -999,7 +1015,7 @@ def main(argv=None) -> int:
         help="also regenerate (twice) and compare byte for byte",
     )
     a = ap.parse_args(argv)
-    errors = check_out_dir(a.out_dir, a.timing_record, a.pulse_record)
+    errors, summary = validate_out_dir(a.out_dir, a.timing_record, a.pulse_record)
     if a.fresh:
         errors += check_fresh(a.out_dir, a.timing_record, a.pulse_record)
     for error in errors:
@@ -1007,13 +1023,7 @@ def main(argv=None) -> int:
     if errors:
         print(f"FAIL: {len(errors)} Liberty view check(s) failed")
         return 1
-    report = json.loads((a.out_dir / COVERAGE_REPORT).read_text())
-    print(
-        f"PASS: {report['shipped_count']} Liberty views parse, carry the 109-pin interface, their corner's own "
-        f"operating conditions and every required timing check, and trace every value to a clean PASS row of "
-        f"their record; {report['omitted_count']} corner(s) omitted with the record's own text"
-        + ("; a regeneration is byte-identical" if a.fresh else "")
-    )
+    print(summary + ("; a regeneration is byte-identical" if a.fresh else ""))
     return 0
 
 

@@ -38,6 +38,9 @@ must catch it:
   ratified matrix, ships a file it does not have, omits a corner for text its
   row does not carry or ships one whose row is not clean; and a committed
   view that differs from a fresh regeneration;
+* each CLI builds its summary from the coverage report it wrote or validated:
+  the generator never reads the text back and the checker reads it once, so a
+  report replaced in between is never what the counts come from (#670);
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
@@ -58,7 +61,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from collections.abc import Iterator
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -97,6 +101,29 @@ def generate(out: Path, timing: Path, pulse: Path) -> subprocess.CompletedProces
         capture_output=True,
         text=True,
     )
+
+
+def cli(module, *argv) -> tuple[int, str]:
+    """``(exit status, stdout)`` of one in-process run of a CLI's ``main``."""
+    said = io.StringIO()
+    with redirect_stdout(said):
+        rc = module.main([str(a) for a in argv])
+    return rc, said.getvalue()
+
+
+@contextmanager
+def coverage_reads() -> Iterator[list[Path]]:
+    """While the block runs, the list of every coverage report ``read_text``."""
+    reads = []
+    read_text = Path.read_text
+
+    def counting(self, *args, **kwargs):
+        if self.name == Path(gl.COVERAGE_REPORT).name:
+            reads.append(self)
+        return read_text(self, *args, **kwargs)
+
+    with mock.patch.object(Path, "read_text", counting):
+        yield reads
 
 
 class Scratch(unittest.TestCase):
@@ -199,6 +226,14 @@ D_HOLD_GROUP = (
     + ' (scalar) {\n          values ("0.50");\n        }\n      }\n'
 )
 A_READ_SETUP = 'when : "!CEN & GWEN";\n        rise_constraint (scalar) {\n          values ("0.00");\n        }\n        fall_constraint (scalar) {\n          values ("0.00");'
+# The PASS line the checker's CLI prints, by shipped and omitted counts, and
+# what `--fresh` appends to it.
+PASS_LINE = (
+    "PASS: {0} Liberty views parse, carry the 109-pin interface, their corner's own operating "
+    "conditions and every required timing check, and trace every value to a clean PASS row of "
+    "their record; {1} corner(s) omitted with the record's own text\n"
+)
+FRESH = "; a regeneration is byte-identical\n"
 
 
 class GeneratorTest(Scratch):
@@ -381,6 +416,53 @@ class GeneratorTest(Scratch):
         self.assertEqual(
             built_for(self.single_omission()),
             [c for c in gl.corner_ids() if c != "ss_25c_3.30v"],
+        )
+
+    def test_summary_comes_from_the_report_written(self):
+        """The CLI's summary names the counts of the coverage report the run
+        wrote: the text is never read back for them, on the committed records
+        or on a fixture with an omitted corner."""
+        for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
+            with self.subTest(timing.name):
+                out = self.tmp / f"summary-{counts[0]}"
+                with coverage_reads() as reads:
+                    rc, said = cli(
+                        gl,
+                        "--out-dir",
+                        out,
+                        "--timing-record",
+                        timing,
+                        "--pulse-record",
+                        PULSE,
+                    )
+                self.assertEqual(reads, [])
+                self.assertEqual(
+                    (rc, said),
+                    (
+                        0,
+                        f"wrote {counts[0]} Liberty views under {out / gl.LIB_SUBDIR}: "
+                        f"{counts[0]} shipped, {counts[1]} omitted\n",
+                    ),
+                )
+
+    def test_generate_is_generate_views_written_paths(self):
+        """`generate_views` is one run's written paths and summary line;
+        `generate` keeps returning the paths alone."""
+        out = self.tmp / "out"
+        args = (out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF)
+        written, summary = gl.generate_views(*args)
+        self.assertEqual(gl.generate(*args), written)
+        self.assertEqual(
+            written,
+            [
+                out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(c)}.lib"
+                for c in gl.corner_ids()
+            ]
+            + [out / gl.COVERAGE_REPORT],
+        )
+        self.assertEqual(
+            summary,
+            f"wrote 27 Liberty views under {out / gl.LIB_SUBDIR}: 27 shipped, 0 omitted",
         )
 
     def test_the_corner_matrix_is_built_once_per_table(self):
@@ -658,6 +740,82 @@ class CheckerTest(Scratch):
         self.assertEqual(self.errors_for(self.text), [])
         self.assertEqual(cl.check_traced(self.entry, self.timing, self.pulse), [])
         self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), [])
+
+    def test_pass_line_comes_from_the_validated_report(self):
+        """`validate_out_dir` pairs an empty diagnostic list with the PASS line
+        built from the one coverage report the checks read: the CLI prints it
+        with that report's counts, on the committed records or on a fixture
+        with an omitted corner, with or without `--fresh`, and reads no second
+        copy for them."""
+        for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
+            with self.subTest(timing.name):
+                out = self.gen(timing, name=f"summary-{counts[0]}")
+                self.assertEqual(
+                    cl.validate_out_dir(out, timing, PULSE),
+                    ([], PASS_LINE.format(*counts).rstrip("\n")),
+                )
+                with coverage_reads() as reads:
+                    rc, said = cli(
+                        cl,
+                        "--out-dir",
+                        out,
+                        "--timing-record",
+                        timing,
+                        "--pulse-record",
+                        PULSE,
+                    )
+                self.assertEqual(
+                    (rc, said, len(reads)), (0, PASS_LINE.format(*counts), 1)
+                )
+        out = self.gen(name="summary-fresh")
+        with coverage_reads() as reads:
+            rc, said = cli(cl, "--out-dir", out, "--fresh")
+        self.assertEqual(
+            (rc, said, len(reads)),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH, 1),
+        )
+
+    def test_no_pass_line_beside_a_diagnostic(self):
+        """A failed check and every early return pair their diagnostics with
+        no PASS line; the CLI prints the diagnostics alone."""
+        lib, report = self.path, self.out / gl.COVERAGE_REPORT
+        kept = report.read_text()
+        lib.write_text(
+            self.text.replace('values ("3.622, 4.185")', 'values ("3.622, 4.186")')
+        )
+        self.assertEqual(
+            cl.validate_out_dir(self.out, TIMING, PULSE),
+            (cl.check_out_dir(self.out, TIMING, PULSE), None),
+        )
+        with coverage_reads() as reads:
+            rc, said = cli(
+                cl,
+                "--out-dir",
+                self.out,
+                "--timing-record",
+                TIMING,
+                "--pulse-record",
+                PULSE,
+            )
+        self.assertEqual(
+            (rc, said, len(reads)),
+            (
+                1,
+                "FAIL: sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge "
+                "('!CEN & GWEN') reads [3.622, 4.186], the coverage report says [3.622, 4.185]\n"
+                "FAIL: 1 Liberty view check(s) failed\n",
+                1,
+            ),
+        )
+        report.write_text("{")
+        cases = [cl.validate_out_dir(self.out, TIMING, PULSE)]
+        report.write_text(kept.replace('"timing_record":', '"no_record":'))
+        cases.append(cl.validate_out_dir(self.out, TIMING, PULSE))
+        report.write_text(kept)
+        cases.append(cl.validate_out_dir(self.out, self.tmp / "absent.md", PULSE))
+        cases.append(cl.validate_out_dir(self.tmp / "absent"))
+        self.assertEqual([summary for _errors, summary in cases], [None] * 4)
+        self.assertTrue(all(errors for errors, _summary in cases), cases)
 
     def in_block(self, block: tuple[str, str], old: str, new: str) -> str:
         """The file with `old` replaced by `new` once, inside one pin/bus block."""
