@@ -54,7 +54,16 @@ Verdict rule, per `spec/sram.md`'s "### Signoff definition" (the same rule
   a measured value contributes a `reported` measurement (with the slowest
   -- binding -- corner recorded as its worst case), never a failure;
 - a corner with no valid measurement (`OPEN` in the record) renders the
-  whole envelope `errored` -- it never silently drops.
+  whole envelope `errored` -- it never silently drops. The OPEN row stays
+  in `corners[]` and its family's measurement carries `status: error`;
+  that measurement still reports its binding case over the corners that
+  were measured, and omits it only when the whole family is OPEN.
+
+Both reports -- this envelope and measurements/characterization-report.md
+-- take a family's binding case from the one selector
+`render_signoff_table.binding_corner()` (issue #647): the minimum for a
+bounded row, the maximum for a recorded access time, the first ratified
+corner on a tie, and no binding case when nothing was measured.
 
 Usage:
     python3 sim/lib/mint_sim_envelope.py [repo-root] > sim/signoff-sim-envelope.json
@@ -72,8 +81,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from corner_matrix import corner_id, corners  # noqa: E402 (path-injected sibling import)
 from render_signoff_table import (  # noqa: E402 (path-injected sibling import)
     BOUNDED_FAMILIES,
+    CORNER_ORDER,
     RECORD_CLAIMS,
+    binding_corner,
     latest_record_for_claim,
+    measured_values,
     parse_record,
 )
 from repo_root import find_repo_root  # noqa: E402
@@ -91,6 +103,11 @@ from repo_root import find_repo_root  # noqa: E402
 LIMIT_MIN = 0.0
 
 
+def bounded_status(value: float) -> str:
+    """A bounded measurement's verdict from its recorded value."""
+    return "pass" if value > LIMIT_MIN else "fail"
+
+
 def main() -> int:
     repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else find_repo_root(Path(__file__))
     sim_dir = repo_root / "sim"
@@ -105,11 +122,7 @@ def main() -> int:
                 "sha256": hashlib.sha256(record_path.read_bytes()).hexdigest(),
             }
         )
-        parsed = parse_record(record_path)
-        per_row_values[family] = {
-            corner: (vals.get(key) if isinstance(vals, dict) else None)
-            for corner, vals in parsed.items()
-        }
+        per_row_values[family] = measured_values(parse_record(record_path), key)
 
     # The aggregate input pin: sha256 over the five record files' bytes,
     # concatenated in RECORD_CLAIMS order -- a deterministic function of
@@ -137,7 +150,7 @@ def main() -> int:
                 corner_status = "error"
                 errored += 1
             elif family in BOUNDED_FAMILIES:
-                status = "pass" if value > LIMIT_MIN else "fail"
+                status = bounded_status(value)
                 entry.update(
                     {"value": value, "status": status, "margin": value - LIMIT_MIN}
                 )
@@ -171,46 +184,37 @@ def main() -> int:
     status = "error" if errored else ("fail" if failed else "pass")
 
     for family, (_sub, _claim, key, unit) in RECORD_CLAIMS.items():
-        entries = {
-            c["corner_id"]: next(
-                m for m in c["measurements"] if m["name"] == key
-            )
-            for c in corner_rows
-        }
-        row_open = any(e["status"] == "error" for e in entries.values())
+        values = per_row_values[family]
+        row_open = any(values.get(cid) is None for cid in CORNER_ORDER)
+        binding = binding_corner(values, family in BOUNDED_FAMILIES)
         measurement: dict[str, object] = {
             "name": key,
             "unit": unit,
         }
         if family in BOUNDED_FAMILIES:
             measurement["limits"] = {"min": LIMIT_MIN}
-            binding_id, binding = min(
-                entries.items(), key=lambda kv: kv[1]["value"]
-            )
-            measurement["worst_case"] = {
-                "corner_id": binding_id,
-                "value": binding["value"],
-                "margin": binding["value"] - LIMIT_MIN,
-            }
-            measurement["status"] = (
-                "error" if row_open else binding["status"]
-            )
+            if binding is None:
+                # The whole family is OPEN: no measured corner binds.
+                measurement["status"] = "error"
+            else:
+                binding_id, binding_value = binding
+                measurement["worst_case"] = {
+                    "corner_id": binding_id,
+                    "value": binding_value,
+                    "margin": binding_value - LIMIT_MIN,
+                }
+                measurement["status"] = (
+                    "error" if row_open else bounded_status(binding_value)
+                )
         else:
             measurement["status"] = "error" if row_open else "reported"
-            # For a recorded-only row the *slowest* corner is the binding
-            # one -- the corner an access-time spec limit would bind first.
-            slowest_id, slowest = max(
-                (
-                    (cid, e)
-                    for cid, e in entries.items()
-                    if e["value"] is not None
-                ),
-                key=lambda kv: kv[1]["value"],
-            )
-            measurement["slowest_case"] = {
-                "corner_id": slowest_id,
-                "value": slowest["value"],
-            }
+            if binding is not None:
+                # For a recorded-only row the *slowest* corner is the binding
+                # one -- the corner an access-time spec limit would bind first.
+                measurement["slowest_case"] = {
+                    "corner_id": binding[0],
+                    "value": binding[1],
+                }
             measurement["note"] = (
                 "spec/sram.md requires this row be recorded, not bounded -- "
                 "no pass/fail verdict applies; the slowest corner is "

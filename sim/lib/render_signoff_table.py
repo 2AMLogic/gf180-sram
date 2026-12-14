@@ -186,6 +186,44 @@ def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
     return per_corner
 
 
+def measured_values(
+    parsed: dict[str, dict[str, float] | str], key: str
+) -> dict[str, float | None]:
+    """One family's per-corner measured value from parse_record() output:
+    {corner_id: value}, with None wherever the corner has no valid
+    measurement (an OPEN result, or no line for `key`). The one shape every
+    rollup -- render(), the minted sim envelope, the characterization
+    report's worst-case rows -- reads a family through, and the only input
+    binding_corner() takes."""
+    return {
+        corner: vals.get(key) if isinstance(vals, dict) else None
+        for corner, vals in parsed.items()
+    }
+
+
+def binding_corner(
+    values: dict[str, float | None], bounded: bool
+) -> tuple[str, float] | None:
+    """The corner a family's rollup binds at, or None when nothing was
+    measured (#647).
+
+    Walks the ratified corner order over `values` (the measured_values()
+    shape) and keeps the minimum for a bounded family -- the tightest
+    margin -- or the maximum for a record-only one -- the slowest access
+    time. Only ratified corners with a numeric value are candidates, and
+    equal values keep the first one. None comes back when no candidate
+    exists, so a whole-family OPEN record never reaches min()/max() with
+    nothing to compare and the caller decides what to report."""
+    best: tuple[str, float] | None = None
+    for corner in CORNER_ORDER:
+        value = values.get(corner)
+        if value is None:
+            continue
+        if best is None or (value < best[1] if bounded else value > best[1]):
+            best = (corner, value)
+    return best
+
+
 def fmt_v(x: float) -> str:
     return f"{x:.6f}"
 
@@ -245,10 +283,7 @@ def render(repo_root: Path) -> str:
     # families (BOUNDED_FAMILIES) take the strictly-> 0 V threshold
     # verdict; the two access-time families are record-only.
     values: dict[str, dict[str, float | None]] = {
-        family: {
-            corner: vals.get(metric) if isinstance(vals, dict) else None
-            for corner, vals in parsed[family].items()
-        }
+        family: measured_values(parsed[family], metric)
         for family, (_records_rel, _claim, metric, _unit) in RECORD_CLAIMS.items()
     }
     counts: dict[str, list[int]] = {family: [0, 0] for family in RECORD_CLAIMS}
