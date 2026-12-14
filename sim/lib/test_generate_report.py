@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for the characterization report's Monte Carlo record selection
-(issue #664).
+"""Tests for the characterization report's record selection (issues #664,
+#669).
 
 No ngspice, no PDK, no fleet, no scratch tree: every test runs
 `generate_report.main()` -- the entry point
@@ -9,20 +9,25 @@ through -- over the real committed records, with only
 `render_signoff_table.latest_record_for_claim` wrapped.
 
 Why these tests exist. The report promises that every number traces to a
-source record in its provenance table, and it cites each Monte Carlo
-campaign in three places: that provenance row, its summary row, and the
-"Source:" line of its embedded detail. `sim/*/mc/records/` is append-only
-and nothing pins it while the report renders, so selecting a campaign twice
-can land on two records: a campaign superseded between the two selections
-made the provenance table and the summary cite one record while the detail
-embedded another -- no error, and invisible to the CI byte-identity gate (a
-regenerated artifact always matches its own generator). These tests make
-the guarantee mechanical:
+source record in its provenance table, and it cites each record in more
+than one place: each Monte Carlo campaign in its provenance row, its
+summary row and the "Source:" line of its embedded detail; each of the
+five 27-corner records in its provenance row, its worst-case row and the
+"Source records" list of the signoff section it embeds. The record
+directories are append-only and nothing pins them while the report
+renders, so selecting a record twice can land on two records: a record
+superseded between the two selections made the provenance table and the
+worst-case table cite one record while the embedded section cited another
+-- no error, and invisible to the CI byte-identity gate (a regenerated
+artifact always matches its own generator). These tests make the
+guarantee mechanical:
 
-  - each campaign is selected exactly once per report, through the shared
-    claim selector the provenance section names;
-  - a selector that answers a second lookup of a campaign with a different
-    record cannot split the report: provenance, summary and detail agree;
+  - each campaign, and each 27-corner claim, is selected exactly once per
+    report, through the shared claim selector the provenance section
+    names;
+  - a selector that answers a second lookup with a different record
+    cannot split the report: every section that cites a record cites the
+    one the single selection chose;
   - under either wrapper the report is byte-identical to the committed
     `measurements/characterization-report.md`.
 
@@ -59,12 +64,29 @@ SECTION_HEADINGS = {
     "## Monte Carlo / yield summary (9-corner subset)": "summary",
 }
 CITED_RECORD = re.compile(r"`(sim/[^`|]+/mc/records/[^`|/]+\.md)`")
+RECORD_CLAIMS = generate_report.signoff.RECORD_CLAIMS
+CORNER_LOOKUPS = [
+    (generate_report.REPO_ROOT / "sim" / records_rel, claim)
+    for records_rel, claim, _key, _unit in RECORD_CLAIMS.values()
+]
+CORNER_SECTIONS = ("provenance", "worst case", "embedded")
+CORNER_HEADINGS = {
+    "## Provenance (staleness check)": "provenance",
+    "## Per-spec-row summary (worst case across all 27 corners)": "worst case",
+    "#### Source records": "embedded",
+}
+CITED_CORNER_RECORD = re.compile(r"`(sim/[^`|/]+/records/[^`|/]+\.md)`")
+ROW_FAMILIES = {
+    label: family
+    for labels in (generate_report.WORST_CASE_ROWS, generate_report.signoff.FAMILY_LABELS)
+    for family, label in labels.items()
+}
 
 
-def cited_record(line: str) -> str | None:
-    """The first backticked `sim/*/mc/records/<record-id>.md` path on the
-    line, if it cites one."""
-    match = CITED_RECORD.search(line)
+def cited_record(line: str, pattern: re.Pattern[str]) -> str | None:
+    """The first backticked record path on the line that `pattern` matches,
+    if it cites one."""
+    match = pattern.search(line)
     return None if match is None else match.group(1)
 
 
@@ -82,11 +104,36 @@ def mc_citations(report: str) -> dict[str, dict[str, str]]:
         elif line.startswith("## "):
             section = SECTION_HEADINGS.get(line, "")
         elif section == "detail" and line.startswith("Source: `"):
-            cited[label]["detail"] = cited_record(line)
-        elif section and line.startswith("|") and (record := cited_record(line)):
+            cited[label]["detail"] = cited_record(line, CITED_RECORD)
+        elif section and line.startswith("|") and (
+            record := cited_record(line, CITED_RECORD)
+        ):
             row_label = line.split("|")[1].strip()
             if row_label in LABELS:
                 cited.setdefault(row_label, {})[section] = record
+    return cited
+
+
+def corner_citations(report: str) -> dict[str, dict[str, str]]:
+    """{family: {section: cited record}} for every 27-corner record the
+    report cites, read section by section: the provenance and worst-case
+    table rows by their first cell, the embedded signoff section's
+    "Source records" bullets by their label."""
+    cited: dict[str, dict[str, str]] = {}
+    section = ""
+    for line in report.splitlines():
+        if line.startswith("#"):
+            section = CORNER_HEADINGS.get(line, "")
+        elif section == "embedded" and line.startswith("- ") and (
+            record := cited_record(line, CITED_CORNER_RECORD)
+        ):
+            label = line[2:].split(":", 1)[0]
+            cited.setdefault(ROW_FAMILIES[label], {})["embedded"] = record
+        elif section and line.startswith("|"):
+            record = cited_record(line, CITED_CORNER_RECORD)
+            row_label = line.split("|")[1].strip()
+            if record and row_label in ROW_FAMILIES:
+                cited.setdefault(ROW_FAMILIES[row_label], {})[section] = record
     return cited
 
 
@@ -102,6 +149,18 @@ def latest_citations() -> dict[str, dict[str, str]]:
     }
 
 
+def latest_corner_citations() -> dict[str, dict[str, str]]:
+    """What the report must cite: in every section of every 27-corner
+    family, the record the shared claim selector picks right now."""
+    return {
+        family: {
+            section: generate_report.rel(SELECT_LATEST(records_dir, claim))
+            for section in CORNER_SECTIONS
+        }
+        for family, (records_dir, claim) in zip(RECORD_CLAIMS, CORNER_LOOKUPS)
+    }
+
+
 class Report(unittest.TestCase):
     def render(self, selector: Callable[[Path, str], Path]) -> str:
         """main()'s stdout with render_signoff_table's claim selector
@@ -114,6 +173,29 @@ class Report(unittest.TestCase):
             status = generate_report.main()
         self.assertEqual(status, 0)
         return out.getvalue()
+
+    def superseding_selector(
+        self, lookups: list[tuple[Path, str]]
+    ) -> Callable[[Path, str], Path]:
+        """A claim selector that answers the first lookup of each claim in
+        `lookups` with its latest record and every later lookup of the same
+        claim with a different record from the same directory: a second
+        selection that lands elsewhere, as one would if a record became
+        visible between the two."""
+        looked_up: set[tuple[Path, str]] = set()
+
+        def selector(records_dir: Path, claim: str) -> Path:
+            latest = SELECT_LATEST(records_dir, claim)
+            key = (records_dir, claim)
+            if key in lookups:
+                if key in looked_up:
+                    others = [p for p in sorted(records_dir.glob("*.md")) if p != latest]
+                    self.assertTrue(others, f"{records_dir} holds a single record")
+                    return others[0]
+                looked_up.add(key)
+            return latest
+
+        return selector
 
 
 class OneSelectionPerCampaign(Report):
@@ -132,21 +214,29 @@ class OneSelectionPerCampaign(Report):
 
 class SecondLookupCannotSplitTheReport(Report):
     def test_a_different_record_on_a_second_lookup_is_never_embedded(self):
-        looked_up: set[tuple[Path, str]] = set()
-
-        def flipping_selector(records_dir: Path, claim: str) -> Path:
-            latest = SELECT_LATEST(records_dir, claim)
-            key = (records_dir, claim)
-            if key in MC_LOOKUPS:
-                if key in looked_up:
-                    others = [p for p in sorted(records_dir.glob("*.md")) if p != latest]
-                    self.assertTrue(others, f"{records_dir} holds a single record")
-                    return others[0]
-                looked_up.add(key)
-            return latest
-
-        report = self.render(flipping_selector)
+        report = self.render(self.superseding_selector(MC_LOOKUPS))
         self.assertEqual(mc_citations(report), latest_citations())
+        self.assertEqual(report, COMMITTED_REPORT.read_text())
+
+
+class OneSelectionPerClaim(Report):
+    def test_each_claim_is_selected_once_in_family_order(self):
+        lookups: list[tuple[Path, str]] = []
+
+        def counting_selector(records_dir: Path, claim: str) -> Path:
+            if (records_dir, claim) in CORNER_LOOKUPS:
+                lookups.append((records_dir, claim))
+            return SELECT_LATEST(records_dir, claim)
+
+        report = self.render(counting_selector)
+        self.assertEqual(lookups, CORNER_LOOKUPS)
+        self.assertEqual(report, COMMITTED_REPORT.read_text())
+
+
+class SecondLookupCannotSplitTheCornerEvidence(Report):
+    def test_a_different_record_on_a_second_lookup_is_never_rendered(self):
+        report = self.render(self.superseding_selector(CORNER_LOOKUPS))
+        self.assertEqual(corner_citations(report), latest_corner_citations())
         self.assertEqual(report, COMMITTED_REPORT.read_text())
 
 

@@ -109,22 +109,22 @@ def rel(p: Path) -> str:
     return str(p.relative_to(REPO_ROOT))
 
 
-def worst_case_rows() -> list[dict]:
+def worst_case_rows(evidence: signoff.CornerEvidence) -> list[dict]:
     """One row per spec-row measurement: the worst value across all 27
     ratified corners, which corner produced it, its verdict, and the exact
     sim/ record it was read from -- the per-number citation acceptance
     criterion #2 asks for, at the granularity that matters (the extreme
-    value is what a reviewer checks first)."""
+    value is what a reviewer checks first). Reads the records and measured
+    values main() resolved once for the whole report (#669)."""
+    records, values = evidence
     rows = []
-    for family, (records_rel, claim, key, unit) in signoff.RECORD_CLAIMS.items():
-        record = signoff.latest_record_for_claim(REPO_ROOT / "sim" / records_rel, claim)
+    for family, (_records_rel, _claim, _key, unit) in signoff.RECORD_CLAIMS.items():
+        record = records[family]
         # A bounded row's worst case is its minimum; a record-only row's
         # binding case is the slowest (maximum) access time -- the one
         # selector the minted sim envelope binds by too (#647).
         bounded = family in signoff.BOUNDED_FAMILIES
-        binding = signoff.binding_corner(
-            signoff.measured_values(signoff.parse_record(record), key), bounded
-        )
+        binding = signoff.binding_corner(values[family], bounded)
         best_corner, best_val = binding if binding is not None else (None, None)
         fmt = signoff.UNIT_FORMATTERS[unit]
         verdict_fn = (
@@ -233,12 +233,13 @@ def embed_mc_record(record: Path, text: str) -> str:
     )
 
 
-def render_signoff_embed() -> str:
+def render_signoff_embed(evidence: signoff.CornerEvidence) -> str:
     """Render sim/lib/render_signoff_table.py's output fresh, in-process,
     and embed it verbatim (headers demoted by one level) -- the exact same
-    generator sim/signoff-summary.md is regenerated from, so the two can
-    never silently disagree about the 27-corner data."""
-    lines = signoff.render(REPO_ROOT).splitlines()
+    generator sim/signoff-summary.md is regenerated from, fed the records
+    and measured values the rest of this report cites (#669), so the two
+    can never silently disagree about the 27-corner data."""
+    lines = signoff.render(REPO_ROOT, evidence).splitlines()
     demoted = []
     for line in lines:
         if line.startswith("# "):
@@ -255,7 +256,8 @@ def main() -> int:
     if len(sys.argv) > 1:
         REPO_ROOT = Path(sys.argv[1]).resolve()
 
-    worst = worst_case_rows()
+    evidence = signoff.load_evidence(REPO_ROOT)
+    worst = worst_case_rows(evidence)
     mc_sources = {
         slug: select_mc_record(slug, claim) for slug, claim, _ in MC_MEASUREMENTS
     }
@@ -430,7 +432,7 @@ def main() -> int:
         " can never silently disagree."
     )
     lines.append("")
-    lines.append(render_signoff_embed())
+    lines.append(render_signoff_embed(evidence))
 
     sys.stdout.write("\n".join(lines).rstrip("\n") + "\n")
     return 0
