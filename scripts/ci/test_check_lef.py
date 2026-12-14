@@ -18,7 +18,10 @@ on a four-pin block small enough to read, with no PDK, no klt and no netlist:
   and reaches the left and right edges instead); DIRECTION is the model's and
   USE is SIGNAL, POWER or GROUND;
 * the pin set is exactly the expected one: a missing, an extra and a
-  duplicated PIN each fail, as does a second MACRO or an unclosed block.
+  duplicated PIN each fail, as does a second MACRO or an unclosed block;
+* the PASS line the CLI prints is built from the same parse and GDS load as
+  the checks, so each input is read once and no summary stands beside a
+  diagnostic.
 
 Each failing case changes one thing and leaves the rest consistent, so the
 one error reported is the rule's own.
@@ -123,6 +126,11 @@ VSS_STRAP = "RECT 0.0000 29.0000 20.0000 29.5000"
 # A second OBS holding the two ends of a VSS strap shortened in its PORT.
 VSS_ENDS = ("  OBS\n    LAYER Metal3 ;\n      RECT 0.0000 29.0000 1.0000 29.5000 ;\n"
             "      RECT 19.0000 29.0000 20.0000 29.5000 ;\n  END\nEND tiny\n")
+# The PASS line the CLI prints for the fixture.
+PASS = ("PASS: MACRO tiny, SIZE 20 BY 30 um, the GDS bounding box; 4 pins, exactly the #198 list, "
+        "no duplicate; every DIRECTION is the model's; 2 signal pins on Metal2 reach the bottom edge, "
+        "VDD/VSS on Metal3 lie in the top 12 um and touch an edge; PIN + OBS (6 shapes) are exactly the "
+        "drawn Metal1/Metal2/Metal3 once the GDS origin (1, -5) is subtracted")
 
 
 def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0)) -> None:
@@ -181,6 +189,12 @@ class CheckLef(unittest.TestCase):
         if gds:
             write_gds(self.gds, **gds)
         return check_lef.check(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS)
+
+    def validate(self, text: str = LEF, **gds) -> tuple:
+        Path(self.lef).write_text(text)
+        if gds:
+            write_gds(self.gds, **gds)
+        return check_lef.validate(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS)
 
     def assert_one_error(self, errors: list, message: str) -> None:
         self.assertEqual(len(errors), 1, errors)
@@ -380,6 +394,48 @@ class CheckLef(unittest.TestCase):
         self.assert_one_error(self.check(boxes=boxes),
                               "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
                               "3 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
+
+    # -- the PASS line the CLI prints ----------------------------------------
+
+    def test_pass_line_comes_from_the_validated_inputs(self):
+        self.assertEqual(self.validate(), ([], PASS))
+
+    def test_no_pass_line_beside_a_diagnostic(self):
+        errors, summary = self.validate(mutated(("SIZE 20.0000 BY 30.0000", "SIZE 20.0000 BY 30.5000")))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIsNone(summary)
+
+    def test_no_pass_line_for_an_unreadable_lef(self):
+        _, summary = check_lef.validate(str(self.dir / "absent.lef"), self.gds,
+                                        top=TOP, names=NAMES, directions=DIRECTIONS)
+        self.assertIsNone(summary)
+
+    def test_each_input_is_read_once_on_the_pass_path(self):
+        reads = []
+
+        class CountingLayout(kdb.Layout):
+            def read(self, path, *options):
+                reads.append("gds")
+                return super().read(path, *options)
+
+        class Proxy:
+            Layout = CountingLayout
+
+            def __getattr__(self, name):
+                return getattr(kdb, name)
+
+        parse = check_lef.parse_lef
+
+        def counting_parse(text):
+            reads.append("lef")
+            return parse(text)
+
+        check_lef.parse_lef, check_lef.kdb = counting_parse, Proxy()
+        try:
+            self.assertEqual(self.validate(), ([], PASS))
+        finally:
+            check_lef.parse_lef, check_lef.kdb = parse, kdb
+        self.assertEqual(sorted(reads), ["gds", "lef"])
 
 
 @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")

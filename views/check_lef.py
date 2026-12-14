@@ -190,17 +190,19 @@ def _um(dbu: float, box: kdb.Box) -> str:
             f"({box.right * dbu:g}, {box.top * dbu:g}) um")
 
 
-def check(lef_path, gds_path, *, top: str, names, directions: dict) -> list[str]:
+def validate(lef_path, gds_path, *, top: str, names, directions: dict) -> tuple[list[str], str | None]:
     """Every way the LEF abstract at ``lef_path`` disagrees with the GDS at
     ``gds_path`` (top cell ``top``), the expected pin ``names`` and the model's
-    ``{name: "INPUT" | "OUTPUT" | "INOUT"}`` ``directions``. ``[]`` when it
-    does not. An unreadable or malformed LEF is one error on its own."""
+    ``{name: "INPUT" | "OUTPUT" | "INOUT"}`` ``directions``, and when there is
+    none the PASS line the CLI prints -- both from one read of each input. An
+    unreadable or malformed LEF is one error on its own; beside any error the
+    line is ``None``."""
     try:
         macros = parse_lef(Path(lef_path).read_text())
     except (LefError, OSError, UnicodeDecodeError) as exc:
-        return [f"{lef_path}: not a readable LEF abstract ({exc})"]
+        return [f"{lef_path}: not a readable LEF abstract ({exc})"], None
     if len(macros) != 1:
-        return [f"{lef_path}: expected exactly one MACRO, found {len(macros)}"]
+        return [f"{lef_path}: expected exactly one MACRO, found {len(macros)}"], None
     m = macros[0]
     errors: list[str] = []
     if m["name"] != top:
@@ -215,7 +217,7 @@ def check(lef_path, gds_path, *, top: str, names, directions: dict) -> list[str]
     ly.read(gds_path)
     cell = ly.cell(top)
     if cell is None:
-        return [f"{gds_path}: no top cell {top}"]
+        return [f"{gds_path}: no top cell {top}"], None
     bb = cell.bbox()
     dbu = ly.dbu
     origin = (bb.left * dbu, bb.bottom * dbu)
@@ -328,7 +330,21 @@ def check(lef_path, gds_path, *, top: str, names, directions: dict) -> list[str]
             errors.append(f"{layer}: PIN + OBS differ from the drawn metal on GDS layer {number}: "
                           f"{lost:g} um^2 of metal in neither PIN nor OBS, "
                           f"{spare:g} um^2 of PIN/OBS over no metal")
-    return errors
+    if errors:
+        return errors, None
+    shapes = sum(len(sh) for b in blocks for _l, sh in b["layers"])
+    return [], (f"PASS: MACRO {m['name']}, SIZE {m['size'][0]:g} BY {m['size'][1]:g} um, the GDS "
+                f"bounding box; {len(pins)} pins, exactly the #198 list, no duplicate; every "
+                f"DIRECTION is the model's; {len(pins) - len(SUPPLY_USE)} signal pins on "
+                f"{SIGNAL_LAYER} reach the bottom edge, {'/'.join(SUPPLY_USE)} on {SUPPLY_LAYER} lie "
+                f"in the top {TOP_EDGE_UM:g} um and touch an edge; PIN + OBS ({shapes} shapes) are "
+                f"exactly the drawn {'/'.join(ROUTING)} once the GDS origin ({origin[0]:g}, "
+                f"{origin[1]:g}) is subtracted")
+
+
+def check(lef_path, gds_path, *, top: str, names, directions: dict) -> list[str]:
+    """:func:`validate`'s diagnostics alone."""
+    return validate(lef_path, gds_path, top=top, names=names, directions=directions)[0]
 
 
 def main() -> int:
@@ -339,27 +355,14 @@ def main() -> int:
     lef_path, gds_path = args.lef, args.gds
 
     pins = load_module("_check_lef_macro_pins", "design/check_macro_pins.py")
-    errors = check(lef_path, gds_path, top=TOP, names=pins.expected(),
-                   directions=pins.verilog_port_directions(os.path.join(ROOT, MODEL)))
+    errors, summary = validate(lef_path, gds_path, top=TOP, names=pins.expected(),
+                               directions=pins.verilog_port_directions(os.path.join(ROOT, MODEL)))
     if errors:
         print(f"FAIL: {len(errors)} problem(s) in {os.path.relpath(lef_path, ROOT)}")
         for e in errors:
             print("  " + e)
         return 1
-
-    m = parse_lef(Path(lef_path).read_text())[0]
-    blocks = [port for p in m["pins"] for port in p["ports"]] + m["obs"]
-    shapes = sum(len(sh) for b in blocks for _l, sh in b["layers"])
-    ly = kdb.Layout()
-    ly.read(gds_path)
-    bb = ly.cell(TOP).bbox()
-    supplies = "/".join(SUPPLY_USE)
-    print(f"PASS: MACRO {m['name']}, SIZE {m['size'][0]:g} BY {m['size'][1]:g} um, the GDS bounding "
-          f"box; {len(m['pins'])} pins, exactly the #198 list, no duplicate; every DIRECTION is the "
-          f"model's; {len(m['pins']) - len(SUPPLY_USE)} signal pins on {SIGNAL_LAYER} reach the "
-          f"bottom edge, {supplies} on {SUPPLY_LAYER} lie in the top {TOP_EDGE_UM:g} um and touch "
-          f"an edge; PIN + OBS ({shapes} shapes) are exactly the drawn {'/'.join(ROUTING)} once the "
-          f"GDS origin ({bb.left * ly.dbu:g}, {bb.bottom * ly.dbu:g}) is subtracted")
+    print(summary)
     return 0
 
 
