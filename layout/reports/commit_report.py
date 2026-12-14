@@ -11,16 +11,17 @@ committed reports showed it (`klt env-provenance scan` found home-directory
 paths in three of them, and `klt env-provenance lint-envelope` found
 `/tmp/tmp.<random>/...` scratch paths in five).
 
-This script replaces all of that with one rule applied to the WHOLE document
-plus one check that the rule worked:
+This script replaces all of that with one rule applied to the WHOLE retained
+document -- every field the caller does not `--drop` -- plus one check that
+the rule worked:
 
-  1. **Rewrite, not allow-list.** Every string anywhere in the JSON -- at any
-     nesting depth, in any field, including ones klt has not invented yet --
-     has the generating checkout's root (`--root`) and the run's scratch dir
-     (`--work`) stripped out of it. A `$ROOT/`-rooted path becomes its
-     repo-relative form; a `$WORK/`-rooted path collapses to its basename
-     (the scratch dir does not survive the run, and `netlist_sha256` /
-     `provenance.input.content_hash` are what actually pin that file's
+  1. **Rewrite, not allow-list.** Every string anywhere in that document --
+     at any nesting depth, in any field, including ones klt has not invented
+     yet -- has the generating checkout's root (`--root`) and the run's
+     scratch dir (`--work`) stripped out of it. A `$ROOT/`-rooted path
+     becomes its repo-relative form; a `$WORK/`-rooted path collapses to its
+     basename (the scratch dir does not survive the run, and `netlist_sha256`
+     / `provenance.input.content_hash` are what actually pin that file's
      content). No field is named anywhere in this script, so no field can be
      forgotten.
   2. **Then let the tool check it.** The rewritten report is handed to
@@ -53,19 +54,22 @@ Usage (from `generate.sh`, which wraps both forms in shell functions):
 
     commit_report.py status JSON --print FORMAT
 
-`--set` overrides a top-level field AFTER the rewrite (for the cases where the
-honest value is prose, not a path: the scratch abutted composite's `file`, the
-PDK-native deck's `deck`, the bulk-omission `_note`). `--drop` removes a
-top-level field (the ~18 MB `devices[]`/`nets[]` arrays). `--set-format`
-(issue #371) sets a top-level field from a `str.format` template over the
-document as it stands after the rewrite, `--drop` and `--set` -- the same
-template `--print` applies -- so a note can cite the report's own counts
-(`'{device_count} devices / {net_count} nets'`) instead of hand-copied
-numbers that drift the first time a geometry is re-minted. If `--set` and
-`--set-format` target the same field, `--set-format` wins (it is applied
-last). `--print` is a `str.format` template over the report's top-level
-fields, e.g. `'status: {status} | violations: {violation_count}'`. Stdlib
-only.
+The stages run in this order: `--drop`, the rewrite, `--set`, `--set-format`.
+`--drop` removes a top-level field BEFORE the rewrite (the ~18 MB
+`devices[]`/`nets[]` arrays), so a dropped field is never walked and copied
+only to be discarded: the rewrite scrubs every field the committed report
+retains, and only those (issue #651). `--set` overrides a top-level field
+AFTER the rewrite (for the cases where the honest value is prose, not a path:
+the scratch abutted composite's `file`, the PDK-native deck's `deck`, the
+bulk-omission `_note`). `--set-format` (issue #371) sets a top-level field
+from a `str.format` template over the document as it stands once `--drop`,
+the rewrite and `--set` have run -- the same template `--print` applies --
+so a note can cite the report's own counts (`'{device_count} devices /
+{net_count} nets'`) instead of hand-copied numbers that drift the first time
+a geometry is re-minted. If `--set` and `--set-format` target the same field,
+`--set-format` wins (it is applied last). `--print` is a `str.format`
+template over the report's top-level fields, e.g.
+`'status: {status} | violations: {violation_count}'`. Stdlib only.
 """
 
 from __future__ import annotations
@@ -205,10 +209,13 @@ def _do_commit(args: argparse.Namespace) -> int:
     with open(args.raw) as handle:
         data = json.load(handle)
 
-    data = _rewrite(data, _prefixes(args.root, args.work))
-
+    # --drop goes first, so a dropped field (the ~18 MB `devices[]`/`nets[]`
+    # arrays) is never walked and copied by the rewrite only to be discarded
+    # (issue #651): the rewrite scrubs what the committed report retains.
     for field in args.drop:
         data.pop(field, None)
+    data = _rewrite(data, _prefixes(args.root, args.work))
+
     for assignment in args.set:
         field, _, value = assignment.partition("=")
         if not field or "." in field:
@@ -217,7 +224,7 @@ def _do_commit(args: argparse.Namespace) -> int:
             )
         data[field] = value
     # --set-format goes last, so it templates over the document as it stands
-    # after the rewrite, --drop and --set -- and wins if both target the same
+    # after --drop, the rewrite and --set -- and wins if both target the same
     # field (issue #371: the notes can then cite the report's own counts).
     for assignment in args.set_format:
         field, _, template = assignment.partition("=")
@@ -328,7 +335,8 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         metavar="FIELD",
-        help="remove a top-level field, e.g. a bulk array (repeatable)",
+        help="remove a top-level field before the rewrite, e.g. a bulk array "
+        "(repeatable)",
     )
     commit.add_argument(
         "--print",

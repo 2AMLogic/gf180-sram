@@ -435,9 +435,14 @@ foundry's macro rather than this repo's own layout -- see the table above and
 `generate.sh` mints, `commit_report.py` does three things to every report, in
 order:
 
-1. **Rewrite.** The generating checkout's root (`$ROOT`) and the run's scratch
-   directory (`$WORK`) are stripped out of *every string in the document* --
-   any nesting depth, any field, including fields `klt` has not invented yet.
+1. **Drop, then rewrite the retained fields.** Each `--drop`ped top-level
+   field leaves the document *first* -- the 256 × 32 array, 64 × 128 array and
+   macro extractions all drop `devices` and `nets`, roughly 18 MB of unabridged
+   extraction JSON for the 256 × 32 array -- so the rewrite never walks and
+   copies a bulk array only to throw it away (issue #651). The generating
+   checkout's root (`$ROOT`) and the run's scratch directory (`$WORK`) are
+   then stripped out of *every string in every field that remains* -- any
+   nesting depth, any field, including fields `klt` has not invented yet.
    A `$ROOT`-rooted path becomes its repo-relative form
    (`layout/periphery/row/row_path.gds`); a `$WORK`-rooted path collapses to
    its basename (`row_path.spice`), because the scratch directory does not
@@ -452,11 +457,13 @@ order:
    (`drc-column-abut.json`, `drc-native-column-abut.json`) and the PDK-native
    `deck` (`drc-native-column-*.json`). A third form, `--set-format
    F=TEMPLATE`, sets a field from a `str.format` template over the report's
-   other top-level fields -- applied after `--drop` and `--set`, the same
-   template `--print` applies -- so the array reports' `_note`s cite the
-   report's own `{device_count}`/`{net_count}` instead of hand-copied numbers
-   (issue #371). If `--set` and `--set-format` target the same field,
-   `--set-format` wins.
+   other top-level fields -- applied after `--drop`, the rewrite and `--set`,
+   the same template `--print` applies -- so the array reports' `_note`s cite
+   the report's own `{device_count}`/`{net_count}` instead of hand-copied
+   numbers (issue #371). If `--set` and `--set-format` target the same field,
+   `--set-format` wins. The stages therefore run `--drop`, rewrite, `--set`,
+   `--set-format`: a dropped field is gone before any later stage can see it,
+   and a `--set` value is written after the rewrite, unscrubbed.
 3. **Re-dump** with `indent=2` and a trailing newline, then print the status
    line (`--print` is a `str.format` template over the report's top-level
    fields).

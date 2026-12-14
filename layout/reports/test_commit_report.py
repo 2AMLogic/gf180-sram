@@ -34,6 +34,19 @@ HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "commit_report.py"
 HAVE_KLT = shutil.which("klt") is not None
 
+# One test watches what the rewrite visits, so it loads the writer in-process
+# through the repo's single by-path loader (scripts/ci/test_layout_common.py
+# forbids a direct spec_from_file_location call under layout/).
+sys.path.insert(0, str(HERE.parent.parent))
+
+import layout.common as common  # noqa: E402  (repo root put on sys.path above)
+
+# The two bulk arrays every extraction call in generate.sh drops.
+DROPPED = ("devices", "nets")
+
+# The committed extract-array.json's `provenance.input.content_hash`.
+INPUT_HASH = "sha256:c566b0152f77299960486de393785470ab81e1a8d0fa5df9ec87fd5ad8d6d925"
+
 # Match the output report and its single-quoted _note in one commit_report
 # command after joining shell line continuations.
 REPORT_NOTE_TEMPLATE = re.compile(
@@ -51,6 +64,18 @@ def run(args, check=True, env=None):
         check=check,
         env=env,
     )
+
+
+def _strings_in(node):
+    """Every string under `node`, at any depth -- what a rewrite visits."""
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in node.values():
+            yield from _strings_in(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _strings_in(value)
 
 
 class CommitTest(unittest.TestCase):
@@ -81,6 +106,40 @@ class CommitTest(unittest.TestCase):
             check=check,
             env=env,
         )
+
+    def extraction(self, arrays=True):
+        """An extraction report in `extract-array.json`'s shape: nested host
+        paths in the retained fields, and the two bulk arrays generate.sh
+        drops (absent when `arrays` is false, as in the committed report)."""
+        provenance = {
+            "klt_version": "0.10.5",
+            "deck": {
+                "name": "gf180mcu",
+                "path": f"{self.root}/decks/gf180mcu_extract.json",
+            },
+            "input": {
+                "path": f"{self.work}/array.spice",
+                "content_hash": INPUT_HASH,
+            },
+        }
+        payload = {
+            "status": "extracted",
+            "file": f"{self.root}/layout/sram_256x32/sram_256x32_array.gds",
+            "netlist_path": f"{self.work}/array.spice",
+            "device_count": 2,
+            "net_count": 2,
+            "pin_count": 3,
+            "provenance": provenance,
+        }
+        if arrays:
+            payload["devices"] = [
+                {"name": f"m{i}", "model": "nfet", "cell": f"{self.root}/cells/x.gds"}
+                for i in range(40)
+            ]
+            payload["nets"] = [
+                {"name": f"n{i}", "label": f"bl[{i}]"} for i in range(40)
+            ]
+        return payload
 
     def test_rewrites_fields_no_one_listed(self):
         """The whole document is rewritten, not an allow-list of fields."""
@@ -151,8 +210,86 @@ class CommitTest(unittest.TestCase):
         self.assertEqual(list(got)[-1], "_note")
         self.assertIn('"status": "clean"', raw.decode(), "indent=2 re-dump")
 
+    def test_dropped_arrays_match_a_report_that_never_held_them(self):
+        """Issue #651's no-op oracle: with the arrays dropped, the committed
+        bytes, the `--print` status line and the exit status are those of a
+        report that never held the arrays -- nested paths in the retained
+        fields included."""
+        extract_call = (
+            "--skip-lint",
+            "--drop",
+            "devices",
+            "--drop",
+            "nets",
+            "--set-format",
+            "_note={device_count} devices / {net_count} nets omitted",
+            "--print",
+            "status: {status} | devices: {device_count} | nets: {net_count}",
+        )
+        with_arrays = self.commit(self.extraction(), *extract_call)
+        with_bytes = self.out.read_bytes()
+        self.out.unlink()
+        without_arrays = self.commit(self.extraction(arrays=False), *extract_call)
+        self.assertEqual(
+            without_arrays.stdout.strip(),
+            "status: extracted | devices: 2 | nets: 2",
+        )
+        self.assertEqual(with_arrays.stdout, without_arrays.stdout)
+        self.assertEqual(with_arrays.stderr, without_arrays.stderr)
+        self.assertEqual(with_bytes, self.out.read_bytes())
+        text = with_bytes.decode()
+        self.assertNotIn(str(self.root), text)
+        self.assertNotIn(str(self.work), text)
+        got = json.loads(with_bytes)
+        self.assertNotIn("devices", got)
+        self.assertNotIn("nets", got)
+        self.assertEqual(got["file"], "layout/sram_256x32/sram_256x32_array.gds")
+        self.assertEqual(got["netlist_path"], "array.spice")
+        self.assertEqual(
+            got["provenance"]["deck"]["path"], "decks/gf180mcu_extract.json"
+        )
+        self.assertEqual(got["provenance"]["input"]["path"], "array.spice")
+        self.assertEqual(got["_note"], "2 devices / 2 nets omitted")
+
+    def test_dropped_fields_are_never_visited_by_the_rewrite(self):
+        """Issue #651: `--drop` runs BEFORE the rewrite, so the bulk arrays are
+        removed rather than walked, copied and then thrown away. The committed
+        bytes cannot tell the two orders apart, so this watches what the
+        rewrite is handed: exactly the retained document's strings."""
+        script = common.load_module(
+            "_commit_report_under_test", "layout/reports/commit_report.py"
+        )
+        visited = []
+        rewrite_string = script._rewrite_string
+
+        def recording(value, prefixes):
+            visited.append(value)
+            return rewrite_string(value, prefixes)
+
+        script._rewrite_string = recording
+        self.addCleanup(setattr, script, "_rewrite_string", rewrite_string)
+        payload = self.extraction()
+        self.raw.write_text(json.dumps(payload))
+        drop = [arg for field in DROPPED for arg in ("--drop", field)]
+        rc = script.main(
+            [
+                "commit",
+                str(self.raw),
+                str(self.out),
+                "--root",
+                str(self.root),
+                "--work",
+                str(self.work),
+                "--skip-lint",
+                *drop,
+            ]
+        )
+        self.assertEqual(rc, 0)
+        retained = {k: v for k, v in payload.items() if k not in DROPPED}
+        self.assertEqual(set(visited), set(_strings_in(retained)))
+
     def test_set_format_templates_top_level_fields(self):
-        """`--set-format` renders against the post-rewrite/post-drop document."""
+        """`--set-format` renders against the post-drop, post-rewrite document."""
         payload = {
             "status": "clean",
             "device_count": 49152,
@@ -179,7 +316,7 @@ class CommitTest(unittest.TestCase):
         self.assertEqual(got["_note"], "literal {braces} stay clean")
 
     def test_set_format_runs_after_set_and_drop(self):
-        """Ordering: rewrite, then --drop, then --set, then --set-format.
+        """Ordering: --drop, then the rewrite, then --set, then --set-format.
 
         A template may cite a field `--set` introduced, and on the same
         field `--set-format` wins because it is applied last.
