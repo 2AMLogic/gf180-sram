@@ -13,6 +13,9 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-13
 
+- **PR #639**: chore(ci): discover Python harness tests by directory
+- **PR #633**: chore(loom): resync installed Loom to v0.20.125
+- **Issue #637** (closed): Discover Python harness test scripts by directory to avoid npm test merge conflicts
 - **PR #636**: fix(erc): mint array supply report with valid coverage records
 - **Issue #635** (closed): T1 item 11 — reproduce the array ERC record without lossy coverage placeholders
 
