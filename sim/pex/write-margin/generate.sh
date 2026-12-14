@@ -30,9 +30,10 @@ cd "$ROOT"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
-# One leg: build -> fleet run -> grade -> mint. Echoes everything (the
-# caller captures it for the record-id grep), and aborts on any non-zero
-# step or a grading that is not `recorded` (set -e).
+# One leg: build -> fleet run -> grade -> mint. Invoked as a plain command,
+# never captured: its progress streams, and `set -e` aborts it on any
+# non-zero step or a grading that is not `recorded`, before the mint. Only
+# the minter's stdout is kept, teed to a per-leg log for record_id().
 run_leg() {
   local family="$1" leg="$2" claim="$3"
   echo "--- $leg leg ($family) ---"
@@ -63,7 +64,21 @@ EOF
     --request "$scratch/$family/request.json" \
     --report "$scratch/report-$family.json" \
     --unit-dir "$scratch/out-$family" \
-    --claim "$claim"
+    --claim "$claim" | tee "$scratch/mint-$family.log"
+}
+
+# record_id <mint-log> -- echo the id the minter announced. The minter
+# prints `record-id: <id>` as its last line once the record is written
+# (sim/lib/mint_corner_records.py); a mint log without it names no record,
+# so this refuses rather than handing the comparator an empty id.
+record_id() {
+  local id
+  id="$(awk '$1 == "record-id:" { id = $2 } END { print id }' "$1")"
+  if [ -z "$id" ]; then
+    echo "no record-id line in $1 -- the mint wrote no record; not comparing" >&2
+    return 1
+  fi
+  printf '%s\n' "$id"
 }
 
 echo "=== 1/3: (re)extract --pdk-bound parasitic netlist ==="
@@ -71,15 +86,15 @@ echo "=== 1/3: (re)extract --pdk-bound parasitic netlist ==="
 
 echo
 echo "=== 2/3: deck-mode 27-corner grid + record mint, per leg ==="
-sch_out="$(run_leg pex-write-margin-schematic SCHEMATIC \
-  "spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), SCHEMATIC leg")"
-echo "$sch_out"
-sch_record_id="$(echo "$sch_out" | grep '^record-id:' | tail -1 | awk '{print $2}')"
+sch_family=pex-write-margin-schematic
+run_leg "$sch_family" SCHEMATIC \
+  "spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), SCHEMATIC leg"
+sch_record_id="$(record_id "$scratch/mint-$sch_family.log")"
 
-ext_out="$(run_leg pex-write-margin-extracted EXTRACTED \
-  "spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), EXTRACTED leg")"
-echo "$ext_out"
-ext_record_id="$(echo "$ext_out" | grep '^record-id:' | tail -1 | awk '{print $2}')"
+ext_family=pex-write-margin-extracted
+run_leg "$ext_family" EXTRACTED \
+  "spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), EXTRACTED leg"
+ext_record_id="$(record_id "$scratch/mint-$ext_family.log")"
 
 echo
 echo "=== 3/3: compare_records.py ==="
