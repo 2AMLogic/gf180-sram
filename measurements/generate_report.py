@@ -118,19 +118,14 @@ def worst_case_rows() -> list[dict]:
     rows = []
     for family, (records_rel, claim, key, unit) in signoff.RECORD_CLAIMS.items():
         record = signoff.latest_record_for_claim(REPO_ROOT / "sim" / records_rel, claim)
-        parsed = signoff.parse_record(record)
         # A bounded row's worst case is its minimum; a record-only row's
-        # binding case is the slowest (maximum) access time.
+        # binding case is the slowest (maximum) access time -- the one
+        # selector the minted sim envelope binds by too (#647).
         bounded = family in signoff.BOUNDED_FAMILIES
-        best_corner = None
-        best_val = None
-        for corner in signoff.CORNER_ORDER:
-            entry = parsed.get(corner)
-            if not isinstance(entry, dict) or key not in entry:
-                continue
-            val = entry[key]
-            if best_val is None or (val < best_val if bounded else val > best_val):
-                best_val, best_corner = val, corner
+        binding = signoff.binding_corner(
+            signoff.measured_values(signoff.parse_record(record), key), bounded
+        )
+        best_corner, best_val = binding if binding is not None else (None, None)
         fmt = signoff.UNIT_FORMATTERS[unit]
         verdict_fn = (
             signoff.verdict_threshold if bounded else signoff.verdict_recorded
