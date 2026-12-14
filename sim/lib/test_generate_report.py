@@ -108,9 +108,13 @@ class Report(unittest.TestCase):
         replaced by `selector`, called with the records dir and the Claim
         substring the generator passes it."""
         out = io.StringIO()
-        with mock.patch.object(
-            generate_report.signoff, "latest_record_for_claim", selector
-        ), contextlib.redirect_stdout(out):
+        with (
+            mock.patch.object(
+                generate_report.signoff, "latest_record_for_claim", selector
+            ),
+            mock.patch.object(sys, "argv", ["generate_report.py"]),
+            contextlib.redirect_stdout(out),
+        ):
             status = generate_report.main()
         self.assertEqual(status, 0)
         return out.getvalue()
