@@ -629,6 +629,43 @@ def test_mc_mode_derived_from_family():
           and da.MC_FAMILIES["read-snm"] == pinned["read-snm"], repr(da.MC_FAMILIES["read-snm"]))
 
 
+def test_mc_mode_contract():
+    """The MC parser accepts exactly the two modes `mc_mode` emits -- `direct`
+    and the two-instance `snm-pair:<datafile>:<label>` -- and refuses the
+    deterministic grid's single-sweep `snm:<datafile>:<label>`: one sweep is
+    graded by snm_extract's self-composed method, which assumes identical
+    half-cells (run_mc_campaign.py), so a Monte Carlo SNM sample is two
+    independent draws. The reducer takes its mode from the same
+    configuration, so a single-sweep mode is refused before any sample is
+    graded; the deterministic reducer keeps its own single-sweep path."""
+    check("mc direct parses", da.parse_mc_mode("direct") == ("direct", None, None))
+    check("mc snm-pair parses",
+          da.parse_mc_mode("snm-pair:read_snm_sweep.txt:read_snm")
+          == ("snm-pair", "read_snm_sweep.txt", "read_snm"))
+    for bad in ("snm:read_snm_sweep.txt:read_snm", "snm-pair", ""):
+        try:
+            got = da.parse_mc_mode(bad)
+            check(f"mc mode refuses {bad!r}", False, repr(got))
+        except ValueError:
+            pass
+    check("deterministic single-sweep mode still parses",
+          da.parse_mode("snm:read_snm_sweep.txt:read_snm") == ("snm", "read_snm_sweep.txt", "read_snm"))
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        req = _mc_build("write-margin", bd)
+        rep = _mc_stub("write-margin", req, rd)
+        saved = da.mc_mode
+        da.mc_mode = lambda family: "snm:write_margin_sweep.txt:write_margin" if family == "write-margin" else saved(family)
+        try:
+            try:
+                da.reduce_mc_report("write-margin", req, rep, outdir=rd)
+                check("mc reducer refuses a single-sweep mode", False, "graded it")
+            except ValueError as ve:
+                check("mc reducer refuses a single-sweep mode", "unsupported MC mode" in str(ve), str(ve))
+        finally:
+            da.mc_mode = saved
+    check("mc mode restored", da.mc_mode is saved and da.MC_FAMILIES["write-margin"][0] == "direct")
+
+
 def test_mc_n1_and_guard():
     with tempfile.TemporaryDirectory() as td:
         req = _mc_build("write-margin", td, n=1, n_control=0, n_nc=0)
@@ -952,7 +989,7 @@ def main():
               test_bounded_corner_selection, test_bounded_reduce_scopes_coverage,
               test_coverage_check_indexed_diagnostics,
               test_mc_seed_pins, test_mc_build_identity, test_mc_mode_derived_from_family,
-              test_mc_n1_and_guard,
+              test_mc_mode_contract, test_mc_n1_and_guard,
               test_mc_reduce_shapes, test_mc_reduce_fails_closed, test_unit_stream_containment,
               test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
         t()

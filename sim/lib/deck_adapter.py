@@ -668,13 +668,12 @@ RESULT_ERROR_RE = mc.RESULT_ERROR_RE
 
 
 def parse_mc_mode(mode):
-    """('direct',None,None) | ('snm',datafile,label) | ('snm-pair',datafile,label)."""
+    """('direct',None,None) | ('snm-pair',datafile,label): the two modes mc_mode emits."""
     if mode == "direct":
         return "direct", None, None
-    for prefix in ("snm-pair", "snm"):
-        if mode.startswith(prefix + ":"):
-            _, datafile, label = mode.split(":", 2)
-            return prefix, datafile, label
+    if mode.startswith("snm-pair:"):
+        _, datafile, label = mode.split(":", 2)
+        return "snm-pair", datafile, label
     raise ValueError(f"unsupported MC mode {mode!r}")
 
 
@@ -850,16 +849,11 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
                     log = _snm_pair_lines(paths["L"], paths["R"], label)
             else:
                 m = sides[None]
-                text, data, reasons = unit_state(m["id"])
+                text, _data, reasons = unit_state(m["id"])
                 for r in reasons:
                     notes.append(r)
                     infra.append({"id": m["id"], "reason": r})
                 log = text
-                if kind == "snm":
-                    if data is not None and data.is_file():
-                        log += _snm_lines(data, label)
-                    else:
-                        log += f"RESULT-ERROR: {label} -- expected data file {datafile} not produced\n"
                 labels.append(str(m["seed"]))
             results = {k: float(v) for k, v in RESULT_RE.findall(log)}
             errors = RESULT_ERROR_RE.findall(log)
