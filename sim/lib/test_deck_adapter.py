@@ -330,6 +330,74 @@ def test_bounded_reduce_scopes_coverage():
             pass
 
 
+def test_coverage_check_indexed_diagnostics():
+    """The coverage check's diagnostics once its ids are indexed: `missing`
+    follows `expected` and `extra` the report, each with multiplicity;
+    duplicates sort by str, repeated null ids included (#486); and by_id
+    keeps each id's first report entry."""
+    def unit(uid, sha="0" * 64, **extra):
+        return dict(extra, id=uid, deck_sha256=sha)
+
+    def run(units, expected, sha=None):
+        return da._check_deck_coverage({"mode": "decks", "units": units}, expected, sha,
+                                       missing_label="corners")
+
+    units = [unit("c", tag=1), unit("a"), unit("b")]
+    errors, by_id = run(units, ["a", "b", "c"], "0" * 64)
+    check("complete coverage is silent", errors == [], str(errors))
+    check("by_id in report order, holding the entries",
+          list(by_id) == ["c", "a", "b"] and all(by_id[u["id"]] is u for u in units), str(list(by_id)))
+    # a duplicated id keeps its FIRST report entry
+    first, again = unit("a", tag="first"), unit("a", tag="again")
+    errors, by_id = run([first, unit("b"), again], ["a", "b"])
+    check("duplicate ids sorted", errors == ["duplicate unit ids: ['a']"], str(errors))
+    check("by_id keeps the first entry", by_id["a"] is first and len(by_id) == 2, str(by_id))
+    # missing follows `expected`, unexpected follows the report: once per
+    # occurrence, in list order
+    errors, by_id = run([unit("a")], ["b", "c", "b", "a", "d"])
+    check("missing keeps expected order and multiplicity",
+          errors == ["missing corners: ['b', 'c', 'b', 'd']"], str(errors))
+    ghost = unit(None)
+    errors, by_id = run([unit("c"), unit("x"), unit("a"), unit("x"), ghost, unit("y")], ["a", "b"])
+    check("unexpected keeps report order and multiplicity",
+          errors == ["duplicate unit ids: ['x']", "missing corners: ['b']",
+                     "unexpected unit ids: ['c', 'x', 'x', None, 'y']"], str(errors))
+    check("null id maps to its first entry", by_id[None] is ghost, str(by_id))
+    # repeated null ids and string ids sort together by str
+    errors, by_id = run([unit(None), unit("b"), unit(None), unit("a"), unit(None), unit("a")], ["a", "b"])
+    check("mixed null/string duplicates sort by str",
+          errors == ["duplicate unit ids: [None, 'a']", "unexpected unit ids: [None, None, None]"],
+          str(errors))
+    # the digest diagnostics keep report order and multiplicity too
+    errors, by_id = run([unit("a", "f" * 64), unit("b", None), unit("a", "f" * 64), unit("c", None)],
+                        ["a", "b", "c"], "0" * 64)
+    check("drift and unreported keep multiplicity",
+          errors == ["duplicate unit ids: ['a']", "deck bytes differ from the composed deck for: ['a', 'a']",
+                     "deck_sha256 not reported for: ['b', 'c']"], str(errors))
+    # not a deck-list report: one error, then every expected id is missing
+    for report in ({"mode": "corners"}, {"mode": "decks", "units": "not-a-list"}, {"units": []}):
+        errors, by_id = da._check_deck_coverage(report, ["a"], None, missing_label="corners")
+        check("non-deck report refuses",
+              errors == ["report is not a deck-list report (mode != 'decks')", "missing corners: ['a']"]
+              and by_id == {}, str(errors))
+    # campaign-sized: the 9-corner MC SNM campaign's 5,472 units
+    ids = [da.mc_unit_id(cid, kind, i, side) for cid in da.corner_ids()[:9]
+           for kind, n in (("mm", 200), ("ctrl", 4), ("nc", 100)) for i in range(n) for side in ("L", "R")]
+    check("campaign unit count", len(ids) == 5472 and len(set(ids)) == 5472, str(len(ids)))
+    units = [unit(uid) for uid in ids]
+    errors, by_id = run(units, ids, "0" * 64)
+    check("campaign-sized complete coverage is silent", errors == [] and len(by_id) == 5472, str(errors)[:200])
+    dropped = set(ids[1:4])
+    broken = [u for u in units if u["id"] not in dropped] + [units[0], units[0], unit("mc.bogus"), unit("mc.bogus")]
+    errors, by_id = run(broken, ids, "0" * 64)
+    check("campaign-sized broken coverage names every category",
+          errors == [f"duplicate unit ids: {sorted(('mc.bogus', ids[0]), key=str)}",
+                     f"missing corners: {ids[1:4]}",
+                     "unexpected unit ids: ['mc.bogus', 'mc.bogus']"], str(errors)[:300])
+    check("campaign-sized by_id keeps the first entry",
+          by_id[ids[0]] is units[0] and by_id["mc.bogus"] is broken[-2] and len(by_id) == 5470, str(len(by_id)))
+
+
 _OMIT = object()
 
 
@@ -919,6 +987,7 @@ def main():
               test_build_all_families, test_legacy_families_unchanged_requests,
               test_pex_family_staging, test_klt_accepts_requests, test_reducer_direct, test_reducer_snm,
               test_bounded_corner_selection, test_bounded_reduce_scopes_coverage,
+              test_coverage_check_indexed_diagnostics,
               test_mc_seed_pins, test_mc_build_identity, test_mc_mode_derived_from_family,
               test_mc_mode_contract, test_mc_n1_and_guard,
               test_mc_reduce_shapes, test_mc_reduce_fails_closed, test_unit_stream_containment,

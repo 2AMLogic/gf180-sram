@@ -64,6 +64,7 @@ import json
 import os
 import shutil
 import sys
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -474,11 +475,13 @@ def _check_deck_coverage(report, expected, expected_deck_sha256, *, missing_labe
     else:
         units = report["units"]
     ids = [u.get("id") for u in units]
-    dupes = sorted({i for i in ids if ids.count(i) > 1}, key=str)
+    id_counts = Counter(ids)
+    dupes = sorted((i for i, n in id_counts.items() if n > 1), key=str)
     if dupes:
         coverage_errors.append(f"duplicate unit ids: {dupes}")
-    missing = [c for c in expected if c not in ids]
-    extra = [i for i in ids if i not in expected]
+    expected_set = set(expected)
+    missing = [c for c in expected if c not in id_counts]
+    extra = [i for i in ids if i not in expected_set]
     if missing:
         coverage_errors.append(f"missing {missing_label}: {missing}")
     if extra:
