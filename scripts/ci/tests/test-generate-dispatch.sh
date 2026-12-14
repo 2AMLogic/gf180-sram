@@ -23,13 +23,15 @@
 #     measured during review of PR #502 at 0d20c242;
 #   pass-through (exit 0) — every stubbed tool "succeeds" writing
 #     nothing (commit_report IS python3, so no committed report can be
-#     written), letting the run play through for the two rows fail-fast
+#     written), letting the run play through for the checks fail-fast
 #     cannot observe: the no-arg full-run ORDER (0r,0c,0,1-5,0a,0m,done
 #     — the trailing `done` banner is printed only by the full-run
 #     branch), and `--column-path --native` reaching the native
 #     sub-branch (`0n.`), with GF180_PDK_PATH pointed at a nonexistent
 #     dir so sim/lib/pdk_env.sh refuses the install check right after
-#     the 0n. banner — deterministic, no PDK needed.
+#     the 0n. banner — deterministic, no PDK needed. Section 7 reads the
+#     call log this mode leaves for the DRC summaries' --print and any
+#     read-only `status` call (issue #661).
 #
 # The last section re-introduces the pre-0d20c24 defect (empty first
 # argument routed to the full run) in a scratch COPY of the script and
@@ -251,7 +253,39 @@ else
     pass "non-executable stubs detected; generator not run, fallback never ran, report bytes unchanged"
 fi
 
-echo "=== 7. committed reports untouched ==="
+echo "=== 7. DRC summaries print from the write itself: no read-only status call (pass-through stubs) ==="
+while read -r mode reports; do
+    run_gen pt "$mode"
+    if [ "$RC" -ne 0 ]; then
+        fail "$mode pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
+        continue
+    fi
+    bad=0
+    for report in $reports; do
+        writes="$(grep -cE "commit_report\.py commit \S+ $report " "$CALL_LOG" || true)"
+        if [ "$writes" -ne 1 ]; then
+            fail "$mode — $report written $writes time(s), want 1"
+            bad=1
+        elif ! grep -E "commit_report\.py commit \S+ $report " "$CALL_LOG" | grep -qF ' --print '; then
+            fail "$mode — the $report write carries no --print"
+            bad=1
+        fi
+    done
+    reads="$(grep -cF 'commit_report.py status ' "$CALL_LOG" || true)"
+    if [ "$reads" -ne 0 ]; then
+        fail "$mode — $reads read-only commit_report.py status call(s), want 0"
+        bad=1
+    fi
+    if [ "$bad" -eq 0 ]; then
+        pass "$mode — every DRC write prints its own summary; 0 read-only status calls"
+    fi
+done <<'EOF'
+--row-path layout/reports/drc-row-path.json
+--control layout/reports/drc-sram-ctrl.json layout/reports/drc-col-decode.json
+--column-path layout/reports/drc-column-precharge-slice.json layout/reports/drc-column-io-slice.json layout/reports/drc-column-band.json layout/reports/drc-column-abut.json
+EOF
+
+echo "=== 8. committed reports untouched ==="
 AFTER="$(git -C "$REPO_ROOT" status --porcelain -- layout/reports)"
 if [ "$BEFORE" = "$AFTER" ]; then
     pass "git status --porcelain -- layout/reports unchanged (stubs never write committed reports)"

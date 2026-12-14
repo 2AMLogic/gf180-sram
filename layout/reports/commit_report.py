@@ -45,7 +45,8 @@ This implements issue #109's ratified rule (repo-relative paths in committed
 evidence; existing records never rewritten retroactively) with one
 implementation instead of ten.
 
-Usage (from `generate.sh`, which wraps both forms in shell functions):
+Usage (`generate.sh` wraps `commit` in a shell function; `status` is the
+standalone read-only form for a report an earlier run already committed):
 
     commit_report.py commit RAW OUT --root ROOT --work WORK \
         [--set FIELD=VALUE ...] [--set-format FIELD=TEMPLATE ...] \
