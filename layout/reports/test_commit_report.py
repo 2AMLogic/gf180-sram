@@ -54,6 +54,14 @@ REPORT_NOTE_TEMPLATE = re.compile(
     r".*?--set-format '_note=([^']*)'",
     re.MULTILINE,
 )
+# One DRC write in generate.sh after joining shell line continuations.
+DRC_WRITE_TEMPLATE = re.compile(
+    r'^\s*commit_report \S+ "\$OUT/(drc-[^"]+\.json)"(.*)$', re.MULTILINE
+)
+# A read-only `status` invocation, wrapped in a shell function or not.
+STATUS_CALL = re.compile(
+    r"^\s*(?:\w+\(\)\s*\{\s*)?python3 \S+ status\b", re.MULTILINE
+)
 
 
 def run(args, check=True, env=None):
@@ -517,6 +525,35 @@ class CommitTest(unittest.TestCase):
             ]
         )
         self.assertEqual(proc.stdout.strip(), "drc-row-path: clean | violations: 7")
+
+    def test_generate_sh_drc_writes_print_their_own_summary(self):
+        """Issue #661: every DRC write in generate.sh prints its summary from
+        the commit itself, so no DRC report needs a second process to read it
+        back."""
+        text = (HERE / "generate.sh").read_text().replace("\\\n", "")
+        writes = DRC_WRITE_TEMPLATE.findall(text)
+        self.assertCountEqual(
+            [report for report, _ in writes],
+            [
+                "drc-$prefix.json",
+                "drc-macro.json",
+                "drc-array-64x128.json",
+                "drc-bitcell.json",
+                "drc-array.json",
+                "drc-column-band.json",
+                "drc-column-abut.json",
+                "drc-native-column-$name.json",
+            ],
+        )
+        for report, rest in writes:
+            with self.subTest(report=report):
+                self.assertIn("--print", rest)
+
+    def test_generate_sh_never_calls_the_read_only_status_form(self):
+        """Issue #661: generate.sh only ever runs `commit`; the standalone
+        `status` form is for querying a report an earlier run committed."""
+        text = (HERE / "generate.sh").read_text()
+        self.assertIsNone(STATUS_CALL.search(text), text)
 
     @unittest.skipUnless(HAVE_KLT, "needs klt (klayout-tools) on PATH")
     def test_lint_refuses_to_commit_a_leak(self):

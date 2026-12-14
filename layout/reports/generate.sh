@@ -68,13 +68,12 @@ hr() { printf '\n=== %s ===\n' "$1"; }
 # already drifted apart -- into this. Issue #109 is the rule it implements;
 # layout/reports/commit_report.py is the implementation and
 # layout/reports/README.md "Provenance hygiene: one scrub path" the contract.
-# `report_status <out-json> --print FMT` is the read-only half, for a status
-# line printed from a report some earlier call already committed.
+# `python3 commit_report.py status <json> --print FMT` is the read-only half,
+# for a status line printed from a report an earlier run already committed.
 REPORT_PY="$OUT/commit_report.py"
 commit_report() {
   python3 "$REPORT_PY" commit "$1" "$2" --root "$ROOT" --work "$WORK" "${@:3}"
 }
-report_status() { python3 "$REPORT_PY" status "$@"; }
 
 # --- the flat-block sequence five cells share (issue #500) -------------------
 # row_path, sram_ctrl, col_decode, precharge_slice, io_slice: flat single-top
@@ -89,7 +88,8 @@ report_status() { python3 "$REPORT_PY" status "$@"; }
 run_flat_block() {
   local gds="$1" cell="$2" prefix="$3"
   klt drc --deck gf180mcu --format json "$gds" > "$WORK/drc-$cell-raw.json"
-  commit_report "$WORK/drc-$cell-raw.json" "$OUT/drc-$prefix.json"
+  commit_report "$WORK/drc-$cell-raw.json" "$OUT/drc-$prefix.json" \
+    --print "drc-$prefix: {status} | violations: {violation_count}"
   klt extract --deck gf180mcu --format json "$gds" -o "$WORK/$cell.spice" > "$WORK/extract-$cell-raw.json"
   commit_report "$WORK/extract-$cell-raw.json" "$OUT/extract-$prefix.json"
   flat_block_lvs_request "$gds" "$cell" > "$WORK/lvs-$cell-request.json"
@@ -210,8 +210,6 @@ commit_report "$WORK/lvs-array64-raw.json" "$OUT/lvs-array-64x128.json" \
 run_row_path() {
 hr "0r. row path (issue #204): DRC, extract, LVS"
 run_flat_block "$ROW_GDS" row_path row-path
-report_status "$OUT/drc-row-path.json" \
-  --print 'drc-row-path: {status} | violations: {violation_count}'
 }
 
 # --- 0c. control block + column decoder (issue #246) ------------------------
@@ -225,8 +223,6 @@ hr "0c. control block + column decoder (issue #246): DRC, extract, LVS"
 for cell in sram_ctrl col_decode; do
   name="${cell//_/-}"
   run_flat_block "$CTRL_DIR/$cell.gds" "$cell" "$name"
-  report_status "$OUT/drc-$name.json" \
-    --print "drc-$name: {status} | violations: {violation_count}"
 done
 }
 
@@ -237,15 +233,13 @@ for cell in precharge_slice io_slice; do
   run_flat_block "$COLUMN_DIR/$cell.gds" "$cell" "column-$name"
 done
 klt drc --deck gf180mcu --format json "$COLUMN_DIR/column_band.gds" > "$WORK/drc-column-band-raw.json"
-commit_report "$WORK/drc-column-band-raw.json" "$OUT/drc-column-band.json"
+commit_report "$WORK/drc-column-band-raw.json" "$OUT/drc-column-band.json" \
+  --print 'drc-column-band: {status} | violations: {violation_count}'
 uv run --with klayout python3 "$COLUMN_DIR/generate.py" --abut layout/sram_64x128/sram_64x128_array.gds -o "$WORK/column_abut.gds"
 klt drc --deck gf180mcu --format json "$WORK/column_abut.gds" > "$WORK/drc-column-abut-raw.json"
 commit_report "$WORK/drc-column-abut-raw.json" "$OUT/drc-column-abut.json" \
-  --set "file=$ABUT_FILE_NOTE"
-for f in precharge-slice io-slice band abut; do
-  report_status "$OUT/drc-column-$f.json" \
-    --print "drc-column-$f: {status} | violations: {violation_count}"
-done
+  --set "file=$ABUT_FILE_NOTE" \
+  --print "drc-column-abut: {status} | violations: {violation_count}"
 if [ "${1:-}" = "--native" ]; then
   # The PDK's own native KLayout deck (all FEOL+BEOL rule tables), driven by
   # `klt drc --engine klayout`. Needs a gf180mcuD install (`klt pdk find`) and
