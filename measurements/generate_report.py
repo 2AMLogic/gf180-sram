@@ -165,10 +165,19 @@ def parse_md_table(text: str, heading_prefix: str) -> list[list[str]]:
     return rows
 
 
-def mc_summary(slug: str, claim_substring: str) -> dict:
+def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, str]:
+    """The campaign's latest record, chosen by the same claim selector the
+    Provenance section names, with its text loaded once. Every Monte Carlo
+    section of the report is rendered from this one (path, text) pair, so a
+    record that appears under sim/*/mc/records/ while the report is being
+    built cannot leave the provenance table and the summary citing one
+    campaign while the detail embeds another."""
     records_dir = REPO_ROOT / "sim" / slug / "mc" / "records"
     record = signoff.latest_record_for_claim(records_dir, claim_substring)
-    text = record.read_text()
+    return record, record.read_text()
+
+
+def mc_summary(record: Path, text: str) -> dict:
     fields = parse_fields(text)
 
     table = parse_md_table(text, "## Per-corner result")
@@ -195,14 +204,11 @@ def mc_summary(slug: str, claim_substring: str) -> dict:
     }
 
 
-def embed_mc_record(slug: str, claim_substring: str) -> str:
+def embed_mc_record(record: Path, text: str) -> str:
     """Embed the source MC record verbatim through its warnings section
     (metadata + per-corner table + determinism control + negative control +
     klt-yield warnings), dropping the Links/Reproduce/verbatim-text-report
     tail that would otherwise duplicate the same numbers a third time."""
-    records_dir = REPO_ROOT / "sim" / slug / "mc" / "records"
-    record = signoff.latest_record_for_claim(records_dir, claim_substring)
-    text = record.read_text()
     lines = text.splitlines()
 
     cut = len(lines)
@@ -250,7 +256,12 @@ def main() -> int:
         REPO_ROOT = Path(sys.argv[1]).resolve()
 
     worst = worst_case_rows()
-    mc_stats = {slug: mc_summary(slug, claim) for slug, claim, _ in MC_MEASUREMENTS}
+    mc_sources = {
+        slug: select_mc_record(slug, claim) for slug, claim, _ in MC_MEASUREMENTS
+    }
+    mc_stats = {
+        slug: mc_summary(record, text) for slug, (record, text) in mc_sources.items()
+    }
 
     lines: list[str] = []
     lines.append("# SRAM macro characterization report")
@@ -403,10 +414,11 @@ def main() -> int:
         )
     lines.append("")
 
-    for slug, claim, label in MC_MEASUREMENTS:
+    for slug, _claim, label in MC_MEASUREMENTS:
         lines.append(f"### {label} -- Monte Carlo / yield detail")
         lines.append("")
-        lines.append(embed_mc_record(slug, claim))
+        record, text = mc_sources[slug]
+        lines.append(embed_mc_record(record, text))
 
     # --- Full 27-corner PVT detail ------------------------------------------
     lines.append("## Full 27-corner PVT results")
