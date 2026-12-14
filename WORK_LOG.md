@@ -11,6 +11,17 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-14
+
+- **PR #655**: refactor(views): return check_lef's PASS line from its single validation pass
+- **Issue #649** (closed): Build the LEF check summary from the inputs already validated
+- **PR #650**: refactor: reuse the coverage block iterator in the signoff validator
+- **Issue #648** (closed): Reuse the coverage block iterator in the signoff validator
+- **PR #646**: fix(sim): stop write-margin PEX run at a failed leg step
+- **Issue #645** (closed): Stop buffering PEX write-margin legs to recover record IDs
+- **PR #644**: refactor: derive MC deck modes from the shared family configuration
+- **Issue #643** (closed): Derive Monte Carlo sweep output names from shared testbench configuration
+
 ### 2026-12-13
 
 - **PR #639**: chore(ci): discover Python harness tests by directory

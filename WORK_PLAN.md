@@ -5,12 +5,12 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-14T07:45:30Z (snapshot; compare against live labels)_
+_Generated: 2026-12-14T20:29:28Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#642**: chore(loom): resync installed Loom to v0.20.136 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -41,18 +41,26 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
+- **#647**: Share binding-corner selection for incomplete signoff records
+- **#651**: Drop omitted extraction fields before rewriting report paths
+- **#652**: Remove the unused single-sweep SNM mode from the Monte Carlo adapter
+- **#654**: Index deck unit IDs once when checking report coverage
+- **#656**: Parse Liberty subgroup headers once
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
 - **#264**: feat: store new evidence bytes in the artifact store, commit manifests only *(held)*
+- **#657**: refactor: drop the unused single-sweep SNM mode from the MC adapter
+- **#658**: perf(reports): drop omitted extraction fields before rewriting paths
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-_None._
+- **#642**: chore(loom): resync installed Loom to v0.20.136 *(held: champion merge-risk hold)*
+- **#653**: refactor(sim): share one binding-corner selector for signoff rollups — closes #647
 
 ## Proposed
 
@@ -75,14 +83,14 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 0 |
 | Important | 1 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 6 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 0 |
+| PRs awaiting review | 3 |
+| Approved PRs awaiting merge | 2 |
 | Curated | 4 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
