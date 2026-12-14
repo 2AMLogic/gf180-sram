@@ -46,6 +46,7 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Ratified PVT matrix, spec/sram.md "Corner set" -- process x temperature x
@@ -262,12 +263,24 @@ def fmt_value(value: float | None, unit: str) -> str:
     return "--" if value is None else UNIT_FORMATTERS[unit](value)
 
 
-def render(repo_root: Path) -> str:
-    """Render the signoff-summary Markdown for the records latest under
-    repo_root -- the single derivation sim/signoff-summary.md commits and
-    measurements/generate_report.py embeds in-process."""
-    sim_dir = repo_root / "sim"
+class CornerEvidence(NamedTuple):
+    """What the corner rollups read from the append-only records, resolved
+    once per document (#669): `records` maps each RECORD_CLAIMS family to
+    the latest record it selects, and `values` maps each family to that
+    record's per-corner measured value for the family's metric (the
+    measured_values() shape)."""
 
+    records: dict[str, Path]
+    values: dict[str, dict[str, float | None]]
+
+
+def load_evidence(repo_root: Path) -> CornerEvidence:
+    """Select and parse every RECORD_CLAIMS family's latest record under
+    repo_root/sim: one claim selection and one per-corner parse per family,
+    so the consumers that share the result -- render(), and
+    measurements/generate_report.py's worst-case table and embedded signoff
+    section -- cannot each land on a different record of the same claim."""
+    sim_dir = repo_root / "sim"
     # The five records come from RECORD_CLAIMS (see its comment): same
     # (records dir, Claim substring) pairs render() has always resolved, now
     # shared with mint_sim_envelope.py and measurements/generate_report.py.
@@ -275,17 +288,30 @@ def render(repo_root: Path) -> str:
         family: latest_record_for_claim(sim_dir / records_rel, claim)
         for family, (records_rel, claim, _metric, _unit) in RECORD_CLAIMS.items()
     }
-    parsed = {family: parse_record(record) for family, record in records.items()}
+    values = {
+        family: measured_values(parse_record(records[family]), metric)
+        for family, (_records_rel, _claim, metric, _unit) in RECORD_CLAIMS.items()
+    }
+    return CornerEvidence(records, values)
+
+
+def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
+    """Render the signoff-summary Markdown for the records latest under
+    repo_root -- the single derivation sim/signoff-summary.md commits and
+    measurements/generate_report.py embeds in-process.
+
+    `evidence` is what load_evidence() resolved for repo_root. A document
+    that also cites those records elsewhere passes the one resolution it
+    already made, so its sections cannot disagree about which record is
+    latest for a claim (#669); None (the standalone renderer) loads them
+    here."""
+    records, values = load_evidence(repo_root) if evidence is None else evidence
 
     # Per-family working state, all keyed (and therefore ordered) by
     # RECORD_CLAIMS: the per-corner measured value, its verdict, and the
     # [verdicted, total] counter the Aggregate section reports. Bounded
     # families (BOUNDED_FAMILIES) take the strictly-> 0 V threshold
     # verdict; the two access-time families are record-only.
-    values: dict[str, dict[str, float | None]] = {
-        family: measured_values(parsed[family], metric)
-        for family, (_records_rel, _claim, metric, _unit) in RECORD_CLAIMS.items()
-    }
     counts: dict[str, list[int]] = {family: [0, 0] for family in RECORD_CLAIMS}
     all_pass = True
 

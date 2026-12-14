@@ -36,7 +36,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 LIB = Path(__file__).resolve().parent
 REPO = LIB.parents[1]
@@ -323,10 +322,10 @@ class ReportAndEnvelopeBindTogether(ScratchTree):
     }
 
     def rows(self, root: Path) -> dict[str, dict]:
-        with mock.patch.object(generate_report, "REPO_ROOT", root):
-            return {
-                row["measurement"]: row for row in generate_report.worst_case_rows()
-            }
+        return {
+            row["measurement"]: row
+            for row in generate_report.worst_case_rows(rst.load_evidence(root))
+        }
 
     def test_worst_case_rows_name_the_envelopes_binding_corner(self):
         for name, overrides in self.CASES.items():
