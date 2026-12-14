@@ -64,6 +64,7 @@ import json
 import os
 import shutil
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -611,16 +612,49 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
 # Monte Carlo (run_mc_campaign.py pool) -- offline deck-mode migration path
 # --------------------------------------------------------------------------
 
-# Per-family MC mode (run_mc_campaign.py --mode) and default --key. The SNM
-# fixtures use the two-instance `snm-pair` mode (module docstring of
-# run_mc_campaign.py); the others are `direct`.
-MC_FAMILIES = {
-    "read-snm": ("snm-pair:read_snm_sweep.txt:read_snm", "read_snm_v"),
-    "hold-snm": ("snm-pair:hold_snm_sweep.txt:hold_snm", "hold_snm_v"),
-    "write-margin": ("direct", "write_trip_voltage_v"),
-    "read-access": ("direct", "read_access_time_s"),
-    "write-access": ("direct", "write_access_time_s"),
+# The MC families' explicit membership and default --key (run_mc_campaign.py
+# --key). The SNM fixtures use the two-instance `snm-pair` mode (module
+# docstring of run_mc_campaign.py); the others are `direct`. The mode itself
+# is not declared here: see mc_mode.
+MC_KEYS = {
+    "read-snm": "read_snm_v",
+    "hold-snm": "hold_snm_v",
+    "write-margin": "write_trip_voltage_v",
+    "read-access": "read_access_time_s",
+    "write-access": "write_access_time_s",
 }
+
+
+def mc_mode(family):
+    """The MC deck mode (run_mc_campaign.py --mode) for one FAMILIES entry.
+
+    The MC pool stages the deterministic grid's own testbenches, so the mode
+    is that family's mode -- the output filename its testbench writes and
+    the result label -- with `snm` mapped to the two-instance `snm-pair`
+    and `direct` passed through. It is never declared a second time.
+    """
+    kind, datafile, label = parse_mode(FAMILIES[family][2])
+    return "direct" if kind == "direct" else f"snm-pair:{datafile}:{label}"
+
+
+class _MCFamilies(Mapping):
+    """`family -> (mc_mode(family), default --key)`, derived from FAMILIES on
+    every access so a change there reaches the MC builders and reducer."""
+
+    def __getitem__(self, family):
+        return mc_mode(family), MC_KEYS[family]
+
+    def __iter__(self):
+        return iter(MC_KEYS)
+
+    def __len__(self):
+        return len(MC_KEYS)
+
+    def __repr__(self):
+        return repr({family: self[family] for family in MC_KEYS})
+
+
+MC_FAMILIES = _MCFamilies()
 MC_UNIT_PREFIX = "mc"
 # Batch kinds, in the order run_mc_campaign.main() runs them, with the
 # sw_stat_mismatch each uses (None = the caller's --nc-mismatch-scale).
