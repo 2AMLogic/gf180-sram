@@ -194,6 +194,39 @@ class Contract(unittest.TestCase):
         self.assertEqual(contract.coverage_contract_errors(legacy), [])
         self.assertEqual(list(contract.versioned_coverage_blocks(legacy)), [])
 
+    def test_non_object_coverage_is_named_without_the_validator(self):
+        for value in ("<49920 entries omitted as bulk -- see _note>", 7, [], True):
+            with self.subTest(value=value), mock.patch.object(contract, "_validator") as load:
+                self.assertEqual(
+                    contract.coverage_contract_errors({"coverage": value, "status": "clean"}),
+                    ["coverage: coverage must be an object"],
+                )
+                load.assert_not_called()
+
+    def test_validator_loads_only_once_a_block_claims_the_contract(self):
+        with mock.patch.object(contract, "_validator") as load:
+            for envelope in ({}, {"status": "clean"}, {"coverage": None},
+                             {"coverage": {"rules_skipped": ["a"], "deck_scope": ["b"]}}):
+                with self.subTest(envelope=envelope):
+                    self.assertEqual(contract.coverage_contract_errors(envelope), [])
+            load.assert_not_called()
+
+    @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
+    def test_non_object_coverage_is_named_first_then_each_block_in_order(self):
+        placeholder = "<49920 entries omitted as bulk -- see _note>"
+        malformed = dict(WELL_FORMED["coverage"], skipped=[placeholder])
+        errors = contract.coverage_contract_errors(
+            {"erc_coverage": malformed, "coverage": "placeholder", "other": malformed}
+        )
+        self.assertEqual(
+            errors,
+            [
+                "coverage: coverage must be an object",
+                "erc_coverage: skipped: work records require id and reason",
+                "other: skipped: work records require id and reason",
+            ],
+        )
+
     def test_cited_evidence_files_walks_list_citations(self):
         manifest = {
             "evidence": {
@@ -265,8 +298,10 @@ class FreshnessGate(unittest.TestCase):
             text=True,
         )
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("coverage contract: ", run.stdout)
-        self.assertIn("ok", run.stdout)
+        self.assertEqual(
+            run.stdout.splitlines(),
+            [f"coverage contract: {good} ok (1 versioned block(s) validated)"],
+        )
         run = subprocess.run(
             [sys.executable, str(SCRIPTS / "coverage_contract.py"), str(good), str(fixture)],
             check=False,
