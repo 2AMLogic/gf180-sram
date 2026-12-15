@@ -236,9 +236,12 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict) -> tuple[
         errors.append(f"SIZE {m['size'][0]:g} BY {m['size'][1]:g}: differs from the GDS "
                       f"bounding box {bb.width() * dbu:g} BY {bb.height() * dbu:g} um")
 
+    drawn_by_number = {number: kdb.Region() for number in ROUTING.values()}
     labels: dict[str, list] = {}
     for li in ly.layer_indexes():
         number = ly.get_info(li).layer
+        if number in drawn_by_number:
+            drawn_by_number[number] += kdb.Region(cell.begin_shapes_rec(li))
         for text in kdb.Texts(cell.begin_shapes_rec(li)).each():
             labels.setdefault(text.string, []).append((number, text.x, text.y))
 
@@ -319,11 +322,7 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict) -> tuple[
     shift = kdb.Trans(-bb.left, -bb.bottom)
     outline = kdb.Region(kdb.Box(0, 0, bb.width(), bb.height()))
     for layer, number in ROUTING.items():
-        drawn = kdb.Region()
-        for li in ly.layer_indexes():
-            if ly.get_info(li).layer == number:
-                drawn += kdb.Region(cell.begin_shapes_rec(li))
-        drawn = drawn.merged().transformed(shift) & outline
+        drawn = drawn_by_number[number].merged().transformed(shift) & outline
         abstract = abstracts[layer]
         if drawn.is_empty() and abstract.is_empty():
             continue
