@@ -4,8 +4,8 @@
 ``views/liberty/*.lib`` and ``views/reports/sram_256x32.liberty-coverage.json``
 are written by ``views/gen_liberty.py``. This checker does not import the
 generator (it shares only ``views/liberty_corner.py``, the corner naming
-rule): it reads the delivered Liberty back with its own parser of the
-Liberty grammar and fails on
+rule and the reader of the decision record's corner table): it reads the
+delivered Liberty back with its own parser of the Liberty grammar and fails on
 
 * a file that is not ASCII, does not parse, or states one attribute twice
   in a group (the library's ``voltage_map`` once per supply);
@@ -59,9 +59,17 @@ ROOT = HERE.parent
 
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
+sys.path.insert(0, str(ROOT))
 
 from corner_matrix import corner_ids  # noqa: E402
-from liberty_corner import CornerNameError, corner_parts, liberty_corner  # noqa: E402
+from design import check_macro_pins  # noqa: E402
+from liberty_corner import (  # noqa: E402
+    CornerNameError,
+    CornerTableError,
+    corner_parts,
+    corner_table,
+    liberty_corner,
+)
 
 MACRO = "sram_256x32"
 LIB_SUBDIR = "liberty"
@@ -287,41 +295,25 @@ def numbers(text: str) -> list[Decimal]:
 def expected_pins() -> tuple[list[str], dict[str, str]]:
     """``(every pin bit, {pin bit: liberty direction})`` from the single owner
     of the pin list and from the behavioural model the LEF is checked against."""
-    sys.path.insert(0, str(ROOT))
-    from layout.common import load_module  # noqa: E402  (path-injected import)
-
-    pins = load_module("_check_macro_pins_liberty", "design/check_macro_pins.py")
     directions = {
         pin: {"INPUT": "input", "OUTPUT": "output", "INOUT": "inout"}[d]
-        for pin, d in pins.verilog_port_directions(str(MODEL)).items()
+        for pin, d in check_macro_pins.verilog_port_directions(str(MODEL)).items()
     }
-    return pins.expected(), directions
-
-
-_SPEC_ROW = re.compile(
-    r"^\| `(?P<sim>\w+_-?\d+c_(?P<volt>[\d.]+)v)` \| `(?P<lib>\w+)` \| (?P<volt2>[\d.]+) \|"
-)
+    return check_macro_pins.expected(), directions
 
 
 def spec_corners() -> dict[str, tuple[str, str]]:
-    """``{Liberty corner: (sim/ corner id, volts)}`` from the decision record's
-    own 27-row table; the Liberty name must be what its rule makes of the id."""
-    out = {}
-    for line in DECISION.read_text().splitlines():
-        m = _SPEC_ROW.match(line.strip())
-        if m:
-            sim, lib = m.group("sim"), m.group("lib")
-            vdd = corner_parts(sim)[2]
-            if lib != liberty_corner(sim) or m.group("volt2") != vdd:
-                raise LibertyError(
-                    f"{DECISION.name}: row {sim} does not follow its own naming rule"
-                )
-            out[lib] = (sim, vdd)
-    if len(out) != len(corner_ids()):
-        raise LibertyError(
-            f"{DECISION.name}: {len(out)} corner rows, the matrix has {len(corner_ids())}"
-        )
-    return out
+    """``{Liberty corner: (sim/ corner id, volts)}``: the decision record's
+    corner table by Liberty name, a projection of the one read
+    (:func:`liberty_corner.corner_table`) whose failure is this checker's
+    ``LibertyError``."""
+    try:
+        return {
+            row["liberty"]: (sim, row["volt"])
+            for sim, row in corner_table(DECISION).items()
+        }
+    except CornerTableError as exc:
+        raise LibertyError(str(exc)) from exc
 
 
 _HEADING = re.compile(r"^#{3,4} (.*)$")
@@ -1071,9 +1063,12 @@ def check_fresh(
     delivered: DeliveredFiles | None = None,
 ) -> list[str]:
     """Regenerate twice into scratch directories and compare byte for byte
-    with the delivered files under `out_dir`, each read once per invocation
-    through `delivered` (a fresh one when none is given): the committed views
-    are what the generator writes now, and what it writes is deterministic."""
+    with the delivered files under `out_dir` -- every file directly in its
+    `liberty/` and its coverage report, the paths the generator writes, so a
+    backup kept elsewhere under `out_dir` is not one of them -- each read once
+    per invocation through `delivered` (a fresh one when none is given): the
+    committed views are what the generator writes now, and what it writes is
+    deterministic."""
     delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
     with (
@@ -1105,9 +1100,10 @@ def check_fresh(
             errors.append("the generator is not deterministic: two runs differ")
         committed = {
             str(p.relative_to(out_dir)): delivered.raw(p)
-            for p in sorted(out_dir.rglob("*"))
+            for p in sorted(
+                [*(out_dir / LIB_SUBDIR).glob("*"), out_dir / COVERAGE_REPORT]
+            )
             if p.is_file()
-            and (p.parent.name == LIB_SUBDIR or p.name == Path(COVERAGE_REPORT).name)
         }
         for name in sorted(set(committed) | set(runs[0])):
             if name not in committed:

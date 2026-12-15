@@ -94,8 +94,9 @@ views/
   check_liberty_sta.py                  reads every Liberty view in OpenSTA (OpenROAD)
                                          beside the macro LEF and checks its arcs' numbers
   liberty_corner.py                     the one owner of the Liberty corner naming rule
-                                         (sim/ corner id -> Liberty corner name), read by
-                                         gen_liberty.py and check_liberty.py alike
+                                         (sim/ corner id -> Liberty corner name) and of the
+                                         reading of the decision record's corner table, read
+                                         by gen_liberty.py and check_liberty.py alike
   sram_256x32.socket.json               committed socket descriptor of the full
                                          macro (109 pins, issue #199)
   sram_256x32.lef                       committed LEF abstract of the full macro
@@ -540,15 +541,15 @@ yet ties that netlist to the committed layout.
 
 1. `views/check_liberty.py` (CI, `npm run test:liberty`) does not import the
    generator (the two share only `views/liberty_corner.py`, the corner naming
-   rule). It regenerates the views twice, requires both runs and the
-   committed files to be byte-identical, then reads each file with its own
-   parser of the Liberty grammar -- the same parser reads the foundry's 60
-   `gf180mcu_fd_ip_sram` files, with their tabs, `memory()` groups, omitted
-   semicolons and multi-row values -- and fails on a file that is not
-   ASCII, does not parse, repeats an attribute, carries the wrong library
-   name, corner or operating conditions, departs from the 109-pin interface
-   or the model's directions, has a `when` or `related_pin` naming no pin,
-   an unknown timing type or attribute, a repeated table, a table whose
+   rule and the corner-table reader). It regenerates the views twice,
+   requires both runs and the committed files to be byte-identical, then
+   reads each file with its own parser of the Liberty grammar -- the same
+   parser reads the foundry's 60 `gf180mcu_fd_ip_sram` files, with their tabs,
+   `memory()` groups, omitted semicolons and multi-row values -- and fails on a
+   file that is not ASCII, does not parse, repeats an attribute, carries the
+   wrong library name, corner or operating conditions, departs from the 109-pin
+   interface or the model's directions, has a `when` or `related_pin` naming no
+   pin, an unknown timing type or attribute, a repeated table, a table whose
    values do not fit its template, or lacks a timing check the acceptance
    criteria list. It then holds every table to the coverage report, every
    coverage entry to the corner's own row of the record it cites, and the
