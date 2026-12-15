@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -116,11 +117,59 @@ def test_legacy_families_unchanged_requests():
                       staged_files == sorted(expect), str(staged_files))
 
 
+def _scratch_repo_root(root, *files):
+    """Copy the named repo files into an empty `repo_root=` stand-in at
+    their repo-relative paths; returns {rel: original bytes}."""
+    originals = {}
+    for rel in files:
+        originals[rel] = (REPO / rel).read_bytes()
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(originals[rel])
+    return originals
+
+
+def _build_with_dut_edit_after_first_unit(build, duts):
+    """Run `build()` with every path in `duts` -- scratch DUT sources --
+    edited the moment the first unit has been staged (#691). Returns
+    (request, number of times those sources were read or copied)."""
+    originals = {dut: dut.read_bytes() for dut in duts}
+    reads, staged_first = [], []
+    real_read, real_copy, real_stage = Path.read_bytes, shutil.copyfile, da._stage_unit
+
+    def counting_read(self):
+        if self in originals:
+            reads.append(self)
+        return real_read(self)
+
+    def counting_copy(src, dst, *args, **kwargs):
+        if Path(src) in originals:
+            reads.append(Path(src))
+        return real_copy(src, dst, *args, **kwargs)
+
+    def editing_stage(*args, **kwargs):
+        entry = real_stage(*args, **kwargs)
+        if not staged_first:
+            staged_first.append(True)
+            for dut, data in originals.items():
+                dut.write_bytes(data + b"* edited after the first unit was staged\n")
+        return entry
+
+    Path.read_bytes, shutil.copyfile, da._stage_unit = counting_read, counting_copy, editing_stage
+    try:
+        return build(), len(reads)
+    finally:
+        Path.read_bytes, shutil.copyfile, da._stage_unit = real_read, real_copy, real_stage
+
+
 def test_pex_family_staging():
     """The pex legs stage exactly the DUT file each testbench `.include`s
     (#437): every `@@REPO_ROOT@@`-rooted include in the deck resolves inside
     the staged unit dir after the token -> `.` rewrite, at its repo-relative
-    path, with the staged bytes pinned in the request's staged_inputs."""
+    path, with the staged bytes pinned in the request's staged_inputs.
+
+    Each DUT source is read once per request (#691): a scratch edit made the
+    moment the first unit is staged reaches neither the remaining units nor
+    the recorded hash, so every unit's staged bytes match staged_inputs."""
     token_re = __import__("re").compile(r"\.include '\./([^']+)'")
     for family in PEX_FAMILIES:
         exp_dir, tb, mode, staged = da.FAMILIES[family]
@@ -141,6 +190,24 @@ def test_pex_family_staging():
                 staged_bytes = (unit / rel).read_bytes()
                 check(f"{family} staged bytes {rel}",
                       staged_bytes == (REPO / rel).read_bytes(), "staged copy differs from source")
+        with tempfile.TemporaryDirectory() as sd:
+            root = Path(sd) / "repo"
+            originals = _scratch_repo_root(root, f"{exp_dir}/testbench/{tb}", *staged)
+            req, reads = _build_with_dut_edit_after_first_unit(
+                lambda: da.build_request(family, Path(sd) / "stage", repo_root=root),
+                [root / rel for rel in staged],
+            )
+            declared = {s["path"]: s["sha256"] for s in req["x_gf180_sram_adapter"]["staged_inputs"]}
+            check(f"{family} DUT read once per request", reads == len(staged),
+                  f"{reads} source reads for {len(req['decks'])} units")
+            check(f"{family} DUT edited mid-request",
+                  all((root / rel).read_bytes() != originals[rel] for rel in staged))
+            for d in req["decks"]:
+                for rel in staged:
+                    got = (Path(sd) / "stage" / "units" / d["id"] / rel).read_bytes()
+                    check(f"{family} {d['id']} staged {rel} matches declared hash",
+                          got == originals[rel] and hashlib.sha256(got).hexdigest() == declared[rel],
+                          "staged bytes are not the pre-edit snapshot the hash was recorded for")
 
 
 def test_klt_accepts_requests():
@@ -569,6 +636,30 @@ def test_mc_build_identity():
             check(f"{family} mc deck bytes", u0.read_bytes() == src.replace(b"@@REPO_ROOT@@", b"."))
 
 
+def test_mc_staged_dut_read_once():
+    """The MC pool stages from the same one-read snapshot (#691): a scratch
+    DUT edit made the moment the first sample unit is staged reaches no
+    later unit, and the source is read exactly once per request."""
+    exp_dir, tb, _mode, staged = da.FAMILIES["write-margin"]
+    with tempfile.TemporaryDirectory() as sd:
+        root = Path(sd) / "repo"
+        originals = _scratch_repo_root(root, f"{exp_dir}/testbench/{tb}", *staged)
+        req, reads = _build_with_dut_edit_after_first_unit(
+            lambda: da.build_mc_request("write-margin", Path(sd) / "stage", MC_CORNERS,
+                                        n=1, n_control=1, n_nc=0, seed=1, repo_root=root),
+            [root / rel for rel in staged],
+        )
+        check("mc DUT read once per request", reads == len(staged),
+              f"{reads} source reads for {len(req['decks'])} units")
+        check("mc DUT edited mid-request",
+              all((root / rel).read_bytes() != originals[rel] for rel in staged))
+        for d in req["decks"]:
+            for rel in staged:
+                got = (Path(sd) / "stage" / "units" / d["id"] / rel).read_bytes()
+                check(f"mc {d['id']} staged {rel} is the pre-edit snapshot", got == originals[rel],
+                      "staged bytes are not the pre-edit snapshot")
+
+
 def test_mc_mode_derived_from_family():
     """The MC mode is derived from FAMILIES, never declared a second time:
     MC_FAMILIES keeps its explicit membership and measurement keys, and its
@@ -988,7 +1079,8 @@ def main():
               test_pex_family_staging, test_klt_accepts_requests, test_reducer_direct, test_reducer_snm,
               test_bounded_corner_selection, test_bounded_reduce_scopes_coverage,
               test_coverage_check_indexed_diagnostics,
-              test_mc_seed_pins, test_mc_build_identity, test_mc_mode_derived_from_family,
+              test_mc_seed_pins, test_mc_build_identity, test_mc_staged_dut_read_once,
+              test_mc_mode_derived_from_family,
               test_mc_mode_contract, test_mc_n1_and_guard,
               test_mc_reduce_shapes, test_mc_reduce_fails_closed, test_unit_stream_containment,
               test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
