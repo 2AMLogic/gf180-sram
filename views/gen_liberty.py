@@ -956,9 +956,9 @@ def coverage_report(
     area: str,
 ) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
-    with the very tables `generate_views` handed `render_liberty` for it
-    (`tables`, keyed by corner id) or omitted with the record's own `missing`
-    text."""
+    with the tables its Liberty file is rendered from (`tables`, keyed by
+    corner id) at the `file` path it is written to -- `generate_views` walks
+    these entries -- or omitted with the record's own `missing` text."""
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
@@ -1022,9 +1022,10 @@ def generate_views(
 ) -> tuple[list[Path], str]:
     """Write `liberty/` and the coverage report under `out_dir`: the paths
     written and the summary line the CLI prints, whose counts are the report's
-    own, never read back from the file. Each shipped corner's tables are built
-    once, here, and that one list is what its Liberty file is rendered from
-    and what the coverage report records."""
+    own, never read back from the file. The coverage report is built first, in
+    memory: each shipped corner's tables are built once into its entry, and
+    that entry's own `file` path and `tables` are what its Liberty file is
+    written from, so the report never names a file the run did not write."""
     interface = interface_mapping(interface_path)
     provenance, values, missing = collect(timing, pulse)
     widths = pin_widths()
@@ -1034,15 +1035,17 @@ def generate_views(
         )
     area = lef_area(lef_path)
     per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
+    coverage = coverage_report(provenance, per_corner, missing, interface, area)
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for cid, tables in per_corner.items():
-        path = lib_dir / f"{MACRO}__{liberty_corner(cid)}.lib"
+    for entry in coverage["shipped"]:
+        cid = entry["corner_id"]
+        path = out_dir / entry["file"]
         path.write_text(
             render_liberty(
                 cid,
-                tables,
+                entry["tables"],
                 area,
                 interface[cid]["partner"],
                 provenance,
@@ -1055,7 +1058,6 @@ def generate_views(
             stale.unlink()
     report = out_dir / COVERAGE_REPORT
     report.parent.mkdir(parents=True, exist_ok=True)
-    coverage = coverage_report(provenance, per_corner, missing, interface, area)
     report.write_text(json.dumps(coverage, indent=2) + "\n")
     summary = (
         f"wrote {len(written)} Liberty views under {lib_dir}: "
