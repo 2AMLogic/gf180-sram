@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Lockstep tests for render_signoff_table's per-corner table (#488).
+"""Lockstep tests for render_signoff_table's per-corner table (#488), and
+the text entry point of its record parser (#675).
 
 No ngspice, no PDK, no fleet: each test renders the real committed records
-with a synthetic sixth RECORD_CLAIMS family patched in.
+with a synthetic sixth RECORD_CLAIMS family patched in, or parses a
+synthetic record written into a scratch directory.
 
 Why these tests exist. #487 drove render()'s per-corner table *body* from
 RECORD_CLAIMS, but the header row and its `|---|` separator were still
@@ -19,6 +21,7 @@ Run: python3 sim/lib/test_render_signoff_table.py
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -35,6 +38,25 @@ REPO = find_repo_root(Path(__file__))
 # render() resolves it from real evidence with nothing stubbed on disk.
 SIXTH = "read-snm-dup"
 SIXTH_LABEL = "Read SNM (again)"
+
+# A synthetic read-SNM record for the parser's text entry point, and what
+# it parses to: one measured corner, one carrying two keys, one OPEN.
+A, B, C = rst.CORNER_ORDER[0], rst.CORNER_ORDER[1], rst.CORNER_ORDER[2]
+RECORD_TEXT = (
+    "# Record 20990101-000000-0000000\n"
+    "\n"
+    "- **Claim**: spec/sram.md Characterization -- read SNM\n"
+    "- **Result**:\n"
+    f"  - **{A}**: RESULT: read_snm_v = 0.25;\n"
+    f"  - **{B}**: RESULT: read_snm_v = 0.2; RESULT: read_snm_lobe_low_v = 0.3;\n"
+    f"  - **{C}**: OPEN (no valid RESULT line)\n"
+    "- **Overall**: synthetic test fixture\n"
+)
+RECORD_PARSED = {
+    A: {"read_snm_v": 0.25},
+    B: {"read_snm_v": 0.2, "read_snm_lobe_low_v": 0.3},
+    C: "OPEN",
+}
 
 
 def render_with(with_label: bool = True) -> str:
@@ -161,6 +183,34 @@ class FamilyClassificationTest(unittest.TestCase):
     def test_known_units_format(self):
         self.assertEqual(rst.fmt_value(0.5, "V"), "0.500000")
         self.assertEqual(rst.fmt_value(None, "A"), "--")
+
+
+class ParseRecordTextTest(unittest.TestCase):
+    """parse_record_text() is parse_record()'s parse over text the caller
+    already holds (#675): sim/lib/mint_sim_envelope.py decodes each
+    record's bytes once -- for the record's digest, the aggregate pin and
+    the values -- so the text entry point must parse what decode_record()
+    makes of a record exactly as the path entry point parses the file,
+    whatever its line endings."""
+
+    def test_parses_result_rows_from_text(self):
+        self.assertEqual(rst.parse_record_text(RECORD_TEXT), RECORD_PARSED)
+
+    def test_every_line_ending_parses_the_same_from_text_and_from_the_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, data in (
+                ("lf", RECORD_TEXT.encode()),
+                ("crlf", RECORD_TEXT.replace("\n", "\r\n").encode()),
+                ("cr", RECORD_TEXT.replace("\n", "\r").encode()),
+            ):
+                with self.subTest(line_endings=name):
+                    path = Path(tmp) / f"{name}.md"
+                    path.write_bytes(data)
+                    self.assertEqual(rst.decode_record(data), path.read_text())
+                    self.assertEqual(
+                        rst.parse_record_text(rst.decode_record(data)), RECORD_PARSED
+                    )
+                    self.assertEqual(rst.parse_record(path), RECORD_PARSED)
 
 
 if __name__ == "__main__":

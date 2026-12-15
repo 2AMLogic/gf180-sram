@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the minted sim envelope's rollup over incomplete corner records
-(issue #647) and for the one binding-corner selector it shares with
-measurements/generate_report.py.
+(issue #647), its single read of each selected record (#675), and for the
+one binding-corner selector it shares with measurements/generate_report.py.
 
 No ngspice, no PDK, no fleet. Every record below is a synthetic fixture
 written into a scratch tree -- nothing here is physical evidence and no
@@ -19,6 +19,10 @@ CONTRACT:
     the measured corners and is omitted only when the family has none;
   - the characterization report's worst-case rows bind at the same corner
     as the envelope;
+  - each selected record is opened once after its selection, and the
+    values, the per-record digests and the aggregate pin all come from that
+    one buffer: a record replaced under the generator afterwards cannot
+    split them, and the digests are over the bytes as written;
   - complete evidence is byte-identical to the committed envelope;
   - the pinned released `klt signoff` grades the errored envelope `unmet`
     for T1 item 5 while the same fixture's complete envelope is `met`
@@ -29,13 +33,18 @@ Run: python3 sim/lib/test_mint_sim_envelope.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import io
 import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 LIB = Path(__file__).resolve().parent
 REPO = LIB.parents[1]
@@ -44,11 +53,15 @@ sys.path.insert(0, str(REPO / "measurements"))
 sys.path.insert(0, str(REPO / "scripts" / "ci"))
 
 import generate_report  # noqa: E402
+import mint_sim_envelope as mse  # noqa: E402
 import render_signoff_table as rst  # noqa: E402
 import signoff_grader  # noqa: E402
 
 MINTER = LIB / "mint_sim_envelope.py"
 COMMITTED_ENVELOPE = REPO / "sim" / "signoff-sim-envelope.json"
+#: The Path readers the generator reaches a selected record through,
+#: unpatched.
+READ_BYTES, READ_TEXT = Path.read_bytes, Path.read_text
 #: One record id per family in RECORD_CLAIMS order -- distinct even for the
 #: two access-time families, which share one records directory.
 RECORD_IDS = {
@@ -304,6 +317,119 @@ class CompleteEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout, COMMITTED_ENVELOPE.read_text())
+
+
+class ReadsEachSelectedRecordOnce(ScratchTree):
+    """Each selected record is opened once after its selection, and the
+    values, the per-record digests and the aggregate pin all come from that
+    one buffer (#675): the generator used to open a record three times --
+    bytes for its digest, text for the parse, bytes again for the aggregate
+    -- so a record replaced under it mid-run could leave the three
+    disagreeing, with no error and nothing for the byte-identity gate to
+    see."""
+
+    def mint_over_replaced_records(
+        self, root: Path
+    ) -> tuple[dict, list[bytes], dict[Path, int]]:
+        """main() in-process over `root`, with every post-selection open of
+        a selected record wrapped: the first returns the file as written,
+        each later one a superseding version of it (its first RESULT value
+        changed, so both a parse of it and a digest of it differ). The
+        claim selector's own candidate reads are left alone. Returns the
+        envelope, the first-read bytes per record in RECORD_CLAIMS order,
+        and the post-selection open count per record."""
+        selected: list[Path] = []
+        first_bytes: dict[Path, bytes] = {}
+        opens: dict[Path, int] = {}
+        selecting = False
+
+        def select(records_dir: Path, claim: str) -> Path:
+            nonlocal selecting
+            selecting = True
+            try:
+                path = rst.latest_record_for_claim(records_dir, claim)
+            finally:
+                selecting = False
+            selected.append(path)
+            return path
+
+        def superseded(data: bytes) -> bytes:
+            return re.sub(
+                rb"(RESULT: \w+ = )[-+0-9.eE]+", rb"\g<1>999.0", data, count=1
+            )
+
+        def reader(read, as_text: bool):
+            def wrapped(self: Path):
+                if selecting or self not in selected:
+                    return read(self)
+                opens[self] = opens.get(self, 0) + 1
+                if self in first_bytes:
+                    data = superseded(first_bytes[self])
+                    return data.decode() if as_text else data
+                first_bytes[self] = READ_BYTES(self)
+                return read(self)
+
+            return wrapped
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(mse, "latest_record_for_claim", select),
+            mock.patch.object(Path, "read_bytes", reader(READ_BYTES, False)),
+            mock.patch.object(Path, "read_text", reader(READ_TEXT, True)),
+            mock.patch.object(sys, "argv", [str(MINTER), str(root)]),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(mse.main(), 0)
+        return json.loads(out.getvalue()), [first_bytes[p] for p in selected], opens
+
+    def test_each_selected_record_is_opened_once_after_its_selection(self):
+        root, _env = self.tree()
+        _env, first, opens = self.mint_over_replaced_records(root)
+        self.assertEqual(len(first), len(rst.RECORD_CLAIMS))
+        self.assertEqual(len(opens), len(first))
+        self.assertEqual(set(opens.values()), {1})
+
+    def test_values_and_both_digests_come_from_the_first_buffer(self):
+        root, plain = self.tree()
+        env, first, _opens = self.mint_over_replaced_records(root)
+        self.assertEqual(
+            [r["sha256"] for r in env["mint"]["recorded_from"]],
+            [hashlib.sha256(data).hexdigest() for data in first],
+        )
+        self.assertEqual(
+            env["provenance"]["input"]["content_hash"],
+            "sha256:" + hashlib.sha256(b"".join(first)).hexdigest(),
+        )
+        self.assertEqual(env, plain)
+
+
+class HashesTheBytesAsWritten(ScratchTree):
+    """Both digests are over the record bytes as written -- CRLF line
+    endings included -- concatenated in RECORD_CLAIMS order, and the line
+    endings change no transcribed value (#675)."""
+
+    def test_crlf_records_hash_as_written_and_mint_the_same_values(self):
+        root, lf = self.tree()
+        raw = []
+        for family, (sub, _claim, _key, _unit) in rst.RECORD_CLAIMS.items():
+            path = root / "sim" / sub / f"{RECORD_IDS[family]}.md"
+            data = path.read_bytes().replace(b"\n", b"\r\n")
+            path.write_bytes(data)
+            raw.append(data)
+        crlf = mint(root)
+        self.assertEqual(
+            [r["sha256"] for r in crlf["mint"]["recorded_from"]],
+            [hashlib.sha256(data).hexdigest() for data in raw],
+        )
+        self.assertEqual(
+            crlf["provenance"]["input"]["content_hash"],
+            "sha256:" + hashlib.sha256(b"".join(raw)).hexdigest(),
+        )
+        for env in (lf, crlf):
+            for record in env["mint"]["recorded_from"]:
+                del record["sha256"]
+            del env["provenance"]["input"]["content_hash"]
+        self.assertEqual(crlf, lf)
 
 
 class ReportAndEnvelopeBindTogether(ScratchTree):
