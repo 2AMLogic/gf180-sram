@@ -11,6 +11,15 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-15
+
+- **Issue #678** (closed): Reuse setup and hold brackets across macro timing record tables
+- **PR #679**: refactor(sim): fold timing record brackets once per arc row
+- **Issue #680** (closed): Reuse timing-row verdicts in the Liberty verifier
+- **PR #681**: refactor: reuse timing-row verdicts across Liberty checker passes
+- **Issue #675** (closed): Read each selected corner record once when minting the simulation signoff envelope
+- **PR #677**: refactor: read each corner record once when minting the sim envelope
+
 ### 2026-12-14
 
 - **PR #674**: refactor: read each Markdown doc once in the evidence-format gate
