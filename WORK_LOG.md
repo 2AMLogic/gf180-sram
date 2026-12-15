@@ -13,6 +13,14 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-15
 
+- **Issue #702** (closed): Reuse parsed receipt sections for inventory validation and warnings
+- **PR #707**: refactor: walk receipt sections once in the evidence-format gate
+- **Issue #705** (closed): Derive required Liberty decks from their metadata
+- **PR #708**: refactor(views): derive required Liberty decks from their metadata maps
+- **Issue #701** (closed): Use one comparison for macro LEF report verdicts and diagnostics
+- **PR #706**: fix(views): use one comparison for step 5 verdicts and diagnostics
+- **Issue #700** (closed): Classify Liberty tokens in the lexer
+- **PR #703**: refactor: classify Liberty tokens in the lexer, drop the rematch
 - **Issue #692** (closed): Compare Liberty timing axes without flattening them
 - **PR #696**: fix: compare Liberty timing axes per axis in the coverage check
 - **Issue #697** (closed): Declare OpenSTA scene checks directly

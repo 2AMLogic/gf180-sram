@@ -106,19 +106,7 @@ LEF = "views/sram_256x32.lef"
 LIB_SUBDIR = "liberty"
 COVERAGE_REPORT = "reports/sram_256x32.liberty-coverage.json"
 SCHEMA = "gf180-sram/liberty-coverage/1"
-CLKQ_DECKS = ("clkq_c20", "clkq_c100")
 CLKQ_LOAD_PF = {"clkq_c20": "0.020", "clkq_c100": "0.100"}
-ARC_DECKS = (
-    "arc_a_r",
-    "arc_a_w",
-    "arc_cen_r",
-    "arc_cen_w",
-    "arc_gwen_r",
-    "arc_gwen_w",
-    "arc_d",
-    "arc_wen",
-)
-REQUIRED_DECKS = CLKQ_DECKS + ARC_DECKS
 ARC_TITLE = {
     "arc_a_r": "A (read, GWEN=1)",
     "arc_a_w": "A (write, GWEN=0)",
@@ -129,6 +117,7 @@ ARC_TITLE = {
     "arc_d": "D (write)",
     "arc_wen": "WEN (write, per-bit)",
 }
+REQUIRED_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
 CLKQ_HEAD = [
     "Corner",
     "words",
@@ -656,13 +645,13 @@ def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
         deck = m.group(1)
         if deck in tables:
             raise RecordError(f"{timing.name}: deck {deck} has two sections")
-        if deck in CLKQ_DECKS and m.group(2) != deck[len("clkq_c") :]:
+        if deck in CLKQ_LOAD_PF and m.group(2) != deck[len("clkq_c") :]:
             raise RecordError(
                 f"{timing.name}: section {heading!r} disagrees with its deck name"
             )
         head = (
             CLKQ_HEAD
-            if deck in CLKQ_DECKS
+            if deck in CLKQ_LOAD_PF
             else [
                 "Corner",
                 "sweep",
@@ -678,7 +667,7 @@ def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
         measured = sum(has_values(r[1]) for r in rows.values())
         passed = (
             sum(r[9] == "PASS" for r in rows.values())
-            if deck in CLKQ_DECKS
+            if deck in CLKQ_LOAD_PF
             else sum(r[1] == "complete" for r in rows.values())
         )
         if s is None or (s["total"], s["measured"], s["pass"]) != (
@@ -701,14 +690,14 @@ def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
         cid = corner_id(process, temp, vdd)
         entry: dict = {"pulse": widths[cid]}
         lack = {d: [why] for d, why in absent.items()}
-        for deck in CLKQ_DECKS:
+        for deck in CLKQ_LOAD_PF:
             if deck in tables:
                 result = clkq_result(tables[deck][cid])
                 if "reasons" in result:
                     lack[deck] = result["reasons"]
                 else:
                     entry[deck] = result
-        for deck in ARC_DECKS:
+        for deck in ARC_TITLE:
             if deck in tables:
                 reasons, cells = bracket_cells(tables[deck][cid], deck)
                 if reasons:
@@ -743,12 +732,12 @@ def corner_tables(cid: str, entry: dict) -> list[dict]:
             "table": table,
             "template": "clk_to_q",
             "index_1": [INPUT_SLEW_NS],
-            "index_2": [CLKQ_LOAD_PF[d] for d in CLKQ_DECKS],
+            "index_2": list(CLKQ_LOAD_PF.values()),
             "record_file": "timing_record",
-            "deck": list(CLKQ_DECKS),
-            "multi_crossing_arcs": [entry[d]["multi"] for d in CLKQ_DECKS],
-            "values": [entry[d][edge]["ns"] for d in CLKQ_DECKS],
-            "record": [entry[d][edge]["record"] for d in CLKQ_DECKS],
+            "deck": list(CLKQ_LOAD_PF),
+            "multi_crossing_arcs": [entry[d]["multi"] for d in CLKQ_LOAD_PF],
+            "values": [entry[d][edge]["ns"] for d in CLKQ_LOAD_PF],
+            "record": [entry[d][edge]["record"] for d in CLKQ_LOAD_PF],
         }
         for table, edge in (("cell_rise", "rise"), ("cell_fall", "fall"))
     ]
@@ -967,9 +956,9 @@ def coverage_report(
     area: str,
 ) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
-    with the very tables `generate_views` handed `render_liberty` for it
-    (`tables`, keyed by corner id) or omitted with the record's own `missing`
-    text."""
+    with the tables its Liberty file is rendered from (`tables`, keyed by
+    corner id) at the `file` path it is written to -- `generate_views` walks
+    these entries -- or omitted with the record's own `missing` text."""
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
@@ -1008,7 +997,7 @@ def coverage_report(
                 "index": INPUT_SLEW_NS,
                 "bench": "0.1 ns linear ramp, 0 to 100 % of VDD",
             },
-            "q_loads_pf": [CLKQ_LOAD_PF[d] for d in CLKQ_DECKS],
+            "q_loads_pf": list(CLKQ_LOAD_PF.values()),
             "delay_threshold": "50 % of the corner's own VDD on CLK and on every Q bit",
             "clk": "10 ns high / 10 ns low",
             "written_end": {
@@ -1033,9 +1022,10 @@ def generate_views(
 ) -> tuple[list[Path], str]:
     """Write `liberty/` and the coverage report under `out_dir`: the paths
     written and the summary line the CLI prints, whose counts are the report's
-    own, never read back from the file. Each shipped corner's tables are built
-    once, here, and that one list is what its Liberty file is rendered from
-    and what the coverage report records."""
+    own, never read back from the file. The coverage report is built first, in
+    memory: each shipped corner's tables are built once into its entry, and
+    that entry's own `file` path and `tables` are what its Liberty file is
+    written from, so the report never names a file the run did not write."""
     interface = interface_mapping(interface_path)
     provenance, values, missing = collect(timing, pulse)
     widths = pin_widths()
@@ -1045,15 +1035,17 @@ def generate_views(
         )
     area = lef_area(lef_path)
     per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
+    coverage = coverage_report(provenance, per_corner, missing, interface, area)
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for cid, tables in per_corner.items():
-        path = lib_dir / f"{MACRO}__{liberty_corner(cid)}.lib"
+    for entry in coverage["shipped"]:
+        cid = entry["corner_id"]
+        path = out_dir / entry["file"]
         path.write_text(
             render_liberty(
                 cid,
-                tables,
+                entry["tables"],
                 area,
                 interface[cid]["partner"],
                 provenance,
@@ -1066,7 +1058,6 @@ def generate_views(
             stale.unlink()
     report = out_dir / COVERAGE_REPORT
     report.parent.mkdir(parents=True, exist_ok=True)
-    coverage = coverage_report(provenance, per_corner, missing, interface, area)
     report.write_text(json.dumps(coverage, indent=2) + "\n")
     summary = (
         f"wrote {len(written)} Liberty views under {lib_dir}: "
