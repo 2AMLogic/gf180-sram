@@ -600,12 +600,11 @@ def test_mc_seed_pins():
 
 
 def test_mc_build_identity():
-    for family in da.MC_FAMILIES:
+    for family in da.MC_KEYS:
         with tempfile.TemporaryDirectory() as td:
             req = _mc_build(family, td)
             meta = req["x_gf180_sram_adapter"]
-            _mode, _k = da.MC_FAMILIES[family]
-            pair = _mode.startswith("snm-pair")
+            pair = da.mc_mode(family)[0] == "snm-pair"
             per_sample = 2 if pair else 1
             per_corner = (3 + 2 + 2) * per_sample
             check(f"{family} mc unit count", len(req["decks"]) == per_corner * 2, str(len(req["decks"])))
@@ -662,35 +661,39 @@ def test_mc_staged_dut_read_once():
 
 def test_mc_mode_derived_from_family():
     """The MC mode is derived from FAMILIES, never declared a second time:
-    MC_FAMILIES keeps its explicit membership and measurement keys, and its
-    mode names the shared testbench's own output file and result label, so
-    a renamed sweep file in the family configuration reaches the MC
-    request's declared outputs and the reducer's data path with it."""
+    MC_KEYS keeps the explicit membership and measurement keys, and mc_mode
+    names the shared testbench's own output file and result label as the
+    parsed `(kind, datafile, label)` every MC caller consumes, so a renamed
+    sweep file in the family configuration reaches the MC request's declared
+    outputs and the reducer's data path with it. The mode string a request
+    or a reduction records is formatted from that same triple, so the
+    committed JSON strings are unchanged."""
     pinned = {
-        "read-snm": ("snm-pair:read_snm_sweep.txt:read_snm", "read_snm_v"),
-        "hold-snm": ("snm-pair:hold_snm_sweep.txt:hold_snm", "hold_snm_v"),
-        "write-margin": ("direct", "write_trip_voltage_v"),
-        "read-access": ("direct", "read_access_time_s"),
-        "write-access": ("direct", "write_access_time_s"),
+        # family: (parsed mode, recorded mode string, default key)
+        "read-snm": (("snm-pair", "read_snm_sweep.txt", "read_snm"), "snm-pair:read_snm_sweep.txt:read_snm", "read_snm_v"),
+        "hold-snm": (("snm-pair", "hold_snm_sweep.txt", "hold_snm"), "snm-pair:hold_snm_sweep.txt:hold_snm", "hold_snm_v"),
+        "write-margin": (("direct", None, None), "direct", "write_trip_voltage_v"),
+        "read-access": (("direct", None, None), "direct", "read_access_time_s"),
+        "write-access": (("direct", None, None), "direct", "write_access_time_s"),
     }
-    check("mc families are the five legacy families", sorted(da.MC_FAMILIES) == sorted(pinned),
-          str(sorted(da.MC_FAMILIES)))
-    for family, (mode, key) in pinned.items():
-        check(f"{family} MC_FAMILIES pinned value", da.MC_FAMILIES[family] == (mode, key),
-              repr(da.MC_FAMILIES[family]))
+    check("mc families are the five legacy families", sorted(da.MC_KEYS) == sorted(pinned),
+          str(sorted(da.MC_KEYS)))
+    for family, (mode, mode_string, key) in pinned.items():
+        check(f"{family} MC_KEYS pinned value", da.MC_KEYS[family] == key, repr(da.MC_KEYS[family]))
+        check(f"{family} mc_mode pinned value", da.mc_mode(family) == mode, repr(da.mc_mode(family)))
+        check(f"{family} recorded mode string", da.format_mc_mode(*mode) == mode_string, mode_string)
         kind, datafile, label = da.parse_mode(da.FAMILIES[family][2])
-        mc_kind, mc_file, mc_label = da.parse_mc_mode(da.MC_FAMILIES[family][0])
         check(f"{family} mc output file and label are the family's own",
-              (mc_file, mc_label) == (datafile, label), f"{(mc_file, mc_label)} != {(datafile, label)}")
-        check(f"{family} mc kind", mc_kind == {"direct": "direct", "snm": "snm-pair"}[kind], mc_kind)
+              mode[1:] == (datafile, label), f"{mode[1:]} != {(datafile, label)}")
+        check(f"{family} mc kind", mode[0] == {"direct": "direct", "snm": "snm-pair"}[kind], mode[0])
     with tempfile.TemporaryDirectory() as bd:
         base = _mc_build("read-snm", bd)["x_gf180_sram_adapter"]["units"]
     saved = da.FAMILIES["read-snm"]
     da.FAMILIES["read-snm"] = (saved[0], saved[1], "snm:renamed_sweep.txt:read_snm", saved[3])
     try:
         check("renamed sweep file reaches the mc mode",
-              da.MC_FAMILIES["read-snm"] == ("snm-pair:renamed_sweep.txt:read_snm", "read_snm_v"),
-              repr(da.MC_FAMILIES["read-snm"]))
+              da.mc_mode("read-snm") == ("snm-pair", "renamed_sweep.txt", "read_snm"),
+              repr(da.mc_mode("read-snm")))
         with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
             req = _mc_build("read-snm", bd)
             meta = req["x_gf180_sram_adapter"]
@@ -704,6 +707,7 @@ def test_mc_mode_derived_from_family():
             r = da.reduce_mc_report("read-snm", req, _mc_stub("read-snm", req, rd), outdir=rd)
             check("mc reducer reads the renamed sweep file", r["overall"] == "recorded",
                   json.dumps(r["coverage_errors"] + r["infra_failures"])[:300])
+            check("renamed sweep file in the mc reduction mode", r["mode"] == meta["mode"], r["mode"])
             # the old filename on disk is now a missing declared output
             stale = _mc_stub("read-snm", req, rd)
             for m in meta["units"]:
@@ -717,44 +721,31 @@ def test_mc_mode_derived_from_family():
     finally:
         da.FAMILIES["read-snm"] = saved
     check("family mode restored", da.FAMILIES["read-snm"] == saved
-          and da.MC_FAMILIES["read-snm"] == pinned["read-snm"], repr(da.MC_FAMILIES["read-snm"]))
+          and da.mc_mode("read-snm") == pinned["read-snm"][0], repr(da.mc_mode("read-snm")))
 
 
 def test_mc_mode_contract():
-    """The MC parser accepts exactly the two modes `mc_mode` emits -- `direct`
-    and the two-instance `snm-pair:<datafile>:<label>` -- and refuses the
-    deterministic grid's single-sweep `snm:<datafile>:<label>`: one sweep is
-    graded by snm_extract's self-composed method, which assumes identical
-    half-cells (run_mc_campaign.py), so a Monte Carlo SNM sample is two
-    independent draws. The reducer takes its mode from the same
-    configuration, so a single-sweep mode is refused before any sample is
-    graded; the deterministic reducer keeps its own single-sweep path."""
-    check("mc direct parses", da.parse_mc_mode("direct") == ("direct", None, None))
-    check("mc snm-pair parses",
-          da.parse_mc_mode("snm-pair:read_snm_sweep.txt:read_snm")
-          == ("snm-pair", "read_snm_sweep.txt", "read_snm"))
-    for bad in ("snm:read_snm_sweep.txt:read_snm", "snm-pair", ""):
-        try:
-            got = da.parse_mc_mode(bad)
-            check(f"mc mode refuses {bad!r}", False, repr(got))
-        except ValueError:
-            pass
+    """The MC path keeps one representation of a mode: the parsed `(kind,
+    datafile, label)` mc_mode derives, passed straight to planning, staging
+    and reduction. Its kind is always one of run_mc_campaign.py's two modes
+    -- `direct`, or the two-instance `snm-pair` for every SNM family: one
+    sweep is graded by snm_extract's self-composed method, which assumes
+    identical half-cells, so a Monte Carlo SNM sample is two independent
+    draws -- and the string exists only where a request or a reduction
+    result records it, the same bytes in both. The deterministic reducer
+    keeps its own single-sweep path."""
+    check("mc kinds are exactly direct and snm-pair",
+          {da.mc_mode(f)[0] for f in da.MC_KEYS} == {"direct", "snm-pair"})
     check("deterministic single-sweep mode still parses",
           da.parse_mode("snm:read_snm_sweep.txt:read_snm") == ("snm", "read_snm_sweep.txt", "read_snm"))
-    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
-        req = _mc_build("write-margin", bd)
-        rep = _mc_stub("write-margin", req, rd)
-        saved = da.mc_mode
-        da.mc_mode = lambda family: "snm:write_margin_sweep.txt:write_margin" if family == "write-margin" else saved(family)
-        try:
-            try:
-                da.reduce_mc_report("write-margin", req, rep, outdir=rd)
-                check("mc reducer refuses a single-sweep mode", False, "graded it")
-            except ValueError as ve:
-                check("mc reducer refuses a single-sweep mode", "unsupported MC mode" in str(ve), str(ve))
-        finally:
-            da.mc_mode = saved
-    check("mc mode restored", da.mc_mode is saved and da.MC_FAMILIES["write-margin"][0] == "direct")
+    for family in da.MC_KEYS:
+        with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+            req = _mc_build(family, bd)
+            r = da.reduce_mc_report(family, req, _mc_stub(family, req, rd), outdir=rd)
+            want = da.format_mc_mode(*da.mc_mode(family))
+            check(f"{family} request records the formatted mode",
+                  req["x_gf180_sram_adapter"]["mode"] == want, req["x_gf180_sram_adapter"]["mode"])
+            check(f"{family} reduction records the request's mode", r["mode"] == want, r["mode"])
 
 
 def test_mc_n1_and_guard():
@@ -781,8 +772,8 @@ def _mc_stub(family, request, outdir, *, drop=(), dup=None, timeouts=(), nostdou
     key from every unit entirely, and any other value -- None included -- is
     written as given.
     """
-    kind, datafile, label = da.parse_mc_mode(da.MC_FAMILIES[family][0])
-    key = da.MC_FAMILIES[family][1]
+    kind, datafile, label = da.mc_mode(family)
+    key = da.MC_KEYS[family]
     units = []
     for m in request["x_gf180_sram_adapter"]["units"]:
         uid = m["id"]
@@ -830,11 +821,26 @@ def test_mc_reduce_shapes():
             want = f"L={m0['seed']}" if family == "read-snm" else str(m0["seed"])
             check(f"{family} seed label", b["mm"]["seed_labels"][0].startswith(want), b["mm"]["seed_labels"][0])
             meas = {m["name"]: m for m in r["measurements"]}
-            key = da.MC_FAMILIES[family][1]
+            key = da.MC_KEYS[family]
             mm = meas[f"{key}@tt_25c_3.30v"]
             check(f"{family} measurement shape", set(mm) >= {"name", "unit", "samples", "errored", "limits", "source_corners", "negative_control"})
             check(f"{family} measurement counts", len(mm["samples"]) + mm["errored"] == 3)
             check(f"{family} nc block", set(mm["negative_control"]) == {"samples", "errored", "description"})
+    # a paired draw reduces through both sides: one side's sweep on its own
+    # is an errored sample attributed to the missing side, never graded as
+    # the deterministic grid's single sweep
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        req = _mc_build("read-snm", bd)
+        rep = _mc_stub("read-snm", req, rd)
+        left = da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L")
+        (Path(rd) / left / "read_snm_sweep.txt").unlink()
+        r = da.reduce_mc_report("read-snm", req, rep, outdir=rd)
+        sample = r["batches"]["tt_25c_3.30v"]["mm"]["samples"][0]
+        check("mc snm-pair one missing side => OPEN errored sample",
+              r["overall"] == "OPEN" and sample[1] == {} and any(e.startswith("L: ") for e in sample[2]),
+              json.dumps(sample))
+        check("mc snm-pair names the side whose sweep is missing",
+              [f["id"] for f in r["infra_failures"]] == [left], json.dumps(r["infra_failures"]))
     with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
         req = _mc_build("write-margin", bd)
         r = da.reduce_mc_report("write-margin", req, _mc_stub("write-margin", req, rd), outdir=rd)
@@ -1027,7 +1033,7 @@ def test_spiceinit_staged_in_requests():
     options.ngspice_init (silently dropped on the deck path -- that would
     record a mode never in force), and never let an output collide with it."""
     cases = [("build", da.build_request, list(da.FAMILIES)),
-             ("mc-build", None, list(da.MC_FAMILIES))]
+             ("mc-build", None, list(da.MC_KEYS))]
     for label, build, families in cases:
         for family in families:
             with tempfile.TemporaryDirectory() as td:
