@@ -232,8 +232,8 @@ def test_mint_refusals():
             req = da.build_request(SCH_KEY, ud)
             values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}
             good = _graded(SCH_KEY, req, values)
-            exp = Path(td)
-            _seed_exp_dir(td, SCH_KEY)
+            exp = Path(td) / "seeded"
+            _seed_exp_dir(exp, SCH_KEY)
             rid = "20261117-120000-deadbee"
 
             def mint(**kw):
@@ -319,7 +319,7 @@ def test_mint_refusals():
             except ValueError as ve:
                 check("reduced family mismatch refused", "family" in str(ve), str(ve))
             # missing testbench under the exp dir
-            empty = Path(str(td) + "-empty")
+            empty = Path(td) / "empty"
             empty.mkdir()
             try:
                 mint(reduced=good, exp_dir=empty, unit_dir=Path("/x"))
@@ -327,7 +327,7 @@ def test_mint_refusals():
             except FileNotFoundError as fe:
                 check("missing testbench refused", "testbench" in str(fe), str(fe))
             # wrong testbench bytes under the exp dir
-            wrong = Path(str(td) + "-wrong")
+            wrong = Path(td) / "wrong"
             (wrong / "testbench").mkdir(parents=True)
             (wrong / "testbench" / da.FAMILIES[SCH_KEY][1]).write_bytes(b"* different\n.end\n")
             try:
@@ -463,7 +463,7 @@ def test_claim_ownership():
                 try:
                     mcr.mint_record(SCH_KEY, pex_reduced, pex, report=pex_reduced["_stub_report"],
                                     unit_dir=Path(pex_reduced["_stub_report_outdir"]),
-                                    exp_dir=Path(str(td) + "-pex"),
+                                    exp_dir=exp / "pex",
                                     record_id="20261117-120312-deadbee", claim=None)
                     check("claimless non-canonical family refused", False)
                 except ValueError as ve:
@@ -576,7 +576,7 @@ def test_compare_records_consumes_minted():
             _seed_exp_dir(td, SCH_KEY)
             _seed_exp_dir(td, EXT_KEY)
             sch_req = da.build_request(SCH_KEY, ud)
-            ext_req = da.build_request(EXT_KEY, str(ud) + "-ext")
+            ext_req = da.build_request(EXT_KEY, Path(ud) / "extracted")
             sch_vals = {c: 1.0 + i * 0.001 for i, c in enumerate(sch_req["x_gf180_sram_adapter"]["corners"])}
             ext_vals = {c: v * 1.05 for c, v in sch_vals.items()}
             sch = _graded(SCH_KEY, sch_req, sch_vals)
@@ -682,10 +682,16 @@ def test_mint_source_line_endings():
     saved = stub_pdk()
     try:
         with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud:
+            fixture_dir = Path(td)
+            exp_rel = da.FAMILIES[SCH_KEY][0]
+            lf_root = _eol_repo_root(fixture_dir / "lf-root", SCH_KEY, b"\n")
+            crlf_root = _eol_repo_root(fixture_dir / "crlf-root", SCH_KEY, b"\r\n")
             crlf = None
-            for i, (tag, eol) in enumerate((("lf", b"\n"), ("crlf", b"\r\n"))):
-                root = _eol_repo_root(Path(td) / f"{tag}-root", SCH_KEY, eol)
-                req = da.build_request(SCH_KEY, f"{ud}-{tag}", repo_root=root)
+            for i, (tag, root, eol) in enumerate((
+                ("lf", lf_root, b"\n"),
+                ("crlf", crlf_root, b"\r\n"),
+            )):
+                req = da.build_request(SCH_KEY, Path(ud) / tag, repo_root=root)
                 composed = _root_composed(root, SCH_KEY)
                 check(f"{tag} source pins its own line endings",
                       (b"\r\n" in composed) == (eol == b"\r\n")
@@ -693,7 +699,7 @@ def test_mint_source_line_endings():
                       == req["x_gf180_sram_adapter"]["composed_deck_sha256"])
                 values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}
                 reduced = _graded(SCH_KEY, req, values)
-                exp = root / da.FAMILIES[SCH_KEY][0]
+                exp = root / exp_rel
                 rid = f"20261117-12030{i}-deadbee"
                 try:
                     mcr.mint_record(SCH_KEY, reduced, req, report=reduced["_stub_report"],
@@ -711,23 +717,22 @@ def test_mint_source_line_endings():
                 check(f"{tag} snapshot keeps its source line endings",
                       (b"\r\n" in snap) == (eol == b"\r\n"))
                 if eol == b"\n":
+                    lf_bytes = _tb_bytes(SCH_KEY).replace(b"\r\n", b"\n")
+                    expected_lf = da.compose_deck(lf_bytes.decode("utf-8")).encode("utf-8")
                     check("lf snapshot is the committed composed deck",
-                          snap == _tb_composed(SCH_KEY))
+                          snap == expected_lf)
                 else:
-                    crlf = (root, exp, req, reduced)
+                    crlf = (exp, req, reduced)
             if crlf is None:
                 return
-            crlf_root, crlf_exp, crlf_req, crlf_reduced = crlf
-            before = {p: p.read_bytes() for p in crlf_exp.rglob("*") if p.is_file()}
+            crlf_exp, crlf_req, crlf_reduced = crlf
+            before = {p: p.read_bytes() for p in fixture_dir.rglob("*") if p.is_file()}
 
-            # the wrong-source refusal on a CRLF request: an LF experiment
-            # dir is not the source the request hashed
-            lf_exp = Path(td) / "lf-exp"
-            _seed_exp_dir(lf_exp, SCH_KEY)
+            # Reuse the explicitly LF experiment for the CRLF source refusal.
             try:
                 mcr.mint_record(SCH_KEY, crlf_reduced, crlf_req, report=crlf_reduced["_stub_report"],
                                 unit_dir=Path(crlf_reduced["_stub_report_outdir"]),
-                                exp_dir=lf_exp, record_id="20261117-120310-deadbee", claim="c",
+                                exp_dir=lf_root / exp_rel, record_id="20261117-120310-deadbee", claim="c",
                                 repo_root=crlf_root)
                 check("crlf wrong-source refused", False, "minted from an LF experiment dir")
             except ValueError as ve:
@@ -745,7 +750,7 @@ def test_mint_source_line_endings():
                     check("crlf compose drift refused", False)
                 except ValueError as ve:
                     check("crlf compose drift refused", "no longer composes" in str(ve), str(ve))
-            after = {p: p.read_bytes() for p in crlf_exp.rglob("*") if p.is_file()}
+            after = {p: p.read_bytes() for p in fixture_dir.rglob("*") if p.is_file()}
             check("crlf refusals wrote nothing", before == after)
     finally:
         restore_pdk(saved)
