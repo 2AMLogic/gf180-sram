@@ -13,6 +13,20 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-15
 
+- **Issue #737** (closed): Import the shared macro pin checker directly in view tools
+- **PR #745**: refactor: import the macro pin checker directly in the view tools
+- **Issue #736** (closed): Limit Liberty freshness checks to the generated output paths
+- **PR #741**: fix: limit Liberty freshness check to generator output paths
+- **Issue #714** (closed): Share the decision record’s PVT table reader
+- **PR #721**: refactor(views): share the decision record's corner-table reader
+- **Issue #729** (closed): Carry selected simulation records through signoff generation
+- **PR #738**: refactor: return the selected record's bytes from the claim selector
+- **Issue #731** (closed): Bind minimum pulse width to its named result section
+- **PR #740**: fix: read pulse citations from the pulse record's Result table
+- **Issue #717** (closed): Check CLK-to-Q citations against their edge column
+- **PR #722**: fix: verify CLK-to-Q citations against their edge column
+- **Issue #724** (closed): Collect macro LEF checker GDS layers once
+- **PR #728**: refactor: collect LEF checker labels and drawn metal in one GDS pass
 - **Issue #716** (closed): Reuse the delivered Liberty bytes in fresh-mode checks
 - **PR #727**: refactor(views): read each delivered Liberty file once per invocation
 - **Issue #710** (closed): Use the parsed family mode in Monte Carlo planning and reduction
