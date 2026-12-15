@@ -213,6 +213,193 @@ class UnresolvedRowsTest(unittest.TestCase):
         self.assertIn("(none committed)", msg)
 
 
+class RecordingSet(set):
+    """A set that records every membership test made against it."""
+
+    def __init__(self, items=()):
+        super().__init__(items)
+        self.lookups: list[str] = []
+
+    def __contains__(self, item):
+        self.lookups.append(item)
+        return super().__contains__(item)
+
+
+class CountingList(list):
+    """A list that counts how many times it is iterated."""
+
+    def __init__(self, items=()):
+        super().__init__(items)
+        self.iterations = 0
+
+    def __iter__(self):
+        self.iterations += 1
+        return super().__iter__()
+
+
+class LiteralLookupTest(unittest.TestCase):
+    """A literal File-cell token resolves by membership in the tracked set
+    (issue #743); only a pattern carrying glob syntax reaches the segment
+    matcher. `glob_segment_match` is wrapped, so the assertions pin which
+    rows consult it alongside the diagnostics and coverage the shortcut
+    must leave alone. FILES holds `run-a/a/b/stdout.log` as the file that
+    satisfies `<family>/stdout.log` only by crossing a directory."""
+
+    FILES = {
+        "sim/deck-parity/run-a/batch-set-envelope.json",
+        "sim/deck-parity/run-a/c01/corner.inc",
+        "sim/deck-parity/run-a/a/b/stdout.log",
+    }
+
+    def setUp(self):
+        matcher = mock.patch.object(
+            cef, "glob_segment_match", wraps=cef.glob_segment_match
+        )
+        self.matcher = matcher.start()
+        self.addCleanup(matcher.stop)
+
+    def resolve(self, file_cell, what_cell="description", files=None):
+        return cef.unresolved_files_table_rows(
+            receipt("run-a", file_cell, what_cell),
+            "sim/deck-parity",
+            self.FILES if files is None else files,
+        )
+
+    def matcher_patterns(self):
+        """The patterns the segment matcher was asked about, in order."""
+        return [call.args[0] for call in self.matcher.call_args_list]
+
+    def test_glob_syntax_is_the_three_fnmatch_wildcards(self):
+        self.assertFalse(cef.has_glob_syntax("run-a/batch-set-envelope.json"))
+        for pattern in ("run-a/*.json", "run-a/c?1/x.inc", "run-a/c[01]/x.inc"):
+            self.assertTrue(cef.has_glob_syntax(pattern), pattern)
+
+    def test_committed_literal_resolves_without_the_matcher(self):
+        self.assertEqual(self.resolve("`batch-set-envelope.json`"), [])
+        self.assertEqual(self.matcher.call_count, 0)
+
+    def test_missing_literal_is_still_reported_by_its_pattern(self):
+        self.assertEqual(
+            self.resolve("`missing.json`"),
+            [("missing.json", "sim/deck-parity/run-a/missing.json")],
+        )
+        self.assertEqual(self.matcher.call_count, 0)
+
+    def test_literal_is_looked_up_in_the_tracked_set_itself(self):
+        files = RecordingSet(self.FILES)
+        self.assertEqual(
+            self.resolve("`batch-set-envelope.json`, `gone.json`", files=files),
+            [("gone.json", "sim/deck-parity/run-a/gone.json")],
+        )
+        self.assertEqual(
+            files.lookups,
+            [
+                "sim/deck-parity/run-a/batch-set-envelope.json",
+                "sim/deck-parity/run-a/gone.json",
+            ],
+        )
+        self.assertEqual(self.matcher.call_count, 0)
+
+    def test_bracket_glob_reaches_the_matcher(self):
+        self.assertEqual(self.resolve("`c0[12]/corner.inc`"), [])
+        self.assertEqual(
+            set(self.matcher_patterns()), {"sim/deck-parity/run-a/c0[12]/corner.inc"}
+        )
+
+    def test_placeholder_glob_reaches_the_matcher(self):
+        self.assertEqual(self.resolve("`<family>/corner.inc`"), [])
+        self.assertEqual(
+            set(self.matcher_patterns()), {"sim/deck-parity/run-a/*/corner.inc"}
+        )
+
+    def test_glob_syntax_in_the_heading_dir_reaches_the_matcher(self):
+        """The whole pattern decides, not the token: a glob in the heading's
+        directory still needs the matcher, and still matches, as before."""
+        findings = cef.unresolved_files_table_rows(
+            receipt("run-[ab]", "`batch-set-envelope.json`"),
+            "sim/deck-parity",
+            self.FILES,
+        )
+        self.assertEqual(findings, [])
+        self.assertEqual(
+            set(self.matcher_patterns()),
+            {"sim/deck-parity/run-[ab]/batch-set-envelope.json"},
+        )
+
+    def test_placeholder_only_matching_at_the_wrong_depth_still_fails(self):
+        self.assertEqual(
+            self.resolve("`<family>/stdout.log`"),
+            [("<family>/stdout.log", "sim/deck-parity/run-a/*/stdout.log")],
+        )
+        self.assertEqual(
+            set(self.matcher_patterns()), {"sim/deck-parity/run-a/*/stdout.log"}
+        )
+
+    def test_exempt_row_consults_neither(self):
+        files = RecordingSet(self.FILES)
+        self.assertEqual(
+            self.resolve(
+                "`<family>/stdout.log`", "engine stdout (none committed)", files=files
+            ),
+            [],
+        )
+        self.assertEqual(files.lookups, [])
+        self.assertEqual(self.matcher.call_count, 0)
+
+    def test_list_input_is_materialized_once(self):
+        files = CountingList(sorted(self.FILES))
+        self.assertEqual(
+            self.resolve("`batch-set-envelope.json`, `c0[12]/corner.inc`", files=files),
+            [],
+        )
+        self.assertEqual(files.iterations, 1)
+
+    def test_one_shot_iterator_input_resolves_every_token(self):
+        """A one-shot iterator has no membership test and yields each path
+        once; in sorted order the first two tokens drain it, so the third
+        only resolves if the walk drew the whole iterator a single time."""
+        files = iter(sorted(self.FILES))
+        self.assertEqual(
+            self.resolve(
+                "`batch-set-envelope.json`, `c0[12]/corner.inc`, `<family>/corner.inc`",
+                files=files,
+            ),
+            [],
+        )
+
+    def test_mixed_receipt_keeps_findings_and_coverage(self):
+        """The issue's fixture: a missing literal, a bracket glob, an exempt
+        row and a placeholder that only matches at the wrong depth. The
+        first and last fail as before; only the two globs reach the matcher."""
+        doc = (
+            "## Files in `run-a/`\n\n"
+            "| File | What |\n"
+            "|---|---|\n"
+            "| `missing.json` | never committed |\n"
+            "| `c0[12]/corner.inc` | the corner include |\n"
+            "| `<family>/stdout.log` | engine stdout (none committed) |\n"
+            "| `<family>/stdout.log` | engine stdout at the wrong depth |\n"
+        )
+        findings, coverage = cef.walk_files_tables(doc, "sim/deck-parity", self.FILES)
+        self.assertEqual(
+            findings,
+            [
+                ("missing.json", "sim/deck-parity/run-a/missing.json"),
+                ("<family>/stdout.log", "sim/deck-parity/run-a/*/stdout.log"),
+            ],
+        )
+        self.assertEqual(
+            coverage, cef.FilesTableCoverage(tables=1, rows=3, rows_exempt=1)
+        )
+        self.assertEqual(
+            set(self.matcher_patterns()),
+            {
+                "sim/deck-parity/run-a/c0[12]/corner.inc",
+                "sim/deck-parity/run-a/*/stdout.log",
+            },
+        )
+
+
 class RealReceiptsTest(unittest.TestCase):
     def test_both_real_receipts_pass(self):
         files = deck_parity_files()
