@@ -43,7 +43,8 @@ import klayout.db as kdb
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 
-from layout.common import ROOT, load_module  # noqa: E402
+from design import check_macro_pins  # noqa: E402
+from layout.common import ROOT  # noqa: E402
 
 TOP = "sram_256x32"
 GDS = "layout/macro/sram_256x32.gds"
@@ -356,9 +357,8 @@ def main() -> int:
     args = ap.parse_args()
     lef_path, gds_path = args.lef, args.gds
 
-    pins = load_module("_check_lef_macro_pins", "design/check_macro_pins.py")
-    errors, summary = validate(lef_path, gds_path, top=TOP, names=pins.expected(),
-                               directions=pins.verilog_port_directions(os.path.join(ROOT, MODEL)))
+    errors, summary = validate(lef_path, gds_path, top=TOP, names=check_macro_pins.expected(),
+                               directions=check_macro_pins.verilog_port_directions(os.path.join(ROOT, MODEL)))
     if errors:
         print(f"FAIL: {len(errors)} problem(s) in {os.path.relpath(lef_path, ROOT)}")
         for e in errors:

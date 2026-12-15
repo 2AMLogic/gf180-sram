@@ -59,8 +59,10 @@ ROOT = HERE.parent
 
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
+sys.path.insert(0, str(ROOT))
 
 from corner_matrix import corner_ids  # noqa: E402
+from design import check_macro_pins  # noqa: E402
 from liberty_corner import (  # noqa: E402
     CornerNameError,
     CornerTableError,
@@ -293,15 +295,11 @@ def numbers(text: str) -> list[Decimal]:
 def expected_pins() -> tuple[list[str], dict[str, str]]:
     """``(every pin bit, {pin bit: liberty direction})`` from the single owner
     of the pin list and from the behavioural model the LEF is checked against."""
-    sys.path.insert(0, str(ROOT))
-    from layout.common import load_module  # noqa: E402  (path-injected import)
-
-    pins = load_module("_check_macro_pins_liberty", "design/check_macro_pins.py")
     directions = {
         pin: {"INPUT": "input", "OUTPUT": "output", "INOUT": "inout"}[d]
-        for pin, d in pins.verilog_port_directions(str(MODEL)).items()
+        for pin, d in check_macro_pins.verilog_port_directions(str(MODEL)).items()
     }
-    return pins.expected(), directions
+    return check_macro_pins.expected(), directions
 
 
 def spec_corners() -> dict[str, tuple[str, str]]:
@@ -1065,9 +1063,12 @@ def check_fresh(
     delivered: DeliveredFiles | None = None,
 ) -> list[str]:
     """Regenerate twice into scratch directories and compare byte for byte
-    with the delivered files under `out_dir`, each read once per invocation
-    through `delivered` (a fresh one when none is given): the committed views
-    are what the generator writes now, and what it writes is deterministic."""
+    with the delivered files under `out_dir` -- every file directly in its
+    `liberty/` and its coverage report, the paths the generator writes, so a
+    backup kept elsewhere under `out_dir` is not one of them -- each read once
+    per invocation through `delivered` (a fresh one when none is given): the
+    committed views are what the generator writes now, and what it writes is
+    deterministic."""
     delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
     with (
@@ -1099,9 +1100,10 @@ def check_fresh(
             errors.append("the generator is not deterministic: two runs differ")
         committed = {
             str(p.relative_to(out_dir)): delivered.raw(p)
-            for p in sorted(out_dir.rglob("*"))
+            for p in sorted(
+                [*(out_dir / LIB_SUBDIR).glob("*"), out_dir / COVERAGE_REPORT]
+            )
             if p.is_file()
-            and (p.parent.name == LIB_SUBDIR or p.name == Path(COVERAGE_REPORT).name)
         }
         for name in sorted(set(committed) | set(runs[0])):
             if name not in committed:
