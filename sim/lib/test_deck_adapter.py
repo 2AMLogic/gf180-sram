@@ -19,7 +19,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -988,7 +990,7 @@ def _write_sweep(path, pts):
 
 def _snm_cli(*argv):
     """snm_extract.py as a real process: (exit status, stdout, stderr)."""
-    p = subprocess.run([sys.executable, str(REPO / "sim/lib/snm_extract.py"), *map(str, argv)],
+    p = subprocess.run([sys.executable, "-X", "utf8", str(REPO / "sim/lib/snm_extract.py"), *map(str, argv)],
                        capture_output=True, text=True)
     return p.returncode, p.stdout, p.stderr
 
@@ -1088,6 +1090,32 @@ def test_snm_sweep_grading_shared_with_cli():
               json.dumps(samples[0]))
         check("mc reducer: the other draws of the batch still grade",
               all(s[1] and not s[2] for s in samples[1:]), json.dumps(samples))
+
+
+def test_snm_decode_error_keeps_caller_diagnostics():
+    """Corrupt text raises in the CLI and is reported by the adapter."""
+    label = "read_snm"
+    with tempfile.TemporaryDirectory() as td:
+        good = _write_sweep(Path(td) / "good.txt", _vtc(1.65, 0.15))
+        corrupt = Path(td) / "corrupt.txt"
+        corrupt.write_bytes(b"\xff")
+        cases = [
+            ([corrupt], lambda: da._snm_lines(corrupt, label)),
+            ([corrupt, good], lambda: da._snm_pair_lines(corrupt, good, label)),
+            ([good, corrupt], lambda: da._snm_pair_lines(good, corrupt, label)),
+        ]
+        # Match the subprocess's UTF-8 mode for the in-process adapter reads.
+        with patch.object(da.snm_extract, "open", partial(open, encoding="utf-8"), create=True):
+            for paths, adapter in cases:
+                code, out, err = _snm_cli(*_snm_argv(paths, label))
+                check(f"snm {paths}: cli reports a decode traceback",
+                      code == 1 and out == "" and err.startswith("Traceback ")
+                      and "UnicodeDecodeError:" in err, f"{code}: {out!r} {err!r}")
+                diagnostic = adapter()
+                check(f"snm {paths}: adapter captures the decode error",
+                      diagnostic.startswith(f"RESULT-ERROR: {label} -- ")
+                      and "can't decode byte 0xff" in diagnostic
+                      and len(diagnostic.splitlines()) == 1, diagnostic)
 
 
 def test_mc_reduce_fails_closed():
@@ -1333,6 +1361,7 @@ def main():
               test_mc_mode_contract, test_mc_n1_and_guard,
               test_mc_rejects_deterministic_only_families, test_mc_reduce_shapes,
               test_snm_sweep_grading_shared_with_cli,
+              test_snm_decode_error_keeps_caller_diagnostics,
               test_mc_reduce_fails_closed, test_unit_stream_containment,
               test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
         t()

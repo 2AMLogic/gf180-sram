@@ -329,6 +329,10 @@ def snm(pts1: Curve, pts2: Curve | None = None) -> tuple[float, float]:
     return lo_gap, hi_gap
 
 
+class InsufficientSweepPointsError(ValueError):
+    """A sweep has fewer than five data points."""
+
+
 def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
     """Read, validate and sort the sweep file(s) behind one measurement.
 
@@ -340,15 +344,14 @@ def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
     input voltage (`wrdata` writes the sweeps monotone in Vin, but
     acceptance never relies on it). Returns the curves in `paths` order.
 
-    Raises ValueError for a too-short curve, carrying the diagnostic each
-    caller reports after its label as a RESULT-ERROR, and lets the
-    OSError of an unreadable file escape for each caller to handle its
-    own way (the CLI's traceback, the adapter's RESULT-ERROR).
+    Raises InsufficientSweepPointsError for a too-short curve, carrying
+    the diagnostic each caller reports as a RESULT-ERROR. Read errors
+    propagate to the caller, including OSError and UnicodeDecodeError.
     """
-    paths = [str(p) for p in paths]
-    pts = [read_xy(p) for p in paths]
+    filenames = [os.fspath(path) for path in paths]
+    pts = [read_xy(path) for path in filenames]
     if any(len(p) < 5 for p in pts):
-        raise ValueError(f"fewer than 5 data points in {' or '.join(paths)}")
+        raise InsufficientSweepPointsError(f"fewer than 5 data points in {' or '.join(filenames)}")
     for p in pts:
         p.sort(key=lambda pt: pt[0])
     return pts
@@ -370,13 +373,12 @@ def _run(pts1: Curve, pts2: Curve | None, label: str) -> int:
 def _extract(paths: list[str], label: str) -> int:
     """Grade one measurement from its sweep file(s): prepare, then score.
 
-    A too-short sweep is the reportable RESULT-ERROR (exit 1). An
-    unreadable file is not caught: it escapes as the traceback this CLI
-    has always produced.
+    A too-short sweep is a RESULT-ERROR (exit 1). Read errors propagate
+    and appear as tracebacks.
     """
     try:
         pts = prepare_sweeps(paths)
-    except ValueError as exc:
+    except InsufficientSweepPointsError as exc:
         print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
         return 1
     return _run(pts[0], pts[1] if len(pts) > 1 else None, label)

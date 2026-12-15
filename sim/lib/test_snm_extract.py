@@ -28,6 +28,7 @@ from __future__ import annotations
 import contextlib
 import io
 import math
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -381,6 +382,20 @@ def test_prepare_sweeps_sorts_and_gates_every_curve() -> None:
             check(False, "an unreadable file must raise OSError")
 
 
+def test_prepare_sweeps_accepts_direntry() -> None:
+    """A PathLike object's display string need not be its filesystem path."""
+    curve = vtc(VDD / 2, 0.15)
+    with tempfile.TemporaryDirectory() as td:
+        sweep = _write_sweep(Path(td) / "sweep.txt", list(reversed(curve)))
+        with os.scandir(td) as entries:
+            entry = next(entries)
+        try:
+            prepared = snm_extract.prepare_sweeps([entry])
+        except FileNotFoundError as exc:
+            raise AssertionError(f"could not read the sweep via its DirEntry: {exc}") from exc
+        check(prepared == snm_extract.prepare_sweeps([sweep]), "DirEntry and Path gave different sweeps")
+
+
 TESTS = [
     test_symmetric_pair_has_positive_snm,
     test_pair_mode_defaults_to_self_composition,
@@ -391,6 +406,7 @@ TESTS = [
     test_steep_symmetric_curve_has_equal_lobes,
     test_read_xy_skips_comments_and_short_rows,
     test_prepare_sweeps_sorts_and_gates_every_curve,
+    test_prepare_sweeps_accepts_direntry,
     test_cli_grades_unsorted_single_and_paired_sweeps,
     test_cli_pair_reports_a_signed_monostable_margin,
     test_cli_short_sweep_is_a_result_error,
