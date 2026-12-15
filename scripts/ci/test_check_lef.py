@@ -362,6 +362,13 @@ class CheckLef(unittest.TestCase):
         self.assert_one_error(self.check(labels=labels),
                               "A[0]: GDS label on GDS layer 34, which is not Metal2 (36)")
 
+    def test_a_label_on_a_layer_no_routing_layer_uses_fails(self):
+        labels = dict(GDS_LABELS)
+        labels[(36, 10)] = [("Q[0]", 5500, -4000)]
+        labels[(30, 10)] = [("A[0]", 2500, -4000)]
+        self.assert_one_error(self.check(labels=labels),
+                              "A[0]: GDS label on GDS layer 30, which is not Metal2 (36)")
+
     # -- PIN + OBS cover exactly the drawn routing metal ---------------------
 
     def test_drawn_metal_in_neither_pin_nor_obs_fails(self):
@@ -394,6 +401,13 @@ class CheckLef(unittest.TestCase):
         self.assert_one_error(self.check(boxes=boxes),
                               "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
                               "3 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
+
+    def test_metal_on_another_datatype_of_a_routing_layer_is_drawn(self):
+        boxes = dict(GDS_BOXES)
+        boxes[(34, 16)] = [(8000, 1000, 9000, 2000)]
+        self.assert_one_error(self.check(boxes=boxes),
+                              "Metal1: PIN + OBS differ from the drawn metal on GDS layer 34: "
+                              "1 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
 
     # -- the PASS line the CLI prints ----------------------------------------
 
@@ -436,6 +450,32 @@ class CheckLef(unittest.TestCase):
         finally:
             check_lef.parse_lef, check_lef.kdb = parse, kdb
         self.assertEqual(sorted(reads), ["gds", "lef"])
+
+    def test_gds_layers_are_enumerated_once(self):
+        calls = []
+
+        class CountingLayout(kdb.Layout):
+            def layer_indexes(self):
+                calls.append("layer_indexes")
+                return super().layer_indexes()
+
+            def get_info(self, li):
+                calls.append("get_info")
+                return super().get_info(li)
+
+        class Proxy:
+            Layout = CountingLayout
+
+            def __getattr__(self, name):
+                return getattr(kdb, name)
+
+        check_lef.kdb = Proxy()
+        try:
+            self.assertEqual(self.validate(), ([], PASS))
+        finally:
+            check_lef.kdb = kdb
+        self.assertEqual(calls.count("layer_indexes"), 1, calls)
+        self.assertEqual(calls.count("get_info"), len(GDS_BOXES) + len(GDS_LABELS), calls)
 
 
 @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")

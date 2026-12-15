@@ -49,6 +49,10 @@ must catch it:
 * each CLI builds its summary from the coverage report it wrote or validated:
   the generator never reads the text back and the checker reads it once, so a
   report replaced in between is never what the counts come from (#670);
+* fresh mode opens each delivered file once per invocation: the coverage
+  report and the Liberty texts are parsed from the bytes compared with the
+  regeneration, so a view whose clean bytes are put back after its parse
+  still fails that comparison (#716);
 * the Liberty corner naming rule and the reader of the decision record's
   corner table have one owner, ``views/liberty_corner.py``: both commands
   read them from there and neither keeps a copy of its own, both projections
@@ -77,7 +81,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -129,17 +133,50 @@ def cli(module, *argv) -> tuple[int, str]:
 
 
 @contextmanager
-def coverage_reads() -> Iterator[list[Path]]:
-    """While the block runs, the list of every coverage report ``read_text``."""
-    reads = []
-    read_text = Path.read_text
+def read_opens(
+    select: Callable[[Path], bool], swapped: tuple[Path, bytes] | None = None
+) -> Iterator[list[Path]]:
+    """While the block runs, the paths `select` accepts among the files
+    opened through ``read_text`` or ``read_bytes``, in order. `swapped` is
+    ``(path, clean bytes)``: the path has the clean bytes written back just
+    before its second open, so a checker that opens it again finds them and
+    one that keeps its first read does not."""
+    opens: list[Path] = []
+    read_text, read_bytes = Path.read_text, Path.read_bytes
 
-    def counting(self, *args, **kwargs):
-        if self.name == Path(gl.COVERAGE_REPORT).name:
-            reads.append(self)
-        return read_text(self, *args, **kwargs)
+    def opened(self: Path, read, *args, **kwargs):
+        if swapped is not None and self == swapped[0] and opens.count(self) == 1:
+            swapped[0].write_bytes(swapped[1])
+        if select(self):
+            opens.append(self)
+        return read(self, *args, **kwargs)
 
-    with mock.patch.object(Path, "read_text", counting):
+    with (
+        mock.patch.object(
+            Path, "read_text", lambda self, *a, **k: opened(self, read_text, *a, **k)
+        ),
+        mock.patch.object(
+            Path, "read_bytes", lambda self, *a, **k: opened(self, read_bytes, *a, **k)
+        ),
+    ):
+        yield opens
+
+
+@contextmanager
+def delivered_opens(
+    out: Path, swapped: tuple[Path, bytes] | None = None
+) -> Iterator[list[Path]]:
+    """While the block runs, every file under `out` opened through
+    ``read_text`` or ``read_bytes``; `swapped` as in :func:`read_opens`."""
+    with read_opens(lambda p: p.is_relative_to(out), swapped) as opens:
+        yield opens
+
+
+@contextmanager
+def coverage_reads(out: Path) -> Iterator[list[Path]]:
+    """While the block runs, every open of the coverage report delivered
+    under `out` (a regeneration's own scratch copy is not it)."""
+    with read_opens(lambda p: p == out / gl.COVERAGE_REPORT) as reads:
         yield reads
 
 
@@ -308,6 +345,34 @@ class GeneratorTest(Scratch):
             ],
         )
 
+    def test_fresh_mode_reads_each_delivered_file_once(self):
+        """`--fresh` opens each delivered file once per invocation: the
+        coverage report and every Liberty text are parsed from the bytes the
+        comparison with the regeneration uses, so a view edited before the
+        run still fails that comparison when its clean bytes are put back
+        before a second open (#716)."""
+        lib = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
+        for edited in (False, True):
+            with self.subTest(edited=edited):
+                out = self.gen(name=f"fresh-{edited}")
+                clean = (out / lib).read_bytes()
+                want = (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH)
+                if edited:
+                    (out / lib).write_bytes(clean + b"\n")
+                    want = (
+                        1,
+                        f"FAIL: {lib} differs from a fresh regeneration\n"
+                        "FAIL: 1 Liberty view check(s) failed\n",
+                    )
+                with delivered_opens(
+                    out, (out / lib, clean) if edited else None
+                ) as opens:
+                    rc, said = cli(cl, "--out-dir", out, "--fresh")
+                self.assertEqual(
+                    sorted(opens), sorted(p for p in out.rglob("*") if p.is_file())
+                )
+                self.assertEqual((rc, said), want)
+
     def test_values_are_the_conservative_end_of_the_record(self):
         out = self.gen()
         text = (out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib").read_text()
@@ -446,7 +511,7 @@ class GeneratorTest(Scratch):
         for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
             with self.subTest(timing.name):
                 out = self.tmp / f"summary-{counts[0]}"
-                with coverage_reads() as reads:
+                with coverage_reads(out) as reads:
                     rc, said = cli(
                         gl,
                         "--out-dir",
@@ -991,7 +1056,7 @@ class CheckerTest(Scratch):
                     cl.validate_out_dir(out, timing, PULSE),
                     ([], PASS_LINE.format(*counts).rstrip("\n")),
                 )
-                with coverage_reads() as reads:
+                with coverage_reads(out) as reads:
                     rc, said = cli(
                         cl,
                         "--out-dir",
@@ -1005,7 +1070,7 @@ class CheckerTest(Scratch):
                     (rc, said, len(reads)), (0, PASS_LINE.format(*counts), 1)
                 )
         out = self.gen(name="summary-fresh")
-        with coverage_reads() as reads:
+        with coverage_reads(out) as reads:
             rc, said = cli(cl, "--out-dir", out, "--fresh")
         self.assertEqual(
             (rc, said, len(reads)),
@@ -1024,7 +1089,7 @@ class CheckerTest(Scratch):
             cl.validate_out_dir(self.out, TIMING, PULSE),
             (cl.check_out_dir(self.out, TIMING, PULSE), None),
         )
-        with coverage_reads() as reads:
+        with coverage_reads(self.out) as reads:
             rc, said = cli(
                 cl,
                 "--out-dir",
@@ -1547,6 +1612,76 @@ class CheckerTest(Scratch):
                 "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:P 6:P 8:P 10:P`']"
             ],
         )
+
+    def test_clkq_citations_follow_their_edge_even_when_both_measurements_match(self):
+        rise, fall = "3.622..3.622", "3.590..3.590"
+        equal = self.rewritten(
+            TIMING, [(f"| {rise} | {fall} |", f"| {fall} | {fall} |")]
+        )
+        out = self.gen(equal)
+        with self.subTest("rise table cites the fall column"):
+            error = (
+                f"tt_25c_3.30v: Q cell_rise cites {fall!r}, "
+                f"but the CLK-to-Q rise (ns) column of clkq_c20 contains {rise!r}"
+            )
+            self.assertEqual(cl.check_out_dir(out, TIMING, PULSE), [error])
+        with self.subTest("both columns contain the same measurement"):
+            self.assertEqual(cl.check_out_dir(out, equal, PULSE), [])
+
+    def test_clkq_tables_reject_valid_pulse_citations(self):
+        pulse = next(
+            t
+            for t in self.entry["tables"]
+            if t["pin"] == "CLK" and t["deck"] == ["high"]
+        )
+        q_block = self.block("    bus (Q)", "    pg_pin (VDD)")
+        changed = q_block
+        expected = []
+        for name in ("cell_rise", "cell_fall"):
+            table = next(
+                t
+                for t in self.entry["tables"]
+                if t["pin"] == "Q" and t["table"] == name
+            )
+            old_values = ", ".join(table["values"])
+            count = len(table["values"])
+            table.update(
+                record_file=pulse["record_file"],
+                **{
+                    field: pulse[field] * count
+                    for field in ("values", "record", "deck", "record_corner", "map")
+                },
+            )
+            pulse_values = ", ".join(table["values"])
+            changed = changed.replace(
+                f'values ("{old_values}")', f'values ("{pulse_values}")'
+            )
+            expected.append(
+                f"tt_25c_3.30v: Q {name} requires timing_record for CLK-to-Q, got 'pulse_record'"
+            )
+
+        self.path.write_text(self.text.replace(q_block, changed))
+        (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(self.report))
+        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), expected)
+
+    def test_clkq_trace_requires_the_expected_header_and_row_width(self):
+        for name, old, new in (
+            (
+                "swapped column titles",
+                "CLK-to-Q rise (ns) | CLK-to-Q fall (ns)",
+                "CLK-to-Q fall (ns) | CLK-to-Q rise (ns)",
+            ),
+            ("short row", "3.622..3.622 | 3.590..3.590 |", "3.622..3.622 |"),
+        ):
+            with self.subTest(name):
+                timing = self.rewritten(
+                    TIMING, [(old, new)], ("#### `clkq_c20`", "#### `clkq_c100`")
+                )
+                self.assertIn(
+                    "tt_25c_3.30v: Q cell_rise requires a clkq_c20 row "
+                    "with the expected CLK-to-Q columns",
+                    cl.check_out_dir(self.out, timing, PULSE),
+                )
 
     def test_shipped_corner_whose_record_row_is_not_clean(self):
         cid = "ff_25c_3.63v"
