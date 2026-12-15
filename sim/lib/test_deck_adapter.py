@@ -599,6 +599,16 @@ def test_mc_seed_pins():
         check(f"seed pin {args}", mc.derive_seed(*args) == v, str(mc.derive_seed(*args)))
 
 
+def _planned_corner_order(units):
+    """The base corner ids of a unit manifest, in first-appearance order:
+    the corner order the units were planned in."""
+    order = []
+    for m in units:
+        if m["corner_id"] not in order:
+            order.append(m["corner_id"])
+    return order
+
+
 def test_mc_build_identity():
     for family in da.MC_KEYS:
         with tempfile.TemporaryDirectory() as td:
@@ -608,6 +618,9 @@ def test_mc_build_identity():
             per_sample = 2 if pair else 1
             per_corner = (3 + 2 + 2) * per_sample
             check(f"{family} mc unit count", len(req["decks"]) == per_corner * 2, str(len(req["decks"])))
+            check(f"{family} mc corners metadata is the planned order",
+                  meta["corners"] == ["tt_25c_3.30v", "ff_125c_2.97v"] == _planned_corner_order(meta["units"]),
+                  f"{meta['corners']} vs {_planned_corner_order(meta['units'])}")
             ids = [d["id"] for d in req["decks"]]
             check(f"{family} mc ids unique, single segment", len(set(ids)) == len(ids) and all("/" not in i for i in ids))
             for bad in ("corners", "monte_carlo", "analysis", "measurements", "netlist"):
@@ -633,6 +646,92 @@ def test_mc_build_identity():
             src = (REPO / da.FAMILIES[family][0] / "testbench" / da.FAMILIES[family][1]).read_bytes()
             u0 = Path(td) / "units" / ids[0] / da.FAMILIES[family][1]
             check(f"{family} mc deck bytes", u0.read_bytes() == src.replace(b"@@REPO_ROOT@@", b"."))
+
+
+def _build_mc_observed(build, *, edit_after_first_unit=None):
+    """Run `build()` with every corner-spec parse counted and, when
+    `edit_after_first_unit` is given, that callable run once -- the moment
+    the first unit has been staged, as a caller editing its own corner
+    list mid-request would (#758). Returns (build result, parsed specs)."""
+    real_stage, real_parse = da._stage_unit, da._parse_corner
+    parses, staged_first = [], []
+
+    def counting_parse(spec):
+        parses.append(spec)
+        return real_parse(spec)
+
+    def editing_stage(*args, **kwargs):
+        entry = real_stage(*args, **kwargs)
+        if edit_after_first_unit is not None and not staged_first:
+            staged_first.append(True)
+            edit_after_first_unit()
+        return entry
+
+    da._stage_unit, da._parse_corner = editing_stage, counting_parse
+    try:
+        return build(), parses
+    finally:
+        da._stage_unit, da._parse_corner = real_stage, real_parse
+
+
+def test_mc_corners_metadata_from_plan():
+    """The request's `corners` metadata is the ordered id list its units
+    were planned from: one planning pass derives both (#758), so the unit
+    manifest and the metadata cannot describe different inputs. The ids
+    are recorded before samples expand (an all-zero-sample request still
+    lists every requested corner), keep caller order rather than the
+    ratified grid's, cost one parse per corner, and stay the requested
+    corners' own while --nc-vdd overrides the simulated supply, because
+    they key the seeds."""
+    ids = {"tt:25:3.30": "tt_25c_3.30v", "ff:125:2.97": "ff_125c_2.97v"}
+    n_only = dict(n=1, n_control=0, n_nc=0)
+    for label, specs, counts in (
+        ("populated", ["tt:25:3.30", "ff:125:2.97"], dict(n=2, n_control=1, n_nc=1)),
+        ("single mismatch sample", ["tt:25:3.30", "ff:125:2.97"], n_only),
+        ("all sample counts zero", ["tt:25:3.30", "ff:125:2.97"], dict(n=0, n_control=0, n_nc=0)),
+        ("reversed caller order", ["ff:125:2.97", "tt:25:3.30"], n_only),
+    ):
+        ordered = [ids[s] for s in specs]
+        with tempfile.TemporaryDirectory() as td:
+            req, parses = _build_mc_observed(lambda: da.build_mc_request(
+                "write-margin", td, list(specs), seed=1, nc_vdd="2.50", **counts))
+        meta = req["x_gf180_sram_adapter"]
+        staged = _planned_corner_order(meta["units"])
+        samples = (counts["n"] + counts["n_control"] + counts["n_nc"]) * len(specs)
+        check(f"mc {label}: corners metadata in caller order", meta["corners"] == ordered, str(meta["corners"]))
+        check(f"mc {label}: unit count", len(meta["units"]) == samples and len(req["decks"]) == samples,
+              f"{len(meta['units'])} manifest entries, {len(req['decks'])} decks; want {samples}")
+        if staged:
+            check(f"mc {label}: corners metadata is the units' plan", meta["corners"] == staged,
+                  f"{meta['corners']} vs {staged}")
+        check(f"mc {label}: each corner parsed once", parses == specs, str(parses))
+    # the caller edits its own corner list while the units are being
+    # staged: the metadata follows the plan the units were staged from
+    for specs in (["tt:25:3.30", "ff:125:2.97"], ["ff:125:2.97", "tt:25:3.30"]):
+        corners = list(specs)
+        with tempfile.TemporaryDirectory() as td:
+            req, parses = _build_mc_observed(
+                lambda: da.build_mc_request("write-margin", td, corners, n=1, n_control=1, n_nc=0, seed=1),
+                edit_after_first_unit=lambda: corners.__setitem__(0, "ss:-40:3.63"),
+            )
+        meta = req["x_gf180_sram_adapter"]
+        planned = [ids[s] for s in specs]
+        staged = _planned_corner_order(meta["units"])
+        check("mc caller's corner list edited mid-staging", corners == ["ss:-40:3.63", specs[1]], str(corners))
+        check("mc corners metadata follows the staged units after a mid-staging edit",
+              meta["corners"] == planned == staged, f"{meta['corners']} vs {staged}")
+        check("mc mid-staging edit leaves every unit on its planned corner",
+              [m["corner_id"] for m in meta["units"]] == [c for c in planned for _ in range(2)], str(staged))
+        check("mc mid-staging edit: each corner parsed once", parses == specs, str(parses))
+    # mc_plan keeps returning the manifest alone -- the entries the request
+    # stages, before staging records each one's corner.inc digest
+    with tempfile.TemporaryDirectory() as td:
+        planned = da.mc_plan("write-margin", MC_CORNERS, n=1, n_control=1, n_nc=0, seed=20260817)
+        staged = _mc_build("write-margin", td, n=1, n_control=1, n_nc=0, nc_vdd=None)["x_gf180_sram_adapter"]["units"]
+        check("mc_plan still returns the request's unit manifest",
+              type(planned) is list
+              and planned == [{k: v for k, v in m.items() if k != "corner_inc_sha256"} for m in staged],
+              f"{type(planned)} {str(planned[:1])}")
 
 
 def test_mc_staged_dut_read_once():
@@ -1108,7 +1207,8 @@ def main():
               test_pex_family_staging, test_klt_accepts_requests, test_reducer_direct, test_reducer_snm,
               test_bounded_corner_selection, test_bounded_reduce_scopes_coverage,
               test_coverage_check_indexed_diagnostics,
-              test_mc_seed_pins, test_mc_build_identity, test_mc_staged_dut_read_once,
+              test_mc_seed_pins, test_mc_build_identity, test_mc_corners_metadata_from_plan,
+              test_mc_staged_dut_read_once,
               test_mc_mode_derived_from_family,
               test_mc_mode_contract, test_mc_n1_and_guard,
               test_mc_rejects_deterministic_only_families, test_mc_reduce_shapes,
