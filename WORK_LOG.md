@@ -13,6 +13,12 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-15
 
+- **PR #776**: fix: read the pulse sweep's Result table through one shared reader
+- **Issue #772** (closed): Share the pulse sweep Result reader between timing generators
+- **PR #777**: refactor: mint sim envelope via the shared corner evidence loader
+- **Issue #774** (closed): Reuse the shared corner evidence loader for the simulation signoff envelope
+- **PR #771**: feat(layout): macro LVS over the committed GDS with klt's own anchors
+- **Issue #665** (closed): Use native klt anchors for macro LVS
 - **PR #764**: test(ci): share the stub fixture directory between dispatch suites
 - **PR #768**: refactor: score macro riser gaps from sorted adjacent pairs
 - **PR #766**: refactor: take corner provenance timestamps from the selected bytes
