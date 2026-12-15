@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Tests for the Verilog leg of design/check_macro_pins.py (issue #468).
+"""Tests for design/check_macro_pins.py: the Verilog leg (issue #468) and the
+SPICE header reader shared with the macro LVS input preparation (issue #799).
 
 The checker's `verilog_ports()` expands a Verilog module header's buses in
 declaration order against the same `expected()` list the SPICE netlist leg
 uses. These tests pin both directions with no simulator and no PDK: the
 committed model matches; a reversed bus range (`[0:7]`, the decision
 record's descending `[N-1:0]` order violated), a reordered header, an extra
-port and a missing bus each fail; the committed netlist still matches; and
-a source with no `module sram_256x32` header is refused.
+port and a missing bus each fail; and a source with no `module sram_256x32`
+header is refused. `ports()` reads the live `.subckt sram_256x32` declaration
+and the column-one `+` lines that continue it, nothing else; `SpicePins` pins
+its port order, case-insensitive match, continuation rule and missing-header
+diagnostic.
 
 Run: python3 scripts/ci/test_check_macro_pins.py   (or via `npm run test`)
 """
@@ -56,12 +60,61 @@ def ports_of(source: str) -> list[str]:
         os.unlink(path)
 
 
+# The committed netlist's header, reduced to two ports per line.
+SPICE_HEADER = ".subckt sram_256x32 A C\n+ D Q\n+ VDD VSS\n"
+SPICE_PORTS = ["A", "C", "D", "Q", "VDD", "VSS"]
+
+
+def spice_ports_of(source: str) -> list[str]:
+    with tempfile.NamedTemporaryFile("wb", suffix=".spice", delete=False) as handle:
+        handle.write(source.encode("utf-8"))
+        path = handle.name
+    try:
+        return cmp_.ports(path)
+    finally:
+        os.unlink(path)
+
+
+class SpicePins(unittest.TestCase):
+    def test_committed_netlist_still_matches(self):
+        self.assertEqual(cmp_.ports(NETLIST), cmp_.expected())
+
+    def test_the_declaration_and_its_column_one_continuations_in_order(self):
+        self.assertEqual(spice_ports_of(SPICE_HEADER), SPICE_PORTS)
+
+    def test_a_glued_continuation_marker_is_dropped(self):
+        self.assertEqual(spice_ports_of(".subckt sram_256x32 A\n+D Q\n"), ["A", "D", "Q"])
+
+    def test_the_match_is_case_insensitive(self):
+        self.assertEqual(spice_ports_of(".SUBCKT SRAM_256X32 A C\n"), ["A", "C"])
+
+    def test_crlf_continuations(self):
+        self.assertEqual(spice_ports_of(SPICE_HEADER.replace("\n", "\r\n")), SPICE_PORTS)
+
+    def test_a_commented_declaration_is_not_the_header(self):
+        self.assertEqual(spice_ports_of("*.subckt sram_256x32 X Y\n" + SPICE_HEADER), SPICE_PORTS)
+
+    def test_a_similarly_named_cell_is_not_the_header(self):
+        self.assertEqual(spice_ports_of(".subckt sram_256x32_extra X Y\n" + SPICE_HEADER), SPICE_PORTS)
+
+    def test_a_name_only_declaration_is_not_the_header(self):
+        self.assertEqual(spice_ports_of(".subckt sram_256x32\n+ X Y\n" + SPICE_HEADER), SPICE_PORTS)
+
+    def test_an_indented_continuation_ends_the_header(self):
+        self.assertEqual(spice_ports_of(".subckt sram_256x32 A C\n+ D Q\n  + VDD VSS\n"),
+                         ["A", "C", "D", "Q"])
+
+    def test_the_first_plain_line_ends_the_header(self):
+        self.assertEqual(spice_ports_of(".subckt sram_256x32 A C\nX1 A C D\n+ VDD VSS\n"), ["A", "C"])
+
+    def test_no_live_header_refused(self):
+        with self.assertRaisesRegex(SystemExit, r"no live \.subckt sram_256x32 in "):
+            spice_ports_of("*.subckt sram_256x32 A C\n.subckt other A C\n")
+
+
 class VerilogPins(unittest.TestCase):
     def test_committed_model_matches_expected(self):
         self.assertEqual(cmp_.verilog_ports(MODEL), cmp_.expected())
-
-    def test_committed_netlist_still_matches(self):
-        self.assertEqual(cmp_.ports(NETLIST), cmp_.expected())
 
     def test_reversed_bus_range_fails(self):
         got = ports_of(HEADER.replace("[7:0]  A", "[0:7]  A"))

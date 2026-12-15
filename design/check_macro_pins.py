@@ -34,15 +34,16 @@ def expected():
 
 
 def ports(netlist):
-    lines = Path(netlist).read_text().splitlines()
-    for i, line in enumerate(lines):
-        if re.match(r"\.subckt\s+sram_256x32\s", line, re.I):
-            text = line
-            for cont in lines[i + 1 :]:
-                if not cont.startswith("+"):
-                    break
-                text += " " + cont[1:]
-            return text.split()[2:]
+    with open(netlist, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.rstrip("\r\n")
+            if re.match(r"\.subckt\s+sram_256x32\s", line, re.I):
+                tokens = line.split()[2:]
+                for cont in handle:
+                    if not cont.startswith("+"):
+                        break
+                    tokens += cont[1:].split()
+                return tokens
     raise SystemExit("no live .subckt sram_256x32 in " + str(netlist))
 
 
