@@ -798,7 +798,22 @@ class CornerNameTest(Scratch):
         ),
         ("partner cell cut", ROW, "row tt_25c_3.30v is not a four-column row"),
         ("partner cell blank", ROW + " |", "row tt_25c_3.30v is not a four-column row"),
+        (
+            "partner shifted into a fifth column",
+            TABLE_ROW.replace("3.30 | ", "3.30 | | "),
+            "row tt_25c_3.30v is not a four-column row",
+        ),
         ("duplicate row", TABLE_ROW + "\n" + TABLE_ROW, "row tt_25c_3.30v appears twice"),
+        (
+            "padded duplicate",
+            TABLE_ROW + "\n" + TABLE_ROW.replace("| `tt", "|  `tt", 1),
+            "row tt_25c_3.30v appears twice",
+        ),
+        (
+            "unrecognized id",
+            TABLE_ROW + "\n" + TABLE_ROW.replace("tt_25c_3.30v", "typo"),
+            "row typo is not a corner of the ratified matrix",
+        ),
     )
 
     def test_both_commands_read_the_one_naming_rule(self):
@@ -863,10 +878,24 @@ class CornerNameTest(Scratch):
                     "row tt_25c_3.30v names",
                 )
 
+    def test_corner_table_accepts_markdown_cell_padding(self):
+        spec = ROOT / gl.INTERFACE_DECISION
+        padded = self.TABLE_ROW.replace("| ", "|   ").replace(" |", "   |")
+        table = self.rewritten(spec, [(self.TABLE_ROW, padded)])
+        self.assertEqual(lc.corner_table(table), lc.corner_table(spec))
+
+    def test_row_in_another_table_cannot_supply_a_missing_corner(self):
+        other_row = "| `tt_025C_3v30` | 3.30 V |"
+        table = self.rewritten(
+            ROOT / gl.INTERFACE_DECISION,
+            [(self.TABLE_ROW + "\n", ""), (other_row, other_row + "\n" + self.TABLE_ROW)],
+        )
+        self.assert_table_rejected(table, "no corner-table row for tt_25c_3.30v")
+
     def test_the_shared_reader_rejects_a_table_that_is_not_the_matrix(self):
         """Before #714 the generator took an extra row and a duplicate, and
         the checker took a row with no partner cell: two grammars, two
-        matrix checks. One read holds all four to the ratified matrix."""
+        matrix checks. One read validates every row against the ratified matrix."""
         for name, row, word in self.NOT_THE_MATRIX:
             with self.subTest(name):
                 self.assert_table_rejected(
@@ -884,7 +913,7 @@ class CornerNameTest(Scratch):
                 table = self.rewritten(
                     ROOT / gl.INTERFACE_DECISION, [(self.TABLE_ROW, row)]
                 )
-                target = self.tmp / "must-fail"
+                target = self.tmp / f"must-fail-{self.n}"
                 rc, said = cli(
                     gl, "--out-dir", target, "--interface-decision", table
                 )

@@ -51,12 +51,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sim" / "lib"))
 from corner_matrix import corner_ids  # noqa: E402
 
 LIB_TEMP = {"-40": "n40C", "25": "025C", "125": "125C"}
-_ID = r"(?P<process>\w+)_(?P<temp>-?\d+)c_(?P<vdd>[\d.]+)v"
-_CORNER_PARTS = re.compile(_ID)
-_CORNER_ROW = re.compile(rf"^\| `(?P<sim>{_ID})` \|")
-_FOUR_COLUMNS = re.compile(
-    rf"^\| `(?P<sim>{_ID})` \| `(?P<lib>\w+)` \| (?P<volt>[\d.]+) \| (?P<partner>\s*\S[^|]*) \|$"
-)
+_CORNER_PARTS = re.compile(r"(?P<process>\w+)_(?P<temp>-?\d+)c_(?P<vdd>[\d.]+)v")
+_CORNER_HEADER = [
+    "`sim/` corner id",
+    "Liberty corner",
+    "V",
+    "Logic-library partner (offset)",
+]
 
 
 class CornerNameError(ValueError):
@@ -84,6 +85,11 @@ def liberty_corner(cid: str) -> str:
     return f"{process}_{LIB_TEMP[temp]}_{vdd.replace('.', 'v')}"
 
 
+def _table_cells(line: str) -> list[str]:
+    row = line.strip().removeprefix("|").removesuffix("|")
+    return [cell.strip() for cell in row.split("|")]
+
+
 def corner_table(path: Path) -> dict[str, dict[str, str]]:
     """The corner table of the decision record `path` as ``{sim/ corner id:
     {"liberty", "volt", "partner"}}`` in file order. Every row is four
@@ -96,36 +102,49 @@ def corner_table(path: Path) -> dict[str, dict[str, str]]:
     row each raise :class:`CornerTableError` instead of feeding a view or a
     check."""
     label = path.name
+    lines = path.read_text().splitlines()
+    headers = [i for i, line in enumerate(lines) if _table_cells(line) == _CORNER_HEADER]
+    if len(headers) != 1:
+        raise CornerTableError(
+            f"{label}: expected one corner-table header, found {len(headers)}"
+        )
+    rows = iter(lines[headers[0] + 1 :])
+    separator = _table_cells(next(rows, ""))
+    if len(separator) != len(_CORNER_HEADER) or not all(
+        re.fullmatch(r":?-+:?", cell) for cell in separator
+    ):
+        raise CornerTableError(f"{label}: invalid corner-table separator")
+
     ratified = corner_ids()
     out: dict[str, dict[str, str]] = {}
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        m = _FOUR_COLUMNS.match(line)
-        if m is None:
-            head = _CORNER_ROW.match(line)
-            if head:
-                raise CornerTableError(
-                    f"{label}: row {head['sim']} is not a four-column row: "
-                    "`<sim/ corner id>` | `<Liberty corner>` | <volts> | <partner>"
-                )
-            continue
-        sim, lib, volt = m["sim"], m["lib"], m["volt"]
-        if sim not in ratified:
+    for line in rows:
+        if not line.strip():
+            break
+        cells = _table_cells(line)
+        sim = cells[0].strip("`")
+        if len(cells) != len(_CORNER_HEADER) or not all(cells):
+            raise CornerTableError(
+                f"{label}: row {sim} is not a four-column row: "
+                "`<sim/ corner id>` | `<Liberty corner>` | <volts> | <partner>"
+            )
+        sim_cell, lib_cell, volt, partner = cells
+        if sim_cell != f"`{sim}`" or sim not in ratified:
             raise CornerTableError(
                 f"{label}: row {sim} is not a corner of the ratified matrix"
             )
         if sim in out:
             raise CornerTableError(f"{label}: row {sim} appears twice")
         vdd = corner_parts(sim)[2]
-        if lib != liberty_corner(sim) or volt != vdd:
+        lib = liberty_corner(sim)
+        if lib_cell != f"`{lib}`" or volt != vdd:
             raise CornerTableError(
-                f"{label}: row {sim} names {lib} at {volt} V; "
-                f"the rule gives {liberty_corner(sim)} at {vdd} V"
+                f"{label}: row {sim} names {lib_cell} at {volt} V; "
+                f"the rule gives {lib} at {vdd} V"
             )
         out[sim] = {
             "liberty": lib,
             "volt": volt,
-            "partner": m["partner"].strip().replace("\u2212", "-"),
+            "partner": partner.replace("\u2212", "-"),
         }
     missing = [cid for cid in ratified if cid not in out]
     if missing:
