@@ -13,7 +13,10 @@ with no PDK and no klt (skipped when klayout is absent):
 * two touching shapes in separate child instances still cover one probe;
 * a one-dbu gap between them fails that pin alone;
 * a label moved off its pad fails that pin alone;
-* a layout with no Metal2 drawing layer at all fails every signal pin.
+* a layout with no Metal2 drawing layer at all fails every signal pin;
+* a duplicate label left in a child cell fails as a duplicate, as outside the
+  top cell and as off its pad and edge: the label scan covers every cell;
+* a label on a layer no pin uses is still an extra: the scan covers every layer.
 
 Each failing case changes one thing, so the diagnostics are the rule's own.
 
@@ -60,16 +63,19 @@ if HAS_KLAYOUT:  # layout/macro/check_pins.py imports klayout.db at module level
             "on the top edge; no missing, extra or duplicate label\n")
 
 
-def off_metal(name: str, x_dbu: int) -> str:
-    return f"{name}: label at ({x_dbu / 1000:.3f}, 0.000) is not over 36/0 metal"
+def off_metal(name: str, x_dbu: int, y_dbu: int = 0) -> str:
+    return f"{name}: label at ({x_dbu / 1000:.3f}, {y_dbu / 1000:.3f}) is not over 36/0 metal"
 
 
-def write_fixture(path: str, pieces=None, moved=None, metal=True) -> None:
+def write_fixture(path: str, pieces=None, moved=None, metal=True, stray=None) -> None:
     """Write the fixture GDS: a ``pad`` child instance and a Metal2 label per
     signal at the bottom edge, a ``strap`` child instance under both Metal3
     labels at the top. ``pieces`` maps a signal to the ``(cell, box)`` Metal2
     children placed at its pad origin instead of ``pad``; ``moved`` maps a
-    signal to the x its label moves to; ``metal`` False draws no Metal2."""
+    signal to the x its label moves to; ``metal`` False draws no Metal2.
+    ``stray`` lists ``(cell, (layer, datatype), (x, y), text)`` labels beyond
+    the pin set: each goes in a new child cell ``cell`` instantiated at the
+    origin, or in the top cell when ``cell`` is None."""
     ly = kdb.Layout()
     ly.dbu = 0.001
     top = ly.create_cell(TOP)
@@ -91,6 +97,13 @@ def write_fixture(path: str, pieces=None, moved=None, metal=True) -> None:
         top.shapes(ly.layer(*METAL2_LABEL)).insert(kdb.Text(name, kdb.Trans((moved or {}).get(name, x), 0)))
     for name, y in (("VDD", 20500), ("VSS", 19500)):
         top.shapes(ly.layer(*METAL3_LABEL)).insert(kdb.Text(name, kdb.Trans(0, y)))
+    for in_cell, lp, (x, y), text in stray or ():
+        if in_cell is None:
+            cell = top
+        else:
+            cell = ly.create_cell(in_cell)
+            top.insert(kdb.CellInstArray(cell.cell_index(), kdb.Trans()))
+        cell.shapes(ly.layer(*lp)).insert(kdb.Text(text, kdb.Trans(x, y)))
     ly.write(path)
 
 
@@ -153,6 +166,24 @@ class CheckPins(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertTrue(out.startswith(f"FAIL: {len(SIGNALS)} pin problem(s) in "), out)
         self.assertCountEqual(diagnostics(out), [off_metal(name, x) for name, x in X.items()])
+
+    def test_a_duplicate_label_in_a_child_cell_fails_as_such(self):
+        x, y = X["CLK"], 15000
+        rc, out = self.check(stray=[("leftover", METAL2_LABEL, (x, y), "CLK")])
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("FAIL: 4 pin problem(s) in "), out)
+        self.assertEqual(diagnostics(out), [
+            "duplicated labels: ['CLK']",
+            "labels outside the top cell, in ['leftover']",
+            off_metal("CLK", x, y),
+            "CLK: not on the bottom edge (y=15.000, bottom=-0.500)",
+        ])
+
+    def test_a_label_on_an_unrelated_layer_fails_as_extra(self):
+        rc, out = self.check(stray=[(None, (1, 0), (0, 10000), "STRAY")])
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("FAIL: 1 pin problem(s) in "), out)
+        self.assertEqual(diagnostics(out), ["extra labels: ['STRAY']"])
 
 
 if __name__ == "__main__":
