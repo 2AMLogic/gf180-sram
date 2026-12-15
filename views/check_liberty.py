@@ -313,12 +313,12 @@ _CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+)
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 
 
-def record_tables(path: Path) -> dict[str, dict]:
+def record_tables(path: Path) -> RecordTables:
     """``{section heading: {"head": columns, "rows": {label: cells}}}`` over the
     first markdown table of every ``###``/``####`` section of a record (the
     per-corner table; the raw pass/fail maps that follow an arc table are not
     read)."""
-    out: dict[str, dict] = {}
+    out = RecordTables()
     name = None
     for line in path.read_text().splitlines():
         m = _HEADING.match(line)
@@ -362,7 +362,8 @@ def clean_bracket(kind: str, cell: str) -> bool:
 def row_is_clean(table: dict, row: list[str]) -> bool:
     """Whether a per-corner row is a clean PASS by this checker's own reading:
     a CLK-to-Q row with every arc timed, no glitch and verdict PASS; an arc
-    row with a complete sweep and two clean brackets."""
+    row with a complete sweep and two clean brackets. Per parsed record,
+    :meth:`RecordTables.is_clean` answers this once for each table and corner."""
     if table["head"] == CLKQ_HEAD:
         _, words, rise, fall, arcs, _multi, glitch, missing, unmeasured, verdict = row
         return (
@@ -379,6 +380,27 @@ def row_is_clean(table: dict, row: list[str]) -> bool:
         and clean_bracket("su", row[2])
         and clean_bracket("h", row[3])
     )
+
+
+class RecordTables(dict[str, dict]):
+    """The tables of one parsed record. A timing row's clean-PASS verdict is
+    read once per table and corner and shared by every check that asks for it,
+    the coverage pass and the value trace alike; the verdicts belong to this
+    parse, so another record or a fixture override starts empty."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._clean: dict[tuple[int, str], tuple[dict, bool]] = {}
+
+    def is_clean(self, table: dict, cid: str) -> bool:
+        """:func:`row_is_clean` on `table`'s row for `cid`, evaluated on the
+        first ask. The entry keeps the table itself, so its ``id`` cannot be
+        recycled while the verdict lives."""
+        key = (id(table), cid)
+        hit = self._clean.get(key)
+        if hit is None:
+            hit = self._clean[key] = (table, row_is_clean(table, table["rows"][cid]))
+        return hit[1]
 
 
 def deck_row(
@@ -718,7 +740,7 @@ def pulse_axis_is_clean(row: list[str], axis: str) -> bool:
 
 
 def check_traced(
-    entry: dict, timing: dict[str, dict], pulse: dict[str, dict]
+    entry: dict, timing: RecordTables, pulse: dict[str, dict]
 ) -> list[str]:
     """Every value of one shipped corner's coverage entry is the conservative
     end of a cell in that corner's own row of the record it cites, and that
@@ -765,7 +787,7 @@ def check_traced(
                         f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
                     )
                     continue
-                if not row_is_clean(table, row):
+                if not timing.is_clean(table, cid):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a row that is not a clean PASS: {row[1:]}"
                     )
@@ -790,7 +812,7 @@ def check_traced(
     return errors
 
 
-def check_omitted(entry: dict, timing: dict[str, dict]) -> list[str]:
+def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
     """An omitted corner names, for each deck it lacks, cells of its own row
     (each behind its column title) -- and each deck's row is indeed not a
     clean PASS, or the deck has no table in the record at all."""
@@ -826,7 +848,7 @@ def check_omitted(entry: dict, timing: dict[str, dict]) -> list[str]:
                 )
         if not parts:
             errors.append(f"{cid}: omitted for {deck} without a reason")
-        elif row_is_clean(table, row):
+        elif timing.is_clean(table, cid):
             errors.append(
                 f"{cid}: omitted for {deck} although its row is a clean PASS: {row}"
             )
@@ -834,7 +856,7 @@ def check_omitted(entry: dict, timing: dict[str, dict]) -> list[str]:
 
 
 def check_coverage(
-    report: dict, lib_dir: Path, timing: dict[str, dict], pulse: dict[str, dict]
+    report: dict, lib_dir: Path, timing: RecordTables, pulse: dict[str, dict]
 ) -> list[str]:
     """The report is the ratified matrix split once each into shipped corners
     with a file and omitted corners with their rows' own text."""
@@ -880,7 +902,7 @@ def check_coverage(
             errors.append(f"{cid}: shipped with no tables")
         for heading, table in decks.items():
             row = table["rows"].get(cid)
-            if row is not None and not row_is_clean(table, row):
+            if row is not None and not timing.is_clean(table, cid):
                 errors.append(
                     f"{cid}: shipped although its {heading} row is not a clean PASS: {row[1:]}"
                 )
