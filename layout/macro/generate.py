@@ -53,6 +53,7 @@ foundry's 5 um because the control block (171 um tall) sits below the array band
 from __future__ import annotations
 
 import argparse
+import itertools
 import os
 import sys
 
@@ -119,6 +120,15 @@ IO_BUS["clk_buf"] = "clk"
 
 def snap(v: float) -> float:
     return round(round(v / 0.005) * 0.005, 3)
+
+
+def riser_gap(pts: dict[str, list[float]]) -> float:
+    """Smallest x distance between two risers on different nets (``pts``: net ->
+    riser x). Only neighbours in x order are scored: the closest pair on
+    different nets has a net transition between its endpoints, and an adjacent
+    transition is never farther apart than that pair."""
+    flat = sorted((x, n) for n, xs in pts.items() for x in xs)
+    return min(abs(a[0] - b[0]) for a, b in itertools.pairwise(flat) if a[1] != b[1])
 
 
 # ---------------------------------------------------------------------------
@@ -390,8 +400,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     for step in range(0, 800):
         dx = step * 0.005
         pts, _, _ = top_xs(dx)
-        flat = [(x, n) for n, xs in pts.items() for x in xs]
-        gap = min(abs(a[0] - b[0]) for i, a in enumerate(flat) for b in flat[i + 1:] if a[1] != b[1])
+        gap = riser_gap(pts)
         if best is None or gap > best[0] + 1e-9:
             best = (gap, dx)
     gap, dx_c = best
