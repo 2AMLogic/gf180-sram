@@ -76,6 +76,7 @@ from klt_bench import (  # noqa: E402
     read_word,
     report_label,
 )
+from record_markdown import RecordError, pulse_result_rows  # noqa: E402
 from smoke import FIRST_EDGE, M32, TRISE, reduced_array  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -1148,7 +1149,7 @@ def record_markdown(paths) -> str:
 
 
 PULSE_RECORD = HERE.parent / "min-clock-pulse" / "records" / "20261115-010427-185a422.md"
-_PULSE_ROW = re.compile(r"^\| `([^`|]+)` \| ([^|]+) \| `([^`]+)` \| ([^|]+) \| `([^`]+)` \|$")
+_PULSE_LABEL = re.compile(r"^`([^`]+)`$")
 
 
 def pulse_width_table(path=PULSE_RECORD) -> list[str]:
@@ -1158,24 +1159,26 @@ def pulse_width_table(path=PULSE_RECORD) -> list[str]:
     bit-line stand-ins, 20 fF `Q` load and 0.1 ns input ramps, at 2 ns
     resolution with a 4 ns floor.
 
-    Which corners the table holds, what each is called here and in what order
-    they print come from the ratified matrix (`corner_matrix`), never from
-    the record (#585). The record labels a corner as `klt sim` reported it --
-    process, supply to the millivolt, temperature, `ff/2.970V/-40C`, spelled
-    by `klt_bench.report_label` -- and each row's whole label is looked up
-    among the labels the matrix owner expects. Exactly one row per expected
-    label: a duplicate, a missing or an unexpected label is refused, so no
-    bound can be filed under another corner or replace the corner's own row."""
+    The rows are the record's `Result` table under its pulse header, read by
+    the same lookup the Liberty generator uses (#772); a row anywhere else in
+    the document is not the sweep's result. Which corners the table holds,
+    what each is called here and in what order they print come from the
+    ratified matrix (`corner_matrix`), never from the record (#585). The
+    record labels a corner as `klt sim` reported it -- process, supply to the
+    millivolt, temperature, `ff/2.970V/-40C`, spelled by `klt_bench.report_label`
+    -- and each row's whole label is looked up among the labels the matrix
+    owner expects. Exactly one row per expected label: a duplicate, a missing
+    or an unexpected label is refused, so no bound can be filed under another
+    corner or replace the corner's own row."""
     from corner_matrix import corner_id, corners
 
     corner_of = {report_label(p, v, t): corner_id(p, t, v) for p, t, v in corners()}
     rows = {}
-    for line in Path(path).read_text().splitlines():
-        m = _PULSE_ROW.match(line.strip())
-        if m:
-            rows.setdefault(m.group(1), []).append(m.groups()[1:])
-    if not rows:
-        raise ValueError(f"no per-corner pulse rows found in {path}")
+    for label, hi, hmap, lo, lmap in pulse_result_rows(path, str(path)):
+        m = _PULSE_LABEL.fullmatch(label)
+        if not m:
+            raise RecordError(f"{path}: pulse corner cell is not a quoted label: {label!r}")
+        rows.setdefault(m.group(1), []).append((hi, hmap.strip("`"), lo, lmap.strip("`")))
     faults = [
         f"{what}: {labels}"
         for what, labels in (
@@ -1190,7 +1193,7 @@ def pulse_width_table(path=PULSE_RECORD) -> list[str]:
     body = []
     for source, cid in corner_of.items():
         hi, hmap, lo, lmap = rows[source][0]
-        body.append(f"| `{cid}` | {hi.strip()} | `{hmap}` | {lo.strip()} | `{lmap}` |")
+        body.append(f"| `{cid}` | {hi} | `{hmap}` | {lo} | `{lmap}` |")
     return [
         "| Corner | min CLK high | high-axis map (ns:P/F) | min CLK low | low-axis map (ns:P/F) |",
         "|---|---|---|---|---|",

@@ -36,6 +36,9 @@ must catch it:
 * the checker reads the pulse record's ``Result`` table, the section the
   generator reads, and only under the pulse header: the same intact table
   under another heading supplies no citation (#731);
+* the generator and the timing renderer take the pulse record's rows from
+  one reader, ``sim/lib/record_markdown.py``: the table under another
+  heading supplies none to either (#772);
 * the checker, which reads the Liberty back with its own parser, rejects a
   file that does not parse, is not ASCII, states an attribute twice in one
   group (one rule from the library down to each table, a diagnostic naming
@@ -872,6 +875,14 @@ class GeneratorTest(Scratch):
             self.rewritten(TIMING, [(row, row.replace("| 8 ns |", "| 6 ns |"))]),
             PULSE,
             "reused pulse row ss_125c_2.97v",
+        )
+
+    def test_pulse_rows_come_only_from_the_result_section(self):
+        """The generator and the timing renderer read the pulse sweep's rows
+        through one reader (#772): with ``Result`` renamed, every row sits
+        under another heading and supplies none."""
+        self.assert_fails(
+            TIMING, self.rewritten(PULSE, [("### Result", "### Appendix")]), "no 'Result' section"
         )
 
 

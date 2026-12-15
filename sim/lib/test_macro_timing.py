@@ -274,6 +274,33 @@ class PulseReuseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]; unexpected: \['ff/3\.3V/-40C'\]"):
             self.table_of(lines)
 
+    def test_pulse_table_takes_no_row_from_outside_result(self):
+        # the corner's own valid row, filed under an appendix with the table's header: the corner is missing
+        pinned = self.pinned_lines()
+        row = next(l for l in pinned if l.startswith(self.FLOOR_ROW))
+        lines = [l for l in pinned if l is not row]
+        lines += ["\n", "### Appendix\n", "\n", "| Corner | min CLK high (ns) | high-axis map | min CLK low (ns) | low-axis map |\n", "|---|---|---|---|---|\n", row]
+        with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]\)$"):
+            self.table_of(lines)
+
+    def test_pulse_table_refuses_a_renamed_result_heading(self):
+        # every row intact, all under another heading: the sweep's result is gone, not relocated
+        lines = [l.replace("### Result", "### Appendix") for l in self.pinned_lines()]
+        with self.assertRaisesRegex(ValueError, r"no 'Result' section"):
+            self.table_of(lines)
+
+    def test_pulse_table_refuses_a_result_table_under_another_header(self):
+        lines = [l.replace("| Corner | min CLK high (ns) |", "| Corner | minimum CLK high (ns) |") for l in self.pinned_lines()]
+        with self.assertRaisesRegex(ValueError, r"Result: header is"):
+            self.table_of(lines)
+
+    def test_pulse_table_names_an_unquoted_corner_cell(self):
+        lines = self.pinned_lines()
+        i = next(k for k, l in enumerate(lines) if l.startswith(self.FLOOR_ROW))
+        lines[i] = lines[i].replace("| `ff/3.300V/-40C` |", "| ff/3.300V/-40C |")
+        with self.assertRaisesRegex(ValueError, r"not a quoted label: 'ff/3\.300V/-40C'"):
+            self.table_of(lines)
+
 
 class GradeTest(unittest.TestCase):
     def clkq_corner(self, delay_rise=4.0, delay_fall=4.5, drop=(), load_ff=20):
