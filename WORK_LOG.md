@@ -13,6 +13,12 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-15
 
+- **PR #687**: refactor(layout): read each periphery GDS once in the macro generator
+- **Issue #684** (closed): Read each periphery GDS once during macro assembly
+- **PR #683**: fix: compose corner-record snapshots from the validated source bytes
+- **Issue #682** (closed): Reuse validated testbench bytes when minting corner records
+- **PR #688**: refactor(views): build check_lef's LEF coverage regions in one pass
+- **Issue #685** (closed): Build the LEF coverage regions in one pass
 - **Issue #678** (closed): Reuse setup and hold brackets across macro timing record tables
 - **PR #679**: refactor(sim): fold timing record brackets once per arc row
 - **Issue #680** (closed): Reuse timing-row verdicts in the Liberty verifier
