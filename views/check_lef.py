@@ -296,10 +296,25 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict) -> tuple[
             errors.append(f"{n}: PORT {_um(dbu, rect)} does not reach the bottom edge of the macro")
 
     blocks = [port for p in pins for port in p["ports"]] + m["obs"]
-    used = sorted({l for b in blocks for l, _s in b["layers"]})
-    unmapped = [l for l in used if l not in ROUTING]
+    abstracts = {layer: kdb.Region() for layer in ROUTING}
+    unmapped: set[str] = set()
+    shapes = 0
+    for b in blocks:
+        for l, sh in b["layers"]:
+            shapes += len(sh)
+            abstract = abstracts.get(l)
+            if abstract is None:
+                unmapped.add(l)
+                continue
+            for kind, values in sh:
+                if kind == "RECT":
+                    abstract.insert(dbu_box(values))
+                else:
+                    abstract.insert(kdb.SimplePolygon(
+                        [kdb.Point(round(x / dbu), round(y / dbu))
+                         for x, y in zip(values[0::2], values[1::2])]))
     if unmapped:
-        errors.append(f"LEF layer(s) no GDS layer is mapped to: {unmapped}")
+        errors.append(f"LEF layer(s) no GDS layer is mapped to: {sorted(unmapped)}")
 
     shift = kdb.Trans(-bb.left, -bb.bottom)
     outline = kdb.Region(kdb.Box(0, 0, bb.width(), bb.height()))
@@ -309,18 +324,7 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict) -> tuple[
             if ly.get_info(li).layer == number:
                 drawn += kdb.Region(cell.begin_shapes_rec(li))
         drawn = drawn.merged().transformed(shift) & outline
-        abstract = kdb.Region()
-        for b in blocks:
-            for l, shapes in b["layers"]:
-                if l != layer:
-                    continue
-                for kind, values in shapes:
-                    if kind == "RECT":
-                        abstract.insert(dbu_box(values))
-                    else:
-                        abstract.insert(kdb.SimplePolygon(
-                            [kdb.Point(round(x / dbu), round(y / dbu))
-                             for x, y in zip(values[0::2], values[1::2])]))
+        abstract = abstracts[layer]
         if drawn.is_empty() and abstract.is_empty():
             continue
         diff = drawn ^ abstract
@@ -332,7 +336,6 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict) -> tuple[
                           f"{spare:g} um^2 of PIN/OBS over no metal")
     if errors:
         return errors, None
-    shapes = sum(len(sh) for b in blocks for _l, sh in b["layers"])
     return [], (f"PASS: MACRO {m['name']}, SIZE {m['size'][0]:g} BY {m['size'][1]:g} um, the GDS "
                 f"bounding box; {len(pins)} pins, exactly the #198 list, no duplicate; every "
                 f"DIRECTION is the model's; {len(pins) - len(SUPPLY_USE)} signal pins on "
