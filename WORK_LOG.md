@@ -13,6 +13,16 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-15
 
+- **Issue #716** (closed): Reuse the delivered Liberty bytes in fresh-mode checks
+- **PR #727**: refactor(views): read each delivered Liberty file once per invocation
+- **Issue #710** (closed): Use the parsed family mode in Monte Carlo planning and reduction
+- **PR #720**: refactor: drop the MC mode string round-trip from the deck adapter
+- **Issue #711** (closed): Reject repeated Liberty attributes in one place
+- **PR #719**: fix(views): reject repeated Liberty attributes once per group
+- **Issue #712** (closed): Derive OpenSTA setup and hold coverage keys from the reported pin and edge
+- **PR #718**: refactor(views): declare OpenSTA setup and hold checks once
+- **Issue #709** (closed): Use the coverage report paths when writing .lib files
+- **PR #715**: refactor: write Liberty files from the coverage report's paths
 - **Issue #702** (closed): Reuse parsed receipt sections for inventory validation and warnings
 - **PR #707**: refactor: walk receipt sections once in the evidence-format gate
 - **Issue #705** (closed): Derive required Liberty decks from their metadata
