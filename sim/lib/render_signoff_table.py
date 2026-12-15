@@ -43,6 +43,7 @@ superseded by a fresh sweep.
 """
 from __future__ import annotations
 
+import io
 import re
 import sys
 from pathlib import Path
@@ -166,12 +167,18 @@ def latest_record_for_claim(records_dir: Path, claim_substring: str) -> Path:
     return sorted(candidates)[-1]
 
 
-def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
-    """Parse a record's per-corner Result rows into
-    {corner_id: {key: value, ...}} or {corner_id: "OPEN"} for an open
-    result."""
+def decode_record(data: bytes) -> str:
+    """A record's bytes as `Path.read_text()` returns the file's: the
+    default text encoding, errors strict, universal newlines."""
+    return io.TextIOWrapper(io.BytesIO(data)).read()
+
+
+def parse_record_text(text: str) -> dict[str, dict[str, float] | str]:
+    """parse_record()'s per-corner Result-row parse over a record's text
+    (decode_record() output), for a caller that already holds the record's
+    bytes -- sim/lib/mint_sim_envelope.py, which hashes them too (#675)."""
     per_corner: dict[str, dict[str, float] | str] = {}
-    for line in path.read_text().splitlines():
+    for line in text.splitlines():
         m = ROW_RE.match(line)
         if not m:
             continue
@@ -185,6 +192,13 @@ def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
         if values:
             per_corner[corner_id] = values
     return per_corner
+
+
+def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
+    """Parse a record's per-corner Result rows into
+    {corner_id: {key: value, ...}} or {corner_id: "OPEN"} for an open
+    result."""
+    return parse_record_text(decode_record(path.read_bytes()))
 
 
 def measured_values(
