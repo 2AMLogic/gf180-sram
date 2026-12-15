@@ -174,7 +174,7 @@ def cut_stub(macro: kdb.Layout, name: str) -> kdb.Box:
         li = macro.find_layer(*lp)
         area = kdb.Region(cut)
         if li is not None:
-            drawn = kdb.Region(top.begin_shapes_rec(li)) & area
+            drawn = kdb.Region(top.begin_shapes_rec_touching(li, cut)) & area
             if lp == L_M2 and drawn.area() != area.area():
                 fail(f"Metal2 does not fill the cut box {cut}")
             if lp != L_M2 and not drawn.is_empty():
@@ -182,7 +182,7 @@ def cut_stub(macro: kdb.Layout, name: str) -> kdb.Box:
     stubs[0].delete()
     top.shapes(m2).insert(kdb.Box(stub.left, stub.bottom, stub.right, cut.bottom))
     top.shapes(m2).insert(kdb.Box(stub.left, cut.top, stub.right, stub.top))
-    if not (kdb.Region(top.begin_shapes_rec(m2)) & kdb.Region(cut)).is_empty():
+    if not (kdb.Region(top.begin_shapes_rec_touching(m2, cut)) & kdb.Region(cut)).is_empty():
         fail("Metal2 still crosses the cut")
     return cut
 
