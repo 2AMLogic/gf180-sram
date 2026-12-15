@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620)
-and report boundaries (issue #689).
+"""PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620),
+report boundaries (issue #689) and shared setup/hold declaration (issue #712).
 
 OpenROAD is not needed: ``check_corner`` is fed a synthetic OpenSTA transcript
 built from the committed coverage report, one block per check, so the tests
@@ -13,7 +13,9 @@ pin which of a Q table's values each check is compared with.
 * the Tcl keeps one ``set_load`` before each rise/fall pair, rise/max first;
 * a report whose END marker is missing is the only one diagnosed, though an
   END marker sharing its prefix is still there and every later report is
-  intact.
+  intact;
+* re-declaring a write-mode setup check on the other of A and D moves its
+  Tcl command and its coverage key together.
 """
 
 from __future__ import annotations
@@ -87,15 +89,21 @@ def block(check, value: Decimal) -> str:
     )
 
 
+def first_values(entry: dict) -> dict:
+    """Each coverage table's first value, keyed the way ``check_corner`` keys
+    its lookups."""
+    return {
+        (t["pin"], t["timing_type"], t["when"], t["table"]): Decimal(t["values"][0])
+        for t in entry["tables"]
+    }
+
+
 def transcript(entry: dict, override: dict | None = None) -> str:
     """Use the applied Q load and edge in the Tcl to synthesize arrival times."""
     delays = q_delays(entry)
     delays.update(override or {})
     arrivals = {i: delays[key] for i, key in read_q_reports()}
-    first_value = {
-        (t["pin"], t["timing_type"], t["when"], t["table"]): Decimal(t["values"][0])
-        for t in entry["tables"]
-    }
+    first_value = first_values(entry)
     out = ["LIBSTA: LINK-OK"]
     for scene, _analysis, checks in sta.SCENES:
         for i, check in enumerate(checks):
@@ -174,6 +182,62 @@ class ReportBoundaries(unittest.TestCase):
             sta.check_corner("c", output, entry),
             ["c: read: A setup fall: no report"],
         )
+
+
+class SharedDeclaration(unittest.TestCase):
+    def test_a_setup_pin_edit_moves_the_command_and_key_together(self):
+        entry = COVERAGE["shipped"][0]
+        output, values = transcript(entry), first_values(entry)
+        saved = sta.SCENES
+        position = next(n for n, (scene, _, _) in enumerate(saved) if scene == "write")
+        checks = saved[position][2]
+
+        def setup_rise(pin: str) -> Decimal:
+            return values[pin, "setup_rising", sta.WRITE, "rise_constraint"]
+
+        try:
+            for label, before, after in (
+                ("A setup rise", "A", "D"),
+                ("D setup rise", "D", "A"),
+            ):
+                with self.subTest(label=label):
+                    index = next(i for i, c in enumerate(checks) if c.label == label)
+                    sta.SCENES = [
+                        (
+                            s,
+                            a,
+                            [
+                                (
+                                    sta.timing_check(
+                                        label, f"{after}[0]", "rise", "setup", sta.WRITE
+                                    )
+                                    if (s, c.label) == ("write", label)
+                                    else c
+                                )
+                                for c in cs
+                            ],
+                        )
+                        for s, a, cs in saved
+                    ]
+                    tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"), Path("/l"))
+                    self.assertIn(
+                        f'puts "LIBSTA: BEGIN write|{index}"\n'
+                        f"report_checks -path_delay max -rise_to "
+                        f"[get_pins {{u0/{after}[0]}}] -digits 4 "
+                        f"-format full_clock_expanded\n"
+                        f'puts "LIBSTA: END write|{index}"\n',
+                        tcl,
+                    )
+                    used = setup_rise(before).quantize(Decimal("0.0001"))
+                    self.assertEqual(
+                        sta.check_corner("c", output, entry),
+                        [
+                            f"c: write: {label}: OpenSTA used {used}, "
+                            f"the view states {setup_rise(after)}"
+                        ],
+                    )
+        finally:
+            sta.SCENES = saved
 
 
 if __name__ == "__main__":

@@ -85,10 +85,24 @@ def to_q(edge: str, load: str | None) -> list[str]:
     ]
 
 
+def timing_check(label: str, bit: str, edge: str, check: str, when: str) -> Check:
+    """One setup or hold check of a bit pin, from a single declaration (issue
+    #712): the Tcl names the bit pin and the coverage key its bus, so the two
+    cannot drift apart; the report line type follows from the check type, the
+    Liberty timing type from the check type and the rising clock, and the
+    constraint table from the data edge. The coverage condition stays a
+    declaration of its own because the CEN and GWEN scenarios are measured
+    under distinct conditions and polarities."""
+    return Check(
+        label,
+        [(setup if check == "setup" else hold)(bit, edge)],
+        ("library", check),
+        (bit.partition("[")[0], f"{check}_rising", when, f"{edge}_constraint"),
+    )
+
+
 PULSE = "::sta::report_min_pulse_width_checks [lindex [get_nets CLK] 0] 100 0 1 [get_scenes]"
-SETUP_LINE, HOLD_LINE, ARRIVAL, ABSENT, PULSE_HIGH, PULSE_LOW = (
-    ("library", "setup"),
-    ("library", "hold"),
+ARRIVAL, ABSENT, PULSE_HIGH, PULSE_LOW = (
     ("arrival",),
     ("absent",),
     ("pulse", "high"),
@@ -125,30 +139,10 @@ SCENES = [
         "read",
         "set_case_analysis 0 CEN; set_case_analysis 1 GWEN",
         [
-            Check(
-                "A setup rise",
-                [setup("A[0]", "rise")],
-                SETUP_LINE,
-                ("A", "setup_rising", READ, "rise_constraint"),
-            ),
-            Check(
-                "A setup fall",
-                [setup("A[1]", "fall")],
-                SETUP_LINE,
-                ("A", "setup_rising", READ, "fall_constraint"),
-            ),
-            Check(
-                "A hold rise",
-                [hold("A[3]", "rise")],
-                HOLD_LINE,
-                ("A", "hold_rising", READ, "rise_constraint"),
-            ),
-            Check(
-                "A hold fall",
-                [hold("A[7]", "fall")],
-                HOLD_LINE,
-                ("A", "hold_rising", READ, "fall_constraint"),
-            ),
+            timing_check("A setup rise", "A[0]", "rise", "setup", READ),
+            timing_check("A setup fall", "A[1]", "fall", "setup", READ),
+            timing_check("A hold rise", "A[3]", "rise", "hold", READ),
+            timing_check("A hold fall", "A[7]", "fall", "hold", READ),
             *Q_ARRIVALS,
             Check(
                 "D has no setup check in read mode",
@@ -181,42 +175,12 @@ SCENES = [
         "write",
         "set_case_analysis 0 GWEN",
         [
-            Check(
-                "A setup rise",
-                [setup("A[0]", "rise")],
-                SETUP_LINE,
-                ("A", "setup_rising", WRITE, "rise_constraint"),
-            ),
-            Check(
-                "A setup fall",
-                [setup("A[1]", "fall")],
-                SETUP_LINE,
-                ("A", "setup_rising", WRITE, "fall_constraint"),
-            ),
-            Check(
-                "A hold rise",
-                [hold("A[3]", "rise")],
-                HOLD_LINE,
-                ("A", "hold_rising", WRITE, "rise_constraint"),
-            ),
-            Check(
-                "A hold fall",
-                [hold("A[7]", "fall")],
-                HOLD_LINE,
-                ("A", "hold_rising", WRITE, "fall_constraint"),
-            ),
-            Check(
-                "D setup rise",
-                [setup("D[0]", "rise")],
-                SETUP_LINE,
-                ("D", "setup_rising", WRITE, "rise_constraint"),
-            ),
-            Check(
-                "D hold fall",
-                [hold("D[5]", "fall")],
-                HOLD_LINE,
-                ("D", "hold_rising", WRITE, "fall_constraint"),
-            ),
+            timing_check("A setup rise", "A[0]", "rise", "setup", WRITE),
+            timing_check("A setup fall", "A[1]", "fall", "setup", WRITE),
+            timing_check("A hold rise", "A[3]", "rise", "hold", WRITE),
+            timing_check("A hold fall", "A[7]", "fall", "hold", WRITE),
+            timing_check("D setup rise", "D[0]", "rise", "setup", WRITE),
+            timing_check("D hold fall", "D[5]", "fall", "hold", WRITE),
             Check(
                 "a falling D has no setup check",
                 [setup("D[0]", "fall")],
@@ -229,18 +193,8 @@ SCENES = [
                 ABSENT,
                 None,
             ),
-            Check(
-                "WEN setup fall",
-                [setup("WEN[0]", "fall")],
-                SETUP_LINE,
-                ("WEN", "setup_rising", WRITE, "fall_constraint"),
-            ),
-            Check(
-                "WEN hold rise",
-                [hold("WEN[9]", "rise")],
-                HOLD_LINE,
-                ("WEN", "hold_rising", WRITE, "rise_constraint"),
-            ),
+            timing_check("WEN setup fall", "WEN[0]", "fall", "setup", WRITE),
+            timing_check("WEN hold rise", "WEN[9]", "rise", "hold", WRITE),
             Check(
                 "a rising WEN has no setup check",
                 [setup("WEN[0]", "rise")],
@@ -265,29 +219,17 @@ SCENES = [
         "gwen",
         "unset_case_analysis GWEN",
         [
-            Check(
-                "GWEN setup rise, the read bracket",
-                [setup("GWEN", "rise")],
-                SETUP_LINE,
-                ("GWEN", "setup_rising", GWEN_FREE, "rise_constraint"),
+            timing_check(
+                "GWEN setup rise, the read bracket", "GWEN", "rise", "setup", GWEN_FREE
             ),
-            Check(
-                "GWEN setup fall, the write bracket",
-                [setup("GWEN", "fall")],
-                SETUP_LINE,
-                ("GWEN", "setup_rising", GWEN_FREE, "fall_constraint"),
+            timing_check(
+                "GWEN setup fall, the write bracket", "GWEN", "fall", "setup", GWEN_FREE
             ),
-            Check(
-                "GWEN hold fall, the read bracket",
-                [hold("GWEN", "fall")],
-                HOLD_LINE,
-                ("GWEN", "hold_rising", GWEN_FREE, "fall_constraint"),
+            timing_check(
+                "GWEN hold fall, the read bracket", "GWEN", "fall", "hold", GWEN_FREE
             ),
-            Check(
-                "GWEN hold rise, the write bracket",
-                [hold("GWEN", "rise")],
-                HOLD_LINE,
-                ("GWEN", "hold_rising", GWEN_FREE, "rise_constraint"),
+            timing_check(
+                "GWEN hold rise, the write bracket", "GWEN", "rise", "hold", GWEN_FREE
             ),
         ],
     ),
@@ -295,18 +237,8 @@ SCENES = [
         "cen-read",
         "unset_case_analysis CEN; set_case_analysis 1 GWEN",
         [
-            Check(
-                "CEN setup fall in read mode",
-                [setup("CEN", "fall")],
-                SETUP_LINE,
-                ("CEN", "setup_rising", "GWEN", "fall_constraint"),
-            ),
-            Check(
-                "CEN hold rise in read mode",
-                [hold("CEN", "rise")],
-                HOLD_LINE,
-                ("CEN", "hold_rising", "GWEN", "rise_constraint"),
-            ),
+            timing_check("CEN setup fall in read mode", "CEN", "fall", "setup", "GWEN"),
+            timing_check("CEN hold rise in read mode", "CEN", "rise", "hold", "GWEN"),
             Check(
                 "a rising CEN has no setup check",
                 [setup("CEN", "rise")],
@@ -319,18 +251,10 @@ SCENES = [
         "cen-write",
         "set_case_analysis 0 GWEN",
         [
-            Check(
-                "CEN setup fall in write mode",
-                [setup("CEN", "fall")],
-                SETUP_LINE,
-                ("CEN", "setup_rising", "!GWEN", "fall_constraint"),
+            timing_check(
+                "CEN setup fall in write mode", "CEN", "fall", "setup", "!GWEN"
             ),
-            Check(
-                "CEN hold rise in write mode",
-                [hold("CEN", "rise")],
-                HOLD_LINE,
-                ("CEN", "hold_rising", "!GWEN", "rise_constraint"),
-            ),
+            timing_check("CEN hold rise in write mode", "CEN", "rise", "hold", "!GWEN"),
         ],
     ),
 ]
