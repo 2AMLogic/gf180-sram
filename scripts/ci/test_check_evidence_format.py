@@ -60,6 +60,14 @@ def receipt(dir_name: str, file_cell: str, what_cell: str = "description") -> st
     )
 
 
+def ungated_headings(doc_text: str) -> list[tuple[str, str]]:
+    """The advisory scan over bare receipt text: walk the sections once and
+    hand the scan the header positions that walk consumed, the way the
+    entry point does (issue #702)."""
+    sections = list(cef.walk_files_table_sections(doc_text))
+    return cef.ungated_receipt_headings(doc_text, cef.consumed_header_lines(sections))
+
+
 class ParseFilesTablesTest(unittest.TestCase):
     def test_heading_dir_and_cells_parsed(self):
         tables = cef.parse_files_tables(
@@ -284,7 +292,7 @@ class FilesTableCoverageTest(unittest.TestCase):
 
     def test_matching_heading_produces_no_warning(self):
         self.assertEqual(
-            cef.ungated_receipt_headings(receipt("run-a", "`ok.json`")), []
+            ungated_headings(receipt("run-a", "`ok.json`")), []
         )
 
     def test_each_heading_deviation_warns_but_does_not_fail(self):
@@ -301,7 +309,7 @@ class FilesTableCoverageTest(unittest.TestCase):
         table = "| File | What |\n|---|---|\n| `whatever.json` | x |\n"
         for heading in deviations:
             text = f"{heading}\n\n{table}\n"
-            unmatched = cef.ungated_receipt_headings(text)
+            unmatched = ungated_headings(text)
             self.assertEqual(
                 unmatched, [(heading, cef.UNGATED_REASON_GRAMMAR)], heading
             )
@@ -319,7 +327,7 @@ class FilesTableCoverageTest(unittest.TestCase):
     def test_table_with_no_preceding_heading_warns(self):
         text = "| File | What |\n|---|---|\n| `a.json` | x |\n"
         self.assertEqual(
-            cef.ungated_receipt_headings(text), [("", cef.UNGATED_REASON_GRAMMAR)]
+            ungated_headings(text), [("", cef.UNGATED_REASON_GRAMMAR)]
         )
 
     def test_fenced_comment_between_heading_and_table_is_not_warned(self):
@@ -339,7 +347,7 @@ class FilesTableCoverageTest(unittest.TestCase):
         self.assertEqual(
             cef.parse_files_tables(text), [("run-a", [(["ok.json"], False)])]
         )
-        self.assertEqual(cef.ungated_receipt_headings(text), [])
+        self.assertEqual(ungated_headings(text), [])
 
     def test_second_table_under_one_heading_warns(self):
         # Issue #408 shape (2): the parser consumes only the FIRST table
@@ -359,7 +367,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             cef.parse_files_tables(text), [("run-a", [(["a.json"], False)])]
         )
         self.assertEqual(
-            cef.ungated_receipt_headings(text),
+            ungated_headings(text),
             [("## Files in `run-a/`", cef.UNGATED_REASON_CONSUMED)],
         )
 
@@ -379,7 +387,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             "|---|---|\n"
             "| `b.json` | two |\n"
         )
-        unmatched = cef.ungated_receipt_headings(text)
+        unmatched = ungated_headings(text)
         self.assertEqual(
             unmatched, [("## Files in `run-a/`", cef.UNGATED_REASON_CONSUMED)]
         )
@@ -406,7 +414,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             "| `b.json` | two |\n"
             "```\n"
         )
-        self.assertEqual(cef.ungated_receipt_headings(text), [])
+        self.assertEqual(ungated_headings(text), [])
 
     def test_fenced_tilde_table_example_is_not_warned(self):
         # Same shape with a ~~~ fence: fence tracking covers both fence
@@ -422,7 +430,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             "| `b.json` | two |\n"
             "~~~\n"
         )
-        self.assertEqual(cef.ungated_receipt_headings(text), [])
+        self.assertEqual(ungated_headings(text), [])
 
     def test_fenced_info_string_fence_is_tracked(self):
         # An opening fence with an info string (```markdown) still opens
@@ -438,7 +446,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             "| `b.json` | two |\n"
             "```\n"
         )
-        self.assertEqual(cef.ungated_receipt_headings(text), [])
+        self.assertEqual(ungated_headings(text), [])
 
     def test_unterminated_fence_suppresses_later_rows(self):
         # An unclosed fence runs to end of document (CommonMark), so the
@@ -454,7 +462,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             "|---|---|\n"
             "| `b.json` | two |\n"
         )
-        self.assertEqual(cef.ungated_receipt_headings(text), [])
+        self.assertEqual(ungated_headings(text), [])
 
     def test_real_second_table_after_fenced_example_still_warns(self):
         # Regression: fence suppression must not swallow a REAL second
@@ -475,7 +483,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             "| `c.json` | three |\n"
         )
         self.assertEqual(
-            cef.ungated_receipt_headings(text),
+            ungated_headings(text),
             [("## Files in `run-a/`", cef.UNGATED_REASON_CONSUMED)],
         )
 
@@ -506,7 +514,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             [("run-a", 3, [["File", "What"], ["`b.json`", "two"]])],
         )
         self.assertEqual(
-            cef.ungated_receipt_headings(text),
+            ungated_headings(text),
             [("## Files in `run-a/`", cef.UNGATED_REASON_CONSUMED)],
         )
 
@@ -532,16 +540,21 @@ class FilesTableCoverageTest(unittest.TestCase):
         ):
             text = (REPO / readme).read_text(encoding="utf-8")
             self.assertTrue(
-                cef.ungated_receipt_headings(text),
+                ungated_headings(text),
                 f"{readme} fixture: expected an ungated-shaped table",
             )
             self.assertFalse(cef.is_receipt_doc(readme), f"{readme} must be out of scope")
 
     def test_live_receipts_emit_no_warnings(self):
+        # Only the warnings are under test: the stand-in file list resolves
+        # nothing, so the errors it produces are not asserted.
         tracked = set(p.relative_to(REPO).as_posix()
                       for p in (REPO / "sim" / "deck-parity").glob("*.md"))
+        errors: list[str] = []
         warnings: list[str] = []
-        cef.check_ungated_receipt_tables(cef.load_link_check_docs(tracked), warnings)
+        cef.check_receipt_files_tables(
+            cef.load_link_check_docs(tracked), tracked, errors, warnings
+        )
         self.assertEqual(warnings, [])
 
     def test_live_coverage_is_nonzero_and_consistent(self):
@@ -706,6 +719,170 @@ class SingleReadTest(unittest.TestCase):
             ),
             by_path[self.UNREADABLE].read_error,
         )
+
+
+class SingleWalkTest(unittest.TestCase):
+    """The entry point walks each receipt's sections once (issue #702).
+
+    A scratch tree stands in for the repo, as in SingleReadTest: one
+    receipt carrying a missing "Files in" token, a second table and a
+    fenced example. `walk_files_table_sections` is wrapped to record
+    every walk, so the assertions pin the property the issue is about --
+    one walk per document, feeding both the inventory gate and the
+    advisory warning -- alongside the exit status, diagnostics and
+    coverage totals the refactor must leave alone.
+    """
+
+    RECEIPT = "sim/deck-parity/20261215-fixture.md"
+    ARTIFACT = "sim/deck-parity/20261215-fixture/present.json"
+    # The synthetic receipt from the issue: a gated table with one committed
+    # and one missing file, a second table under the same heading (ungated,
+    # warned) and a fenced "| File | What |" example (not a table, silent).
+    RECEIPT_TEXT = (
+        "# Fixture receipt\n\n"
+        "## Files in `20261215-fixture/`\n\n"
+        "| File | What |\n"
+        "|---|---|\n"
+        "| `present.json` | the envelope |\n"
+        "| `missing.json` | not committed |\n"
+        "\nAlso committed:\n\n"
+        "| File | What |\n"
+        "|---|---|\n"
+        "| `second.json` | a second table under one heading |\n"
+        "\nExample of the shape to avoid:\n\n"
+        "```\n"
+        "| File | What |\n"
+        "|---|---|\n"
+        "| `fenced.json` | illustrative only |\n"
+        "```\n"
+    )
+    # Nothing wrong but an ungated table: the run passes, and the warning
+    # is its only stderr output.
+    WARNING_ONLY_TEXT = (
+        "# Fixture receipt\n\n"
+        "## Files in `20261215-fixture/`\n\n"
+        "| File | What |\n"
+        "|---|---|\n"
+        "| `present.json` | the envelope |\n\n"
+        "## Committed bytes\n\n"
+        "| File | What |\n"
+        "|---|---|\n"
+        "| `other.json` | not gated |\n"
+    )
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.texts: dict[str, str] = {}
+        self.write("README.md", f"# Fixture\n\nSee [the receipt]({self.RECEIPT}).\n")
+        for d in cef.DELIVERABLE_DIRS:
+            self.write(f"{d}/README.md", f"# {d}\n")
+        artifact = self.tmp / self.ARTIFACT
+        artifact.parent.mkdir(parents=True)
+        artifact.write_text("{}\n", encoding="utf-8")
+        self.tracked = [*self.texts, self.RECEIPT, self.ARTIFACT]
+
+        self.walks: list[str] = []
+        walk = cef.walk_files_table_sections
+
+        def counting_walk(doc_text, *args, **kwargs):
+            self.walks.append(doc_text)
+            return walk(doc_text, *args, **kwargs)
+
+        gate = mock.patch.multiple(
+            cef, REPO_ROOT=self.tmp, tracked_files=lambda: list(self.tracked)
+        )
+        gate.start()
+        self.addCleanup(gate.stop)
+        counted = mock.patch.object(cef, "walk_files_table_sections", counting_walk)
+        counted.start()
+        self.addCleanup(counted.stop)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.tmp / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        self.texts[rel] = text
+
+    def run_gate(self, receipt_text: str) -> tuple[int, str, str]:
+        """Write the receipt and run the entry point over the scratch tree;
+        return its exit status and output. `self.walks` holds the section
+        walks the run made, one entry per call."""
+        self.write(self.RECEIPT, receipt_text)
+        self.walks.clear()
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            rc = cef.main()
+        return rc, stdout.getvalue(), stderr.getvalue()
+
+    def test_each_document_is_walked_once(self):
+        self.run_gate(self.RECEIPT_TEXT)
+        # The Markdown scope: the root README, the signoff README (the one
+        # deliverable README a glob reaches) and the receipt.
+        scope = cef.link_check_docs(set(self.tracked))
+        self.assertEqual(scope, {"README.md", "signoff/README.md", self.RECEIPT})
+        self.assertEqual(
+            Counter(self.walks), Counter({self.texts[p]: 1 for p in scope})
+        )
+
+    def test_missing_file_fails_and_only_the_second_table_warns(self):
+        rc, stdout, stderr = self.run_gate(self.RECEIPT_TEXT)
+        receipt = self.RECEIPT
+        self.assertEqual(rc, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(
+            stderr.splitlines(),
+            [
+                (
+                    f"warning: ungated receipt table in {receipt}: a second "
+                    '"| File | What |" table sits under heading '
+                    "'## Files in `20261215-fixture/`', which does match the "
+                    "gated heading grammar -- but only the section's first table "
+                    "is checked by the receipt files gate, so this one is NOT "
+                    "checked. Split it under its own '## Files in `<dir>/`' "
+                    "heading, or document the artifacts in prose if they are "
+                    "not a committed-bytes inventory"
+                ),
+                "evidence-format check FAILED:",
+                "",
+                (
+                    f'  - unresolved "Files in" table entry in {receipt}: '
+                    "'missing.json' matches no committed file (pattern "
+                    "'sim/deck-parity/20261215-fixture/missing.json' resolved "
+                    "to 0 files); commit the artifact, or annotate the row's "
+                    "What cell with '(none committed)' if nothing is "
+                    "intentionally committed for it"
+                ),
+                "",
+                "1 error(s)",
+            ],
+        )
+
+    def test_warning_only_run_passes_with_unchanged_coverage(self):
+        rc, stdout, stderr = self.run_gate(self.WARNING_ONLY_TEXT)
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            stderr.splitlines(),
+            [
+                (
+                    f"warning: ungated receipt table in {self.RECEIPT}: a "
+                    '"| File | What |" table sits under heading '
+                    "'## Committed bytes', which does not match the gated "
+                    "'## Files in `<dir>/`' heading grammar -- the table is "
+                    "NOT checked by the receipt files gate. Fix the heading "
+                    "(## Files in `<receipt-dir>/`) or document the artifacts "
+                    "in prose if they are not a committed-bytes inventory"
+                )
+            ],
+        )
+        passed = (
+            "evidence-format check passed: 9 tracked files, 6 deliverable "
+            "READMEs present, no disallowed raw artifacts, no broken relative "
+            "doc links, every receipt \"Files in\" table entry resolves to "
+            "committed files (1 receipt \"Files in\" tables gated, 1 rows "
+            "resolved)"
+        )
+        self.assertTrue(stdout.startswith(passed), stdout)
 
 
 class BenchAttestationTest(unittest.TestCase):
