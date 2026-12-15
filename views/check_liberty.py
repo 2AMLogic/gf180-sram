@@ -32,6 +32,8 @@ Liberty grammar and fails on
   with a file or omitted for a reason that quotes the cells of its own row;
 * with ``--fresh``, a file that differs byte for byte from what the generator
   writes now (it is run twice, so the output is checked deterministic too).
+  Each delivered file is read once per invocation: the bytes the report and
+  the Liberty texts are parsed from are the ones compared.
 
 Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 
@@ -42,6 +44,7 @@ Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import subprocess
@@ -919,16 +922,45 @@ def check_coverage(
     return errors
 
 
+class DeliveredFiles(dict[Path, bytes]):
+    """The delivered files under one out-dir, each opened once per
+    invocation: the coverage report and every Liberty text are parsed from
+    the bytes kept here, and ``--fresh`` compares those same bytes with a
+    regeneration, so a file replaced in between is compared as it was
+    validated. The bytes belong to one invocation: another out-dir, or a
+    standalone call of a check, starts empty."""
+
+    def raw(self, path: Path) -> bytes:
+        """The file's bytes, read on the first ask."""
+        hit = self.get(path)
+        if hit is None:
+            hit = self[path] = path.read_bytes()
+        return hit
+
+    def text(self, path: Path) -> str:
+        """:meth:`Path.read_text`'s text of the file: its bytes decoded in
+        the locale's encoding, every line ending read as a newline."""
+        return io.TextIOWrapper(
+            io.BytesIO(self.raw(path)), encoding=io.text_encoding(None)
+        ).read()
+
+
 def validate_out_dir(
-    out_dir: Path, timing: Path | None = None, pulse: Path | None = None
+    out_dir: Path,
+    timing: Path | None = None,
+    pulse: Path | None = None,
+    delivered: DeliveredFiles | None = None,
 ) -> tuple[list[str], str | None]:
     """Every failure of the views under `out_dir` and, when there is none, the
     PASS line the CLI prints -- both from the one coverage report the checks
     read, its counts never read back from the file. `[]` when they pass;
-    beside any error the line is `None`."""
+    beside any error the line is `None`. The report and the Liberty texts
+    are read through `delivered`, the per-invocation byte store (a fresh one
+    when none is given) that :func:`check_fresh` compares from too."""
+    delivered = DeliveredFiles() if delivered is None else delivered
     report_path = out_dir / COVERAGE_REPORT
     try:
-        report = json.loads(report_path.read_text())
+        report = json.loads(delivered.text(report_path))
     except (OSError, ValueError) as exc:
         return [f"{report_path}: {exc}"], None
     sources = report.get("sources", {})
@@ -948,7 +980,7 @@ def validate_out_dir(
     for entry in report.get("shipped", []):
         path = out_dir / str(entry.get("file", ""))
         try:
-            text = path.read_text()
+            text = delivered.text(path)
         except OSError as exc:
             errors.append(f"{entry.get('corner_id')}: {exc}")
             continue
@@ -975,10 +1007,17 @@ def check_out_dir(
     return validate_out_dir(out_dir, timing, pulse)[0]
 
 
-def check_fresh(out_dir: Path, timing: Path | None, pulse: Path | None) -> list[str]:
+def check_fresh(
+    out_dir: Path,
+    timing: Path | None,
+    pulse: Path | None,
+    delivered: DeliveredFiles | None = None,
+) -> list[str]:
     """Regenerate twice into scratch directories and compare byte for byte
-    with `out_dir`: the committed views are what the generator writes now,
-    and what it writes is deterministic."""
+    with the delivered files under `out_dir`, each read once per invocation
+    through `delivered` (a fresh one when none is given): the committed views
+    are what the generator writes now, and what it writes is deterministic."""
+    delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
     with (
         tempfile.TemporaryDirectory() as first,
@@ -1008,7 +1047,7 @@ def check_fresh(out_dir: Path, timing: Path | None, pulse: Path | None) -> list[
         if runs[0] != runs[1]:
             errors.append("the generator is not deterministic: two runs differ")
         committed = {
-            str(p.relative_to(out_dir)): p.read_bytes()
+            str(p.relative_to(out_dir)): delivered.raw(p)
             for p in sorted(out_dir.rglob("*"))
             if p.is_file()
             and (p.parent.name == LIB_SUBDIR or p.name == Path(COVERAGE_REPORT).name)
@@ -1047,9 +1086,12 @@ def main(argv=None) -> int:
         help="also regenerate (twice) and compare byte for byte",
     )
     a = ap.parse_args(argv)
-    errors, summary = validate_out_dir(a.out_dir, a.timing_record, a.pulse_record)
+    delivered = DeliveredFiles()
+    errors, summary = validate_out_dir(
+        a.out_dir, a.timing_record, a.pulse_record, delivered
+    )
     if a.fresh:
-        errors += check_fresh(a.out_dir, a.timing_record, a.pulse_record)
+        errors += check_fresh(a.out_dir, a.timing_record, a.pulse_record, delivered)
     for error in errors:
         print(f"FAIL: {error}")
     if errors:
