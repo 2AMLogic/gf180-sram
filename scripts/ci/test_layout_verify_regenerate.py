@@ -100,6 +100,15 @@ for rel in outputs:
 '''
 
 
+def git_local_env_vars() -> frozenset:
+    """Names of the repository-local variables Git itself lists (GIT_INDEX_FILE,
+    GIT_DIR, GIT_WORK_TREE, ...). A caller such as a pre-commit hook exports
+    them, and they would redirect the fixture's Git at the caller's repository."""
+    out = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True,
+                         text=True, check=True).stdout
+    return frozenset(out.split())
+
+
 def committed(rel: str) -> bytes:
     return b"GDS:" + rel.encode() + b"\n"
 
@@ -171,7 +180,8 @@ class Fixture:
         shutil.rmtree(self.tmp, True)
 
     def env(self, **scenario):
-        env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
+        drop = {"BASH_ENV", "ENV"} | git_local_env_vars()
+        env = {k: v for k, v in os.environ.items() if k not in drop}
         env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
         env["GIT_CONFIG_GLOBAL"] = os.devnull
         env["GIT_CONFIG_SYSTEM"] = os.devnull
@@ -238,6 +248,42 @@ class Regenerate(unittest.TestCase):
                                  "the drifted bytes were not staged: working tree != index")
                 self.assertEqual(fx.git("diff", "--quiet", "HEAD", check=False).returncode, 1,
                                  "the drifted bytes do not differ from HEAD")
+
+
+class CallerRepository(unittest.TestCase):
+    """The fixture must not touch the repository of whoever runs the test."""
+
+    def test_alternate_index_in_caller_environment_is_left_intact(self):
+        caller = exec_capable_dir()
+        self.addCleanup(shutil.rmtree, caller, True)
+        base = {k: v for k, v in os.environ.items() if k not in git_local_env_vars()}
+        base.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+
+        def git(*args, **extra):
+            return subprocess.run(["git", "-C", str(caller), *args], env={**base, **extra},
+                                  capture_output=True, text=True, check=True).stdout
+
+        git("init", "-q")
+        (caller / "design-note.txt").write_text("staged note\n")
+        git("add", "design-note.txt")
+        index = str(caller / ".git" / "index")  # absolute, as a pre-commit hook exports it
+        before = git("ls-files", "--stage")
+        self.assertIn("design-note.txt", before)
+
+        saved = os.environ.get("GIT_INDEX_FILE")
+        os.environ["GIT_INDEX_FILE"] = index
+        try:
+            fx = Fixture()
+            self.addCleanup(fx.cleanup)
+            proc = fx.verify()
+        finally:
+            if saved is None:
+                del os.environ["GIT_INDEX_FILE"]
+            else:
+                os.environ["GIT_INDEX_FILE"] = saved
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(git("ls-files", "--stage"), before,
+                         "the fixture rewrote the caller's index")
 
 
 if __name__ == "__main__":
