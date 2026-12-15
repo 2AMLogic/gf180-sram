@@ -33,6 +33,9 @@ must catch it:
   row, an off-grid supply, a missing row, a minimum its own map contradicts
   and a misstated floor marker each fail, and the timing record's reused copy
   must agree with the pulse record;
+* the checker reads the pulse record's ``Result`` table, the section the
+  generator reads, and only under the pulse header: the same intact table
+  under another heading supplies no citation (#731);
 * the checker, which reads the Liberty back with its own parser, rejects a
   file that does not parse, is not ASCII, states an attribute twice in one
   group (one rule from the library down to each table, a diagnostic naming
@@ -1512,6 +1515,41 @@ class CheckerTest(Scratch):
                 "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:P 6:P 8:P 10:P`']"
             ],
         )
+
+    def test_pulse_values_come_from_the_record_s_result_table(self):
+        """The checker reads the pulse record's ``Result`` table -- the
+        section the generator reads -- and only under the pulse header: the
+        same intact table under another heading, or a ``Result`` table
+        without the header, supplies no row, so every pulse citation of
+        every shipped view fails (#731)."""
+        missing = [
+            f"{s['corner_id']}: {t['pin']} {t['table']} cites the pulse row "
+            f"{t['record_corner'][0]!r}, which the pulse record does not have"
+            for s in self.report["shipped"]
+            for t in s["tables"]
+            if t["record_file"] == "pulse_record"
+        ]
+        self.assertEqual(len(missing), 54)
+        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), [])
+        head = (
+            "| Corner | min CLK high (ns) | high-axis map | "
+            "min CLK low (ns) | low-axis map |"
+        )
+        for name, (old, new) in {
+            "result table under another heading": ("### Result", "### Appendix"),
+            "result table without the pulse header": (
+                head,
+                head.replace("min CLK high (ns)", "minimum CLK high (ns)"),
+            ),
+        }.items():
+            with self.subTest(name):
+                record = self.rewritten(PULSE, [(old, new)])
+                self.assertEqual(cl.check_out_dir(self.out, TIMING, record), missing)
+                rc, said = cli(cl, "--out-dir", self.out, "--pulse-record", record)
+                self.assertEqual(
+                    (rc, said.splitlines()[-1]),
+                    (1, "FAIL: 54 Liberty view check(s) failed"),
+                )
 
     def test_clkq_citations_follow_their_edge_even_when_both_measurements_match(self):
         rise, fall = "3.622..3.622", "3.590..3.590"
