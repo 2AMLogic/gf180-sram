@@ -4,8 +4,8 @@
 ``views/liberty/*.lib`` and ``views/reports/sram_256x32.liberty-coverage.json``
 are written by ``views/gen_liberty.py``. This checker does not import the
 generator (it shares only ``views/liberty_corner.py``, the corner naming
-rule): it reads the delivered Liberty back with its own parser of the
-Liberty grammar and fails on
+rule and the reader of the decision record's corner table): it reads the
+delivered Liberty back with its own parser of the Liberty grammar and fails on
 
 * a file that is not ASCII, does not parse, or states one attribute twice
   in a group (the library's ``voltage_map`` once per supply);
@@ -61,7 +61,13 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
 
 from corner_matrix import corner_ids  # noqa: E402
-from liberty_corner import CornerNameError, corner_parts, liberty_corner  # noqa: E402
+from liberty_corner import (  # noqa: E402
+    CornerNameError,
+    CornerTableError,
+    corner_parts,
+    corner_table,
+    liberty_corner,
+)
 
 MACRO = "sram_256x32"
 LIB_SUBDIR = "liberty"
@@ -298,30 +304,18 @@ def expected_pins() -> tuple[list[str], dict[str, str]]:
     return pins.expected(), directions
 
 
-_SPEC_ROW = re.compile(
-    r"^\| `(?P<sim>\w+_-?\d+c_(?P<volt>[\d.]+)v)` \| `(?P<lib>\w+)` \| (?P<volt2>[\d.]+) \|"
-)
-
-
 def spec_corners() -> dict[str, tuple[str, str]]:
-    """``{Liberty corner: (sim/ corner id, volts)}`` from the decision record's
-    own 27-row table; the Liberty name must be what its rule makes of the id."""
-    out = {}
-    for line in DECISION.read_text().splitlines():
-        m = _SPEC_ROW.match(line.strip())
-        if m:
-            sim, lib = m.group("sim"), m.group("lib")
-            vdd = corner_parts(sim)[2]
-            if lib != liberty_corner(sim) or m.group("volt2") != vdd:
-                raise LibertyError(
-                    f"{DECISION.name}: row {sim} does not follow its own naming rule"
-                )
-            out[lib] = (sim, vdd)
-    if len(out) != len(corner_ids()):
-        raise LibertyError(
-            f"{DECISION.name}: {len(out)} corner rows, the matrix has {len(corner_ids())}"
-        )
-    return out
+    """``{Liberty corner: (sim/ corner id, volts)}``: the decision record's
+    corner table by Liberty name, a projection of the one read
+    (:func:`liberty_corner.corner_table`) whose failure is this checker's
+    ``LibertyError``."""
+    try:
+        return {
+            row["liberty"]: (sim, row["volt"])
+            for sim, row in corner_table(DECISION).items()
+        }
+    except CornerTableError as exc:
+        raise LibertyError(str(exc)) from exc
 
 
 _HEADING = re.compile(r"^#{3,4} (.*)$")
