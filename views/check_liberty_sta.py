@@ -22,6 +22,14 @@ it starts one OpenROAD session that
 * requires the arcs that must be absent to be absent: no ``D`` / ``WEN`` / ``Q``
   check outside its mode and no check for the polarity a deck did not exercise.
 
+The sessions share one Tcl script, written to scratch once. Each is handed
+its Liberty view's absolute path in the ``OPENROAD_LIBSTA_LIBERTY`` environment
+variable, which the script reads with ``$env()``; so a relative ``--lib-dir``
+stays relative to the caller even though OpenROAD runs from the repository
+root, the path may hold spaces and Tcl punctuation, and a view OpenROAD cannot
+read fails its corner. The ``OPENROAD_`` prefix is the one the Docker
+``openroad`` wrapper forwards into its container.
+
 Pulse widths are read through ``::sta::report_min_pulse_width_checks``, which
 this OpenROAD build exposes only in its internal form. Needs ``openroad`` on
 PATH and a tech LEF (``--tech-lef``, else ``$PDK_ROOT``, else what
@@ -52,6 +60,7 @@ LEF = "views/sram_256x32.lef"
 PDK_VARIANT, CELL_LIBRARY = "gf180mcuD", "gf180mcu_fd_sc_mcu9t5v0"
 READ, WRITE, GWEN_FREE = "!CEN & GWEN", "!CEN & !GWEN", "!CEN"
 ALLOWED_WARNING = "STA-1210"
+LIBERTY_VAR = "OPENROAD_LIBSTA_LIBERTY"
 
 BENCH = f"""module tb_liberty_sta (input CLK, input CEN, input GWEN, input [7:0] A,
                          input [31:0] D, input [31:0] WEN, output [31:0] Q);
@@ -304,11 +313,11 @@ def tech_lef(explicit: str | None) -> Path:
     )
 
 
-def tcl_script(work: Path, tech: Path, lef: Path, lib: Path) -> str:
+def tcl_script(work: Path, tech: Path, lef: Path) -> str:
     lines = [
         f"read_lef {{{tech}}}",
         f"read_lef {{{lef}}}",
-        f"read_liberty {{{lib}}}",
+        f"read_liberty $env({LIBERTY_VAR})",
         f"read_verilog {{{work / 'tb.v'}}}",
         "link_design tb_liberty_sta",
         'puts "LIBSTA: LINK-OK"',
@@ -445,16 +454,16 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory(prefix="liberty-sta-") as td:
         work = Path(td)
         (work / "tb.v").write_text(BENCH)
+        (work / "sta.tcl").write_text(tcl_script(work, tech, a.lef))
         for entry in report["shipped"]:
             name = entry["liberty_corner"]
-            lib = work / Path(entry["file"]).name
-            shutil.copyfile(a.lib_dir / Path(entry["file"]).name, lib)
-            (work / "sta.tcl").write_text(tcl_script(work, tech, a.lef, lib))
+            lib = (a.lib_dir / Path(entry["file"]).name).resolve()
             proc = subprocess.run(
                 [a.openroad, "-exit", "-no_init", str(work / "sta.tcl")],
                 capture_output=True,
                 text=True,
                 cwd=ROOT,
+                env={**os.environ, LIBERTY_VAR: str(lib)},
             )
             found = check_corner(name, proc.stdout + proc.stderr, entry)
             errors += found
