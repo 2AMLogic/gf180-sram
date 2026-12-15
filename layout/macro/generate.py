@@ -179,7 +179,10 @@ def import_half(layout: kdb.Layout) -> kdb.Cell:
 
 def check_half_against_committed(layout: kdb.Layout, half: kdb.Cell) -> None:
     """The half must be columns 0..63 of the committed 64 x 128 array, layer by
-    layer (the committed file's wider Metal3 straps clipped to the half)."""
+    layer (the committed file's wider Metal3 straps clipped to the half).
+
+    Neither side is merged first: the XOR compares each side as the union of
+    its polygons, so an unmerged region gives the same verdict (issue #796)."""
     ref = kdb.Layout()
     ref.read(ARRAY64_GDS)
     rtop = ref.cell("sram_64x128_array")
@@ -192,8 +195,6 @@ def check_half_against_committed(layout: kdb.Layout, half: kdb.Cell) -> None:
         hi = layout.find_layer(*lp)
         r = kdb.Region(rtop.begin_shapes_rec_touching(ri, win)) & kdb.Region(win)
         h = kdb.Region(half.begin_shapes_rec(hi)) if hi is not None else kdb.Region()
-        r.merge()
-        h.merge()
         if not (r ^ h).is_empty():
             raise SystemExit(f"half array differs from the committed 64x128 array on {lp}")
         n += 1
