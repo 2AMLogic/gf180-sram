@@ -1149,10 +1149,10 @@ def record_markdown(paths) -> str:
 
 
 PULSE_RECORD = HERE.parent / "min-clock-pulse" / "records" / "20261115-010427-185a422.md"
-_PULSE_LABEL = re.compile(r"^`([^`]+)`$")
+_PULSE_CODE_CELL = re.compile(r"`([^`]+)`")
 
 
-def pulse_width_table(path=PULSE_RECORD) -> list[str]:
+def pulse_width_table(path: str | Path = PULSE_RECORD) -> list[str]:
     """The external CLK high/low limits of the ratified 27-corner functional
     pulse sweep (`sim/min-clock-pulse`), re-keyed to the `sim/` corner ids.
     Reused, not re-run: that sweep uses this bench's reduced array, 20 fF
@@ -1174,11 +1174,17 @@ def pulse_width_table(path=PULSE_RECORD) -> list[str]:
 
     corner_of = {report_label(p, v, t): corner_id(p, t, v) for p, t, v in corners()}
     rows = {}
-    for label, hi, hmap, lo, lmap in pulse_result_rows(path, str(path)):
-        m = _PULSE_LABEL.fullmatch(label)
+    for label, hi, hmap, lo, lmap in pulse_result_rows(Path(path), str(path)):
+        m = _PULSE_CODE_CELL.fullmatch(label)
         if not m:
             raise RecordError(f"{path}: pulse corner cell is not a quoted label: {label!r}")
-        rows.setdefault(m.group(1), []).append((hi, hmap.strip("`"), lo, lmap.strip("`")))
+        for axis, width, sweep_map in (("high", hi, hmap), ("low", lo, lmap)):
+            if not width:
+                raise RecordError(f"{path}: {label}: empty {axis} width")
+            quoted = _PULSE_CODE_CELL.fullmatch(sweep_map)
+            if not quoted or not quoted.group(1).strip():
+                raise RecordError(f"{path}: {label}: {axis} map must contain a nonempty backtick-delimited value")
+        rows.setdefault(m.group(1), []).append((hi, hmap, lo, lmap))
     faults = [
         f"{what}: {labels}"
         for what, labels in (
@@ -1193,7 +1199,7 @@ def pulse_width_table(path=PULSE_RECORD) -> list[str]:
     body = []
     for source, cid in corner_of.items():
         hi, hmap, lo, lmap = rows[source][0]
-        body.append(f"| `{cid}` | {hi} | `{hmap}` | {lo} | `{lmap}` |")
+        body.append(f"| `{cid}` | {hi} | {hmap} | {lo} | {lmap} |")
     return [
         "| Corner | min CLK high | high-axis map (ns:P/F) | min CLK low | low-axis map (ns:P/F) |",
         "|---|---|---|---|---|",

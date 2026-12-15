@@ -38,19 +38,21 @@ class RecordError(ValueError):
     """The record does not have the shape the reader relies on."""
 
 
-_SECTION = re.compile(r"^#{3,4} (.*)$")
+_SECTION = re.compile(r"^ {0,3}(#{1,4})([ \t].*|$)")
 
 
 def read_sections(text: str, label: str) -> dict[str, str]:
-    """The record's ``###``/``####`` sections as {heading: body}. A heading
-    that appears twice is an error: a deck read from the wrong table would
-    silently give a corner the wrong numbers."""
+    """Collect level-three and level-four sections by name. A level-one or
+    level-two heading closes the current section. Duplicate names are ambiguous."""
     out: dict[str, list[str]] = {}
     name = None
     for line in text.splitlines():
         m = _SECTION.match(line)
         if m:
-            name = m.group(1).strip()
+            if len(m.group(1)) < 3:
+                name = None
+                continue
+            name = m.group(2).strip()
             if name in out:
                 raise RecordError(f"{label}: section heading appears twice: {name!r}")
             out[name] = []

@@ -885,6 +885,13 @@ class GeneratorTest(Scratch):
             TIMING, self.rewritten(PULSE, [("### Result", "### Appendix")]), "no 'Result' section"
         )
 
+    def test_higher_level_heading_ends_pulse_result(self):
+        header = "| Corner | min CLK high (ns) |"
+        for heading in ("# Appendix", "## Appendix"):
+            with self.subTest(heading=heading):
+                pulse = self.rewritten(PULSE, [(header, f"{heading}\n\n{header}")])
+                self.assert_fails(TIMING, pulse, "Result: no markdown table")
+
 
 class CornerNameTest(Scratch):
     """The Liberty corner naming rule and the reader of the decision record's
