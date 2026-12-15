@@ -1292,6 +1292,40 @@ class CheckerTest(Scratch):
             ],
         )
 
+    def test_clkq_citations_follow_their_edge_even_when_both_measurements_match(self):
+        rise, fall = "3.622..3.622", "3.590..3.590"
+        equal = self.rewritten(
+            TIMING, [(f"| {rise} | {fall} |", f"| {fall} | {fall} |")]
+        )
+        out = self.gen(equal)
+        with self.subTest("rise table cites the fall column"):
+            error = (
+                f"tt_25c_3.30v: Q cell_rise cites {fall!r}, "
+                f"but the CLK-to-Q rise (ns) column of clkq_c20 contains {rise!r}"
+            )
+            self.assertEqual(cl.check_out_dir(out, TIMING, PULSE), [error])
+        with self.subTest("both columns contain the same measurement"):
+            self.assertEqual(cl.check_out_dir(out, equal, PULSE), [])
+
+    def test_clkq_trace_requires_the_expected_header_and_row_width(self):
+        for name, old, new in (
+            (
+                "swapped column titles",
+                "CLK-to-Q rise (ns) | CLK-to-Q fall (ns)",
+                "CLK-to-Q fall (ns) | CLK-to-Q rise (ns)",
+            ),
+            ("short row", "3.622..3.622 | 3.590..3.590 |", "3.622..3.622 |"),
+        ):
+            with self.subTest(name):
+                timing = self.rewritten(
+                    TIMING, [(old, new)], ("#### `clkq_c20`", "#### `clkq_c100`")
+                )
+                self.assertIn(
+                    "tt_25c_3.30v: Q cell_rise requires a clkq_c20 row "
+                    "with the expected CLK-to-Q columns",
+                    cl.check_out_dir(self.out, timing, PULSE),
+                )
+
     def test_shipped_corner_whose_record_row_is_not_clean(self):
         cid = "ff_25c_3.63v"
         mutated = self.rewritten(
