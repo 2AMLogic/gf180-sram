@@ -25,20 +25,16 @@ import sys
 
 import klayout.db as kdb
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, ROOT)
 
-from layout.common import ROOT, load_module  # noqa: E402
+from design.check_macro_pins import expected  # noqa: E402
 
 DEFAULT = os.path.join(HERE, "sram_256x32.gds")
 TOP = "sram_256x32"
 EDGE_UM = 1.0          # a bottom-edge pin label sits within this of the bottom of the bbox
 TOP_EDGE_UM = 12.0     # the supply straps lie within this of the top of the bbox
-
-
-def expected():
-    mod = load_module("_check_macro_pins", "design/check_macro_pins.py")
-    return mod.expected()
 
 
 def main() -> int:
