@@ -128,8 +128,7 @@ def build_sample_doc(family: str, request: dict, reduced: dict, rid: str,
     meta = request["x_gf180_sram_adapter"]
     exp_dir, _ = FAMILY_CLAIMS[family]
     tb_rel = meta["testbench"]  # already sim/-relative (FAMILIES carries the prefix)
-    _mode, default_key = deck_adapter.MC_FAMILIES[family]
-    key = key or reduced.get("key") or default_key
+    key = key or reduced.get("key") or deck_adapter.MC_KEYS[family]
     provenance = {
         "record_id": rid,
         "claim": MC_CLAIMS[family],
@@ -429,8 +428,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     infra_accounted = _check_infra_accounted(request, reduced)
 
     exp_dir, _ = FAMILY_CLAIMS[family]
-    _mode, default_key = deck_adapter.MC_FAMILIES[family]
-    key = reduced.get("key") or default_key
+    key = reduced.get("key") or deck_adapter.MC_KEYS[family]
     rid = record_id or new_record_id()
     now = now or datetime.now(timezone.utc)
     sha = git_short_sha()
