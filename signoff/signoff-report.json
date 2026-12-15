@@ -561,13 +561,13 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:1fc664be3802e07e887bb534afbfaa50bd3ccffd1e1e796b261a91d45785d5bd",
+        "content_hash": "sha256:8b2214c17a953c95c40ffb6d537f26a7a4e44120218b1beeae62e022a05823e4",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": null,
-          "content_hash": "sha256:1fc664be3802e07e887bb534afbfaa50bd3ccffd1e1e796b261a91d45785d5bd",
+          "content_hash": "sha256:8b2214c17a953c95c40ffb6d537f26a7a4e44120218b1beeae62e022a05823e4",
           "input_verified": true,
           "members": [
             {
@@ -582,7 +582,7 @@
             },
             {
               "path": ".github/workflows/ci.yml",
-              "content_hash": "sha256:69d6c9852b6731b66a7ffd0b8a820eddc18dcd12f53ded8e21c24b7a10c85d7c",
+              "content_hash": "sha256:555167a9336b3e8db3402335900073da56f290a8983a20c6cda6f4c0899e8153",
               "status": "verified"
             }
           ],

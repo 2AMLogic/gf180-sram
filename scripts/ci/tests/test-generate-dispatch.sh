@@ -33,6 +33,12 @@
 #     call log this mode leaves for the DRC summaries' --print and any
 #     read-only `status` call (issue #661).
 #
+# The stubs live under an exec-capable fixture directory that
+# fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
+# stub for the real tool (issue #621), so each candidate's klt stub is
+# executed through its absolute path first, and the suite aborts if none
+# runs. Section 6 pins that gate.
+#
 # The last section re-introduces the pre-0d20c24 defect (empty first
 # argument routed to the full run) in a scratch COPY of the script and
 # asserts the `''` row's expectations now fail — proving this guard
@@ -47,13 +53,8 @@ TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GEN="$TEST_DIR/../../../layout/reports/generate.sh"
 REPO_ROOT="$(cd "$TEST_DIR/../../.." && pwd)"
 
-FX=""
-CANDS=()
-cleanup() {
-    local d
-    for d in "${CANDS[@]}"; do rm -rf "$d"; done
-}
-trap cleanup EXIT
+# shellcheck source=fixture-dir.sh
+source "$TEST_DIR/fixture-dir.sh"
 
 # make_stubs <dir> — build the stub set under <dir>/bin. One stub under
 # four names. It never touches the filesystem beyond the call log —
@@ -70,33 +71,9 @@ STUB
     for tool in klt uv uvx python3; do ln -s stub "$1/bin/$tool"; done
 }
 
-# stubs_exec <dir> — true only if the stub really executes from <dir>/bin
-# (a noexec mount makes it fail). Invoked by absolute path on purpose: a
-# PATH lookup silently skips a non-executable stub and falls through to
-# the REAL tool of the same name (issue #621), which is the failure this
-# gate exists to stop.
-stubs_exec() {
-    local log="$1/probe.log"
-    : > "$log"
-    STUB_LOG="$log" STUB_EXIT=0 "$1/bin/klt" probe >/dev/null 2>&1 || return 1
-    [ -s "$log" ]
-}
-
 # Pick an exec-capable fixture dir (the default tmp dir may be noexec);
 # abort before any generator run if none is.
-for base in "${TMPDIR:-/tmp}" /dev/shm "${XDG_RUNTIME_DIR:-}" "$HOME/.cache"; do
-    [ -n "$base" ] && [ -d "$base" ] || continue
-    cand="$(mktemp -d "$base/loom-test-generate-dispatch.XXXXXX" 2>/dev/null)" || continue
-    CANDS+=("$cand")
-    make_stubs "$cand"
-    if stubs_exec "$cand"; then FX="$cand"; break; fi
-done
-if [ -z "$FX" ]; then
-    echo "test-generate-dispatch: ABORT — no exec-capable directory for the tool stubs" \
-         "(tried TMPDIR, /tmp, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); the real generator" \
-         "was NOT run" >&2
-    exit 1
-fi
+fixture_select test-generate-dispatch loom-test-generate-dispatch "the real generator"
 
 CALL_LOG="$FX/calls.log"
 RC=0
@@ -235,8 +212,9 @@ printf '#!/usr/bin/env bash\nklt\n' > "$NX/fake-gen.sh"
 chmod +x "$NX/fallback/klt" "$NX/fake-gen.sh"
 sum_reports() { (cd "$REPO_ROOT" && find layout/reports -type f -print0 | sort -z | xargs -0 sha256sum); }
 SUM_BEFORE="$(sum_reports)"
-# The gate exactly as the top of this script applies it; the stand-in
-# generator calls `klt` by PATH lookup, which would reach the fallback.
+# The gate exactly as fixture-dir.sh applies it at the top of this script;
+# the stand-in generator calls `klt` by PATH lookup, which would reach the
+# fallback.
 if stubs_exec "$NX"; then
     GATE_PASSED=1
     PATH="$NX/bin:$NX/fallback:$PATH" "$NX/fake-gen.sh" || true

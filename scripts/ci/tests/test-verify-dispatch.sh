@@ -26,6 +26,12 @@
 #     exits 3 (`status: mismatch`), so the klt stub models exactly that
 #     one exit code; everything else follows STUB_EXIT.
 #
+# The stubs live under an exec-capable fixture directory that
+# fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
+# stub for the real tool (issue #621), so each candidate's klt stub is
+# executed through its absolute path first, and the suite aborts if none
+# runs.
+#
 # Section 5 re-introduces the defect (a single empty argument taken as a
 # full run) in a scratch COPY of the script and asserts the '' row's
 # expectations now fail — proving this guard catches the regression it
@@ -41,13 +47,8 @@ TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERIFY="$TEST_DIR/../../../layout/verify.sh"
 REPO_ROOT="$(cd "$TEST_DIR/../../.." && pwd)"
 
-FX=""
-CANDS=()
-cleanup() {
-    local d
-    for d in "${CANDS[@]}"; do rm -rf "$d"; done
-}
-trap cleanup EXIT
+# shellcheck source=fixture-dir.sh
+source "$TEST_DIR/fixture-dir.sh"
 
 # make_stubs <dir> — build the stub set under <dir>/bin. No stub touches
 # the filesystem beyond the call log: that is what makes a played-through
@@ -73,32 +74,9 @@ STUB
     for tool in uv python3 git; do ln -s stub "$1/bin/$tool"; done
 }
 
-# stubs_exec <dir> — true only if the stub really executes from <dir>/bin
-# (a noexec mount makes it fail). Invoked by absolute path on purpose: a
-# PATH lookup silently skips a non-executable stub and falls through to
-# the REAL tool of the same name (issue #621) -- here, a real generator.
-stubs_exec() {
-    local log="$1/probe.log"
-    : > "$log"
-    STUB_LOG="$log" STUB_EXIT=0 "$1/bin/klt" probe >/dev/null 2>&1 || return 1
-    [ -s "$log" ]
-}
-
 # Pick an exec-capable fixture dir (the default tmp dir may be noexec);
 # abort before any run if none is.
-for base in "${TMPDIR:-/tmp}" /dev/shm "${XDG_RUNTIME_DIR:-}" "$HOME/.cache"; do
-    [ -n "$base" ] && [ -d "$base" ] || continue
-    cand="$(mktemp -d "$base/loom-test-verify-dispatch.XXXXXX" 2>/dev/null)" || continue
-    CANDS+=("$cand")
-    make_stubs "$cand"
-    if stubs_exec "$cand"; then FX="$cand"; break; fi
-done
-if [ -z "$FX" ]; then
-    echo "test-verify-dispatch: ABORT — no exec-capable directory for the tool stubs" \
-         "(tried TMPDIR, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); the real self-check" \
-         "was NOT run" >&2
-    exit 1
-fi
+fixture_select test-verify-dispatch loom-test-verify-dispatch "the real self-check"
 
 CALL_LOG="$FX/calls.log"
 RC=0

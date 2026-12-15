@@ -246,3 +246,8 @@ jobs:
       # (uv/python3/git/klt) stubbed: pure bash, no PDK, seconds (issue #742).
       - name: Layout self-check dispatch contract tests (stubbed tools)
         run: ./scripts/ci/tests/test-verify-dispatch.sh
+
+      # The shared stub-fixture helper fails closed when a non-klt stub cannot
+      # be built (issue #755).
+      - name: Dispatch suite fixture helper tests
+        run: ./scripts/ci/tests/test-fixture-dir.sh
