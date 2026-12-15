@@ -34,9 +34,12 @@ must catch it:
   and a misstated floor marker each fail, and the timing record's reused copy
   must agree with the pulse record;
 * the checker, which reads the Liberty back with its own parser, rejects a
-  file that does not parse, is not ASCII, carries the wrong library name,
-  corner, operating conditions, pins, directions, ``when``, timing type,
-  table shape or a repeated table; a value that differs from the coverage
+  file that does not parse, is not ASCII, states an attribute twice in one
+  group (one rule from the library down to each table, a diagnostic naming
+  the group and the attribute; the library's two supply maps are two
+  attributes), carries the wrong library name, corner, operating
+  conditions, pins, directions, ``when``, timing type, table shape or a
+  repeated table; a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
   clean PASS row the record actually holds; a table whose two index axes are
   not the coverage report's, each axis to its own; a coverage report that is
@@ -275,6 +278,10 @@ D_HOLD_GROUP = (
     + ' (scalar) {\n          values ("0.50");\n        }\n      }\n'
 )
 A_READ_SETUP = 'when : "!CEN & GWEN";\n        rise_constraint (scalar) {\n          values ("0.00");\n        }\n        fall_constraint (scalar) {\n          values ("0.00");'
+A_VALUES_TWICE = A_READ_SETUP.replace(
+    'rise_constraint (scalar) {\n          values ("0.00");',
+    'rise_constraint (scalar) {\n          values ("0.00");\n          values ("999");',
+)
 # The PASS line the checker's CLI prints, by shipped and omitted counts, and
 # what `--fresh` appends to it.
 PASS_LINE = (
@@ -1138,6 +1145,17 @@ class CheckerTest(Scratch):
                 'timing_type : setup_rising;\n        when : "!CEN & GWEN";',
                 'timing_type : setup_rising;\n        timing_sense : positive_unate;\n        when : "!CEN & GWEN";',
             ),
+            "repeated library attribute": (
+                self.text,
+                "nom_voltage : 3.3;",
+                "nom_voltage : 9;\n  nom_voltage : 3.3;",
+            ),
+            "repeated table values": (self.text, A_READ_SETUP, A_VALUES_TWICE),
+            "repeated voltage map": (
+                self.text,
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+            ),
         }
         for name, (text, old, new) in faults.items():
             with self.subTest(name):
@@ -1197,6 +1215,144 @@ class CheckerTest(Scratch):
         one(
             self.in_block(D_BLOCK, D_HOLD, added),
             "rise_constraint of D hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
+        )
+        one(
+            self.text.replace(
+                "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
+            ),
+            "library (sram_256x32__tt_025C_3v30) repeats nom_voltage",
+        )
+        one(
+            self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+            "bus (A) / timing () / rise_constraint (scalar) repeats values",
+        )
+        one(
+            self.text.replace(
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+            ),
+            "library (sram_256x32__tt_025C_3v30) repeats voltage_map (VDD)",
+        )
+
+    def repeated(self, text: str) -> list[str]:
+        return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
+
+    def test_an_attribute_stated_twice_in_one_group_is_rejected_once(self):
+        """One rule reads every group, the library down to a table: each
+        attribute a group states twice is one diagnostic naming the groups
+        from the library down and the attribute, in file order -- in the
+        groups a local check used to read (a pin, a timing group) and in
+        those none did (the library, an operating condition, a template, a
+        type, a table). The library's two supply maps are two attributes,
+        and the rule alone rejects each conflicting attribute of #711."""
+        lib = "library (sram_256x32__tt_025C_3v30)"
+        cell = f"{lib} / cell (sram_256x32)"
+        where = f"{self.path.name} ({self.entry['corner_id']})"
+        index = 'cell_rise (clk_to_q) {\n          index_1 ("0.080");'
+        q_block = ("    bus (Q)", "    pg_pin (VDD)")
+        twice_pin = self.in_block(
+            D_BLOCK,
+            "      direction : input;",
+            "      direction : input;\n      direction : input;",
+        )
+        twice_timing = self.in_block(
+            D_BLOCK,
+            D_HOLD_GROUP,
+            D_HOLD_GROUP.replace(
+                'related_pin : "CLK";',
+                'related_pin : "CLK";\n        related_pin : "CLK";',
+            ),
+        )
+        cases = {
+            "library, thrice": (
+                self.text.replace(
+                    "nom_voltage : 3.3;",
+                    "nom_voltage : 9;\n  nom_voltage : 9;\n  nom_voltage : 3.3;",
+                ),
+                f"{lib} repeats nom_voltage",
+            ),
+            "operating condition": (
+                self.text.replace(
+                    "    temperature : 25;",
+                    "    temperature : 125;\n    temperature : 25;",
+                ),
+                f"{lib} / operating_conditions (tt_025C_3v30) repeats temperature",
+            ),
+            "template": (
+                self.text.replace(
+                    "    variable_1 : input_net_transition;",
+                    "    variable_1 : total_output_net_capacitance;\n"
+                    "    variable_1 : input_net_transition;",
+                ),
+                f"{lib} / lu_table_template (clk_to_q) repeats variable_1",
+            ),
+            "type": (
+                self.text.replace(
+                    "    bit_width : 32;", "    bit_width : 8;\n    bit_width : 32;"
+                ),
+                f"{lib} / type (DATA_BUS) repeats bit_width",
+            ),
+            "pin": (twice_pin, f"{cell} / bus (D) repeats direction"),
+            "timing group": (
+                twice_timing,
+                f"{cell} / bus (D) / timing () repeats related_pin",
+            ),
+            "table": (
+                self.in_block(
+                    q_block,
+                    index,
+                    index.replace(
+                        'index_1 ("0.080");',
+                        'index_1 ("0.080");\n          index_1 ("0.080");',
+                    ),
+                ),
+                f"{cell} / bus (Q) / timing () / cell_rise (clk_to_q) repeats index_1",
+            ),
+            "simple and complex of one name": (
+                self.text.replace(
+                    "  capacitive_load_unit (1, pf);",
+                    "  capacitive_load_unit (1, pf);\n  capacitive_load_unit : 1;",
+                ),
+                f"{lib} repeats capacitive_load_unit",
+            ),
+            "two maps naming no supply": (
+                self.text.replace(
+                    "  voltage_map (VSS, 0);",
+                    "  voltage_map ();\n  voltage_map ();\n  voltage_map (VSS, 0);",
+                ),
+                f"{lib} repeats voltage_map ()",
+            ),
+        }
+        self.assertIn("  voltage_map (VDD, 3.3);\n  voltage_map (VSS, 0);", self.text)
+        self.assertEqual(self.repeated(self.text), [])
+        a_table = f"{cell} / bus (A) / timing () / rise_constraint (scalar)"
+        vdd_twice = self.text.replace(
+            "voltage_map (VDD, 3.3);",
+            "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+        )
+        issues = {
+            "nom_voltage": (
+                self.text.replace(
+                    "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
+                ),
+                f"{lib} repeats nom_voltage",
+            ),
+            "values": (
+                self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+                f"{a_table} repeats values",
+            ),
+            "VDD map": (vdd_twice, f"{lib} repeats voltage_map (VDD)"),
+        }
+        for name, (text, message) in (cases | issues).items():
+            with self.subTest(name):
+                self.assertEqual(self.repeated(text), [message])
+                self.assertIn(f"{where}: {message}", self.errors_for(text))
+        for name, (text, message) in issues.items():
+            with self.subTest(name):
+                self.assertEqual(self.errors_for(text), [f"{where}: {message}"])
+        self.assertEqual(
+            self.repeated(vdd_twice.replace(A_READ_SETUP, A_VALUES_TWICE)),
+            [f"{lib} repeats voltage_map (VDD)", f"{a_table} repeats values"],
         )
 
     def test_coverage_axes_must_be_json_arrays(self):
