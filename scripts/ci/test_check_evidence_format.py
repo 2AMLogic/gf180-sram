@@ -575,7 +575,43 @@ class FilesTableCoverageTest(unittest.TestCase):
         self.assertEqual(coverage.rows + coverage.rows_exempt, 10)
 
 
-class SingleReadTest(unittest.TestCase):
+class ScratchRepoFixture(unittest.TestCase):
+    """A scratch tree standing in for the repo, with the gate patched onto it.
+
+    The base tree is the root README, linking to `RECEIPT`, and every
+    deliverable README. A document written through `write` is recorded in
+    `self.texts` and, the first time it is written, committed -- appended to
+    `self.tracked`, the committed file list; a subclass appends the paths it
+    creates by other means. The gate reads that list when it runs, so a
+    document written after setUp is still committed.
+    """
+
+    RECEIPT: str
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.texts: dict[str, str] = {}
+        self.tracked: list[str] = []
+        self.write("README.md", f"# Fixture\n\nSee [the receipt]({self.RECEIPT}).\n")
+        for d in cef.DELIVERABLE_DIRS:
+            self.write(f"{d}/README.md", f"# {d}\n")
+        gate = mock.patch.multiple(
+            cef, REPO_ROOT=self.tmp, tracked_files=lambda: list(self.tracked)
+        )
+        gate.start()
+        self.addCleanup(gate.stop)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.tmp / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        if rel not in self.texts:
+            self.tracked.append(rel)
+        self.texts[rel] = text
+
+
+class SingleReadTest(ScratchRepoFixture):
     """The entry point reads each Markdown document once (issue #672).
 
     A scratch tree stands in for the repo: one receipt carrying a broken
@@ -602,22 +638,13 @@ class SingleReadTest(unittest.TestCase):
     )
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp()).resolve()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.write("README.md", f"# Fixture\n\nSee [the receipt]({self.RECEIPT}).\n")
-        for d in cef.DELIVERABLE_DIRS:
-            self.write(f"{d}/README.md", f"# {d}\n")
+        super().setUp()
         self.write(self.RECEIPT, self.RECEIPT_TEXT)
         # A directory where a tracked document should be: read_text() fails
         # on it whoever runs the check, root or not (a chmod 000 file would
         # still be readable as root).
         (self.tmp / self.UNREADABLE).mkdir(parents=True)
-        self.tracked = [
-            "README.md",
-            *(f"{d}/README.md" for d in cef.DELIVERABLE_DIRS),
-            self.RECEIPT,
-            self.UNREADABLE,
-        ]
+        self.tracked.append(self.UNREADABLE)
 
         self.reads: list[str] = []
         read_text = Path.read_text
@@ -626,11 +653,6 @@ class SingleReadTest(unittest.TestCase):
             self.reads.append(path.as_posix())
             return read_text(path, *args, **kwargs)
 
-        gate = mock.patch.multiple(
-            cef, REPO_ROOT=self.tmp, tracked_files=lambda: list(self.tracked)
-        )
-        gate.start()
-        self.addCleanup(gate.stop)
         counted = mock.patch.object(Path, "read_text", counting_read_text)
         counted.start()
         self.addCleanup(counted.stop)
@@ -640,11 +662,6 @@ class SingleReadTest(unittest.TestCase):
             self.stderr
         ):
             self.rc = cef.main()
-
-    def write(self, rel: str, text: str) -> None:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
 
     def read_counts(self) -> Counter:
         """read_text() calls per repo-relative path."""
@@ -721,7 +738,7 @@ class SingleReadTest(unittest.TestCase):
         )
 
 
-class SingleWalkTest(unittest.TestCase):
+class SingleWalkTest(ScratchRepoFixture):
     """The entry point walks each receipt's sections once (issue #702).
 
     A scratch tree stands in for the repo, as in SingleReadTest: one
@@ -771,16 +788,11 @@ class SingleWalkTest(unittest.TestCase):
     )
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp()).resolve()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.texts: dict[str, str] = {}
-        self.write("README.md", f"# Fixture\n\nSee [the receipt]({self.RECEIPT}).\n")
-        for d in cef.DELIVERABLE_DIRS:
-            self.write(f"{d}/README.md", f"# {d}\n")
+        super().setUp()
         artifact = self.tmp / self.ARTIFACT
         artifact.parent.mkdir(parents=True)
         artifact.write_text("{}\n", encoding="utf-8")
-        self.tracked = [*self.texts, self.RECEIPT, self.ARTIFACT]
+        self.tracked.append(self.ARTIFACT)
 
         self.walks: list[str] = []
         walk = cef.walk_files_table_sections
@@ -789,20 +801,9 @@ class SingleWalkTest(unittest.TestCase):
             self.walks.append(doc_text)
             return walk(doc_text, *args, **kwargs)
 
-        gate = mock.patch.multiple(
-            cef, REPO_ROOT=self.tmp, tracked_files=lambda: list(self.tracked)
-        )
-        gate.start()
-        self.addCleanup(gate.stop)
         counted = mock.patch.object(cef, "walk_files_table_sections", counting_walk)
         counted.start()
         self.addCleanup(counted.stop)
-
-    def write(self, rel: str, text: str) -> None:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        self.texts[rel] = text
 
     def run_gate(self, receipt_text: str) -> tuple[int, str, str]:
         """Write the receipt and run the entry point over the scratch tree;
