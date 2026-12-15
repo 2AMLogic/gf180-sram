@@ -20,6 +20,7 @@ vacuously.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -64,13 +65,12 @@ COMPACT_WRITE = re.compile(
     r"""^commit_compact_extract \S+ "\$OUT/([^"]+)"\s+'([^']*)'(?:\s+(\S+))?$""",
     re.MULTILINE,
 )
-# extract-macro.json was minted before #744 shared the note template, so its
-# committed `_note` still points readers at `device_counts` alongside the
-# three count fields every compact report has: (shared form, committed form).
-# The next `generate.sh --macro` converges it on the shared template.
-MACRO_NOTE_FIELD_LISTS = (
-    "see device_count/net_count/pin_count above",
-    "see device_count/device_counts/net_count/pin_count above",
+COMPACT_NOTE_COUNT_FIELDS = "device_count/net_count/pin_count"
+# Only the macro snapshot minted before #744 may mention `device_counts` in
+# its note. Hash its UTF-8 text with normalized line endings so subsequent
+# snapshots must match the shared note even if they retain the same counts.
+LEGACY_MACRO_SNAPSHOT_SHA256 = (
+    "c6d09dc49be4ceb0d325057afccbd1e75d9e6350e3ced4588aa4f52c589966bb"
 )
 # One DRC write in generate.sh after joining shell line continuations.
 DRC_WRITE_TEMPLATE = re.compile(
@@ -520,15 +520,16 @@ class CommitTest(unittest.TestCase):
         values, reproduces the committed `_note` byte-for-byte -- templating
         the notes changed nothing in the artifacts, so re-minting them is
         not needed to prove the swap safe. Issue #744 keeps that true for
-        the one shared template: rendered per call site, with that site's
-        regeneration flag appended and its status-line label intact, it
-        reproduces all three committed notes -- the macro's modulo the one
-        stated edit its snapshot predates."""
+        the one shared template, with each call site's regeneration flag
+        appended and its status-line label intact. The pre-#744 macro
+        snapshot has one known difference in its count-field list."""
         text = (HERE / "generate.sh").read_text().replace("\\\n", "")
         templates = COMPACT_NOTE_TEMPLATE.findall(text)
         self.assertEqual(
             len(templates), 1, "generate.sh shares exactly one note template"
         )
+        template = templates[0]
+        self.assertIn(f" -- see {COMPACT_NOTE_COUNT_FIELDS} above);", template)
         writes = COMPACT_WRITE.findall(text)
         self.assertCountEqual(
             writes,
@@ -540,15 +541,21 @@ class CommitTest(unittest.TestCase):
         )
         for report, _prefix, regen in writes:
             with self.subTest(report=report):
-                committed = json.loads((HERE / report).read_text())
-                note = templates[0] + (f" {regen}" if regen else "")
-                rendered = note.format(**committed)
-                if report == "extract-macro.json":
-                    # Pre-#744 snapshot: the one stated edit, pending re-mint.
-                    shared, committed_form = MACRO_NOTE_FIELD_LISTS
-                    self.assertIn(shared, rendered)
-                    rendered = rendered.replace(shared, committed_form)
-                self.assertEqual(rendered, committed["_note"])
+                snapshot = (HERE / report).read_text(encoding="utf-8")
+                committed = json.loads(snapshot)
+                note = template + (f" {regen}" if regen else "")
+                expected = committed["_note"]
+                if (
+                    report == "extract-macro.json"
+                    and hashlib.sha256(snapshot.encode("utf-8")).hexdigest()
+                    == LEGACY_MACRO_SNAPSHOT_SHA256
+                ):
+                    expected = expected.replace(
+                        "device_count/device_counts/net_count/pin_count",
+                        COMPACT_NOTE_COUNT_FIELDS,
+                        1,
+                    )
+                self.assertEqual(note.format(**committed), expected)
 
     def test_status_subcommand_prints_from_a_committed_report(self):
         self.out.write_text(json.dumps({"status": "clean", "violation_count": 7}))
