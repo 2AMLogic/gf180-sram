@@ -247,11 +247,12 @@ class LatestRecordForClaimTest(unittest.TestCase):
 
 class ParseRecordTextTest(unittest.TestCase):
     """parse_record_text() is parse_record()'s parse over text the caller
-    already holds (#675): sim/lib/mint_sim_envelope.py decodes each
-    record's bytes once -- for the record's digest, the aggregate pin and
-    the values -- so the text entry point must parse what decode_record()
-    makes of a record exactly as the path entry point parses the file,
-    whatever its line endings."""
+    already holds (#675): load_evidence() decodes each selected record's
+    bytes once for its values -- the same bytes
+    sim/lib/mint_sim_envelope.py hashes for the record's digest and the
+    aggregate pin -- so the text entry point must parse what
+    decode_record() makes of a record exactly as the path entry point
+    parses the file, whatever its line endings."""
 
     def test_parses_result_rows_from_text(self):
         self.assertEqual(rst.parse_record_text(RECORD_TEXT), RECORD_PARSED)
