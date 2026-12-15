@@ -143,12 +143,11 @@ python3 - "$WORK/$MACRO.socket-check.json" "views/reports/$MACRO.socket-check.js
 import json
 import sys
 
+MISSING = object()
+
 def load(path):
     with open(path) as handle:
         return json.load(handle)
-
-def without(report, *fields):
-    return {key: value for key, value in report.items() if key not in fields}
 
 fresh_sc, committed_sc, fresh_la, committed_la = (load(path) for path in sys.argv[1:5])
 # lef-abstract's provenance block and tech_lef path name this install, and
@@ -159,13 +158,13 @@ pairs = [
 ]
 failed = False
 for label, fresh, committed, dropped in pairs:
-    if without(fresh, *dropped) == without(committed, *dropped):
+    differs = sorted(k for k in set(fresh) | set(committed)
+                     if k not in dropped and fresh.get(k, MISSING) != committed.get(k, MISSING))
+    if not differs:
         print(f"PASS: committed {label} report equals this run's"
               f"{', apart from ' + ', '.join(dropped) if dropped else ''}")
     else:
         failed = True
-        differs = sorted(k for k in set(fresh) | set(committed)
-                         if k not in dropped and fresh.get(k) != committed.get(k))
         print(f"FAIL: committed {label} report is stale -- field(s) {differs} differ from this run's;"
               " re-mint it with the commands in views/README.md")
 sys.exit(1 if failed else 0)
