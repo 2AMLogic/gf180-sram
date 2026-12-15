@@ -1131,6 +1131,44 @@ class CheckerTest(Scratch):
         )
         self.assertTrue(all(e.startswith(cid) for e in errors), errors)
 
+    def test_each_timing_row_s_verdict_is_read_once(self):
+        """The coverage pass and the value trace share one clean-PASS verdict
+        per timing table and corner of the parsed record: the classifier runs
+        once per row of the record, never once more per traced value, and a
+        record parsed anew -- a fixture override, or another parse of the same
+        file -- is read afresh (#680)."""
+        rows = len(gl.REQUIRED_DECKS) * len(gl.corner_ids())
+        classifier, asked = cl.row_is_clean, []
+
+        def counted(table: dict, row: list[str]) -> bool:
+            asked.append((id(table), row[0]))
+            return classifier(table, row)
+
+        cid = "ff_25c_3.63v"
+        mutated = self.rewritten(
+            TIMING,
+            [
+                (
+                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns |",
+                    f"| `{cid}` | open (precondition misses 1) | -0.40 < T_su <= -0.30 ns |",
+                )
+            ],
+            (ARC_D, ARC_WEN),
+        )
+        with mock.patch.object(cl, "row_is_clean", counted):
+            for timing in (TIMING, mutated):
+                with self.subTest(timing.name):
+                    asked.clear()
+                    cl.check_out_dir(self.out, timing, PULSE)
+                    self.assertEqual((len(asked), len(set(asked))), (rows, rows))
+            asked.clear()
+            first, second = cl.record_tables(TIMING), cl.record_tables(TIMING)
+            self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
+            self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
+            self.assertEqual(len(asked), 1)
+            self.assertTrue(second.is_clean(second["arc_d"], "tt_25c_3.30v"))
+            self.assertEqual(len(asked), 2)
+
     def test_coverage_faults(self):
         errors = cl.check_out_dir(self.out, TIMING, PULSE)
         self.assertEqual(errors, [])
