@@ -124,17 +124,14 @@ def snap(v: float) -> float:
 # ---------------------------------------------------------------------------
 # Source blocks
 # ---------------------------------------------------------------------------
-def source_labels(path: str) -> list[tuple[tuple[int, int], str, float, float]]:
-    ly = kdb.Layout()
-    ly.read(path)
-    top = ly.top_cells()[0]
+def source_labels(src: kdb.Layout, top: kdb.Cell) -> list[tuple[tuple[int, int], str, float, float]]:
     out = []
-    for li in ly.layer_indexes():
-        info = ly.get_info(li)
+    for li in src.layer_indexes():
+        info = src.get_info(li)
         for s in top.shapes(li).each():
             if s.is_text():
                 out.append(((info.layer, info.datatype), s.text.string,
-                            s.text.x * ly.dbu, s.text.y * ly.dbu))
+                            s.text.x * src.dbu, s.text.y * src.dbu))
     return out
 
 
@@ -150,14 +147,16 @@ def strip_texts(layout: kdb.Layout, cell: kdb.Cell) -> None:
                 sh.erase(s)
 
 
-def import_block(layout: kdb.Layout, name: str, path: str) -> kdb.Cell:
+def import_block(layout: kdb.Layout, name: str, path: str
+                 ) -> tuple[kdb.Cell, list[tuple[tuple[int, int], str, float, float]]]:
     src = kdb.Layout()
     src.read(path)
     top = src.top_cells()[0]
+    labels = source_labels(src, top)
     dst = layout.create_cell(name)
     dst.copy_tree(top)
     strip_texts(layout, dst)
-    return dst
+    return dst, labels
 
 
 def import_half(layout: kdb.Layout) -> kdb.Cell:
@@ -232,12 +231,13 @@ def build() -> kdb.Layout:
     ly = m.ly
     m.top = ly.create_cell(TOP_CELL)
 
-    cells = {n: import_block(ly, n, os.path.join(ROOT, p)) for n, p in BLOCKS.items()}
+    cells, lab = {}, {}
+    for n, p in BLOCKS.items():
+        cells[n], lab[n] = import_block(ly, n, os.path.join(ROOT, p))
     half = import_half(ly)
     check_half_against_committed(ly, half)
 
     # -- source geometry read back from the committed blocks ---------------------
-    lab = {n: source_labels(os.path.join(ROOT, p)) for n, p in BLOCKS.items()}
     bb = {n: cells[n].dbbox() for n in cells}
     io_h, pre_h = bb["io_slice"].height(), bb["precharge_slice"].height()
     assert abs(bb["io_slice"].width() - SLICE_W) < 1e-6
