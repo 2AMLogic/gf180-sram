@@ -38,8 +38,9 @@ These tests pin the regular import, with no PDK and no klt:
 * both standalone checkers pass when run by path from an export of the
   tracked source -- no ``.git``, from a directory outside it, so the LEF
   checker's default paths resolve against its own root -- with the PASS lines
-  a checkout gives, and a removed ``CLK`` still fails each with ``missing
-  pins`` (needs klayout, skipped without it).
+  a checkout gives. With ``CLK`` removed, each reports the missing pin and
+  the correct path, including when invoked through a symlink to the export
+  with a relative input path (needs klayout, skipped without it).
 
 Run: python3 scripts/ci/test_view_pin_imports.py   (or via `npm run test`)
 """
@@ -49,7 +50,6 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -182,18 +182,21 @@ class StandaloneCheckersNeedNoGit(unittest.TestCase):
         cls._tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._tmp.cleanup)
         tmp = Path(cls._tmp.name)
-        cls.export = tmp / "export"
+        cls.export = tmp / "real" / "export"
         for rel in EXPORT_FILES:
             (cls.export / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / rel, cls.export / rel)
+        cls.export_alias = tmp / "alias"
+        cls.export_alias.symlink_to(cls.export, target_is_directory=True)
         cls.outside = tmp / "outside"
         cls.outside.mkdir()
-        cls.scratch = tmp
 
-    def run_checker(self, script: str, *args: str):
+    def run_checker(self, script: str, *args: str, through_symlink: bool = False):
+        script_root = self.export_alias if through_symlink else self.export
+        cwd = self.export_alias if through_symlink else self.outside
         proc = subprocess.run(
-            [sys.executable, str(self.export / script), *args],
-            cwd=self.outside,
+            [sys.executable, str(script_root / script), *args],
+            cwd=cwd,
             capture_output=True,
             text=True,
             check=False,
@@ -216,7 +219,7 @@ class StandaloneCheckersNeedNoGit(unittest.TestCase):
         self.assertIn("109 pins, exactly the #198 list", out)
 
     def test_gds_checker_reports_a_missing_label_by_its_export_relative_path(self):
-        gone = self.scratch / "no-clk.gds"
+        gone = self.export / "no-clk.gds"
         ly = kdb.Layout()
         ly.read(str(self.export / "layout/macro/sram_256x32.gds"))
         labels = ly.cell("sram_256x32").shapes(ly.find_layer(36, 10))
@@ -225,15 +228,19 @@ class StandaloneCheckersNeedNoGit(unittest.TestCase):
         for shape in clk:
             labels.erase(shape)
         ly.write(str(gone))
-        rc, out, err = self.run_checker("layout/macro/check_pins.py", str(gone))
-        self.assertEqual(rc, 1, err)
-        self.assertEqual(
-            out.splitlines()[:2],
-            [
-                f"FAIL: 1 pin problem(s) in {os.path.relpath(gone, self.export)}",
-                "  missing pins: ['CLK']",
-            ],
-        )
+        for through_symlink, path in ((False, str(gone)), (True, gone.name)):
+            with self.subTest(through_symlink=through_symlink):
+                rc, out, err = self.run_checker(
+                    "layout/macro/check_pins.py", path, through_symlink=through_symlink
+                )
+                self.assertEqual(rc, 1, err)
+                self.assertEqual(
+                    out.splitlines()[:2],
+                    [
+                        f"FAIL: 1 pin problem(s) in {gone.name}",
+                        "  missing pins: ['CLK']",
+                    ],
+                )
 
     def test_lef_checker_reports_a_missing_pin_by_its_export_relative_path(self):
         lines = (self.export / "views/sram_256x32.lef").read_text(
@@ -242,13 +249,18 @@ class StandaloneCheckersNeedNoGit(unittest.TestCase):
         start = [i for i, line in enumerate(lines) if line.strip() == "PIN CLK"]
         end = [i for i, line in enumerate(lines) if line.strip() == "END CLK"]
         self.assertEqual((len(start), len(end)), (1, 1))
-        gone = self.scratch / "no-clk.lef"
+        gone = self.export / "no-clk.lef"
         gone.write_text("".join(lines[: start[0]] + lines[end[0] + 1 :]), encoding="utf-8")
-        rc, out, err = self.run_checker("views/check_lef.py", "--lef", str(gone))
-        self.assertEqual(rc, 1, err)
-        reported = os.path.relpath(gone, self.export)
-        self.assertRegex(out, rf"(?m)^FAIL: \d+ problem\(s\) in {re.escape(reported)}$")
-        self.assertIn("  missing pins: ['CLK']", out.splitlines())
+        for through_symlink, path in ((False, str(gone)), (True, gone.name)):
+            with self.subTest(through_symlink=through_symlink):
+                rc, out, err = self.run_checker(
+                    "views/check_lef.py", "--lef", path, through_symlink=through_symlink
+                )
+                self.assertEqual(rc, 1, err)
+                self.assertRegex(
+                    out, rf"(?m)^FAIL: \d+ problem\(s\) in {re.escape(gone.name)}$"
+                )
+                self.assertIn("  missing pins: ['CLK']", out.splitlines())
 
 
 if __name__ == "__main__":
