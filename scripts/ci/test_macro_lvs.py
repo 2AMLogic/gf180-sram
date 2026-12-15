@@ -234,6 +234,28 @@ class TestVerdict(unittest.TestCase):
                 {"category": "hints.rejected", "severity": "warning",
                  "details": {"anchored_top_level_pin": "CLK"}}]}, "mismatch")
 
+    def test_a_cut_must_rest_on_derived_pairs_too(self):
+        for mutate in (lambda r: r.pop("derived_net_anchors"),
+                       lambda r: r["derived_net_anchors"].update(enabled=False),
+                       lambda r: r["derived_net_anchors"].update(pair_count=0)):
+            rep = copy.deepcopy(report("mismatch"))
+            mutate(rep)
+            with self.assertRaisesRegex(verdict.Fail, "klt derived no net pairs"):
+                self.check(rep, "mismatch", refused="CLK")
+
+    def test_a_mixed_rejection_is_counted_not_a_keyerror(self):
+        mixed = copy.deepcopy(report("mismatch"))
+        mixed["mismatches"] += [
+            {"category": "hints.rejected", "severity": "error",
+             "details": {"anchored_derived_net": "n1"}},
+            {"category": "hints.rejected", "severity": "error",
+             "details": {"anchored_top_level_pin": "VDD"}},
+            {"category": "hints.rejected", "severity": "error",
+             "details": {"anchored_top_level_pin": "VSS"}}]
+        with self.assertRaisesRegex(verdict.Fail,
+                                    r"refused pin anchors \['CLK', 'VDD', 'VSS'\], want exactly"):
+            self.check(mixed, "mismatch", refused="CLK")
+
     def test_each_verdict_costs_exactly_one_extraction(self):
         for rep, wanted in ((self.bound(report("match")), "match"), (report("mismatch"), "mismatch")):
             with self.subTest(wanted=wanted), self.assertRaisesRegex(verdict.Fail, "layout extractions, want exactly 1"):

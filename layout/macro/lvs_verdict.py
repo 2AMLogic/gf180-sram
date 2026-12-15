@@ -46,7 +46,8 @@ class Fail(Exception):
 def refused_pins(report: dict) -> list[str]:
     """The top-level pins whose anchor the comparer refused, in report order."""
     return [m["details"]["anchored_top_level_pin"] for m in report["mismatches"]
-            if m["category"] == "hints.rejected" and m["details"]]
+            if m["category"] == "hints.rejected"
+            and "anchored_top_level_pin" in (m["details"] or {})]
 
 
 def check(report: dict, progress: str, wanted: str, label: str, gds: str | None,
@@ -71,6 +72,9 @@ def check(report: dict, progress: str, wanted: str, label: str, gds: str | None,
         raise Fail(f"{label}: {extractions} layout extractions, want exactly 1")
     want_count("devices", devices)
     want_count("pins", pins)
+    anchors = report.get("derived_net_anchors") or {}
+    if not anchors.get("enabled") or not anchors.get("pair_count"):
+        raise Fail(f"{label}: klt derived no net pairs (options.derive_net_anchors)")
     errors = report["category_error_counts"]
     detail = f", {', '.join(f'{k} {v}' for k, v in sorted(errors.items()))}" if errors else ""
     if wanted == "match":
@@ -82,9 +86,6 @@ def check(report: dict, progress: str, wanted: str, label: str, gds: str | None,
         bound = report["environment"]["layout_sha256"]
         if gds is None or bound != hashlib.sha256(Path(gds).read_bytes()).hexdigest():
             raise Fail(f"{label}: the report binds layout sha256 {bound}, not {gds}")
-        anchors = report.get("derived_net_anchors") or {}
-        if not anchors.get("enabled") or not anchors.get("pair_count"):
-            raise Fail(f"{label}: klt derived no net pairs (options.derive_net_anchors)")
         detail += (f", {anchors['pair_count']} net pairs derived in {anchors['rounds']} rounds"
                    f" (+{anchors['skipped_occupied_count']} pinned by name), "
                    f"layout sha256 {bound[:12]}")
