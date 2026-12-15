@@ -7,7 +7,8 @@ generator (it shares only ``views/liberty_corner.py``, the corner naming
 rule and the reader of the decision record's corner table): it reads the
 delivered Liberty back with its own parser of the Liberty grammar and fails on
 
-* a file that is not ASCII, does not parse, or repeats an attribute;
+* a file that is not ASCII, does not parse, or states one attribute twice
+  in a group (the library's ``voltage_map`` once per supply);
 * a ``library`` whose name is not its file stem and the corner the decision
   record's table maps it to, or whose ``nom_temperature`` / ``nom_voltage`` /
   operating conditions are not that corner's;
@@ -267,6 +268,12 @@ def shown_axes(axes: tuple[list[Decimal], list[Decimal]]) -> str:
     return " x ".join(shown(a) for a in axes)
 
 
+def shown_group(g: Group) -> str:
+    """A group for a message, as the grammar writes it: `pin (CLK)`,
+    `timing ()`."""
+    return f"{g.name} ({g.arg})" if g.arg is not None else f"{g.name} ()"
+
+
 def numbers(text: str) -> list[Decimal]:
     """The numbers of a ``values`` / ``index`` string, or an error."""
     try:
@@ -418,6 +425,28 @@ def pulse_row(tables: dict[str, dict], label: str) -> list[str] | None:
     return None
 
 
+def repeated_attributes(g: Group, above: str = "") -> list[str]:
+    """``{path} repeats {attribute}`` for every attribute `g` states more than
+    once, then the same for each subgroup in file order: `path` is the groups
+    from the library down through `above` to `g`. A simple and a complex
+    attribute of one name collide, but the library's ``voltage_map`` calls
+    are keyed by the supply each maps, so VDD and VSS coexist."""
+    path = f"{above} / {shown_group(g)}" if above else shown_group(g)
+    stated = [n for n, _ in g.attrs]
+    for key, args in g.calls:
+        if g.name == "library" and key == "voltage_map":
+            key = f"voltage_map ({args[0]})" if args else "voltage_map ()"
+        stated.append(key)
+    out = [
+        f"{path} repeats {key}"
+        for key in dict.fromkeys(stated)
+        if stated.count(key) > 1
+    ]
+    for sub in g.groups:
+        out += repeated_attributes(sub, path)
+    return out
+
+
 def check_lib(
     text: str,
     path: Path,
@@ -442,6 +471,7 @@ def check_lib(
             f"{label}: expected one library group, found {[g.name for g in top]}"
         ]
     lib = top[0]
+    errors += [f"{where}: {e}" for e in repeated_attributes(lib)]
     try:
         sim, volts = spec[entry["liberty_corner"]]
         _process, temp, vdd = corner_parts(entry["corner_id"])
@@ -580,9 +610,9 @@ def check_lib(
                 f"{where}: {name} direction {direction!r}, the model's is {directions[owner_bits[0]]!r}"
             )
         allowed = ("voltage_name", "pg_type") if g.name == "pg_pin" else PIN_ATTRS
-        if len(set(g.names())) != len(g.names()) or set(g.names()) - set(allowed):
+        if set(g.names()) - set(allowed):
             errors.append(
-                f"{where}: {name} carries {g.names()}, expected distinct names among {allowed}"
+                f"{where}: {name} carries {g.names()}, expected names among {allowed}"
             )
     if "CLK" not in owners or owners["CLK"][1].attr("clock") not in (
         "true",
@@ -594,9 +624,9 @@ def check_lib(
     for name, (_direction, g, _bits) in owners.items():
         for t in g.sub("timing"):
             names = t.names()
-            if len(set(names)) != len(names) or set(names) - set(TIMING_ATTRS):
+            if set(names) - set(TIMING_ATTRS):
                 errors.append(
-                    f"{where}: {name} timing() attributes {names} are repeated or unknown"
+                    f"{where}: {name} timing() attributes {names} are unknown"
                 )
             kind, related, when, sense = (
                 t.attr("timing_type"),
