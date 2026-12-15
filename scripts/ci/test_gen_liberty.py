@@ -1406,6 +1406,11 @@ class CheckerTest(Scratch):
             r"t line 2: g takes at most one argument, found \['a', 'b'\]",
         ):
             cl.parse_liberty("library (l) {\n  g (a, b) { }\n}", "t")
+        with self.assertRaisesRegex(
+            cl.LibertyError,
+            r"t line 2: expected a name or value, found '\"x\\\\\\ny\"'",
+        ):
+            cl.parse_liberty('library (l) {\n  a : "x\\\ny";\n}', "t")
         with self.assertRaisesRegex(cl.LibertyError, "not a number list: '1, x'"):
             cl.numbers("1, x")
 
