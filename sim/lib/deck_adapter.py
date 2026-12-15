@@ -62,7 +62,6 @@ import hashlib
 import io
 import json
 import os
-import shutil
 import sys
 from collections import Counter
 from collections.abc import Mapping
@@ -246,9 +245,11 @@ def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root):
 
     The load-and-validate half both deck builders share: read the family
     testbench, compose the transport deck (`@@REPO_ROOT@@` -> `.`), and
-    resolve the family's staged DUT inputs (#437) -- validated only when
-    the testbench actually references the token, kept in FAMILIES order as
-    (repo-relative path, absolute source) pairs.
+    resolve the family's staged DUT inputs (#437) -- read once per request
+    into the byte snapshot every unit is staged from and the request's
+    `staged_inputs` hashes (#691), validated only when the testbench
+    actually references the token, kept in FAMILIES order as
+    (repo-relative path, bytes) pairs and empty when nothing is staged.
     """
     tb_path = Path(repo_root) / exp_dir / "testbench" / tb_name
     tb_bytes = tb_path.read_bytes()
@@ -258,9 +259,10 @@ def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root):
     staged = []
     for rel in staged_files:
         src = Path(repo_root) / rel
-        if needs_staging and not src.is_file():
-            raise FileNotFoundError(f"staged deck input not found: {src}")
-        staged.append((rel, src))
+        if needs_staging:
+            if not src.is_file():
+                raise FileNotFoundError(f"staged deck input not found: {src}")
+            staged.append((rel, src.read_bytes()))
     return tb_bytes, deck_bytes, needs_staging, staged
 
 
@@ -272,9 +274,10 @@ def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, needs_staging,
     transported as a staged deck input because the deck path silently
     drops `options.ngspice_init`), and -- when the testbench references
     the REPO_ROOT token -- the family's staged DUT inputs at their
-    repo-relative paths, wrapped as the `{id, deck, timeout_s, inputs[,
-    outputs]}` entry, with a declared output colliding with the staged
-    `.spiceinit` refused.
+    repo-relative paths, written from the request's byte snapshot so every
+    unit carries the same bytes (#691), wrapped as the `{id, deck,
+    timeout_s, inputs[, outputs]}` entry, with a declared output colliding
+    with the staged `.spiceinit` refused.
     """
     unit = stage / "units" / uid
     unit.mkdir(parents=True, exist_ok=True)
@@ -282,10 +285,10 @@ def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, needs_staging,
     (unit / "corner.inc").write_text(corner_inc_text, encoding="utf-8")
     (unit / SPICEINIT_NAME).write_text(SPICEINIT_TEXT, encoding="utf-8")
     if needs_staging:
-        for rel, src in staged:
+        for rel, data in staged:
             dest = unit / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dest)
+            dest.write_bytes(data)
     entry = {
         "id": uid,
         "deck": f"units/{uid}/{tb_name}",
@@ -367,10 +370,11 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
     # Per-family DUT staging audit (#437): the launcher-equivalent default
     # (the flat bitcell netlist only) adds no key, so the five ratified
     # families' requests stay byte-identical; a family staging anything else
-    # records exactly what it stages, with the staged bytes' sha256.
+    # records exactly what it stages, with the staged bytes' sha256 --
+    # the same snapshot every unit was written from (#691).
     if list(staged_files) != [DUT_NETLIST]:
         meta["staged_inputs"] = [
-            {"path": rel, "sha256": _sha256(src.read_bytes())} for rel, src in staged
+            {"path": rel, "sha256": _sha256(data)} for rel, data in staged
         ]
     request["x_gf180_sram_adapter"] = meta
     return request
