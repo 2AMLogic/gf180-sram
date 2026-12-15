@@ -1005,6 +1005,21 @@ class CheckerTest(Scratch):
             "rise_constraint of D hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
         )
 
+    def test_coverage_axes_must_be_json_arrays(self):
+        rise = next(t for t in self.entry["tables"] if t["table"] == "cell_rise")
+        for field in ("index_1", "index_2"):
+            # Iterating this object would yield exactly the expected coordinates.
+            malformed = dict.fromkeys(rise[field], "invalid")
+            with self.subTest(field), mock.patch.dict(rise, {field: malformed}):
+                self.assertEqual(
+                    self.errors_for(self.text),
+                    [
+                        "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): coverage entry "
+                        "('Q', 'rising_edge', '!CEN & GWEN', 'cell_rise') "
+                        "requires JSON arrays for index_1 and index_2"
+                    ],
+                )
+
     def test_values_must_match_the_coverage_report_and_the_record(self):
         changed = self.text.replace('values ("-0.40");', 'values ("-0.50");', 1)
         self.assertTrue(

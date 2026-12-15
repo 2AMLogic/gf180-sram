@@ -697,11 +697,15 @@ def check_lib(
             )
         else:
             t = want[key]
+            raw_axes = (t.get("index_1", []), t.get("index_2", []))
+            if not all(isinstance(axis, list) for axis in raw_axes):
+                errors.append(
+                    f"{where}: coverage entry {key} requires JSON arrays for index_1 and index_2"
+                )
+                continue
             try:
                 expected = [Decimal(v) for v in t["values"]]
-                axes = tuple(
-                    [Decimal(v) for v in t.get(a, [])] for a in ("index_1", "index_2")
-                )
+                axes = tuple([Decimal(v) for v in axis] for axis in raw_axes)
             except (KeyError, InvalidOperation, TypeError):
                 errors.append(f"{where}: coverage entry {key} has no numeric values")
                 continue
