@@ -40,10 +40,10 @@ a report whose status is not ``pass`` fails the step naming that status, and
 a report that is not JSON stops the step with the decoder's error and no
 verdict line; neither reaches ``lef-abstract``.
 
-PATH is a directory of symlinks to every other tool on the real PATH, so a
-stub that failed to install cannot reach the real ``uv`` or ``uvx`` while Bash
-and the verifier's utilities stay available. Verdicts are compared as the
-complete list of stdout lines holding ``klt socket-check status=``.
+PATH contains symlinks to Bash and the utilities needed before the LEF stub
+stops the verifier. The real ``uv`` and ``uvx`` are unavailable on this PATH.
+Verdicts are compared as the complete list of stdout lines holding
+``klt socket-check status=``.
 
 Run: python3 scripts/ci/test_verify_socket_check.py   (or via `npm run test`)
 """
@@ -53,6 +53,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -115,23 +116,15 @@ uvx() {{
 """
 
 
-def bin_without(dest: Path, *tools: str) -> str:
-    """A PATH value for a directory of symlinks to every executable on the
-    current PATH except tools, first match winning as in a normal lookup. Bash,
-    Python and the core utilities stay reachable even when they share a
-    directory with uv or uvx."""
+def verifier_bin(dest: Path) -> Path:
+    """Link the commands used by the verifier and stubs up to LEF abstraction."""
     dest.mkdir()
-    for entry in os.get_exec_path():
-        if not entry or not os.path.isdir(entry):
-            continue
-        for name in os.listdir(entry):
-            target = os.path.join(entry, name)
-            link = dest / name
-            if name in tools or link.is_symlink():
-                continue
-            if os.path.isfile(target) and os.access(target, os.X_OK):
-                link.symlink_to(target)
-    return str(dest)
+    for name in ("bash", "cat", "cmp", "cp", "diff", "dirname", "head", "mktemp", "python3", "rm"):
+        target = shutil.which(name)
+        if target is None:
+            raise FileNotFoundError(f"{name} is required to test views/verify.sh")
+        (dest / name).symlink_to(Path(target).absolute())
+    return dest
 
 
 class SocketCheckVerdict(unittest.TestCase):
@@ -143,7 +136,7 @@ class SocketCheckVerdict(unittest.TestCase):
         self.stubs.write_text(STUBS)
         self.report = self.tmp / "report.json"
         self.log = self.tmp / "stub.log"
-        self.bin = bin_without(self.tmp / "bin", "uv", "uvx")
+        self.bin = verifier_bin(self.tmp / "bin")
 
     def run_verifier(self, report: str, scratch: str) -> subprocess.CompletedProcess:
         """Run views/verify.sh with the stubs installed, report as the
@@ -160,7 +153,7 @@ class SocketCheckVerdict(unittest.TestCase):
             check=False,
             env={
                 **os.environ,
-                "PATH": self.bin,
+                "PATH": str(self.bin),
                 "BASH_ENV": str(self.stubs),
                 "TMPDIR": str(self.tmp / scratch),
                 "SOCKET_CHECK_REPORT": str(self.report),
