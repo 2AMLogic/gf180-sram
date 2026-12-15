@@ -34,9 +34,12 @@ must catch it:
   and a misstated floor marker each fail, and the timing record's reused copy
   must agree with the pulse record;
 * the checker, which reads the Liberty back with its own parser, rejects a
-  file that does not parse, is not ASCII, carries the wrong library name,
-  corner, operating conditions, pins, directions, ``when``, timing type,
-  table shape or a repeated table; a value that differs from the coverage
+  file that does not parse, is not ASCII, states an attribute twice in one
+  group (one rule from the library down to each table, a diagnostic naming
+  the group and the attribute; the library's two supply maps are two
+  attributes), carries the wrong library name, corner, operating
+  conditions, pins, directions, ``when``, timing type, table shape or a
+  repeated table; a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
   clean PASS row the record actually holds; a table whose two index axes are
   not the coverage report's, each axis to its own; a coverage report that is
@@ -46,6 +49,10 @@ must catch it:
 * each CLI builds its summary from the coverage report it wrote or validated:
   the generator never reads the text back and the checker reads it once, so a
   report replaced in between is never what the counts come from (#670);
+* fresh mode opens each delivered file once per invocation: the coverage
+  report and the Liberty texts are parsed from the bytes compared with the
+  regeneration, so a view whose clean bytes are put back after its parse
+  still fails that comparison (#716);
 * the Liberty corner naming rule has one owner, ``views/liberty_corner.py``:
   both commands read it from there and neither keeps a copy of its own, both
   readers of the decision record's corner table return the rule's name and
@@ -72,7 +79,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -124,17 +131,50 @@ def cli(module, *argv) -> tuple[int, str]:
 
 
 @contextmanager
-def coverage_reads() -> Iterator[list[Path]]:
-    """While the block runs, the list of every coverage report ``read_text``."""
-    reads = []
-    read_text = Path.read_text
+def read_opens(
+    select: Callable[[Path], bool], swapped: tuple[Path, bytes] | None = None
+) -> Iterator[list[Path]]:
+    """While the block runs, the paths `select` accepts among the files
+    opened through ``read_text`` or ``read_bytes``, in order. `swapped` is
+    ``(path, clean bytes)``: the path has the clean bytes written back just
+    before its second open, so a checker that opens it again finds them and
+    one that keeps its first read does not."""
+    opens: list[Path] = []
+    read_text, read_bytes = Path.read_text, Path.read_bytes
 
-    def counting(self, *args, **kwargs):
-        if self.name == Path(gl.COVERAGE_REPORT).name:
-            reads.append(self)
-        return read_text(self, *args, **kwargs)
+    def opened(self: Path, read, *args, **kwargs):
+        if swapped is not None and self == swapped[0] and opens.count(self) == 1:
+            swapped[0].write_bytes(swapped[1])
+        if select(self):
+            opens.append(self)
+        return read(self, *args, **kwargs)
 
-    with mock.patch.object(Path, "read_text", counting):
+    with (
+        mock.patch.object(
+            Path, "read_text", lambda self, *a, **k: opened(self, read_text, *a, **k)
+        ),
+        mock.patch.object(
+            Path, "read_bytes", lambda self, *a, **k: opened(self, read_bytes, *a, **k)
+        ),
+    ):
+        yield opens
+
+
+@contextmanager
+def delivered_opens(
+    out: Path, swapped: tuple[Path, bytes] | None = None
+) -> Iterator[list[Path]]:
+    """While the block runs, every file under `out` opened through
+    ``read_text`` or ``read_bytes``; `swapped` as in :func:`read_opens`."""
+    with read_opens(lambda p: p.is_relative_to(out), swapped) as opens:
+        yield opens
+
+
+@contextmanager
+def coverage_reads(out: Path) -> Iterator[list[Path]]:
+    """While the block runs, every open of the coverage report delivered
+    under `out` (a regeneration's own scratch copy is not it)."""
+    with read_opens(lambda p: p == out / gl.COVERAGE_REPORT) as reads:
         yield reads
 
 
@@ -238,6 +278,10 @@ D_HOLD_GROUP = (
     + ' (scalar) {\n          values ("0.50");\n        }\n      }\n'
 )
 A_READ_SETUP = 'when : "!CEN & GWEN";\n        rise_constraint (scalar) {\n          values ("0.00");\n        }\n        fall_constraint (scalar) {\n          values ("0.00");'
+A_VALUES_TWICE = A_READ_SETUP.replace(
+    'rise_constraint (scalar) {\n          values ("0.00");',
+    'rise_constraint (scalar) {\n          values ("0.00");\n          values ("999");',
+)
 # The PASS line the checker's CLI prints, by shipped and omitted counts, and
 # what `--fresh` appends to it.
 PASS_LINE = (
@@ -298,6 +342,34 @@ class GeneratorTest(Scratch):
                 + str(out)
             ],
         )
+
+    def test_fresh_mode_reads_each_delivered_file_once(self):
+        """`--fresh` opens each delivered file once per invocation: the
+        coverage report and every Liberty text are parsed from the bytes the
+        comparison with the regeneration uses, so a view edited before the
+        run still fails that comparison when its clean bytes are put back
+        before a second open (#716)."""
+        lib = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
+        for edited in (False, True):
+            with self.subTest(edited=edited):
+                out = self.gen(name=f"fresh-{edited}")
+                clean = (out / lib).read_bytes()
+                want = (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH)
+                if edited:
+                    (out / lib).write_bytes(clean + b"\n")
+                    want = (
+                        1,
+                        f"FAIL: {lib} differs from a fresh regeneration\n"
+                        "FAIL: 1 Liberty view check(s) failed\n",
+                    )
+                with delivered_opens(
+                    out, (out / lib, clean) if edited else None
+                ) as opens:
+                    rc, said = cli(cl, "--out-dir", out, "--fresh")
+                self.assertEqual(
+                    sorted(opens), sorted(p for p in out.rglob("*") if p.is_file())
+                )
+                self.assertEqual((rc, said), want)
 
     def test_values_are_the_conservative_end_of_the_record(self):
         out = self.gen()
@@ -437,7 +509,7 @@ class GeneratorTest(Scratch):
         for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
             with self.subTest(timing.name):
                 out = self.tmp / f"summary-{counts[0]}"
-                with coverage_reads() as reads:
+                with coverage_reads(out) as reads:
                     rc, said = cli(
                         gl,
                         "--out-dir",
@@ -884,7 +956,7 @@ class CheckerTest(Scratch):
                     cl.validate_out_dir(out, timing, PULSE),
                     ([], PASS_LINE.format(*counts).rstrip("\n")),
                 )
-                with coverage_reads() as reads:
+                with coverage_reads(out) as reads:
                     rc, said = cli(
                         cl,
                         "--out-dir",
@@ -898,7 +970,7 @@ class CheckerTest(Scratch):
                     (rc, said, len(reads)), (0, PASS_LINE.format(*counts), 1)
                 )
         out = self.gen(name="summary-fresh")
-        with coverage_reads() as reads:
+        with coverage_reads(out) as reads:
             rc, said = cli(cl, "--out-dir", out, "--fresh")
         self.assertEqual(
             (rc, said, len(reads)),
@@ -917,7 +989,7 @@ class CheckerTest(Scratch):
             cl.validate_out_dir(self.out, TIMING, PULSE),
             (cl.check_out_dir(self.out, TIMING, PULSE), None),
         )
-        with coverage_reads() as reads:
+        with coverage_reads(self.out) as reads:
             rc, said = cli(
                 cl,
                 "--out-dir",
@@ -1073,6 +1145,17 @@ class CheckerTest(Scratch):
                 'timing_type : setup_rising;\n        when : "!CEN & GWEN";',
                 'timing_type : setup_rising;\n        timing_sense : positive_unate;\n        when : "!CEN & GWEN";',
             ),
+            "repeated library attribute": (
+                self.text,
+                "nom_voltage : 3.3;",
+                "nom_voltage : 9;\n  nom_voltage : 3.3;",
+            ),
+            "repeated table values": (self.text, A_READ_SETUP, A_VALUES_TWICE),
+            "repeated voltage map": (
+                self.text,
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+            ),
         }
         for name, (text, old, new) in faults.items():
             with self.subTest(name):
@@ -1132,6 +1215,144 @@ class CheckerTest(Scratch):
         one(
             self.in_block(D_BLOCK, D_HOLD, added),
             "rise_constraint of D hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
+        )
+        one(
+            self.text.replace(
+                "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
+            ),
+            "library (sram_256x32__tt_025C_3v30) repeats nom_voltage",
+        )
+        one(
+            self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+            "bus (A) / timing () / rise_constraint (scalar) repeats values",
+        )
+        one(
+            self.text.replace(
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+            ),
+            "library (sram_256x32__tt_025C_3v30) repeats voltage_map (VDD)",
+        )
+
+    def repeated(self, text: str) -> list[str]:
+        return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
+
+    def test_an_attribute_stated_twice_in_one_group_is_rejected_once(self):
+        """One rule reads every group, the library down to a table: each
+        attribute a group states twice is one diagnostic naming the groups
+        from the library down and the attribute, in file order -- in the
+        groups a local check used to read (a pin, a timing group) and in
+        those none did (the library, an operating condition, a template, a
+        type, a table). The library's two supply maps are two attributes,
+        and the rule alone rejects each conflicting attribute of #711."""
+        lib = "library (sram_256x32__tt_025C_3v30)"
+        cell = f"{lib} / cell (sram_256x32)"
+        where = f"{self.path.name} ({self.entry['corner_id']})"
+        index = 'cell_rise (clk_to_q) {\n          index_1 ("0.080");'
+        q_block = ("    bus (Q)", "    pg_pin (VDD)")
+        twice_pin = self.in_block(
+            D_BLOCK,
+            "      direction : input;",
+            "      direction : input;\n      direction : input;",
+        )
+        twice_timing = self.in_block(
+            D_BLOCK,
+            D_HOLD_GROUP,
+            D_HOLD_GROUP.replace(
+                'related_pin : "CLK";',
+                'related_pin : "CLK";\n        related_pin : "CLK";',
+            ),
+        )
+        cases = {
+            "library, thrice": (
+                self.text.replace(
+                    "nom_voltage : 3.3;",
+                    "nom_voltage : 9;\n  nom_voltage : 9;\n  nom_voltage : 3.3;",
+                ),
+                f"{lib} repeats nom_voltage",
+            ),
+            "operating condition": (
+                self.text.replace(
+                    "    temperature : 25;",
+                    "    temperature : 125;\n    temperature : 25;",
+                ),
+                f"{lib} / operating_conditions (tt_025C_3v30) repeats temperature",
+            ),
+            "template": (
+                self.text.replace(
+                    "    variable_1 : input_net_transition;",
+                    "    variable_1 : total_output_net_capacitance;\n"
+                    "    variable_1 : input_net_transition;",
+                ),
+                f"{lib} / lu_table_template (clk_to_q) repeats variable_1",
+            ),
+            "type": (
+                self.text.replace(
+                    "    bit_width : 32;", "    bit_width : 8;\n    bit_width : 32;"
+                ),
+                f"{lib} / type (DATA_BUS) repeats bit_width",
+            ),
+            "pin": (twice_pin, f"{cell} / bus (D) repeats direction"),
+            "timing group": (
+                twice_timing,
+                f"{cell} / bus (D) / timing () repeats related_pin",
+            ),
+            "table": (
+                self.in_block(
+                    q_block,
+                    index,
+                    index.replace(
+                        'index_1 ("0.080");',
+                        'index_1 ("0.080");\n          index_1 ("0.080");',
+                    ),
+                ),
+                f"{cell} / bus (Q) / timing () / cell_rise (clk_to_q) repeats index_1",
+            ),
+            "simple and complex of one name": (
+                self.text.replace(
+                    "  capacitive_load_unit (1, pf);",
+                    "  capacitive_load_unit (1, pf);\n  capacitive_load_unit : 1;",
+                ),
+                f"{lib} repeats capacitive_load_unit",
+            ),
+            "two maps naming no supply": (
+                self.text.replace(
+                    "  voltage_map (VSS, 0);",
+                    "  voltage_map ();\n  voltage_map ();\n  voltage_map (VSS, 0);",
+                ),
+                f"{lib} repeats voltage_map ()",
+            ),
+        }
+        self.assertIn("  voltage_map (VDD, 3.3);\n  voltage_map (VSS, 0);", self.text)
+        self.assertEqual(self.repeated(self.text), [])
+        a_table = f"{cell} / bus (A) / timing () / rise_constraint (scalar)"
+        vdd_twice = self.text.replace(
+            "voltage_map (VDD, 3.3);",
+            "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+        )
+        issues = {
+            "nom_voltage": (
+                self.text.replace(
+                    "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
+                ),
+                f"{lib} repeats nom_voltage",
+            ),
+            "values": (
+                self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+                f"{a_table} repeats values",
+            ),
+            "VDD map": (vdd_twice, f"{lib} repeats voltage_map (VDD)"),
+        }
+        for name, (text, message) in (cases | issues).items():
+            with self.subTest(name):
+                self.assertEqual(self.repeated(text), [message])
+                self.assertIn(f"{where}: {message}", self.errors_for(text))
+        for name, (text, message) in issues.items():
+            with self.subTest(name):
+                self.assertEqual(self.errors_for(text), [f"{where}: {message}"])
+        self.assertEqual(
+            self.repeated(vdd_twice.replace(A_READ_SETUP, A_VALUES_TWICE)),
+            [f"{lib} repeats voltage_map (VDD)", f"{a_table} repeats values"],
         )
 
     def test_coverage_axes_must_be_json_arrays(self):
@@ -1291,6 +1512,76 @@ class CheckerTest(Scratch):
                 "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:P 6:P 8:P 10:P`']"
             ],
         )
+
+    def test_clkq_citations_follow_their_edge_even_when_both_measurements_match(self):
+        rise, fall = "3.622..3.622", "3.590..3.590"
+        equal = self.rewritten(
+            TIMING, [(f"| {rise} | {fall} |", f"| {fall} | {fall} |")]
+        )
+        out = self.gen(equal)
+        with self.subTest("rise table cites the fall column"):
+            error = (
+                f"tt_25c_3.30v: Q cell_rise cites {fall!r}, "
+                f"but the CLK-to-Q rise (ns) column of clkq_c20 contains {rise!r}"
+            )
+            self.assertEqual(cl.check_out_dir(out, TIMING, PULSE), [error])
+        with self.subTest("both columns contain the same measurement"):
+            self.assertEqual(cl.check_out_dir(out, equal, PULSE), [])
+
+    def test_clkq_tables_reject_valid_pulse_citations(self):
+        pulse = next(
+            t
+            for t in self.entry["tables"]
+            if t["pin"] == "CLK" and t["deck"] == ["high"]
+        )
+        q_block = self.block("    bus (Q)", "    pg_pin (VDD)")
+        changed = q_block
+        expected = []
+        for name in ("cell_rise", "cell_fall"):
+            table = next(
+                t
+                for t in self.entry["tables"]
+                if t["pin"] == "Q" and t["table"] == name
+            )
+            old_values = ", ".join(table["values"])
+            count = len(table["values"])
+            table.update(
+                record_file=pulse["record_file"],
+                **{
+                    field: pulse[field] * count
+                    for field in ("values", "record", "deck", "record_corner", "map")
+                },
+            )
+            pulse_values = ", ".join(table["values"])
+            changed = changed.replace(
+                f'values ("{old_values}")', f'values ("{pulse_values}")'
+            )
+            expected.append(
+                f"tt_25c_3.30v: Q {name} requires timing_record for CLK-to-Q, got 'pulse_record'"
+            )
+
+        self.path.write_text(self.text.replace(q_block, changed))
+        (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(self.report))
+        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), expected)
+
+    def test_clkq_trace_requires_the_expected_header_and_row_width(self):
+        for name, old, new in (
+            (
+                "swapped column titles",
+                "CLK-to-Q rise (ns) | CLK-to-Q fall (ns)",
+                "CLK-to-Q fall (ns) | CLK-to-Q rise (ns)",
+            ),
+            ("short row", "3.622..3.622 | 3.590..3.590 |", "3.622..3.622 |"),
+        ):
+            with self.subTest(name):
+                timing = self.rewritten(
+                    TIMING, [(old, new)], ("#### `clkq_c20`", "#### `clkq_c100`")
+                )
+                self.assertIn(
+                    "tt_25c_3.30v: Q cell_rise requires a clkq_c20 row "
+                    "with the expected CLK-to-Q columns",
+                    cl.check_out_dir(self.out, timing, PULSE),
+                )
 
     def test_shipped_corner_whose_record_row_is_not_clean(self):
         cid = "ff_25c_3.63v"

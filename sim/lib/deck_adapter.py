@@ -64,7 +64,6 @@ import json
 import os
 import sys
 from collections import Counter
-from collections.abc import Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -633,35 +632,29 @@ MC_KEYS = {
 
 
 def mc_mode(family):
-    """The MC deck mode (run_mc_campaign.py --mode) for one FAMILIES entry.
+    """The deck mode for a family in MC_KEYS, as the `(kind, datafile,
+    label)` planning, staging and reduction consume directly.
 
     The MC pool stages the deterministic grid's own testbenches, so the mode
     is that family's mode -- the output filename its testbench writes and
     the result label -- with `snm` mapped to the two-instance `snm-pair`
-    and `direct` passed through. It is never declared a second time.
+    and `direct` passed through. It is never declared a second time, and
+    never round-tripped through a string inside the adapter: the parsed
+    values pass straight to every caller, and only a request or a
+    reduction result carries the string (format_mc_mode).
     """
+    if family not in MC_KEYS:
+        raise KeyError(family)
     kind, datafile, label = parse_mode(FAMILIES[family][2])
+    return ("direct", None, None) if kind == "direct" else ("snm-pair", datafile, label)
+
+
+def format_mc_mode(kind, datafile, label):
+    """The MC mode string a request or a reduction result records
+    (run_mc_campaign.py --mode): `direct` or `snm-pair:<datafile>:<label>`."""
     return "direct" if kind == "direct" else f"snm-pair:{datafile}:{label}"
 
 
-class _MCFamilies(Mapping):
-    """`family -> (mc_mode(family), default --key)`, derived from FAMILIES on
-    every access so a change there reaches the MC builders and reducer."""
-
-    def __getitem__(self, family):
-        return mc_mode(family), MC_KEYS[family]
-
-    def __iter__(self):
-        return iter(MC_KEYS)
-
-    def __len__(self):
-        return len(MC_KEYS)
-
-    def __repr__(self):
-        return repr({family: self[family] for family in MC_KEYS})
-
-
-MC_FAMILIES = _MCFamilies()
 MC_UNIT_PREFIX = "mc"
 # Batch kinds, in the order run_mc_campaign.main() runs them, with the
 # sw_stat_mismatch each uses (None = the caller's --nc-mismatch-scale).
@@ -669,16 +662,6 @@ MC_KINDS = (("mm", 1), ("ctrl", 0), ("nc", None))
 
 RESULT_RE = mc.RESULT_RE
 RESULT_ERROR_RE = mc.RESULT_ERROR_RE
-
-
-def parse_mc_mode(mode):
-    """('direct',None,None) | ('snm-pair',datafile,label): the two modes mc_mode emits."""
-    if mode == "direct":
-        return "direct", None, None
-    if mode.startswith("snm-pair:"):
-        _, datafile, label = mode.split(":", 2)
-        return "snm-pair", datafile, label
-    raise ValueError(f"unsupported MC mode {mode!r}")
 
 
 def mc_unit_id(cid, kind, index, side=None):
@@ -695,8 +678,7 @@ def _parse_corner(spec):
 
 def mc_plan(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0, nc_vdd=None):
     """Ordered manifest of every sample unit; seeds come from mc.derive_seed."""
-    mode, _key = MC_FAMILIES[family]
-    kind_of_mode = parse_mc_mode(mode)[0]
+    mode_kind, _datafile, _label = mc_mode(family)
     counts = {"mm": n, "ctrl": n_control, "nc": n_nc}
     manifest = []
     for spec in corner_specs:
@@ -706,7 +688,7 @@ def mc_plan(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale
             sw = nc_mismatch_scale if sw is None else sw
             unit_vdd = nc_vdd if (kind == "nc" and nc_vdd is not None) else vdd
             for i in range(max(0, counts[kind])):
-                sides = ("L", "R") if kind_of_mode == "snm-pair" else (None,)
+                sides = ("L", "R") if mode_kind == "snm-pair" else (None,)
                 for side in sides:
                     k = f"{kind}-{side}" if side else kind
                     manifest.append({
@@ -729,8 +711,8 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     if len(corner_specs) < 2:
         raise ValueError("at least two corners are required (nominal-only is not an MC campaign)")
     exp_dir, tb_name, _, staged_files = FAMILIES[family]
-    mode, key = MC_FAMILIES[family]
-    kind, datafile, _label = parse_mc_mode(mode)
+    kind, datafile, label = mc_mode(family)
+    key = MC_KEYS[family]
     tb_bytes, deck_bytes, needs_staging, staged = _load_testbench_and_staged(
         exp_dir, tb_name, staged_files, repo_root
     )
@@ -755,7 +737,7 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     request["x_gf180_sram_adapter"] = {
         "campaign": "monte-carlo",
         "family": family,
-        "mode": mode,
+        "mode": format_mc_mode(kind, datafile, label),
         "key": key,
         "testbench": f"{exp_dir}/testbench/{tb_name}",
         "testbench_sha256": _sha256(tb_bytes),
@@ -794,9 +776,8 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
     never read as a PASS.
     """
     meta = request.get("x_gf180_sram_adapter") or {}
-    mode, default_key = MC_FAMILIES[family]
-    kind, datafile, label = parse_mc_mode(mode)
-    key = key or default_key
+    kind, datafile, label = mc_mode(family)
+    key = key or MC_KEYS[family]
     manifest = meta.get("units") or []
     composed = meta.get("composed_deck_sha256") or None
     base = Path(outdir or report.get("outdir") or ".")
@@ -901,7 +882,8 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
 
     ok = not coverage_errors and not infra
     return {
-        "family": family, "mode": mode, "key": key, "expected_units": len(expected),
+        "family": family, "mode": format_mc_mode(kind, datafile, label), "key": key,
+        "expected_units": len(expected),
         "expected_deck_sha256": composed,
         "coverage_errors": coverage_errors, "infra_failures": infra,
         "batches": batches, "measurements": measurements,
@@ -937,7 +919,7 @@ def main(argv=None):
                    help="the request `build` wrote: expect exactly its corners and deck sha256 "
                         "(required to grade a bounded run; without it all 27 corners are expected)")
     mb = sub.add_parser("mc-build")
-    mb.add_argument("family", choices=sorted(MC_FAMILIES))
+    mb.add_argument("family", choices=sorted(MC_KEYS))
     mb.add_argument("--corner", action="append", required=True, dest="corners", metavar="process:temp:vdd")
     mb.add_argument("--n", type=int, default=100)
     mb.add_argument("--n-control", type=int, default=8)
@@ -949,7 +931,7 @@ def main(argv=None):
     mb.add_argument("--request-out", required=True)
     mb.add_argument("--pdk-dir")
     mr = sub.add_parser("mc-reduce")
-    mr.add_argument("family", choices=sorted(MC_FAMILIES))
+    mr.add_argument("family", choices=sorted(MC_KEYS))
     mr.add_argument("request")
     mr.add_argument("report")
     mr.add_argument("--outdir")
