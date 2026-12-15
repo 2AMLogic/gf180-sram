@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Tests for the characterization report's record selection (issues #664,
-#669).
+#669) and for each campaign record being read once (#729).
 
 No ngspice, no PDK, no fleet, no scratch tree: every test runs
 `generate_report.main()` -- the entry point
 `scripts/ci/check_evidence_format.py` re-renders the committed report
 through -- over the real committed records, with only
-`render_signoff_table.latest_record_for_claim` wrapped.
+`render_signoff_table.latest_record_for_claim` wrapped (and, for the open
+count, `Path.read_bytes` / `Path.read_text`).
 
 Why these tests exist. The report promises that every number traces to a
 source record in its provenance table, and it cites each record in more
@@ -19,8 +20,10 @@ renders, so selecting a record twice can land on two records: a record
 superseded between the two selections made the provenance table and the
 worst-case table cite one record while the embedded section cited another
 -- no error, and invisible to the CI byte-identity gate (a regenerated
-artifact always matches its own generator). These tests make the
-guarantee mechanical:
+artifact always matches its own generator). The same held for reading a
+selected record again: the selector read it for its Claim line and the
+Monte Carlo section reopened it for the text it embeds. These tests make
+the guarantee mechanical:
 
   - each campaign, and each 27-corner claim, is selected exactly once per
     report, through the shared claim selector the provenance section
@@ -28,6 +31,8 @@ guarantee mechanical:
   - a selector that answers a second lookup with a different record
     cannot split the report: every section that cites a record cites the
     one the single selection chose;
+  - each campaign record is opened exactly once per report, by that
+    selection, and the embedded text is what that open read;
   - under either wrapper the report is byte-identical to the committed
     `measurements/characterization-report.md`.
 
@@ -51,6 +56,8 @@ sys.path.insert(0, str(REPO / "measurements"))
 import generate_report  # noqa: E402
 
 SELECT_LATEST = generate_report.signoff.latest_record_for_claim
+SelectedRecord = generate_report.signoff.SelectedRecord
+Selector = Callable[[Path, str], SelectedRecord]
 COMMITTED_REPORT = REPO / "measurements" / "characterization-report.md"
 MC_LOOKUPS = [
     (generate_report.REPO_ROOT / "sim" / slug / "mc" / "records", claim)
@@ -142,7 +149,7 @@ def latest_citations() -> dict[str, dict[str, str]]:
     record the shared claim selector picks right now."""
     return {
         label: {
-            section: generate_report.rel(SELECT_LATEST(records_dir, claim))
+            section: generate_report.rel(SELECT_LATEST(records_dir, claim).path)
             for section in SECTIONS
         }
         for (records_dir, claim), label in zip(MC_LOOKUPS, LABELS)
@@ -154,7 +161,7 @@ def latest_corner_citations() -> dict[str, dict[str, str]]:
     family, the record the shared claim selector picks right now."""
     return {
         family: {
-            section: generate_report.rel(SELECT_LATEST(records_dir, claim))
+            section: generate_report.rel(SELECT_LATEST(records_dir, claim).path)
             for section in CORNER_SECTIONS
         }
         for family, (records_dir, claim) in zip(RECORD_CLAIMS, CORNER_LOOKUPS)
@@ -162,7 +169,7 @@ def latest_corner_citations() -> dict[str, dict[str, str]]:
 
 
 class Report(unittest.TestCase):
-    def render(self, selector: Callable[[Path, str], Path]) -> str:
+    def render(self, selector: Selector) -> str:
         """main()'s stdout with render_signoff_table's claim selector
         replaced by `selector`, called with the records dir and the Claim
         substring the generator passes it."""
@@ -178,9 +185,7 @@ class Report(unittest.TestCase):
         self.assertEqual(status, 0)
         return out.getvalue()
 
-    def superseding_selector(
-        self, lookups: list[tuple[Path, str]]
-    ) -> Callable[[Path, str], Path]:
+    def superseding_selector(self, lookups: list[tuple[Path, str]]) -> Selector:
         """A claim selector that answers the first lookup of each claim in
         `lookups` with its latest record and every later lookup of the same
         claim with a different record from the same directory: a second
@@ -188,14 +193,16 @@ class Report(unittest.TestCase):
         visible between the two."""
         looked_up: set[tuple[Path, str]] = set()
 
-        def selector(records_dir: Path, claim: str) -> Path:
+        def selector(records_dir: Path, claim: str) -> SelectedRecord:
             latest = SELECT_LATEST(records_dir, claim)
             key = (records_dir, claim)
             if key in lookups:
                 if key in looked_up:
-                    others = [p for p in sorted(records_dir.glob("*.md")) if p != latest]
+                    others = [
+                        p for p in sorted(records_dir.glob("*.md")) if p != latest.path
+                    ]
                     self.assertTrue(others, f"{records_dir} holds a single record")
-                    return others[0]
+                    return SelectedRecord(others[0], others[0].read_bytes())
                 looked_up.add(key)
             return latest
 
@@ -241,6 +248,41 @@ class SecondLookupCannotSplitTheCornerEvidence(Report):
     def test_a_different_record_on_a_second_lookup_is_never_rendered(self):
         report = self.render(self.superseding_selector(CORNER_LOOKUPS))
         self.assertEqual(corner_citations(report), latest_corner_citations())
+        self.assertEqual(report, COMMITTED_REPORT.read_text())
+
+
+class ReadsEachCampaignRecordOnce(Report):
+    """The Monte Carlo sections' text is what the selection read (#729).
+    select_mc_record() used to reopen the chosen campaign record for the
+    text it embeds, so a record replaced between the Claim check and that
+    open was cited as one version and embedded as another. The claim
+    selector now hands back the bytes it read, and that is the text: every
+    campaign record on disk is opened exactly once per report, by the scan
+    that selects it."""
+
+    def test_each_campaign_record_is_opened_exactly_once_per_report(self):
+        records = {
+            path
+            for records_dir, _claim in MC_LOOKUPS
+            for path in records_dir.glob("*.md")
+        }
+        opens: list[Path] = []
+        read_bytes, read_text = Path.read_bytes, Path.read_text
+
+        def counting(read):
+            def wrapped(path: Path):
+                if path in records:
+                    opens.append(path)
+                return read(path)
+
+            return wrapped
+
+        with (
+            mock.patch.object(Path, "read_bytes", counting(read_bytes)),
+            mock.patch.object(Path, "read_text", counting(read_text)),
+        ):
+            report = self.render(SELECT_LATEST)
+        self.assertEqual(sorted(opens), sorted(records))
         self.assertEqual(report, COMMITTED_REPORT.read_text())
 
 

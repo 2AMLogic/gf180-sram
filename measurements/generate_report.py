@@ -167,14 +167,15 @@ def parse_md_table(text: str, heading_prefix: str) -> list[list[str]]:
 
 def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, str]:
     """The campaign's latest record, chosen by the same claim selector the
-    Provenance section names, with its text loaded once. Every Monte Carlo
-    section of the report is rendered from this one (path, text) pair, so a
-    record that appears under sim/*/mc/records/ while the report is being
-    built cannot leave the provenance table and the summary citing one
-    campaign while the detail embeds another."""
+    Provenance section names, with its text decoded from the bytes that
+    selection read (#729). Every Monte Carlo section of the report is
+    rendered from this one (path, text) pair, so a record that appears
+    under sim/*/mc/records/ while the report is being built cannot leave
+    the provenance table and the summary citing one campaign while the
+    detail embeds another."""
     records_dir = REPO_ROOT / "sim" / slug / "mc" / "records"
     record = signoff.latest_record_for_claim(records_dir, claim_substring)
-    return record, record.read_text()
+    return record.path, signoff.decode_record(record.data)
 
 
 def mc_summary(record: Path, text: str) -> dict:

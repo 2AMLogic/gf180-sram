@@ -44,9 +44,9 @@ Honesty contract, load-bearing, all in the output's `mint` block:
   fixed order) so the signoff manifest can cite it with a content hash the
   grader verifies inside the envelope -- the same pin discipline items
   3/4/7's citations use for their own inputs. Each selected record is read
-  once (#675): the same bytes feed its own digest, the aggregate and the
-  parsed values, so the three cannot come from different versions of one
-  path.
+  once, by the claim selector that recognizes its Claim line (#675, #729):
+  the same bytes feed its own digest, the aggregate and the parsed values,
+  so the three cannot come from different versions of one path.
 
 Verdict rule, per `spec/sram.md`'s "### Signoff definition" (the same rule
 `sim/lib/render_signoff_table.py` applies):
@@ -123,11 +123,13 @@ def main() -> int:
     # exactly the files whose values the envelope transcribes.
     aggregate = hashlib.sha256()
     for family, (records_subdir, claim, key, _unit) in RECORD_CLAIMS.items():
-        record_path = latest_record_for_claim(sim_dir / records_subdir, claim)
-        # One read per selected record (#675): the same bytes feed its
-        # digest, the aggregate pin and the parsed values, so a record
-        # replaced under this run cannot leave the three disagreeing.
-        record_bytes = record_path.read_bytes()
+        # One read per selected record (#675, #729): the selector reads it
+        # to recognize its Claim line, and those bytes feed its digest, the
+        # aggregate pin and the parsed values, so a record replaced under
+        # this run cannot leave the Claim check and any of them disagreeing.
+        record_path, record_bytes = latest_record_for_claim(
+            sim_dir / records_subdir, claim
+        )
         records.append(
             {
                 "file": record_path.relative_to(repo_root).as_posix(),

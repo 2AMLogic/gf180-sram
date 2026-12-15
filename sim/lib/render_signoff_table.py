@@ -146,37 +146,52 @@ RESULT_RE = re.compile(r"RESULT:\s*(\w+)\s*=\s*([-+0-9.eE]+)\s*;?")
 ROW_RE = re.compile(r"^\s*-\s*\*\*(\S+)\*\*:\s*(.*)$")
 
 
-def latest_record_for_claim(records_dir: Path, claim_substring: str) -> Path:
-    """Return the most recent record file (by <record-id> filename, which
-    sorts chronologically -- see sim/README.md's <record-id> convention)
-    under records_dir whose Claim line contains claim_substring."""
-    candidates = []
-    for path in sorted(records_dir.glob("*.md")):
-        text = path.read_text()
-        for line in text.splitlines():
-            if line.startswith("- **Claim**:") and claim_substring in line:
-                candidates.append(path)
-                break
-    if not candidates:
-        raise SystemExit(
-            f"no record under {records_dir} has a Claim containing "
-            f"{claim_substring!r}"
-        )
-    # <record-id> = <YYYYMMDD>-<HHMMSS>-<short-sha> sorts chronologically as
-    # a plain string; take the lexicographically-last (= most recent).
-    return sorted(candidates)[-1]
-
-
 def decode_record(data: bytes) -> str:
     """A record's bytes as `Path.read_text()` returns the file's: the
     default text encoding, errors strict, universal newlines."""
     return io.TextIOWrapper(io.BytesIO(data)).read()
 
 
+class SelectedRecord(NamedTuple):
+    """What latest_record_for_claim() returns: the record it chose, and the
+    bytes it read to recognize that record's Claim line (#729). Every
+    consumer that needs the selected record's content -- the per-corner
+    parse, the digests, the embedded text -- takes these bytes rather than
+    opening the path again, so the Claim check and what is derived from the
+    record cannot come from different versions of one path."""
+
+    path: Path
+    data: bytes
+
+
+def latest_record_for_claim(records_dir: Path, claim_substring: str) -> SelectedRecord:
+    """Return the most recent record file (by <record-id> filename, which
+    sorts chronologically -- see sim/README.md's <record-id> convention)
+    under records_dir whose Claim line contains claim_substring, together
+    with the bytes it was read as."""
+    # <record-id> = <YYYYMMDD>-<HHMMSS>-<short-sha> sorts chronologically as
+    # a plain string, so the scan runs oldest to newest and the last match
+    # it keeps is the lexicographically-last (= most recent) one.
+    latest: SelectedRecord | None = None
+    for path in sorted(records_dir.glob("*.md")):
+        data = path.read_bytes()
+        for line in decode_record(data).splitlines():
+            if line.startswith("- **Claim**:") and claim_substring in line:
+                latest = SelectedRecord(path, data)
+                break
+    if latest is None:
+        raise SystemExit(
+            f"no record under {records_dir} has a Claim containing "
+            f"{claim_substring!r}"
+        )
+    return latest
+
+
 def parse_record_text(text: str) -> dict[str, dict[str, float] | str]:
     """parse_record()'s per-corner Result-row parse over a record's text
     (decode_record() output), for a caller that already holds the record's
-    bytes -- sim/lib/mint_sim_envelope.py, which hashes them too (#675)."""
+    bytes -- the ones latest_record_for_claim() read (#729), which
+    sim/lib/mint_sim_envelope.py hashes too (#675)."""
     per_corner: dict[str, dict[str, float] | str] = {}
     for line in text.splitlines():
         m = ROW_RE.match(line)
@@ -291,21 +306,22 @@ class CornerEvidence(NamedTuple):
 def load_evidence(repo_root: Path) -> CornerEvidence:
     """Select and parse every RECORD_CLAIMS family's latest record under
     repo_root/sim: one claim selection and one per-corner parse per family,
-    so the consumers that share the result -- render(), and
-    measurements/generate_report.py's worst-case table and embedded signoff
-    section -- cannot each land on a different record of the same claim."""
+    the parse over the bytes the selection read (#729), so the consumers
+    that share the result -- render(), and measurements/generate_report.py's
+    worst-case table and embedded signoff section -- cannot each land on a
+    different record of the same claim."""
     sim_dir = repo_root / "sim"
     # The five records come from RECORD_CLAIMS (see its comment): same
     # (records dir, Claim substring) pairs render() has always resolved, now
     # shared with mint_sim_envelope.py and measurements/generate_report.py.
-    records = {
-        family: latest_record_for_claim(sim_dir / records_rel, claim)
-        for family, (records_rel, claim, _metric, _unit) in RECORD_CLAIMS.items()
-    }
-    values = {
-        family: measured_values(parse_record(records[family]), metric)
-        for family, (_records_rel, _claim, metric, _unit) in RECORD_CLAIMS.items()
-    }
+    records: dict[str, Path] = {}
+    values: dict[str, dict[str, float | None]] = {}
+    for family, (records_rel, claim, metric, _unit) in RECORD_CLAIMS.items():
+        selected = latest_record_for_claim(sim_dir / records_rel, claim)
+        records[family] = selected.path
+        values[family] = measured_values(
+            parse_record_text(decode_record(selected.data)), metric
+        )
     return CornerEvidence(records, values)
 
 
