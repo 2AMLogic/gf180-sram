@@ -676,14 +676,26 @@ def _parse_corner(spec):
     return tuple(parts)
 
 
-def mc_plan(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0, nc_vdd=None):
-    """Ordered manifest of every sample unit; seeds come from mc.derive_seed."""
+def _plan_mc(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0, nc_vdd=None):
+    """`(corner ids, manifest)` from one planning pass over `corner_specs`.
+
+    The ids are every requested corner's base id in caller order, recorded
+    before that corner's samples are expanded -- so they still list every
+    requested corner when all sample counts are zero -- and the manifest
+    is the ordered manifest of every sample unit; seeds come from
+    mc.derive_seed. Both derive from the one parse of `corner_specs`, so a
+    request's unit manifest and its `corners` metadata describe the same
+    inputs even when the caller edits its list while the units are staged
+    (#758). An id is always the requested corner's own, never one derived
+    from an `nc_vdd` override, because it keys the seeds.
+    """
     mode_kind, _datafile, _label = mc_mode(family)
     counts = {"mm": n, "ctrl": n_control, "nc": n_nc}
-    manifest = []
+    cids, manifest = [], []
     for spec in corner_specs:
         process, temp, vdd = _parse_corner(spec)
         cid = mc.corner_id(process, temp, vdd)
+        cids.append(cid)
         for kind, sw in MC_KINDS:
             sw = nc_mismatch_scale if sw is None else sw
             unit_vdd = nc_vdd if (kind == "nc" and nc_vdd is not None) else vdd
@@ -698,7 +710,16 @@ def mc_plan(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale
                         "seed": mc.derive_seed(seed, cid, k, i),
                         "sw_stat_mismatch": sw,
                     })
-    return manifest
+    return cids, manifest
+
+
+def mc_plan(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0, nc_vdd=None):
+    """Ordered manifest of every sample unit; seeds come from mc.derive_seed.
+
+    The manifest half of `_plan_mc`, for a caller that wants the units
+    alone; a request is assembled from both halves."""
+    return _plan_mc(family, corner_specs, n=n, n_control=n_control, n_nc=n_nc, seed=seed,
+                    nc_mismatch_scale=nc_mismatch_scale, nc_vdd=nc_vdd)[1]
 
 
 def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, seed,
@@ -706,7 +727,9 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     """Stage one unit dir per MC sample and return the deck-list request.
 
     Request fields are `decks`/`options`/`models` only -- no generated-corner or
-    `monte_carlo` fields. The plan (seed per unit) rides in `x_gf180_sram_adapter`.
+    `monte_carlo` fields. The plan (seed per unit) rides in `x_gf180_sram_adapter`,
+    whose `corners` is the planned id list the units were planned from, never
+    a second read of `corner_specs`.
     """
     if len(corner_specs) < 2:
         raise ValueError("at least two corners are required (nominal-only is not an MC campaign)")
@@ -722,8 +745,8 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     else:
         model_file = f"$PDK_ROOT/{MODEL_REL}"
 
-    manifest = mc_plan(family, corner_specs, n=n, n_control=n_control, n_nc=n_nc, seed=seed,
-                       nc_mismatch_scale=nc_mismatch_scale, nc_vdd=nc_vdd)
+    cids, manifest = _plan_mc(family, corner_specs, n=n, n_control=n_control, n_nc=n_nc, seed=seed,
+                              nc_mismatch_scale=nc_mismatch_scale, nc_vdd=nc_vdd)
     stage = Path(stage_dir)
     decks = []
     for m in manifest:
@@ -743,7 +766,7 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
         "testbench_sha256": _sha256(tb_bytes),
         "composed_deck_sha256": _sha256(deck_bytes),
         "base_seed": seed,
-        "corners": [mc.corner_id(*_parse_corner(c)) for c in corner_specs],
+        "corners": cids,
         "n_mismatch": n, "n_determinism_control": n_control, "n_negative_control": n_nc,
         "nc_mismatch_scale": nc_mismatch_scale, "nc_vdd": nc_vdd,
         # The pinned .spiceinit every unit carries (#338); see build_request.
