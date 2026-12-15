@@ -77,10 +77,11 @@ check_view() { # step name gds pin_count
 
   hr "$step. $name: klt socket-check (released klt $KLT_VERSION)"
   $KLT socket-check "$gds" --socket "$socket" --format json > "$WORK/$name.socket-check.json"
-  python3 -c "import json; print(json.load(open('$WORK/$name.socket-check.json'))['status'])" \
-    > "$WORK/$name.socket-check.status"
-  if [ "$(cat "$WORK/$name.socket-check.status")" != "pass" ]; then
-    echo "FAIL: klt socket-check status=$(cat "$WORK/$name.socket-check.status") (expected pass)"
+  local status
+  status="$(python3 -c "import json, sys; print(json.load(sys.stdin)['status'])" \
+    < "$WORK/$name.socket-check.json")"
+  if [ "$status" != "pass" ]; then
+    echo "FAIL: klt socket-check status=$status (expected pass)"
     exit 1
   fi
   echo "PASS: klt socket-check status=pass (outline + all $pins pins)"
