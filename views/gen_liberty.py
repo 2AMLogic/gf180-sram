@@ -94,8 +94,10 @@ ROOT = HERE.parent
 
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
+sys.path.insert(0, str(ROOT))
 
 from corner_matrix import corners, corner_id, corner_ids  # noqa: E402
+from design import check_macro_pins  # noqa: E402
 from liberty_corner import (  # noqa: E402
     CornerTableError,
     corner_parts,
@@ -267,12 +269,7 @@ def lef_area(path: Path) -> str:
 def pin_widths() -> dict[str, int]:
     """``{bus: bit width}`` in the #198 order, from the single owner of the pin
     list (``design/check_macro_pins.py``), the list the LEF is checked against."""
-    sys.path.insert(0, str(ROOT))
-    from layout.common import load_module  # noqa: E402  (path-injected import)
-
-    expected = load_module(
-        "_check_macro_pins_gen_liberty", "design/check_macro_pins.py"
-    ).expected()
+    expected = check_macro_pins.expected()
     names = list(dict.fromkeys(name.split("[")[0] for name in expected))
     if names != list(SIGNAL_PINS) + ["VDD", "VSS"]:
         raise RecordError(

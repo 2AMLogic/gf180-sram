@@ -59,8 +59,10 @@ ROOT = HERE.parent
 
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
+sys.path.insert(0, str(ROOT))
 
 from corner_matrix import corner_ids  # noqa: E402
+from design import check_macro_pins  # noqa: E402
 from liberty_corner import (  # noqa: E402
     CornerNameError,
     CornerTableError,
@@ -293,15 +295,11 @@ def numbers(text: str) -> list[Decimal]:
 def expected_pins() -> tuple[list[str], dict[str, str]]:
     """``(every pin bit, {pin bit: liberty direction})`` from the single owner
     of the pin list and from the behavioural model the LEF is checked against."""
-    sys.path.insert(0, str(ROOT))
-    from layout.common import load_module  # noqa: E402  (path-injected import)
-
-    pins = load_module("_check_macro_pins_liberty", "design/check_macro_pins.py")
     directions = {
         pin: {"INPUT": "input", "OUTPUT": "output", "INOUT": "inout"}[d]
-        for pin, d in pins.verilog_port_directions(str(MODEL)).items()
+        for pin, d in check_macro_pins.verilog_port_directions(str(MODEL)).items()
     }
-    return pins.expected(), directions
+    return check_macro_pins.expected(), directions
 
 
 def spec_corners() -> dict[str, tuple[str, str]]:

@@ -117,6 +117,7 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(_HERE, "..")))
 
+from design import check_macro_pins  # noqa: E402  (repo root put on sys.path above)
 from layout.common import L_METAL3, ROOT, load_module  # noqa: E402  (repo root put on sys.path above)
 
 MACRO_GDS = "layout/macro/sram_256x32.gds"
@@ -189,14 +190,14 @@ def build_descriptor(array_gen, rows: int, cols: int) -> dict:
     }
 
 
-def build_macro_descriptor(gds_path: str, model_path: str, pins_mod) -> dict:
+def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
     """``klt.socket/1`` descriptor of the full macro: the top cell's bounding
-    box, and one pin per name of ``pins_mod.expected()`` where the GDS labels
-    it, classified from the model's port declarations."""
+    box, and one pin per name of ``check_macro_pins.expected()`` where the
+    GDS labels it, classified from the model's port declarations."""
     import klayout.db as kdb
 
-    names = pins_mod.expected()
-    directions = pins_mod.verilog_port_directions(model_path)
+    names = check_macro_pins.expected()
+    directions = check_macro_pins.verilog_port_directions(model_path)
     if sorted(directions) != sorted(names):
         raise SystemExit(f"{model_path}: its ports differ from the expected() pin list")
 
@@ -289,9 +290,8 @@ def main() -> None:
         write_descriptor(build_descriptor(array_gen, rows, cols), args.out)
 
     if args.target in ("all", "macro"):
-        pins_mod = load_module("_gen_socket_macro_pins", "design/check_macro_pins.py")
         descriptor = build_macro_descriptor(
-            os.path.join(ROOT, MACRO_GDS), os.path.join(ROOT, MACRO_MODEL), pins_mod
+            os.path.join(ROOT, MACRO_GDS), os.path.join(ROOT, MACRO_MODEL)
         )
         write_descriptor(descriptor, args.macro_out)
 
