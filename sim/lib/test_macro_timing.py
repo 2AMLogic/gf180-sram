@@ -245,6 +245,9 @@ class PulseReuseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mt.pulse_width_table(p)
 
+    def test_pulse_table_accepts_a_string_path(self):
+        self.assertEqual(mt.pulse_width_table(str(mt.PULSE_RECORD)), mt.pulse_width_table())
+
     def test_pulse_table_refuses_a_row_filed_under_another_voltage(self):
         # `3.301V` rounds to the same `3.30v` id: no row may be accepted for a corner it does not name
         lines = self.pinned_lines()
@@ -272,6 +275,55 @@ class PulseReuseTest(unittest.TestCase):
         i = next(k for k, l in enumerate(lines) if l.startswith(self.FLOOR_ROW))
         lines[i] = lines[i].replace("ff/3.300V/-40C", "ff/3.3V/-40C")
         with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]; unexpected: \['ff/3\.3V/-40C'\]"):
+            self.table_of(lines)
+
+    def test_pulse_table_takes_no_row_from_outside_result(self):
+        # the corner's own valid row, filed under an appendix with the table's header: the corner is missing
+        pinned = self.pinned_lines()
+        row = next(l for l in pinned if l.startswith(self.FLOOR_ROW))
+        lines = [l for l in pinned if l is not row]
+        lines += ["\n", "### Appendix\n", "\n", "| Corner | min CLK high (ns) | high-axis map | min CLK low (ns) | low-axis map |\n", "|---|---|---|---|---|\n", row]
+        with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]\)$"):
+            self.table_of(lines)
+
+    def test_pulse_table_refuses_a_renamed_result_heading(self):
+        # every row intact, all under another heading: the sweep's result is gone, not relocated
+        lines = [l.replace("### Result", "### Appendix") for l in self.pinned_lines()]
+        with self.assertRaisesRegex(ValueError, r"no 'Result' section"):
+            self.table_of(lines)
+
+    def test_higher_level_heading_ends_pulse_result(self):
+        for heading in ("# Appendix", "## Appendix"):
+            with self.subTest(heading=heading):
+                lines = self.pinned_lines()
+                header = next(i for i, line in enumerate(lines) if line.startswith("| Corner | min CLK high"))
+                lines.insert(header, heading + "\n\n")
+                with self.assertRaisesRegex(ValueError, "Result: no markdown table"):
+                    self.table_of(lines)
+
+    def test_pulse_row_requires_a_width_and_quoted_map_on_each_axis(self):
+        for col, field in enumerate(("high width", "high map", "low width", "low map"), start=2):
+            values = ("", "``", "`   `", "4:P", "`4:P") if field.endswith("map") else ("",)
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    lines = self.pinned_lines()
+                    i = next(k for k, line in enumerate(lines) if line.startswith(self.FLOOR_ROW))
+                    cells = lines[i].split("|")
+                    cells[col] = f" {value} "
+                    lines[i] = "|".join(cells)
+                    with self.assertRaisesRegex(ValueError, rf"ff/3\.300V/-40C.*{field}"):
+                        self.table_of(lines)
+
+    def test_pulse_table_refuses_a_result_table_under_another_header(self):
+        lines = [l.replace("| Corner | min CLK high (ns) |", "| Corner | minimum CLK high (ns) |") for l in self.pinned_lines()]
+        with self.assertRaisesRegex(ValueError, r"Result: header is"):
+            self.table_of(lines)
+
+    def test_pulse_table_names_an_unquoted_corner_cell(self):
+        lines = self.pinned_lines()
+        i = next(k for k, l in enumerate(lines) if l.startswith(self.FLOOR_ROW))
+        lines[i] = lines[i].replace("| `ff/3.300V/-40C` |", "| ff/3.300V/-40C |")
+        with self.assertRaisesRegex(ValueError, r"not a quoted label: 'ff/3\.300V/-40C'"):
             self.table_of(lines)
 
 
