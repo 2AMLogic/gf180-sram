@@ -13,6 +13,29 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-15
 
+- **Issue #750** (closed): Pinned-file drift is caught only by the slow signoff re-grade; the ci.yml prose warning did not hold (recurrence after #459)
+- **PR #759**: feat: add offline signoff pin drift check to the repo-hygiene job
+- **Issue #748** (closed): Keep the ERC placeholder fixture in its coverage tests
+- **PR #752**: refactor: move ERC placeholder fixture into coverage contract tests
+- **Issue #757** (closed): Select text shapes directly when generating socket descriptors
+- **PR #761**: refactor: select socket labels with KLayout’s text iterator
+- **Issue #744** (closed): Share the compact extraction report policy
+- **PR #754**: refactor: share the compact extraction report policy in generate.sh
+- **Issue #751** (closed): Share the scratch repository fixture in evidence-format tests
+- **PR #756**: test: share the scratch repo fixture in evidence-format tests
+- **Issue #725** (closed): Read the socket-check verdict without a status file
+- **PR #730**: fix(views): capture the socket-check status once from stdin
+- **Issue #726** (closed): Reuse one Tcl script for all Liberty verification corners
+- **PR #735**: refactor(views): reuse one Tcl script across OpenSTA sessions
+- **Issue #743** (closed): Resolve literal receipt paths directly from the tracked set
+- **PR #749**: refactor: resolve literal receipt paths by tracked-set membership
+- **Issue #742** (closed): Reject malformed layout self-check arguments before regeneration
+- **PR #747**: fix(layout): reject malformed self-check arguments before regeneration
+- **Issue #734** (closed): Run macro report comparison tests without parsing verify.sh
+- **PR #739**: refactor: move the verify.sh report comparison to a shared script
+- **Issue #723** (closed): Reuse one GDS list for layout regeneration and grid precheck
+- **PR #733**: fix(layout): check regenerated GDS against HEAD from one list
+
 - **Issue #737** (closed): Import the shared macro pin checker directly in view tools
 - **PR #745**: refactor: import the macro pin checker directly in the view tools
 - **Issue #736** (closed): Limit Liberty freshness checks to the generated output paths
