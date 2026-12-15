@@ -181,7 +181,7 @@ class StandaloneCheckersNeedNoGit(unittest.TestCase):
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._tmp.cleanup)
-        tmp = Path(cls._tmp.name)
+        tmp = Path(cls._tmp.name).resolve()
         cls.export = tmp / "real" / "export"
         for rel in EXPORT_FILES:
             (cls.export / rel).parent.mkdir(parents=True, exist_ok=True)
