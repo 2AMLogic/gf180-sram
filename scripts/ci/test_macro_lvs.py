@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Tests for the macro LVS helpers (issues #247, #665).
+"""Tests for the macro LVS helpers (issues #247, #665, #793).
 
 ``layout/macro/lvs_inputs.py`` prepares the inputs of the macro compare and
 ``layout/macro/lvs_verdict.py`` reads its report; both are pinned here with
-no PDK, no klt and no klayout, on inputs small enough to read:
+no PDK and no klt, on inputs small enough to read, and no klayout except for
+the cut (skipped without it):
 
 * the committed macro netlist's stub substitution (8,192 calls, every other
   byte kept);
@@ -15,7 +16,13 @@ no PDK, no klt and no klayout, on inputs small enough to read:
 * the verdict: a ``match`` must bind the committed GDS by sha256, compare the
   whole periphery, rest on derived pairs and extract once; a ``mismatch``
   must refuse exactly the cut pin's anchor; each is refused on the report
-  that lacks it.
+  that lacks it;
+* the negative control's cut (``cut_stub``): the gap out of the CLK stub, the
+  committed macro's cut GDS byte for byte, and the guards a shape inside the
+  gap trips -- Via1, Via2, residual Metal2, a rotated one two cells down --
+  while shapes away from the gap or merely touching it do not. Only shapes
+  touching the gap can trip them, so the recursive touching iterator is read
+  and the exact intersection with the gap kept.
 
 How ``layout/macro/lvs.sh`` dispatches those -- klt through uvx at the revision
 in ``layout/macro/klt-revision``, one compare a verdict, no standalone
@@ -28,9 +35,12 @@ Run: python3 scripts/ci/test_macro_lvs.py   (or via `npm run test`)
 from __future__ import annotations
 
 import copy
+import hashlib
 import io
 import os
+import re
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -42,9 +52,12 @@ import layout.common as common  # noqa: E402  (repo root put on sys.path above)
 
 inputs = common.load_module("_lvs_inputs", "layout/macro/lvs_inputs.py")
 verdict = common.load_module("_lvs_verdict", "layout/macro/lvs_verdict.py")
+kdb = inputs.kdb
 
 NETLIST = os.path.join(ROOT, "design", "netlist", "sram_256x32.spice")
 GDS = os.path.join(ROOT, "layout", "macro", "sram_256x32.gds")
+MACRO_CUT = (323240, -248050, 323590, -247950)    # the CLK stub's gap on the committed macro, dbu
+MACRO_CUT_SHA256 = "a25e66cceebaae612f4c83d006d0c9ec757d8e90afe91c8e12409b9adf964302"
 LEAF_PINS = [("BL", 34, 10, 350, 2700), ("BLB", 34, 10, 4110, 2700), ("WL", 30, 10, 180, 1010),
              ("VDD", 36, 10, 960, 2700), ("VSS", 36, 10, 2230, 1350)]
 PROGRESS = "klt extract: extract_layout started (0s total)\nklt extract: extract_layout finished in 12.5s (13s total)\n"
@@ -172,6 +185,76 @@ class TestRequest(unittest.TestCase):
         layout = intact["layout"]
         self.assertEqual({k for k in layout if layout[k] != cut["layout"][k]}, {"file"})
 
+
+def stub_layout(children=()):
+    """A macro whose top cell holds one Metal2 stub, (-500,-500;500,5000), under
+    a CLK label at the origin, and one cell per ``(name, (layer, datatype), box,
+    trans)`` in ``children``, holding ``box`` and instantiated at ``trans``."""
+    ly = kdb.Layout()
+    ly.dbu = 0.001
+    top = ly.create_cell(inputs.TOP)
+    top.shapes(ly.layer(*inputs.L_M2)).insert(kdb.Box(-500, -500, 500, 5000))
+    top.shapes(ly.layer(*inputs.L_M2_LBL)).insert(kdb.Text("CLK", kdb.Trans()))
+    for name, lp, box, trans in children:
+        cell = ly.create_cell(name)
+        cell.shapes(ly.layer(*lp)).insert(kdb.Box(*box))
+        top.insert(kdb.CellInstArray(cell.cell_index(), trans))
+    return ly
+
+
+@unittest.skipUnless(kdb is not None, "klayout not installed")
+class TestCutStub(unittest.TestCase):
+    CUT = (-500, 3975, 500, 4075)       # CUT_OFFSET_UM above the stub's bottom, CUT_GAP_UM tall
+    IN_CUT = (2000, 2000, 3000, 2030)   # a child's 30 dbu slab, wherever its instance puts it
+
+    def refuse(self, ly, message: str) -> None:
+        with self.assertRaisesRegex(SystemExit, "FAIL: " + re.escape(message) + "$"):
+            inputs.cut_stub(ly, "CLK")
+
+    def test_the_gap_is_cut_out_of_the_stub_and_returned(self):
+        ly = stub_layout()
+        self.assertEqual(inputs.cut_stub(ly, "CLK"), kdb.Box(*self.CUT))
+        m2 = ly.layer(*inputs.L_M2)
+        self.assertEqual(sorted(str(s.box) for s in ly.cell(inputs.TOP).shapes(m2).each()),
+                         ["(-500,-500;500,3975)", "(-500,4075;500,5000)"])
+
+    def test_the_committed_macro_cut_is_byte_identical_to_the_baseline(self):
+        ly = inputs.read(inputs.MACRO_GDS)
+        self.assertEqual(inputs.cut_stub(ly, "CLK"), kdb.Box(*MACRO_CUT))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / inputs.CUT_GDS
+            ly.write(str(path), common.save_options())
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), MACRO_CUT_SHA256)
+
+    def test_a_via_in_a_child_cell_inside_the_gap_fails_its_layer_guard(self):
+        cut = str(kdb.Box(*self.CUT))
+        for lp in (inputs.L_V1, inputs.L_V2):
+            with self.subTest(layer=lp):
+                self.refuse(stub_layout([("stray", lp, self.IN_CUT, kdb.Trans(-2500, 2010))]),
+                            f"layer {lp[0]}/{lp[1]} is drawn inside the cut box {cut}")
+
+    def test_metal2_in_a_child_cell_inside_the_gap_still_crosses_it(self):
+        self.refuse(stub_layout([("bridge", inputs.L_M2, self.IN_CUT, kdb.Trans(-2500, 2010))]),
+                    "Metal2 still crosses the cut")
+
+    def test_a_rotated_shape_two_cells_down_trips_the_guard(self):
+        ly = stub_layout()
+        leaf = ly.create_cell("leaf")
+        leaf.shapes(ly.layer(*inputs.L_V1)).insert(kdb.Box(*self.IN_CUT))
+        wrap = ly.create_cell("wrap")
+        wrap.insert(kdb.CellInstArray(leaf.cell_index(), kdb.Trans(kdb.Trans.R90, 0, 0)))
+        ly.cell(inputs.TOP).insert(kdb.CellInstArray(wrap.cell_index(), kdb.Trans(2400, 2000)))
+        self.refuse(ly, f"layer 35/0 is drawn inside the cut box {kdb.Box(*self.CUT)}")
+
+    def test_shapes_away_from_or_merely_touching_the_gap_pass(self):
+        away = [("away", lp, self.IN_CUT, kdb.Trans(0, 0))
+                for lp in (inputs.L_M2, inputs.L_V1, inputs.L_V2)]
+        edge = [("edge_m2", inputs.L_M2, (500, 3975, 1500, 4075), kdb.Trans()),
+                ("edge_v1", inputs.L_V1, (-500, 3875, 500, 3975), kdb.Trans()),
+                ("edge_v2", inputs.L_V2, (-500, 4075, 500, 4175), kdb.Trans())]
+        for children in (away, edge, away + edge):
+            with self.subTest(cells=[c[0] for c in children]):
+                self.assertEqual(inputs.cut_stub(stub_layout(children), "CLK"), kdb.Box(*self.CUT))
 
 
 class TestVerdict(unittest.TestCase):
