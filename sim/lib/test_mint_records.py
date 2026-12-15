@@ -16,6 +16,9 @@ Covered:
     reason), summary.json, and renders the record from the `klt yield`
     report a stub `klt` emits (KLT/--klt injectable, so CI needs no real
     klt and no PDK: pdk_identity is stubbed too);
+  * the minter's measurement default is the adapter's key table: a grading
+    without a `key` mints every claimed family's artifacts under its
+    `deck_adapter.MC_KEYS` default (#710);
   * the mc CLI offers exactly the claimed families at argparse (#446).
 
 Run: `python3 sim/lib/test_mint_records.py` (in `npm test`).
@@ -49,32 +52,39 @@ def check(name: str, cond: bool, detail: str = "") -> None:
         FAILURES.append(f"{name}: {detail}")
 
 
-CANNED_YIELD_JSON = json.dumps({
-    "payload": {
-        "status": "reported",
-        "warnings": ["stub run-level warning"],
-        "measurements": [{
-            "name": "stub_v@tt_25c_3.30v", "unit": "V",
-            "yield": {"empirical": {"confidence_interval": {"low": 0.98}}},
-            "capability": {"cpk": 4.0, "sigma_to_spec": 12.0},
-            "distribution": {"mean": 0.25, "stddev": 0.02},
-            "sample_size": {"verdict": "sufficient"},
-            "negative_control": {"verdict": "detected"},
-        }],
-    }
-})
+def canned_yield_json(measurement_name: str = "stub_v@tt_25c_3.30v") -> str:
+    """The `klt yield` JSON the stub `klt` emits, naming one measurement."""
+    return json.dumps({
+        "payload": {
+            "status": "reported",
+            "warnings": ["stub run-level warning"],
+            "measurements": [{
+                "name": measurement_name, "unit": "V",
+                "yield": {"empirical": {"confidence_interval": {"low": 0.98}}},
+                "capability": {"cpk": 4.0, "sigma_to_spec": 12.0},
+                "distribution": {"mean": 0.25, "stddev": 0.02},
+                "sample_size": {"verdict": "sufficient"},
+                "negative_control": {"verdict": "detected"},
+            }],
+        }
+    })
 
 
-def stub_mc_request(tmp: Path) -> tuple[Path, dict, str]:
-    family = "read-snm"
+def stub_mc_request(tmp: Path, key: str | None = "stub_v",
+                    family: str = "read-snm") -> tuple[Path, dict, str]:
+    """A stub `mc-build` request and `mc-reduce` grading for one family.
+    `key=None` leaves the grading without a `key` and names its samples by
+    the adapter's own default for the family (`deck_adapter.MC_KEYS`) -- the
+    shape that exercises the minter's default lookup."""
     cid = "tt_25c_3.30v"
     seed = mint_records.deck_adapter.mc.derive_seed(1, cid, "mm", 0)
+    sample_key = key or deck_adapter.MC_KEYS[family]
     request = {
         "engine": "ngspice", "decks": [], "options": {},
         "x_gf180_sram_adapter": {
             "campaign": "monte-carlo", "family": family,
-            "mode": deck_adapter.MC_FAMILIES[family][0],
-            "key": deck_adapter.MC_FAMILIES[family][1],
+            "mode": deck_adapter.format_mc_mode(*deck_adapter.mc_mode(family)),
+            "key": deck_adapter.MC_KEYS[family],
             "testbench": f"{family}/testbench/tb.spice",
             "testbench_sha256": "a" * 64, "composed_deck_sha256": "b" * 64,
             "base_seed": 1, "corners": [cid],
@@ -85,20 +95,21 @@ def stub_mc_request(tmp: Path) -> tuple[Path, dict, str]:
     }
     reduced = {
         "family": family, "mode": request["x_gf180_sram_adapter"]["mode"],
-        "key": "stub_v", "expected_units": 4,
+        **({"key": key} if key else {}),
+        "expected_units": 4,
         "expected_deck_sha256": "b" * 64, "coverage_errors": [], "infra_failures": [],
         "batches": {
             cid: {
                 "mm": {"seed_labels": ["s1", "s2"],
-                       "samples": [(0, {"stub_v": 0.25}, []), (1, {}, ["RESULT-ERROR: not bistable"])]},
+                       "samples": [(0, {sample_key: 0.25}, []), (1, {}, ["RESULT-ERROR: not bistable"])]},
                 "ctrl": {"seed_labels": ["s3"],
-                         "samples": [(0, {"stub_v": 0.249999}, [])]},
+                         "samples": [(0, {sample_key: 0.249999}, [])]},
                 "nc": {"seed_labels": ["s4"],
-                       "samples": [(0, {"stub_v": -0.001}, [])]},
+                       "samples": [(0, {sample_key: -0.001}, [])]},
             },
         },
         "measurements": [{
-            "name": "stub_v@" + cid, "unit": "V",
+            "name": sample_key + "@" + cid, "unit": "V",
             "samples": [0.25], "errored": 1,
             "limits": {"min": 0.0}, "source_corners": [cid],
             "negative_control": {"samples": [-0.001], "errored": 0,
@@ -112,13 +123,13 @@ def stub_mc_request(tmp: Path) -> tuple[Path, dict, str]:
     return request_path, reduced_path, seed
 
 
-def install_stub_klt(tmp: Path) -> Path:
+def install_stub_klt(tmp: Path, measurement_name: str = "stub_v@tt_25c_3.30v") -> Path:
     shim = tmp / "klt-shim"
     shim.write_text(
         "#!/bin/sh\n"
         'if [ "$1" = "--version" ]; then echo "klt-stub 0.0.0"; exit 0; fi\n'
         'for a in "$@"; do if [ "$a" = "json" ]; then cat <<\'EOT\'\n'
-        + CANNED_YIELD_JSON + "\nEOT\nexit 0; fi; done\n"
+        + canned_yield_json(measurement_name) + "\nEOT\nexit 0; fi; done\n"
         'echo "stub text report"; exit 0\n'
     )
     shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
@@ -184,6 +195,46 @@ def test_mc_mint(tmp: Path) -> None:
     check("record embeds the yield text report verbatim",
           "stub text report" in text)
     check("no absolute host path in the record", str(tmp) not in text)
+
+
+def test_mc_default_key(tmp: Path) -> None:
+    """The minter's measurement default is the adapter's key table
+    (deck_adapter.MC_KEYS), never a mode lookup (#710): a grading that
+    carries no `key` mints every artifact of every claimed family under
+    that family's adapter default -- the sample-set provenance, the
+    per-draw raw logs, summary.json and the record's yield rows."""
+    saved = mint_records.pdk_identity
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    try:
+        for family in sorted(mint_records.MC_CLAIMS):
+            home = tmp / f"dk-{family}"
+            home.mkdir(parents=True)
+            cid = "tt_25c_3.30v"
+            default_key = deck_adapter.MC_KEYS[family]
+            request_path, reduced_path, _seed = stub_mc_request(home, key=None, family=family)
+            check(f"{family} stub grading carries no key", "key" not in json.loads(reduced_path.read_text()))
+            shim = install_stub_klt(home, f"{default_key}@{cid}")
+            record = mint_records.mint_mc(
+                family, request_path, reduced_path, supersedes="", record_id="20270101-000001-abc0001",
+                repo_root=home / "repo",
+                now=mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc),
+                klt_bin=str(shim),
+            )
+            mc = home / "repo" / "sim" / family / "mc"
+            rid = "20270101-000001-abc0001"
+            prov = json.loads((mc / "samples" / f"{rid}.json").read_text())["provenance"]
+            check(f"{family} sample doc provenance key is the adapter default", prov["key"] == default_key,
+                  prov["key"])
+            raw = (mc / "raw-logs" / rid / f"{cid}.log").read_text()
+            check(f"{family} raw log names the adapter default key",
+                  f"sample 0 seed=s1: RESULT: {default_key} = 0.25" in raw, raw[:200])
+            summary = json.loads((mc / "raw-logs" / rid / "summary.json").read_text())
+            check(f"{family} summary key is the adapter default", summary["key"] == default_key, summary["key"])
+            check(f"{family} record yield row is keyed by the adapter default",
+                  f"| `{cid}` | 1 | 1 | 0.25 | 0.02 | 0.98 | 4 | 12 | sufficient | detected |"
+                  in record.read_text())
+    finally:
+        mint_records.pdk_identity = saved
 
 
 def test_infra_accounted() -> None:
@@ -286,14 +337,14 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
 
 
 def test_mc_cli_claim_gating() -> None:
-    """Every MC_CLAIMS family resolves in MC_FAMILIES, the mc CLI offers
+    """Every MC_CLAIMS family resolves in MC_KEYS, the mc CLI offers
     exactly the claimed families at argparse, and an unclaimed family is
     refused with a readable 'invalid choice' -- never a bare KeyError
     inside mint_mc (#446)."""
     for family in mint_records.MC_CLAIMS:
-        check(f"mc claimed family {family} resolves in MC_FAMILIES",
-              family in deck_adapter.MC_FAMILIES)
-    for family in sorted(deck_adapter.MC_FAMILIES):
+        check(f"mc claimed family {family} resolves in MC_KEYS",
+              family in deck_adapter.MC_KEYS)
+    for family in sorted(deck_adapter.MC_KEYS):
         if family in mint_records.MC_CLAIMS:
             continue
         err = io.StringIO()
@@ -324,6 +375,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         test_mc_mint(tmp / "t3")
+        test_mc_default_key(tmp / "t5")
         test_mc_reused_id_preserves_evidence(tmp / "t4")
         test_infra_accounted()
         test_mc_cli_claim_gating()
