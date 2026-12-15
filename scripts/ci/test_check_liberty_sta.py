@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620).
+"""PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620)
+and report boundaries (issue #689).
 
 OpenROAD is not needed: ``check_corner`` is fed a synthetic OpenSTA transcript
 built from the committed coverage report, one block per check, so the tests
@@ -9,7 +10,10 @@ pin which of a Q table's values each check is compared with.
 * renaming the Q diagnostics changes nothing -- the load comes from the
   check's declaration, not its label;
 * a 20 fF value in a 100 fF block (and the reverse) is rejected;
-* the Tcl keeps one ``set_load`` before each rise/fall pair, rise/max first.
+* the Tcl keeps one ``set_load`` before each rise/fall pair, rise/max first;
+* a report whose END marker is missing is the only one diagnosed, though an
+  END marker sharing its prefix is still there and every later report is
+  intact.
 """
 
 from __future__ import annotations
@@ -157,6 +161,18 @@ class QLoadSelection(unittest.TestCase):
                 RISE_REPORT,
                 FALL_REPORT,
             ],
+        )
+
+
+class ReportBoundaries(unittest.TestCase):
+    def test_a_missing_end_diagnoses_only_its_own_report(self):
+        entry = COVERAGE["shipped"][0]
+        output = transcript(entry).replace("LIBSTA: END read|1\n", "")
+        self.assertNotIn("LIBSTA: END read|1\n", output)
+        self.assertIn("LIBSTA: END read|10\n", output)
+        self.assertEqual(
+            sta.check_corner("c", output, entry),
+            ["c: read: A setup fall: no report"],
         )
 
 
