@@ -64,6 +64,10 @@ COMMITTED_ENVELOPE = REPO / "sim" / "signoff-sim-envelope.json"
 #: The Path readers the generator reaches a selected record through,
 #: unpatched.
 READ_BYTES, READ_TEXT = Path.read_bytes, Path.read_text
+#: The shared claim selector, unpatched: the envelope resolves it through
+#: render_signoff_table.load_evidence(), so the wrapper below replaces it
+#: there and must call this copy rather than the module attribute.
+SELECT_LATEST = rst.latest_record_for_claim
 #: One record id per family in RECORD_CLAIMS order -- distinct even for the
 #: two access-time families, which share one records directory.
 RECORD_IDS = {
@@ -369,13 +373,14 @@ class ReadsEachSelectedRecordOnce(ScratchTree):
     def mint_counting_opens(
         self, root: Path
     ) -> tuple[dict, list[tuple[rst.SelectedRecord, dict[Path, int]]], dict[Path, int]]:
-        """main() in-process over `root`, with the claim selector wrapped to
-        mark each selection and every open of a record counted by phase:
-        per selection, the opens while it ran, and `after`, the opens
-        outside any selection. A record opened outside a selection is served
-        a superseding version of itself (its first RESULT value changed, so
-        both a parse of it and a digest of it differ). Returns the
-        envelope, the selections in RECORD_CLAIMS order as the selector
+        """main() in-process over `root`, with the claim selector -- the one
+        the shared load_evidence() resolves in render_signoff_table --
+        wrapped to mark each selection and every open of a record counted
+        by phase: per selection, the opens while it ran, and `after`, the
+        opens outside any selection. A record opened outside a selection is
+        served a superseding version of itself (its first RESULT value
+        changed, so both a parse of it and a digest of it differ). Returns
+        the envelope, the selections in RECORD_CLAIMS order as the selector
         returned them, each with its opens, and `after`."""
         selections: list[tuple[rst.SelectedRecord, dict[Path, int]]] = []
         after: dict[Path, int] = {}
@@ -385,7 +390,7 @@ class ReadsEachSelectedRecordOnce(ScratchTree):
             nonlocal opened
             opened = {}
             try:
-                record = rst.latest_record_for_claim(records_dir, claim)
+                record = SELECT_LATEST(records_dir, claim)
                 selections.append((record, opened))
                 return record
             finally:
@@ -409,7 +414,7 @@ class ReadsEachSelectedRecordOnce(ScratchTree):
 
         out = io.StringIO()
         with (
-            mock.patch.object(mse, "latest_record_for_claim", select),
+            mock.patch.object(rst, "latest_record_for_claim", select),
             mock.patch.object(Path, "read_bytes", reader(READ_BYTES, False)),
             mock.patch.object(Path, "read_text", reader(READ_TEXT, True)),
             mock.patch.object(sys, "argv", [str(MINTER), str(root)]),
