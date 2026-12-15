@@ -990,6 +990,15 @@ COVERAGE = [
 ]
 
 
+def graded_arc(corner, dk) -> dict:
+    """One arc corner's grade as the record's tables read it: the grade, the
+    corner's sweep status and the folded bracket of each of its sweeps,
+    derived once here so the envelope and the per-corner table print the
+    same status and the same bracket."""
+    g = grade_arc(corner, dk)
+    return dict(g, status=sweep_status(g), folded={key: fold(cells, key[2]) for key, cells in g["maps"].items()})
+
+
 def envelope_lines(graded) -> list[str]:
     """Per arc sweep, the range over the corners of the bracket's bounds, from
     the same folded rows the per-corner tables print. A corner whose sweep is
@@ -1006,10 +1015,10 @@ def envelope_lines(graded) -> list[str]:
         for key in keys:
             closed, opened, other, n = [], [], 0, 0
             for g in corner_rows.values():
-                if g is None or sweep_status(g) != PASS:
+                if g is None or g["status"] != PASS:
                     continue
                 n += 1
-                f = fold(g["maps"][key], key[2])
+                f = g["folded"][key]
                 if f["kind"] == "bracket" and not f["note"]:
                     sg = -1 if key[2] == "setup" else 1
                     closed.append(sg * f["pass"])
@@ -1049,7 +1058,9 @@ def record_markdown(paths) -> str:
     """The result tables of the graded reports, in record order (the 27-corner
     matrix order). The source of every corner, one CLK-to-Q table per load,
     one setup/hold table per arc deck, then every sweep's raw pass/fail map
-    so nothing is smoothed."""
+    so nothing is smoothed. An arc corner's sweep status and folded brackets
+    are derived once with its grade (`graded_arc`): the envelope and the
+    per-corner table read those, the raw-map table the grade's own maps."""
     order = {c: i for i, c in enumerate(corner_ids())}
     decks = merged(paths)
     out, graded = [], []
@@ -1057,7 +1068,7 @@ def record_markdown(paths) -> str:
         rows, errs, dups = {}, {}, {}
         for cid in order:
             c = picked.get(cid, (None, None))[1]
-            rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)) if ran(c) else None
+            rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else graded_arc(c, dk)) if ran(c) else None
             if rows[cid] is None:
                 errs[cid] = not_collected(c)
                 if c is not None and DUPLICATE_KEY in c:
@@ -1112,13 +1123,13 @@ def record_markdown(paths) -> str:
             if rows[cid] is None:
                 out.append(f"| `{cid}` | {errs[cid]} | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
                 continue
-            maps = rows[cid]["maps"]
-            st = sweep_status(rows[cid])
-            how = "complete" if st == PASS else f"{st.lower()} (precondition misses {rows[cid]['pre_bad']})"
+            g = rows[cid]
+            st = g["status"]
+            how = "complete" if st == PASS else f"{st.lower()} (precondition misses {g['pre_bad']})"
             cells = []
             for k in keys:
                 for kind in ("setup", "hold"):
-                    cells.append(bracket_text(fold(maps.get((k[0], k[1], kind), {}), kind), kind))
+                    cells.append(bracket_text(g["folded"].get((k[0], k[1], kind)) or fold({}, kind), kind))
             out.append(f"| `{cid}` | {how} | " + " | ".join(cells) + " |")
         out.append("")
         out.append(f"Raw pass/fail maps of `{name}` (`offset:status`, P pass, F fail, O open/unmeasured):\n")
