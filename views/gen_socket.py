@@ -139,6 +139,8 @@ def _classify(name: str) -> tuple[str, str]:
 
 
 def build_descriptor(array_gen, rows: int, cols: int) -> dict:
+    import klayout.db as kdb
+
     bitcell = array_gen.bitcell
 
     layout = array_gen.build(rows=rows, cols=cols)
@@ -163,9 +165,7 @@ def build_descriptor(array_gen, rows: int, cols: int) -> dict:
         layer_index = layout.find_layer(*layer_pair)
         if layer_index is None:
             continue
-        for shape in top.shapes(layer_index).each():
-            if not shape.is_text():
-                continue
+        for shape in top.shapes(layer_index).each(kdb.Shapes.STexts):
             text = shape.text
             name = text.string
             direction, use = _classify(name)
@@ -211,11 +211,9 @@ def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
     labels = {}
     for layer_index in layout.layer_indexes():
         info = layout.get_info(layer_index)
-        for shape in top.shapes(layer_index).each():
-            if shape.is_text():
-                labels.setdefault(shape.text.string, []).append(
-                    ((info.layer, info.datatype), shape.text.x, shape.text.y)
-                )
+        for shape in top.shapes(layer_index).each(kdb.Shapes.STexts):
+            text = shape.text
+            labels.setdefault(text.string, []).append(((info.layer, info.datatype), text.x, text.y))
 
     pins = []
     for name in names:
