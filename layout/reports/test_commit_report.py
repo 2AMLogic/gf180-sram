@@ -47,12 +47,30 @@ DROPPED = ("devices", "nets")
 # The committed extract-array.json's `provenance.input.content_hash`.
 INPUT_HASH = "sha256:c566b0152f77299960486de393785470ab81e1a8d0fa5df9ec87fd5ad8d6d925"
 
-# Match the output report and its single-quoted _note in one commit_report
-# command after joining shell line continuations.
-REPORT_NOTE_TEMPLATE = re.compile(
-    r'^commit_report \S+ "\$OUT/([^"]+)"'
-    r".*?--set-format '_note=([^']*)'",
+# The three compact extraction reports share ONE note template (issue #744):
+# commit_compact_extract() hands `--set-format '_note=<template>'` to
+# commit_report a single time, after the two bulk drops, appending the call
+# site's regeneration flag through `"${regen:+ $regen}"`. Matched after
+# joining shell line continuations; the flag idiom is part of the match so
+# a different way of appending the flag cannot slip past the oracle's own.
+COMPACT_NOTE_TEMPLATE = re.compile(
+    r"""^\s*commit_report "\$raw" "\$out"\s+--drop devices\s+--drop nets\s+"""
+    r"""--set-format '_note=([^']*)'"\$\{regen:\+ \$regen\}"\s+--print """,
     re.MULTILINE,
+)
+# A compact-extract call site after joining shell line continuations:
+#   commit_compact_extract <raw> "$OUT/<report>" '<print-prefix>' [<regen-flag>]
+COMPACT_WRITE = re.compile(
+    r"""^commit_compact_extract \S+ "\$OUT/([^"]+)"\s+'([^']*)'(?:\s+(\S+))?$""",
+    re.MULTILINE,
+)
+# extract-macro.json was minted before #744 shared the note template, so its
+# committed `_note` still points readers at `device_counts` alongside the
+# three count fields every compact report has: (shared form, committed form).
+# The next `generate.sh --macro` converges it on the shared template.
+MACRO_NOTE_FIELD_LISTS = (
+    "see device_count/net_count/pin_count above",
+    "see device_count/device_counts/net_count/pin_count above",
 )
 # One DRC write in generate.sh after joining shell line continuations.
 DRC_WRITE_TEMPLATE = re.compile(
@@ -501,17 +519,35 @@ class CommitTest(unittest.TestCase):
         generate.sh, rendered against the committed report's own field
         values, reproduces the committed `_note` byte-for-byte -- templating
         the notes changed nothing in the artifacts, so re-minting them is
-        not needed to prove the swap safe."""
-        text = (HERE / "generate.sh").read_text()
-        templates = REPORT_NOTE_TEMPLATE.findall(text.replace("\\\n", ""))
-        self.assertCountEqual(
-            [report for report, _ in templates],
-            ["extract-array.json", "extract-array-64x128.json", "extract-macro.json"],
+        not needed to prove the swap safe. Issue #744 keeps that true for
+        the one shared template: rendered per call site, with that site's
+        regeneration flag appended and its status-line label intact, it
+        reproduces all three committed notes -- the macro's modulo the one
+        stated edit its snapshot predates."""
+        text = (HERE / "generate.sh").read_text().replace("\\\n", "")
+        templates = COMPACT_NOTE_TEMPLATE.findall(text)
+        self.assertEqual(
+            len(templates), 1, "generate.sh shares exactly one note template"
         )
-        for report, template in templates:
+        writes = COMPACT_WRITE.findall(text)
+        self.assertCountEqual(
+            writes,
+            [
+                ("extract-array.json", "status: ", ""),
+                ("extract-array-64x128.json", "extract-array-64x128: ", "--array64"),
+                ("extract-macro.json", "extract-macro: ", "--macro"),
+            ],
+        )
+        for report, _prefix, regen in writes:
             with self.subTest(report=report):
                 committed = json.loads((HERE / report).read_text())
-                rendered = template.format(**committed)
+                note = templates[0] + (f" {regen}" if regen else "")
+                rendered = note.format(**committed)
+                if report == "extract-macro.json":
+                    # Pre-#744 snapshot: the one stated edit, pending re-mint.
+                    shared, committed_form = MACRO_NOTE_FIELD_LISTS
+                    self.assertIn(shared, rendered)
+                    rendered = rendered.replace(shared, committed_form)
                 self.assertEqual(rendered, committed["_note"])
 
     def test_status_subcommand_prints_from_a_committed_report(self):
