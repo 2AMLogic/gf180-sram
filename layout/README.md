@@ -797,6 +797,10 @@ Everything in one command, from the repo root:
 ./layout/verify.sh --quick    # ~1 min: bitcell, 3x3 tile, the column path (slices, bands, LVS), the row strip and the macro pin check
 ```
 
+These two are the only accepted invocations. Any other argument — a typo such as
+`--quik`, an empty argument, or a second argument — is rejected with usage on stderr
+and exit status 2 before anything is regenerated (`scripts/ci/tests/test-verify-dispatch.sh`).
+
 It regenerates all GDS files (bitcell, array, column path, row strip, control,
 macro), fails if any differs from the committed bytes, then runs `klt precheck`,
 `klt drc`, `klt extract` and `klt lvs` and prints each verdict. The periphery blocks
