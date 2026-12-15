@@ -52,20 +52,18 @@ $PY layout/periphery/row/generate.py
 $PY $CTRL_DIR/generate.py
 # The macro: every block above placed and wired into one top cell (issue #326).
 $PY $MACRO_DIR/generate.py
-GENERATED_GDS="$BITCELL_GDS $ARRAY_GDS $ARRAY64_GDS $PRECHARGE_GDS $IO_GDS $BAND_GDS $ROW_GDS $CTRL_GDS $COLDEC_GDS $MACRO_GDS"
-if git diff --quiet -- $GENERATED_GDS; then
+GENERATED_GDS=("$BITCELL_GDS" "$ARRAY_GDS" "$ARRAY64_GDS" "$PRECHARGE_GDS" "$IO_GDS"
+  "$BAND_GDS" "$ROW_GDS" "$CTRL_GDS" "$COLDEC_GDS" "$MACRO_GDS")
+if git diff --quiet HEAD -- "${GENERATED_GDS[@]}"; then
   echo "PASS: re-running the generators reproduced the committed GDS byte-for-byte"
 else
   echo "FAIL: regenerated GDS differs from the committed GDS"
-  git diff --stat -- $GENERATED_GDS
+  git diff --stat HEAD -- "${GENERATED_GDS[@]}"
   exit 1
 fi
 
 hr "2. layout hygiene (klt precheck, 5 nm grid)"
-klt precheck --deck gf180mcu --grid-um 0.005 "$BITCELL_GDS"
-klt precheck --deck gf180mcu --grid-um 0.005 "$ARRAY_GDS"
-klt precheck --deck gf180mcu --grid-um 0.005 "$ARRAY64_GDS"
-for gds in "$PRECHARGE_GDS" "$IO_GDS" "$BAND_GDS" "$ROW_GDS" "$CTRL_GDS" "$COLDEC_GDS" "$MACRO_GDS"; do
+for gds in "${GENERATED_GDS[@]}"; do
   klt precheck --deck gf180mcu --grid-um 0.005 "$gds"
 done
 
