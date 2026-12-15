@@ -301,8 +301,9 @@ class CornerEvidence(NamedTuple):
 
     Each record keeps the bytes its selection read (#729), so a consumer
     that takes anything else from a record -- render()'s citation, the
-    characterization report's provenance timestamp (#763) -- reads it off
-    the path or the bytes it was given, never off a reopen of the path."""
+    sim envelope's digests (mint_sim_envelope.py), the characterization
+    report's provenance timestamp (#763) -- reads it off the path or the
+    bytes it was given, never off a reopen of the path."""
 
     records: dict[str, SelectedRecord]
     values: dict[str, dict[str, float | None]]
@@ -312,7 +313,8 @@ def load_evidence(repo_root: Path) -> CornerEvidence:
     """Select and parse every RECORD_CLAIMS family's latest record under
     repo_root/sim: one claim selection and one per-corner parse per family,
     the parse over the bytes the selection read (#729), so the consumers
-    that share the result -- render(), and measurements/generate_report.py's
+    that share the result -- render(), the minted sim envelope's values and
+    digests (mint_sim_envelope.py), and measurements/generate_report.py's
     worst-case table and embedded signoff section -- cannot each land on a
     different record of the same claim."""
     sim_dir = repo_root / "sim"
