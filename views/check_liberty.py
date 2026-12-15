@@ -105,16 +105,15 @@ class LibertyError(ValueError):
 
 
 _TOKEN = re.compile(
-    r"\s+|\\[ \t]*\r?\n"
-    r"|/\*.*?\*/|//[^\n]*"
-    r'|"(?:[^"\\\n]|\\.)*"'
-    r"|[(){};:,]"
-    r'|[^\s(){};:,"\\/]+|[/\\]',
+    r"(?P<skip>\s+|\\[ \t]*\r?\n|/\*.*?\*/|//[^\n]*)"
+    r'|(?P<string>"(?:[^"\\\n]|\\[^\n])*")'
+    r'|(?P<escaped_lf>"(?:[^"\\\n]|\\.)*")'
+    r"|(?P<punct>[(){};:,])"
+    r'|(?P<word>[^\s(){};:,"\\/]+|[/\\])',
     re.S,
 )
-_SKIP = re.compile(r"\s+|\\[ \t]*\r?\n|/\*.*?\*/|//[^\n]*", re.S)
 _ESCAPE = re.compile(r"\\(.)", re.S)
-_WORD = re.compile(r'"(?:[^"\\\n]|\\.)*"|[^\s(){};:,"\\/]+|[/\\]')
+WORDS = ("string", "word")
 
 
 class Group:
@@ -145,11 +144,13 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     does not cover is an error, never skipped. Accepted: ``/* */`` and ``//``
     comments, backslash line continuations, simple and complex attributes
     (the semicolon after a complex attribute may be omitted, as vendor
-    libraries do after a table's values) and named groups with one argument."""
+    libraries do after a table's values) and named groups with one argument.
+    A quoted string with an escaped line feed is a token, but no name or
+    value."""
     tokens = [
-        (m.group(), m.start())
+        (m.group(), m.start(), m.lastgroup)
         for m in _TOKEN.finditer(text)
-        if not _SKIP.fullmatch(m.group())
+        if m.lastgroup != "skip"
     ]
     if not tokens:
         raise LibertyError(f"{label}: no Liberty statements")
@@ -158,19 +159,19 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     def line(pos: int) -> str:
         return f"{label} line {text.count(chr(10), 0, pos) + 1}"
 
-    def take(expected: str | None = None) -> tuple[str, int]:
+    def take(expected: str | None = None) -> tuple[str, int, str]:
         nonlocal index
         if index >= len(tokens):
             raise LibertyError(f"{label}: unexpected end of file")
-        tok, pos = tokens[index]
+        tok, pos, kind = tokens[index]
         if expected is not None and tok != expected:
             raise LibertyError(f"{line(pos)}: expected {expected!r}, found {tok!r}")
         index += 1
-        return tok, pos
+        return tok, pos, kind
 
     def word() -> tuple[str, int]:
-        tok, pos = take()
-        if not _WORD.fullmatch(tok):
+        tok, pos, kind = take()
+        if kind not in WORDS:
             raise LibertyError(f"{line(pos)}: expected a name or value, found {tok!r}")
         return tok, pos
 
