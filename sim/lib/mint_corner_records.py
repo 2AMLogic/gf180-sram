@@ -282,7 +282,8 @@ def mint_record(
     tb_path = exp / "testbench" / tb_name
     if not tb_path.is_file():
         raise FileNotFoundError(f"testbench not found under experiment dir: {tb_path}")
-    if tb_path.read_bytes() != (Path(repo_root) / meta["testbench"]).read_bytes():
+    tb_bytes = tb_path.read_bytes()
+    if tb_bytes != (Path(repo_root) / meta["testbench"]).read_bytes():
         raise ValueError(
             f"experiment dir's testbench differs from the request's source "
             f"({meta['testbench']}) -- the record must snapshot the run's own deck source"
@@ -290,7 +291,7 @@ def mint_record(
     # The snapshot is the composed deck -- the bytes that actually ran --
     # re-composed from the testbench and checked against the sha256 the
     # request recorded (and the reducer asserted per unit).
-    deck_bytes = da.compose_deck(tb_path.read_text(encoding="utf-8")).encode("utf-8")
+    deck_bytes = da.compose_deck(tb_bytes.decode("utf-8")).encode("utf-8")
     if da._sha256(deck_bytes) != meta["composed_deck_sha256"]:
         raise ValueError(
             "testbench no longer composes to the request's deck bytes "
