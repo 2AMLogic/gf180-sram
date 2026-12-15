@@ -76,7 +76,7 @@ STUB
 
 # Pick an exec-capable fixture dir (the default tmp dir may be noexec);
 # abort before any run if none is.
-fixture_select test-verify-dispatch loom-test-verify-dispatch "the real self-check" || exit 1
+fixture_select test-verify-dispatch loom-test-verify-dispatch "the real self-check"
 
 CALL_LOG="$FX/calls.log"
 RC=0

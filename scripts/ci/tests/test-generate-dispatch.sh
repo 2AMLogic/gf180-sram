@@ -73,7 +73,7 @@ STUB
 
 # Pick an exec-capable fixture dir (the default tmp dir may be noexec);
 # abort before any generator run if none is.
-fixture_select test-generate-dispatch loom-test-generate-dispatch "the real generator" || exit 1
+fixture_select test-generate-dispatch loom-test-generate-dispatch "the real generator"
 
 CALL_LOG="$FX/calls.log"
 RC=0
