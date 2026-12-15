@@ -20,8 +20,9 @@ out and overwrites the files below in place. `./layout/reports/generate.sh
 ([`erc-array-supply.json`](erc-array-supply.json), ~15 s under the pinned
 `klayout-tools==0.8.0`); `./layout/reports/generate.sh --macro` regenerates only
 [`drc-macro.json`](drc-macro.json), [`extract-macro.json`](extract-macro.json) and
-[`lvs-macro.json`](lvs-macro.json) (~5 min; the LVS needs a klt build newer than
-the pin, see "The macro LVS pair" below); `./layout/reports/generate.sh
+[`lvs-macro.json`](lvs-macro.json) (~5 min; the LVS runs klt at the macro-specific
+revision in `layout/macro/klt-revision`, not the `0.8.0` pin -- see "The macro
+LVS pair" below); `./layout/reports/generate.sh
 --array64` regenerates only the 64 x 128 array trio (~1 h, dominated by
 `klt extract` on 8,192 bitcells under the pinned engine -- `timing.total_seconds`
 in the committed extract report is 3,629 s for that stage alone; see the trio's
@@ -31,7 +32,7 @@ hygiene: one scrub path" below -- and that path refuses to write a report
 carrying a host-absolute path, so a run that would leak one fails rather than
 committing it.
 
-## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124, re-minted verbatim under klt 0.8.0 in issue #635; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247)
+## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124, re-minted verbatim under klt 0.8.0 in issue #635; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247, `lvs-macro.json` re-minted over the committed GDS with klt's native anchors 2026-12-15, issue #665)
 
 | Report | Command | Result |
 |---|---|---|
@@ -49,7 +50,7 @@ committing it.
 | `drc-row-path.json`, `extract-row-path.json`, `lvs-row-path.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/row/row_path.gds` vs. `design/netlist/row_path.spice` (issue #204; `generate.sh --row-path`) | DRC `status: clean`, 0 violations; 528 devices (264 nfet + 264 pfet), 279 nets, 79 pins; LVS `status: match`, 528/528 devices, 279/279 nets, 79/79 pins, `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Strip only -- no physical-fit, parasitic or wordline-RC claim; PDK-native deck not run (not installed on the generating host) |
 | `drc-sram-ctrl.json`, `extract-sram-ctrl.json`, `lvs-sram-ctrl.json`, `drc-col-decode.json`, `extract-col-decode.json`, `lvs-col-decode.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/control/{sram_ctrl,col_decode}.gds` vs. `design/netlist/{sram_ctrl,col_decode}.spice` (issue #246; `generate.sh --control`) | DRC `status: clean`, 0 violations on both; `sram_ctrl` 356 devices, 171 nets, 35 pins and `col_decode` 40 devices, 27 nets, 15 pins, each LVS `status: match` with everything matched and `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Block level only -- no timing, delay-calibration, parasitic or physical-fit claim; PDK-native deck not run |
 | [`drc-macro.json`](drc-macro.json) | `klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds` on the assembled macro, hierarchical top cell `sram_256x32` (issue #326; `generate.sh --macro`) | `status: clean`, 0 violations -- 51 rules checked, 63 inapplicable, 97 unmodeled, 11 layers. Its extract and LVS counterparts are the next row. Minted under the pinned released `klayout-tools==0.8.0` with `klayout==0.30.12` (the 64 x 128 trio below is minted the same way), so it carries `schema_version: 3` and an object-valued `file` where the older rows carry `schema_version: 1`/`2` and a string |
-| [`extract-macro.json`](extract-macro.json), [`lvs-macro.json`](lvs-macro.json) | `klt extract --deck gf180mcu` on the committed `layout/macro/sram_256x32.gds`; `klt lvs` on a scratch copy of it vs. `design/netlist/sram_256x32.spice` with the bitcell abstracted (`layout.abstract_cells`), the reference flattened except its pin-only bitcell stub (`options.flatten_reference: ["sram_bitcell_6t"]`) and 459 `hints.same_nets` pairs (issue #247; `layout/macro/lvs.sh`, `generate.sh --macro`) | extract `status: extracted`, 53,628 devices (34,830 nfet + 18,798 pfet), 18,247 nets, 109 pins, no warnings and no dead metal, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 0 errors -- 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the five connections of every one of the 8,192 bitcell instances, `mismatches[]` only the "no bjt on either side" note and the `severity: warning` `topology.flattened` disclosure. Minted with a klt development build, not the `0.8.0` pin -- see "The macro LVS pair" below |
+| [`extract-macro.json`](extract-macro.json), [`lvs-macro.json`](lvs-macro.json) | `klt extract --deck gf180mcu` on the committed `layout/macro/sram_256x32.gds`; `klt lvs` on that same committed GDS, compared as it is, vs. `design/netlist/sram_256x32.spice` with the bitcell abstracted (`layout.abstract_cells`, its five pins declared through `layout.abstract_cell_pins` from the labelled standalone bitcell), the reference flattened except its pin-only bitcell stub (`options.flatten_reference: ["sram_bitcell_6t"]`), the 109 boundary pins anchored by name and 1,754 net pairs derived inside the compare (`options.derive_net_anchors`; issue #247, #665; `layout/macro/lvs.sh`, `generate.sh --macro`) | extract `status: extracted`, 53,628 devices (34,830 nfet + 18,798 pfet), 18,247 nets, 109 pins, no warnings and no dead metal, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 0 errors -- 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the five connections of every one of the 8,192 bitcell instances, `mismatches[]` only the "no bjt on either side" note and three `severity: warning` disclosures (`topology.flattened`, `topology.top_level_pins_anchored`, `topology.net_anchors_derived`). `environment.layout_sha256` and `provenance.input.content_hash` are the committed GDS's own (`6f676f00...`). Minted with the macro-specific klt revision in `layout/macro/klt-revision`, not the `0.8.0` pin -- see "The macro LVS pair" below |
 | [`drc-array-64x128.json`](drc-array-64x128.json), [`extract-array-64x128.json`](extract-array-64x128.json), [`lvs-array-64x128.json`](lvs-array-64x128.json) | `klt drc --deck gf180mcu`, `klt extract` and `klt lvs` (scratch extract, `options.flatten_reference: true`) on `layout/sram_64x128/sram_64x128_array.gds` vs. `design/netlist/sram_64x128_array.spice` -- the 4:1 array the macro floorplan is built on (issue #327; `generate.sh --array64`, under the pinned `klt 0.8.0` with `klayout 0.30.12`) | DRC `status: clean`, 0 violations; extract `status: extracted`, 49,152 devices (32,768 nfet + 16,384 pfet), 16,706 nets, 322 pins, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins, `mismatches[]` only the `severity: warning` `topology.flattened` disclosure. The LVS layout input is a scratch extract that does not bind the committed GDS -- see "The 64 x 128 array trio" below |
 | `extract-column-precharge-slice.json`, `extract-column-io-slice.json` | `klt extract --deck gf180mcu` on the slices | 12 devices (pfet), 14 nets, 14 pins; 99 devices (50 nfet + 49 pfet), 59 nets, 26 pins |
 | `lvs-column-precharge-slice.json`, `lvs-column-io-slice.json` | `klt lvs` (inline `layout.file` + `deck`, `options.flatten_reference: true`) vs. `design/netlist/{precharge,io}_slice.spice` | `status: match`; 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins. `mismatches[]` holds only `severity: warning` entries: the `topology.flattened` disclosure and "device class absent on both sides" notes -- no `net.supply_fragmented` |
@@ -280,24 +281,37 @@ transistor, bitcells included -- and `provenance.input.content_hash` is the
 committed GDS's own (`sha256:6f676f00...`, the hash `drc-macro.json` records).
 Its 53,628 devices are 8,192 x 6 bitcell transistors plus 4,476 in the periphery.
 
-`lvs-macro.json` compares the macro against `design/netlist/sram_256x32.spice`
-and reports `status: match`, 0 errors. A flat compare of this macro reaches no
+`lvs-macro.json` compares the committed macro -- `layout/macro/sram_256x32.gds`
+as it is, no scratch copy -- against `design/netlist/sram_256x32.spice` and
+reports `status: match`, 0 errors. Its `environment.layout_sha256` and
+`provenance.input.content_hash` are that GDS's digest, the same one
+`extract-macro.json` and `drc-macro.json` record: all three macro reports
+now bind the committed file. A flat compare of this macro reaches no
 verdict: its 8,192 identical bitcells cannot be told apart by their
 neighbourhood, and KLayout's comparer was still backtracking after about 100
 minutes of CPU (klayout-tools#5310, #5322). So the request keeps the bitcell
-hierarchical on both sides and compares the macro around it:
+hierarchical on both sides and compares the macro around it, one `klt lvs`
+request a verdict -- extraction, net pairing and compare in one process, the
+layout extracted once (issue #665):
 
 - **Layout side**: `layout.abstract_cells: ["sram_bitcell_6t"]`. The 8,192
-  instances become black boxes with five pins each, resolved from the pin
-  texts `layout/macro/lvs_inputs.py` restores into the leaf cell of a scratch
-  copy (the array generator suppresses them; layout/README.md "The array").
-  What is left at the top is the periphery: 4,476 devices, all compared
-  (`W` and `L`; `AS`/`AD`/`PS`/`PD` are secondary and not compared),
+  instances become black boxes with five pins each. The array generator
+  suppresses the bitcell's pin texts (layout/README.md "The array"), and a
+  black box's pins come only from labels, so the request declares the five --
+  `layout.abstract_cell_pins: {"sram_bitcell_6t": {"BL": [[34, 10, 350, 2700]],
+  ...}}` -- at the cell-local positions `layout/macro/lvs_inputs.py` reads from
+  the labelled standalone bitcell, `layout/bitcell/sram_bitcell_6t.gds`, after
+  asserting that cell's drawing identical, layer for layer, to the leaf inside
+  the macro. klt draws the declared texts in memory: the file on disk is the
+  one hashed. What is left at the top is the periphery: 4,476 devices, all
+  compared (`W` and `L`; `AS`/`AD`/`PS`/`PD` are secondary and not compared),
   `body_verification: verified` on every one of them.
 - **Reference side**: `options.flatten_reference: ["sram_bitcell_6t"]`, the
   keep-list. Every other subcircuit is flattened, as the periphery blocks are
   drawn flat; the bitcell stays a pin-only stub named after the GDS cell, and
-  its pins are paired by name.
+  its pins are paired by name. The stub is the committed netlist with
+  `.subckt bitcell_6t` replaced by `.subckt sram_bitcell_6t BL BLB WL VDD VSS`
+  at its 8,192 calls, every other byte kept (`lvs_inputs.py`).
 - **What that covers**: all 4,476 peripheral transistors, all 1,863 top-level
   nets, the 109 boundary pins, and the five connections of every bitcell
   instance. The leaf's own six transistors are `lvs-bitcell.json`'s 6/6, and
@@ -306,57 +320,116 @@ hierarchical on both sides and compares the macro around it:
   the 53,628 transistors in `extract-macro.json` is accounted for. No bitcell
   instance is inspected individually: all 8,192 are one GDS cell by
   construction.
-- **The hints**: 459 `hints.same_nets` pairs (`same_nets_applied`), one per
-  net of the schematic's top subcircuit -- the 64 wordlines, the 256
-  bit-lines, the control nets and the 109 pins. `layout/macro/lvs_hints.py`
-  derives them from the two netlists' structure (colour refinement; the only
-  names it uses are the pin names the layout labels and the schematic ports
-  share) and refuses to emit anything where two nets are interchangeable.
-  `klt lvs` takes each pair as a hard assertion and reports `mismatch` on a
-  pair the two nets contradict, so the list cannot turn a broken layout into
-  a match; and because every pin is paired with its own name, a reversed bus
-  cannot compare clean either. The layout half of a pair is an anonymous
-  `$<id>` name, which belongs to that one extraction: the list is rebuilt on
-  every run and never committed.
+- **The anchors**: the 109 pins are anchored by name
+  (`options.anchor_top_level_pins`; `top_level_pin_anchoring` reports 109
+  anchored), so a reversed bus cannot compare clean. The rest of the
+  schematic's top subcircuit -- the wordlines, the bit-lines and the control
+  nets -- is paired by klt itself inside the compare
+  (`options.derive_net_anchors`, klayout-tools#9146): a joint connectivity
+  refinement of the two prepared circuits asserts every pair that is unique on
+  both sides, as `hints.same_nets` would, without a caller having to name the
+  nets of an extraction before it exists. The report's `derived_net_anchors`
+  block records 1,754 pairs in 37 rounds, 109 more skipped because the pin
+  anchors already named them, and no class left ambiguous or one-sided:
+  1,754 + 109 = the 1,863 nets of the top subcircuit, every one asserted. The
+  layout half of a pair is an anonymous `$<id>` name of this one extraction;
+  the pairs are derived afresh on every run and never stated by the caller.
+  Each is a hard assertion: a pair the two nets contradict is refused and
+  reported, so the anchors cannot turn a broken layout into a match.
 
 The compare demonstrably fails. `layout/verify.sh` step 12 cuts a 100 nm gap
-across the top-level `Metal2` stub that carries `CLK` to the bottom edge and
-runs the same pipeline on that copy: `status: mismatch`, exit 3, four errors
--- the `CLK` pair refused (`hints.rejected`), the isolated fragment behind
-the cut (`net.unmatched`), and the two transistors of the first clock-buffer
-inverter (`device.unmatched`). The cut copy's pairs are the intact ones
-carried over by their endpoints (`lvs_hints.py --port-to`); the pin, which
-no longer has them, is paired by name, and that is the pair the comparer
-refuses.
+across the top-level `Metal2` stub that carries `CLK` to the bottom edge, on a
+fresh copy of the committed GDS, and runs the same request on that copy: the
+two requests differ only in their layout path. `status: mismatch`, exit 3,
+four errors -- the `CLK` pin anchor refused (`hints.rejected` with
+`details.anchored_top_level_pin: "CLK"`), the isolated fragment behind the cut
+(`net.unmatched`), and the two transistors of the first clock-buffer inverter
+(`device.unmatched`). The refinement keeps 1,754 pairs on the cut layout too
+(klayout-tools#9179's tear tolerance; before it a cut left no pair asserted
+and the compare reached no verdict in an hour), so the negative control
+finishes in the same ~20 s as the intact compare.
 
-Three things bind more weakly than the rest of this directory, and are
+`layout/macro/lvs.sh` owns both compares and checks what each verdict rests
+on, not just its status (`lvs_verdict.py`): 4,476 devices and 109 pins a
+side, the committed GDS's sha256 as the intact report's layout hash, pairs
+actually derived, and exactly one extraction per verdict, counted in the
+`--progress` log.
+
+Two things bind more weakly than the rest of this directory, and are
 disclosed rather than hidden:
 
-- `lvs-macro.json`'s recorded input hashes (`environment.layout_sha256`,
-  `environment.reference_sha256`, `provenance.input.content_hash`) are those
-  of its two scratch inputs -- the macro with the five leaf pin texts
-  restored, the netlist with its bitcell stubbed -- not of the committed
-  files. The report's `_note` says so and names the committed netlist's
-  sha256; `extract-macro.json` is the report that binds
-  `layout/macro/sram_256x32.gds`.
-- The pair was minted with a klt development build,
-  `0.10.1.dev656+g7f7de7a5d7cb` (KLayout 0.30.13). `hints.same_nets` only
-  names an unnamed layout net since klayout-tools#9136 merged (2026-12-06),
-  and no release carried that when these were minted, so unlike
-  `drc-macro.json` and the 64 x 128 trio they are not under the `0.8.0` pin.
-  `provenance.klt_reinstall_spec` names the exact commit, and
-  layout/README.md "Reproducing and re-checking" the command.
-- With the bitcells abstracted, the extraction that feeds the hints reports
-  16,384 `Metal1` clusters that "join no extracted net": the bitcell's two
-  internal cross-couple pads, times 8,192, dead only because the cell is a
-  black box. The flat `extract-macro.json` has none.
+- `lvs-macro.json`'s `environment.reference_sha256` is the scratch stub's, not
+  the committed netlist's: the stub is rebuilt from
+  `design/netlist/sram_256x32.spice` on every run and never committed. The
+  report's `_note` says so and names the committed netlist's sha256.
+- `lvs-macro.json` is minted with the macro-specific klt revision in
+  `layout/macro/klt-revision` (`2a47560fb31d`,
+  `0.10.1.dev779+g2a47560fb31d`, KLayout 0.30.13), which `lvs.sh` runs through
+  `uvx` -- not the `0.8.0` pin `drc-macro.json` and the 64 x 128 trio are
+  minted under, and `extract-macro.json` was minted with an earlier
+  development build (`0.10.1.dev656+g7f7de7a5d7cb`). The request needs
+  klayout-tools#9145 (`abstract_cell_pins`), #9146 (derived anchors), #9179
+  (tear tolerance) and #9194 (`pin.open`), and no tagged release carries
+  them; `provenance.klt_reinstall_spec` names the exact commit.
+
+### Reproducing the macro LVS reports
+
+From the repo root; `lvs.sh` resolves klt itself, at the revision
+`layout/macro/klt-revision` names and with the KLayout engine that build was
+tested against:
+
+```bash
+./layout/macro/lvs.sh "$(mktemp -d)" --cut     # intact then cut, about a minute
+./layout/reports/generate.sh --macro           # re-mints drc-macro, extract-macro, lvs-macro
+```
+
+To re-verify the committed `lvs-macro.json` without comparing (cheap mode),
+with the same klt `lvs.sh` selects:
+
+```bash
+uvx --from "git+https://github.com/2AMLogic/klayout-tools@$(cat layout/macro/klt-revision)" \
+    --with klayout==0.30.13 klt lvs --check layout/reports/lvs-macro.json
+```
+
+This re-hashes the committed GDS (`[OK] environment.layout_sha256`) and the
+deck; the reference side is `[UNVERIFIABLE]` (exit 4) because the stub lived
+in the mint's scratch dir, so pass a regenerated one --
+`--reference <WORKDIR>/macro-with-stub.spice`, after `uv run --with klayout
+python3 layout/macro/lvs_inputs.py <WORKDIR>` -- and all three checks read
+`[OK]`. Before issue #665 both sides were unverifiable.
+
+### The report before issue #665
+
+`lvs-macro.json` was first minted on 2026-12-06 (issue #247, commit
+`5e6087fd`) by a different pipeline, unchanged on `main` through `bf915a72`:
+a scratch copy of the GDS with the five bitcell pin texts restored, 459
+`hints.same_nets` pairs that `layout/macro/lvs_hints.py` derived from a second,
+standalone `klt extract` of that copy, and the intact pairs ported onto the
+cut's own extraction by hand. Each compare extracted the layout twice, and
+the report's `layout_sha256` (`f7e66869...`) was the scratch copy's, not the
+committed file's. `git show bf915a72:layout/reports/lvs-macro.json` is that
+report; it reproduces from its recorded source and tool revisions:
+
+```bash
+git worktree add /tmp/gf180-sram-pre665 bf915a72 && cd /tmp/gf180-sram-pre665
+uv venv /tmp/klt-7f7de7a5
+uv pip install --python /tmp/klt-7f7de7a5/bin/python \
+    "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7f7de7a5d7cba7c00277988609d18544999344f9" \
+    klayout==0.30.13
+PATH="/tmp/klt-7f7de7a5/bin:$PATH" ./layout/macro/lvs.sh "$(mktemp -d)" --cut
+```
+
+Verified 2026-12-15: both verdicts come back, and the intact report's
+`environment.layout_sha256` is the historical one, `f7e66869...`.
 
 Not claimed: timing, parasitics, wordline RC, power, or anything physical
 about the block-to-block wiring beyond its connectivity.
 
 Before issue #247 this section was "Known gap: macro-level LVS (no
 `lvs-macro.json`)": no macro report existed and no macro connectivity claim
-was made in either direction.
+was made in either direction. Issue #665 replaced the caller-generated pairs
+with klt's native anchors; the operator's decision reversing the earlier
+choice is recorded on that issue.
 
 ## Known gap: array-level LVS (`lvs-array.json`)
 

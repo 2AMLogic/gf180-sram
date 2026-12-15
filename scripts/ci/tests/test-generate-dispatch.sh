@@ -31,7 +31,10 @@
 #     dir so sim/lib/pdk_env.sh refuses the install check right after
 #     the 0n. banner — deterministic, no PDK needed. Section 7 reads the
 #     call log this mode leaves for the DRC summaries' --print and any
-#     read-only `status` call (issue #661).
+#     read-only `status` call (issue #661). Section 8 pins tool selection:
+#     the --macro block's LVS alone reaches klt through uvx at the revision
+#     in layout/macro/klt-revision (issue #665), and every other uvx call
+#     still selects klt through the T1 pin in signoff/klt-version.
 #
 # The stubs live under an exec-capable fixture directory that
 # fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
@@ -263,7 +266,40 @@ done <<'EOF'
 --column-path layout/reports/drc-column-precharge-slice.json layout/reports/drc-column-io-slice.json layout/reports/drc-column-band.json layout/reports/drc-column-abut.json
 EOF
 
-echo "=== 8. committed reports untouched ==="
+echo "=== 8. tool selection: the macro LVS alone runs at its own klt pin; every other uvx keeps the T1 pin (pass-through stubs) ==="
+# layout/macro/lvs.sh is the --macro block's LVS (issue #665): one `klt lvs`
+# through uvx at the revision in layout/macro/klt-revision, no standalone
+# extract of a scratch macro copy (the block's own flat `klt extract` of the
+# committed GDS, for extract-macro.json, is not one). The array64 and ERC
+# blocks keep selecting klt through `klayout-tools==$(cat signoff/klt-version)`,
+# which this pin must leave alone.
+T1_PIN="klayout-tools==$(cat "$REPO_ROOT/signoff/klt-version")"
+MACRO_PIN="uvx --from git+https://github.com/2AMLogic/klayout-tools@$(cat "$REPO_ROOT/layout/macro/klt-revision") "
+run_gen pt --macro
+MACRO_COMPARES="$(grep -cE '^uvx .*klt lvs \S*/lvs-macro-request\.json' "$CALL_LOG" || true)"
+MACRO_PINNED="$(grep -cF -- "$MACRO_PIN" "$CALL_LOG" || true)"
+MACRO_EXTRACTS="$(grep -cE '^klt extract .*\S*/macro-(leafpins|abstract)' "$CALL_LOG" || true)"
+if [ "$RC" -ne 0 ]; then
+    fail "--macro pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
+elif [ "$(keys_line "$FX/out")" != "0m." ]; then
+    fail "--macro — stage banners '$(keys_line "$FX/out")', want '0m.'"
+elif [ "$MACRO_COMPARES" != 1 ] || [ "$MACRO_PINNED" != 1 ] || [ "$MACRO_EXTRACTS" != 0 ]; then
+    fail "--macro — $MACRO_COMPARES macro compare(s), $MACRO_PINNED at the macro pin, $MACRO_EXTRACTS standalone extract(s) of a scratch macro copy; want 1, 1, 0"
+else
+    pass "--macro — one klt lvs through uvx at layout/macro/klt-revision; no standalone macro extract"
+fi
+run_gen pt
+OTHER_UVX="$(grep -E '^uvx ' "$CALL_LOG" | grep -cvF -- 'lvs-macro-request.json' || true)"
+OTHER_PINNED="$(grep -E '^uvx ' "$CALL_LOG" | grep -vF -- 'lvs-macro-request.json' | grep -cF -- "$T1_PIN" || true)"
+if [ "$RC" -ne 0 ]; then
+    fail "no-arg pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
+elif [ "$OTHER_UVX" -eq 0 ] || [ "$OTHER_UVX" != "$OTHER_PINNED" ]; then
+    fail "full run — $OTHER_PINNED of $OTHER_UVX uvx call(s) outside the macro LVS select $T1_PIN; want all"
+else
+    pass "full run — all $OTHER_UVX uvx call(s) outside the macro LVS still select $T1_PIN"
+fi
+
+echo "=== 9. committed reports untouched ==="
 AFTER="$(git -C "$REPO_ROOT" status --porcelain -- layout/reports)"
 if [ "$BEFORE" = "$AFTER" ]; then
     pass "git status --porcelain -- layout/reports unchanged (stubs never write committed reports)"

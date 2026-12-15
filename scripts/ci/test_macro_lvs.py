@@ -1,284 +1,79 @@
 #!/usr/bin/env python3
-"""Tests for the macro LVS helpers (issue #247).
+"""Tests for the macro LVS helpers (issues #247, #665).
 
-``layout/macro/lvs_hints.py`` derives the ``hints.same_nets`` pairs of the
-macro compare from connectivity; ``layout/macro/lvs_inputs.py`` prepares its
-inputs. Both are pinned here with no PDK, no klt and no klayout, on netlists
-small enough to read: the committed macro netlist's stub substitution (8,192
-calls, every other byte kept), the request shape, and -- on a 2 x 2 array
-with a row driver and a precharge/sense finger per line -- the colour
-refinement itself:
+``layout/macro/lvs_inputs.py`` prepares the inputs of the macro compare and
+``layout/macro/lvs_verdict.py`` reads its report; both are pinned here with
+no PDK, no klt and no klayout, on inputs small enough to read:
 
-* a layout extraction whose nets are anonymous ``$<id>`` names pairs with the
-  hierarchical schematic, internal nets included, and the pairs name the
-  schematic's own top-level nets;
-* a layout label and a schematic port sharing a name is the only name the
-  derivation uses: with it, a pin pairs with itself; a pin labelled like
-  another one, or two nets that are interchangeable, pair nothing rather
-  than something guessed;
-* a fault (a pin's net split, the negative control's cut) never refines
-  cleanly, so it is refused -- but the intact pairs are carried over to its
-  extraction by endpoints, the pin alone by name;
-* a subcircuit called with the wrong number of nets, a card that is not a
-  MOSFET, and a call naming neither a subcircuit nor a model each fail by name.
+* the committed macro netlist's stub substitution (8,192 calls, every other
+  byte kept);
+* the pin declarations the request makes for the abstracted bitcell, from
+  the ``(name, layer, datatype, x, y)`` texts of the standalone leaf;
+* the request shape: the committed GDS compared as it is, the stub kept, the
+  nets paired by klt itself under the pin anchors, no ``hints`` -- and two
+  requests differing only in their layout path;
+* the verdict: a ``match`` must bind the committed GDS by sha256, compare the
+  whole periphery, rest on derived pairs and extract once; a ``mismatch``
+  must refuse exactly the cut pin's anchor; each is refused on the report
+  that lacks it.
 
 Run: python3 scripts/ci/test_macro_lvs.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import copy
 import io
-import json
 import os
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
 
 import layout.common as common  # noqa: E402  (repo root put on sys.path above)
 
-hints = common.load_module("_lvs_hints", "layout/macro/lvs_hints.py")
 inputs = common.load_module("_lvs_inputs", "layout/macro/lvs_inputs.py")
+verdict = common.load_module("_lvs_verdict", "layout/macro/lvs_verdict.py")
 
 NETLIST = os.path.join(ROOT, "design", "netlist", "sram_256x32.spice")
-
-# ---------------------------------------------------------------------------
-# The 2 x 2 design
-# ---------------------------------------------------------------------------
-REFERENCE = """\
-.subckt tiny A0 A1 B0 B1 OUT0 OUT1 VDD VSS
-* a row driver through a two-stage buffer, per row
-Xdrv0 A0 nA0 VDD VSS buf
-Xdrv1 A1 nA1 VDD VSS buf
-XMW0 nA0 WL0 VSS VSS nfet_03v3 W=2u
-+ L=0.28u
-XMW1 nA1 WL1 VSS VSS nfet_03v3 W=2u L=0.28u
-* the array
-Xr0c0 BL0 BLB0 WL0 VDD VSS cell
-Xr1c0 BL0 BLB0 WL1 VDD VSS cell
-Xr0c1 BL1 BLB1 WL0 VDD VSS cell
-Xr1c1 BL1 BLB1 WL1 VDD VSS cell
-* one precharge and one sense finger per column
-XMP0 B0 BL0 VDD VDD pfet_03v3 W=1u
-XMP1 B1 BL1 VDD VDD pfet_03v3 W=1u
-XMPB0 B0 BLB0 VDD VDD pfet_03v3 W=1u
-XMPB1 B1 BLB1 VDD VDD pfet_03v3 W=1u
-XMN0 OUT0 BL0 VSS VSS nfet_03v3 W=1u
-XMN1 OUT1 BL1 VSS VSS nfet_03v3 W=1u
-.ends
-
-.subckt buf a y VDD VSS
-XMN mid a VSS VSS nfet_03v3 W=1u
-XMP mid a VDD VDD pfet_03v3 W='2 * 1u'
-XMN2 y mid VSS VSS nfet_03v3 W=4u
-XMP2 y mid VDD VDD pfet_03v3 W=4u
-.ends
-
-.subckt cell BL BLB WL VDD VSS
-.ends
-"""
-
-# What `klt extract` makes of it: the same graph, every net anonymous except
-# the pins, numbered in no order that matches the schematic's (and the
-# stub's ports in klt's own order, not the schematic's).
-LAYOUT_NAMES = {"A0": "A0", "A1": "A1", "B0": "B0", "B1": "B1", "OUT0": "OUT0", "OUT1": "OUT1",
-                "VDD": "VDD", "VSS": "VSS", "nA0": "$21", "nA1": "$3", "WL0": "$18", "WL1": "$9",
-                "BL0": "$33", "BLB0": "$4", "BL1": "$26", "BLB1": "$11",
-                "Xdrv0.mid": "$22", "Xdrv1.mid": "$5"}
-
-# schematic net -> extracted name, for every net of the top subcircuit.
-PAIRS = {name: LAYOUT_NAMES[name] for name in
-         ("A0", "A1", "B0", "B1", "OUT0", "OUT1", "VDD", "VSS", "nA0", "nA1", "WL0", "WL1",
-          "BL0", "BLB0", "BL1", "BLB1")}
+GDS = os.path.join(ROOT, "layout", "macro", "sram_256x32.gds")
+LEAF_PINS = [("BL", 34, 10, 350, 2700), ("BLB", 34, 10, 4110, 2700), ("WL", 30, 10, 180, 1010),
+             ("VDD", 36, 10, 960, 2700), ("VSS", 36, 10, 2230, 1350)]
+PROGRESS = "klt extract: extract_layout started (0s total)\nklt extract: extract_layout finished in 12.5s (13s total)\n"
 
 
-def layout(n: dict[str, str]) -> str:
-    return f"""\
-.SUBCKT tiny A0 A1 B0 B1 OUT0 OUT1 VDD VSS
-M$1 {n['VSS']} {n['A0']} {n['Xdrv0.mid']} {n['VSS']} nfet L=0.28U W=1U
-M$2 {n['VDD']} {n['A0']} {n['Xdrv0.mid']} {n['VDD']} pfet L=0.28U W=2U
-M$3 {n['VSS']} {n['Xdrv0.mid']} {n['nA0']} {n['VSS']} nfet L=0.28U W=4U
-M$4 {n['VDD']} {n['Xdrv0.mid']} {n['nA0']} {n['VDD']} pfet L=0.28U W=4U
-M$5 {n['VSS']} {n['A1']} {n['Xdrv1.mid']} {n['VSS']} nfet L=0.28U W=1U
-M$6 {n['VDD']} {n['A1']} {n['Xdrv1.mid']} {n['VDD']} pfet L=0.28U W=2U
-M$7 {n['VSS']} {n['Xdrv1.mid']} {n['nA1']} {n['VSS']} nfet L=0.28U W=4U
-M$8 {n['VDD']} {n['Xdrv1.mid']} {n['nA1']} {n['VDD']} pfet L=0.28U W=4U
-M$9 {n['nA0']} {n['WL0']} {n['VSS']} {n['VSS']} nfet L=0.28U W=2U
-M$10 {n['nA1']} {n['WL1']} {n['VSS']} {n['VSS']} nfet L=0.28U W=2U
-Xcell0 {n['BL0']} {n['BLB0']} VDD VSS {n['WL0']} cell
-Xcell1 {n['BL0']} {n['BLB0']} VDD VSS {n['WL1']} cell
-Xcell2 {n['BL1']} {n['BLB1']} VDD VSS {n['WL0']} cell
-Xcell3 {n['BL1']} {n['BLB1']} VDD VSS {n['WL1']} cell
-M$11 {n['B0']} {n['BL0']} {n['VDD']} {n['VDD']} pfet L=0.28U W=1U
-M$12 {n['B1']} {n['BL1']} {n['VDD']} {n['VDD']} pfet L=0.28U W=1U
-M$13 {n['B0']} {n['BLB0']} {n['VDD']} {n['VDD']} pfet L=0.28U W=1U
-M$14 {n['B1']} {n['BLB1']} {n['VDD']} {n['VDD']} pfet L=0.28U W=1U
-M$15 {n['OUT0']} {n['BL0']} {n['VSS']} {n['VSS']} nfet L=0.28U W=1U
-M$16 {n['OUT1']} {n['BL1']} {n['VSS']} {n['VSS']} nfet L=0.28U W=1U
-.ENDS tiny
-
-.SUBCKT cell BL BLB VDD VSS WL
-.ENDS cell
-"""
+# A report with the shape klt 0.10.1.dev779 writes for the two requests, at
+# the counts the full-size compares gave; `mismatches` is the one difference.
+def report(status: str) -> dict:
+    errors = status == "mismatch"
+    return {
+        "status": status,
+        "error_count": 4 if errors else 0,
+        "category_error_counts": {"device.unmatched": 2, "hints.rejected": 1, "net.unmatched": 1}
+        if errors else {},
+        "counts": {"devices": {"layout": 4476, "reference": 4476, "matched": 4474 if errors else 4476},
+                   "nets": {"layout": 1864 if errors else 1863, "reference": 1863},
+                   "pins": {"layout": 109, "reference": 109}},
+        "environment": {"layout_sha256": "0" * 64, "reference_sha256": "1" * 64},
+        "derived_net_anchors": {"enabled": True, "method": "connectivity_refinement",
+                                "pair_count": 1754, "skipped_occupied_count": 109 if not errors else 108,
+                                "rounds": 37},
+        "mismatches": [{"category": "hints.rejected", "severity": "error", "details": None},
+                       {"category": "hints.rejected", "severity": "error",
+                        "details": {"anchored_top_level_pin": "CLK"}}] if errors else [],
+    }
 
 
-# The negative control's cut, as extracted: A0's stub no longer reaches the
-# driver, so the pin is a net of its own and the fragment behind the cut is a
-# new one; every anonymous name after it is shifted.
-CUT = (layout(LAYOUT_NAMES)
-       .replace("M$1 VSS A0 $22", "M$1 VSS $900 $22")
-       .replace("M$2 VDD A0 $22", "M$2 VDD $900 $22")
-       .replace("$21", "$23"))
-
-
-def run(argv: list[str], files: dict[str, str]) -> tuple[int, str, object]:
-    """lvs_hints.main() with ``argv``; a file name that ``files`` holds is written
-    to a scratch dir first. Returns (rc, stderr, stdout parsed)."""
-    with TemporaryDirectory() as tmp:
-        real = []
-        for arg in argv:
-            if arg in files:
-                path = os.path.join(tmp, arg)
-                Path(path).write_text(files[arg])
-                real.append(path)
-            else:
-                real.append(arg)
-        out, err = io.StringIO(), io.StringIO()
-        saved, sys.argv = sys.argv, ["lvs_hints.py", *real]
-        try:
-            with redirect_stdout(out), redirect_stderr(err):
-                rc = hints.main()
-        finally:
-            sys.argv = saved
-        return rc, err.getvalue(), json.loads(out.getvalue() or "null")
-
-
-def derive(*extra: str, files: dict[str, str] | None = None,
-           layout_text: str = layout(LAYOUT_NAMES),
-           reference_text: str = REFERENCE) -> tuple[int, str, object]:
-    return run(["layout.spice", "reference.spice", "--top", "tiny", "--keep", "cell", *extra],
-               {"layout.spice": layout_text, "reference.spice": reference_text, **(files or {})})
-
-
-class TestSpice(unittest.TestCase):
-    def test_tokenize_keeps_quoted_parameters_whole_and_unescapes(self):
-        # the quotes themselves are dropped: a parameter is not looked at again
-        self.assertEqual(hints.tokenize("XM a b c d pfet W='2 * 3u' L=0.28u"),
-                         ["XM", "a", "b", "c", "d", "pfet", "W=2 * 3u", "L=0.28u"])
-        self.assertEqual(hints.tokenize(r"M$1 \$12 A\[0\] VSS nfet"),
-                         ["M$1", "$12", "A[0]", "VSS", "nfet"])
-        with self.assertRaisesRegex(hints.Fail, "unterminated"):
-            hints.tokenize("X a b 'oops")
-
-    def test_statements_join_continuations_and_drop_comments(self):
-        self.assertEqual(hints.statements("* head\nX a b\n+c sub W=1u\n\n* tail\n.End\n"),
-                         [["X", "a", "b", "c", "sub", "W=1u"], [".End"]])
-        with self.assertRaisesRegex(hints.Fail, "continuation line without a card"):
-            hints.statements("+ c sub\n")
-
-    def test_unbalanced_subckt_fails(self):
-        with self.assertRaisesRegex(hints.Fail, "unterminated .subckt"):
-            hints.Netlist(".subckt a\n", "x")
-        with self.assertRaisesRegex(hints.Fail, r"\.ends without \.subckt"):
-            hints.Netlist(".ends\n", "x")
-        with self.assertRaisesRegex(hints.Fail, "outside every .subckt"):
-            hints.Netlist("M1 a b c d nfet\n", "x")
-
-
-class TestDerivation(unittest.TestCase):
-    def test_anonymous_layout_nets_pair_by_connectivity(self):
-        rc, err, out = derive()
-        self.assertEqual(rc, 0, err)
-        # 18 nets each side (16 of the top subcircuit, one inside each buffer),
-        # 20 devices and instances each side: every net told apart.
-        self.assertIn("16 pairs for 16 nets of the top subcircuit (18 layout / 18 reference nets, "
-                      "20 devices and instances a side)", err)
-        self.assertEqual({ref: lay for lay, ref in out["same_nets"]}, PAIRS)
-        self.assertEqual(len(out["same_nets"]), len(PAIRS))
-        self.assertNotIn("$22", [lay for lay, _ in out["same_nets"]])    # Xdrv0.mid: not the top's
-
-    def test_into_writes_the_hints_into_a_request(self):
-        with TemporaryDirectory() as tmp:
-            lay, ref, req = (os.path.join(tmp, n) for n in ("l.spice", "r.spice", "req.json"))
-            Path(lay).write_text(layout(LAYOUT_NAMES))
-            Path(ref).write_text(REFERENCE)
-            Path(req).write_text(json.dumps({"layout": {"file": "x.gds"}, "options": {}}))
-            rc, err, out = run([lay, ref, "--top", "tiny", "--keep", "cell", "--into", req], {})
-            self.assertEqual((rc, out), (0, None), err)
-            request = json.loads(Path(req).read_text())
-            self.assertEqual(request["layout"], {"file": "x.gds"})
-            self.assertEqual({r: l for l, r in request["hints"]["same_nets"]}, PAIRS)
-
-    def test_interchangeable_nets_pair_with_nothing(self):
-        # Both columns now hang off the same pins (precharge gates on B0, sense
-        # drains on OUT0): the two bit-lines, their bars, the fingers around
-        # them and the cells on a row are interchangeable, in pairs.
-        symmetric = (REFERENCE.replace("XMP1 B1 BL1", "XMP1 B0 BL1")
-                     .replace("XMPB1 B1 BLB1", "XMPB1 B0 BLB1")
-                     .replace("XMN1 OUT1 BL1", "XMN1 OUT0 BL1"))
-        lay = (layout(LAYOUT_NAMES).replace("M$12 B1 $26", "M$12 B0 $26")
-               .replace("M$14 B1 $11", "M$14 B0 $11").replace("M$16 OUT1 $26", "M$16 OUT0 $26"))
-        rc, err, _ = derive(layout_text=lay, reference_text=symmetric)
-        self.assertEqual(rc, 1)
-        # two colours (the bit-lines, their bars), two nets a side in each; the
-        # devices and instances around them share colours too but pair nothing
-        self.assertIn("FAIL: 2 ambiguous colour(s), 8 net(s) not one-to-one", err)
-
-    def test_a_mislabelled_pin_is_refused(self):
-        # The labels say B0 where the schematic has B1, and B1 where it has
-        # B0. A pin's colour is seeded with its name, so nothing behind the
-        # two agrees any more and no net is paired rather than one wrongly.
-        swapped = dict(LAYOUT_NAMES, B0="B1", B1="B0")
-        rc, err, _ = derive(layout_text=layout(swapped))
-        self.assertEqual(rc, 1)
-        self.assertIn("FAIL: 36 ambiguous colour(s), 36 net(s) not one-to-one", err)
-
-    def test_a_cut_layout_is_refused_and_the_intact_pairs_carried_over(self):
-        rc, err, _ = derive(layout_text=CUT)
-        self.assertEqual(rc, 1)
-        self.assertIn("not one-to-one", err)
-
-        rc, err, out = derive("--port-to", "cut.spice", files={"cut.spice": CUT})
-        self.assertEqual(rc, 0, err)
-        self.assertIn("; 16 moved to ", err)
-        self.assertIn(", 1 of them by pin name", err)
-        moved = {ref: lay for lay, ref in out["same_nets"]}
-        self.assertEqual(moved["A0"], "A0")              # the pair the comparer must refuse
-        self.assertEqual(moved["nA0"], "$23")            # carried by endpoints to a shifted name
-        self.assertEqual({r: p for r, p in moved.items() if r not in ("A0", "nA0")},
-                         {r: p for r, p in PAIRS.items() if r not in ("A0", "nA0")})
-
-    def test_a_pair_that_cannot_move_fails(self):
-        # The cut extraction lost WL0's driver transistor: no net of it has
-        # the endpoints WL0 had, and WL0 is not a pin.
-        broken = CUT.replace("M$9 $23 $18 VSS VSS nfet L=0.28U W=2U\n", "")
-        rc, err, _ = derive("--port-to", "cut.spice", files={"cut.spice": broken})
-        self.assertEqual(rc, 1)
-        self.assertIn("FAIL: WL0: no net of the other extraction has the endpoints of $18, "
-                      "and it is not a pin", err)
-
-
-class TestBadCards(unittest.TestCase):
-    def check(self, card: str, message: str) -> None:
-        reference = REFERENCE.replace("* the array", card + "\n* the array")
-        with self.assertRaisesRegex(hints.Fail, message):
-            hints.build(hints.Netlist(reference, "ref"), "tiny", {"CELL"})
-
-    def test_a_card_that_is_not_a_mosfet_fails(self):
-        self.check("C1 BL0 BLB0 1f", r"C1: unsupported C card")
-
-    def test_a_call_with_the_wrong_arity_fails(self):
-        self.check("Xd A0 VDD VSS buf", r"Xd: 3 nets on a call to buf, which has 4 ports")
-
-    def test_a_call_naming_no_subcircuit_and_no_model_fails(self):
-        self.check("Xd A0 VDD VSS nosuch", "Xd: not a MOSFET with four terminals")
-
-    def test_an_undefined_top_fails(self):
-        with self.assertRaisesRegex(hints.Fail, "no .subckt missing in the netlist"):
-            hints.build(hints.Netlist(REFERENCE, "ref"), "missing", {"CELL"})
+class TestPinDeclarations(unittest.TestCase):
+    def test_the_leaf_texts_become_the_abstract_cell_pins(self):
+        self.assertEqual(inputs.pin_declarations(LEAF_PINS),
+                         {"sram_bitcell_6t": {"BL": [[34, 10, 350, 2700]],
+                                              "BLB": [[34, 10, 4110, 2700]],
+                                              "WL": [[30, 10, 180, 1010]],
+                                              "VDD": [[36, 10, 960, 2700]],
+                                              "VSS": [[36, 10, 2230, 1350]]}})
 
 
 class TestStubReference(unittest.TestCase):
@@ -345,17 +140,153 @@ class TestStubReference(unittest.TestCase):
 
 
 class TestRequest(unittest.TestCase):
+    def req(self, gds: str, **override) -> dict:
+        args = {"gds": gds, "stub": "stub.spice", "ports": ["B[1]", "A[0]", "VDD"],
+                "cell_pins": inputs.pin_declarations(LEAF_PINS)}
+        return inputs.request(**{**args, **override})
+
     def test_request_shape(self):
-        req = inputs.request("scratch.gds", "stub.spice", ["B[1]", "A[0]", "VDD"])
-        self.assertEqual(req, {
+        self.assertEqual(self.req("scratch.gds"), {
             "layout": {"file": os.path.abspath("scratch.gds"), "deck": "gf180mcu",
                        "top": "sram_256x32",
                        "top_cell_pins": True, "declared_pins": ["A[0]", "B[1]", "VDD"],
-                       "abstract_cells": ["sram_bitcell_6t"]},
+                       "abstract_cells": ["sram_bitcell_6t"],
+                       "abstract_cell_pins": inputs.pin_declarations(LEAF_PINS)},
             "reference": {"netlist": os.path.abspath("stub.spice"), "top": "sram_256x32",
                           "form": "subckt-call"},
-            "options": {"flatten_reference": ["sram_bitcell_6t"], "compare_timeout_s": 600},
+            "options": {"flatten_reference": ["sram_bitcell_6t"], "derive_net_anchors": True,
+                        "anchor_top_level_pins": True, "compare_timeout_s": 600},
         })
+        # no hints: the pairs are klt's to derive inside the compare
+        self.assertNotIn("hints", self.req("scratch.gds"))
+
+    def test_two_requests_differ_only_in_their_layout_path(self):
+        intact, cut = self.req("macro.gds"), self.req("macro-cut.gds")
+        self.assertEqual([k for k in intact if intact[k] != cut[k]], ["layout"])
+        layout = intact["layout"]
+        self.assertEqual({k for k in layout if layout[k] != cut["layout"][k]}, {"file"})
+
+
+
+class TestVerdict(unittest.TestCase):
+    def check(self, rep: dict, wanted: str, progress: str = PROGRESS, **kw) -> str:
+        kw.setdefault("gds", GDS if wanted == "match" else None)
+        kw.setdefault("refused", "CLK" if wanted == "mismatch" else None)
+        kw.setdefault("devices", 4476)
+        kw.setdefault("pins", 109)
+        return verdict.check(rep, progress, wanted, "label", **kw)
+
+    def bound(self, rep: dict) -> dict:
+        rep["environment"]["layout_sha256"] = verdict.hashlib.sha256(
+            Path(GDS).read_bytes()).hexdigest()
+        return rep
+
+    def test_each_verdict_passes_on_its_report(self):
+        self.assertIn("`status: match` -- devices 4476/4476, nets 1863/1863, pins 109/109, errors 0, "
+                      "1754 net pairs derived in 37 rounds (+109 pinned by name)",
+                      self.check(self.bound(report("match")), "match"))
+        self.assertIn("`status: mismatch` -- devices 4476/4476, nets 1864/1863, pins 109/109, "
+                      "errors 4, device.unmatched 2, hints.rejected 1, net.unmatched 1",
+                      self.check(report("mismatch"), "mismatch"))
+
+    def test_the_other_status_is_refused(self):
+        for rep, wanted in ((self.bound(report("match")), "mismatch"), (report("mismatch"), "match")):
+            with self.subTest(wanted=wanted), self.assertRaisesRegex(verdict.Fail, "want `"):
+                self.check(rep, wanted)
+
+    def test_a_match_must_bind_the_committed_gds(self):
+        with self.assertRaisesRegex(verdict.Fail, "the report binds layout sha256 0{64}"):
+            self.check(report("match"), "match")
+        with self.assertRaisesRegex(verdict.Fail, "binds layout sha256"):
+            self.check(self.bound(report("match")), "match", gds=NETLIST)
+
+    def test_a_match_must_compare_the_whole_periphery_and_derive_its_pairs(self):
+        small = self.bound(report("match"))
+        small["counts"]["devices"]["layout"] = 4000
+        with self.assertRaisesRegex(verdict.Fail, "devices 4000/4476 per side, want 4476"):
+            self.check(small, "match")
+        thin = self.bound(report("match"))
+        thin["counts"]["pins"]["reference"] = 108
+        with self.assertRaisesRegex(verdict.Fail, r"pins 109/108 per side, want 109"):
+            self.check(thin, "match")
+        unhinted = self.bound(report("match"))
+        del unhinted["derived_net_anchors"]
+        with self.assertRaisesRegex(verdict.Fail, "klt derived no net pairs"):
+            self.check(unhinted, "match")
+        with self.assertRaisesRegex(verdict.Fail, "`status: match` with 4 error"):
+            self.check({**self.bound(report("match")), "error_count": 4,
+                        "category_error_counts": {"net.unmatched": 4}}, "match")
+
+    def test_a_mismatch_must_refuse_exactly_the_cut_pin(self):
+        self.check(report("mismatch"), "mismatch")           # a details-null hints.rejected is no pin anchor
+        with self.assertRaisesRegex(verdict.Fail, r"refused pin anchors \['CLK'\], want exactly \['CEN'\]"):
+            self.check(report("mismatch"), "mismatch", refused="CEN")
+        twice = copy.deepcopy(report("mismatch"))
+        twice["mismatches"][0]["details"] = {"anchored_top_level_pin": "CLK"}
+        with self.assertRaisesRegex(verdict.Fail, r"refused pin anchors \['CLK', 'CLK'\], want"):
+            self.check(twice, "mismatch")
+        silent = copy.deepcopy(report("mismatch"))
+        silent["mismatches"] = []
+        with self.assertRaisesRegex(verdict.Fail, r"refused pin anchors \[\], want exactly \['CLK'\]"):
+            self.check(silent, "mismatch")
+        with self.assertRaisesRegex(verdict.Fail, "`status: mismatch` with no error entry"):
+            self.check({**report("mismatch"), "error_count": 0, "mismatches": [
+                {"category": "hints.rejected", "severity": "warning",
+                 "details": {"anchored_top_level_pin": "CLK"}}]}, "mismatch")
+
+    def test_a_cut_must_rest_on_derived_pairs_too(self):
+        for mutate in (lambda r: r.pop("derived_net_anchors"),
+                       lambda r: r["derived_net_anchors"].update(enabled=False),
+                       lambda r: r["derived_net_anchors"].update(pair_count=0)):
+            rep = copy.deepcopy(report("mismatch"))
+            mutate(rep)
+            with self.assertRaisesRegex(verdict.Fail, "klt derived no net pairs"):
+                self.check(rep, "mismatch", refused="CLK")
+
+    def test_a_mixed_rejection_is_counted_not_a_keyerror(self):
+        mixed = copy.deepcopy(report("mismatch"))
+        mixed["mismatches"] += [
+            {"category": "hints.rejected", "severity": "error",
+             "details": {"anchored_derived_net": "n1"}},
+            {"category": "hints.rejected", "severity": "error",
+             "details": {"anchored_top_level_pin": "VDD"}},
+            {"category": "hints.rejected", "severity": "error",
+             "details": {"anchored_top_level_pin": "VSS"}}]
+        with self.assertRaisesRegex(verdict.Fail,
+                                    r"refused pin anchors \['CLK', 'VDD', 'VSS'\], want exactly"):
+            self.check(mixed, "mismatch", refused="CLK")
+
+    def test_each_verdict_costs_exactly_one_extraction(self):
+        for rep, wanted in ((self.bound(report("match")), "match"), (report("mismatch"), "mismatch")):
+            with self.subTest(wanted=wanted), self.assertRaisesRegex(verdict.Fail, "layout extractions, want exactly 1"):
+                self.check(rep, wanted, progress=PROGRESS * 2)
+            with self.subTest(wanted=wanted), self.assertRaisesRegex(verdict.Fail, "0 layout extractions"):
+                self.check(rep, wanted, progress="klt lvs: compare started\n")
+
+
+class TestScript(unittest.TestCase):
+    """lvs.sh runs the two consumers' compares at the pinned revision, once each."""
+
+    def test_the_compare_runs_through_uvx_at_the_pinned_revision(self):
+        script = "\n".join(line for line in (Path(ROOT) / "layout" / "macro" / "lvs.sh")
+                          .read_text().splitlines() if not line.startswith("#"))
+        revision = (Path(ROOT) / "layout" / "macro" / "klt-revision").read_text().strip()
+        self.assertRegex(revision, r"^[0-9a-f]{40}$")
+        self.assertIn('KLT=(uvx --from "git+https://github.com/2AMLogic/klayout-tools@$(cat '
+                      '"$MACRO_DIR/klt-revision")"', script)
+        self.assertEqual(script.count('"${KLT[@]}" lvs '), 2)       # intact and cut, once each
+        self.assertNotIn("klt extract", script)                      # no standalone extraction
+        self.assertNotIn("same_nets", script)                        # no caller-stated pairs
+        # the shared T1 pin is not what the macro LVS selects
+        self.assertNotIn("signoff/klt-version", script)
+
+    @unittest.skipIf(inputs.kdb is not None, "klayout is importable here, so main() would run")
+    def test_main_refuses_without_klayout_which_only_the_pure_parts_need(self):
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit) as ctx:
+            inputs.main()
+        self.assertEqual(str(ctx.exception), "FAIL: the klayout module is needed "
+                                              "(uv run --with klayout python3 ...)")
 
 
 if __name__ == "__main__":

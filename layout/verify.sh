@@ -173,9 +173,10 @@ klt drc --deck gf180mcu "$WORK/column_abut.gds"
 hr "11. DRC: the macro, hierarchical top cell sram_256x32 (~1 min)"
 klt drc --deck gf180mcu "$MACRO_GDS"
 
-hr "12. extraction + LVS: the macro vs design/netlist/sram_256x32.spice, then a cut CLK wire as the negative control (issue #247; ~2 min)"
-# The bitcell is a black box on both sides -- step 5 compares it once -- and the
-# nets of the schematic's top subcircuit are paired for the comparer from
-# connectivity: a flat compare of the ~53k-device macro reaches no verdict.
-# macro/lvs.sh owns the pipeline and prints both verdicts.
+hr "12. LVS: the macro vs design/netlist/sram_256x32.spice, then a cut CLK wire as the negative control (issue #247; ~1 min)"
+# The bitcell is a black box on both sides -- step 5 compares it once -- and
+# klt itself pairs the nets of the schematic's top subcircuit inside each
+# compare, over the committed GDS: a flat compare of the ~53k-device macro
+# reaches no verdict. macro/lvs.sh owns the pipeline, at the macro-specific klt
+# revision in macro/klt-revision, and prints both verdicts.
 bash $MACRO_DIR/lvs.sh "$WORK" --cut
