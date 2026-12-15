@@ -102,6 +102,7 @@ PULSE_HEAD = [
     "min CLK low (ns)",
     "low-axis map",
 ]
+PULSE_SECTION = "Result"
 
 
 class LibertyError(ValueError):
@@ -427,11 +428,13 @@ def deck_row(
 
 
 def pulse_row(tables: dict[str, dict], label: str) -> list[str] | None:
-    """The corner's row of the pulse record's result table."""
-    for table in tables.values():
-        if table["head"] == PULSE_HEAD and label in table["rows"]:
-            return table["rows"][label]
-    return None
+    """The corner's row of the pulse record's ``Result`` table -- the section
+    the generator reads -- and only when that table carries the pulse header:
+    an unrelated section with the same column labels is not the source."""
+    table = tables.get(PULSE_SECTION)
+    if table is None or table["head"] != PULSE_HEAD:
+        return None
+    return table["rows"].get(label)
 
 
 def repeated_attributes(g: Group, above: str = "") -> list[str]:
