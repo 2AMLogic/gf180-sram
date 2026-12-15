@@ -389,18 +389,13 @@ def _snm_extract_lines(paths, label):
     file, or the L/R pair `--pair` grades. The launcher's `>> log 2>&1`
     shape: every RESULT/RESULT-ERROR line is captured and concatenated,
     and an unreadable or too-short data file is a RESULT-ERROR, never a
-    crash."""
+    crash. The sweeps are prepared by `snm_extract.prepare_sweeps`, the
+    same acceptance the CLI's own two modes apply."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            pts = [snm_extract.read_xy(str(p)) for p in paths]
-            if any(len(p) < 5 for p in pts):
-                names = " or ".join(str(p) for p in paths)
-                print(f"RESULT-ERROR: {label} -- fewer than 5 data points in {names}", file=sys.stderr)
-            else:
-                for p in pts:
-                    p.sort(key=lambda pt: pt[0])
-                snm_extract._run(pts[0], pts[1] if len(pts) > 1 else None, label)
+            pts = snm_extract.prepare_sweeps(paths)
+            snm_extract._run(pts[0], pts[1] if len(pts) > 1 else None, label)
         except (ValueError, OSError) as exc:
             print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
     return out.getvalue() + err.getvalue()
