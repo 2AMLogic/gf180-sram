@@ -5,8 +5,9 @@
 
 writes, under ``DIR`` (default: this repository's ``views/``),
 * ``liberty/sram_256x32__<corner>.lib`` -- one NLDM Liberty per shipped corner,
-  named by the rule of ``spec/macro-interface-decision.md``
-  (``<macro>__<process>_<temp>_<volt>``, e.g. ``sram_256x32__ff_n40C_2v97``);
+  named by the rule of ``spec/macro-interface-decision.md`` as
+  ``liberty_corner.py`` states it (``<macro>__<process>_<temp>_<volt>``,
+  e.g. ``sram_256x32__ff_n40C_2v97``);
 * ``reports/sram_256x32.liberty-coverage.json`` -- every ratified corner as
   shipped or omitted with the record's own reason, and the record row behind
   every number written.
@@ -91,9 +92,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
 
 from corner_matrix import corners, corner_id, corner_ids  # noqa: E402
+from liberty_corner import corner_parts, liberty_corner  # noqa: E402
 
 MACRO = "sram_256x32"
 TIMING_RECORD = "sim/macro-timing/records/20261207-161405-0f6deee1.md"
@@ -240,7 +243,6 @@ CONSTRAINT_ARCS = (
 )
 SIGNAL_PINS = ("A", "CEN", "GWEN", "CLK", "D", "WEN", "Q")
 CLKQ_WHEN = "!CEN & GWEN"
-LIB_TEMP = {"-40": "n40C", "25": "025C", "125": "125C"}
 INPUT_SLEW_NS = "0.080"
 
 
@@ -251,13 +253,6 @@ class RecordError(ValueError):
 _SPEC_ROW = re.compile(
     r"^\| `(?P<sim>\w+_-?\d+c_[\d.]+v)` \| `(?P<lib>\w+)` \| (?P<volt>[\d.]+) \| (?P<partner>[^|]+) \|$"
 )
-_CORNER_PARTS = re.compile(r"(\w+)_(-?\d+)c_([\d.]+)v")
-
-
-def liberty_corner(cid: str) -> str:
-    """The Liberty corner name of `spec/macro-interface-decision.md`'s rule."""
-    process, temp, vdd = _CORNER_PARTS.fullmatch(cid).groups()
-    return f"{process}_{LIB_TEMP[temp]}_{vdd.replace('.', 'v')}"
 
 
 def interface_mapping(path: Path) -> dict[str, dict]:
@@ -796,7 +791,7 @@ def corner_tables(cid: str, entry: dict) -> list[dict]:
 def header_lines(cid: str, partner: str, provenance: dict) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it."""
-    vdd = _CORNER_PARTS.fullmatch(cid).group(3)
+    vdd = corner_parts(cid)[2]
     paragraphs = [
         f"Liberty timing view: {MACRO}, corner {liberty_corner(cid)} (gf180-sram issue #200). "
         f"sim/ corner id {cid}, supply {vdd} V. Logic-library partner: {partner}.",
@@ -875,11 +870,8 @@ def render_liberty(
     provenance: dict,
     widths: dict[str, int],
 ) -> str:
-    corner, vdd, temp = (
-        liberty_corner(cid),
-        _CORNER_PARTS.fullmatch(cid).group(3),
-        _CORNER_PARTS.fullmatch(cid).group(2),
-    )
+    corner = liberty_corner(cid)
+    _process, temp, vdd = corner_parts(cid)
     out = (
         ["/*"]
         + [
