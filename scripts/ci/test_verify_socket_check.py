@@ -40,8 +40,10 @@ a report whose status is not ``pass`` fails the step naming that status, and
 a report that is not JSON stops the step with the decoder's error and no
 verdict line; neither reaches ``lef-abstract``.
 
-PATH loses every directory holding ``uv`` or ``uvx``, so a stub that failed
-to install cannot reach the real tool.
+PATH is a directory of symlinks to every other tool on the real PATH, so a
+stub that failed to install cannot reach the real ``uv`` or ``uvx`` while Bash
+and the verifier's utilities stay available. Verdicts are compared as the
+complete list of stdout lines holding ``klt socket-check status=``.
 
 Run: python3 scripts/ci/test_verify_socket_check.py   (or via `npm run test`)
 """
@@ -51,7 +53,6 @@ from __future__ import annotations
 import copy
 import json
 import os
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -114,13 +115,23 @@ uvx() {{
 """
 
 
-def path_without(*tools: str) -> str:
-    """The current PATH minus every directory that holds one of tools."""
-    return os.pathsep.join(
-        entry
-        for entry in os.get_exec_path()
-        if entry and not any(shutil.which(tool, path=entry) for tool in tools)
-    )
+def bin_without(dest: Path, *tools: str) -> str:
+    """A PATH value for a directory of symlinks to every executable on the
+    current PATH except tools, first match winning as in a normal lookup. Bash,
+    Python and the core utilities stay reachable even when they share a
+    directory with uv or uvx."""
+    dest.mkdir()
+    for entry in os.get_exec_path():
+        if not entry or not os.path.isdir(entry):
+            continue
+        for name in os.listdir(entry):
+            target = os.path.join(entry, name)
+            link = dest / name
+            if name in tools or link.is_symlink():
+                continue
+            if os.path.isfile(target) and os.access(target, os.X_OK):
+                link.symlink_to(target)
+    return str(dest)
 
 
 class SocketCheckVerdict(unittest.TestCase):
@@ -132,6 +143,7 @@ class SocketCheckVerdict(unittest.TestCase):
         self.stubs.write_text(STUBS)
         self.report = self.tmp / "report.json"
         self.log = self.tmp / "stub.log"
+        self.bin = bin_without(self.tmp / "bin", "uv", "uvx")
 
     def run_verifier(self, report: str, scratch: str) -> subprocess.CompletedProcess:
         """Run views/verify.sh with the stubs installed, report as the
@@ -148,7 +160,7 @@ class SocketCheckVerdict(unittest.TestCase):
             check=False,
             env={
                 **os.environ,
-                "PATH": path_without("uv", "uvx"),
+                "PATH": self.bin,
                 "BASH_ENV": str(self.stubs),
                 "TMPDIR": str(self.tmp / scratch),
                 "SOCKET_CHECK_REPORT": str(self.report),
@@ -160,17 +172,22 @@ class SocketCheckVerdict(unittest.TestCase):
         """One line per call either stub took, in order."""
         return self.log.read_text().splitlines()
 
+    @staticmethod
+    def verdicts(proc: subprocess.CompletedProcess) -> list[str]:
+        """Every stdout line that reports a socket-check verdict."""
+        return [line + "\n" for line in proc.stdout.splitlines() if VERDICT in line]
+
     def test_passing_report_passes(self):
         proc = self.run_verifier(json.dumps(PASSING), "plain")
         self.assertEqual((proc.returncode, proc.stderr, self.calls()),
                          (REFUSED, "", REACHED_LEF), proc.stdout)
-        self.assertIn(PASS, proc.stdout)
+        self.assertEqual(self.verdicts(proc), [PASS], proc.stdout)
 
     def test_passing_report_passes_from_a_scratch_directory_with_an_apostrophe(self):
         proc = self.run_verifier(json.dumps(PASSING), "it's here")
         self.assertEqual((proc.returncode, proc.stderr, self.calls()),
                          (REFUSED, "", REACHED_LEF), proc.stdout)
-        self.assertIn(PASS, proc.stdout)
+        self.assertEqual(self.verdicts(proc), [PASS], proc.stdout)
 
     def test_non_pass_status_fails_naming_the_status(self):
         report = copy.deepcopy(PASSING)
@@ -178,12 +195,12 @@ class SocketCheckVerdict(unittest.TestCase):
         proc = self.run_verifier(json.dumps(report), "plain")
         self.assertEqual((proc.returncode, proc.stderr, self.calls()),
                          (1, "", STOPPED_AT_VERDICT), proc.stdout)
-        self.assertIn(FAIL.format("fail"), proc.stdout)
+        self.assertEqual(self.verdicts(proc), [FAIL.format("fail")], proc.stdout)
 
     def test_malformed_report_stops_the_step(self):
         proc = self.run_verifier('{"status": "pass"', "plain")
         self.assertEqual((proc.returncode, self.calls()), (1, STOPPED_AT_VERDICT), proc.stdout)
-        self.assertNotIn(VERDICT, proc.stdout)
+        self.assertEqual(self.verdicts(proc), [], proc.stdout)
         self.assertIn("JSONDecodeError", proc.stderr)
 
 
