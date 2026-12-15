@@ -52,7 +52,6 @@ PASS = f"PASS: klt socket-check status=pass (outline + all {PINS} pins)\n"
 FAIL = "FAIL: klt socket-check status={} (expected pass)\n"
 
 STUB_KLT = f"""\
-#!/usr/bin/env bash
 case "$1" in
   socket-check) cat "$SOCKET_CHECK_REPORT" ;;
   lef-abstract) exit {REFUSED} ;;
@@ -65,8 +64,9 @@ hr() { :; }
 KLT_VERSION=stub
 CELL_LIBRARY=stub
 PDK_VARIANT=stub
-KLT="$1"
-WORK="$2"
+# Bash finds the stub on PATH even when the scratch directory is mounted noexec.
+KLT="bash klt"
+WORK="$1"
 """
 WRAPPER_TAIL = f"""
 check_view 2 {NAME} layout/sram_256x32/sram_256x32_array.gds {PINS}
@@ -85,9 +85,9 @@ class SocketCheckVerdict(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.klt = self.tmp / "klt"
-        self.klt.write_text(STUB_KLT)
-        self.klt.chmod(0o755)
+        self.stub_dir = self.tmp / "stub bin"
+        self.stub_dir.mkdir()
+        (self.stub_dir / "klt").write_text(STUB_KLT)
         self.report = self.tmp / "report.json"
 
     def run_check_view(self, report: str, work: Path) -> subprocess.CompletedProcess:
@@ -96,12 +96,17 @@ class SocketCheckVerdict(unittest.TestCase):
         self.report.write_text(report)
         work.mkdir(parents=True, exist_ok=True)
         return subprocess.run(
-            ["bash", "-s", "--", str(self.klt), str(work)],
+            ["bash", "-s", "--", str(work)],
             input=WRAPPER_HEAD + check_view_function() + WRAPPER_TAIL,
+            cwd=self.tmp,
             capture_output=True,
             text=True,
             check=False,
-            env={**os.environ, "SOCKET_CHECK_REPORT": str(self.report)},
+            env={
+                **os.environ,
+                "PATH": os.pathsep.join([str(self.stub_dir), *os.get_exec_path()]),
+                "SOCKET_CHECK_REPORT": str(self.report),
+            },
         )
 
     def test_passing_report_passes(self):
