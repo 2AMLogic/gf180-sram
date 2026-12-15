@@ -23,11 +23,11 @@ Liberty grammar and fails on
   minimum ``CLK`` pulse width;
 * a value the coverage report does not trace to a record row. Every table in
   the file must be one entry of the report (same pin, type, ``when`` and
-  table, same numbers); the report's record text must be a cell of that
-  corner's own row in the record it cites; reading that cell's conservative
-  end again -- the closed end of a bracket, the last crossing, the smallest
-  width that passed -- must give the number in the file; and the row must be
-  a clean PASS by this checker's own reading of it;
+  table, each index axis and the numbers); the report's record text must be
+  a cell of that corner's own row in the record it cites; reading that cell's
+  conservative end again -- the closed end of a bracket, the last crossing,
+  the smallest width that passed -- must give the number in the file; and the
+  row must be a clean PASS by this checker's own reading of it;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * with ``--fresh``, a file that differs byte for byte from what the generator
@@ -250,9 +250,14 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     return out
 
 
-def shown(values: list[Decimal] | None) -> str:
+def shown(values: list[Decimal]) -> str:
     """A number list for a message, as plain numbers: `[-0.50, 0.75]`."""
-    return "None" if values is None else "[" + ", ".join(str(v) for v in values) + "]"
+    return "[" + ", ".join(str(v) for v in values) + "]"
+
+
+def shown_axes(axes: tuple[list[Decimal], list[Decimal]]) -> str:
+    """A table's two index axes for a message: `[0.080] x [0.020, 0.100]`."""
+    return " x ".join(shown(a) for a in axes)
 
 
 def numbers(text: str) -> list[Decimal]:
@@ -648,17 +653,17 @@ def check_lib(
                     vals = numbers(", ".join(s.call("values")))
                     if s.arg == "scalar":
                         shape = len(vals) == 1
-                        index = None
+                        index = ([], [])
                     else:
-                        i1, i2 = (
-                            numbers(", ".join(s.call("index_1"))),
-                            numbers(", ".join(s.call("index_2"))),
+                        index = tuple(
+                            numbers(", ".join(s.call(a)))
+                            for a in ("index_1", "index_2")
                         )
+                        i1, i2 = index
                         shape = (
                             len(templates.get(s.arg, [])) == 2
                             and len(vals) == len(i1) * len(i2) > 0
                         )
-                        index = i1 + i2
                 except LibertyError as exc:
                     errors.append(f"{where}: {s.name} ({s.arg}): {exc}")
                     continue
@@ -691,11 +696,15 @@ def check_lib(
             )
         else:
             t = want[key]
-            try:
-                expected, index = (
-                    [Decimal(v) for v in t["values"]],
-                    [Decimal(v) for v in t.get("index_1", []) + t.get("index_2", [])],
+            raw_axes = (t.get("index_1", []), t.get("index_2", []))
+            if not all(isinstance(axis, list) for axis in raw_axes):
+                errors.append(
+                    f"{where}: coverage entry {key} requires JSON arrays for index_1 and index_2"
                 )
+                continue
+            try:
+                expected = [Decimal(v) for v in t["values"]]
+                axes = tuple([Decimal(v) for v in axis] for axis in raw_axes)
             except (KeyError, InvalidOperation, TypeError):
                 errors.append(f"{where}: coverage entry {key} has no numeric values")
                 continue
@@ -704,9 +713,10 @@ def check_lib(
                     f"{where}: {key[3]} of {key[0]} {key[1]} ({key[2]!r}) reads {shown(found[key]['values'])}, "
                     f"the coverage report says {shown(expected)}"
                 )
-            if found[key]["index"] != (index or None):
+            if found[key]["index"] != axes:
                 errors.append(
-                    f"{where}: {key[3]} of {key[0]} {key[1]} is indexed {shown(found[key]['index'])}, the coverage report says {shown(index)}"
+                    f"{where}: {key[3]} of {key[0]} {key[1]} is indexed {shown_axes(found[key]['index'])}, "
+                    f"the coverage report says {shown_axes(axes)}"
                 )
     return errors
 

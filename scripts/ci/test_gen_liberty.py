@@ -34,10 +34,11 @@ must catch it:
   corner, operating conditions, pins, directions, ``when``, timing type,
   table shape or a repeated table; a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
-  clean PASS row the record actually holds; a coverage report that is not the
-  ratified matrix, ships a file it does not have, omits a corner for text its
-  row does not carry or ships one whose row is not clean; and a committed
-  view that differs from a fresh regeneration;
+  clean PASS row the record actually holds; a table whose two index axes are
+  not the coverage report's, each axis to its own; a coverage report that is
+  not the ratified matrix, ships a file it does not have, omits a corner for
+  text its row does not carry or ships one whose row is not clean; and a
+  committed view that differs from a fresh regeneration;
 * each CLI builds its summary from the coverage report it wrote or validated:
   the generator never reads the text back and the checker reads it once, so a
   report replaced in between is never what the counts come from (#670);
@@ -1063,6 +1064,21 @@ class CheckerTest(Scratch):
             "rise_constraint of D hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
         )
 
+    def test_coverage_axes_must_be_json_arrays(self):
+        rise = next(t for t in self.entry["tables"] if t["table"] == "cell_rise")
+        for field in ("index_1", "index_2"):
+            # Iterating this object would yield exactly the expected coordinates.
+            malformed = dict.fromkeys(rise[field], "invalid")
+            with self.subTest(field), mock.patch.dict(rise, {field: malformed}):
+                self.assertEqual(
+                    self.errors_for(self.text),
+                    [
+                        "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): coverage entry "
+                        "('Q', 'rising_edge', '!CEN & GWEN', 'cell_rise') "
+                        "requires JSON arrays for index_1 and index_2"
+                    ],
+                )
+
     def test_a_coverage_entry_that_is_no_corner_is_reported_as_such(self):
         """A shipped entry whose corner id is not a corner of the decision
         record's table is reported in one line, before anything else in the
@@ -1089,8 +1105,28 @@ class CheckerTest(Scratch):
             ),
             self.errors_for(changed),
         )
+        intact, moved = "[0.080] x [0.020, 0.100]", "[0.080, 0.020] x [0.100]"
+        rule = "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge is indexed "
+        moved_file = self.text.replace(
+            'index_1 ("0.080");\n          index_2 ("0.020, 0.100");',
+            'index_1 ("0.080, 0.020");\n          index_2 ("0.100");',
+            1,
+        )
+        self.assertEqual(
+            self.errors_for(moved_file),
+            [rule + f"{moved}, the coverage report says {intact}"],
+        )
         report = copy.deepcopy(self.report)
         entry = next(s for s in report["shipped"] if s["corner_id"] == "tt_25c_3.30v")
+        rise = next(
+            t for t in entry["tables"] if t["pin"] == "Q" and t["table"] == "cell_rise"
+        )
+        rise["index_1"], rise["index_2"] = ["0.080", "0.020"], ["0.100"]
+        self.assertEqual(
+            self.errors_for(self.text, entry),
+            [rule + f"{intact}, the coverage report says {moved}"],
+        )
+        rise["index_1"], rise["index_2"] = ["0.080"], ["0.020", "0.100"]
         table = next(
             t
             for t in entry["tables"]
