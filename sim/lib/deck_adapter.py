@@ -509,14 +509,21 @@ def _check_deck_coverage(report, expected, expected_deck_sha256, *, missing_labe
     return coverage_errors, by_id
 
 
+def _unit_stream_paths(base, unit, uid):
+    """A unit's stdout and stderr locations, both declared paths resolved
+    through unit_stream_relpath's one stream rule (#444). Resolving is the
+    validation: an absolute or escaping declaration refuses here, before
+    any payload is opened."""
+    return [base / unit_stream_relpath(unit, uid, stream, base=base) for stream in ("stdout", "stderr")]
+
+
 def _read_log(base, unit, uid):
-    """A unit's captured stdout+stderr text, resolved through
-    unit_stream_relpath's one stream rule (#444) -- the same rule the
+    """A unit's captured stdout+stderr text: each `_unit_stream_paths`
+    location that is a file, opened and decoded -- the same rule the
     record minter reads by -- with a stream that is not a file
     contributing nothing."""
     log = ""
-    for stream in ("stdout", "stderr"):
-        p = base / unit_stream_relpath(unit, uid, stream, base=base)
+    for p in _unit_stream_paths(base, unit, uid):
         if p.is_file():
             log += p.read_bytes().decode("utf-8", errors="replace")
     return log
@@ -797,6 +804,10 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
     `composed_deck_sha256` -- or a unit that reports none -- is itself a
     coverage error, so the deck check cannot silently not-run. Exit 0 is
     never read as a PASS.
+
+    A paired (`snm-pair`) draw is measured from its two VTC files only: each
+    side's declared engine streams still resolve through the one stream
+    rule, but their payloads are never opened (#778).
     """
     meta = request.get("x_gf180_sram_adapter") or {}
     kind, datafile, label = mc_mode(family)
@@ -820,13 +831,25 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
 
     infra = []
 
-    def unit_state(uid):
-        """(log text, data-file path, infra reasons) for one deck unit."""
+    def unit_state(uid, *, read_log):
+        """(log text, data-file path, infra reasons) for one deck unit.
+
+        Both declared stream paths resolve through unit_stream_relpath on
+        either path, so an absolute or escaping declaration refuses whether
+        or not its payload would be read. `read_log=False` stops there and
+        returns no text: a paired SNM draw is measured from its two VTC
+        files and the engine status, so its stream payloads -- which feed
+        no decision -- are validated and never opened (#778)."""
         unit = by_id.get(uid)
         if unit is None:
             return "", None, ["no unit in report"]
         reasons = _unit_infra_reasons(unit)
-        return _read_log(base, unit, uid), (base / uid / datafile if datafile else None), reasons
+        if read_log:
+            text = _read_log(base, unit, uid)
+        else:
+            _unit_stream_paths(base, unit, uid)
+            text = ""
+        return text, (base / uid / datafile if datafile else None), reasons
 
     # sample index -> (results, errors) per (corner, kind)
     grouped = {}
@@ -843,7 +866,7 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
                 paths = {}
                 for side in ("L", "R"):
                     m = sides[side]
-                    text, data, reasons = unit_state(m["id"])
+                    _text, data, reasons = unit_state(m["id"], read_log=False)
                     for r in reasons:
                         notes.append(f"{side}: {r}")
                         infra.append({"id": m["id"], "reason": r})
@@ -857,11 +880,10 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
                     log = _snm_pair_lines(paths["L"], paths["R"], label)
             else:
                 m = sides[None]
-                text, _data, reasons = unit_state(m["id"])
+                log, _data, reasons = unit_state(m["id"], read_log=True)
                 for r in reasons:
                     notes.append(r)
                     infra.append({"id": m["id"], "reason": r})
-                log = text
                 labels.append(str(m["seed"]))
             results = {k: float(v) for k, v in RESULT_RE.findall(log)}
             errors = RESULT_ERROR_RE.findall(log)

@@ -1076,6 +1076,89 @@ def test_mc_reduce_fails_closed():
         check("mc seed drift => OPEN", r["overall"] == "OPEN" and any("seed drift" in e for e in r["coverage_errors"]))
 
 
+def _reduce_counting_stream_reads(family, req, rep, outdir, *, refuse=False):
+    """`reduce_mc_report` with every engine stream payload (`*.bin` under the
+    report outdir) that `Path.read_bytes` opens recorded. `refuse=True` makes
+    each such open raise OSError instead; an OS error that escapes the
+    reduction comes back as {"overall": repr(exc)}."""
+    opened, real_read = [], Path.read_bytes
+
+    def counting_read(self):
+        if self.suffix == ".bin" and self.is_relative_to(outdir):
+            opened.append(self)
+            if refuse:
+                raise OSError(f"refusing to open {self}")
+        return real_read(self)
+
+    Path.read_bytes = counting_read
+    try:
+        return da.reduce_mc_report(family, req, rep, outdir=outdir), opened
+    except OSError as exc:
+        return {"overall": repr(exc)}, opened
+    finally:
+        Path.read_bytes = real_read
+
+
+def test_mc_paired_streams_unopened():
+    """A paired SNM draw is measured from its two VTC files and the engine
+    status, never the engine text (#778): the reducer resolves each side's
+    declared stream paths (test_unit_stream_containment) but opens no
+    payload, so the reduction is the same whether the streams are present,
+    unopenable or absent. A direct draw still opens both streams of every
+    unit and parses its RESULT from them."""
+    for family in ("read-snm", "hold-snm"):
+        _kind, _datafile, label = da.mc_mode(family)
+        metrics = {f"{label}_lobe_low_v", f"{label}_lobe_high_v", f"{label}_v"}
+        with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+            req = _mc_build(family, bd)
+            rep = _mc_stub(family, req, rd)
+            uids = [u["id"] for u in rep["units"]]
+            r, opened = _reduce_counting_stream_reads(family, req, rep, rd)
+            check(f"{family} paired reduction recorded", r["overall"] == "recorded",
+                  json.dumps(r["coverage_errors"] + r["infra_failures"])[:300])
+            check(f"{family} {len(uids)} paired units open no engine stream payload",
+                  opened == [], f"{len(opened)} opened, e.g. {[str(p) for p in opened[:2]]}")
+            samples = [s for b in r["batches"].values() for k in b.values() for s in k["samples"]]
+            check(f"{family} paired samples carry the paired-extraction metrics",
+                  len(samples) == len(uids) // 2 and all(set(s[1]) == metrics and not s[2] for s in samples),
+                  json.dumps(samples[:1]))
+            r_refused, _ = _reduce_counting_stream_reads(family, req, rep, rd, refuse=True)
+            check(f"{family} paired reduction unaffected by an unopenable engine stream",
+                  r_refused == r, json.dumps(r_refused)[:300] if r_refused != r else "")
+            for p in (Path(rd) / uid / f"{stream}.bin" for uid in uids for stream in ("stdout", "stderr")):
+                p.unlink()
+            check(f"{family} paired reduction identical without the engine streams",
+                  da.reduce_mc_report(family, req, rep, outdir=rd) == r)
+        # one side's sweep missing: no payload opened either, and the errored
+        # sample is still attributed to that side
+        with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+            req = _mc_build(family, bd)
+            left = da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L")
+            rep = _mc_stub(family, req, rd, nodata=(left,))
+            r, opened = _reduce_counting_stream_reads(family, req, rep, rd)
+            sample = r["batches"]["tt_25c_3.30v"]["mm"]["samples"][0]
+            check(f"{family} missing-output pair opens no engine stream payload", opened == [], str(opened[:2]))
+            check(f"{family} missing-output pair => OPEN errored sample",
+                  r["overall"] == "OPEN" and sample[1] == {} and any(e.startswith("L: ") for e in sample[2])
+                  and [f["id"] for f in r["infra_failures"]] == [left], json.dumps(sample))
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        req = _mc_build("write-margin", bd)
+        rep = _mc_stub("write-margin", req, rd)
+        units = req["x_gf180_sram_adapter"]["units"]
+        r, opened = _reduce_counting_stream_reads("write-margin", req, rep, rd)
+        streams = [Path(rd) / m["id"] / f"{stream}.bin" for m in units for stream in ("stdout", "stderr")]
+        check("direct reduction opens both streams of every unit",
+              len(opened) == len(streams) and sorted(opened) == sorted(streams),
+              f"{len(opened)} opened for {len(streams)} streams")
+        want = {m["id"]: 0.1 + m["seed"] % 1000 / 10000.0 for m in units}
+        check("direct reduction recorded", r["overall"] == "recorded",
+              json.dumps(r["coverage_errors"] + r["infra_failures"])[:300])
+        check("direct RESULT parsed from the engine stream", all(
+            s[1] == {"write_trip_voltage_v": want[da.mc_unit_id(cid, knd, s[0])]} and not s[2]
+            for cid, b in r["batches"].items() for knd, k in b.items() for s in k["samples"]),
+            json.dumps(r["batches"])[:300])
+
+
 # --------------------------------------------------------------------------
 # Report-declared stream paths stay inside the outdir (#448)
 # --------------------------------------------------------------------------
@@ -1140,6 +1223,23 @@ def test_unit_stream_containment():
         except ValueError as ve:
             check("mc reader refuses escaping declared path",
                   bad_uid in str(ve) and "/etc/passwd" in str(ve), str(ve))
+    # and so does the paired MC path, which resolves each side's declared
+    # stream paths without opening them (#778): an absolute or escaping
+    # stdout or stderr on either side of a pair refuses exactly as a read would
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        preq = _mc_build("read-snm", bd)
+        for side in ("L", "R"):
+            bad_uid = da.mc_unit_id("tt_25c_3.30v", "mm", 0, side)
+            for stream in ("stdout", "stderr"):
+                for bad in ("/etc/passwd", f"../../elsewhere/{stream}.bin"):
+                    prep = _mc_stub("read-snm", preq, rd)
+                    next(u for u in prep["units"] if u["id"] == bad_uid)[stream] = bad
+                    name = f"mc paired reader refuses escaping declared {stream} on side {side} ({bad})"
+                    try:
+                        da.reduce_mc_report("read-snm", preq, prep, outdir=rd)
+                        check(name, False)
+                    except ValueError as ve:
+                        check(name, bad_uid in str(ve) and bad in str(ve), str(ve))
 
 
 # --------------------------------------------------------------------------
@@ -1212,7 +1312,7 @@ def main():
               test_mc_mode_derived_from_family,
               test_mc_mode_contract, test_mc_n1_and_guard,
               test_mc_rejects_deterministic_only_families, test_mc_reduce_shapes,
-              test_mc_reduce_fails_closed, test_unit_stream_containment,
+              test_mc_reduce_fails_closed, test_mc_paired_streams_unopened, test_unit_stream_containment,
               test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
         t()
     if FAILURES:
