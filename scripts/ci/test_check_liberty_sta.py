@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620),
-report boundaries (issue #689) and shared setup/hold declaration (issue #712).
+report boundaries (issue #689), shared setup/hold declaration (issue #712) and
+one Tcl script for every corner (issue #726).
 
 OpenROAD is not needed: ``check_corner`` is fed a synthetic OpenSTA transcript
 built from the committed coverage report, one block per check, so the tests
-pin which of a Q table's values each check is compared with.
+pin which of a Q table's values each check is compared with. For the script
+and ``main`` a Python stand-in plays OpenROAD: it records what each
+session was handed and prints the transcript of the corner it was pointed at.
 
 * every committed corner's synthetic transcript is accepted;
 * renaming the Q diagnostics changes nothing -- the load comes from the
@@ -15,16 +18,29 @@ pin which of a Q table's values each check is compared with.
   END marker sharing its prefix is still there and every later report is
   intact;
 * re-declaring a write-mode setup check on the other of A and D moves its
-  Tcl command and its coverage key together.
+  Tcl command and its coverage key together;
+* the Tcl names no Liberty file: it reads ``$env(OPENROAD_LIBSTA_LIBERTY)``,
+  the script is written once for all 27 corners, and scratch contains only
+  the bench and script. Each session is handed its view's absolute path.
+  A relative ``--lib-dir`` with spaces, brackets and an unmatched brace stays
+  relative to the caller and the view arrives byte for byte;
+* a missing Liberty view fails its corner, and with it the verification.
 """
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
+import os
+import shutil
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -36,10 +52,11 @@ sta = load_module("_check_liberty_sta_test", "views/check_liberty_sta.py")
 COVERAGE = json.loads((sta.HERE / sta.COVERAGE_REPORT).read_text())
 RISE_REPORT = "report_checks -path_delay max -rise_to [get_ports {Q[0]}]"
 FALL_REPORT = "report_checks -path_delay min -fall_to [get_ports {Q[0]}]"
+LIBERTY_VAR = "OPENROAD_LIBSTA_LIBERTY"
 
 
 def read_q_commands():
-    tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"), Path("/l"))
+    tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"))
     read_index = None
     for line in tcl.splitlines():
         if line.startswith('puts "LIBSTA: BEGIN '):
@@ -219,7 +236,7 @@ class SharedDeclaration(unittest.TestCase):
                         )
                         for s, a, cs in saved
                     ]
-                    tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"), Path("/l"))
+                    tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"))
                     self.assertIn(
                         f'puts "LIBSTA: BEGIN write|{index}"\n'
                         f"report_checks -path_delay max -rise_to "
@@ -238,6 +255,141 @@ class SharedDeclaration(unittest.TestCase):
                     )
         finally:
             sta.SCENES = saved
+
+
+class LibertyByVariable(unittest.TestCase):
+    def test_the_script_reads_the_view_from_the_environment(self):
+        tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"))
+        self.assertEqual(
+            [line for line in tcl.splitlines() if line.startswith("read_liberty")],
+            [f"read_liberty $env({LIBERTY_VAR})"],
+        )
+        self.assertNotIn(".lib", tcl)
+        self.assertNotIn("env(", tcl.replace(f"$env({LIBERTY_VAR})", ""))
+
+
+def stand_in(log: Path, transcripts: Path) -> str:
+    """A program standing in for ``openroad -exit -no_init SCRIPT``: it reads
+    the Liberty path the session was handed, logs it with the bytes it names,
+    the script's digest and the scratch listing, then prints the transcript of
+    that corner. A view it cannot read ends the session the way OpenROAD
+    does, with no transcript."""
+    return f"""import hashlib, json, os, sys
+from pathlib import Path
+
+script = Path(sys.argv[-1])
+lib = os.environ.get({LIBERTY_VAR!r})
+try:
+    with open(lib, "rb") as view:
+        digest = hashlib.sha256(view.read()).hexdigest()
+except (TypeError, OSError):
+    print(f"Error: {{script.name}}, 3 cannot read file {{lib}}.")
+    sys.exit(1)
+record = {{
+    "lib": lib,
+    "view": digest,
+    "script": hashlib.sha256(script.read_bytes()).hexdigest(),
+    "scratch": sorted(p.name for p in script.parent.iterdir()),
+}}
+with open({str(log)!r}, "a") as sessions:
+    sessions.write(json.dumps(record) + "\\n")
+print(Path({str(transcripts)!r}, Path(lib).name).read_text(), end="")
+"""
+
+
+class OneScriptForEveryCorner(unittest.TestCase):
+    """``main`` writes one Tcl script, copies no Liberty view and hands each
+    session its view's absolute path in the environment (issue #726)."""
+
+    LIB_DIR = "lib dirs [one {two"
+
+    def setUp(self):
+        home = Path(tempfile.mkdtemp(prefix="libsta-test-"))
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        self.addCleanup(os.chdir, os.getcwd())
+        self.libs, transcripts = home / self.LIB_DIR, home / "transcripts"
+        self.libs.mkdir()
+        transcripts.mkdir()
+        for entry in COVERAGE["shipped"]:
+            name = Path(entry["file"]).name
+            shutil.copyfile(sta.HERE / sta.LIB_SUBDIR / name, self.libs / name)
+            (transcripts / name).write_text(transcript(entry))
+        self.log = home / "sessions.jsonl"
+        self.openroad = home / "openroad.py"
+        self.openroad.write_text(stand_in(self.log, transcripts))
+        os.chdir(home)
+
+    def run_main(self) -> tuple[int, str]:
+        run = sta.subprocess.run
+
+        def run_stand_in(command, **kwargs):
+            # Keep the real process and arguments, with Python reading the
+            # fixture as data so it also works on a noexec temporary mount.
+            return run([command[0], str(self.openroad), *command[1:]], **kwargs)
+
+        said = io.StringIO()
+        with redirect_stdout(said), patch.object(sta.subprocess, "run", run_stand_in):
+            rc = sta.main(
+                [
+                    "--lib-dir",
+                    self.LIB_DIR,
+                    "--tech-lef",
+                    str(ROOT / sta.LEF),
+                    "--openroad",
+                    sys.executable,
+                ]
+            )
+        return rc, said.getvalue()
+
+    def sessions(self) -> list[dict]:
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def views(self) -> list[tuple[str, str]]:
+        """Each shipped view's absolute path in the fixture beside the digest
+        of its committed bytes."""
+        return [
+            (
+                str((self.libs / Path(entry["file"]).name).resolve()),
+                hashlib.sha256(
+                    (sta.HERE / sta.LIB_SUBDIR / Path(entry["file"]).name).read_bytes()
+                ).hexdigest(),
+            )
+            for entry in COVERAGE["shipped"]
+        ]
+
+    def test_each_session_is_handed_its_views_absolute_path(self):
+        rc, said = self.run_main()
+        self.assertEqual(rc, 0, said)
+        self.assertIn("used the views' numbers in 945 timing checks", said)
+        sessions = self.sessions()
+        self.assertEqual([(s["lib"], s["view"]) for s in sessions], self.views())
+
+    def test_one_script_serves_every_corner_and_no_view_is_copied(self):
+        with patch.object(
+            Path, "write_text", autospec=True, side_effect=Path.write_text
+        ) as write_text:
+            rc, said = self.run_main()
+        self.assertEqual(rc, 0, said)
+        script_writes = sum(
+            call.args[0].name == "sta.tcl" for call in write_text.call_args_list
+        )
+        self.assertEqual(script_writes, 1, "sta.tcl should be written once per run")
+        sessions = self.sessions()
+        self.assertEqual(len(sessions), 27)
+        self.assertEqual(len({s["script"] for s in sessions}), 1)
+        self.assertEqual({tuple(s["scratch"]) for s in sessions}, {("sta.tcl", "tb.v")})
+
+    def test_a_missing_view_fails_its_corner_and_the_verification(self):
+        gone = COVERAGE["shipped"][7]
+        (self.libs / Path(gone["file"]).name).unlink()
+        rc, said = self.run_main()
+        self.assertEqual(rc, 1)
+        self.assertEqual(said.count("PASS: "), 26)
+        self.assertIn(
+            f"FAIL: {gone['liberty_corner']}: OpenSTA did not finish the script\n"
+            "FAIL: 1 OpenSTA check(s) failed over 27 corner(s)",
+            said,
+        )
 
 
 if __name__ == "__main__":
