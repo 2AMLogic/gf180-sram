@@ -106,6 +106,9 @@ views/
   set_lef_foreign.py                    copies the socket origin into the klt LEF
   check_lef.py                          checks sram_256x32.lef against the macro
                                          GDS, the #198 pin list and the model
+  compare_reports.py                    compares this run's klt socket-check and
+                                         lef-abstract reports of the full macro
+                                         with the committed ones (verify.sh step 5)
   sram_256x32.v                         behavioural (functional-only) Verilog model
                                          of the 1RW macro, written from
                                          spec/macro-interface-decision.md (issue #468)

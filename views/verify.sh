@@ -138,37 +138,9 @@ hr "5. $MACRO: the committed reports carry the verdicts just regenerated"
 # klayout versions, PDK content hashes, the resolved tech LEF path) that is
 # expected to vary by install, so they are not diffed. Everything else in them
 # must equal this run's.
-python3 - "$WORK/$MACRO.socket-check.json" "views/reports/$MACRO.socket-check.json" \
-  "$WORK/$MACRO.lef-abstract.json" "views/reports/$MACRO.lef-abstract.json" <<'EOF'
-import json
-import sys
-
-MISSING = object()
-
-def load(path):
-    with open(path) as handle:
-        return json.load(handle)
-
-fresh_sc, committed_sc, fresh_la, committed_la = (load(path) for path in sys.argv[1:5])
-# lef-abstract's provenance block and tech_lef path name this install, and
-# its output names the scratch file this run regenerated.
-pairs = [
-    ("socket-check", fresh_sc, committed_sc, ()),
-    ("lef-abstract", fresh_la, committed_la, ("provenance", "tech_lef", "output")),
-]
-failed = False
-for label, fresh, committed, dropped in pairs:
-    differs = sorted(k for k in set(fresh) | set(committed)
-                     if k not in dropped and fresh.get(k, MISSING) != committed.get(k, MISSING))
-    if not differs:
-        print(f"PASS: committed {label} report equals this run's"
-              f"{', apart from ' + ', '.join(dropped) if dropped else ''}")
-    else:
-        failed = True
-        print(f"FAIL: committed {label} report is stale -- field(s) {differs} differ from this run's;"
-              " re-mint it with the commands in views/README.md")
-sys.exit(1 if failed else 0)
-EOF
+python3 views/compare_reports.py \
+  "$WORK/$MACRO.socket-check.json" "views/reports/$MACRO.socket-check.json" \
+  "$WORK/$MACRO.lef-abstract.json" "views/reports/$MACRO.lef-abstract.json"
 
 hr "6. behavioural model (PDK-free): pin check + self-checking Icarus bench"
 ./views/check_model.sh
