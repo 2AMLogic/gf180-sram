@@ -13,6 +13,28 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-14
 
+- **PR #674**: refactor: read each Markdown doc once in the evidence-format gate
+- **Issue #672** (closed): Read each Markdown document once in the evidence-format gate
+- **PR #673**: refactor(views): build Liberty CLI summaries without a read-back
+- **Issue #670** (closed): Reuse Liberty coverage counts in CLI summaries
+- **PR #671**: refactor: select each corner record once for the report
+- **Issue #669** (closed): Reuse deterministic evidence across characterization report sections
+- **PR #668**: test: isolate generator argv in characterization report tests
+- **Issue #667** (closed): Isolate unittest arguments in characterization report tests
+- **PR #659**: perf(sim): index deck unit ids in the shared coverage check
+- **Issue #654** (closed): Index deck unit IDs once when checking report coverage
+- **PR #666**: refactor: select each Monte Carlo record once for the report
+- **Issue #664** (closed): Select Monte Carlo records once for the characterization report
+- **PR #663**: refactor(reports): print DRC summaries from their own report write
+- **Issue #661** (closed): Print layout DRC summaries when writing their reports
+- **PR #653**: refactor(sim): share one binding-corner selector for signoff rollups
+- **Issue #647** (closed): Share binding-corner selection for incomplete signoff records
+- **PR #662**: refactor(views): parse Liberty subgroup headers once
+- **Issue #656** (closed): Parse Liberty subgroup headers once
+- **PR #658**: perf(reports): drop omitted extraction fields before rewriting paths
+- **Issue #651** (closed): Drop omitted extraction fields before rewriting paths
+- **PR #657**: refactor: drop the unused single-sweep SNM mode from the MC adapter
+- **Issue #652** (closed): Remove the unused single-sweep SNM mode from the Monte Carlo adapter
 - **PR #655**: refactor(views): return check_lef's PASS line from its single validation pass
 - **Issue #649** (closed): Build the LEF check summary from the inputs already validated
 - **PR #650**: refactor: reuse the coverage block iterator in the signoff validator
@@ -458,9 +480,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 ### 2026-10-16
 
 - **PR #176**: Bump Repo Skills 0.24.1 -> 0.24.3
-
-### 2026-10-15
-
-- **PR #170**: Bump Repo Skills 0.19.5 -> 0.24.1
-- **PR #168**: loom: unpin curator.md and guard-loom-workflow.sh (2am#4345 Q7)
 
