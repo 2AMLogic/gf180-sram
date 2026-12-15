@@ -5,13 +5,42 @@
 #     ./layout/verify.sh            # bitcell + 3x3 tile + full arrays + column path + macro LVS
 #     ./layout/verify.sh --quick    # skip the full-array, column-seam and macro DRC/LVS steps (minutes)
 #
+# Any other argument (a typo, an empty argument, a trailing one) is rejected
+# with a usage message on stderr and exit status 2 before anything is
+# regenerated (issue #742).
+#
 # This is a *layout self-check*, not the signoff flow: DRC/LVS/PEX sign-off
 # evidence (with a recorded, append-only evidence trail) is issue #23's job.
 # Nothing here writes into sim/.
 set -euo pipefail
 
+usage() {
+  cat >&2 <<'EOF'
+usage: ./layout/verify.sh [--quick]
+  (no argument)  everything: steps 1-12, the full arrays' DRC/LVS, the column
+                 seam and the macro LVS (~40 min)
+  --quick        stop after step 5f: bitcell, 3x3 tile, column path, row strip
+                 and the macro pin check only (~1 min)
+EOF
+}
+
+if [ $# -gt 1 ]; then
+  echo "layout/verify.sh: bad arguments: $* (at most one argument, --quick)" >&2
+  usage
+  exit 2
+fi
+
+# The full run is selected only by zero arguments, and --quick only as the
+# single argument: a typo (--quik), an empty argument (an unset wrapper
+# variable) or a trailing argument must not start a ~40 min regeneration
+# (issue #742; the same contract as layout/reports/generate.sh, issue #500).
 QUICK=0
-[ "${1:-}" = "--quick" ] && QUICK=1
+if [ $# -eq 1 ]; then
+  case "$1" in
+    --quick) QUICK=1 ;;
+    *)       echo "layout/verify.sh: unknown flag: '$1'" >&2; usage; exit 2 ;;
+  esac
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"

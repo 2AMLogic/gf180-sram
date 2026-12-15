@@ -213,3 +213,9 @@ jobs:
       # (issue #504).
       - name: Report-generator dispatch contract tests (stubbed tools)
         run: ./scripts/ci/tests/test-generate-dispatch.sh
+
+      # The same contract for the layout self-check entry point: a typo or
+      # an empty argument must not start its ~40 min full run. Every tool
+      # (uv/python3/git/klt) stubbed: pure bash, no PDK, seconds (issue #742).
+      - name: Layout self-check dispatch contract tests (stubbed tools)
+        run: ./scripts/ci/tests/test-verify-dispatch.sh
