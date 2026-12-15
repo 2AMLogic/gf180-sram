@@ -49,6 +49,10 @@ must catch it:
   not the ratified matrix, ships a file it does not have, omits a corner for
   text its row does not carry or ships one whose row is not clean; and a
   committed view that differs from a fresh regeneration;
+* the freshness check compares what the generator writes -- the files
+  directly in ``liberty/`` and the coverage report -- so a backup kept
+  elsewhere under the out-dir never fails it, while an extra file in
+  ``liberty/`` still does (#736);
 * each CLI builds its summary from the coverage report it wrote or validated:
   the generator never reads the text back and the checker reads it once, so a
   report replaced in between is never what the counts come from (#670);
@@ -56,12 +60,14 @@ must catch it:
   report and the Liberty texts are parsed from the bytes compared with the
   regeneration, so a view whose clean bytes are put back after its parse
   still fails that comparison (#716);
-* the Liberty corner naming rule has one owner, ``views/liberty_corner.py``:
-  both commands read it from there and neither keeps a copy of its own, both
-  readers of the decision record's corner table return the rule's name and
-  supply for every corner, each rejects a row whose Liberty name or voltage
-  column leaves the rule, and the checker still reports a coverage entry
-  whose corner id is not a corner (#690);
+* the Liberty corner naming rule and the reader of the decision record's
+  corner table have one owner, ``views/liberty_corner.py``: both commands
+  read them from there and neither keeps a copy of its own, both projections
+  of the one read return the rule's name, supply and partner text for every
+  corner, and each, and each CLI, rejects a row whose Liberty name or
+  voltage column leaves the rule and a table with an extra, duplicated or
+  partner-less row; the checker still reports a coverage entry whose corner
+  id is not a corner (#690, #714);
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
@@ -336,7 +342,8 @@ class GeneratorTest(Scratch):
             cl.check_fresh(out, TIMING, PULSE),
             ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
         )
-        lib.write_text((self.gen(name="again") / gl.LIB_SUBDIR / lib.name).read_text())
+        again = self.gen(name="again")
+        lib.write_text((again / gl.LIB_SUBDIR / lib.name).read_text())
         (out / gl.COVERAGE_REPORT).unlink()
         self.assertEqual(
             cl.check_fresh(out, TIMING, PULSE),
@@ -344,6 +351,21 @@ class GeneratorTest(Scratch):
                 "reports/sram_256x32.liberty-coverage.json is generated but not under "
                 + str(out)
             ],
+        )
+        (out / gl.COVERAGE_REPORT).write_bytes((again / gl.COVERAGE_REPORT).read_bytes())
+        for backup in (
+            "backups/sram_256x32.liberty-coverage.json",
+            f"backups/{gl.LIB_SUBDIR}/old.lib",
+        ):
+            with self.subTest(backup=backup):
+                stale = out / backup
+                stale.parent.mkdir(parents=True, exist_ok=True)
+                stale.write_text("stale\n")
+                self.assertEqual(cl.check_fresh(out, TIMING, PULSE), [])
+        (out / gl.LIB_SUBDIR / "old.lib").write_text("stale\n")
+        self.assertEqual(
+            cl.check_fresh(out, TIMING, PULSE),
+            ["liberty/old.lib is under " + str(out) + " but no longer generated"],
         )
 
     def test_fresh_mode_reads_each_delivered_file_once(self):
@@ -854,12 +876,40 @@ class GeneratorTest(Scratch):
 
 
 class CornerNameTest(Scratch):
-    """The Liberty corner naming rule has one owner, ``views/liberty_corner.py``
-    (#690): both commands read it from there, both readers of the decision
-    record's corner table return the rule's name and supply for every
-    corner, and each rejects a row that leaves the rule."""
+    """The Liberty corner naming rule and the reader of the decision record's
+    corner table have one owner, ``views/liberty_corner.py`` (#690, #714):
+    both commands read them from there, both projections of the one read
+    return the rule's name and supply for every corner with the partner text
+    as the generator writes it, and each rejects a row that leaves the rule
+    or a table that is not the ratified matrix, in its own error class."""
 
     ROW = "| `tt_25c_3.30v` | `tt_025C_3v30` | 3.30 |"
+    TABLE_ROW = ROW + " `tt_025C_3v30` (0 mV) |"
+    NOT_THE_MATRIX = (
+        (
+            "extra row",
+            TABLE_ROW + "\n| `tt_25c_3.31v` | `tt_025C_3v31` | 3.31 | none |",
+            "row tt_25c_3.31v is not a corner of the ratified matrix",
+        ),
+        ("partner cell cut", ROW, "row tt_25c_3.30v is not a four-column row"),
+        ("partner cell blank", ROW + " |", "row tt_25c_3.30v is not a four-column row"),
+        (
+            "partner shifted into a fifth column",
+            TABLE_ROW.replace("3.30 | ", "3.30 | | "),
+            "row tt_25c_3.30v is not a four-column row",
+        ),
+        ("duplicate row", TABLE_ROW + "\n" + TABLE_ROW, "row tt_25c_3.30v appears twice"),
+        (
+            "padded duplicate",
+            TABLE_ROW + "\n" + TABLE_ROW.replace("| `tt", "|  `tt", 1),
+            "row tt_25c_3.30v appears twice",
+        ),
+        (
+            "unrecognized id",
+            TABLE_ROW + "\n" + TABLE_ROW.replace("tt_25c_3.30v", "typo"),
+            "row typo is not a corner of the ratified matrix",
+        ),
+    )
 
     def test_both_commands_read_the_one_naming_rule(self):
         self.assertIs(gl.liberty_corner, lc.liberty_corner)
@@ -879,14 +929,38 @@ class CornerNameTest(Scratch):
             cid: (lc.liberty_corner(cid), lc.corner_parts(cid)[2])
             for cid in gl.corner_ids()
         }
-        rows = gl.interface_mapping(ROOT / gl.INTERFACE_DECISION)
+        table = lc.corner_table(ROOT / gl.INTERFACE_DECISION)
         self.assertEqual(
-            {cid: (row["liberty"], row["volt"]) for cid, row in rows.items()}, want
+            {cid: (row["liberty"], row["volt"]) for cid, row in table.items()}, want
         )
+        self.assertEqual(gl.interface_mapping(ROOT / gl.INTERFACE_DECISION), table)
         self.assertEqual(
             cl.spec_corners(),
             {name: (cid, vdd) for cid, (name, vdd) in want.items()},
         )
+        self.assertEqual(
+            {cid: row["partner"] for cid, row in table.items() if row["partner"] != "none"},
+            {
+                "ff_-40c_3.63v": "`ff_n40C_3v60` (+30 mV)",
+                "ff_125c_3.63v": "`ff_125C_3v60` (+30 mV)",
+                "tt_25c_3.30v": "`tt_025C_3v30` (0 mV)",
+                "ss_-40c_2.97v": "`ss_n40C_3v00` (-30 mV)",
+                "ss_125c_2.97v": "`ss_125C_3v00` (-30 mV)",
+            },
+        )
+
+    def assert_table_rejected(self, table: Path, word: str) -> None:
+        """The shared reader rejects `table` naming `word`, and each command's
+        projection carries the same message in its own error class."""
+        with self.assertRaisesRegex(lc.CornerTableError, word) as shared:
+            lc.corner_table(table)
+        with self.assertRaisesRegex(gl.RecordError, word) as generator:
+            gl.interface_mapping(table)
+        with mock.patch.object(cl, "DECISION", table):
+            with self.assertRaisesRegex(cl.LibertyError, word) as checker:
+                cl.spec_corners()
+        for raised in (generator, checker):
+            self.assertEqual(str(raised.exception), str(shared.exception))
 
     def test_each_reader_rejects_a_row_that_leaves_the_rule(self):
         for name, row in (
@@ -894,15 +968,61 @@ class CornerNameTest(Scratch):
             ("voltage column", self.ROW.replace("| 3.30 |", "| 3.63 |")),
         ):
             with self.subTest(name):
-                table = self.rewritten(ROOT / gl.INTERFACE_DECISION, [(self.ROW, row)])
-                with self.assertRaisesRegex(gl.RecordError, "row tt_25c_3.30v names"):
-                    gl.interface_mapping(table)
+                self.assert_table_rejected(
+                    self.rewritten(ROOT / gl.INTERFACE_DECISION, [(self.ROW, row)]),
+                    "row tt_25c_3.30v names",
+                )
+
+    def test_corner_table_accepts_markdown_cell_padding(self):
+        spec = ROOT / gl.INTERFACE_DECISION
+        padded = self.TABLE_ROW.replace("| ", "|   ").replace(" |", "   |")
+        table = self.rewritten(spec, [(self.TABLE_ROW, padded)])
+        self.assertEqual(lc.corner_table(table), lc.corner_table(spec))
+
+    def test_row_in_another_table_cannot_supply_a_missing_corner(self):
+        other_row = "| `tt_025C_3v30` | 3.30 V |"
+        table = self.rewritten(
+            ROOT / gl.INTERFACE_DECISION,
+            [(self.TABLE_ROW + "\n", ""), (other_row, other_row + "\n" + self.TABLE_ROW)],
+        )
+        self.assert_table_rejected(table, "no corner-table row for tt_25c_3.30v")
+
+    def test_the_shared_reader_rejects_a_table_that_is_not_the_matrix(self):
+        """Before #714 the generator took an extra row and a duplicate, and
+        the checker took a row with no partner cell: two grammars, two
+        matrix checks. One read validates every row against the ratified matrix."""
+        for name, row, word in self.NOT_THE_MATRIX:
+            with self.subTest(name):
+                self.assert_table_rejected(
+                    self.rewritten(ROOT / gl.INTERFACE_DECISION, [(self.TABLE_ROW, row)]),
+                    word,
+                )
+
+    def test_each_cli_fails_on_a_table_that_is_not_the_matrix(self):
+        """The generator CLI shipped all 27 views over a 28-row table. Now
+        each malformed table fails the run before a view is written, and the
+        checker CLI reports it as the interface it cannot read."""
+        out = self.gen()
+        for name, row, word in self.NOT_THE_MATRIX:
+            with self.subTest(name):
+                table = self.rewritten(
+                    ROOT / gl.INTERFACE_DECISION, [(self.TABLE_ROW, row)]
+                )
+                target = self.tmp / f"must-fail-{self.n}"
+                rc, said = cli(
+                    gl, "--out-dir", target, "--interface-decision", table
+                )
+                self.assertEqual(rc, 1, said)
+                self.assertIn(f"FAIL: RecordError: {table.name}: {word}", said)
+                self.assertFalse(target.exists())
                 with mock.patch.object(cl, "DECISION", table):
-                    with self.assertRaisesRegex(
-                        cl.LibertyError,
-                        "row tt_25c_3.30v does not follow its own naming rule",
-                    ):
-                        cl.spec_corners()
+                    rc, said = cli(cl, "--out-dir", out)
+                self.assertEqual(rc, 1, said)
+                self.assertIn(
+                    f"FAIL: cannot read the ratified interface or the records: "
+                    f"{table.name}: {word}",
+                    said,
+                )
 
 
 class CheckerTest(Scratch):
