@@ -32,7 +32,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #662**: refactor(views): parse Liberty subgroup headers once
 - **Issue #656** (closed): Parse Liberty subgroup headers once
 - **PR #658**: perf(reports): drop omitted extraction fields before rewriting paths
-- **Issue #651** (closed): Drop omitted extraction fields before rewriting paths
+- **Issue #651** (closed): Drop omitted extraction fields before rewriting report paths
 - **PR #657**: refactor: drop the unused single-sweep SNM mode from the MC adapter
 - **Issue #652** (closed): Remove the unused single-sweep SNM mode from the Monte Carlo adapter
 - **PR #655**: refactor(views): return check_lef's PASS line from its single validation pass
