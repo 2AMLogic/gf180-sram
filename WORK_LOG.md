@@ -13,6 +13,14 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-15
 
+- **PR #764**: test(ci): share the stub fixture directory between dispatch suites
+- **PR #768**: refactor: score macro riser gaps from sorted adjacent pairs
+- **PR #766**: refactor: take corner provenance timestamps from the selected bytes
+- **PR #765**: fix(sim): take MC request corners from the unit planning pass
+- **Issue #755** (closed): Deduplicate noexec handling in layout dispatch checks
+- **Issue #762** (closed): Score macro riser spacing with adjacent pairs
+- **Issue #763** (closed): Reuse selected PVT record bytes for characterization timestamps
+- **Issue #758** (closed): Use planned corner IDs in Monte Carlo request metadata
 - **Issue #750** (closed): Pinned-file drift is caught only by the slow signoff re-grade; the ci.yml prose warning did not hold (recurrence after #459)
 - **PR #759**: feat: add offline signoff pin drift check to the repo-hygiene job
 - **Issue #748** (closed): Keep the ERC placeholder fixture in its coverage tests
