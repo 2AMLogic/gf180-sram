@@ -90,6 +90,7 @@ Usage:
 """
 from __future__ import annotations
 
+import os
 import sys
 
 Point = tuple[float, float]
@@ -328,6 +329,31 @@ def snm(pts1: Curve, pts2: Curve | None = None) -> tuple[float, float]:
     return lo_gap, hi_gap
 
 
+def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
+    """Read, validate and sort the sweep file(s) behind one measurement.
+
+    The one sweep preparation every caller shares -- this CLI's
+    single-file and `--pair` modes and the deck adapter's reducer
+    (sim/lib/deck_adapter.py) -- so sweep acceptance cannot drift between
+    them: every file is read with `read_xy`, a curve with fewer than five
+    points is refused, and each accepted curve is sorted ascending by
+    input voltage (`wrdata` writes the sweeps monotone in Vin, but
+    acceptance never relies on it). Returns the curves in `paths` order.
+
+    Raises ValueError for a too-short curve, carrying the diagnostic each
+    caller reports after its label as a RESULT-ERROR, and lets the
+    OSError of an unreadable file escape for each caller to handle its
+    own way (the CLI's traceback, the adapter's RESULT-ERROR).
+    """
+    paths = [str(p) for p in paths]
+    pts = [read_xy(p) for p in paths]
+    if any(len(p) < 5 for p in pts):
+        raise ValueError(f"fewer than 5 data points in {' or '.join(paths)}")
+    for p in pts:
+        p.sort(key=lambda pt: pt[0])
+    return pts
+
+
 def _run(pts1: Curve, pts2: Curve | None, label: str) -> int:
     try:
         lo, hi = snm(pts1, pts2)
@@ -341,32 +367,34 @@ def _run(pts1: Curve, pts2: Curve | None, label: str) -> int:
     return 0
 
 
+def _extract(paths: list[str], label: str) -> int:
+    """Grade one measurement from its sweep file(s): prepare, then score.
+
+    A too-short sweep is the reportable RESULT-ERROR (exit 1). An
+    unreadable file is not caught: it escapes as the traceback this CLI
+    has always produced.
+    """
+    try:
+        pts = prepare_sweeps(paths)
+    except ValueError as exc:
+        print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
+        return 1
+    return _run(pts[0], pts[1] if len(pts) > 1 else None, label)
+
+
 def main() -> int:
     args = sys.argv[1:]
     if args and args[0] == "--pair":
         if len(args) != 4:
             print("usage: snm_extract.py --pair <data-file-1> <data-file-2> <label>", file=sys.stderr)
             return 2
-        path1, path2, label = args[1], args[2], args[3]
-        pts1, pts2 = read_xy(path1), read_xy(path2)
-        if len(pts1) < 5 or len(pts2) < 5:
-            print(f"RESULT-ERROR: {label} -- fewer than 5 data points in {path1} or {path2}", file=sys.stderr)
-            return 1
-        pts1.sort(key=lambda p: p[0])
-        pts2.sort(key=lambda p: p[0])
-        return _run(pts1, pts2, label)
+        return _extract([args[1], args[2]], args[3])
 
     if len(args) < 2:
         print("usage: snm_extract.py <data-file> <label>", file=sys.stderr)
         print("       snm_extract.py --pair <data-file-1> <data-file-2> <label>", file=sys.stderr)
         return 2
-    data_path, label = args[0], args[1]
-    pts = read_xy(data_path)
-    if len(pts) < 5:
-        print(f"RESULT-ERROR: {label} -- fewer than 5 data points in {data_path}", file=sys.stderr)
-        return 1
-    pts.sort(key=lambda p: p[0])
-    return _run(pts, None, label)
+    return _extract([args[0]], args[1])
 
 
 if __name__ == "__main__":
