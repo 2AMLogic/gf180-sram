@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Tests for the characterization report's record selection (issues #664,
-#669) and for each campaign record being read once (#729).
+#669), for each campaign record being read once (#729), and for each
+27-corner record's provenance timestamp coming from the bytes its
+selection read (#763).
 
 No ngspice, no PDK, no fleet, no scratch tree: every test runs
 `generate_report.main()` -- the entry point
 `scripts/ci/check_evidence_format.py` re-renders the committed report
 through -- over the real committed records, with only
 `render_signoff_table.latest_record_for_claim` wrapped (and, for the open
-count, `Path.read_bytes` / `Path.read_text`).
+counts, `Path.read_bytes` / `Path.read_text`).
 
 Why these tests exist. The report promises that every number traces to a
 source record in its provenance table, and it cites each record in more
@@ -21,9 +23,11 @@ superseded between the two selections made the provenance table and the
 worst-case table cite one record while the embedded section cited another
 -- no error, and invisible to the CI byte-identity gate (a regenerated
 artifact always matches its own generator). The same held for reading a
-selected record again: the selector read it for its Claim line and the
-Monte Carlo section reopened it for the text it embeds. These tests make
-the guarantee mechanical:
+selected record again: the selector read it for its Claim line, then the
+Monte Carlo section reopened it for the text it embeds and the provenance
+table reopened each 27-corner record for its timestamp, so a record
+replaced in between was measured from one version and embedded or dated
+as another. These tests make the guarantee mechanical:
 
   - each campaign, and each 27-corner claim, is selected exactly once per
     report, through the shared claim selector the provenance section
@@ -33,7 +37,10 @@ the guarantee mechanical:
     one the single selection chose;
   - each campaign record is opened exactly once per report, by that
     selection, and the embedded text is what that open read;
-  - under either wrapper the report is byte-identical to the committed
+  - no 27-corner record is reopened after its selection: a timestamp that
+    changes on disk after that selection never reaches the provenance
+    table;
+  - under every wrapper the report is byte-identical to the committed
     `measurements/characterization-report.md`.
 
 Run: python3 sim/lib/test_generate_report.py   (or via `npm run test`)
@@ -283,6 +290,63 @@ class ReadsEachCampaignRecordOnce(Report):
         ):
             report = self.render(SELECT_LATEST)
         self.assertEqual(sorted(opens), sorted(records))
+        self.assertEqual(report, COMMITTED_REPORT.read_text())
+
+
+class ProvenanceDatesTheSelectedContents(Report):
+    """Each 27-corner record's provenance timestamp is what its selection
+    read (#763). The worst-case rows used to hand the provenance table a
+    bare path and the table reopened it for the record's Timestamp field,
+    so a record replaced between the Claim check and that open had its
+    per-corner values parsed from one version and was dated from another.
+    The rows now carry the selection's SelectedRecord and the table decodes
+    its bytes, so no 27-corner record is opened outside a claim selection:
+    a reopen would be served a superseding version of the record -- the
+    same record with a different timestamp -- and that timestamp never
+    reaches the table."""
+
+    def test_a_timestamp_that_changes_after_selection_never_reaches_the_table(self):
+        records = {
+            path
+            for records_dir, _claim in CORNER_LOOKUPS
+            for path in records_dir.glob("*.md")
+        }
+        selecting = False
+        reopened: list[Path] = []
+        read_bytes, read_text = Path.read_bytes, Path.read_text
+
+        def select(records_dir: Path, claim: str) -> SelectedRecord:
+            nonlocal selecting
+            selecting = True
+            try:
+                return SELECT_LATEST(records_dir, claim)
+            finally:
+                selecting = False
+
+        def superseding(read, as_text: bool):
+            """Path.read_bytes / read_text with every open of a 27-corner
+            record outside a claim selection -- a reopen -- counted and
+            served the same record with its timestamp's year changed."""
+
+            def wrapped(path: Path):
+                if selecting or path not in records:
+                    return read(path)
+                reopened.append(path)
+                data = re.sub(
+                    rb"(\*\*Timestamp / author\*\*: )\d{4}-",
+                    rb"\g<1>1999-",
+                    read_bytes(path),
+                )
+                return data.decode() if as_text else data
+
+            return wrapped
+
+        with (
+            mock.patch.object(Path, "read_bytes", superseding(read_bytes, False)),
+            mock.patch.object(Path, "read_text", superseding(read_text, True)),
+        ):
+            report = self.render(select)
+        self.assertEqual(reopened, [])
         self.assertEqual(report, COMMITTED_REPORT.read_text())
 
 

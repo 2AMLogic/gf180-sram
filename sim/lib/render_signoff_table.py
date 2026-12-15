@@ -295,11 +295,16 @@ def fmt_value(value: float | None, unit: str) -> str:
 class CornerEvidence(NamedTuple):
     """What the corner rollups read from the append-only records, resolved
     once per document (#669): `records` maps each RECORD_CLAIMS family to
-    the latest record it selects, and `values` maps each family to that
-    record's per-corner measured value for the family's metric (the
-    measured_values() shape)."""
+    the SelectedRecord its claim selection chose, and `values` maps each
+    family to that record's per-corner measured value for the family's
+    metric (the measured_values() shape).
 
-    records: dict[str, Path]
+    Each record keeps the bytes its selection read (#729), so a consumer
+    that takes anything else from a record -- render()'s citation, the
+    characterization report's provenance timestamp (#763) -- reads it off
+    the path or the bytes it was given, never off a reopen of the path."""
+
+    records: dict[str, SelectedRecord]
     values: dict[str, dict[str, float | None]]
 
 
@@ -314,11 +319,11 @@ def load_evidence(repo_root: Path) -> CornerEvidence:
     # The five records come from RECORD_CLAIMS (see its comment): same
     # (records dir, Claim substring) pairs render() has always resolved, now
     # shared with mint_sim_envelope.py and measurements/generate_report.py.
-    records: dict[str, Path] = {}
+    records: dict[str, SelectedRecord] = {}
     values: dict[str, dict[str, float | None]] = {}
     for family, (records_rel, claim, metric, _unit) in RECORD_CLAIMS.items():
         selected = latest_record_for_claim(sim_dir / records_rel, claim)
-        records[family] = selected.path
+        records[family] = selected
         values[family] = measured_values(
             parse_record_text(decode_record(selected.data)), metric
         )
@@ -420,7 +425,7 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     lines.append("")
     for family in RECORD_CLAIMS:
         label = FAMILY_LABELS[family]
-        entry = f"- {label}: `{rel(records[family])}`"
+        entry = f"- {label}: `{rel(records[family].path)}`"
         if family == "write-margin":
             entry += (
                 " (margin is `write_trip_voltage_v` (WTV) directly -- the minimum"

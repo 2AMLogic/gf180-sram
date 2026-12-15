@@ -115,7 +115,9 @@ def worst_case_rows(evidence: signoff.CornerEvidence) -> list[dict]:
     sim/ record it was read from -- the per-number citation acceptance
     criterion #2 asks for, at the granularity that matters (the extreme
     value is what a reviewer checks first). Reads the records and measured
-    values main() resolved once for the whole report (#669)."""
+    values main() resolved once for the whole report (#669). A row's record
+    is the SelectedRecord the claim chose (#763): its path is what every
+    table cites, and its bytes are what the provenance table dates it by."""
     records, values = evidence
     rows = []
     for family, (_records_rel, _claim, _key, unit) in signoff.RECORD_CLAIMS.items():
@@ -345,11 +347,12 @@ def main() -> int:
     lines.append("| Row | Kind | Source record | Record ID | Git sha | Timestamp |")
     lines.append("|---|---|---|---|---|---|")
     for row in worst:
-        record_id, sha = record_id_and_sha(row["record"])
-        fields = parse_fields(row["record"].read_text())
+        record = row["record"]
+        record_id, sha = record_id_and_sha(record.path)
+        fields = parse_fields(signoff.decode_record(record.data))
         ts = (field_like(fields, "timestamp") or "?").split()[0].rstrip(",")
         lines.append(
-            f"| {row['measurement']} | 27-corner PVT | `{rel(row['record'])}` |"
+            f"| {row['measurement']} | 27-corner PVT | `{rel(record.path)}` |"
             f" `{record_id}` | `{sha}` | {ts} |"
         )
     for slug, claim, label in MC_MEASUREMENTS:
@@ -376,7 +379,7 @@ def main() -> int:
     for row in worst:
         lines.append(
             f"| {row['measurement']} | {row['value']} {row['unit']} |"
-            f" `{row['corner']}` | {row['verdict']} | `{rel(row['record'])}` |"
+            f" `{row['corner']}` | {row['verdict']} | `{rel(row['record'].path)}` |"
         )
     lines.append("")
 
