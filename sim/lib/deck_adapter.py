@@ -632,7 +632,7 @@ MC_KEYS = {
 
 
 def mc_mode(family):
-    """The MC deck mode for one FAMILIES entry, as the `(kind, datafile,
+    """The deck mode for a family in MC_KEYS, as the `(kind, datafile,
     label)` planning, staging and reduction consume directly.
 
     The MC pool stages the deterministic grid's own testbenches, so the mode
@@ -643,6 +643,8 @@ def mc_mode(family):
     values pass straight to every caller, and only a request or a
     reduction result carries the string (format_mc_mode).
     """
+    if family not in MC_KEYS:
+        raise KeyError(family)
     kind, datafile, label = parse_mode(FAMILIES[family][2])
     return ("direct", None, None) if kind == "direct" else ("snm-pair", datafile, label)
 

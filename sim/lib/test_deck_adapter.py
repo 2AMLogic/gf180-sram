@@ -805,6 +805,29 @@ def _mc_stub(family, request, outdir, *, drop=(), dup=None, timeouts=(), nostdou
     return {"mode": "decks", "status": "pass", "unit_count": len(units), "units": units, "outdir": str(outdir)}
 
 
+def test_mc_rejects_deterministic_only_families():
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        supported_family = "write-margin"
+        req = _mc_build(supported_family, bd, n=1, n_control=1, n_nc=1)
+        report = _mc_stub(supported_family, req, rd)
+        key = da.MC_KEYS[supported_family]
+        # Keep the deck hashes and result lines valid while changing the family.
+        for family in PEX_FAMILIES:
+            req["x_gf180_sram_adapter"]["family"] = family
+            try:
+                da.mc_plan(family, MC_CORNERS, n=1, n_control=1, n_nc=1, seed=1)
+            except KeyError as exc:
+                check(f"{family} planner names the rejected family", exc.args == (family,), repr(exc))
+            else:
+                check(f"{family} planner rejects a deterministic-only family", False)
+            try:
+                da.reduce_mc_report(family, req, report, key=key)
+            except KeyError as exc:
+                check(f"{family} reducer names the rejected family", exc.args == (family,), repr(exc))
+            else:
+                check(f"{family} reducer rejects a deterministic-only family with an explicit key", False)
+
+
 def test_mc_reduce_shapes():
     for family in ("write-margin", "read-snm"):
         with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
@@ -1088,7 +1111,8 @@ def main():
               test_mc_seed_pins, test_mc_build_identity, test_mc_staged_dut_read_once,
               test_mc_mode_derived_from_family,
               test_mc_mode_contract, test_mc_n1_and_guard,
-              test_mc_reduce_shapes, test_mc_reduce_fails_closed, test_unit_stream_containment,
+              test_mc_rejects_deterministic_only_families, test_mc_reduce_shapes,
+              test_mc_reduce_fails_closed, test_unit_stream_containment,
               test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
         t()
     if FAILURES:
