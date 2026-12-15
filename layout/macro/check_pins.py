@@ -47,10 +47,9 @@ def main() -> int:
     for c in ly.each_cell():
         for li in ly.layer_indexes():
             info = ly.get_info(li)
-            for s in c.shapes(li).each():
-                if s.is_text():
-                    labels.append((s.text.string, (info.layer, info.datatype),
-                                   s.text.x * ly.dbu, s.text.y * ly.dbu, c.name))
+            for s in c.shapes(li).each(kdb.Shapes.STexts):
+                labels.append((s.text.string, (info.layer, info.datatype),
+                               s.text.x * ly.dbu, s.text.y * ly.dbu, c.name))
     want = expected()
     errors = []
     names = [l[0] for l in labels]
