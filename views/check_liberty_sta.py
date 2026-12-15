@@ -320,6 +320,7 @@ PATTERNS = {
     "pulse": re.compile(r"^\s+([\d.]+)\s+required pulse width \((high|low)\)", re.M),
 }
 CLK_ARRIVAL = re.compile(r"^\s+(?:[-\d.]+\s+)?([-\d.]+)\s+\^?\s*u0/CLK", re.M)
+MARKER = re.compile(r"^LIBSTA: (BEGIN|END) (\S+)$")
 
 
 def tech_lef(explicit: str | None) -> Path:
@@ -385,6 +386,27 @@ def tcl_script(work: Path, tech: Path, lef: Path, lib: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def report_blocks(output: str) -> dict[str, str]:
+    """Every report the transcript closed, keyed ``scene|index``: the lines
+    between a BEGIN marker and the END marker carrying the same full id, read
+    in one pass. A BEGIN while a report is still open abandons that one (its
+    END never printed), so each later report is still read on its own."""
+    blocks: dict[str, str] = {}
+    open_id, lines = None, []
+    for line in output.splitlines():
+        marker = MARKER.match(line)
+        if marker:
+            kind, report_id = marker.groups()
+            if kind == "BEGIN":
+                open_id, lines = report_id, []
+            elif report_id == open_id:
+                blocks[open_id] = "\n".join(lines).strip()
+                open_id = None
+        elif open_id is not None:
+            lines.append(line)
+    return blocks
+
+
 def check_corner(name: str, output: str, entry: dict) -> list[str]:
     """Every way one corner's OpenSTA session disagrees with its coverage entry."""
     errors = [
@@ -401,18 +423,14 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
         ]
         for t in entry["tables"]
     }
+    blocks = report_blocks(output)
     for scene, _analysis, checks in SCENES:
         for i, check in enumerate(checks):
             label, kind, key = check.label, check.kind, check.key
-            report = re.search(
-                rf"LIBSTA: BEGIN {re.escape(scene)}\|{i}\n(.*?)LIBSTA: END {scene}\|{i}",
-                output,
-                re.S,
-            )
-            if not report:
+            block = blocks.get(f"{scene}|{i}")
+            if block is None:
                 errors.append(f"{name}: {scene}: {label}: no report")
                 continue
-            block = report.group(1).strip()
             if kind[0] == "absent":
                 if "No paths found" not in block:
                     errors.append(
