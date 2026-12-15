@@ -1068,9 +1068,12 @@ def check_fresh(
     delivered: DeliveredFiles | None = None,
 ) -> list[str]:
     """Regenerate twice into scratch directories and compare byte for byte
-    with the delivered files under `out_dir`, each read once per invocation
-    through `delivered` (a fresh one when none is given): the committed views
-    are what the generator writes now, and what it writes is deterministic."""
+    with the delivered files under `out_dir` -- every file directly in its
+    `liberty/` and its coverage report, the paths the generator writes, so a
+    backup kept elsewhere under `out_dir` is not one of them -- each read once
+    per invocation through `delivered` (a fresh one when none is given): the
+    committed views are what the generator writes now, and what it writes is
+    deterministic."""
     delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
     with (
@@ -1102,9 +1105,10 @@ def check_fresh(
             errors.append("the generator is not deterministic: two runs differ")
         committed = {
             str(p.relative_to(out_dir)): delivered.raw(p)
-            for p in sorted(out_dir.rglob("*"))
+            for p in sorted(
+                [*(out_dir / LIB_SUBDIR).glob("*"), out_dir / COVERAGE_REPORT]
+            )
             if p.is_file()
-            and (p.parent.name == LIB_SUBDIR or p.name == Path(COVERAGE_REPORT).name)
         }
         for name in sorted(set(committed) | set(runs[0])):
             if name not in committed:

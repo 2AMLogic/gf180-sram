@@ -46,6 +46,10 @@ must catch it:
   not the ratified matrix, ships a file it does not have, omits a corner for
   text its row does not carry or ships one whose row is not clean; and a
   committed view that differs from a fresh regeneration;
+* the freshness check compares what the generator writes -- the files
+  directly in ``liberty/`` and the coverage report -- so a backup kept
+  elsewhere under the out-dir never fails it, while an extra file in
+  ``liberty/`` still does (#736);
 * each CLI builds its summary from the coverage report it wrote or validated:
   the generator never reads the text back and the checker reads it once, so a
   report replaced in between is never what the counts come from (#670);
@@ -333,7 +337,8 @@ class GeneratorTest(Scratch):
             cl.check_fresh(out, TIMING, PULSE),
             ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
         )
-        lib.write_text((self.gen(name="again") / gl.LIB_SUBDIR / lib.name).read_text())
+        again = self.gen(name="again")
+        lib.write_text((again / gl.LIB_SUBDIR / lib.name).read_text())
         (out / gl.COVERAGE_REPORT).unlink()
         self.assertEqual(
             cl.check_fresh(out, TIMING, PULSE),
@@ -341,6 +346,21 @@ class GeneratorTest(Scratch):
                 "reports/sram_256x32.liberty-coverage.json is generated but not under "
                 + str(out)
             ],
+        )
+        (out / gl.COVERAGE_REPORT).write_bytes((again / gl.COVERAGE_REPORT).read_bytes())
+        for backup in (
+            "backups/sram_256x32.liberty-coverage.json",
+            f"backups/{gl.LIB_SUBDIR}/old.lib",
+        ):
+            with self.subTest(backup=backup):
+                stale = out / backup
+                stale.parent.mkdir(parents=True, exist_ok=True)
+                stale.write_text("stale\n")
+                self.assertEqual(cl.check_fresh(out, TIMING, PULSE), [])
+        (out / gl.LIB_SUBDIR / "old.lib").write_text("stale\n")
+        self.assertEqual(
+            cl.check_fresh(out, TIMING, PULSE),
+            ["liberty/old.lib is under " + str(out) + " but no longer generated"],
         )
 
     def test_fresh_mode_reads_each_delivered_file_once(self):
