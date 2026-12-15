@@ -82,9 +82,6 @@ for entry in "${WRAPPERS[@]}"; do
     item="${entry##*|}"
     [[ -f "$wrapper" ]] || die "wrapper not found under $ROOT: $wrapper"
 
-    # -e turns a false/null last output into a nonzero exit, and error()
-    # into exit 5: a wrapper whose pin set is missing, empty or malformed
-    # dies here instead of passing vacuously.
     count="$(jq -e -r '
         (.provenance.input.paths? // null)
         | if (type != "array") or (length == 0) then
@@ -95,6 +92,9 @@ for entry in "${WRAPPERS[@]}"; do
             error("every member needs a string path and content_hash")
           end' "$wrapper")" \
         || die "malformed wrapper, expected a non-empty provenance.input.paths array of {path, content_hash}: $wrapper"
+    # jq 1.6 can exit 0 with no output for empty input. Verify that this
+    # wrapper supplied one positive count before comparing it in Bash.
+    [[ "$count" =~ ^[1-9][0-9]*$ ]] || die "malformed wrapper, expected one positive member count: $wrapper"
 
     # NUL-delimited records, so a path can hold any byte but NUL.
     seen=0
