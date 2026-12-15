@@ -150,17 +150,18 @@ ROW_GDS=layout/periphery/row/row_path.gds
 #
 # The LVS (issue #247) is layout/macro/lvs.sh's pipeline, the one verify.sh
 # step 12 runs: the bitcell is a black box on both sides -- compared once by
-# step 3's bitcell request -- and the nets of the schematic's top subcircuit
-# are paired for the comparer from connectivity. That needs a klt carrying
-# klayout-tools#9136, which no release had when lvs-macro.json was first
-# minted; the report's provenance.klt_reinstall_spec names the build.
+# step 3's bitcell request -- over the committed GDS itself, and klt pairs the
+# nets of the schematic's top subcircuit inside the compare (issue #665). That
+# needs a klt no release carries, so lvs.sh runs the macro-specific revision
+# in layout/macro/klt-revision -- not this block's host klt, nor the T1 pin in
+# signoff/klt-version; the report's provenance.klt_reinstall_spec names it.
 MACRO_GDS=layout/macro/sram_256x32.gds
 MACRO_REF=design/netlist/sram_256x32.spice
-# What lvs-macro.json's inputs are, in terms of the committed files. Neither of
-# its two recorded hashes (environment.layout_sha256, reference_sha256) is a
-# committed file's, so the note names both committed inputs -- the GDS by the
-# report that does bind it, the netlist by its own sha256, filled in below.
-MACRO_LVS_NOTE='layout input `macro-leafpins.gds` is a scratch copy of the committed layout/macro/sram_256x32.gds (the file extract-macro.json binds by content hash) with the five bitcell pin texts restored in its sram_bitcell_6t cell (layout/macro/lvs_inputs.py asserts the drawing layers identical to layout/bitcell/sram_bitcell_6t.gds), and `macro-with-stub.spice` is design/netlist/sram_256x32.spice (sha256 __SHA256__) with .subckt bitcell_6t replaced by a pin-only stub at its 8,192 calls. environment.layout_sha256, environment.reference_sha256 and provenance.input.content_hash therefore hash the scratch copies, not the committed files. The 8,192 bitcells are black boxes here (abstracted_cells): their 49,152 transistors are compared once, by lvs-bitcell.json. hints.same_nets (same_nets_applied) are the pairs layout/macro/lvs_hints.py derives from connectivity; the `$<id>` layout names belong to this one extraction. Regenerate via layout/reports/generate.sh --macro.'
+# What lvs-macro.json's inputs are, in terms of the committed files. Its
+# layout hash is the committed GDS's own; its reference hash is a scratch
+# stub's, so the note names that stub's committed source by its own sha256,
+# filled in below.
+MACRO_LVS_NOTE='layout input is the committed layout/macro/sram_256x32.gds, compared as it is: environment.layout_sha256 and provenance.input.content_hash are its sha256 (the hash drc-macro.json and extract-macro.json record). `macro-with-stub.spice`, the reference, is design/netlist/sram_256x32.spice (sha256 __SHA256__) with .subckt bitcell_6t replaced by a pin-only stub at its 8,192 calls, so environment.reference_sha256 hashes the scratch copy, not the committed netlist. The five bitcell pin texts the array generator suppresses are declared to klt (abstract_cell_pins) at the cell-local positions of layout/bitcell/sram_bitcell_6t.gds, whose drawing layout/macro/lvs_inputs.py asserts identical to the macro leaf; klt draws them in memory, so the file on disk is the one hashed. The 8,192 bitcells are black boxes here (abstracted_cells): their 49,152 transistors are compared once, by lvs-bitcell.json. The 109 pins are anchored by name (top_level_pin_anchoring) and derived_net_anchors.pairs are the net pairs klt derived inside the compare (options.derive_net_anchors); the `$<id>` layout names belong to this one extraction. Minted with the klt revision layout/macro/klt-revision names (provenance.klt_reinstall_spec) through layout/macro/lvs.sh. Regenerate via layout/reports/generate.sh --macro.'
 run_macro() {
 hr "0m. macro (issues #326, #247): DRC, extract, LVS"
 klt drc --deck gf180mcu --format json "$MACRO_GDS" > "$WORK/drc-macro-raw.json"
@@ -175,7 +176,7 @@ commit_compact_extract "$WORK/extract-macro-full.json" "$OUT/extract-macro.json"
 bash layout/macro/lvs.sh "$WORK"
 commit_report "$WORK/lvs-macro-raw.json" "$OUT/lvs-macro.json" \
   --set "_note=${MACRO_LVS_NOTE/__SHA256__/$(sha256sum "$MACRO_REF" | cut -d' ' -f1)}" \
-  --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+  --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count} | derived pairs: {derived_net_anchors[pair_count]}'
 }
 
 # --- 0a. the 64 x 128 array (issue #327) -------------------------------------

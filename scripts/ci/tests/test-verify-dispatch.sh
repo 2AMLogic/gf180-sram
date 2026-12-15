@@ -12,7 +12,7 @@
 # #500): exactly those two forms are accepted, anything else prints usage
 # on stderr and exits 2 without invoking a tool.
 #
-# uv, python3, git and klt are replaced by stubs on PATH that append
+# uv, uvx, python3, git and klt are replaced by stubs on PATH that append
 # "<tool> <argv>" to a call log. Two modes, as in test-generate-dispatch.sh:
 #   fail-fast (exit 1) — the script runs under `set -e`, so the first
 #     stubbed call proves stage 1 was entered and stops the run before
@@ -22,9 +22,13 @@
 #     --quick must stop after step 5f (the `skipped` banner, exit 0, the
 #     pin check its last call), the no-arg run must go through step 12,
 #     the macro LVS, which runs the real layout/macro/lvs.sh under the
-#     same stubs. lvs.sh fails unless the cut negative control's compare
-#     exits 3 (`status: mismatch`), so the klt stub models exactly that
-#     one exit code; everything else follows STUB_EXIT.
+#     same stubs. lvs.sh invokes klt through uvx at the revision in
+#     layout/macro/klt-revision, and fails unless the cut negative control's
+#     compare exits 3 (`status: mismatch`), so the uvx stub (the klt stub
+#     under a second name) models exactly that one exit code; everything
+#     else follows STUB_EXIT. Section 4 also pins what the macro LVS must
+#     not do again (issue #665): a standalone `klt extract` of the macro, or
+#     a compare run twice.
 #
 # The stubs live under an exec-capable fixture directory that
 # fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
@@ -60,9 +64,10 @@ make_stubs() {
 printf '%s %s\n' "${0##*/}" "$*" >> "$STUB_LOG"
 exit "${STUB_EXIT:-1}"
 STUB
-    # klt: the same log line, but a compare on the macro negative-control
-    # request exits 3 (mismatch) -- the code layout/macro/lvs.sh requires
-    # from the cut compare, with or without which it fails the full run.
+    # klt (and uvx, which layout/macro/lvs.sh invokes it through): the same
+    # log line, but a compare on the macro negative-control request exits 3
+    # (mismatch) -- the code lvs.sh requires from the cut compare, without
+    # which it fails the full run.
     cat > "$1/bin/klt" <<'STUB'
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$STUB_LOG"
@@ -70,6 +75,7 @@ case "$*" in *lvs-macro-cut-request.json*) exit 3 ;; esac
 exit "${STUB_EXIT:-1}"
 STUB
     chmod +x "$1/bin/stub" "$1/bin/klt"
+    ln -s klt "$1/bin/uvx"
     local tool
     for tool in uv python3 git; do ln -s stub "$1/bin/$tool"; done
 }
@@ -183,8 +189,17 @@ NQUICK="$(wc -l < "$FX/trace.quick")"
 NQUICK=$((NQUICK + 0))
 NFULL="$(wc -l < "$FX/trace")"
 NFULL=$((NFULL + 0))
-INTACT="$(line_of 'klt lvs WORK/lvs-macro-request.json --format json')"
-CUT="$(line_of 'klt lvs WORK/lvs-macro-cut-request.json --format json')"
+INTACT="$(line_of 'klt lvs WORK/lvs-macro-request.json')"
+CUT="$(line_of 'klt lvs WORK/lvs-macro-cut-request.json')"
+# What the macro LVS must look like in the trace (issue #665): two compares,
+# each a single `klt lvs` reached through uvx at the revision pinned in
+# layout/macro/klt-revision, and no standalone `klt extract` of the macro --
+# the layout is extracted once, inside each compare.
+KLT_REVISION="$(cat "$REPO_ROOT/layout/macro/klt-revision")"
+MACRO_LVS_PIN="uvx --from git+https://github.com/2AMLogic/klayout-tools@$KLT_REVISION "
+MACRO_COMPARES="$(grep -cE '^uvx .*klt lvs WORK/lvs-macro(-cut)?-request\.json' "$FX/trace" || true)"
+PINNED="$(grep -cF -- "$MACRO_LVS_PIN" "$FX/trace" || true)"
+STANDALONE="$(grep -cE '^klt extract .*(WORK/macro-|layout/macro/sram_256x32\.gds)' "$FX/trace" || true)"
 if [ "$RC" -ne 0 ]; then
     fail "no-arg pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
     sed 's/^/    /' "$FX/err" >&2
@@ -194,8 +209,14 @@ elif [ "$NFULL" -le "$NQUICK" ] || [ "$(head -n "$NQUICK" "$FX/trace")" != "$(ca
     fail "no args — the --quick call trace ($NQUICK calls) is not a strict prefix of the full run's ($NFULL calls)"
 elif [ -z "$INTACT" ] || [ -z "$CUT" ] || [ "$INTACT" -ge "$CUT" ]; then
     fail "no args — macro LVS not played through: intact compare at line '${INTACT:-none}', cut compare at '${CUT:-none}', want both, intact first"
+elif [ "$MACRO_COMPARES" != 2 ] || [ "$PINNED" != 2 ]; then
+    fail "no args — $MACRO_COMPARES macro compare(s) through uvx, $PINNED at the pinned revision ($KLT_REVISION), want 2 and 2:"
+    grep -E 'lvs-macro' "$FX/trace" | sed 's/^/    /' >&2
+elif [ "$STANDALONE" != 0 ]; then
+    fail "no args — $STANDALONE standalone klt extract call(s) on the macro, want none (one extraction a verdict):"
+    grep -E '^klt extract .*(WORK/macro-|layout/macro/)' "$FX/trace" | sed 's/^/    /' >&2
 else
-    pass "no args — banners 1..12; the --quick trace is its strict prefix; macro LVS intact then cut compare ran"
+    pass "no args — banners 1..12; the --quick trace is its strict prefix; macro LVS intact then cut compare ran, each once, through uvx at klt @$KLT_REVISION, no standalone extract"
 fi
 
 echo "=== 5. mutation self-check: '' taken as a full run (the pre-#742 defect) is caught ==="

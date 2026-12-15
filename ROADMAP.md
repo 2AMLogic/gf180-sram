@@ -79,9 +79,11 @@ and waiting".
   0 errors), and `layout/README.md` no longer carries the "periphery not
   drawn" scope text. A flat compare still reaches no verdict in about 100
   minutes; the landed verdict keeps the bitcell hierarchical on both sides
-  (`layout/macro/lvs.sh`), resting on the `hints.same_nets` fix in
-  [klayout-tools#5322](https://github.com/2AMLogic/klayout-tools/issues/5322)
-  (closed 2026-12-07) and on a klt development build, not the 0.8.0 pin.
+  (`layout/macro/lvs.sh`). Since issue #665 (2026-12-15) the compare runs on
+  the committed GDS with klt's native net anchors
+  (klayout-tools#9145/#9146/#9179/#9194), one extraction a verdict, at the
+  macro-specific klt revision in `layout/macro/klt-revision` -- not a tagged
+  release (klayout-tools#9927) and not the 0.8.0 pin.
   #247 stays open only for the operator's closure decision.
 - **Array LVS bound to a committed input** (#285). Done when `lvs-array.json` is
   `match` under klt 0.8.0 with an input hash equal to a committed file, and
