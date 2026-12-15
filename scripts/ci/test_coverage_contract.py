@@ -21,6 +21,7 @@ Run: python3 scripts/ci/test_coverage_contract.py   (or via `npm run test`)
 from __future__ import annotations
 
 import contextlib
+import copy
 import importlib.util
 import io
 import json
@@ -66,6 +67,22 @@ WELL_FORMED = {
 
 def load(path: Path) -> dict:
     return json.loads(path.read_text())
+
+
+def with_placeholder_records(envelope: dict) -> dict:
+    """The negative fixture: the historical collapse in place of the real records.
+
+    A deep copy of ``envelope`` whose antenna ``coverage.skipped`` and
+    ``coverage.inapplicable`` hold the placeholder strings issue #159's
+    abridgement wrote in place of the antenna scope's per-record work lists
+    (``layout/reports/pre-issue-635/``) instead of their work records.
+    Nothing else changes, so a reader that accepts this accepts the
+    historical report.
+    """
+    fixture = copy.deepcopy(dict(envelope))
+    fixture["coverage"]["skipped"] = ["<49920 entries omitted as bulk -- see _note>"]
+    fixture["coverage"]["inapplicable"] = ["<16640 entries omitted as bulk -- see _note>"]
+    return fixture
 
 
 @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
@@ -118,7 +135,7 @@ class CommittedErcReport(unittest.TestCase):
         self.assertEqual(ledger["layers_in_stream_without_declaration"], [])
 
     def test_historical_placeholder_substituted_for_real_records_is_rejected(self):
-        fixture = contract.with_placeholder_records(self.report)
+        fixture = with_placeholder_records(self.report)
         self.assertEqual(
             fixture["coverage"]["skipped"],
             ["<49920 entries omitted as bulk -- see _note>"],
@@ -142,7 +159,7 @@ class CommittedErcReport(unittest.TestCase):
         self.assertTrue(errors[0].startswith("coverage: inapplicable: work records require"), errors)
 
     def test_placeholder_in_any_versioned_block_is_named(self):
-        fixture = contract.with_placeholder_records(self.report)
+        fixture = with_placeholder_records(self.report)
         fixture["erc_coverage"]["skipped"] = fixture["coverage"]["skipped"]
         errors = contract.coverage_contract_errors(fixture)
         self.assertEqual(len(errors), 2, errors)
@@ -150,7 +167,7 @@ class CommittedErcReport(unittest.TestCase):
 
     def test_archive_holds_the_report_the_fixture_reproduces(self):
         historical = load(ARCHIVE)
-        fixture = contract.with_placeholder_records(self.report)
+        fixture = with_placeholder_records(self.report)
         self.assertEqual(
             historical["coverage"]["skipped"], fixture["coverage"]["skipped"]
         )
@@ -278,7 +295,7 @@ class FreshnessGate(unittest.TestCase):
 
     @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
     def test_placeholder_citation_fails_and_a_valid_one_passes(self):
-        self.cite(contract.with_placeholder_records(WELL_FORMED))
+        self.cite(with_placeholder_records(WELL_FORMED))
         errors = freshness.malformed_cited_coverage()
         self.assertEqual(len(errors), 1, errors)
         self.assertTrue(errors[0].startswith("erc.json: coverage: skipped: work records require"))
@@ -288,7 +305,7 @@ class FreshnessGate(unittest.TestCase):
     @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
     def test_cli_exit_codes(self):
         fixture = self.tmp / "fixture.json"
-        fixture.write_text(json.dumps(contract.with_placeholder_records(WELL_FORMED)))
+        fixture.write_text(json.dumps(with_placeholder_records(WELL_FORMED)))
         good = self.tmp / "good.json"
         good.write_text(json.dumps(WELL_FORMED))
         run = subprocess.run(
