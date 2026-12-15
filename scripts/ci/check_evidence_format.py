@@ -407,6 +407,15 @@ def glob_segment_match(pattern: str, path: str) -> bool:
     )
 
 
+GLOB_SYNTAX_CHARS = ("*", "?", "[")
+
+
+def has_glob_syntax(pattern: str) -> bool:
+    """Whether `pattern` carries fnmatch syntax and so needs the segment
+    matcher; without a `*`, `?` or `[` it can match only itself."""
+    return any(char in pattern for char in GLOB_SYNTAX_CHARS)
+
+
 def resolve_files_tables(
     tables: Iterable[tuple[str, list[tuple[list[str], bool]]]],
     base_dir: str,
@@ -422,9 +431,20 @@ def resolve_files_tables(
     :class:`FilesTableCoverage` counted along the way. One pass for both
     so the reported coverage cannot disagree with the errors produced:
     on the success path every non-exempt row counted is a row resolved.
+
+    A token whose whole pattern is a literal path (no fnmatch syntax,
+    issue #743) resolves by membership in the tracked set, an exact
+    lookup -- which is all the segment matcher's fnmatch amounted to
+    for such a pattern on POSIX. Only a glob pattern, placeholders
+    included, is walked through :func:`glob_segment_match`, which keeps
+    the segment and depth rules. A ``file_list`` that is not already a
+    set is materialized into one here, once, so any iterable serves
+    every token.
     """
     findings: list[tuple[str, str]] = []
     table_count = rows = rows_exempt = 0
+    is_set = isinstance(file_list, (set, frozenset))
+    files = file_list if is_set else set(file_list)
     for dir_name, doc_rows in tables:
         table_count += 1
         prefix = f"{base_dir.rstrip('/')}/{dir_name}"
@@ -435,7 +455,12 @@ def resolve_files_tables(
             rows += 1
             for token in tokens:
                 pattern = f"{prefix}/{PLACEHOLDER_RE.sub('*', token)}"
-                if not any(glob_segment_match(pattern, p) for p in file_list):
+                resolved = (
+                    any(glob_segment_match(pattern, p) for p in files)
+                    if has_glob_syntax(pattern)
+                    else pattern in files
+                )
+                if not resolved:
                     findings.append((token, pattern))
     return findings, FilesTableCoverage(table_count, rows, rows_exempt)
 

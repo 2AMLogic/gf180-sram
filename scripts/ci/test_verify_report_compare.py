@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""PDK-free tests for the step 5 report comparison in views/verify.sh (issue #701).
+"""PDK-free tests for the step 5 report comparison views/verify.sh runs (issue #701).
 
 Step 5 decides whether the two committed ``sram_256x32`` reports under
 ``views/reports/`` are stale: every field of the socket-check report, and
 every field of the lef-abstract report but ``provenance``, ``tech_lef`` and
-``output``, must equal this run's. The Python block is run here the way
-``verify.sh`` runs it -- taken from the script's own bytes and handed to a
-fresh interpreter on stdin -- against the committed JSON and scratch copies
-of it, so neither klt nor the PDK is needed:
+``output``, must equal this run's. The comparison is ``views/compare_reports.py``,
+called by ``verify.sh`` and run here as the same subprocess against the
+committed JSON and scratch copies of it, so neither klt nor the PDK is needed
+and nothing is parsed out of the shell script's own text (issue #734):
 
 * identical reports pass, and so does a change confined to an excluded field,
   on either side;
@@ -37,6 +37,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VERIFY = ROOT / "views" / "verify.sh"
+COMPARE = ROOT / "views" / "compare_reports.py"
 REPORTS = ROOT / "views" / "reports"
 MACRO = "sram_256x32"
 EXCLUDED = ("provenance", "tech_lef", "output")
@@ -50,14 +51,6 @@ STALE = (
     "FAIL: committed {} report is stale -- field(s) {} differ from this run's;"
     " re-mint it with the commands in views/README.md\n"
 )
-
-
-def step5_block() -> str:
-    """The Python step 5 of views/verify.sh, as the script hands it to python3."""
-    lines = VERIFY.read_text().split("\n")
-    heading = next(i for i, line in enumerate(lines) if line.startswith('hr "5.'))
-    opener = next(i for i in range(heading, len(lines)) if lines[i].endswith("<<'EOF'"))
-    return "\n".join(lines[opener + 1 : lines.index("EOF", opener + 1)]) + "\n"
 
 
 def changed(report: dict, **fields) -> dict:
@@ -81,7 +74,7 @@ class ReportComparison(unittest.TestCase):
         self.lef = json.loads((REPORTS / f"{MACRO}.lef-abstract.json").read_text())
 
     def run_step(self, fresh_socket, committed_socket, fresh_lef, committed_lef):
-        """Run step 5 on four scratch reports; return its exit code and stdout."""
+        """Run step 5's comparison on four scratch reports; return its exit code and stdout."""
         paths = []
         for name, report in (
             ("fresh.socket-check", fresh_socket),
@@ -93,14 +86,16 @@ class ReportComparison(unittest.TestCase):
             path.write_text(json.dumps(report))
             paths.append(str(path))
         proc = subprocess.run(
-            [sys.executable, "-", *paths],
-            input=step5_block(),
+            [sys.executable, str(COMPARE), *paths],
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertEqual(proc.stderr, "")
         return proc.returncode, proc.stdout
+
+    def test_verify_sh_calls_the_shared_script(self):
+        self.assertIn("views/compare_reports.py", VERIFY.read_text())
 
     def test_identical_reports_pass(self):
         self.assertEqual(
