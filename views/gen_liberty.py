@@ -104,6 +104,12 @@ from liberty_corner import (  # noqa: E402
     corner_table,
     liberty_corner,
 )
+from record_markdown import (  # noqa: E402
+    RecordError,
+    pulse_result_rows,
+    read_sections,
+    table_rows,
+)
 
 MACRO = "sram_256x32"
 TIMING_RECORD = "sim/macro-timing/records/20261207-161405-0f6deee1.md"
@@ -136,13 +142,6 @@ CLKQ_HEAD = [
     "missing arcs",
     "unmeasured arcs",
     "verdict",
-]
-PULSE_HEAD = [
-    "Corner",
-    "min CLK high (ns)",
-    "high-axis map",
-    "min CLK low (ns)",
-    "low-axis map",
 ]
 PULSE_REUSE_HEAD = [
     "Corner",
@@ -242,10 +241,6 @@ CLKQ_WHEN = "!CEN & GWEN"
 INPUT_SLEW_NS = "0.080"
 
 
-class RecordError(ValueError):
-    """The record does not have the shape this generator relies on."""
-
-
 def interface_mapping(path: Path) -> dict[str, dict]:
     """The decision record's corner table by sim/ corner id: the one read,
     :func:`liberty_corner.corner_table`, whose failure is this generator's
@@ -281,46 +276,6 @@ def pin_widths() -> dict[str, int]:
         if m:
             widths[m.group(1)] = max(widths.get(m.group(1), 0), int(m.group(2)) + 1)
     return widths
-
-
-_SECTION = re.compile(r"^#{3,4} (.*)$")
-
-
-def read_sections(text: str, label: str) -> dict[str, str]:
-    """The record's ``###``/``####`` sections as {heading: body}. A heading
-    that appears twice is an error: a deck read from the wrong table would
-    silently give a corner the wrong numbers."""
-    out: dict[str, list[str]] = {}
-    name = None
-    for line in text.splitlines():
-        m = _SECTION.match(line)
-        if m:
-            name = m.group(1).strip()
-            if name in out:
-                raise RecordError(f"{label}: section heading appears twice: {name!r}")
-            out[name] = []
-        elif name is not None:
-            out[name].append(line)
-    return {k: "\n".join(v) for k, v in out.items()}
-
-
-def table_rows(section: str, label: str) -> list[list[str]]:
-    """The cells of the first markdown table of `section`, header first. Every
-    row must have the header's cell count, or the table is not the one relied on."""
-    rows: list[list[str]] = []
-    for line in section.splitlines():
-        if line.startswith("|"):
-            row = [c.strip() for c in line.strip()[1:-1].split("|")]
-            if rows and len(row) != len(rows[0]):
-                raise RecordError(
-                    f"{label}: row has {len(row)} cells, header has {len(rows[0])}: {line}"
-                )
-            rows.append(row)
-        elif rows:
-            break
-    if len(rows) < 2 or not all(re.fullmatch(r":?-+:?", c) for c in rows[1]):
-        raise RecordError(f"{label}: no markdown table with a separator row")
-    return [rows[0]] + rows[2:]
 
 
 def index_rows(
@@ -499,18 +454,15 @@ def parse_pulse(path: Path) -> dict[str, dict]:
     must be exactly the matrix, each once, each map monotonic and consistent
     with its stated minimum and floor marker. The matrix is materialized once
     per table as ``(process, temp, millivolts) -> corner id`` in matrix order,
-    which resolves every row and orders the missing-row report (#603)."""
+    which resolves every row and orders the missing-row report (#603). The
+    rows are the record's ``Result`` table under its pulse header
+    (:func:`record_markdown.pulse_result_rows`), the ones the timing
+    renderer's reuse table is held to."""
     out: dict[str, dict] = {}
-    result = read_sections(path.read_text(), PULSE_RECORD)["Result"]
-    rows = table_rows(result, f"{PULSE_RECORD}: Result")
-    if rows[0] != PULSE_HEAD:
-        raise RecordError(
-            f"{PULSE_RECORD}: Result: header is {rows[0]}, expected {PULSE_HEAD}"
-        )
     corner_of = {
         (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
     }
-    for row in rows[1:]:
+    for row in pulse_result_rows(path, PULSE_RECORD):
         label = f"{PULSE_RECORD}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:

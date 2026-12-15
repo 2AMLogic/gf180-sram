@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Single owner of the Markdown record reading shared by the two generators
+that take the CLK pulse sweep's per-corner table: ``views/gen_liberty.py``
+(the Liberty views) and ``sim/macro-timing/timing.py`` (the timing record's
+renderer).
+
+:func:`read_sections` splits a record into its ``###`` / ``####`` sections
+and :func:`table_rows` reads the first Markdown table of one, every row under
+the header's cell count. :func:`pulse_result_rows` is the one lookup of the
+pulse sweep's result: the first table of the record's ``Result`` section,
+refused unless its header is :data:`PULSE_HEAD`. A row under any other
+heading, or a ``Result`` table under another header, supplies none.
+
+Why this module exists (#772). The Liberty generator read that table through
+these two readers; the timing renderer scanned the whole document for rows of
+the table's shape. Two consumers read one source through two rules: in a copy
+of the record with ``Result`` renamed, or with one corner's valid row moved
+into an appendix, the renderer still built all 27 rows while the generator
+refused the copy. Both now take the same rows from :func:`pulse_result_rows`
+and keep their own checks on them: the renderer joins each row's whole label
+to the ratified matrix, exactly (#585), and prints its width and map text as
+written; the generator joins by numeric axes and holds every width to its
+map and floor marker before using it.
+
+:class:`RecordError` is every reader's failure: the record does not have the
+shape the reader relies on. ``views/check_liberty.py`` keeps a reader of its
+own (#731): it runs the generator as a subprocess and shares no parse with
+it, so a wrong read cannot pass by agreeing with itself.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+
+class RecordError(ValueError):
+    """The record does not have the shape the reader relies on."""
+
+
+_SECTION = re.compile(r"^ {0,3}(#{1,4})([ \t].*|$)")
+
+
+def read_sections(text: str, label: str) -> dict[str, str]:
+    """Collect level-three and level-four sections by name. A level-one or
+    level-two heading closes the current section. Duplicate names are ambiguous."""
+    out: dict[str, list[str]] = {}
+    name = None
+    for line in text.splitlines():
+        m = _SECTION.match(line)
+        if m:
+            if len(m.group(1)) < 3:
+                name = None
+                continue
+            name = m.group(2).strip()
+            if name in out:
+                raise RecordError(f"{label}: section heading appears twice: {name!r}")
+            out[name] = []
+        elif name is not None:
+            out[name].append(line)
+    return {k: "\n".join(v) for k, v in out.items()}
+
+
+def table_rows(section: str, label: str) -> list[list[str]]:
+    """The cells of the first markdown table of `section`, header first. Every
+    row must have the header's cell count, or the table is not the one relied on."""
+    rows: list[list[str]] = []
+    for line in section.splitlines():
+        if line.startswith("|"):
+            row = [c.strip() for c in line.strip()[1:-1].split("|")]
+            if rows and len(row) != len(rows[0]):
+                raise RecordError(
+                    f"{label}: row has {len(row)} cells, header has {len(rows[0])}: {line}"
+                )
+            rows.append(row)
+        elif rows:
+            break
+    if len(rows) < 2 or not all(re.fullmatch(r":?-+:?", c) for c in rows[1]):
+        raise RecordError(f"{label}: no markdown table with a separator row")
+    return [rows[0]] + rows[2:]
+
+
+PULSE_SECTION = "Result"
+PULSE_HEAD = [
+    "Corner",
+    "min CLK high (ns)",
+    "high-axis map",
+    "min CLK low (ns)",
+    "low-axis map",
+]
+
+
+def pulse_result_rows(path: Path, label: str) -> list[list[str]]:
+    """The per-corner rows of the pulse sweep record at `path` -- the cells of
+    its ``Result`` table, without the header -- each ``[label, high, high map,
+    low, low map]`` as written, backticks included. `label` names the record
+    in every error."""
+    sections = read_sections(path.read_text(), label)
+    if PULSE_SECTION not in sections:
+        raise RecordError(f"{label}: no {PULSE_SECTION!r} section")
+    where = f"{label}: {PULSE_SECTION}"
+    rows = table_rows(sections[PULSE_SECTION], where)
+    if rows[0] != PULSE_HEAD:
+        raise RecordError(f"{where}: header is {rows[0]}, expected {PULSE_HEAD}")
+    return rows[1:]

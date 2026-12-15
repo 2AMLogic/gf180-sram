@@ -9,14 +9,19 @@ Run: python3 sim/lib/test_deck_adapter.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
+import math
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -970,6 +975,149 @@ def test_mc_reduce_shapes():
         check("direct results shape", set(vals) == {"write_trip_voltage_v"} and isinstance(vals["write_trip_voltage_v"], float))
 
 
+def _vtc(vm, k):
+    """An analytic inverter VTC on the SNM benches' own 0 -> 3.3 V, 5 mV grid
+    (the shape test_snm_extract.vtc uses); k above 0.825 (loop gain below
+    1) is monostable."""
+    return [(x, 3.3 / (1.0 + math.exp((x - vm) / k))) for x in [i * 0.005 for i in range(661)]]
+
+
+def _write_sweep(path, pts):
+    """Write a two-column sweep file like ngspice's `wrdata` output."""
+    path.write_text("".join(f"{x:.6f} {y:.6f}\n" for x, y in pts))
+    return path
+
+
+def _snm_cli(*argv):
+    """snm_extract.py as a real process: (exit status, stdout, stderr)."""
+    p = subprocess.run([sys.executable, "-X", "utf8", str(REPO / "sim/lib/snm_extract.py"), *map(str, argv)],
+                       capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
+
+
+def _snm_argv(paths, label):
+    return (["--pair"] if len(paths) == 2 else []) + [*paths, label]
+
+
+def test_snm_sweep_grading_shared_with_cli():
+    """The adapter grades a unit's sweep through snm_extract.prepare_sweeps,
+    the one sweep preparation the CLI's own two modes apply, so sweep
+    acceptance cannot drift between them. Over the same files, written in
+    reverse order so the sort is exercised: the single-sweep path
+    (`_snm_lines`: the deterministic reducer and the record minter) and
+    the paired path (`_snm_pair_lines`: the MC reducer) return exactly the
+    CLI's stdout for a valid and for a monostable draw, exactly its stderr
+    for a too-short sweep, and -- where the CLI's missing file escapes as
+    a traceback -- a RESULT-ERROR naming that error."""
+    label = "read_snm"
+    with tempfile.TemporaryDirectory() as td:
+        fwd = _write_sweep(Path(td) / "fwd.txt", _vtc(1.65, 0.15))
+        single = _write_sweep(Path(td) / "single.txt", list(reversed(_vtc(1.65, 0.15))))
+        mate = _write_sweep(Path(td) / "mate.txt", list(reversed(_vtc(1.75, 0.15))))
+        mono = _write_sweep(Path(td) / "mono.txt", list(reversed(_vtc(1.65, 1.0))))
+        short = _write_sweep(Path(td) / "short.txt", _vtc(1.65, 0.15)[:4])
+        five = _write_sweep(Path(td) / "five.txt", _vtc(1.65, 0.15)[:5])
+        missing = Path(td) / "missing.txt"
+        cases = [
+            ("valid single", [single], lambda: da._snm_lines(single, label), 0),
+            ("valid pair", [single, mate], lambda: da._snm_pair_lines(single, mate, label), 0),
+            ("monostable pair", [mono, mono], lambda: da._snm_pair_lines(mono, mono, label), 0),
+            ("five-point single", [five], lambda: da._snm_lines(five, label), 0),
+            ("short single", [short], lambda: da._snm_lines(short, label), 1),
+            ("short pair", [single, short], lambda: da._snm_pair_lines(single, short, label), 1),
+        ]
+        for name, paths, adapter, want_code in cases:
+            code, out, err = _snm_cli(*_snm_argv(paths, label))
+            graded, ungraded = (out, err) if want_code == 0 else (err, out)
+            check(f"snm adapter {name}: cli exit", code == want_code, f"{code}: {err[-200:]}")
+            check(f"snm adapter {name}: cli reports on one stream only",
+                  graded != "" and ungraded == "", f"stdout={out!r} stderr={err!r}")
+            leaked_out, leaked_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(leaked_out), contextlib.redirect_stderr(leaked_err):
+                text = adapter()
+            check(f"snm adapter {name}: adapter text is the cli's", text == out + err, f"{text!r} vs {out + err!r}")
+            check(f"snm adapter {name}: nothing escapes the capture",
+                  leaked_out.getvalue() == "" and leaked_err.getvalue() == "", leaked_out.getvalue() + leaked_err.getvalue())
+            if want_code == 0:
+                check(f"snm adapter {name}: three labelled RESULT lines",
+                      [ln.split(" =")[0] for ln in text.splitlines()]
+                      == [f"RESULT: {label}_lobe_low_v", f"RESULT: {label}_lobe_high_v", f"RESULT: {label}_v"], text)
+        check("snm adapter monostable draw is signed negative",
+              f"RESULT: {label}_v = -" in da._snm_pair_lines(mono, mono, label), da._snm_pair_lines(mono, mono, label))
+        check("snm adapter sorts a reversed sweep like a forward one",
+              da._snm_lines(single, label) == da._snm_lines(fwd, label))
+
+        try:
+            open(missing)
+        except OSError as exc:
+            want = f"RESULT-ERROR: {label} -- {exc}\n"
+        else:
+            check("snm adapter missing-file fixture", False, f"{missing} unexpectedly exists")
+            want = ""
+        for name, paths, adapter in (("missing single", [missing], lambda: da._snm_lines(missing, label)),
+                                     ("missing pair", [single, missing], lambda: da._snm_pair_lines(single, missing, label))):
+            code, out, err = _snm_cli(*_snm_argv(paths, label))
+            check(f"snm adapter {name}: cli lets the read error escape",
+                  code == 1 and out == "" and "FileNotFoundError" in err, f"{code}: {out!r} {err[-200:]!r}")
+            check(f"snm adapter {name}: adapter reports the read error as RESULT-ERROR",
+                  adapter() == want, adapter())
+
+    # the two reducers reach that grading through their own unit layout
+    with tempfile.TemporaryDirectory() as td:
+        rep = _stub_report("read-snm", td)
+        cid = da.corner_ids()[0]
+        _kind, datafile, label = da.parse_mode(da.FAMILIES["read-snm"][2])
+        short = _write_sweep(Path(td) / cid / datafile, _vtc(1.65, 0.15)[:4])
+        r = da.reduce_report("read-snm", rep)
+        bad = [c for c in r["corners"] if c["id"] == cid][0]
+        check("deterministic reducer: a too-short sweep => OPEN",
+              r["overall"] == "OPEN" and bad["status"] == "OPEN" and bad["results"] == {}, json.dumps(bad))
+        check("deterministic reducer: the too-short diagnostic is the CLI's",
+              bad["reasons"] == [f"RESULT-ERROR: {label} -- fewer than 5 data points in {short}"], json.dumps(bad))
+        check("deterministic reducer: every other corner still recorded",
+              all(c["status"] == "recorded" for c in r["corners"] if c["id"] != cid), json.dumps(r["coverage_errors"]))
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        req = _mc_build("read-snm", bd)
+        rep = _mc_stub("read-snm", req, rd)
+        left = _write_sweep(Path(rd) / da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L") / "read_snm_sweep.txt",
+                            _vtc(1.65, 0.15)[:4])
+        right = _write_sweep(Path(rd) / da.mc_unit_id("tt_25c_3.30v", "mm", 0, "R") / "read_snm_sweep.txt",
+                             list(reversed(_vtc(1.65, 0.15))))
+        r = da.reduce_mc_report("read-snm", req, rep, outdir=rd)
+        samples = r["batches"]["tt_25c_3.30v"]["mm"]["samples"]
+        check("mc reducer: a too-short side => an errored sample with the CLI's diagnostic",
+              samples[0][1] == {} and samples[0][2] == [f"RESULT-ERROR: read_snm -- fewer than 5 data points in {left} or {right}"],
+              json.dumps(samples[0]))
+        check("mc reducer: the other draws of the batch still grade",
+              all(s[1] and not s[2] for s in samples[1:]), json.dumps(samples))
+
+
+def test_snm_decode_error_keeps_caller_diagnostics():
+    """Corrupt text raises in the CLI and is reported by the adapter."""
+    label = "read_snm"
+    with tempfile.TemporaryDirectory() as td:
+        good = _write_sweep(Path(td) / "good.txt", _vtc(1.65, 0.15))
+        corrupt = Path(td) / "corrupt.txt"
+        corrupt.write_bytes(b"\xff")
+        cases = [
+            ([corrupt], lambda: da._snm_lines(corrupt, label)),
+            ([corrupt, good], lambda: da._snm_pair_lines(corrupt, good, label)),
+            ([good, corrupt], lambda: da._snm_pair_lines(good, corrupt, label)),
+        ]
+        # Match the subprocess's UTF-8 mode for the in-process adapter reads.
+        with patch.object(da.snm_extract, "open", partial(open, encoding="utf-8"), create=True):
+            for paths, adapter in cases:
+                code, out, err = _snm_cli(*_snm_argv(paths, label))
+                check(f"snm {paths}: cli reports a decode traceback",
+                      code == 1 and out == "" and err.startswith("Traceback ")
+                      and "UnicodeDecodeError:" in err, f"{code}: {out!r} {err!r}")
+                diagnostic = adapter()
+                check(f"snm {paths}: adapter captures the decode error",
+                      diagnostic.startswith(f"RESULT-ERROR: {label} -- ")
+                      and "can't decode byte 0xff" in diagnostic
+                      and len(diagnostic.splitlines()) == 1, diagnostic)
+
+
 def test_mc_reduce_fails_closed():
     fam = "write-margin"
     with tempfile.TemporaryDirectory() as bd:
@@ -1312,7 +1460,10 @@ def main():
               test_mc_mode_derived_from_family,
               test_mc_mode_contract, test_mc_n1_and_guard,
               test_mc_rejects_deterministic_only_families, test_mc_reduce_shapes,
-              test_mc_reduce_fails_closed, test_mc_paired_streams_unopened, test_unit_stream_containment,
+              test_snm_sweep_grading_shared_with_cli,
+              test_snm_decode_error_keeps_caller_diagnostics,
+              test_mc_reduce_fails_closed, test_mc_paired_streams_unopened,
+              test_unit_stream_containment,
               test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
         t()
     if FAILURES:

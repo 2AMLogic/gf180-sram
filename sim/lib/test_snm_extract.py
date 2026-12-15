@@ -14,14 +14,23 @@ unlike the testbenches themselves. What they pin down is the extraction
     twice per trial instead of self-composing one draw,
   * the signed continuation past zero: a monostable draw must come back as a
     negative number so a yield campaign can count it as a failure, rather
-    than as an error that every statistic silently drops.
+    than as an error that every statistic silently drops,
+  * the CLI contract around that math, in both the single-file and `--pair`
+    modes: unsorted sweeps are sorted before scoring, the result labels
+    and the too-short/usage diagnostics and exit codes, an unreadable file
+    escaping as an OSError, and `prepare_sweeps` -- the one sweep
+    preparation the deck adapter (sim/lib/deck_adapter.py) shares.
 
 Run: python3 sim/lib/test_snm_extract.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import math
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -221,6 +230,172 @@ def test_read_xy_skips_comments_and_short_rows(tmp_path: Path | None = None) -> 
     check(pts == [(0.0, 3.3), (0.5, 3.2), (1.0, 1.5)], f"unexpected parse: {pts}")
 
 
+def _write_sweep(path: Path, pts) -> Path:
+    """Write a two-column sweep file like ngspice's `wrdata` output."""
+    path.write_text("".join(f"{x:.6f} {y:.6f}\n" for x, y in pts))
+    return path
+
+
+def _cli(argv: list[str]):
+    """Run the CLI in-process: (exit code, escaped exception, stdout, stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    saved, sys.argv = sys.argv, ["snm_extract.py", *argv]
+    code = exc = None
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = snm_extract.main()
+    except OSError as caught:
+        exc = caught
+    finally:
+        sys.argv = saved
+    return code, exc, out.getvalue(), err.getvalue()
+
+
+def _expected_lines(label: str, lo: float, hi: float) -> str:
+    margin = min(lo, hi)
+    return (f"RESULT: {label}_lobe_low_v = {lo:.6f}\n"
+            f"RESULT: {label}_lobe_high_v = {hi:.6f}\n"
+            f"RESULT: {label}_v = {margin:.6f}\n")
+
+
+def test_cli_grades_unsorted_single_and_paired_sweeps() -> None:
+    """Both CLI modes accept sweeps written in reverse order: each file is
+    sorted by input voltage before scoring, and the three labelled lines
+    are exactly what `snm()` reports over the sorted curves."""
+    label = "read_snm"
+    single, mate = vtc(VDD / 2, 0.15), vtc(VDD / 2 + 0.10, 0.15)
+    with tempfile.TemporaryDirectory() as td:
+        rev = _write_sweep(Path(td) / "single_rev.txt", list(reversed(single)))
+        code, exc, out, err = _cli([str(rev), label])
+        check(code == 0 and exc is None and err == "", f"single: code={code} exc={exc!r} err={err!r}")
+        check(out == _expected_lines(label, *snm_extract.snm(single)), f"single output: {out!r}")
+
+        left = _write_sweep(Path(td) / "left.txt", list(reversed(single)))
+        right = _write_sweep(Path(td) / "right.txt", list(reversed(mate)))
+        code, exc, out, err = _cli(["--pair", str(left), str(right), label])
+        check(code == 0 and exc is None and err == "", f"pair: code={code} exc={exc!r} err={err!r}")
+        lo, hi = snm_extract.snm(single, mate)
+        check(out == _expected_lines(label, lo, hi), f"pair output: {out!r}")
+        check(abs(lo - hi) > 1e-3, f"the asymmetric pair should have unequal lobes, got {lo}, {hi}")
+
+
+def test_cli_pair_reports_a_signed_monostable_margin() -> None:
+    """A paired draw that does not latch is a negative margin and exit 0,
+    the same signed result the single-curve mode reports -- not an error."""
+    label = "hold_snm"
+    curve = vtc(VDD / 2, 1.0)
+    with tempfile.TemporaryDirectory() as td:
+        left = _write_sweep(Path(td) / "left.txt", curve)
+        right = _write_sweep(Path(td) / "right.txt", list(reversed(curve)))
+        code, exc, out, err = _cli(["--pair", str(left), str(right), label])
+        check(code == 0 and exc is None and err == "", f"code={code} exc={exc!r} err={err!r}")
+        lo, hi = snm_extract.snm(curve, curve)
+        check(lo < 0 and hi < 0 and out == _expected_lines(label, lo, hi), f"monostable output: {out!r}")
+        code, exc, single_out, err = _cli([str(right), label])
+        check(code == 0 and exc is None and err == "" and single_out == out,
+              f"single-curve mode: code={code} exc={exc!r} out={single_out!r} err={err!r}")
+
+
+def test_cli_short_sweep_is_a_result_error() -> None:
+    """A sweep with fewer than five points is a RESULT-ERROR on stderr and
+    exit 1, naming the file -- both files of a pair, joined by `or`."""
+    label = "read_snm"
+    curve = vtc(VDD / 2, 0.15)
+    with tempfile.TemporaryDirectory() as td:
+        good = _write_sweep(Path(td) / "good.txt", curve)
+        short = _write_sweep(Path(td) / "short.txt", curve[:4])
+        code, exc, out, err = _cli([str(short), label])
+        check(code == 1 and exc is None and out == "", f"single: code={code} exc={exc!r} out={out!r}")
+        check(err == f"RESULT-ERROR: {label} -- fewer than 5 data points in {short}\n", f"single stderr: {err!r}")
+
+        code, exc, out, err = _cli(["--pair", str(good), str(short), label])
+        check(code == 1 and exc is None and out == "", f"pair: code={code} exc={exc!r} out={out!r}")
+        check(err == f"RESULT-ERROR: {label} -- fewer than 5 data points in {good} or {short}\n",
+              f"pair stderr: {err!r}")
+
+
+def test_cli_missing_file_escapes_as_oserror() -> None:
+    """An unreadable sweep is not a RESULT-ERROR on the CLI: it escapes
+    `main()` as the OSError itself (a traceback, exit status 1), in
+    either mode -- the deck adapter is the caller that converts it."""
+    with tempfile.TemporaryDirectory() as td:
+        good = _write_sweep(Path(td) / "good.txt", vtc(VDD / 2, 0.15))
+        missing = Path(td) / "missing.txt"
+        for name, argv in (("single", [str(missing), "read_snm"]),
+                           ("pair", ["--pair", str(good), str(missing), "read_snm"])):
+            code, exc, out, err = _cli(argv)
+            check(code is None and isinstance(exc, FileNotFoundError) and out == "" and err == "",
+                  f"{name}: code={code} exc={exc!r} out={out!r} err={err!r}")
+
+
+def test_cli_usage_errors_exit_2() -> None:
+    """Argument handling stays in the CLI: a malformed invocation prints
+    the usage and exits 2 without reading any sweep."""
+    for argv in ([], ["--pair", "left.txt", "label"], ["only-a-file"]):
+        code, exc, out, err = _cli(argv)
+        check(code == 2 and exc is None and out == "" and err.startswith("usage: snm_extract.py"),
+              f"{argv}: code={code} exc={exc!r} out={out!r} err={err!r}")
+
+
+def test_prepare_sweeps_sorts_and_gates_every_curve() -> None:
+    """The one sweep preparation the CLI and the deck adapter share:
+    curves come back sorted ascending by input voltage and in path order
+    (from `str` or `Path` paths), five points are enough, fewer raise the
+    ValueError carrying the diagnostic, and an unreadable file raises
+    OSError for the caller to handle."""
+    curve = vtc(VDD / 2, 0.15)
+    with tempfile.TemporaryDirectory() as td:
+        fwd = _write_sweep(Path(td) / "fwd.txt", curve)
+        rev = _write_sweep(Path(td) / "rev.txt", list(reversed(curve)))
+        other = _write_sweep(Path(td) / "other.txt", list(reversed(vtc(VDD / 2 + 0.10, 0.15))))
+        prepared = snm_extract.prepare_sweeps([rev, other])
+        xs = [x for x, _ in prepared[0]]
+        check(xs == sorted(xs) and len(xs) == len(curve) and xs[0] == 0.0 and abs(xs[-1] - VDD) < 1e-9,
+              f"curve not sorted over the sweep: {xs[:3]}...{xs[-2:]}")
+        check(prepared[0] == snm_extract.prepare_sweeps([fwd])[0], "sorting must restore the forward order")
+        check(prepared[0] == snm_extract.prepare_sweeps([str(rev)])[0], "a str path must grade like a Path")
+        check(prepared[1] == snm_extract.prepare_sweeps([other])[0], "curves must come back in path order")
+        check(prepared[0] != prepared[1], "two different sweeps graded identically")
+
+        five = _write_sweep(Path(td) / "five.txt", curve[:5])
+        check(len(snm_extract.prepare_sweeps([five])[0]) == 5, "five points must be accepted")
+
+        short = _write_sweep(Path(td) / "short.txt", curve[:4])
+        try:
+            snm_extract.prepare_sweeps([rev, short])
+        except ValueError as exc:
+            check(str(exc) == f"fewer than 5 data points in {rev} or {short}", f"diagnostic: {exc!r}")
+        else:
+            check(False, "a too-short curve must raise ValueError")
+        try:
+            snm_extract.prepare_sweeps([str(short)])
+        except ValueError as exc:
+            check(str(exc) == f"fewer than 5 data points in {short}", f"single-file diagnostic: {exc!r}")
+        else:
+            check(False, "a too-short single curve must raise ValueError")
+
+        try:
+            snm_extract.prepare_sweeps([rev, Path(td) / "missing.txt"])
+        except OSError:
+            pass
+        else:
+            check(False, "an unreadable file must raise OSError")
+
+
+def test_prepare_sweeps_accepts_direntry() -> None:
+    """A PathLike object's display string need not be its filesystem path."""
+    curve = vtc(VDD / 2, 0.15)
+    with tempfile.TemporaryDirectory() as td:
+        sweep = _write_sweep(Path(td) / "sweep.txt", list(reversed(curve)))
+        with os.scandir(td) as entries:
+            entry = next(entries)
+        try:
+            prepared = snm_extract.prepare_sweeps([entry])
+        except FileNotFoundError as exc:
+            raise AssertionError(f"could not read the sweep via its DirEntry: {exc}") from exc
+        check(prepared == snm_extract.prepare_sweeps([sweep]), "DirEntry and Path gave different sweeps")
+
+
 TESTS = [
     test_symmetric_pair_has_positive_snm,
     test_pair_mode_defaults_to_self_composition,
@@ -230,6 +405,13 @@ TESTS = [
     test_steep_vtc_matches_brute_force_square,
     test_steep_symmetric_curve_has_equal_lobes,
     test_read_xy_skips_comments_and_short_rows,
+    test_prepare_sweeps_sorts_and_gates_every_curve,
+    test_prepare_sweeps_accepts_direntry,
+    test_cli_grades_unsorted_single_and_paired_sweeps,
+    test_cli_pair_reports_a_signed_monostable_margin,
+    test_cli_short_sweep_is_a_result_error,
+    test_cli_missing_file_escapes_as_oserror,
+    test_cli_usage_errors_exit_2,
 ]
 
 

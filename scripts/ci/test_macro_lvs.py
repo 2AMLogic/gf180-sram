@@ -17,6 +17,12 @@ no PDK, no klt and no klayout, on inputs small enough to read:
   must refuse exactly the cut pin's anchor; each is refused on the report
   that lacks it.
 
+How ``layout/macro/lvs.sh`` dispatches those -- klt through uvx at the revision
+in ``layout/macro/klt-revision``, one compare a verdict, no standalone
+extraction -- is pinned by the two suites that run the real script through its
+callers with stubbed tools, ``scripts/ci/tests/test-verify-dispatch.sh`` and
+``scripts/ci/tests/test-generate-dispatch.sh``, not by reading its source here.
+
 Run: python3 scripts/ci/test_macro_lvs.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -265,20 +271,7 @@ class TestVerdict(unittest.TestCase):
 
 
 class TestScript(unittest.TestCase):
-    """lvs.sh runs the two consumers' compares at the pinned revision, once each."""
-
-    def test_the_compare_runs_through_uvx_at_the_pinned_revision(self):
-        script = "\n".join(line for line in (Path(ROOT) / "layout" / "macro" / "lvs.sh")
-                          .read_text().splitlines() if not line.startswith("#"))
-        revision = (Path(ROOT) / "layout" / "macro" / "klt-revision").read_text().strip()
-        self.assertRegex(revision, r"^[0-9a-f]{40}$")
-        self.assertIn('KLT=(uvx --from "git+https://github.com/2AMLogic/klayout-tools@$(cat '
-                      '"$MACRO_DIR/klt-revision")"', script)
-        self.assertEqual(script.count('"${KLT[@]}" lvs '), 2)       # intact and cut, once each
-        self.assertNotIn("klt extract", script)                      # no standalone extraction
-        self.assertNotIn("same_nets", script)                        # no caller-stated pairs
-        # the shared T1 pin is not what the macro LVS selects
-        self.assertNotIn("signoff/klt-version", script)
+    """lvs_inputs.py main() needs the klayout module; the pure helpers above do not."""
 
     @unittest.skipIf(inputs.kdb is not None, "klayout is importable here, so main() would run")
     def test_main_refuses_without_klayout_which_only_the_pure_parts_need(self):
