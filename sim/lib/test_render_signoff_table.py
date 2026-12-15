@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Lockstep tests for render_signoff_table's per-corner table (#488), and
-the text entry point of its record parser (#675).
+"""Lockstep tests for render_signoff_table's per-corner table (#488), the
+text entry point of its record parser (#675), and its claim selector
+returning the bytes it read (#729).
 
 No ngspice, no PDK, no fleet: each test renders the real committed records
 with a synthetic sixth RECORD_CLAIMS family patched in, or parses a
@@ -185,6 +186,65 @@ class FamilyClassificationTest(unittest.TestCase):
         self.assertEqual(rst.fmt_value(None, "A"), "--")
 
 
+class LatestRecordForClaimTest(unittest.TestCase):
+    """latest_record_for_claim() returns the lexicographically latest record
+    whose Claim line matches -- a newer record whose Claim does not match
+    does not win -- together with the bytes it read to recognize that line
+    (#729): every candidate is opened exactly once, oldest to newest, and
+    the chosen record's bytes come back as written, line endings included."""
+
+    OLDER, CRLF, NEWER = (
+        "20990101-000000-0000000",
+        "20990102-000000-0000000",
+        "20990103-000000-0000000",
+    )
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.records = Path(tmp.name)
+        self.crlf_bytes = self.write(self.CRLF, RECORD_TEXT.replace("\n", "\r\n"))
+        self.write(self.OLDER, RECORD_TEXT)
+        self.write(self.NEWER, RECORD_TEXT.replace("-- read SNM", "-- write margin"))
+
+    def write(self, record_id: str, text: str) -> bytes:
+        data = text.encode()
+        (self.records / f"{record_id}.md").write_bytes(data)
+        return data
+
+    def test_returns_the_latest_matching_record_with_the_bytes_it_read(self):
+        path, data = rst.latest_record_for_claim(self.records, "read SNM")
+        self.assertEqual(path, self.records / f"{self.CRLF}.md")
+        self.assertEqual(data, self.crlf_bytes)
+
+    def test_opens_each_candidate_once_oldest_to_newest(self):
+        opens: list[str] = []
+        read_bytes, read_text = Path.read_bytes, Path.read_text
+
+        def counting(read):
+            def wrapped(path: Path):
+                opens.append(path.name)
+                return read(path)
+
+            return wrapped
+
+        with mock.patch.object(Path, "read_bytes", counting(read_bytes)), \
+                mock.patch.object(Path, "read_text", counting(read_text)):
+            rst.latest_record_for_claim(self.records, "read SNM")
+        self.assertEqual(
+            opens,
+            [f"{record_id}.md" for record_id in (self.OLDER, self.CRLF, self.NEWER)],
+        )
+
+    def test_a_missing_claim_exits_naming_the_directory_and_the_claim(self):
+        with self.assertRaises(SystemExit) as cm:
+            rst.latest_record_for_claim(self.records, "hold SNM")
+        self.assertEqual(
+            str(cm.exception),
+            f"no record under {self.records} has a Claim containing 'hold SNM'",
+        )
+
+
 class ParseRecordTextTest(unittest.TestCase):
     """parse_record_text() is parse_record()'s parse over text the caller
     already holds (#675): sim/lib/mint_sim_envelope.py decodes each
@@ -211,6 +271,46 @@ class ParseRecordTextTest(unittest.TestCase):
                         rst.parse_record_text(rst.decode_record(data)), RECORD_PARSED
                     )
                     self.assertEqual(rst.parse_record(path), RECORD_PARSED)
+
+
+class LoadEvidenceOpensNoRecordOutsideAClaimSelection(unittest.TestCase):
+    """load_evidence() parses each family's record from the bytes its claim
+    selection read (#729). The selector used to hand back a bare path and
+    the rollup reopened it through parse_record(), so a record replaced
+    between the two could pass the Claim check as one version and render
+    its per-corner values from another, with no error and nothing for the
+    byte-identity gate to see."""
+
+    def test_no_record_is_opened_outside_a_claim_selection(self):
+        select_latest = rst.latest_record_for_claim
+        selecting = False
+        reopened: list[Path] = []
+        read_bytes, read_text = Path.read_bytes, Path.read_text
+
+        def select(records_dir: Path, claim: str):
+            nonlocal selecting
+            selecting = True
+            try:
+                return select_latest(records_dir, claim)
+            finally:
+                selecting = False
+
+        def counting(read):
+            def wrapped(path: Path):
+                if not selecting and path.suffix == ".md":
+                    reopened.append(path)
+                return read(path)
+
+            return wrapped
+
+        with (
+            mock.patch.object(rst, "latest_record_for_claim", select),
+            mock.patch.object(Path, "read_bytes", counting(read_bytes)),
+            mock.patch.object(Path, "read_text", counting(read_text)),
+        ):
+            evidence = rst.load_evidence(REPO)
+        self.assertEqual(reopened, [])
+        self.assertEqual(evidence, rst.load_evidence(REPO))
 
 
 if __name__ == "__main__":
