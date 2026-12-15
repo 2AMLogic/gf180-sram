@@ -6,7 +6,7 @@ one Tcl script for every corner (issue #726).
 OpenROAD is not needed: ``check_corner`` is fed a synthetic OpenSTA transcript
 built from the committed coverage report, one block per check, so the tests
 pin which of a Q table's values each check is compared with. For the script
-and ``main`` a stand-in executable plays OpenROAD: it records what each
+and ``main`` a Python stand-in plays OpenROAD: it records what each
 session was handed and prints the transcript of the corner it was pointed at.
 
 * every committed corner's synthetic transcript is accepted;
@@ -20,10 +20,10 @@ session was handed and prints the transcript of the corner it was pointed at.
 * re-declaring a write-mode setup check on the other of A and D moves its
   Tcl command and its coverage key together;
 * the Tcl names no Liberty file: it reads ``$env(OPENROAD_LIBSTA_LIBERTY)``,
-  one script serves all 27 corners, only the bench and that script reach
-  scratch, and each session is handed its view's absolute path -- a relative
-  ``--lib-dir`` with spaces, brackets and an unmatched brace stays relative
-  to the caller and arrives byte for byte;
+  the script is written once for all 27 corners, and scratch contains only
+  the bench and script. Each session is handed its view's absolute path.
+  A relative ``--lib-dir`` with spaces, brackets and an unmatched brace stays
+  relative to the caller and the view arrives byte for byte;
 * a missing Liberty view fails its corner, and with it the verification.
 """
 
@@ -40,6 +40,7 @@ import unittest
 from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -273,8 +274,7 @@ def stand_in(log: Path, transcripts: Path) -> str:
     the script's digest and the scratch listing, then prints the transcript of
     that corner. A view it cannot read ends the session the way OpenROAD
     does, with no transcript."""
-    return f"""#!{sys.executable}
-import hashlib, json, os, sys
+    return f"""import hashlib, json, os, sys
 from pathlib import Path
 
 script = Path(sys.argv[-1])
@@ -315,15 +315,20 @@ class OneScriptForEveryCorner(unittest.TestCase):
             shutil.copyfile(sta.HERE / sta.LIB_SUBDIR / name, self.libs / name)
             (transcripts / name).write_text(transcript(entry))
         self.log = home / "sessions.jsonl"
-        openroad = home / "openroad"
-        openroad.write_text(stand_in(self.log, transcripts))
-        openroad.chmod(0o755)
-        self.openroad = str(openroad)
+        self.openroad = home / "openroad.py"
+        self.openroad.write_text(stand_in(self.log, transcripts))
         os.chdir(home)
 
     def run_main(self) -> tuple[int, str]:
+        run = sta.subprocess.run
+
+        def run_stand_in(command, **kwargs):
+            # Keep the real process and arguments, with Python reading the
+            # fixture as data so it also works on a noexec temporary mount.
+            return run([command[0], str(self.openroad), *command[1:]], **kwargs)
+
         said = io.StringIO()
-        with redirect_stdout(said):
+        with redirect_stdout(said), patch.object(sta.subprocess, "run", run_stand_in):
             rc = sta.main(
                 [
                     "--lib-dir",
@@ -331,7 +336,7 @@ class OneScriptForEveryCorner(unittest.TestCase):
                     "--tech-lef",
                     str(ROOT / sta.LEF),
                     "--openroad",
-                    self.openroad,
+                    sys.executable,
                 ]
             )
         return rc, said.getvalue()
@@ -360,8 +365,15 @@ class OneScriptForEveryCorner(unittest.TestCase):
         self.assertEqual([(s["lib"], s["view"]) for s in sessions], self.views())
 
     def test_one_script_serves_every_corner_and_no_view_is_copied(self):
-        rc, said = self.run_main()
+        with patch.object(
+            Path, "write_text", autospec=True, side_effect=Path.write_text
+        ) as write_text:
+            rc, said = self.run_main()
         self.assertEqual(rc, 0, said)
+        script_writes = sum(
+            call.args[0].name == "sta.tcl" for call in write_text.call_args_list
+        )
+        self.assertEqual(script_writes, 1, "sta.tcl should be written once per run")
         sessions = self.sessions()
         self.assertEqual(len(sessions), 27)
         self.assertEqual(len({s["script"] for s in sessions}), 1)
