@@ -3,7 +3,8 @@
 
 ``views/liberty/*.lib`` and ``views/reports/sram_256x32.liberty-coverage.json``
 are written by ``views/gen_liberty.py``. This checker does not import the
-generator: it reads the delivered Liberty back with its own parser of the
+generator (it shares only ``views/liberty_corner.py``, the corner naming
+rule): it reads the delivered Liberty back with its own parser of the
 Liberty grammar and fails on
 
 * a file that is not ASCII, does not parse, or repeats an attribute;
@@ -52,9 +53,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
 
 from corner_matrix import corner_ids  # noqa: E402
+from liberty_corner import CornerNameError, corner_parts, liberty_corner  # noqa: E402
 
 MACRO = "sram_256x32"
 LIB_SUBDIR = "liberty"
@@ -63,7 +66,6 @@ SCHEMA = "gf180-sram/liberty-coverage/1"
 GENERATOR = HERE / "gen_liberty.py"
 MODEL = ROOT / "views" / "sram_256x32.v"
 DECISION = ROOT / "spec" / "macro-interface-decision.md"
-LIB_TEMP = {"-40": "n40C", "25": "025C", "125": "125C"}
 TIMING_TYPES = ("setup_rising", "hold_rising", "rising_edge", "min_pulse_width")
 TIMING_ATTRS = ("related_pin", "timing_type", "timing_sense", "when")
 TABLES = ("rise_constraint", "fall_constraint", "cell_rise", "cell_fall")
@@ -286,7 +288,6 @@ def expected_pins() -> tuple[list[str], dict[str, str]]:
 _SPEC_ROW = re.compile(
     r"^\| `(?P<sim>\w+_-?\d+c_(?P<volt>[\d.]+)v)` \| `(?P<lib>\w+)` \| (?P<volt2>[\d.]+) \|"
 )
-_CORNER_PARTS = re.compile(r"(\w+)_(-?\d+)c_([\d.]+)v")
 
 
 def spec_corners() -> dict[str, tuple[str, str]]:
@@ -296,15 +297,13 @@ def spec_corners() -> dict[str, tuple[str, str]]:
     for line in DECISION.read_text().splitlines():
         m = _SPEC_ROW.match(line.strip())
         if m:
-            process, temp, vdd = _CORNER_PARTS.fullmatch(m.group("sim")).groups()
-            if (
-                m.group("lib") != f"{process}_{LIB_TEMP[temp]}_{vdd.replace('.', 'v')}"
-                or m.group("volt2") != vdd
-            ):
+            sim, lib = m.group("sim"), m.group("lib")
+            vdd = corner_parts(sim)[2]
+            if lib != liberty_corner(sim) or m.group("volt2") != vdd:
                 raise LibertyError(
-                    f"{DECISION.name}: row {m.group('sim')} does not follow its own naming rule"
+                    f"{DECISION.name}: row {sim} does not follow its own naming rule"
                 )
-            out[m.group("lib")] = (m.group("sim"), vdd)
+            out[lib] = (sim, vdd)
     if len(out) != len(corner_ids()):
         raise LibertyError(
             f"{DECISION.name}: {len(out)} corner rows, the matrix has {len(corner_ids())}"
@@ -450,8 +449,8 @@ def check_lib(
     lib = top[0]
     try:
         sim, volts = spec[entry["liberty_corner"]]
-        _process, temp, vdd = _CORNER_PARTS.fullmatch(entry["corner_id"]).groups()
-    except (KeyError, AttributeError, TypeError):
+        _process, temp, vdd = corner_parts(entry["corner_id"])
+    except (KeyError, TypeError, CornerNameError):
         return errors + [
             f"{where}: the coverage entry does not name a corner of the decision record's table"
         ]

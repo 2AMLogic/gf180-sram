@@ -42,6 +42,12 @@ must catch it:
 * each CLI builds its summary from the coverage report it wrote or validated:
   the generator never reads the text back and the checker reads it once, so a
   report replaced in between is never what the counts come from (#670);
+* the Liberty corner naming rule has one owner, ``views/liberty_corner.py``:
+  both commands read it from there and neither keeps a copy of its own, both
+  readers of the decision record's corner table return the rule's name and
+  supply for every corner, each rejects a row whose Liberty name or voltage
+  column leaves the rule, and the checker still reports a coverage entry
+  whose corner id is not a corner (#690);
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
@@ -74,6 +80,7 @@ sys.path.insert(0, str(ROOT / "views"))
 import check_liberty as cl  # noqa: E402
 import check_liberty_sta as st  # noqa: E402
 import gen_liberty as gl  # noqa: E402
+import liberty_corner as lc  # noqa: E402
 
 TIMING = ROOT / gl.TIMING_RECORD
 FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
@@ -701,6 +708,58 @@ class GeneratorTest(Scratch):
         )
 
 
+class CornerNameTest(Scratch):
+    """The Liberty corner naming rule has one owner, ``views/liberty_corner.py``
+    (#690): both commands read it from there, both readers of the decision
+    record's corner table return the rule's name and supply for every
+    corner, and each rejects a row that leaves the rule."""
+
+    ROW = "| `tt_25c_3.30v` | `tt_025C_3v30` | 3.30 |"
+
+    def test_both_commands_read_the_one_naming_rule(self):
+        self.assertIs(gl.liberty_corner, lc.liberty_corner)
+        self.assertIs(cl.liberty_corner, lc.liberty_corner)
+        self.assertEqual(lc.corner_parts("tt_-40c_3.30v"), ("tt", "-40", "3.30"))
+        self.assertEqual(lc.liberty_corner("tt_-40c_3.30v"), "tt_n40C_3v30")
+        with self.assertRaises(lc.CornerNameError):
+            lc.corner_parts("tt_25c_3.30x")
+        for module in (gl, cl):
+            self.assertFalse(
+                hasattr(module, "LIB_TEMP") or hasattr(module, "_CORNER_PARTS"),
+                module.__name__,
+            )
+
+    def test_both_readers_return_the_rule_for_every_corner(self):
+        want = {
+            cid: (lc.liberty_corner(cid), lc.corner_parts(cid)[2])
+            for cid in gl.corner_ids()
+        }
+        rows = gl.interface_mapping(ROOT / gl.INTERFACE_DECISION)
+        self.assertEqual(
+            {cid: (row["liberty"], row["volt"]) for cid, row in rows.items()}, want
+        )
+        self.assertEqual(
+            cl.spec_corners(),
+            {name: (cid, vdd) for cid, (name, vdd) in want.items()},
+        )
+
+    def test_each_reader_rejects_a_row_that_leaves_the_rule(self):
+        for name, row in (
+            ("temperature token", self.ROW.replace("tt_025C_3v30", "tt_25C_3v30")),
+            ("voltage column", self.ROW.replace("| 3.30 |", "| 3.63 |")),
+        ):
+            with self.subTest(name):
+                table = self.rewritten(ROOT / gl.INTERFACE_DECISION, [(self.ROW, row)])
+                with self.assertRaisesRegex(gl.RecordError, "row tt_25c_3.30v names"):
+                    gl.interface_mapping(table)
+                with mock.patch.object(cl, "DECISION", table):
+                    with self.assertRaisesRegex(
+                        cl.LibertyError,
+                        "row tt_25c_3.30v does not follow its own naming rule",
+                    ):
+                        cl.spec_corners()
+
+
 class CheckerTest(Scratch):
     @classmethod
     def setUpClass(cls):
@@ -1017,6 +1076,22 @@ class CheckerTest(Scratch):
                         "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): coverage entry "
                         "('Q', 'rising_edge', '!CEN & GWEN', 'cell_rise') "
                         "requires JSON arrays for index_1 and index_2"
+                    ],
+                )
+
+    def test_a_coverage_entry_that_is_no_corner_is_reported_as_such(self):
+        """A shipped entry whose corner id is not a corner of the decision
+        record's table is reported in one line, before anything else in the
+        file is read (#690)."""
+        for bad in ("zz", "tt_25c", "tt_25c_3.30x", None, 7):
+            with self.subTest(bad):
+                self.assertEqual(
+                    self.errors_for(self.text, {**self.entry, "corner_id": bad}),
+                    [
+                        (
+                            f"{self.path.name} ({bad}): the coverage entry does not name "
+                            "a corner of the decision record's table"
+                        )
                     ],
                 )
 
