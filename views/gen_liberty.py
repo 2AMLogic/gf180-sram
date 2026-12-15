@@ -96,7 +96,12 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
 
 from corner_matrix import corners, corner_id, corner_ids  # noqa: E402
-from liberty_corner import corner_parts, liberty_corner  # noqa: E402
+from liberty_corner import (  # noqa: E402
+    CornerTableError,
+    corner_parts,
+    corner_table,
+    liberty_corner,
+)
 
 MACRO = "sram_256x32"
 TIMING_RECORD = "sim/macro-timing/records/20261207-161405-0f6deee1.md"
@@ -239,36 +244,14 @@ class RecordError(ValueError):
     """The record does not have the shape this generator relies on."""
 
 
-_SPEC_ROW = re.compile(
-    r"^\| `(?P<sim>\w+_-?\d+c_[\d.]+v)` \| `(?P<lib>\w+)` \| (?P<volt>[\d.]+) \| (?P<partner>[^|]+) \|$"
-)
-
-
 def interface_mapping(path: Path) -> dict[str, dict]:
-    """The decision record's 27-row table as {sim corner id: {liberty, volt, partner}}.
-    The rule is applied to the ratified matrix and every result must be a row
-    of the table with the same Liberty name, so the spec stays the owner of
-    the mapping and a drift between the two fails here.
-    """
-    rows = {}
-    for line in path.read_text().splitlines():
-        m = _SPEC_ROW.match(line.strip())
-        if m:
-            rows[m.group("sim")] = {
-                "liberty": m.group("lib"),
-                "volt": m.group("volt"),
-                "partner": m.group("partner").strip().replace("\u2212", "-"),
-            }
-    for process, temp, vdd in corners():
-        cid = corner_id(process, temp, vdd)
-        row = rows.get(cid)
-        if row is None:
-            raise RecordError(f"{path.name}: no corner-table row for {cid}")
-        if row["liberty"] != liberty_corner(cid) or row["volt"] != vdd:
-            raise RecordError(
-                f"{path.name}: row {cid} names {row['liberty']} at {row['volt']} V; the rule gives {liberty_corner(cid)} at {vdd} V"
-            )
-    return rows
+    """The decision record's corner table by sim/ corner id: the one read,
+    :func:`liberty_corner.corner_table`, whose failure is this generator's
+    ``RecordError``."""
+    try:
+        return corner_table(path)
+    except CornerTableError as exc:
+        raise RecordError(str(exc)) from exc
 
 
 def lef_area(path: Path) -> str:
