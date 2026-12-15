@@ -98,6 +98,29 @@ run_flat_block() {
     --print "$cell LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}"
 }
 
+# --- the compact extraction report (steps 4, 0a, 0m share one policy) ------
+# Three extractions are too big to commit verbatim -- the 256 x 32 array, the
+# 64 x 128 array (8,192 bitcells either way, ~18 MB unabridged) and the macro
+# -- so all three are committed through this one policy: drop the two bulk
+# arrays `devices[]`/`nets[]`, keep every other field incl. counts and
+# provenance, and say so in a `_note` templated from the report's own counts
+# (`--set-format`, issue #371). `device_count`/`net_count`/`pin_count` are
+# the count fields all three reports share, so those are what the note points
+# readers to. `netlist_path` names the scratch extract, and the $WORK rewrite
+# collapses it to its basename -- a temp-dir name that
+# `netlist_sha256`/`provenance.input.content_hash` are what actually pin.
+#   commit_compact_extract <raw-json> <out-json> <print-prefix> [regen-flag]
+# <print-prefix> labels the status line (`status: ` for the full run's step 4,
+# `extract-<name>: ` for the two flag-selected blocks); [regen-flag] is the
+# flag that regenerates this one report, named in the note ('' for the full run).
+commit_compact_extract() {
+  local raw="$1" out="$2" prefix="$3" regen="${4:-}"
+  commit_report "$raw" "$out" \
+    --drop devices --drop nets \
+    --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/net_count/pin_count above); full output reproducible via layout/reports/generate.sh'"${regen:+ $regen}" \
+    --print "$prefix"'{status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+}
+
 # --- 0. column path (issue #205) -------------------------------------------
 # precharge_slice / io_slice are checked per cell (DRC, extract, LVS against
 # design/netlist/<cell>.spice), the 32-slice bands for DRC, and the bands
@@ -147,10 +170,8 @@ commit_report "$WORK/drc-macro-raw.json" "$OUT/drc-macro.json" \
 # macro report whose input hash is the committed file's own.
 klt extract --deck gf180mcu --format json "$MACRO_GDS" -o "$WORK/macro-flat.spice" \
   > "$WORK/extract-macro-full.json"
-commit_report "$WORK/extract-macro-full.json" "$OUT/extract-macro.json" \
-  --drop devices --drop nets \
-  --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/device_counts/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --macro' \
-  --print 'extract-macro: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+commit_compact_extract "$WORK/extract-macro-full.json" "$OUT/extract-macro.json" \
+  'extract-macro: ' --macro
 bash layout/macro/lvs.sh "$WORK"
 commit_report "$WORK/lvs-macro-raw.json" "$OUT/lvs-macro.json" \
   --set "_note=${MACRO_LVS_NOTE/__SHA256__/$(sha256sum "$MACRO_REF" | cut -d' ' -f1)}" \
@@ -184,15 +205,8 @@ KLT64=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" --with kla
 commit_report "$WORK/drc-array64-raw.json" "$OUT/drc-array-64x128.json" \
   --print 'drc-array-64x128: {status} | violations: {violation_count}'
 "${KLT64[@]}" extract --deck gf180mcu --format json "$ARRAY64_GDS" -o "$WORK/array64.spice" > "$WORK/extract-array64-full.json"
-# Same bulk omission step 4 applies to the 256 x 32 extract (8,192 bitcells
-# either way -- ~18 MB unabridged): drop devices[]/nets[], keep every other
-# field incl. counts and provenance. `netlist_path` names the scratch extract,
-# and the $WORK rewrite collapses it to its basename -- a temp-dir name that
-# `netlist_sha256`/`provenance.input.content_hash` are what actually pin.
-commit_report "$WORK/extract-array64-full.json" "$OUT/extract-array-64x128.json" \
-  --drop devices --drop nets \
-  --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --array64' \
-  --print 'extract-array-64x128: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+commit_compact_extract "$WORK/extract-array64-full.json" "$OUT/extract-array-64x128.json" \
+  'extract-array-64x128: ' --array64
 # `reference.netlist` must stay absolute for the run to work at all (klt lvs
 # resolves it against the request document's own directory -- see step 4's
 # comment); commit_report rewrites the echoed `reference` to its repo-relative
@@ -343,13 +357,7 @@ commit_report "$WORK/lvs-bitcell-raw.json" "$OUT/lvs-bitcell.json" \
 
 hr "4. Extract + LVS: full array vs $ARRAY_REF (flatten_reference -- klayout-tools#1085)"
 klt extract --deck gf180mcu --format json "$ARRAY_GDS" -o "$WORK/array.spice" > "$WORK/extract-array-full.json"
-# The full per-device/per-net report is ~18 MB (49,152 devices) -- not
-# useful to commit verbatim. Keep every field except the two bulk arrays;
-# device_count/net_count/pin_count (still present) already summarize them.
-commit_report "$WORK/extract-array-full.json" "$OUT/extract-array.json" \
-  --drop devices --drop nets \
-  --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/net_count/pin_count above); full output reproducible via layout/reports/generate.sh' \
-  --print 'status: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+commit_compact_extract "$WORK/extract-array-full.json" "$OUT/extract-array.json" 'status: '
 # `klt lvs` resolves a request document's "reference.netlist" relative to
 # the *request document's own directory* (verified empirically -- a
 # repo-cwd-relative path here fails with "reference netlist not found",
