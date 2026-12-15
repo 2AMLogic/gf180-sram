@@ -138,10 +138,9 @@ def source_labels(src: kdb.Layout, top: kdb.Cell) -> list[tuple[tuple[int, int],
     out = []
     for li in src.layer_indexes():
         info = src.get_info(li)
-        for s in top.shapes(li).each():
-            if s.is_text():
-                out.append(((info.layer, info.datatype), s.text.string,
-                            s.text.x * src.dbu, s.text.y * src.dbu))
+        for s in top.shapes(li).each(kdb.Shapes.STexts):
+            out.append(((info.layer, info.datatype), s.text.string,
+                        s.text.x * src.dbu, s.text.y * src.dbu))
     return out
 
 
@@ -153,7 +152,7 @@ def strip_texts(layout: kdb.Layout, cell: kdb.Cell) -> None:
         c = layout.cell(ci)
         for li in layout.layer_indexes():
             sh = c.shapes(li)
-            for s in [s for s in sh.each() if s.is_text()]:
+            for s in list(sh.each(kdb.Shapes.STexts)):
                 sh.erase(s)
 
 
