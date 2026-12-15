@@ -9,8 +9,9 @@ lines folded in from the retired mint_records.py corner path at the #452
 consolidation), append-only refusals, fail-closed coverage rules, PDK
 identity resolution fail-closed on a drifted tree (#454), canonical
 Claim ownership (FAMILY_CLAIMS), SNM-family support, report-declared
-stream-path resolution (#444), and that `compare_records.py` consumes the
-minted output unchanged.
+stream-path resolution (#444), newline-preserving composition of the
+snapshot from the validated source bytes (#682), and that
+`compare_records.py` consumes the minted output unchanged.
 """
 from __future__ import annotations
 
@@ -125,6 +126,35 @@ def _tb_composed(family):
     return da.compose_deck(_tb_bytes(family).decode("utf-8")).encode("utf-8")
 
 
+def _eol_repo_root(root, family, eol):
+    """A scratch repo root whose family testbench carries `eol` line endings.
+
+    Every other byte is the committed testbench's, and the family's staged
+    DUT input is copied unchanged so the real adapter's staging check
+    resolves. `da.build_request(..., repo_root=...)` reads the testbench as
+    bytes and decodes without newline translation, so a request built from
+    this root pins a composed-deck sha256 over the `eol` bytes verbatim --
+    a CRLF source hashes differently from the committed LF one.
+    """
+    exp_dir, tb, _mode, staged_files = da.FAMILIES[family]
+    root = Path(root)
+    (root / exp_dir / "testbench").mkdir(parents=True)
+    lf = _tb_bytes(family).replace(b"\r\n", b"\n")
+    (root / exp_dir / "testbench" / tb).write_bytes(lf.replace(b"\n", eol))
+    for rel in staged_files:
+        dest = root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / rel, dest)
+    return root
+
+
+def _root_composed(root, family):
+    """The composed deck bytes the adapter hashes for a scratch repo root."""
+    exp_dir, tb, _m, _s = da.FAMILIES[family]
+    tb_bytes = (Path(root) / exp_dir / "testbench" / tb).read_bytes()
+    return da.compose_deck(tb_bytes.decode("utf-8")).encode("utf-8")
+
+
 def test_mint_recorded():
     """A fully-recorded full-grid grading mints the launcher-format record,
     PDK and Run lines included (#452 folded them into the single template)."""
@@ -202,8 +232,8 @@ def test_mint_refusals():
             req = da.build_request(SCH_KEY, ud)
             values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}
             good = _graded(SCH_KEY, req, values)
-            exp = Path(td)
-            _seed_exp_dir(td, SCH_KEY)
+            exp = Path(td) / "seeded"
+            _seed_exp_dir(exp, SCH_KEY)
             rid = "20261117-120000-deadbee"
 
             def mint(**kw):
@@ -289,7 +319,7 @@ def test_mint_refusals():
             except ValueError as ve:
                 check("reduced family mismatch refused", "family" in str(ve), str(ve))
             # missing testbench under the exp dir
-            empty = Path(str(td) + "-empty")
+            empty = Path(td) / "empty"
             empty.mkdir()
             try:
                 mint(reduced=good, exp_dir=empty, unit_dir=Path("/x"))
@@ -297,7 +327,7 @@ def test_mint_refusals():
             except FileNotFoundError as fe:
                 check("missing testbench refused", "testbench" in str(fe), str(fe))
             # wrong testbench bytes under the exp dir
-            wrong = Path(str(td) + "-wrong")
+            wrong = Path(td) / "wrong"
             (wrong / "testbench").mkdir(parents=True)
             (wrong / "testbench" / da.FAMILIES[SCH_KEY][1]).write_bytes(b"* different\n.end\n")
             try:
@@ -433,7 +463,7 @@ def test_claim_ownership():
                 try:
                     mcr.mint_record(SCH_KEY, pex_reduced, pex, report=pex_reduced["_stub_report"],
                                     unit_dir=Path(pex_reduced["_stub_report_outdir"]),
-                                    exp_dir=Path(str(td) + "-pex"),
+                                    exp_dir=exp / "pex",
                                     record_id="20261117-120312-deadbee", claim=None)
                     check("claimless non-canonical family refused", False)
                 except ValueError as ve:
@@ -546,7 +576,7 @@ def test_compare_records_consumes_minted():
             _seed_exp_dir(td, SCH_KEY)
             _seed_exp_dir(td, EXT_KEY)
             sch_req = da.build_request(SCH_KEY, ud)
-            ext_req = da.build_request(EXT_KEY, str(ud) + "-ext")
+            ext_req = da.build_request(EXT_KEY, Path(ud) / "extracted")
             sch_vals = {c: 1.0 + i * 0.001 for i, c in enumerate(sch_req["x_gf180_sram_adapter"]["corners"])}
             ext_vals = {c: v * 1.05 for c, v in sch_vals.items()}
             sch = _graded(SCH_KEY, sch_req, sch_vals)
@@ -639,6 +669,93 @@ def test_mint_declared_stream_paths():
         restore_pdk(saved)
 
 
+def test_mint_source_line_endings():
+    """The snapshot is composed from the same testbench bytes that passed
+    the source comparison, decoded as the adapter decodes the bytes it
+    hashes (#682). A CRLF source therefore mints a snapshot that matches
+    its request's composed-deck sha256 -- the second read's universal
+    newline translation used to strip the `\\r` and refuse with "no longer
+    composes" -- while an LF source mints the committed composed bytes
+    byte-identically. The fail-closed checks still fire around it: an LF
+    experiment dir against a CRLF request differs, and a request whose
+    recorded sha the source does not compose to refuses."""
+    saved = stub_pdk()
+    try:
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud:
+            fixture_dir = Path(td)
+            exp_rel = da.FAMILIES[SCH_KEY][0]
+            lf_root = _eol_repo_root(fixture_dir / "lf-root", SCH_KEY, b"\n")
+            crlf_root = _eol_repo_root(fixture_dir / "crlf-root", SCH_KEY, b"\r\n")
+            crlf = None
+            for i, (tag, root, eol) in enumerate((
+                ("lf", lf_root, b"\n"),
+                ("crlf", crlf_root, b"\r\n"),
+            )):
+                req = da.build_request(SCH_KEY, Path(ud) / tag, repo_root=root)
+                composed = _root_composed(root, SCH_KEY)
+                check(f"{tag} source pins its own line endings",
+                      (b"\r\n" in composed) == (eol == b"\r\n")
+                      and da._sha256(composed)
+                      == req["x_gf180_sram_adapter"]["composed_deck_sha256"])
+                values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}
+                reduced = _graded(SCH_KEY, req, values)
+                exp = root / exp_rel
+                rid = f"20261117-12030{i}-deadbee"
+                try:
+                    mcr.mint_record(SCH_KEY, reduced, req, report=reduced["_stub_report"],
+                                    unit_dir=Path(reduced["_stub_report_outdir"]),
+                                    exp_dir=exp, record_id=rid, claim="c",
+                                    repo_root=root, timestamp="2026-11-17T12:03:00Z")
+                except ValueError as ve:
+                    check(f"{tag} source mints", False, str(ve))
+                    continue
+                snap = (exp / "netlist-snapshots" / f"{rid}.spice").read_bytes()
+                check(f"{tag} snapshot is the composed source bytes", snap == composed,
+                      f"snapshot != adapter's composed {tag.upper()} deck")
+                check(f"{tag} snapshot is sha-pinned to the request",
+                      da._sha256(snap) == req["x_gf180_sram_adapter"]["composed_deck_sha256"])
+                check(f"{tag} snapshot keeps its source line endings",
+                      (b"\r\n" in snap) == (eol == b"\r\n"))
+                if eol == b"\n":
+                    lf_bytes = _tb_bytes(SCH_KEY).replace(b"\r\n", b"\n")
+                    expected_lf = da.compose_deck(lf_bytes.decode("utf-8")).encode("utf-8")
+                    check("lf snapshot is the committed composed deck",
+                          snap == expected_lf)
+                else:
+                    crlf = (exp, req, reduced)
+            if crlf is None:
+                return
+            crlf_exp, crlf_req, crlf_reduced = crlf
+            before = {p: p.read_bytes() for p in fixture_dir.rglob("*") if p.is_file()}
+
+            # Reuse the explicitly LF experiment for the CRLF source refusal.
+            try:
+                mcr.mint_record(SCH_KEY, crlf_reduced, crlf_req, report=crlf_reduced["_stub_report"],
+                                unit_dir=Path(crlf_reduced["_stub_report_outdir"]),
+                                exp_dir=lf_root / exp_rel, record_id="20261117-120310-deadbee", claim="c",
+                                repo_root=crlf_root)
+                check("crlf wrong-source refused", False, "minted from an LF experiment dir")
+            except ValueError as ve:
+                check("crlf wrong-source refused", "differs" in str(ve), str(ve))
+            # the composed-deck sha pin on a CRLF request
+            with tempfile.TemporaryDirectory() as ud2:
+                mut = da.build_request(SCH_KEY, ud2, repo_root=crlf_root)
+                mut["x_gf180_sram_adapter"]["composed_deck_sha256"] = "f" * 64
+                mutated = _graded(SCH_KEY, mut, {c: 1.0 for c in mut["x_gf180_sram_adapter"]["corners"]})
+                try:
+                    mcr.mint_record(SCH_KEY, mutated, mut, report=mutated["_stub_report"],
+                                    unit_dir=Path(mutated["_stub_report_outdir"]),
+                                    exp_dir=crlf_exp, record_id="20261117-120311-deadbee", claim="c",
+                                    repo_root=crlf_root)
+                    check("crlf compose drift refused", False)
+                except ValueError as ve:
+                    check("crlf compose drift refused", "no longer composes" in str(ve), str(ve))
+            after = {p: p.read_bytes() for p in fixture_dir.rglob("*") if p.is_file()}
+            check("crlf refusals wrote nothing", before == after)
+    finally:
+        restore_pdk(saved)
+
+
 def main() -> int:
     test_mint_recorded()
     test_mint_refusals()
@@ -648,6 +765,7 @@ def main() -> int:
     test_mint_open_and_append_only()
     test_compare_records_consumes_minted()
     test_mint_declared_stream_paths()
+    test_mint_source_line_endings()
     if FAILURES:
         print(f"\n{len(FAILURES)} failure(s):")
         for f in FAILURES:
