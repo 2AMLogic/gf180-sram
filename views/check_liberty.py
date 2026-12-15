@@ -24,11 +24,11 @@ Liberty grammar and fails on
   minimum ``CLK`` pulse width;
 * a value the coverage report does not trace to a record row. Every table in
   the file must be one entry of the report (same pin, type, ``when`` and
-  table, each index axis and the numbers); the report's record text must be
-  a cell of that corner's own row in the record it cites; reading that cell's
-  conservative end again -- the closed end of a bracket, the last crossing,
-  the smallest width that passed -- must give the number in the file; and the
-  row must be a clean PASS by this checker's own reading of it;
+  table, each index axis and the numbers). The cited cell must belong to that
+  corner's row and, for CLK-to-Q, to the table's edge column. Its conservative
+  end -- the closed end of a bracket, the last crossing, the smallest width
+  that passed -- must give the number in the file, and the row must be a
+  clean PASS by this checker's own reading of it;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * with ``--fresh``, a file that differs byte for byte from what the generator
@@ -95,6 +95,7 @@ CLKQ_HEAD = [
     "unmeasured arcs",
     "verdict",
 ]
+CLKQ_COLUMNS = {"cell_rise": 2, "cell_fall": 3}
 PULSE_HEAD = [
     "Corner",
     "min CLK high (ns)",
@@ -380,6 +381,8 @@ def row_is_clean(table: dict, row: list[str]) -> bool:
     row with a complete sweep and two clean brackets. Per parsed record,
     :meth:`RecordTables.is_clean` answers this once for each table and corner."""
     if table["head"] == CLKQ_HEAD:
+        if len(row) != len(CLKQ_HEAD):
+            return False
         _, words, rise, fall, arcs, _multi, glitch, missing, unmeasured, verdict = row
         return (
             verdict == "PASS"
@@ -797,10 +800,18 @@ def check_traced(
                 f"{cid}: {t['pin']} {t['table']} coverage entry has unequal values / record / deck lists"
             )
             continue
+        record_file = t["record_file"]
+        clkq_column = CLKQ_COLUMNS.get(t["table"])
+        if clkq_column is not None and record_file != "timing_record":
+            errors.append(
+                f"{cid}: {t['pin']} {t['table']} requires timing_record for CLK-to-Q, "
+                f"got {record_file!r}"
+            )
+            continue
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
-            if t["record_file"] == "pulse_record":
+            if record_file == "pulse_record":
                 row = pulse_row(pulse, t["record_corner"][i])
                 if row is None or len(row) != len(PULSE_HEAD):
                     errors.append(
@@ -818,14 +829,27 @@ def check_traced(
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a pulse axis whose width does not follow from its map: {row}"
                     )
-            elif t["record_file"] == "timing_record":
+            elif record_file == "timing_record":
                 table, row = deck_row(timing, deck, cid)
                 if row is None:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites {deck}, which has no row for this corner in the timing record"
                     )
                     continue
-                if record not in row or row.count(record) != 1:
+                if clkq_column is not None:
+                    if table["head"] != CLKQ_HEAD or len(row) != len(CLKQ_HEAD):
+                        errors.append(
+                            f"{cid}: {t['pin']} {t['table']} requires a {deck} row "
+                            "with the expected CLK-to-Q columns"
+                        )
+                        continue
+                    if record != row[clkq_column]:
+                        errors.append(
+                            f"{cid}: {t['pin']} {t['table']} cites {record!r}, "
+                            f"but the {CLKQ_HEAD[clkq_column]} column of {deck} contains {row[clkq_column]!r}"
+                        )
+                        continue
+                elif row.count(record) != 1:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
                     )
@@ -842,7 +866,7 @@ def check_traced(
                     )
             else:
                 errors.append(
-                    f"{cid}: {t['pin']} {t['table']} cites {t['record_file']!r}, which is no record"
+                    f"{cid}: {t['pin']} {t['table']} cites {record_file!r}, which is no record"
                 )
                 continue
             try:
