@@ -1307,6 +1307,42 @@ class CheckerTest(Scratch):
         with self.subTest("both columns contain the same measurement"):
             self.assertEqual(cl.check_out_dir(out, equal, PULSE), [])
 
+    def test_clkq_tables_reject_valid_pulse_citations(self):
+        pulse = next(
+            t
+            for t in self.entry["tables"]
+            if t["pin"] == "CLK" and t["deck"] == ["high"]
+        )
+        q_block = self.block("    bus (Q)", "    pg_pin (VDD)")
+        changed = q_block
+        expected = []
+        for name in ("cell_rise", "cell_fall"):
+            table = next(
+                t
+                for t in self.entry["tables"]
+                if t["pin"] == "Q" and t["table"] == name
+            )
+            old_values = ", ".join(table["values"])
+            count = len(table["values"])
+            table.update(
+                record_file=pulse["record_file"],
+                **{
+                    field: pulse[field] * count
+                    for field in ("values", "record", "deck", "record_corner", "map")
+                },
+            )
+            pulse_values = ", ".join(table["values"])
+            changed = changed.replace(
+                f'values ("{old_values}")', f'values ("{pulse_values}")'
+            )
+            expected.append(
+                f"tt_25c_3.30v: Q {name} requires timing_record for CLK-to-Q, got 'pulse_record'"
+            )
+
+        self.path.write_text(self.text.replace(q_block, changed))
+        (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(self.report))
+        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), expected)
+
     def test_clkq_trace_requires_the_expected_header_and_row_width(self):
         for name, old, new in (
             (

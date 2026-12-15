@@ -767,10 +767,18 @@ def check_traced(
                 f"{cid}: {t['pin']} {t['table']} coverage entry has unequal values / record / deck lists"
             )
             continue
+        record_file = t["record_file"]
+        clkq_column = CLKQ_COLUMNS.get(t["table"])
+        if clkq_column is not None and record_file != "timing_record":
+            errors.append(
+                f"{cid}: {t['pin']} {t['table']} requires timing_record for CLK-to-Q, "
+                f"got {record_file!r}"
+            )
+            continue
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
-            if t["record_file"] == "pulse_record":
+            if record_file == "pulse_record":
                 row = pulse_row(pulse, t["record_corner"][i])
                 if row is None or len(row) != len(PULSE_HEAD):
                     errors.append(
@@ -788,25 +796,24 @@ def check_traced(
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a pulse axis whose width does not follow from its map: {row}"
                     )
-            elif t["record_file"] == "timing_record":
+            elif record_file == "timing_record":
                 table, row = deck_row(timing, deck, cid)
                 if row is None:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites {deck}, which has no row for this corner in the timing record"
                     )
                     continue
-                if t["table"] in CLKQ_COLUMNS:
+                if clkq_column is not None:
                     if table["head"] != CLKQ_HEAD or len(row) != len(CLKQ_HEAD):
                         errors.append(
                             f"{cid}: {t['pin']} {t['table']} requires a {deck} row "
                             "with the expected CLK-to-Q columns"
                         )
                         continue
-                    column = CLKQ_COLUMNS[t["table"]]
-                    if record != row[column]:
+                    if record != row[clkq_column]:
                         errors.append(
                             f"{cid}: {t['pin']} {t['table']} cites {record!r}, "
-                            f"but the {CLKQ_HEAD[column]} column of {deck} contains {row[column]!r}"
+                            f"but the {CLKQ_HEAD[clkq_column]} column of {deck} contains {row[clkq_column]!r}"
                         )
                         continue
                 elif row.count(record) != 1:
@@ -826,7 +833,7 @@ def check_traced(
                     )
             else:
                 errors.append(
-                    f"{cid}: {t['pin']} {t['table']} cites {t['record_file']!r}, which is no record"
+                    f"{cid}: {t['pin']} {t['table']} cites {record_file!r}, which is no record"
                 )
                 continue
             try:
