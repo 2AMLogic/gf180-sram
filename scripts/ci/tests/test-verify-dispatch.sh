@@ -28,7 +28,9 @@
 #     under a second name) models exactly that one exit code; everything
 #     else follows STUB_EXIT. Section 4 also pins what the macro LVS must
 #     not do again (issue #665): a standalone `klt extract` of the macro, or
-#     a compare run twice.
+#     a compare run twice -- and the format of layout/macro/klt-revision
+#     (issue #780): a full commit sha, since the trace is checked against
+#     whatever that file says.
 #
 # The stubs live under an exec-capable fixture directory that
 # fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
@@ -196,6 +198,14 @@ CUT="$(line_of 'klt lvs WORK/lvs-macro-cut-request.json')"
 # layout/macro/klt-revision, and no standalone `klt extract` of the macro --
 # the layout is extracted once, inside each compare.
 KLT_REVISION="$(cat "$REPO_ROOT/layout/macro/klt-revision")"
+# The pin must be a full commit sha (issue #780): the pin comparison below
+# is against whatever this file says, so a branch name, a short sha or an
+# empty file would still reach the stub verbatim and count as pinned.
+if [[ "$KLT_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+    pass "layout/macro/klt-revision is a full lowercase commit sha"
+else
+    fail "layout/macro/klt-revision is '$KLT_REVISION', want 40 lowercase hex characters"
+fi
 MACRO_LVS_PIN="uvx --from git+https://github.com/2AMLogic/klayout-tools@$KLT_REVISION "
 MACRO_COMPARES="$(grep -cE '^uvx .*klt lvs WORK/lvs-macro(-cut)?-request\.json' "$FX/trace" || true)"
 PINNED="$(grep -cF -- "$MACRO_LVS_PIN" "$FX/trace" || true)"
