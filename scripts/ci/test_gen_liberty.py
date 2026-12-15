@@ -13,6 +13,10 @@ must catch it:
   CLK-to-Q crossing and the smallest passing pulse width;
 * each shipped corner's tables are built once, in matrix order, and its
   Liberty file and the coverage report are both written from that one list;
+* the Liberty files are written at the coverage report's own paths: the output
+  loop has no filename template of its own, so the report never names a file
+  the run did not write, and a corner that stops shipping leaves no stale
+  file (#709);
 * the corner matrix is materialized once per record table -- one ordered id
   list per timing table, one numeric-axes lookup per pulse table -- and never
   once per row (#603);
@@ -472,6 +476,72 @@ class GeneratorTest(Scratch):
             summary,
             f"wrote 27 Liberty views under {out / gl.LIB_SUBDIR}: 27 shipped, 0 omitted",
         )
+
+    def test_liberty_files_are_written_at_the_coverage_report_s_paths(self):
+        """The output loop walks the coverage report's own `shipped` entries:
+        each Liberty file is written at its entry's `file` path, so a changed
+        filename template moves the files and the report together instead of
+        leaving the report naming files the run never wrote (#709)."""
+        built = gl.coverage_report
+
+        def renamed(*args) -> dict:
+            report = built(*args)
+            for entry in report["shipped"]:
+                name = entry["liberty_corner"]
+                entry["file"] = f"{gl.LIB_SUBDIR}/{gl.MACRO}_{name}.lib"
+            return report
+
+        out = self.tmp / "renamed"
+        with mock.patch.object(gl, "coverage_report", renamed):
+            written = gl.generate(
+                out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+            )
+        renamed_to = [
+            f"{gl.LIB_SUBDIR}/{gl.MACRO}_{gl.liberty_corner(c)}.lib"
+            for c in gl.corner_ids()
+        ]
+        report = coverage(out)
+        self.assertEqual([e["file"] for e in report["shipped"]], renamed_to)
+        self.assertEqual(
+            written,
+            [out / f for f in renamed_to] + [out / gl.COVERAGE_REPORT],
+        )
+        self.assertEqual(
+            sorted(
+                p.relative_to(out).as_posix()
+                for p in (out / gl.LIB_SUBDIR).glob("*.lib")
+            ),
+            sorted(renamed_to),
+        )
+
+    def test_a_corner_that_stops_shipping_leaves_no_stale_file(self):
+        """A run into a directory an earlier run filled removes every Liberty
+        file it did not write this time: 27 shipped, then 26, then none."""
+        out = self.gen()
+        lib_dir = out / gl.LIB_SUBDIR
+        self.assertEqual(len(list(lib_dir.glob("*.lib"))), 27)
+        self.gen(self.single_omission(), name="out")
+        self.assertEqual(
+            sorted(p.name for p in lib_dir.glob("*.lib")),
+            sorted(
+                f"sram_256x32__{gl.liberty_corner(c)}.lib"
+                for c in gl.corner_ids()
+                if c != "ss_25c_3.30v"
+            ),
+        )
+        no_deck = self.rewritten(
+            TIMING,
+            [
+                (
+                    "#### `clkq_c100` -- Q load 100 fF per bit",
+                    "#### `clkq_c999` -- Q load 999 fF per bit",
+                )
+            ],
+        )
+        self.gen(no_deck, name="out")
+        self.assertEqual(list(lib_dir.glob("*.lib")), [])
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
 
     def test_the_corner_matrix_is_built_once_per_table(self):
         """`collect()` materializes the matrix once per table it reads -- one
