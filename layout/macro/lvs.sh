@@ -10,30 +10,40 @@
 #
 # A flat compare of the ~53k-device macro reaches no verdict
 # (klayout-tools#5310), so the bitcell is a black box here and is compared
-# once, on its own, by verify.sh step 5. Four steps:
+# once, on its own, by verify.sh step 5. Two steps:
 #
-#   1. lvs_inputs.py builds the inputs from the committed files -- the macro
-#      with its bitcell pin texts restored, the netlist with the bitcell as a
-#      pin-only stub -- and the klt lvs request over them;
-#   2. klt extract abstracts the bitcell (8,192 instances -> one black box);
-#   3. lvs_hints.py pairs the nets of the schematic's top subcircuit with the
-#      extracted nets, from connectivity, into the request's hints.same_nets;
-#   4. klt lvs extracts and compares from the GDS in one request.
+#   1. lvs_inputs.py builds the inputs from the committed files -- the
+#      netlist with the bitcell as a pin-only stub, and the klt lvs request
+#      over it and the committed macro GDS, whose five suppressed bitcell pin
+#      texts the request declares (layout.abstract_cell_pins) rather than a
+#      scratch copy drawing;
+#   2. klt lvs extracts the GDS, pairs the nets of the schematic's top
+#      subcircuit itself (options.derive_net_anchors, under the top-level pin
+#      anchors of options.anchor_top_level_pins) and compares -- one request,
+#      one extraction a verdict.
 #
-# With --cut the four steps run again on a copy whose top-level Metal2 CLK stub
-# has a 100 nm gap (lvs_inputs.py --cut-net): step 3 then carries the intact
-# pairs over (lvs_hints.py --port-to) and the compare must answer `mismatch`.
-# A compare that cannot fail on a broken wire proves nothing.
+# With --cut step 2 runs again on a copy whose top-level Metal2 CLK stub has a
+# 100 nm gap (lvs_inputs.py --cut-net); the pin anchor makes the cut an
+# explicit CLK assertion, which the comparer refuses, and the compare must
+# answer `mismatch`. A compare that cannot fail on a broken wire proves
+# nothing.
 #
-# Left in WORKDIR: lvs-macro-request.json and lvs-macro-raw.json (plus
-# lvs-macro-cut-*.json with --cut). Fails unless the intact compare exits 0
-# with `status: match` and, with --cut, the cut compare exits 3 with
-# `status: mismatch`.
+# Left in WORKDIR: lvs-macro-request.json, lvs-macro-raw.json and
+# lvs-macro-progress.log (plus lvs-macro-cut-* with --cut). Fails unless the
+# intact compare exits 0 with `status: match`, all 4,476 peripheral devices
+# and 109 pins a side, binds the committed GDS by its sha256, and extracts
+# the layout exactly once; with --cut, the cut compare must exit 3 with
+# `status: mismatch` and one refused CLK pin anchor, the same counts, again
+# on one extraction (lvs_verdict.py).
 #
-# Needs a klt that carries klayout-tools#9136 (hints.same_nets naming an
-# unnamed layout net; no release had it when this was written -- see
-# layout/reports/README.md "The macro"), python3, and uv with the klayout
-# module. About 1 min a compare.
+# Runs klt at the macro-specific revision in layout/macro/klt-revision through
+# uvx: the request needs klayout-tools#9145 (abstract_cell_pins), #9146
+# (derived anchors), #9179 (tear tolerance, without which the cut reaches no
+# verdict) and #9194 (pin.open), and no release carries them -- so the shared
+# T1 pin in signoff/klt-version stays where it is (issue #665). The KLayout
+# engine is pinned to the version that build was tested against, so the report
+# carries no klayout_version_mismatch. Also needs python3, and uv with the
+# klayout module for lvs_inputs.py. Under a minute a compare.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -42,54 +52,43 @@ cd "$ROOT"
 W="${1:?usage: layout/macro/lvs.sh WORKDIR [--cut]}"
 CUT="${2:-}"
 MACRO_DIR=layout/macro
+MACRO_GDS=$MACRO_DIR/sram_256x32.gds
 PY="uv run --with klayout python3"
-TOP=sram_256x32
-LEAF=sram_bitcell_6t
 CUT_NET=CLK
+KLT_KLAYOUT_ENGINE=0.30.13          # what klt at the revision below was tested against
+KLT=(uvx --from "git+https://github.com/2AMLogic/klayout-tools@$(cat "$MACRO_DIR/klt-revision")" \
+     --with "klayout==$KLT_KLAYOUT_ENGINE" klt)
 
-# verdict <raw.json> <wanted status> <label> -- PASS line, or FAIL and exit 1.
+# What each verdict must show, beyond its status: the whole periphery (every
+# transistor outside the 8,192 black boxes) and every top-level pin.
+EXPECT_DEVICES=4476
+EXPECT_PINS=109
+
 verdict() {
-  python3 - "$1" "$2" "$3" <<'PYEOF'
-import json, sys
-report = json.load(open(sys.argv[1]))
-wanted, label = sys.argv[2], sys.argv[3]
-counts = report["counts"]
-summary = (f"devices {counts['devices']['layout']}/{counts['devices']['reference']}, "
-           f"nets {counts['nets']['layout']}/{counts['nets']['reference']}, "
-           f"pins {counts['pins']['layout']}/{counts['pins']['reference']}, "
-           f"errors {report['error_count']}")
-if report["status"] != wanted:
-    sys.exit(f"FAIL: {label}: `status: {report['status']}`, want `{wanted}` ({summary})")
-errors = report["category_error_counts"]
-detail = f", {', '.join(f'{k} {v}' for k, v in sorted(errors.items()))}" if errors else ""
-print(f"PASS: {label}: `status: {report['status']}` -- {summary}{detail}")
-PYEOF
+  python3 $MACRO_DIR/lvs_verdict.py "$1" "$2" "$3" "$4" \
+    --devices "$EXPECT_DEVICES" --pins "$EXPECT_PINS" "${@:5}"
 }
 
 mkdir -p "$W"
 $PY $MACRO_DIR/lvs_inputs.py "$W" ${CUT:+--cut-net "$CUT_NET"}
 
-# 2 + 3 + 4, the intact macro.
-klt extract --deck gf180mcu --top "$TOP" --top-cell-pins --abstract-cells "$LEAF" \
-  "$W/macro-leafpins.gds" -o "$W/macro-abstract.spice"
-python3 $MACRO_DIR/lvs_hints.py "$W/macro-abstract.spice" "$W/macro-with-stub.spice" \
-  --into "$W/lvs-macro-request.json"
-if ! klt lvs "$W/lvs-macro-request.json" --format json > "$W/lvs-macro-raw.json"; then
+# 2, the intact macro.
+if ! "${KLT[@]}" lvs "$W/lvs-macro-request.json" --progress --format json \
+    > "$W/lvs-macro-raw.json" 2> "$W/lvs-macro-progress.log"; then
   echo "FAIL: klt lvs on the macro did not exit 0 (3 = mismatch, 4 = inconclusive, 1 = error)" >&2
   exit 1
 fi
-verdict "$W/lvs-macro-raw.json" match "macro LVS vs design/netlist/sram_256x32.spice"
+verdict "$W/lvs-macro-raw.json" "$W/lvs-macro-progress.log" match \
+  "macro LVS vs design/netlist/sram_256x32.spice" --gds "$MACRO_GDS"
 
 if [ -n "$CUT" ]; then
-  klt extract --deck gf180mcu --top "$TOP" --top-cell-pins --abstract-cells "$LEAF" \
-    "$W/macro-leafpins-cut.gds" -o "$W/macro-abstract-cut.spice"
-  python3 $MACRO_DIR/lvs_hints.py "$W/macro-abstract.spice" "$W/macro-with-stub.spice" \
-    --port-to "$W/macro-abstract-cut.spice" --into "$W/lvs-macro-cut-request.json"
   rc=0
-  klt lvs "$W/lvs-macro-cut-request.json" --format json > "$W/lvs-macro-cut-raw.json" || rc=$?
+  "${KLT[@]}" lvs "$W/lvs-macro-cut-request.json" --progress --format json \
+    > "$W/lvs-macro-cut-raw.json" 2> "$W/lvs-macro-cut-progress.log" || rc=$?
   if [ "$rc" -ne 3 ]; then
     echo "FAIL: klt lvs on the macro with the $CUT_NET stub cut exited $rc, want 3 (mismatch)" >&2
     exit 1
   fi
-  verdict "$W/lvs-macro-cut-raw.json" mismatch "negative control, $CUT_NET stub cut"
+  verdict "$W/lvs-macro-cut-raw.json" "$W/lvs-macro-cut-progress.log" mismatch \
+    "negative control, $CUT_NET stub cut" --refused "$CUT_NET"
 fi
