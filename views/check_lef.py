@@ -41,10 +41,10 @@ from pathlib import Path
 import klayout.db as kdb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
+ROOT = os.path.abspath(os.path.join(HERE, ".."))
+sys.path.insert(0, ROOT)
 
 from design import check_macro_pins  # noqa: E402
-from layout.common import ROOT  # noqa: E402
 
 TOP = "sram_256x32"
 GDS = "layout/macro/sram_256x32.gds"
