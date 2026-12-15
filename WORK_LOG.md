@@ -13,6 +13,16 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-15
 
+- **Issue #692** (closed): Compare Liberty timing axes without flattening them
+- **PR #696**: fix: compare Liberty timing axes per axis in the coverage check
+- **Issue #697** (closed): Declare OpenSTA scene checks directly
+- **PR #699**: refactor(views): declare OpenSTA scene checks as Check directly
+- **Issue #691** (closed): Read staged DUT inputs once per deck-mode request
+- **PR #698**: fix(sim): snapshot staged DUT inputs once per deck-mode request
+- **Issue #690** (closed): Share the Liberty corner naming rule
+- **PR #695**: refactor(views): move the Liberty corner naming rule into one module
+- **Issue #689** (closed): Read OpenSTA report boundaries once per transcript
+- **PR #693**: fix(views): match OpenSTA report END markers in full, in one pass
 - **PR #687**: refactor(layout): read each periphery GDS once in the macro generator
 - **Issue #684** (closed): Read each periphery GDS once during macro assembly
 - **PR #683**: fix: compose corner-record snapshots from the validated source bytes
