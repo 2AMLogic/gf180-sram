@@ -45,8 +45,11 @@ Honesty contract, load-bearing, all in the output's `mint` block:
   grader verifies inside the envelope -- the same pin discipline items
   3/4/7's citations use for their own inputs. Each selected record is read
   once, by the claim selector that recognizes its Claim line (#675, #729):
-  the same bytes feed its own digest, the aggregate and the parsed values,
-  so the three cannot come from different versions of one path.
+  the selection, its bytes and the parsed values all come from the one
+  `load_evidence()` `sim/lib/render_signoff_table.py` resolves for the
+  signoff summary and `measurements/generate_report.py` (#669), so a
+  record's own digest, the aggregate and the transcribed values cannot
+  come from different versions of one path.
 
 Verdict rule, per `spec/sram.md`'s "### Signoff definition" (the same rule
 `sim/lib/render_signoff_table.py` applies):
@@ -87,10 +90,7 @@ from render_signoff_table import (  # noqa: E402 (path-injected sibling import)
     CORNER_ORDER,
     RECORD_CLAIMS,
     binding_corner,
-    decode_record,
-    latest_record_for_claim,
-    measured_values,
-    parse_record_text,
+    load_evidence,
 )
 from repo_root import find_repo_root  # noqa: E402
 
@@ -114,32 +114,27 @@ def bounded_status(value: float) -> str:
 
 def main() -> int:
     repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else find_repo_root(Path(__file__))
-    sim_dir = repo_root / "sim"
+
+    # One read per selected record (#675, #729): the shared loader's claim
+    # selector reads each record to recognize its Claim line, and those
+    # bytes feed its digest, the aggregate pin and the parsed values, so a
+    # record replaced under this run cannot leave the Claim check and any
+    # of them disagreeing.
+    selected, per_row_values = load_evidence(repo_root)
 
     records: list[dict[str, str]] = []
-    per_row_values: dict[str, dict[str, float | None]] = {}
     # The aggregate input pin: sha256 over the five record files' bytes,
     # concatenated in RECORD_CLAIMS order -- a deterministic function of
     # exactly the files whose values the envelope transcribes.
     aggregate = hashlib.sha256()
-    for family, (records_subdir, claim, key, _unit) in RECORD_CLAIMS.items():
-        # One read per selected record (#675, #729): the selector reads it
-        # to recognize its Claim line, and those bytes feed its digest, the
-        # aggregate pin and the parsed values, so a record replaced under
-        # this run cannot leave the Claim check and any of them disagreeing.
-        record_path, record_bytes = latest_record_for_claim(
-            sim_dir / records_subdir, claim
-        )
+    for record in selected.values():
         records.append(
             {
-                "file": record_path.relative_to(repo_root).as_posix(),
-                "sha256": hashlib.sha256(record_bytes).hexdigest(),
+                "file": record.path.relative_to(repo_root).as_posix(),
+                "sha256": hashlib.sha256(record.data).hexdigest(),
             }
         )
-        aggregate.update(record_bytes)
-        per_row_values[family] = measured_values(
-            parse_record_text(decode_record(record_bytes)), key
-        )
+        aggregate.update(record.data)
     aggregate_hash = f"sha256:{aggregate.hexdigest()}"
 
     measurements_rollup: list[dict[str, object]] = []
