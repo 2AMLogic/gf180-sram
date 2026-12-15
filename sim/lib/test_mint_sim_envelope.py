@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the minted sim envelope's rollup over incomplete corner records
-(issue #647), its single read of each selected record (#675), and for the
-one binding-corner selector it shares with measurements/generate_report.py.
+(issue #647), its single read of each selected record (#675, #729), and for
+the one binding-corner selector it shares with measurements/generate_report.py.
 
 No ngspice, no PDK, no fleet. Every record below is a synthetic fixture
 written into a scratch tree -- nothing here is physical evidence and no
@@ -19,10 +19,12 @@ CONTRACT:
     the measured corners and is omitted only when the family has none;
   - the characterization report's worst-case rows bind at the same corner
     as the envelope;
-  - each selected record is opened once after its selection, and the
-    values, the per-record digests and the aggregate pin all come from that
-    one buffer: a record replaced under the generator afterwards cannot
-    split them, and the digests are over the bytes as written;
+  - each selected record is opened once, by the claim selector that reads
+    it to recognize its Claim line, and the values, the per-record digests
+    and the aggregate pin all come from that one buffer: a record replaced
+    under the generator afterwards cannot split them, and the digests are
+    over the bytes as written -- CRLF line endings included, with a newer
+    record whose Claim does not match beside the selected one;
   - complete evidence is byte-identical to the committed envelope;
   - the pinned released `klt signoff` grades the errored envelope `unmet`
     for T1 item 5 while the same fixture's complete envelope is `met`
@@ -66,6 +68,12 @@ READ_BYTES, READ_TEXT = Path.read_bytes, Path.read_text
 #: two access-time families, which share one records directory.
 RECORD_IDS = {
     family: f"20990101-{i:06d}-0000000" for i, family in enumerate(rst.RECORD_CLAIMS)
+}
+#: A record with a later id in each family's records dir, whose Claim
+#: matches no family: the latest record in the directory is never the one
+#: selected.
+NEWER_IDS = {
+    family: f"20990102-{i:06d}-0000000" for i, family in enumerate(rst.RECORD_CLAIMS)
 }
 FIRST, LAST = rst.CORNER_ORDER[0], rst.CORNER_ORDER[-1]
 N = len(rst.CORNER_ORDER)
@@ -117,6 +125,26 @@ def build_tree(root: Path, overrides: Overrides | None = None) -> None:
         path.write_text(record_text(family, values))
 
 
+def rewrite_as_crlf_with_a_newer_nonmatching_record(root: Path) -> list[bytes]:
+    """Rewrite every family's record with CRLF line endings and write into
+    its records dir a record with a later id whose Claim matches no
+    family, so the selected record is neither the newest in its directory
+    nor LF-terminated. Returns the CRLF bytes in RECORD_CLAIMS order."""
+    raw = []
+    for family, (sub, claim, _key, _unit) in rst.RECORD_CLAIMS.items():
+        path = root / "sim" / sub / f"{RECORD_IDS[family]}.md"
+        data = path.read_bytes().replace(b"\n", b"\r\n")
+        path.write_bytes(data)
+        raw.append(data)
+        values = {c: value(family, i) for i, c in enumerate(rst.CORNER_ORDER)}
+        newer = record_text(family, values).replace(
+            f"- **Claim**: spec/sram.md Characterization -- {claim}",
+            "- **Claim**: spec/sram.md Characterization -- no such measurement",
+        )
+        (root / "sim" / sub / f"{NEWER_IDS[family]}.md").write_bytes(newer.encode())
+    return raw
+
+
 def mint(root: Path) -> dict:
     """Run the minter CLI over `root` and parse the envelope it prints."""
     run = subprocess.run(
@@ -155,6 +183,16 @@ def binding_id(envelope: dict, family: str) -> str | None:
         "worst_case" if family in rst.BOUNDED_FAMILIES else "slowest_case"
     )
     return None if case is None else case["corner_id"]
+
+
+def transcribed(envelope: dict) -> dict:
+    """The envelope without its two digests, which follow the record bytes
+    alone: everything transcribed from the records."""
+    stripped = json.loads(json.dumps(envelope))
+    for record in stripped["mint"]["recorded_from"]:
+        del record["sha256"]
+    del stripped["provenance"]["input"]["content_hash"]
+    return stripped
 
 
 class MeasuredValuesTest(unittest.TestCase):
@@ -320,38 +358,38 @@ class CompleteEvidenceTest(unittest.TestCase):
 
 
 class ReadsEachSelectedRecordOnce(ScratchTree):
-    """Each selected record is opened once after its selection, and the
-    values, the per-record digests and the aggregate pin all come from that
-    one buffer (#675): the generator used to open a record three times --
-    bytes for its digest, text for the parse, bytes again for the aggregate
-    -- so a record replaced under it mid-run could leave the three
-    disagreeing, with no error and nothing for the byte-identity gate to
-    see."""
+    """Each selected record is opened once, by the claim selector while it
+    scans for the record's Claim line, and the values, the per-record
+    digests and the aggregate pin all come from that one buffer (#675,
+    #729): the selector used to hand back a bare path and the generator
+    reopened it, so a record replaced between the two could pass the Claim
+    check as one version and be transcribed and hashed as another, with no
+    error and nothing for the byte-identity gate to see."""
 
-    def mint_over_replaced_records(
+    def mint_counting_opens(
         self, root: Path
-    ) -> tuple[dict, list[bytes], dict[Path, int]]:
-        """main() in-process over `root`, with every post-selection open of
-        a selected record wrapped: the first returns the file as written,
-        each later one a superseding version of it (its first RESULT value
-        changed, so both a parse of it and a digest of it differ). The
-        claim selector's own candidate reads are left alone. Returns the
-        envelope, the first-read bytes per record in RECORD_CLAIMS order,
-        and the post-selection open count per record."""
-        selected: list[Path] = []
-        first_bytes: dict[Path, bytes] = {}
-        opens: dict[Path, int] = {}
-        selecting = False
+    ) -> tuple[dict, list[tuple[rst.SelectedRecord, dict[Path, int]]], dict[Path, int]]:
+        """main() in-process over `root`, with the claim selector wrapped to
+        mark each selection and every open of a record counted by phase:
+        per selection, the opens while it ran, and `after`, the opens
+        outside any selection. A record opened outside a selection is served
+        a superseding version of itself (its first RESULT value changed, so
+        both a parse of it and a digest of it differ). Returns the
+        envelope, the selections in RECORD_CLAIMS order as the selector
+        returned them, each with its opens, and `after`."""
+        selections: list[tuple[rst.SelectedRecord, dict[Path, int]]] = []
+        after: dict[Path, int] = {}
+        opened: dict[Path, int] | None = None
 
-        def select(records_dir: Path, claim: str) -> Path:
-            nonlocal selecting
-            selecting = True
+        def select(records_dir: Path, claim: str):
+            nonlocal opened
+            opened = {}
             try:
-                path = rst.latest_record_for_claim(records_dir, claim)
+                record = rst.latest_record_for_claim(records_dir, claim)
+                selections.append((record, opened))
+                return record
             finally:
-                selecting = False
-            selected.append(path)
-            return path
+                opened = None
 
         def superseded(data: bytes) -> bytes:
             return re.sub(
@@ -360,14 +398,12 @@ class ReadsEachSelectedRecordOnce(ScratchTree):
 
         def reader(read, as_text: bool):
             def wrapped(self: Path):
-                if selecting or self not in selected:
+                if opened is not None:
+                    opened[self] = opened.get(self, 0) + 1
                     return read(self)
-                opens[self] = opens.get(self, 0) + 1
-                if self in first_bytes:
-                    data = superseded(first_bytes[self])
-                    return data.decode() if as_text else data
-                first_bytes[self] = READ_BYTES(self)
-                return read(self)
+                after[self] = after.get(self, 0) + 1
+                data = superseded(READ_BYTES(self))
+                return data.decode() if as_text else data
 
             return wrapped
 
@@ -380,18 +416,26 @@ class ReadsEachSelectedRecordOnce(ScratchTree):
             contextlib.redirect_stdout(out),
         ):
             self.assertEqual(mse.main(), 0)
-        return json.loads(out.getvalue()), [first_bytes[p] for p in selected], opens
+        return json.loads(out.getvalue()), selections, after
 
-    def test_each_selected_record_is_opened_once_after_its_selection(self):
+    def test_no_record_is_opened_outside_a_claim_selection(self):
         root, _env = self.tree()
-        _env, first, opens = self.mint_over_replaced_records(root)
-        self.assertEqual(len(first), len(rst.RECORD_CLAIMS))
-        self.assertEqual(len(opens), len(first))
-        self.assertEqual(set(opens.values()), {1})
+        _env, selections, after = self.mint_counting_opens(root)
+        self.assertEqual(len(selections), len(rst.RECORD_CLAIMS))
+        self.assertEqual(after, {})
 
-    def test_values_and_both_digests_come_from_the_first_buffer(self):
+    def test_each_chosen_record_is_opened_once_by_its_selection(self):
+        root, _env = self.tree()
+        _env, selections, _after = self.mint_counting_opens(root)
+        self.assertEqual(
+            [(record.path.name, opened[record.path]) for record, opened in selections],
+            [(f"{RECORD_IDS[family]}.md", 1) for family in rst.RECORD_CLAIMS],
+        )
+
+    def test_values_and_both_digests_come_from_the_selections_buffer(self):
         root, plain = self.tree()
-        env, first, _opens = self.mint_over_replaced_records(root)
+        env, selections, _after = self.mint_counting_opens(root)
+        first = [record.data for record, _opened in selections]
         self.assertEqual(
             [r["sha256"] for r in env["mint"]["recorded_from"]],
             [hashlib.sha256(data).hexdigest() for data in first],
@@ -401,6 +445,30 @@ class ReadsEachSelectedRecordOnce(ScratchTree):
             "sha256:" + hashlib.sha256(b"".join(first)).hexdigest(),
         )
         self.assertEqual(env, plain)
+
+    def test_a_crlf_record_is_selected_over_a_newer_nonmatching_one(self):
+        """With a newer record whose Claim does not match beside it, the
+        matching CRLF record is selected -- opened once, by its selection --
+        with its bytes as written, and both digests are over those bytes."""
+        root, lf = self.tree()
+        raw = rewrite_as_crlf_with_a_newer_nonmatching_record(root)
+        env, selections, after = self.mint_counting_opens(root)
+        self.assertEqual(
+            [(record.path.name, opened[record.path]) for record, opened in selections],
+            [(f"{RECORD_IDS[family]}.md", 1) for family in rst.RECORD_CLAIMS],
+        )
+        self.assertEqual([record.data for record, _opened in selections], raw)
+        self.assertTrue(all(b"\r\n" in data for data in raw))
+        self.assertEqual(after, {})
+        self.assertEqual(
+            [r["sha256"] for r in env["mint"]["recorded_from"]],
+            [hashlib.sha256(data).hexdigest() for data in raw],
+        )
+        self.assertEqual(
+            env["provenance"]["input"]["content_hash"],
+            "sha256:" + hashlib.sha256(b"".join(raw)).hexdigest(),
+        )
+        self.assertEqual(transcribed(env), transcribed(lf))
 
 
 class HashesTheBytesAsWritten(ScratchTree):
@@ -425,11 +493,7 @@ class HashesTheBytesAsWritten(ScratchTree):
             crlf["provenance"]["input"]["content_hash"],
             "sha256:" + hashlib.sha256(b"".join(raw)).hexdigest(),
         )
-        for env in (lf, crlf):
-            for record in env["mint"]["recorded_from"]:
-                del record["sha256"]
-            del env["provenance"]["input"]["content_hash"]
-        self.assertEqual(crlf, lf)
+        self.assertEqual(transcribed(crlf), transcribed(lf))
 
 
 class ReportAndEnvelopeBindTogether(ScratchTree):
