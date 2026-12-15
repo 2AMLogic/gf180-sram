@@ -125,51 +125,51 @@ SCENES = [
         "read",
         "set_case_analysis 0 CEN; set_case_analysis 1 GWEN",
         [
-            (
+            Check(
                 "A setup rise",
                 [setup("A[0]", "rise")],
                 SETUP_LINE,
                 ("A", "setup_rising", READ, "rise_constraint"),
             ),
-            (
+            Check(
                 "A setup fall",
                 [setup("A[1]", "fall")],
                 SETUP_LINE,
                 ("A", "setup_rising", READ, "fall_constraint"),
             ),
-            (
+            Check(
                 "A hold rise",
                 [hold("A[3]", "rise")],
                 HOLD_LINE,
                 ("A", "hold_rising", READ, "rise_constraint"),
             ),
-            (
+            Check(
                 "A hold fall",
                 [hold("A[7]", "fall")],
                 HOLD_LINE,
                 ("A", "hold_rising", READ, "fall_constraint"),
             ),
             *Q_ARRIVALS,
-            (
+            Check(
                 "D has no setup check in read mode",
                 [setup("D[0]", "rise")],
                 ABSENT,
                 None,
             ),
-            (
+            Check(
                 "WEN has no setup check in read mode",
                 [setup("WEN[0]", "fall")],
                 ABSENT,
                 None,
             ),
-            ("a constant CEN has no check", [setup("CEN", "fall")], ABSENT, None),
-            (
+            Check("a constant CEN has no check", [setup("CEN", "fall")], ABSENT, None),
+            Check(
                 "CLK high width",
                 [PULSE],
                 PULSE_HIGH,
                 ("CLK", "min_pulse_width", None, "rise_constraint"),
             ),
-            (
+            Check(
                 "CLK low width",
                 [PULSE],
                 PULSE_LOW,
@@ -181,89 +181,109 @@ SCENES = [
         "write",
         "set_case_analysis 0 GWEN",
         [
-            (
+            Check(
                 "A setup rise",
                 [setup("A[0]", "rise")],
                 SETUP_LINE,
                 ("A", "setup_rising", WRITE, "rise_constraint"),
             ),
-            (
+            Check(
                 "A setup fall",
                 [setup("A[1]", "fall")],
                 SETUP_LINE,
                 ("A", "setup_rising", WRITE, "fall_constraint"),
             ),
-            (
+            Check(
                 "A hold rise",
                 [hold("A[3]", "rise")],
                 HOLD_LINE,
                 ("A", "hold_rising", WRITE, "rise_constraint"),
             ),
-            (
+            Check(
                 "A hold fall",
                 [hold("A[7]", "fall")],
                 HOLD_LINE,
                 ("A", "hold_rising", WRITE, "fall_constraint"),
             ),
-            (
+            Check(
                 "D setup rise",
                 [setup("D[0]", "rise")],
                 SETUP_LINE,
                 ("D", "setup_rising", WRITE, "rise_constraint"),
             ),
-            (
+            Check(
                 "D hold fall",
                 [hold("D[5]", "fall")],
                 HOLD_LINE,
                 ("D", "hold_rising", WRITE, "fall_constraint"),
             ),
-            ("a falling D has no setup check", [setup("D[0]", "fall")], ABSENT, None),
-            ("a rising D has no hold check", [hold("D[5]", "rise")], ABSENT, None),
-            (
+            Check(
+                "a falling D has no setup check",
+                [setup("D[0]", "fall")],
+                ABSENT,
+                None,
+            ),
+            Check(
+                "a rising D has no hold check",
+                [hold("D[5]", "rise")],
+                ABSENT,
+                None,
+            ),
+            Check(
                 "WEN setup fall",
                 [setup("WEN[0]", "fall")],
                 SETUP_LINE,
                 ("WEN", "setup_rising", WRITE, "fall_constraint"),
             ),
-            (
+            Check(
                 "WEN hold rise",
                 [hold("WEN[9]", "rise")],
                 HOLD_LINE,
                 ("WEN", "hold_rising", WRITE, "rise_constraint"),
             ),
-            (
+            Check(
                 "a rising WEN has no setup check",
                 [setup("WEN[0]", "rise")],
                 ABSENT,
                 None,
             ),
-            ("a falling WEN has no hold check", [hold("WEN[9]", "fall")], ABSENT, None),
-            ("Q has no arc in write mode", to_q(("rise", "max"), None), ABSENT, None),
+            Check(
+                "a falling WEN has no hold check",
+                [hold("WEN[9]", "fall")],
+                ABSENT,
+                None,
+            ),
+            Check(
+                "Q has no arc in write mode",
+                to_q(("rise", "max"), None),
+                ABSENT,
+                None,
+            ),
         ],
     ),
     (
         "gwen",
         "unset_case_analysis GWEN",
         [
-            (
+            Check(
                 "GWEN setup rise, the read bracket",
                 [setup("GWEN", "rise")],
                 SETUP_LINE,
                 ("GWEN", "setup_rising", GWEN_FREE, "rise_constraint"),
             ),
-            (
+            Check(
                 "GWEN setup fall, the write bracket",
                 [setup("GWEN", "fall")],
                 SETUP_LINE,
                 ("GWEN", "setup_rising", GWEN_FREE, "fall_constraint"),
             ),
-            (
+            Check(
                 "GWEN hold fall, the read bracket",
                 [hold("GWEN", "fall")],
                 HOLD_LINE,
                 ("GWEN", "hold_rising", GWEN_FREE, "fall_constraint"),
             ),
-            (
+            Check(
                 "GWEN hold rise, the write bracket",
                 [hold("GWEN", "rise")],
                 HOLD_LINE,
@@ -275,32 +295,37 @@ SCENES = [
         "cen-read",
         "unset_case_analysis CEN; set_case_analysis 1 GWEN",
         [
-            (
+            Check(
                 "CEN setup fall in read mode",
                 [setup("CEN", "fall")],
                 SETUP_LINE,
                 ("CEN", "setup_rising", "GWEN", "fall_constraint"),
             ),
-            (
+            Check(
                 "CEN hold rise in read mode",
                 [hold("CEN", "rise")],
                 HOLD_LINE,
                 ("CEN", "hold_rising", "GWEN", "rise_constraint"),
             ),
-            ("a rising CEN has no setup check", [setup("CEN", "rise")], ABSENT, None),
+            Check(
+                "a rising CEN has no setup check",
+                [setup("CEN", "rise")],
+                ABSENT,
+                None,
+            ),
         ],
     ),
     (
         "cen-write",
         "set_case_analysis 0 GWEN",
         [
-            (
+            Check(
                 "CEN setup fall in write mode",
                 [setup("CEN", "fall")],
                 SETUP_LINE,
                 ("CEN", "setup_rising", "!GWEN", "fall_constraint"),
             ),
-            (
+            Check(
                 "CEN hold rise in write mode",
                 [hold("CEN", "rise")],
                 HOLD_LINE,
@@ -308,9 +333,6 @@ SCENES = [
             ),
         ],
     ),
-]
-SCENES = [
-    (scene, analysis, [Check(*c) for c in checks]) for scene, analysis, checks in SCENES
 ]
 PATTERNS = {
     "library": re.compile(
