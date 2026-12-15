@@ -172,6 +172,13 @@ verdict, recorded bound or envelope range depends on row order. A supply off
 the matrix grid (`3.301 V`, say) fills no row -- that corner is `not
 collected`.
 
+The reused `CLK` high / low width table is the pulse record's `Result`
+table under its pulse header, read by `sim/lib/record_markdown.py` -- the
+reader `views/gen_liberty.py` takes the same rows through, so the two
+generators cannot read one record by two rules (#772). A row under another
+heading supplies none, however well it is formed; each row's whole label
+(`ff/2.970V/-40C`) must be one the matrix expects, exactly once.
+
 Single-corner debug probe (the only local run these decks warrant): copy a
 request, keep one entry per corner axis (process `tt`, `vvdd` `[3.3]`,
 temperature `[25]`), point `netlist` at the body, run
