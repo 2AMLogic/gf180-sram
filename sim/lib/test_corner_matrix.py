@@ -108,13 +108,17 @@ class ConsumersHaveNoPrivateCopyTest(unittest.TestCase):
         self.assertIs(rst.TEMPS, cm.TEMPS)
         self.assertIs(rst.VDDS, cm.VDDS)
 
+    def test_run_mc_campaign_has_no_corner_matrix_aliases(self):
+        self.assertFalse(hasattr(mc, "LIB_SECTION"))
+        self.assertFalse(hasattr(mc, "corner_id"))
+
     def test_run_mc_campaign(self):
-        self.assertIs(mc.LIB_SECTION, cm.LIB_SECTION)
-        self.assertIs(mc.corner_id, cm.corner_id)
-        self.assertEqual(
-            [mc.corner_id(*c) for c in cm.corners()], cm.corner_ids(),
-            "run_mc_campaign's corner ids drifted from the owner's",
-        )
+        """Each process selects its model section from the corner matrix."""
+        model = "/pdk/sm141064.ngspice"
+        for process in cm.PROCESSES:
+            inc = mc.build_corner_inc({"GF180_MODEL_FILE": model}, process, "25", "3.30", 1, 1)
+            lib_lines = [line for line in inc.splitlines() if line.startswith(".lib")]
+            self.assertEqual(lib_lines, [f".lib '{model}' {cm.LIB_SECTION[process]}"], f"{process} model section")
 
     def test_macro_smoke_request(self):
         corners = smoke.klt_request()["corners"]
