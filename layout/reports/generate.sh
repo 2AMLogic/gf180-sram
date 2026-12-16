@@ -68,13 +68,12 @@ hr() { printf '\n=== %s ===\n' "$1"; }
 # already drifted apart -- into this. Issue #109 is the rule it implements;
 # layout/reports/commit_report.py is the implementation and
 # layout/reports/README.md "Provenance hygiene: one scrub path" the contract.
-# `report_status <out-json> --print FMT` is the read-only half, for a status
-# line printed from a report some earlier call already committed.
+# `python3 commit_report.py status <json> --print FMT` is the read-only half,
+# for a status line printed from a report an earlier run already committed.
 REPORT_PY="$OUT/commit_report.py"
 commit_report() {
   python3 "$REPORT_PY" commit "$1" "$2" --root "$ROOT" --work "$WORK" "${@:3}"
 }
-report_status() { python3 "$REPORT_PY" status "$@"; }
 
 # --- the flat-block sequence five cells share (issue #500) -------------------
 # row_path, sram_ctrl, col_decode, precharge_slice, io_slice: flat single-top
@@ -89,13 +88,37 @@ report_status() { python3 "$REPORT_PY" status "$@"; }
 run_flat_block() {
   local gds="$1" cell="$2" prefix="$3"
   klt drc --deck gf180mcu --format json "$gds" > "$WORK/drc-$cell-raw.json"
-  commit_report "$WORK/drc-$cell-raw.json" "$OUT/drc-$prefix.json"
+  commit_report "$WORK/drc-$cell-raw.json" "$OUT/drc-$prefix.json" \
+    --print "drc-$prefix: {status} | violations: {violation_count}"
   klt extract --deck gf180mcu --format json "$gds" -o "$WORK/$cell.spice" > "$WORK/extract-$cell-raw.json"
   commit_report "$WORK/extract-$cell-raw.json" "$OUT/extract-$prefix.json"
   flat_block_lvs_request "$gds" "$cell" > "$WORK/lvs-$cell-request.json"
   klt lvs "$WORK/lvs-$cell-request.json" --format json > "$WORK/lvs-$cell-raw.json"
   commit_report "$WORK/lvs-$cell-raw.json" "$OUT/lvs-$prefix.json" \
     --print "$cell LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}"
+}
+
+# --- the compact extraction report (steps 4, 0a, 0m share one policy) ------
+# Three extractions are too big to commit verbatim -- the 256 x 32 array, the
+# 64 x 128 array (8,192 bitcells either way, ~18 MB unabridged) and the macro
+# -- so all three are committed through this one policy: drop the two bulk
+# arrays `devices[]`/`nets[]`, keep every other field incl. counts and
+# provenance, and say so in a `_note` templated from the report's own counts
+# (`--set-format`, issue #371). `device_count`/`net_count`/`pin_count` are
+# the count fields all three reports share, so those are what the note points
+# readers to. `netlist_path` names the scratch extract, and the $WORK rewrite
+# collapses it to its basename -- a temp-dir name that
+# `netlist_sha256`/`provenance.input.content_hash` are what actually pin.
+#   commit_compact_extract <raw-json> <out-json> <print-prefix> [regen-flag]
+# <print-prefix> labels the status line (`status: ` for the full run's step 4,
+# `extract-<name>: ` for the two flag-selected blocks); [regen-flag] is the
+# flag that regenerates this one report, named in the note ('' for the full run).
+commit_compact_extract() {
+  local raw="$1" out="$2" prefix="$3" regen="${4:-}"
+  commit_report "$raw" "$out" \
+    --drop devices --drop nets \
+    --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/net_count/pin_count above); full output reproducible via layout/reports/generate.sh'"${regen:+ $regen}" \
+    --print "$prefix"'{status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
 }
 
 # --- 0. column path (issue #205) -------------------------------------------
@@ -127,17 +150,18 @@ ROW_GDS=layout/periphery/row/row_path.gds
 #
 # The LVS (issue #247) is layout/macro/lvs.sh's pipeline, the one verify.sh
 # step 12 runs: the bitcell is a black box on both sides -- compared once by
-# step 3's bitcell request -- and the nets of the schematic's top subcircuit
-# are paired for the comparer from connectivity. That needs a klt carrying
-# klayout-tools#9136, which no release had when lvs-macro.json was first
-# minted; the report's provenance.klt_reinstall_spec names the build.
+# step 3's bitcell request -- over the committed GDS itself, and klt pairs the
+# nets of the schematic's top subcircuit inside the compare (issue #665). That
+# needs a klt no release carries, so lvs.sh runs the macro-specific revision
+# in layout/macro/klt-revision -- not this block's host klt, nor the T1 pin in
+# signoff/klt-version; the report's provenance.klt_reinstall_spec names it.
 MACRO_GDS=layout/macro/sram_256x32.gds
 MACRO_REF=design/netlist/sram_256x32.spice
-# What lvs-macro.json's inputs are, in terms of the committed files. Neither of
-# its two recorded hashes (environment.layout_sha256, reference_sha256) is a
-# committed file's, so the note names both committed inputs -- the GDS by the
-# report that does bind it, the netlist by its own sha256, filled in below.
-MACRO_LVS_NOTE='layout input `macro-leafpins.gds` is a scratch copy of the committed layout/macro/sram_256x32.gds (the file extract-macro.json binds by content hash) with the five bitcell pin texts restored in its sram_bitcell_6t cell (layout/macro/lvs_inputs.py asserts the drawing layers identical to layout/bitcell/sram_bitcell_6t.gds), and `macro-with-stub.spice` is design/netlist/sram_256x32.spice (sha256 __SHA256__) with .subckt bitcell_6t replaced by a pin-only stub at its 8,192 calls. environment.layout_sha256, environment.reference_sha256 and provenance.input.content_hash therefore hash the scratch copies, not the committed files. The 8,192 bitcells are black boxes here (abstracted_cells): their 49,152 transistors are compared once, by lvs-bitcell.json. hints.same_nets (same_nets_applied) are the pairs layout/macro/lvs_hints.py derives from connectivity; the `$<id>` layout names belong to this one extraction. Regenerate via layout/reports/generate.sh --macro.'
+# What lvs-macro.json's inputs are, in terms of the committed files. Its
+# layout hash is the committed GDS's own; its reference hash is a scratch
+# stub's, so the note names that stub's committed source by its own sha256,
+# filled in below.
+MACRO_LVS_NOTE='layout input is the committed layout/macro/sram_256x32.gds, compared as it is: environment.layout_sha256 and provenance.input.content_hash are its sha256 (the hash drc-macro.json and extract-macro.json record). `macro-with-stub.spice`, the reference, is design/netlist/sram_256x32.spice (sha256 __SHA256__) with .subckt bitcell_6t replaced by a pin-only stub at its 8,192 calls, so environment.reference_sha256 hashes the scratch copy, not the committed netlist. The five bitcell pin texts the array generator suppresses are declared to klt (abstract_cell_pins) at the cell-local positions of layout/bitcell/sram_bitcell_6t.gds, whose drawing layout/macro/lvs_inputs.py asserts identical to the macro leaf; klt draws them in memory, so the file on disk is the one hashed. The 8,192 bitcells are black boxes here (abstracted_cells): their 49,152 transistors are compared once, by lvs-bitcell.json. The 109 pins are anchored by name (top_level_pin_anchoring) and derived_net_anchors.pairs are the net pairs klt derived inside the compare (options.derive_net_anchors); the `$<id>` layout names belong to this one extraction. Minted with the klt revision layout/macro/klt-revision names (provenance.klt_reinstall_spec) through layout/macro/lvs.sh. Regenerate via layout/reports/generate.sh --macro.'
 run_macro() {
 hr "0m. macro (issues #326, #247): DRC, extract, LVS"
 klt drc --deck gf180mcu --format json "$MACRO_GDS" > "$WORK/drc-macro-raw.json"
@@ -147,14 +171,12 @@ commit_report "$WORK/drc-macro-raw.json" "$OUT/drc-macro.json" \
 # macro report whose input hash is the committed file's own.
 klt extract --deck gf180mcu --format json "$MACRO_GDS" -o "$WORK/macro-flat.spice" \
   > "$WORK/extract-macro-full.json"
-commit_report "$WORK/extract-macro-full.json" "$OUT/extract-macro.json" \
-  --drop devices --drop nets \
-  --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/device_counts/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --macro' \
-  --print 'extract-macro: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+commit_compact_extract "$WORK/extract-macro-full.json" "$OUT/extract-macro.json" \
+  'extract-macro: ' --macro
 bash layout/macro/lvs.sh "$WORK"
 commit_report "$WORK/lvs-macro-raw.json" "$OUT/lvs-macro.json" \
   --set "_note=${MACRO_LVS_NOTE/__SHA256__/$(sha256sum "$MACRO_REF" | cut -d' ' -f1)}" \
-  --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+  --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count} | derived pairs: {derived_net_anchors[pair_count]}'
 }
 
 # --- 0a. the 64 x 128 array (issue #327) -------------------------------------
@@ -184,15 +206,8 @@ KLT64=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" --with kla
 commit_report "$WORK/drc-array64-raw.json" "$OUT/drc-array-64x128.json" \
   --print 'drc-array-64x128: {status} | violations: {violation_count}'
 "${KLT64[@]}" extract --deck gf180mcu --format json "$ARRAY64_GDS" -o "$WORK/array64.spice" > "$WORK/extract-array64-full.json"
-# Same bulk omission step 4 applies to the 256 x 32 extract (8,192 bitcells
-# either way -- ~18 MB unabridged): drop devices[]/nets[], keep every other
-# field incl. counts and provenance. `netlist_path` names the scratch extract,
-# and the $WORK rewrite collapses it to its basename -- a temp-dir name that
-# `netlist_sha256`/`provenance.input.content_hash` are what actually pin.
-commit_report "$WORK/extract-array64-full.json" "$OUT/extract-array-64x128.json" \
-  --drop devices --drop nets \
-  --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --array64' \
-  --print 'extract-array-64x128: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+commit_compact_extract "$WORK/extract-array64-full.json" "$OUT/extract-array-64x128.json" \
+  'extract-array-64x128: ' --array64
 # `reference.netlist` must stay absolute for the run to work at all (klt lvs
 # resolves it against the request document's own directory -- see step 4's
 # comment); commit_report rewrites the echoed `reference` to its repo-relative
@@ -210,8 +225,6 @@ commit_report "$WORK/lvs-array64-raw.json" "$OUT/lvs-array-64x128.json" \
 run_row_path() {
 hr "0r. row path (issue #204): DRC, extract, LVS"
 run_flat_block "$ROW_GDS" row_path row-path
-report_status "$OUT/drc-row-path.json" \
-  --print 'drc-row-path: {status} | violations: {violation_count}'
 }
 
 # --- 0c. control block + column decoder (issue #246) ------------------------
@@ -225,8 +238,6 @@ hr "0c. control block + column decoder (issue #246): DRC, extract, LVS"
 for cell in sram_ctrl col_decode; do
   name="${cell//_/-}"
   run_flat_block "$CTRL_DIR/$cell.gds" "$cell" "$name"
-  report_status "$OUT/drc-$name.json" \
-    --print "drc-$name: {status} | violations: {violation_count}"
 done
 }
 
@@ -237,15 +248,13 @@ for cell in precharge_slice io_slice; do
   run_flat_block "$COLUMN_DIR/$cell.gds" "$cell" "column-$name"
 done
 klt drc --deck gf180mcu --format json "$COLUMN_DIR/column_band.gds" > "$WORK/drc-column-band-raw.json"
-commit_report "$WORK/drc-column-band-raw.json" "$OUT/drc-column-band.json"
+commit_report "$WORK/drc-column-band-raw.json" "$OUT/drc-column-band.json" \
+  --print 'drc-column-band: {status} | violations: {violation_count}'
 uv run --with klayout python3 "$COLUMN_DIR/generate.py" --abut layout/sram_64x128/sram_64x128_array.gds -o "$WORK/column_abut.gds"
 klt drc --deck gf180mcu --format json "$WORK/column_abut.gds" > "$WORK/drc-column-abut-raw.json"
 commit_report "$WORK/drc-column-abut-raw.json" "$OUT/drc-column-abut.json" \
-  --set "file=$ABUT_FILE_NOTE"
-for f in precharge-slice io-slice band abut; do
-  report_status "$OUT/drc-column-$f.json" \
-    --print "drc-column-$f: {status} | violations: {violation_count}"
-done
+  --set "file=$ABUT_FILE_NOTE" \
+  --print "drc-column-abut: {status} | violations: {violation_count}"
 if [ "${1:-}" = "--native" ]; then
   # The PDK's own native KLayout deck (all FEOL+BEOL rule tables), driven by
   # `klt drc --engine klayout`. Needs a gf180mcuD install (`klt pdk find`) and
@@ -349,13 +358,7 @@ commit_report "$WORK/lvs-bitcell-raw.json" "$OUT/lvs-bitcell.json" \
 
 hr "4. Extract + LVS: full array vs $ARRAY_REF (flatten_reference -- klayout-tools#1085)"
 klt extract --deck gf180mcu --format json "$ARRAY_GDS" -o "$WORK/array.spice" > "$WORK/extract-array-full.json"
-# The full per-device/per-net report is ~18 MB (49,152 devices) -- not
-# useful to commit verbatim. Keep every field except the two bulk arrays;
-# device_count/net_count/pin_count (still present) already summarize them.
-commit_report "$WORK/extract-array-full.json" "$OUT/extract-array.json" \
-  --drop devices --drop nets \
-  --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/net_count/pin_count above); full output reproducible via layout/reports/generate.sh' \
-  --print 'status: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+commit_compact_extract "$WORK/extract-array-full.json" "$OUT/extract-array.json" 'status: '
 # `klt lvs` resolves a request document's "reference.netlist" relative to
 # the *request document's own directory* (verified empirically -- a
 # repo-cwd-relative path here fails with "reference netlist not found",

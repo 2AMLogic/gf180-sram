@@ -9,13 +9,19 @@ Run: python3 sim/lib/test_deck_adapter.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
+import math
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -116,11 +122,59 @@ def test_legacy_families_unchanged_requests():
                       staged_files == sorted(expect), str(staged_files))
 
 
+def _scratch_repo_root(root, *files):
+    """Copy the named repo files into an empty `repo_root=` stand-in at
+    their repo-relative paths; returns {rel: original bytes}."""
+    originals = {}
+    for rel in files:
+        originals[rel] = (REPO / rel).read_bytes()
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(originals[rel])
+    return originals
+
+
+def _build_with_dut_edit_after_first_unit(build, duts):
+    """Run `build()` with every path in `duts` -- scratch DUT sources --
+    edited the moment the first unit has been staged (#691). Returns
+    (request, number of times those sources were read or copied)."""
+    originals = {dut: dut.read_bytes() for dut in duts}
+    reads, staged_first = [], []
+    real_read, real_copy, real_stage = Path.read_bytes, shutil.copyfile, da._stage_unit
+
+    def counting_read(self):
+        if self in originals:
+            reads.append(self)
+        return real_read(self)
+
+    def counting_copy(src, dst, *args, **kwargs):
+        if Path(src) in originals:
+            reads.append(Path(src))
+        return real_copy(src, dst, *args, **kwargs)
+
+    def editing_stage(*args, **kwargs):
+        entry = real_stage(*args, **kwargs)
+        if not staged_first:
+            staged_first.append(True)
+            for dut, data in originals.items():
+                dut.write_bytes(data + b"* edited after the first unit was staged\n")
+        return entry
+
+    Path.read_bytes, shutil.copyfile, da._stage_unit = counting_read, counting_copy, editing_stage
+    try:
+        return build(), len(reads)
+    finally:
+        Path.read_bytes, shutil.copyfile, da._stage_unit = real_read, real_copy, real_stage
+
+
 def test_pex_family_staging():
     """The pex legs stage exactly the DUT file each testbench `.include`s
     (#437): every `@@REPO_ROOT@@`-rooted include in the deck resolves inside
     the staged unit dir after the token -> `.` rewrite, at its repo-relative
-    path, with the staged bytes pinned in the request's staged_inputs."""
+    path, with the staged bytes pinned in the request's staged_inputs.
+
+    Each DUT source is read once per request (#691): a scratch edit made the
+    moment the first unit is staged reaches neither the remaining units nor
+    the recorded hash, so every unit's staged bytes match staged_inputs."""
     token_re = __import__("re").compile(r"\.include '\./([^']+)'")
     for family in PEX_FAMILIES:
         exp_dir, tb, mode, staged = da.FAMILIES[family]
@@ -141,6 +195,24 @@ def test_pex_family_staging():
                 staged_bytes = (unit / rel).read_bytes()
                 check(f"{family} staged bytes {rel}",
                       staged_bytes == (REPO / rel).read_bytes(), "staged copy differs from source")
+        with tempfile.TemporaryDirectory() as sd:
+            root = Path(sd) / "repo"
+            originals = _scratch_repo_root(root, f"{exp_dir}/testbench/{tb}", *staged)
+            req, reads = _build_with_dut_edit_after_first_unit(
+                lambda: da.build_request(family, Path(sd) / "stage", repo_root=root),
+                [root / rel for rel in staged],
+            )
+            declared = {s["path"]: s["sha256"] for s in req["x_gf180_sram_adapter"]["staged_inputs"]}
+            check(f"{family} DUT read once per request", reads == len(staged),
+                  f"{reads} source reads for {len(req['decks'])} units")
+            check(f"{family} DUT edited mid-request",
+                  all((root / rel).read_bytes() != originals[rel] for rel in staged))
+            for d in req["decks"]:
+                for rel in staged:
+                    got = (Path(sd) / "stage" / "units" / d["id"] / rel).read_bytes()
+                    check(f"{family} {d['id']} staged {rel} matches declared hash",
+                          got == originals[rel] and hashlib.sha256(got).hexdigest() == declared[rel],
+                          "staged bytes are not the pre-edit snapshot the hash was recorded for")
 
 
 def test_klt_accepts_requests():
@@ -330,6 +402,74 @@ def test_bounded_reduce_scopes_coverage():
             pass
 
 
+def test_coverage_check_indexed_diagnostics():
+    """The coverage check's diagnostics once its ids are indexed: `missing`
+    follows `expected` and `extra` the report, each with multiplicity;
+    duplicates sort by str, repeated null ids included (#486); and by_id
+    keeps each id's first report entry."""
+    def unit(uid, sha="0" * 64, **extra):
+        return dict(extra, id=uid, deck_sha256=sha)
+
+    def run(units, expected, sha=None):
+        return da._check_deck_coverage({"mode": "decks", "units": units}, expected, sha,
+                                       missing_label="corners")
+
+    units = [unit("c", tag=1), unit("a"), unit("b")]
+    errors, by_id = run(units, ["a", "b", "c"], "0" * 64)
+    check("complete coverage is silent", errors == [], str(errors))
+    check("by_id in report order, holding the entries",
+          list(by_id) == ["c", "a", "b"] and all(by_id[u["id"]] is u for u in units), str(list(by_id)))
+    # a duplicated id keeps its FIRST report entry
+    first, again = unit("a", tag="first"), unit("a", tag="again")
+    errors, by_id = run([first, unit("b"), again], ["a", "b"])
+    check("duplicate ids sorted", errors == ["duplicate unit ids: ['a']"], str(errors))
+    check("by_id keeps the first entry", by_id["a"] is first and len(by_id) == 2, str(by_id))
+    # missing follows `expected`, unexpected follows the report: once per
+    # occurrence, in list order
+    errors, by_id = run([unit("a")], ["b", "c", "b", "a", "d"])
+    check("missing keeps expected order and multiplicity",
+          errors == ["missing corners: ['b', 'c', 'b', 'd']"], str(errors))
+    ghost = unit(None)
+    errors, by_id = run([unit("c"), unit("x"), unit("a"), unit("x"), ghost, unit("y")], ["a", "b"])
+    check("unexpected keeps report order and multiplicity",
+          errors == ["duplicate unit ids: ['x']", "missing corners: ['b']",
+                     "unexpected unit ids: ['c', 'x', 'x', None, 'y']"], str(errors))
+    check("null id maps to its first entry", by_id[None] is ghost, str(by_id))
+    # repeated null ids and string ids sort together by str
+    errors, by_id = run([unit(None), unit("b"), unit(None), unit("a"), unit(None), unit("a")], ["a", "b"])
+    check("mixed null/string duplicates sort by str",
+          errors == ["duplicate unit ids: [None, 'a']", "unexpected unit ids: [None, None, None]"],
+          str(errors))
+    # the digest diagnostics keep report order and multiplicity too
+    errors, by_id = run([unit("a", "f" * 64), unit("b", None), unit("a", "f" * 64), unit("c", None)],
+                        ["a", "b", "c"], "0" * 64)
+    check("drift and unreported keep multiplicity",
+          errors == ["duplicate unit ids: ['a']", "deck bytes differ from the composed deck for: ['a', 'a']",
+                     "deck_sha256 not reported for: ['b', 'c']"], str(errors))
+    # not a deck-list report: one error, then every expected id is missing
+    for report in ({"mode": "corners"}, {"mode": "decks", "units": "not-a-list"}, {"units": []}):
+        errors, by_id = da._check_deck_coverage(report, ["a"], None, missing_label="corners")
+        check("non-deck report refuses",
+              errors == ["report is not a deck-list report (mode != 'decks')", "missing corners: ['a']"]
+              and by_id == {}, str(errors))
+    # campaign-sized: the 9-corner MC SNM campaign's 5,472 units
+    ids = [da.mc_unit_id(cid, kind, i, side) for cid in da.corner_ids()[:9]
+           for kind, n in (("mm", 200), ("ctrl", 4), ("nc", 100)) for i in range(n) for side in ("L", "R")]
+    check("campaign unit count", len(ids) == 5472 and len(set(ids)) == 5472, str(len(ids)))
+    units = [unit(uid) for uid in ids]
+    errors, by_id = run(units, ids, "0" * 64)
+    check("campaign-sized complete coverage is silent", errors == [] and len(by_id) == 5472, str(errors)[:200])
+    dropped = set(ids[1:4])
+    broken = [u for u in units if u["id"] not in dropped] + [units[0], units[0], unit("mc.bogus"), unit("mc.bogus")]
+    errors, by_id = run(broken, ids, "0" * 64)
+    check("campaign-sized broken coverage names every category",
+          errors == [f"duplicate unit ids: {sorted(('mc.bogus', ids[0]), key=str)}",
+                     f"missing corners: {ids[1:4]}",
+                     "unexpected unit ids: ['mc.bogus', 'mc.bogus']"], str(errors)[:300])
+    check("campaign-sized by_id keeps the first entry",
+          by_id[ids[0]] is units[0] and by_id["mc.bogus"] is broken[-2] and len(by_id) == 5470, str(len(by_id)))
+
+
 _OMIT = object()
 
 
@@ -464,16 +604,28 @@ def test_mc_seed_pins():
         check(f"seed pin {args}", mc.derive_seed(*args) == v, str(mc.derive_seed(*args)))
 
 
+def _planned_corner_order(units):
+    """The base corner ids of a unit manifest, in first-appearance order:
+    the corner order the units were planned in."""
+    order = []
+    for m in units:
+        if m["corner_id"] not in order:
+            order.append(m["corner_id"])
+    return order
+
+
 def test_mc_build_identity():
-    for family in da.MC_FAMILIES:
+    for family in da.MC_KEYS:
         with tempfile.TemporaryDirectory() as td:
             req = _mc_build(family, td)
             meta = req["x_gf180_sram_adapter"]
-            _mode, _k = da.MC_FAMILIES[family]
-            pair = _mode.startswith("snm-pair")
+            pair = da.mc_mode(family)[0] == "snm-pair"
             per_sample = 2 if pair else 1
             per_corner = (3 + 2 + 2) * per_sample
             check(f"{family} mc unit count", len(req["decks"]) == per_corner * 2, str(len(req["decks"])))
+            check(f"{family} mc corners metadata is the planned order",
+                  meta["corners"] == ["tt_25c_3.30v", "ff_125c_2.97v"] == _planned_corner_order(meta["units"]),
+                  f"{meta['corners']} vs {_planned_corner_order(meta['units'])}")
             ids = [d["id"] for d in req["decks"]]
             check(f"{family} mc ids unique, single segment", len(set(ids)) == len(ids) and all("/" not in i for i in ids))
             for bad in ("corners", "monte_carlo", "analysis", "measurements", "netlist"):
@@ -501,6 +653,205 @@ def test_mc_build_identity():
             check(f"{family} mc deck bytes", u0.read_bytes() == src.replace(b"@@REPO_ROOT@@", b"."))
 
 
+def _build_mc_observed(build, *, edit_after_first_unit=None):
+    """Run `build()` with every corner-spec parse counted and, when
+    `edit_after_first_unit` is given, that callable run once -- the moment
+    the first unit has been staged, as a caller editing its own corner
+    list mid-request would (#758). Returns (build result, parsed specs)."""
+    real_stage, real_parse = da._stage_unit, da._parse_corner
+    parses, staged_first = [], []
+
+    def counting_parse(spec):
+        parses.append(spec)
+        return real_parse(spec)
+
+    def editing_stage(*args, **kwargs):
+        entry = real_stage(*args, **kwargs)
+        if edit_after_first_unit is not None and not staged_first:
+            staged_first.append(True)
+            edit_after_first_unit()
+        return entry
+
+    da._stage_unit, da._parse_corner = editing_stage, counting_parse
+    try:
+        return build(), parses
+    finally:
+        da._stage_unit, da._parse_corner = real_stage, real_parse
+
+
+def test_mc_corners_metadata_from_plan():
+    """The request's `corners` metadata is the ordered id list its units
+    were planned from: one planning pass derives both (#758), so the unit
+    manifest and the metadata cannot describe different inputs. The ids
+    are recorded before samples expand (an all-zero-sample request still
+    lists every requested corner), keep caller order rather than the
+    ratified grid's, cost one parse per corner, and stay the requested
+    corners' own while --nc-vdd overrides the simulated supply, because
+    they key the seeds."""
+    ids = {"tt:25:3.30": "tt_25c_3.30v", "ff:125:2.97": "ff_125c_2.97v"}
+    n_only = dict(n=1, n_control=0, n_nc=0)
+    for label, specs, counts in (
+        ("populated", ["tt:25:3.30", "ff:125:2.97"], dict(n=2, n_control=1, n_nc=1)),
+        ("single mismatch sample", ["tt:25:3.30", "ff:125:2.97"], n_only),
+        ("all sample counts zero", ["tt:25:3.30", "ff:125:2.97"], dict(n=0, n_control=0, n_nc=0)),
+        ("reversed caller order", ["ff:125:2.97", "tt:25:3.30"], n_only),
+    ):
+        ordered = [ids[s] for s in specs]
+        with tempfile.TemporaryDirectory() as td:
+            req, parses = _build_mc_observed(lambda: da.build_mc_request(
+                "write-margin", td, list(specs), seed=1, nc_vdd="2.50", **counts))
+        meta = req["x_gf180_sram_adapter"]
+        staged = _planned_corner_order(meta["units"])
+        samples = (counts["n"] + counts["n_control"] + counts["n_nc"]) * len(specs)
+        check(f"mc {label}: corners metadata in caller order", meta["corners"] == ordered, str(meta["corners"]))
+        check(f"mc {label}: unit count", len(meta["units"]) == samples and len(req["decks"]) == samples,
+              f"{len(meta['units'])} manifest entries, {len(req['decks'])} decks; want {samples}")
+        if staged:
+            check(f"mc {label}: corners metadata is the units' plan", meta["corners"] == staged,
+                  f"{meta['corners']} vs {staged}")
+        check(f"mc {label}: each corner parsed once", parses == specs, str(parses))
+    # the caller edits its own corner list while the units are being
+    # staged: the metadata follows the plan the units were staged from
+    for specs in (["tt:25:3.30", "ff:125:2.97"], ["ff:125:2.97", "tt:25:3.30"]):
+        corners = list(specs)
+        with tempfile.TemporaryDirectory() as td:
+            req, parses = _build_mc_observed(
+                lambda: da.build_mc_request("write-margin", td, corners, n=1, n_control=1, n_nc=0, seed=1),
+                edit_after_first_unit=lambda: corners.__setitem__(0, "ss:-40:3.63"),
+            )
+        meta = req["x_gf180_sram_adapter"]
+        planned = [ids[s] for s in specs]
+        staged = _planned_corner_order(meta["units"])
+        check("mc caller's corner list edited mid-staging", corners == ["ss:-40:3.63", specs[1]], str(corners))
+        check("mc corners metadata follows the staged units after a mid-staging edit",
+              meta["corners"] == planned == staged, f"{meta['corners']} vs {staged}")
+        check("mc mid-staging edit leaves every unit on its planned corner",
+              [m["corner_id"] for m in meta["units"]] == [c for c in planned for _ in range(2)], str(staged))
+        check("mc mid-staging edit: each corner parsed once", parses == specs, str(parses))
+    # mc_plan keeps returning the manifest alone -- the entries the request
+    # stages, before staging records each one's corner.inc digest
+    with tempfile.TemporaryDirectory() as td:
+        planned = da.mc_plan("write-margin", MC_CORNERS, n=1, n_control=1, n_nc=0, seed=20260817)
+        staged = _mc_build("write-margin", td, n=1, n_control=1, n_nc=0, nc_vdd=None)["x_gf180_sram_adapter"]["units"]
+        check("mc_plan still returns the request's unit manifest",
+              type(planned) is list
+              and planned == [{k: v for k, v in m.items() if k != "corner_inc_sha256"} for m in staged],
+              f"{type(planned)} {str(planned[:1])}")
+
+
+def test_mc_staged_dut_read_once():
+    """The MC pool stages from the same one-read snapshot (#691): a scratch
+    DUT edit made the moment the first sample unit is staged reaches no
+    later unit, and the source is read exactly once per request."""
+    exp_dir, tb, _mode, staged = da.FAMILIES["write-margin"]
+    with tempfile.TemporaryDirectory() as sd:
+        root = Path(sd) / "repo"
+        originals = _scratch_repo_root(root, f"{exp_dir}/testbench/{tb}", *staged)
+        req, reads = _build_with_dut_edit_after_first_unit(
+            lambda: da.build_mc_request("write-margin", Path(sd) / "stage", MC_CORNERS,
+                                        n=1, n_control=1, n_nc=0, seed=1, repo_root=root),
+            [root / rel for rel in staged],
+        )
+        check("mc DUT read once per request", reads == len(staged),
+              f"{reads} source reads for {len(req['decks'])} units")
+        check("mc DUT edited mid-request",
+              all((root / rel).read_bytes() != originals[rel] for rel in staged))
+        for d in req["decks"]:
+            for rel in staged:
+                got = (Path(sd) / "stage" / "units" / d["id"] / rel).read_bytes()
+                check(f"mc {d['id']} staged {rel} is the pre-edit snapshot", got == originals[rel],
+                      "staged bytes are not the pre-edit snapshot")
+
+
+def test_mc_mode_derived_from_family():
+    """The MC mode is derived from FAMILIES, never declared a second time:
+    MC_KEYS keeps the explicit membership and measurement keys, and mc_mode
+    names the shared testbench's own output file and result label as the
+    parsed `(kind, datafile, label)` every MC caller consumes, so a renamed
+    sweep file in the family configuration reaches the MC request's declared
+    outputs and the reducer's data path with it. The mode string a request
+    or a reduction records is formatted from that same triple, so the
+    committed JSON strings are unchanged."""
+    pinned = {
+        # family: (parsed mode, recorded mode string, default key)
+        "read-snm": (("snm-pair", "read_snm_sweep.txt", "read_snm"), "snm-pair:read_snm_sweep.txt:read_snm", "read_snm_v"),
+        "hold-snm": (("snm-pair", "hold_snm_sweep.txt", "hold_snm"), "snm-pair:hold_snm_sweep.txt:hold_snm", "hold_snm_v"),
+        "write-margin": (("direct", None, None), "direct", "write_trip_voltage_v"),
+        "read-access": (("direct", None, None), "direct", "read_access_time_s"),
+        "write-access": (("direct", None, None), "direct", "write_access_time_s"),
+    }
+    check("mc families are the five legacy families", sorted(da.MC_KEYS) == sorted(pinned),
+          str(sorted(da.MC_KEYS)))
+    for family, (mode, mode_string, key) in pinned.items():
+        check(f"{family} MC_KEYS pinned value", da.MC_KEYS[family] == key, repr(da.MC_KEYS[family]))
+        check(f"{family} mc_mode pinned value", da.mc_mode(family) == mode, repr(da.mc_mode(family)))
+        check(f"{family} recorded mode string", da.format_mc_mode(*mode) == mode_string, mode_string)
+        kind, datafile, label = da.parse_mode(da.FAMILIES[family][2])
+        check(f"{family} mc output file and label are the family's own",
+              mode[1:] == (datafile, label), f"{mode[1:]} != {(datafile, label)}")
+        check(f"{family} mc kind", mode[0] == {"direct": "direct", "snm": "snm-pair"}[kind], mode[0])
+    with tempfile.TemporaryDirectory() as bd:
+        base = _mc_build("read-snm", bd)["x_gf180_sram_adapter"]["units"]
+    saved = da.FAMILIES["read-snm"]
+    da.FAMILIES["read-snm"] = (saved[0], saved[1], "snm:renamed_sweep.txt:read_snm", saved[3])
+    try:
+        check("renamed sweep file reaches the mc mode",
+              da.mc_mode("read-snm") == ("snm-pair", "renamed_sweep.txt", "read_snm"),
+              repr(da.mc_mode("read-snm")))
+        with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+            req = _mc_build("read-snm", bd)
+            meta = req["x_gf180_sram_adapter"]
+            check("renamed sweep file in the mc request mode",
+                  meta["mode"] == "snm-pair:renamed_sweep.txt:read_snm", meta["mode"])
+            check("renamed sweep file declared on every mc deck",
+                  all(d["outputs"] == ["renamed_sweep.txt"] for d in req["decks"]), json.dumps(req["decks"][0]))
+            shape = [(m["id"], m["seed"], m["side"]) for m in meta["units"]]
+            check("rename leaves the paired seeds untouched",
+                  shape == [(m["id"], m["seed"], m["side"]) for m in base], str(shape[:2]))
+            r = da.reduce_mc_report("read-snm", req, _mc_stub("read-snm", req, rd), outdir=rd)
+            check("mc reducer reads the renamed sweep file", r["overall"] == "recorded",
+                  json.dumps(r["coverage_errors"] + r["infra_failures"])[:300])
+            check("renamed sweep file in the mc reduction mode", r["mode"] == meta["mode"], r["mode"])
+            # the old filename on disk is now a missing declared output
+            stale = _mc_stub("read-snm", req, rd)
+            for m in meta["units"]:
+                for sweep in (Path(rd) / m["id"]).glob("*sweep.txt"):
+                    if sweep.name != "read_snm_sweep.txt":
+                        sweep.rename(sweep.with_name("read_snm_sweep.txt"))
+            r = da.reduce_mc_report("read-snm", req, stale, outdir=rd)
+            check("mc reducer no longer looks for the old sweep file", r["overall"] == "OPEN"
+                  and any("renamed_sweep.txt not produced" in f["reason"] for f in r["infra_failures"]),
+                  json.dumps(r["infra_failures"])[:300])
+    finally:
+        da.FAMILIES["read-snm"] = saved
+    check("family mode restored", da.FAMILIES["read-snm"] == saved
+          and da.mc_mode("read-snm") == pinned["read-snm"][0], repr(da.mc_mode("read-snm")))
+
+
+def test_mc_mode_contract():
+    """The MC path keeps one representation of a mode: the parsed `(kind,
+    datafile, label)` mc_mode derives, passed straight to planning, staging
+    and reduction. Its kind is always one of run_mc_campaign.py's two modes
+    -- `direct`, or the two-instance `snm-pair` for every SNM family: one
+    sweep is graded by snm_extract's self-composed method, which assumes
+    identical half-cells, so a Monte Carlo SNM sample is two independent
+    draws -- and the string exists only where a request or a reduction
+    result records it, the same bytes in both. The deterministic reducer
+    keeps its own single-sweep path."""
+    check("mc kinds are exactly direct and snm-pair",
+          {da.mc_mode(f)[0] for f in da.MC_KEYS} == {"direct", "snm-pair"})
+    check("deterministic single-sweep mode still parses",
+          da.parse_mode("snm:read_snm_sweep.txt:read_snm") == ("snm", "read_snm_sweep.txt", "read_snm"))
+    for family in da.MC_KEYS:
+        with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+            req = _mc_build(family, bd)
+            r = da.reduce_mc_report(family, req, _mc_stub(family, req, rd), outdir=rd)
+            want = da.format_mc_mode(*da.mc_mode(family))
+            check(f"{family} request records the formatted mode",
+                  req["x_gf180_sram_adapter"]["mode"] == want, req["x_gf180_sram_adapter"]["mode"])
+            check(f"{family} reduction records the request's mode", r["mode"] == want, r["mode"])
+
+
 def test_mc_n1_and_guard():
     with tempfile.TemporaryDirectory() as td:
         req = _mc_build("write-margin", td, n=1, n_control=0, n_nc=0)
@@ -525,8 +876,8 @@ def _mc_stub(family, request, outdir, *, drop=(), dup=None, timeouts=(), nostdou
     key from every unit entirely, and any other value -- None included -- is
     written as given.
     """
-    kind, datafile, label = da.parse_mc_mode(da.MC_FAMILIES[family][0])
-    key = da.MC_FAMILIES[family][1]
+    kind, datafile, label = da.mc_mode(family)
+    key = da.MC_KEYS[family]
     units = []
     for m in request["x_gf180_sram_adapter"]["units"]:
         uid = m["id"]
@@ -558,6 +909,29 @@ def _mc_stub(family, request, outdir, *, drop=(), dup=None, timeouts=(), nostdou
     return {"mode": "decks", "status": "pass", "unit_count": len(units), "units": units, "outdir": str(outdir)}
 
 
+def test_mc_rejects_deterministic_only_families():
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        supported_family = "write-margin"
+        req = _mc_build(supported_family, bd, n=1, n_control=1, n_nc=1)
+        report = _mc_stub(supported_family, req, rd)
+        key = da.MC_KEYS[supported_family]
+        # Keep the deck hashes and result lines valid while changing the family.
+        for family in PEX_FAMILIES:
+            req["x_gf180_sram_adapter"]["family"] = family
+            try:
+                da.mc_plan(family, MC_CORNERS, n=1, n_control=1, n_nc=1, seed=1)
+            except KeyError as exc:
+                check(f"{family} planner names the rejected family", exc.args == (family,), repr(exc))
+            else:
+                check(f"{family} planner rejects a deterministic-only family", False)
+            try:
+                da.reduce_mc_report(family, req, report, key=key)
+            except KeyError as exc:
+                check(f"{family} reducer names the rejected family", exc.args == (family,), repr(exc))
+            else:
+                check(f"{family} reducer rejects a deterministic-only family with an explicit key", False)
+
+
 def test_mc_reduce_shapes():
     for family in ("write-margin", "read-snm"):
         with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
@@ -574,16 +948,174 @@ def test_mc_reduce_shapes():
             want = f"L={m0['seed']}" if family == "read-snm" else str(m0["seed"])
             check(f"{family} seed label", b["mm"]["seed_labels"][0].startswith(want), b["mm"]["seed_labels"][0])
             meas = {m["name"]: m for m in r["measurements"]}
-            key = da.MC_FAMILIES[family][1]
+            key = da.MC_KEYS[family]
             mm = meas[f"{key}@tt_25c_3.30v"]
             check(f"{family} measurement shape", set(mm) >= {"name", "unit", "samples", "errored", "limits", "source_corners", "negative_control"})
             check(f"{family} measurement counts", len(mm["samples"]) + mm["errored"] == 3)
             check(f"{family} nc block", set(mm["negative_control"]) == {"samples", "errored", "description"})
+    # a paired draw reduces through both sides: one side's sweep on its own
+    # is an errored sample attributed to the missing side, never graded as
+    # the deterministic grid's single sweep
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        req = _mc_build("read-snm", bd)
+        rep = _mc_stub("read-snm", req, rd)
+        left = da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L")
+        (Path(rd) / left / "read_snm_sweep.txt").unlink()
+        r = da.reduce_mc_report("read-snm", req, rep, outdir=rd)
+        sample = r["batches"]["tt_25c_3.30v"]["mm"]["samples"][0]
+        check("mc snm-pair one missing side => OPEN errored sample",
+              r["overall"] == "OPEN" and sample[1] == {} and any(e.startswith("L: ") for e in sample[2]),
+              json.dumps(sample))
+        check("mc snm-pair names the side whose sweep is missing",
+              [f["id"] for f in r["infra_failures"]] == [left], json.dumps(r["infra_failures"]))
     with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
         req = _mc_build("write-margin", bd)
         r = da.reduce_mc_report("write-margin", req, _mc_stub("write-margin", req, rd), outdir=rd)
         vals = r["batches"]["tt_25c_3.30v"]["mm"]["samples"][0][1]
         check("direct results shape", set(vals) == {"write_trip_voltage_v"} and isinstance(vals["write_trip_voltage_v"], float))
+
+
+def _vtc(vm, k):
+    """An analytic inverter VTC on the SNM benches' own 0 -> 3.3 V, 5 mV grid
+    (the shape test_snm_extract.vtc uses); k above 0.825 (loop gain below
+    1) is monostable."""
+    return [(x, 3.3 / (1.0 + math.exp((x - vm) / k))) for x in [i * 0.005 for i in range(661)]]
+
+
+def _write_sweep(path, pts):
+    """Write a two-column sweep file like ngspice's `wrdata` output."""
+    path.write_text("".join(f"{x:.6f} {y:.6f}\n" for x, y in pts))
+    return path
+
+
+def _snm_cli(*argv):
+    """snm_extract.py as a real process: (exit status, stdout, stderr)."""
+    p = subprocess.run([sys.executable, "-X", "utf8", str(REPO / "sim/lib/snm_extract.py"), *map(str, argv)],
+                       capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
+
+
+def _snm_argv(paths, label):
+    return (["--pair"] if len(paths) == 2 else []) + [*paths, label]
+
+
+def test_snm_sweep_grading_shared_with_cli():
+    """The adapter grades a unit's sweep through snm_extract.prepare_sweeps,
+    the one sweep preparation the CLI's own two modes apply, so sweep
+    acceptance cannot drift between them. Over the same files, written in
+    reverse order so the sort is exercised: the single-sweep path
+    (`_snm_lines`: the deterministic reducer and the record minter) and
+    the paired path (`_snm_pair_lines`: the MC reducer) return exactly the
+    CLI's stdout for a valid and for a monostable draw, exactly its stderr
+    for a too-short sweep, and -- where the CLI's missing file escapes as
+    a traceback -- a RESULT-ERROR naming that error."""
+    label = "read_snm"
+    with tempfile.TemporaryDirectory() as td:
+        fwd = _write_sweep(Path(td) / "fwd.txt", _vtc(1.65, 0.15))
+        single = _write_sweep(Path(td) / "single.txt", list(reversed(_vtc(1.65, 0.15))))
+        mate = _write_sweep(Path(td) / "mate.txt", list(reversed(_vtc(1.75, 0.15))))
+        mono = _write_sweep(Path(td) / "mono.txt", list(reversed(_vtc(1.65, 1.0))))
+        short = _write_sweep(Path(td) / "short.txt", _vtc(1.65, 0.15)[:4])
+        five = _write_sweep(Path(td) / "five.txt", _vtc(1.65, 0.15)[:5])
+        missing = Path(td) / "missing.txt"
+        cases = [
+            ("valid single", [single], lambda: da._snm_lines(single, label), 0),
+            ("valid pair", [single, mate], lambda: da._snm_pair_lines(single, mate, label), 0),
+            ("monostable pair", [mono, mono], lambda: da._snm_pair_lines(mono, mono, label), 0),
+            ("five-point single", [five], lambda: da._snm_lines(five, label), 0),
+            ("short single", [short], lambda: da._snm_lines(short, label), 1),
+            ("short pair", [single, short], lambda: da._snm_pair_lines(single, short, label), 1),
+        ]
+        for name, paths, adapter, want_code in cases:
+            code, out, err = _snm_cli(*_snm_argv(paths, label))
+            graded, ungraded = (out, err) if want_code == 0 else (err, out)
+            check(f"snm adapter {name}: cli exit", code == want_code, f"{code}: {err[-200:]}")
+            check(f"snm adapter {name}: cli reports on one stream only",
+                  graded != "" and ungraded == "", f"stdout={out!r} stderr={err!r}")
+            leaked_out, leaked_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(leaked_out), contextlib.redirect_stderr(leaked_err):
+                text = adapter()
+            check(f"snm adapter {name}: adapter text is the cli's", text == out + err, f"{text!r} vs {out + err!r}")
+            check(f"snm adapter {name}: nothing escapes the capture",
+                  leaked_out.getvalue() == "" and leaked_err.getvalue() == "", leaked_out.getvalue() + leaked_err.getvalue())
+            if want_code == 0:
+                check(f"snm adapter {name}: three labelled RESULT lines",
+                      [ln.split(" =")[0] for ln in text.splitlines()]
+                      == [f"RESULT: {label}_lobe_low_v", f"RESULT: {label}_lobe_high_v", f"RESULT: {label}_v"], text)
+        check("snm adapter monostable draw is signed negative",
+              f"RESULT: {label}_v = -" in da._snm_pair_lines(mono, mono, label), da._snm_pair_lines(mono, mono, label))
+        check("snm adapter sorts a reversed sweep like a forward one",
+              da._snm_lines(single, label) == da._snm_lines(fwd, label))
+
+        try:
+            open(missing)
+        except OSError as exc:
+            want = f"RESULT-ERROR: {label} -- {exc}\n"
+        else:
+            check("snm adapter missing-file fixture", False, f"{missing} unexpectedly exists")
+            want = ""
+        for name, paths, adapter in (("missing single", [missing], lambda: da._snm_lines(missing, label)),
+                                     ("missing pair", [single, missing], lambda: da._snm_pair_lines(single, missing, label))):
+            code, out, err = _snm_cli(*_snm_argv(paths, label))
+            check(f"snm adapter {name}: cli lets the read error escape",
+                  code == 1 and out == "" and "FileNotFoundError" in err, f"{code}: {out!r} {err[-200:]!r}")
+            check(f"snm adapter {name}: adapter reports the read error as RESULT-ERROR",
+                  adapter() == want, adapter())
+
+    # the two reducers reach that grading through their own unit layout
+    with tempfile.TemporaryDirectory() as td:
+        rep = _stub_report("read-snm", td)
+        cid = da.corner_ids()[0]
+        _kind, datafile, label = da.parse_mode(da.FAMILIES["read-snm"][2])
+        short = _write_sweep(Path(td) / cid / datafile, _vtc(1.65, 0.15)[:4])
+        r = da.reduce_report("read-snm", rep)
+        bad = [c for c in r["corners"] if c["id"] == cid][0]
+        check("deterministic reducer: a too-short sweep => OPEN",
+              r["overall"] == "OPEN" and bad["status"] == "OPEN" and bad["results"] == {}, json.dumps(bad))
+        check("deterministic reducer: the too-short diagnostic is the CLI's",
+              bad["reasons"] == [f"RESULT-ERROR: {label} -- fewer than 5 data points in {short}"], json.dumps(bad))
+        check("deterministic reducer: every other corner still recorded",
+              all(c["status"] == "recorded" for c in r["corners"] if c["id"] != cid), json.dumps(r["coverage_errors"]))
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        req = _mc_build("read-snm", bd)
+        rep = _mc_stub("read-snm", req, rd)
+        left = _write_sweep(Path(rd) / da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L") / "read_snm_sweep.txt",
+                            _vtc(1.65, 0.15)[:4])
+        right = _write_sweep(Path(rd) / da.mc_unit_id("tt_25c_3.30v", "mm", 0, "R") / "read_snm_sweep.txt",
+                             list(reversed(_vtc(1.65, 0.15))))
+        r = da.reduce_mc_report("read-snm", req, rep, outdir=rd)
+        samples = r["batches"]["tt_25c_3.30v"]["mm"]["samples"]
+        check("mc reducer: a too-short side => an errored sample with the CLI's diagnostic",
+              samples[0][1] == {} and samples[0][2] == [f"RESULT-ERROR: read_snm -- fewer than 5 data points in {left} or {right}"],
+              json.dumps(samples[0]))
+        check("mc reducer: the other draws of the batch still grade",
+              all(s[1] and not s[2] for s in samples[1:]), json.dumps(samples))
+
+
+def test_snm_decode_error_keeps_caller_diagnostics():
+    """Corrupt text raises in the CLI and is reported by the adapter."""
+    label = "read_snm"
+    with tempfile.TemporaryDirectory() as td:
+        good = _write_sweep(Path(td) / "good.txt", _vtc(1.65, 0.15))
+        corrupt = Path(td) / "corrupt.txt"
+        corrupt.write_bytes(b"\xff")
+        cases = [
+            ([corrupt], lambda: da._snm_lines(corrupt, label)),
+            ([corrupt, good], lambda: da._snm_pair_lines(corrupt, good, label)),
+            ([good, corrupt], lambda: da._snm_pair_lines(good, corrupt, label)),
+        ]
+        # Match the subprocess's UTF-8 mode for the in-process adapter reads.
+        with patch.object(da.snm_extract, "open", partial(open, encoding="utf-8"), create=True):
+            for paths, adapter in cases:
+                code, out, err = _snm_cli(*_snm_argv(paths, label))
+                check(f"snm {paths}: cli reports a decode traceback",
+                      code == 1 and out == "" and err.startswith("Traceback ")
+                      and "UnicodeDecodeError:" in err, f"{code}: {out!r} {err!r}")
+                diagnostic = adapter()
+                check(f"snm {paths}: adapter captures the decode error",
+                      diagnostic.startswith(f"RESULT-ERROR: {label} -- ")
+                      and "can't decode byte 0xff" in diagnostic
+                      and len(diagnostic.splitlines()) == 1, diagnostic)
 
 
 def test_mc_reduce_fails_closed():
@@ -692,6 +1224,89 @@ def test_mc_reduce_fails_closed():
         check("mc seed drift => OPEN", r["overall"] == "OPEN" and any("seed drift" in e for e in r["coverage_errors"]))
 
 
+def _reduce_counting_stream_reads(family, req, rep, outdir, *, refuse=False):
+    """`reduce_mc_report` with every engine stream payload (`*.bin` under the
+    report outdir) that `Path.read_bytes` opens recorded. `refuse=True` makes
+    each such open raise OSError instead; an OS error that escapes the
+    reduction comes back as {"overall": repr(exc)}."""
+    opened, real_read = [], Path.read_bytes
+
+    def counting_read(self):
+        if self.suffix == ".bin" and self.is_relative_to(outdir):
+            opened.append(self)
+            if refuse:
+                raise OSError(f"refusing to open {self}")
+        return real_read(self)
+
+    Path.read_bytes = counting_read
+    try:
+        return da.reduce_mc_report(family, req, rep, outdir=outdir), opened
+    except OSError as exc:
+        return {"overall": repr(exc)}, opened
+    finally:
+        Path.read_bytes = real_read
+
+
+def test_mc_paired_streams_unopened():
+    """A paired SNM draw is measured from its two VTC files and the engine
+    status, never the engine text (#778): the reducer resolves each side's
+    declared stream paths (test_unit_stream_containment) but opens no
+    payload, so the reduction is the same whether the streams are present,
+    unopenable or absent. A direct draw still opens both streams of every
+    unit and parses its RESULT from them."""
+    for family in ("read-snm", "hold-snm"):
+        _kind, _datafile, label = da.mc_mode(family)
+        metrics = {f"{label}_lobe_low_v", f"{label}_lobe_high_v", f"{label}_v"}
+        with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+            req = _mc_build(family, bd)
+            rep = _mc_stub(family, req, rd)
+            uids = [u["id"] for u in rep["units"]]
+            r, opened = _reduce_counting_stream_reads(family, req, rep, rd)
+            check(f"{family} paired reduction recorded", r["overall"] == "recorded",
+                  json.dumps(r["coverage_errors"] + r["infra_failures"])[:300])
+            check(f"{family} {len(uids)} paired units open no engine stream payload",
+                  opened == [], f"{len(opened)} opened, e.g. {[str(p) for p in opened[:2]]}")
+            samples = [s for b in r["batches"].values() for k in b.values() for s in k["samples"]]
+            check(f"{family} paired samples carry the paired-extraction metrics",
+                  len(samples) == len(uids) // 2 and all(set(s[1]) == metrics and not s[2] for s in samples),
+                  json.dumps(samples[:1]))
+            r_refused, _ = _reduce_counting_stream_reads(family, req, rep, rd, refuse=True)
+            check(f"{family} paired reduction unaffected by an unopenable engine stream",
+                  r_refused == r, json.dumps(r_refused)[:300] if r_refused != r else "")
+            for p in (Path(rd) / uid / f"{stream}.bin" for uid in uids for stream in ("stdout", "stderr")):
+                p.unlink()
+            check(f"{family} paired reduction identical without the engine streams",
+                  da.reduce_mc_report(family, req, rep, outdir=rd) == r)
+        # one side's sweep missing: no payload opened either, and the errored
+        # sample is still attributed to that side
+        with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+            req = _mc_build(family, bd)
+            left = da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L")
+            rep = _mc_stub(family, req, rd, nodata=(left,))
+            r, opened = _reduce_counting_stream_reads(family, req, rep, rd)
+            sample = r["batches"]["tt_25c_3.30v"]["mm"]["samples"][0]
+            check(f"{family} missing-output pair opens no engine stream payload", opened == [], str(opened[:2]))
+            check(f"{family} missing-output pair => OPEN errored sample",
+                  r["overall"] == "OPEN" and sample[1] == {} and any(e.startswith("L: ") for e in sample[2])
+                  and [f["id"] for f in r["infra_failures"]] == [left], json.dumps(sample))
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        req = _mc_build("write-margin", bd)
+        rep = _mc_stub("write-margin", req, rd)
+        units = req["x_gf180_sram_adapter"]["units"]
+        r, opened = _reduce_counting_stream_reads("write-margin", req, rep, rd)
+        streams = [Path(rd) / m["id"] / f"{stream}.bin" for m in units for stream in ("stdout", "stderr")]
+        check("direct reduction opens both streams of every unit",
+              len(opened) == len(streams) and sorted(opened) == sorted(streams),
+              f"{len(opened)} opened for {len(streams)} streams")
+        want = {m["id"]: 0.1 + m["seed"] % 1000 / 10000.0 for m in units}
+        check("direct reduction recorded", r["overall"] == "recorded",
+              json.dumps(r["coverage_errors"] + r["infra_failures"])[:300])
+        check("direct RESULT parsed from the engine stream", all(
+            s[1] == {"write_trip_voltage_v": want[da.mc_unit_id(cid, knd, s[0])]} and not s[2]
+            for cid, b in r["batches"].items() for knd, k in b.items() for s in k["samples"]),
+            json.dumps(r["batches"])[:300])
+
+
 # --------------------------------------------------------------------------
 # Report-declared stream paths stay inside the outdir (#448)
 # --------------------------------------------------------------------------
@@ -756,6 +1371,23 @@ def test_unit_stream_containment():
         except ValueError as ve:
             check("mc reader refuses escaping declared path",
                   bad_uid in str(ve) and "/etc/passwd" in str(ve), str(ve))
+    # and so does the paired MC path, which resolves each side's declared
+    # stream paths without opening them (#778): an absolute or escaping
+    # stdout or stderr on either side of a pair refuses exactly as a read would
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        preq = _mc_build("read-snm", bd)
+        for side in ("L", "R"):
+            bad_uid = da.mc_unit_id("tt_25c_3.30v", "mm", 0, side)
+            for stream in ("stdout", "stderr"):
+                for bad in ("/etc/passwd", f"../../elsewhere/{stream}.bin"):
+                    prep = _mc_stub("read-snm", preq, rd)
+                    next(u for u in prep["units"] if u["id"] == bad_uid)[stream] = bad
+                    name = f"mc paired reader refuses escaping declared {stream} on side {side} ({bad})"
+                    try:
+                        da.reduce_mc_report("read-snm", preq, prep, outdir=rd)
+                        check(name, False)
+                    except ValueError as ve:
+                        check(name, bad_uid in str(ve) and bad in str(ve), str(ve))
 
 
 # --------------------------------------------------------------------------
@@ -771,7 +1403,7 @@ def test_spiceinit_staged_in_requests():
     options.ngspice_init (silently dropped on the deck path -- that would
     record a mode never in force), and never let an output collide with it."""
     cases = [("build", da.build_request, list(da.FAMILIES)),
-             ("mc-build", None, list(da.MC_FAMILIES))]
+             ("mc-build", None, list(da.MC_KEYS))]
     for label, build, families in cases:
         for family in families:
             with tempfile.TemporaryDirectory() as td:
@@ -822,8 +1454,16 @@ def main():
               test_build_all_families, test_legacy_families_unchanged_requests,
               test_pex_family_staging, test_klt_accepts_requests, test_reducer_direct, test_reducer_snm,
               test_bounded_corner_selection, test_bounded_reduce_scopes_coverage,
-              test_mc_seed_pins, test_mc_build_identity, test_mc_n1_and_guard,
-              test_mc_reduce_shapes, test_mc_reduce_fails_closed, test_unit_stream_containment,
+              test_coverage_check_indexed_diagnostics,
+              test_mc_seed_pins, test_mc_build_identity, test_mc_corners_metadata_from_plan,
+              test_mc_staged_dut_read_once,
+              test_mc_mode_derived_from_family,
+              test_mc_mode_contract, test_mc_n1_and_guard,
+              test_mc_rejects_deterministic_only_families, test_mc_reduce_shapes,
+              test_snm_sweep_grading_shared_with_cli,
+              test_snm_decode_error_keeps_caller_diagnostics,
+              test_mc_reduce_fails_closed, test_mc_paired_streams_unopened,
+              test_unit_stream_containment,
               test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
         t()
     if FAILURES:

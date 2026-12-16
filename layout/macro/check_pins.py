@@ -25,20 +25,16 @@ import sys
 
 import klayout.db as kdb
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, ROOT)
 
-from layout.common import ROOT, load_module  # noqa: E402
+from design.check_macro_pins import expected  # noqa: E402
 
 DEFAULT = os.path.join(HERE, "sram_256x32.gds")
 TOP = "sram_256x32"
 EDGE_UM = 1.0          # a bottom-edge pin label sits within this of the bottom of the bbox
 TOP_EDGE_UM = 12.0     # the supply straps lie within this of the top of the bbox
-
-
-def expected():
-    mod = load_module("_check_macro_pins", "design/check_macro_pins.py")
-    return mod.expected()
 
 
 def main() -> int:
@@ -51,10 +47,9 @@ def main() -> int:
     for c in ly.each_cell():
         for li in ly.layer_indexes():
             info = ly.get_info(li)
-            for s in c.shapes(li).each():
-                if s.is_text():
-                    labels.append((s.text.string, (info.layer, info.datatype),
-                                   s.text.x * ly.dbu, s.text.y * ly.dbu, c.name))
+            for s in c.shapes(li).each(kdb.Shapes.STexts):
+                labels.append((s.text.string, (info.layer, info.datatype),
+                               s.text.x * ly.dbu, s.text.y * ly.dbu, c.name))
     want = expected()
     errors = []
     names = [l[0] for l in labels]
@@ -71,13 +66,6 @@ def main() -> int:
     if stray:
         errors.append(f"labels outside the top cell, in {stray}")
 
-    metal = {}
-    for lp in ((36, 0), (42, 0)):
-        li = ly.find_layer(*lp)
-        r = kdb.Region(top.begin_shapes_rec(li)) if li is not None else kdb.Region()
-        r.merge()
-        metal[lp] = r
-
     xs = {}
     for name, lp, x, y, _ in labels:
         if name not in want:
@@ -88,7 +76,10 @@ def main() -> int:
             errors.append(f"{name}: label on {lp[0]}/{lp[1]}, expected {want_lbl[0]}/{want_lbl[1]}")
         probe = kdb.Region(kdb.Box(int(round(x / ly.dbu)) - 2, int(round(y / ly.dbu)) - 2,
                                    int(round(x / ly.dbu)) + 2, int(round(y / ly.dbu)) + 2))
-        if (probe - metal[want_mtl]).is_empty() is False:
+        li = ly.find_layer(*want_mtl)
+        near = kdb.Region(top.begin_shapes_rec_touching(li, probe.bbox())) if li is not None else kdb.Region()
+        near.merge()
+        if (probe - near).is_empty() is False:
             errors.append(f"{name}: label at ({x:.3f}, {y:.3f}) is not over {want_mtl[0]}/{want_mtl[1]} metal")
         if supply:
             if y < bbox.top - TOP_EDGE_UM:

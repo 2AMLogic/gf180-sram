@@ -27,11 +27,7 @@ does not:
     fails the `klt signoff (T1 tier-verdict freshness)` job whatever the
     pinned grader renders for the item;
   * `layout/reports/generate.sh` runs the CLI on the ERC report it is
-    about to leave in the tree, so a placeholder cannot be minted again;
-  * :func:`with_placeholder_records` builds the negative fixture the tests
-    and `check-erc-coverage-readers.sh` grade: the real committed report
-    with the historical placeholder strings substituted for its real
-    skipped and inapplicable records.
+    about to leave in the tree, so a placeholder cannot be minted again.
 
 The validator is imported from `klayout_tools.coverage` -- the same
 function the 0.10.0 `malformed_coverage` gate reads -- so this check and
@@ -46,7 +42,6 @@ CLI:   python3 scripts/ci/coverage_contract.py FILE...
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import sys
 from collections.abc import Iterator, Mapping
@@ -59,12 +54,6 @@ from typing import Any
 CONTRACT_FIELDS = frozenset(
     {"schema_version", "known", "checked", "skipped", "inapplicable", "unknown"}
 )
-
-#: The strings issue #159's abridgement wrote in place of the antenna
-#: scope's per-record work lists (`layout/reports/pre-issue-635/`).
-HISTORICAL_PLACEHOLDER = "<{n} entries omitted as bulk -- see _note>"
-HISTORICAL_SKIPPED = 49920
-HISTORICAL_INAPPLICABLE = 16640
 
 KLT_VERSION_FILE = Path(__file__).resolve().parents[2] / "signoff" / "klt-version"
 
@@ -92,12 +81,10 @@ def _validator():
 def coverage_contract_errors(envelope: Mapping[str, Any]) -> list[str]:
     """``"<block>: <validator message>"`` for each malformed block, else ``[]``."""
     errors = []
-    blocks = []
-    for name, block in envelope.items():
-        if name == "coverage" and block is not None and not isinstance(block, dict):
-            errors.append(f"{name}: coverage must be an object")
-        elif isinstance(block, dict) and CONTRACT_FIELDS & block.keys():
-            blocks.append((name, block))
+    coverage = envelope.get("coverage")
+    if coverage is not None and not isinstance(coverage, dict):
+        errors.append("coverage: coverage must be an object")
+    blocks = list(versioned_coverage_blocks(envelope))
     if not blocks:
         return errors
     validate = _validator()
@@ -106,24 +93,6 @@ def coverage_contract_errors(envelope: Mapping[str, Any]) -> list[str]:
         if problem:
             errors.append(f"{name}: {problem}")
     return errors
-
-
-def with_placeholder_records(envelope: Mapping[str, Any]) -> dict[str, Any]:
-    """The negative fixture: the historical collapse in place of the real records.
-
-    A deep copy of ``envelope`` whose antenna ``coverage.skipped`` and
-    ``coverage.inapplicable`` hold the placeholder strings of the
-    klt-0.6.0-era report instead of their work records. Nothing else
-    changes, so a reader that accepts this accepts the historical report.
-    """
-    fixture = copy.deepcopy(dict(envelope))
-    fixture["coverage"]["skipped"] = [
-        HISTORICAL_PLACEHOLDER.format(n=HISTORICAL_SKIPPED)
-    ]
-    fixture["coverage"]["inapplicable"] = [
-        HISTORICAL_PLACEHOLDER.format(n=HISTORICAL_INAPPLICABLE)
-    ]
-    return fixture
 
 
 def cited_evidence_files(manifest: Mapping[str, Any]) -> list[str]:

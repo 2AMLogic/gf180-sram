@@ -36,11 +36,11 @@
     },
     "9": {
       "file": "sim/testbenches.signoff.json",
-      "content_hash": "sha256:0c7c2bba04d3ff09ed1e708ef2de262246c2ac796c0bee081862db900054c6a8"
+      "content_hash": "sha256:f02b5fdb6b42a1c0e5c4d60bc2c5a662ab2143ebb62ba9ea7d3b4cca93256e6b"
     },
     "10": {
       "file": "repo-hygiene.signoff.json",
-      "content_hash": "sha256:878d3d10d7a8047db54c46b6593eb89db62e7c301a6fc5f07e40b01cde8b2412"
+      "content_hash": "sha256:334793340eb8eb3c30fab6edad6ae05eea21e3d46b74f8354654ace37835c9d1"
     },
     "11": [
       {

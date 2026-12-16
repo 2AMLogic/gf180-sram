@@ -11,6 +11,133 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-15
+
+- **PR #776**: fix: read the pulse sweep's Result table through one shared reader
+- **Issue #772** (closed): Share the pulse sweep Result reader between timing generators
+- **PR #777**: refactor: mint sim envelope via the shared corner evidence loader
+- **Issue #774** (closed): Reuse the shared corner evidence loader for the simulation signoff envelope
+- **PR #771**: feat(layout): macro LVS over the committed GDS with klt's own anchors
+- **Issue #665** (closed): Use native klt anchors for macro LVS
+- **PR #764**: test(ci): share the stub fixture directory between dispatch suites
+- **PR #768**: refactor: score macro riser gaps from sorted adjacent pairs
+- **PR #766**: refactor: take corner provenance timestamps from the selected bytes
+- **PR #765**: fix(sim): take MC request corners from the unit planning pass
+- **Issue #755** (closed): Deduplicate noexec handling in layout dispatch checks
+- **Issue #762** (closed): Score macro riser spacing with adjacent pairs
+- **Issue #763** (closed): Reuse selected PVT record bytes for characterization timestamps
+- **Issue #758** (closed): Use planned corner IDs in Monte Carlo request metadata
+- **Issue #750** (closed): Pinned-file drift is caught only by the slow signoff re-grade; the ci.yml prose warning did not hold (recurrence after #459)
+- **PR #759**: feat: add offline signoff pin drift check to the repo-hygiene job
+- **Issue #748** (closed): Keep the ERC placeholder fixture in its coverage tests
+- **PR #752**: refactor: move ERC placeholder fixture into coverage contract tests
+- **Issue #757** (closed): Select text shapes directly when generating socket descriptors
+- **PR #761**: refactor: select socket labels with KLayout’s text iterator
+- **Issue #744** (closed): Share the compact extraction report policy
+- **PR #754**: refactor: share the compact extraction report policy in generate.sh
+- **Issue #751** (closed): Share the scratch repository fixture in evidence-format tests
+- **PR #756**: test: share the scratch repo fixture in evidence-format tests
+- **Issue #725** (closed): Read the socket-check verdict without a status file
+- **PR #730**: fix(views): capture the socket-check status once from stdin
+- **Issue #726** (closed): Reuse one Tcl script for all Liberty verification corners
+- **PR #735**: refactor(views): reuse one Tcl script across OpenSTA sessions
+- **Issue #743** (closed): Resolve literal receipt paths directly from the tracked set
+- **PR #749**: refactor: resolve literal receipt paths by tracked-set membership
+- **Issue #742** (closed): Reject malformed layout self-check arguments before regeneration
+- **PR #747**: fix(layout): reject malformed self-check arguments before regeneration
+- **Issue #734** (closed): Run macro report comparison tests without parsing verify.sh
+- **PR #739**: refactor: move the verify.sh report comparison to a shared script
+- **Issue #723** (closed): Reuse one GDS list for layout regeneration and grid precheck
+- **PR #733**: fix(layout): check regenerated GDS against HEAD from one list
+
+- **Issue #737** (closed): Import the shared macro pin checker directly in view tools
+- **PR #745**: refactor: import the macro pin checker directly in the view tools
+- **Issue #736** (closed): Limit Liberty freshness checks to the generated output paths
+- **PR #741**: fix: limit Liberty freshness check to generator output paths
+- **Issue #714** (closed): Share the decision record’s PVT table reader
+- **PR #721**: refactor(views): share the decision record's corner-table reader
+- **Issue #729** (closed): Carry selected simulation records through signoff generation
+- **PR #738**: refactor: return the selected record's bytes from the claim selector
+- **Issue #731** (closed): Bind minimum pulse width to its named result section
+- **PR #740**: fix: read pulse citations from the pulse record's Result table
+- **Issue #717** (closed): Check CLK-to-Q citations against their edge column
+- **PR #722**: fix: verify CLK-to-Q citations against their edge column
+- **Issue #724** (closed): Collect macro LEF checker GDS layers once
+- **PR #728**: refactor: collect LEF checker labels and drawn metal in one GDS pass
+- **Issue #716** (closed): Reuse the delivered Liberty bytes in fresh-mode checks
+- **PR #727**: refactor(views): read each delivered Liberty file once per invocation
+- **Issue #710** (closed): Use the parsed family mode in Monte Carlo planning and reduction
+- **PR #720**: refactor: drop the MC mode string round-trip from the deck adapter
+- **Issue #711** (closed): Reject repeated Liberty attributes in one place
+- **PR #719**: fix(views): reject repeated Liberty attributes once per group
+- **Issue #712** (closed): Derive OpenSTA setup and hold coverage keys from the reported pin and edge
+- **PR #718**: refactor(views): declare OpenSTA setup and hold checks once
+- **Issue #709** (closed): Use the coverage report paths when writing .lib files
+- **PR #715**: refactor: write Liberty files from the coverage report's paths
+- **Issue #702** (closed): Reuse parsed receipt sections for inventory validation and warnings
+- **PR #707**: refactor: walk receipt sections once in the evidence-format gate
+- **Issue #705** (closed): Derive required Liberty decks from their metadata
+- **PR #708**: refactor(views): derive required Liberty decks from their metadata maps
+- **Issue #701** (closed): Use one comparison for macro LEF report verdicts and diagnostics
+- **PR #706**: fix(views): use one comparison for step 5 verdicts and diagnostics
+- **Issue #700** (closed): Classify Liberty tokens in the lexer
+- **PR #703**: refactor: classify Liberty tokens in the lexer, drop the rematch
+- **Issue #692** (closed): Compare Liberty timing axes without flattening them
+- **PR #696**: fix: compare Liberty timing axes per axis in the coverage check
+- **Issue #697** (closed): Declare OpenSTA scene checks directly
+- **PR #699**: refactor(views): declare OpenSTA scene checks as Check directly
+- **Issue #691** (closed): Read staged DUT inputs once per deck-mode request
+- **PR #698**: fix(sim): snapshot staged DUT inputs once per deck-mode request
+- **Issue #690** (closed): Share the Liberty corner naming rule
+- **PR #695**: refactor(views): move the Liberty corner naming rule into one module
+- **Issue #689** (closed): Read OpenSTA report boundaries once per transcript
+- **PR #693**: fix(views): match OpenSTA report END markers in full, in one pass
+- **PR #687**: refactor(layout): read each periphery GDS once in the macro generator
+- **Issue #684** (closed): Read each periphery GDS once during macro assembly
+- **PR #683**: fix: compose corner-record snapshots from the validated source bytes
+- **Issue #682** (closed): Reuse validated testbench bytes when minting corner records
+- **PR #688**: refactor(views): build check_lef's LEF coverage regions in one pass
+- **Issue #685** (closed): Build the LEF coverage regions in one pass
+- **Issue #678** (closed): Reuse setup and hold brackets across macro timing record tables
+- **PR #679**: refactor(sim): fold timing record brackets once per arc row
+- **Issue #680** (closed): Reuse timing-row verdicts in the Liberty verifier
+- **PR #681**: refactor: reuse timing-row verdicts across Liberty checker passes
+- **Issue #675** (closed): Read each selected corner record once when minting the simulation signoff envelope
+- **PR #677**: refactor: read each corner record once when minting the sim envelope
+
+### 2026-12-14
+
+- **PR #674**: refactor: read each Markdown doc once in the evidence-format gate
+- **Issue #672** (closed): Read each Markdown document once in the evidence-format gate
+- **PR #673**: refactor(views): build Liberty CLI summaries without a read-back
+- **Issue #670** (closed): Reuse Liberty coverage counts in CLI summaries
+- **PR #671**: refactor: select each corner record once for the report
+- **Issue #669** (closed): Reuse deterministic evidence across characterization report sections
+- **PR #668**: test: isolate generator argv in characterization report tests
+- **Issue #667** (closed): Isolate unittest arguments in characterization report tests
+- **PR #659**: perf(sim): index deck unit ids in the shared coverage check
+- **Issue #654** (closed): Index deck unit IDs once when checking report coverage
+- **PR #666**: refactor: select each Monte Carlo record once for the report
+- **Issue #664** (closed): Select Monte Carlo records once for the characterization report
+- **PR #663**: refactor(reports): print DRC summaries from their own report write
+- **Issue #661** (closed): Print layout DRC summaries when writing their reports
+- **PR #653**: refactor(sim): share one binding-corner selector for signoff rollups
+- **Issue #647** (closed): Share binding-corner selection for incomplete signoff records
+- **PR #662**: refactor(views): parse Liberty subgroup headers once
+- **Issue #656** (closed): Parse Liberty subgroup headers once
+- **PR #658**: perf(reports): drop omitted extraction fields before rewriting paths
+- **Issue #651** (closed): Drop omitted extraction fields before rewriting report paths
+- **PR #657**: refactor: drop the unused single-sweep SNM mode from the MC adapter
+- **Issue #652** (closed): Remove the unused single-sweep SNM mode from the Monte Carlo adapter
+- **PR #655**: refactor(views): return check_lef's PASS line from its single validation pass
+- **Issue #649** (closed): Build the LEF check summary from the inputs already validated
+- **PR #650**: refactor: reuse the coverage block iterator in the signoff validator
+- **Issue #648** (closed): Reuse the coverage block iterator in the signoff validator
+- **PR #646**: fix(sim): stop write-margin PEX run at a failed leg step
+- **Issue #645** (closed): Stop buffering PEX write-margin legs to recover record IDs
+- **PR #644**: refactor: derive MC deck modes from the shared family configuration
+- **Issue #643** (closed): Derive Monte Carlo sweep output names from shared testbench configuration
+
 ### 2026-12-13
 
 - **PR #639**: chore(ci): discover Python harness tests by directory
@@ -447,9 +574,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 ### 2026-10-16
 
 - **PR #176**: Bump Repo Skills 0.24.1 -> 0.24.3
-
-### 2026-10-15
-
-- **PR #170**: Bump Repo Skills 0.19.5 -> 0.24.1
-- **PR #168**: loom: unpin curator.md and guard-loom-workflow.sh (2am#4345 Q7)
 

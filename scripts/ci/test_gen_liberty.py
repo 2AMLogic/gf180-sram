@@ -13,6 +13,10 @@ must catch it:
   CLK-to-Q crossing and the smallest passing pulse width;
 * each shipped corner's tables are built once, in matrix order, and its
   Liberty file and the coverage report are both written from that one list;
+* the Liberty files are written at the coverage report's own paths: the output
+  loop has no filename template of its own, so the report never names a file
+  the run did not write, and a corner that stops shipping leaves no stale
+  file (#709);
 * the corner matrix is materialized once per record table -- one ordered id
   list per timing table, one numeric-axes lookup per pulse table -- and never
   once per row (#603);
@@ -29,15 +33,44 @@ must catch it:
   row, an off-grid supply, a missing row, a minimum its own map contradicts
   and a misstated floor marker each fail, and the timing record's reused copy
   must agree with the pulse record;
+* the checker reads the pulse record's ``Result`` table, the section the
+  generator reads, and only under the pulse header: the same intact table
+  under another heading supplies no citation (#731);
+* the generator and the timing renderer take the pulse record's rows from
+  one reader, ``sim/lib/record_markdown.py``: the table under another
+  heading supplies none to either (#772);
 * the checker, which reads the Liberty back with its own parser, rejects a
-  file that does not parse, is not ASCII, carries the wrong library name,
-  corner, operating conditions, pins, directions, ``when``, timing type,
-  table shape or a repeated table; a value that differs from the coverage
+  file that does not parse, is not ASCII, states an attribute twice in one
+  group (one rule from the library down to each table, a diagnostic naming
+  the group and the attribute; the library's two supply maps are two
+  attributes), carries the wrong library name, corner, operating
+  conditions, pins, directions, ``when``, timing type, table shape or a
+  repeated table; a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
-  clean PASS row the record actually holds; a coverage report that is not the
-  ratified matrix, ships a file it does not have, omits a corner for text its
-  row does not carry or ships one whose row is not clean; and a committed
-  view that differs from a fresh regeneration;
+  clean PASS row the record actually holds; a table whose two index axes are
+  not the coverage report's, each axis to its own; a coverage report that is
+  not the ratified matrix, ships a file it does not have, omits a corner for
+  text its row does not carry or ships one whose row is not clean; and a
+  committed view that differs from a fresh regeneration;
+* the freshness check compares what the generator writes -- the files
+  directly in ``liberty/`` and the coverage report -- so a backup kept
+  elsewhere under the out-dir never fails it, while an extra file in
+  ``liberty/`` still does (#736);
+* each CLI builds its summary from the coverage report it wrote or validated:
+  the generator never reads the text back and the checker reads it once, so a
+  report replaced in between is never what the counts come from (#670);
+* fresh mode opens each delivered file once per invocation: the coverage
+  report and the Liberty texts are parsed from the bytes compared with the
+  regeneration, so a view whose clean bytes are put back after its parse
+  still fails that comparison (#716);
+* the Liberty corner naming rule and the reader of the decision record's
+  corner table have one owner, ``views/liberty_corner.py``: both commands
+  read them from there and neither keeps a copy of its own, both projections
+  of the one read return the rule's name, supply and partner text for every
+  corner, and each, and each CLI, rejects a row whose Liberty name or
+  voltage column leaves the rule and a table with an extra, duplicated or
+  partner-less row; the checker still reports a coverage entry whose corner
+  id is not a corner (#690, #714);
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
@@ -58,7 +91,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -69,6 +103,7 @@ sys.path.insert(0, str(ROOT / "views"))
 import check_liberty as cl  # noqa: E402
 import check_liberty_sta as st  # noqa: E402
 import gen_liberty as gl  # noqa: E402
+import liberty_corner as lc  # noqa: E402
 
 TIMING = ROOT / gl.TIMING_RECORD
 FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
@@ -97,6 +132,62 @@ def generate(out: Path, timing: Path, pulse: Path) -> subprocess.CompletedProces
         capture_output=True,
         text=True,
     )
+
+
+def cli(module, *argv) -> tuple[int, str]:
+    """``(exit status, stdout)`` of one in-process run of a CLI's ``main``."""
+    said = io.StringIO()
+    with redirect_stdout(said):
+        rc = module.main([str(a) for a in argv])
+    return rc, said.getvalue()
+
+
+@contextmanager
+def read_opens(
+    select: Callable[[Path], bool], swapped: tuple[Path, bytes] | None = None
+) -> Iterator[list[Path]]:
+    """While the block runs, the paths `select` accepts among the files
+    opened through ``read_text`` or ``read_bytes``, in order. `swapped` is
+    ``(path, clean bytes)``: the path has the clean bytes written back just
+    before its second open, so a checker that opens it again finds them and
+    one that keeps its first read does not."""
+    opens: list[Path] = []
+    read_text, read_bytes = Path.read_text, Path.read_bytes
+
+    def opened(self: Path, read, *args, **kwargs):
+        if swapped is not None and self == swapped[0] and opens.count(self) == 1:
+            swapped[0].write_bytes(swapped[1])
+        if select(self):
+            opens.append(self)
+        return read(self, *args, **kwargs)
+
+    with (
+        mock.patch.object(
+            Path, "read_text", lambda self, *a, **k: opened(self, read_text, *a, **k)
+        ),
+        mock.patch.object(
+            Path, "read_bytes", lambda self, *a, **k: opened(self, read_bytes, *a, **k)
+        ),
+    ):
+        yield opens
+
+
+@contextmanager
+def delivered_opens(
+    out: Path, swapped: tuple[Path, bytes] | None = None
+) -> Iterator[list[Path]]:
+    """While the block runs, every file under `out` opened through
+    ``read_text`` or ``read_bytes``; `swapped` as in :func:`read_opens`."""
+    with read_opens(lambda p: p.is_relative_to(out), swapped) as opens:
+        yield opens
+
+
+@contextmanager
+def coverage_reads(out: Path) -> Iterator[list[Path]]:
+    """While the block runs, every open of the coverage report delivered
+    under `out` (a regeneration's own scratch copy is not it)."""
+    with read_opens(lambda p: p == out / gl.COVERAGE_REPORT) as reads:
+        yield reads
 
 
 class Scratch(unittest.TestCase):
@@ -199,6 +290,18 @@ D_HOLD_GROUP = (
     + ' (scalar) {\n          values ("0.50");\n        }\n      }\n'
 )
 A_READ_SETUP = 'when : "!CEN & GWEN";\n        rise_constraint (scalar) {\n          values ("0.00");\n        }\n        fall_constraint (scalar) {\n          values ("0.00");'
+A_VALUES_TWICE = A_READ_SETUP.replace(
+    'rise_constraint (scalar) {\n          values ("0.00");',
+    'rise_constraint (scalar) {\n          values ("0.00");\n          values ("999");',
+)
+# The PASS line the checker's CLI prints, by shipped and omitted counts, and
+# what `--fresh` appends to it.
+PASS_LINE = (
+    "PASS: {0} Liberty views parse, carry the 109-pin interface, their corner's own operating "
+    "conditions and every required timing check, and trace every value to a clean PASS row of "
+    "their record; {1} corner(s) omitted with the record's own text\n"
+)
+FRESH = "; a regeneration is byte-identical\n"
 
 
 class GeneratorTest(Scratch):
@@ -242,7 +345,8 @@ class GeneratorTest(Scratch):
             cl.check_fresh(out, TIMING, PULSE),
             ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
         )
-        lib.write_text((self.gen(name="again") / gl.LIB_SUBDIR / lib.name).read_text())
+        again = self.gen(name="again")
+        lib.write_text((again / gl.LIB_SUBDIR / lib.name).read_text())
         (out / gl.COVERAGE_REPORT).unlink()
         self.assertEqual(
             cl.check_fresh(out, TIMING, PULSE),
@@ -251,6 +355,49 @@ class GeneratorTest(Scratch):
                 + str(out)
             ],
         )
+        (out / gl.COVERAGE_REPORT).write_bytes((again / gl.COVERAGE_REPORT).read_bytes())
+        for backup in (
+            "backups/sram_256x32.liberty-coverage.json",
+            f"backups/{gl.LIB_SUBDIR}/old.lib",
+        ):
+            with self.subTest(backup=backup):
+                stale = out / backup
+                stale.parent.mkdir(parents=True, exist_ok=True)
+                stale.write_text("stale\n")
+                self.assertEqual(cl.check_fresh(out, TIMING, PULSE), [])
+        (out / gl.LIB_SUBDIR / "old.lib").write_text("stale\n")
+        self.assertEqual(
+            cl.check_fresh(out, TIMING, PULSE),
+            ["liberty/old.lib is under " + str(out) + " but no longer generated"],
+        )
+
+    def test_fresh_mode_reads_each_delivered_file_once(self):
+        """`--fresh` opens each delivered file once per invocation: the
+        coverage report and every Liberty text are parsed from the bytes the
+        comparison with the regeneration uses, so a view edited before the
+        run still fails that comparison when its clean bytes are put back
+        before a second open (#716)."""
+        lib = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
+        for edited in (False, True):
+            with self.subTest(edited=edited):
+                out = self.gen(name=f"fresh-{edited}")
+                clean = (out / lib).read_bytes()
+                want = (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH)
+                if edited:
+                    (out / lib).write_bytes(clean + b"\n")
+                    want = (
+                        1,
+                        f"FAIL: {lib} differs from a fresh regeneration\n"
+                        "FAIL: 1 Liberty view check(s) failed\n",
+                    )
+                with delivered_opens(
+                    out, (out / lib, clean) if edited else None
+                ) as opens:
+                    rc, said = cli(cl, "--out-dir", out, "--fresh")
+                self.assertEqual(
+                    sorted(opens), sorted(p for p in out.rglob("*") if p.is_file())
+                )
+                self.assertEqual((rc, said), want)
 
     def test_values_are_the_conservative_end_of_the_record(self):
         out = self.gen()
@@ -382,6 +529,119 @@ class GeneratorTest(Scratch):
             built_for(self.single_omission()),
             [c for c in gl.corner_ids() if c != "ss_25c_3.30v"],
         )
+
+    def test_summary_comes_from_the_report_written(self):
+        """The CLI's summary names the counts of the coverage report the run
+        wrote: the text is never read back for them, on the committed records
+        or on a fixture with an omitted corner."""
+        for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
+            with self.subTest(timing.name):
+                out = self.tmp / f"summary-{counts[0]}"
+                with coverage_reads(out) as reads:
+                    rc, said = cli(
+                        gl,
+                        "--out-dir",
+                        out,
+                        "--timing-record",
+                        timing,
+                        "--pulse-record",
+                        PULSE,
+                    )
+                self.assertEqual(reads, [])
+                self.assertEqual(
+                    (rc, said),
+                    (
+                        0,
+                        f"wrote {counts[0]} Liberty views under {out / gl.LIB_SUBDIR}: "
+                        f"{counts[0]} shipped, {counts[1]} omitted\n",
+                    ),
+                )
+
+    def test_generate_is_generate_views_written_paths(self):
+        """`generate_views` is one run's written paths and summary line;
+        `generate` keeps returning the paths alone."""
+        out = self.tmp / "out"
+        args = (out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF)
+        written, summary = gl.generate_views(*args)
+        self.assertEqual(gl.generate(*args), written)
+        self.assertEqual(
+            written,
+            [
+                out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(c)}.lib"
+                for c in gl.corner_ids()
+            ]
+            + [out / gl.COVERAGE_REPORT],
+        )
+        self.assertEqual(
+            summary,
+            f"wrote 27 Liberty views under {out / gl.LIB_SUBDIR}: 27 shipped, 0 omitted",
+        )
+
+    def test_liberty_files_are_written_at_the_coverage_report_s_paths(self):
+        """The output loop walks the coverage report's own `shipped` entries:
+        each Liberty file is written at its entry's `file` path, so a changed
+        filename template moves the files and the report together instead of
+        leaving the report naming files the run never wrote (#709)."""
+        built = gl.coverage_report
+
+        def renamed(*args) -> dict:
+            report = built(*args)
+            for entry in report["shipped"]:
+                name = entry["liberty_corner"]
+                entry["file"] = f"{gl.LIB_SUBDIR}/{gl.MACRO}_{name}.lib"
+            return report
+
+        out = self.tmp / "renamed"
+        with mock.patch.object(gl, "coverage_report", renamed):
+            written = gl.generate(
+                out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+            )
+        renamed_to = [
+            f"{gl.LIB_SUBDIR}/{gl.MACRO}_{gl.liberty_corner(c)}.lib"
+            for c in gl.corner_ids()
+        ]
+        report = coverage(out)
+        self.assertEqual([e["file"] for e in report["shipped"]], renamed_to)
+        self.assertEqual(
+            written,
+            [out / f for f in renamed_to] + [out / gl.COVERAGE_REPORT],
+        )
+        self.assertEqual(
+            sorted(
+                p.relative_to(out).as_posix()
+                for p in (out / gl.LIB_SUBDIR).glob("*.lib")
+            ),
+            sorted(renamed_to),
+        )
+
+    def test_a_corner_that_stops_shipping_leaves_no_stale_file(self):
+        """A run into a directory an earlier run filled removes every Liberty
+        file it did not write this time: 27 shipped, then 26, then none."""
+        out = self.gen()
+        lib_dir = out / gl.LIB_SUBDIR
+        self.assertEqual(len(list(lib_dir.glob("*.lib"))), 27)
+        self.gen(self.single_omission(), name="out")
+        self.assertEqual(
+            sorted(p.name for p in lib_dir.glob("*.lib")),
+            sorted(
+                f"sram_256x32__{gl.liberty_corner(c)}.lib"
+                for c in gl.corner_ids()
+                if c != "ss_25c_3.30v"
+            ),
+        )
+        no_deck = self.rewritten(
+            TIMING,
+            [
+                (
+                    "#### `clkq_c100` -- Q load 100 fF per bit",
+                    "#### `clkq_c999` -- Q load 999 fF per bit",
+                )
+            ],
+        )
+        self.gen(no_deck, name="out")
+        self.assertEqual(list(lib_dir.glob("*.lib")), [])
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
 
     def test_the_corner_matrix_is_built_once_per_table(self):
         """`collect()` materializes the matrix once per table it reads -- one
@@ -617,6 +877,171 @@ class GeneratorTest(Scratch):
             "reused pulse row ss_125c_2.97v",
         )
 
+    def test_pulse_rows_come_only_from_the_result_section(self):
+        """The generator and the timing renderer read the pulse sweep's rows
+        through one reader (#772): with ``Result`` renamed, every row sits
+        under another heading and supplies none."""
+        self.assert_fails(
+            TIMING, self.rewritten(PULSE, [("### Result", "### Appendix")]), "no 'Result' section"
+        )
+
+    def test_higher_level_heading_ends_pulse_result(self):
+        header = "| Corner | min CLK high (ns) |"
+        for heading in ("# Appendix", "## Appendix"):
+            with self.subTest(heading=heading):
+                pulse = self.rewritten(PULSE, [(header, f"{heading}\n\n{header}")])
+                self.assert_fails(TIMING, pulse, "Result: no markdown table")
+
+
+class CornerNameTest(Scratch):
+    """The Liberty corner naming rule and the reader of the decision record's
+    corner table have one owner, ``views/liberty_corner.py`` (#690, #714):
+    both commands read them from there, both projections of the one read
+    return the rule's name and supply for every corner with the partner text
+    as the generator writes it, and each rejects a row that leaves the rule
+    or a table that is not the ratified matrix, in its own error class."""
+
+    ROW = "| `tt_25c_3.30v` | `tt_025C_3v30` | 3.30 |"
+    TABLE_ROW = ROW + " `tt_025C_3v30` (0 mV) |"
+    NOT_THE_MATRIX = (
+        (
+            "extra row",
+            TABLE_ROW + "\n| `tt_25c_3.31v` | `tt_025C_3v31` | 3.31 | none |",
+            "row tt_25c_3.31v is not a corner of the ratified matrix",
+        ),
+        ("partner cell cut", ROW, "row tt_25c_3.30v is not a four-column row"),
+        ("partner cell blank", ROW + " |", "row tt_25c_3.30v is not a four-column row"),
+        (
+            "partner shifted into a fifth column",
+            TABLE_ROW.replace("3.30 | ", "3.30 | | "),
+            "row tt_25c_3.30v is not a four-column row",
+        ),
+        ("duplicate row", TABLE_ROW + "\n" + TABLE_ROW, "row tt_25c_3.30v appears twice"),
+        (
+            "padded duplicate",
+            TABLE_ROW + "\n" + TABLE_ROW.replace("| `tt", "|  `tt", 1),
+            "row tt_25c_3.30v appears twice",
+        ),
+        (
+            "unrecognized id",
+            TABLE_ROW + "\n" + TABLE_ROW.replace("tt_25c_3.30v", "typo"),
+            "row typo is not a corner of the ratified matrix",
+        ),
+    )
+
+    def test_both_commands_read_the_one_naming_rule(self):
+        self.assertIs(gl.liberty_corner, lc.liberty_corner)
+        self.assertIs(cl.liberty_corner, lc.liberty_corner)
+        self.assertEqual(lc.corner_parts("tt_-40c_3.30v"), ("tt", "-40", "3.30"))
+        self.assertEqual(lc.liberty_corner("tt_-40c_3.30v"), "tt_n40C_3v30")
+        with self.assertRaises(lc.CornerNameError):
+            lc.corner_parts("tt_25c_3.30x")
+        for module in (gl, cl):
+            self.assertFalse(
+                hasattr(module, "LIB_TEMP") or hasattr(module, "_CORNER_PARTS"),
+                module.__name__,
+            )
+
+    def test_both_readers_return_the_rule_for_every_corner(self):
+        want = {
+            cid: (lc.liberty_corner(cid), lc.corner_parts(cid)[2])
+            for cid in gl.corner_ids()
+        }
+        table = lc.corner_table(ROOT / gl.INTERFACE_DECISION)
+        self.assertEqual(
+            {cid: (row["liberty"], row["volt"]) for cid, row in table.items()}, want
+        )
+        self.assertEqual(gl.interface_mapping(ROOT / gl.INTERFACE_DECISION), table)
+        self.assertEqual(
+            cl.spec_corners(),
+            {name: (cid, vdd) for cid, (name, vdd) in want.items()},
+        )
+        self.assertEqual(
+            {cid: row["partner"] for cid, row in table.items() if row["partner"] != "none"},
+            {
+                "ff_-40c_3.63v": "`ff_n40C_3v60` (+30 mV)",
+                "ff_125c_3.63v": "`ff_125C_3v60` (+30 mV)",
+                "tt_25c_3.30v": "`tt_025C_3v30` (0 mV)",
+                "ss_-40c_2.97v": "`ss_n40C_3v00` (-30 mV)",
+                "ss_125c_2.97v": "`ss_125C_3v00` (-30 mV)",
+            },
+        )
+
+    def assert_table_rejected(self, table: Path, word: str) -> None:
+        """The shared reader rejects `table` naming `word`, and each command's
+        projection carries the same message in its own error class."""
+        with self.assertRaisesRegex(lc.CornerTableError, word) as shared:
+            lc.corner_table(table)
+        with self.assertRaisesRegex(gl.RecordError, word) as generator:
+            gl.interface_mapping(table)
+        with mock.patch.object(cl, "DECISION", table):
+            with self.assertRaisesRegex(cl.LibertyError, word) as checker:
+                cl.spec_corners()
+        for raised in (generator, checker):
+            self.assertEqual(str(raised.exception), str(shared.exception))
+
+    def test_each_reader_rejects_a_row_that_leaves_the_rule(self):
+        for name, row in (
+            ("temperature token", self.ROW.replace("tt_025C_3v30", "tt_25C_3v30")),
+            ("voltage column", self.ROW.replace("| 3.30 |", "| 3.63 |")),
+        ):
+            with self.subTest(name):
+                self.assert_table_rejected(
+                    self.rewritten(ROOT / gl.INTERFACE_DECISION, [(self.ROW, row)]),
+                    "row tt_25c_3.30v names",
+                )
+
+    def test_corner_table_accepts_markdown_cell_padding(self):
+        spec = ROOT / gl.INTERFACE_DECISION
+        padded = self.TABLE_ROW.replace("| ", "|   ").replace(" |", "   |")
+        table = self.rewritten(spec, [(self.TABLE_ROW, padded)])
+        self.assertEqual(lc.corner_table(table), lc.corner_table(spec))
+
+    def test_row_in_another_table_cannot_supply_a_missing_corner(self):
+        other_row = "| `tt_025C_3v30` | 3.30 V |"
+        table = self.rewritten(
+            ROOT / gl.INTERFACE_DECISION,
+            [(self.TABLE_ROW + "\n", ""), (other_row, other_row + "\n" + self.TABLE_ROW)],
+        )
+        self.assert_table_rejected(table, "no corner-table row for tt_25c_3.30v")
+
+    def test_the_shared_reader_rejects_a_table_that_is_not_the_matrix(self):
+        """Before #714 the generator took an extra row and a duplicate, and
+        the checker took a row with no partner cell: two grammars, two
+        matrix checks. One read validates every row against the ratified matrix."""
+        for name, row, word in self.NOT_THE_MATRIX:
+            with self.subTest(name):
+                self.assert_table_rejected(
+                    self.rewritten(ROOT / gl.INTERFACE_DECISION, [(self.TABLE_ROW, row)]),
+                    word,
+                )
+
+    def test_each_cli_fails_on_a_table_that_is_not_the_matrix(self):
+        """The generator CLI shipped all 27 views over a 28-row table. Now
+        each malformed table fails the run before a view is written, and the
+        checker CLI reports it as the interface it cannot read."""
+        out = self.gen()
+        for name, row, word in self.NOT_THE_MATRIX:
+            with self.subTest(name):
+                table = self.rewritten(
+                    ROOT / gl.INTERFACE_DECISION, [(self.TABLE_ROW, row)]
+                )
+                target = self.tmp / f"must-fail-{self.n}"
+                rc, said = cli(
+                    gl, "--out-dir", target, "--interface-decision", table
+                )
+                self.assertEqual(rc, 1, said)
+                self.assertIn(f"FAIL: RecordError: {table.name}: {word}", said)
+                self.assertFalse(target.exists())
+                with mock.patch.object(cl, "DECISION", table):
+                    rc, said = cli(cl, "--out-dir", out)
+                self.assertEqual(rc, 1, said)
+                self.assertIn(
+                    f"FAIL: cannot read the ratified interface or the records: "
+                    f"{table.name}: {word}",
+                    said,
+                )
+
 
 class CheckerTest(Scratch):
     @classmethod
@@ -658,6 +1083,82 @@ class CheckerTest(Scratch):
         self.assertEqual(self.errors_for(self.text), [])
         self.assertEqual(cl.check_traced(self.entry, self.timing, self.pulse), [])
         self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), [])
+
+    def test_pass_line_comes_from_the_validated_report(self):
+        """`validate_out_dir` pairs an empty diagnostic list with the PASS line
+        built from the one coverage report the checks read: the CLI prints it
+        with that report's counts, on the committed records or on a fixture
+        with an omitted corner, with or without `--fresh`, and reads no second
+        copy for them."""
+        for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
+            with self.subTest(timing.name):
+                out = self.gen(timing, name=f"summary-{counts[0]}")
+                self.assertEqual(
+                    cl.validate_out_dir(out, timing, PULSE),
+                    ([], PASS_LINE.format(*counts).rstrip("\n")),
+                )
+                with coverage_reads(out) as reads:
+                    rc, said = cli(
+                        cl,
+                        "--out-dir",
+                        out,
+                        "--timing-record",
+                        timing,
+                        "--pulse-record",
+                        PULSE,
+                    )
+                self.assertEqual(
+                    (rc, said, len(reads)), (0, PASS_LINE.format(*counts), 1)
+                )
+        out = self.gen(name="summary-fresh")
+        with coverage_reads(out) as reads:
+            rc, said = cli(cl, "--out-dir", out, "--fresh")
+        self.assertEqual(
+            (rc, said, len(reads)),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH, 1),
+        )
+
+    def test_no_pass_line_beside_a_diagnostic(self):
+        """A failed check and every early return pair their diagnostics with
+        no PASS line; the CLI prints the diagnostics alone."""
+        lib, report = self.path, self.out / gl.COVERAGE_REPORT
+        kept = report.read_text()
+        lib.write_text(
+            self.text.replace('values ("3.622, 4.185")', 'values ("3.622, 4.186")')
+        )
+        self.assertEqual(
+            cl.validate_out_dir(self.out, TIMING, PULSE),
+            (cl.check_out_dir(self.out, TIMING, PULSE), None),
+        )
+        with coverage_reads(self.out) as reads:
+            rc, said = cli(
+                cl,
+                "--out-dir",
+                self.out,
+                "--timing-record",
+                TIMING,
+                "--pulse-record",
+                PULSE,
+            )
+        self.assertEqual(
+            (rc, said, len(reads)),
+            (
+                1,
+                "FAIL: sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge "
+                "('!CEN & GWEN') reads [3.622, 4.186], the coverage report says [3.622, 4.185]\n"
+                "FAIL: 1 Liberty view check(s) failed\n",
+                1,
+            ),
+        )
+        report.write_text("{")
+        cases = [cl.validate_out_dir(self.out, TIMING, PULSE)]
+        report.write_text(kept.replace('"timing_record":', '"no_record":'))
+        cases.append(cl.validate_out_dir(self.out, TIMING, PULSE))
+        report.write_text(kept)
+        cases.append(cl.validate_out_dir(self.out, self.tmp / "absent.md", PULSE))
+        cases.append(cl.validate_out_dir(self.tmp / "absent"))
+        self.assertEqual([summary for _errors, summary in cases], [None] * 4)
+        self.assertTrue(all(errors for errors, _summary in cases), cases)
 
     def in_block(self, block: tuple[str, str], old: str, new: str) -> str:
         """The file with `old` replaced by `new` once, inside one pin/bus block."""
@@ -785,6 +1286,17 @@ class CheckerTest(Scratch):
                 'timing_type : setup_rising;\n        when : "!CEN & GWEN";',
                 'timing_type : setup_rising;\n        timing_sense : positive_unate;\n        when : "!CEN & GWEN";',
             ),
+            "repeated library attribute": (
+                self.text,
+                "nom_voltage : 3.3;",
+                "nom_voltage : 9;\n  nom_voltage : 3.3;",
+            ),
+            "repeated table values": (self.text, A_READ_SETUP, A_VALUES_TWICE),
+            "repeated voltage map": (
+                self.text,
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+            ),
         }
         for name, (text, old, new) in faults.items():
             with self.subTest(name):
@@ -845,6 +1357,175 @@ class CheckerTest(Scratch):
             self.in_block(D_BLOCK, D_HOLD, added),
             "rise_constraint of D hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
         )
+        one(
+            self.text.replace(
+                "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
+            ),
+            "library (sram_256x32__tt_025C_3v30) repeats nom_voltage",
+        )
+        one(
+            self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+            "bus (A) / timing () / rise_constraint (scalar) repeats values",
+        )
+        one(
+            self.text.replace(
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+            ),
+            "library (sram_256x32__tt_025C_3v30) repeats voltage_map (VDD)",
+        )
+
+    def repeated(self, text: str) -> list[str]:
+        return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
+
+    def test_an_attribute_stated_twice_in_one_group_is_rejected_once(self):
+        """One rule reads every group, the library down to a table: each
+        attribute a group states twice is one diagnostic naming the groups
+        from the library down and the attribute, in file order -- in the
+        groups a local check used to read (a pin, a timing group) and in
+        those none did (the library, an operating condition, a template, a
+        type, a table). The library's two supply maps are two attributes,
+        and the rule alone rejects each conflicting attribute of #711."""
+        lib = "library (sram_256x32__tt_025C_3v30)"
+        cell = f"{lib} / cell (sram_256x32)"
+        where = f"{self.path.name} ({self.entry['corner_id']})"
+        index = 'cell_rise (clk_to_q) {\n          index_1 ("0.080");'
+        q_block = ("    bus (Q)", "    pg_pin (VDD)")
+        twice_pin = self.in_block(
+            D_BLOCK,
+            "      direction : input;",
+            "      direction : input;\n      direction : input;",
+        )
+        twice_timing = self.in_block(
+            D_BLOCK,
+            D_HOLD_GROUP,
+            D_HOLD_GROUP.replace(
+                'related_pin : "CLK";',
+                'related_pin : "CLK";\n        related_pin : "CLK";',
+            ),
+        )
+        cases = {
+            "library, thrice": (
+                self.text.replace(
+                    "nom_voltage : 3.3;",
+                    "nom_voltage : 9;\n  nom_voltage : 9;\n  nom_voltage : 3.3;",
+                ),
+                f"{lib} repeats nom_voltage",
+            ),
+            "operating condition": (
+                self.text.replace(
+                    "    temperature : 25;",
+                    "    temperature : 125;\n    temperature : 25;",
+                ),
+                f"{lib} / operating_conditions (tt_025C_3v30) repeats temperature",
+            ),
+            "template": (
+                self.text.replace(
+                    "    variable_1 : input_net_transition;",
+                    "    variable_1 : total_output_net_capacitance;\n"
+                    "    variable_1 : input_net_transition;",
+                ),
+                f"{lib} / lu_table_template (clk_to_q) repeats variable_1",
+            ),
+            "type": (
+                self.text.replace(
+                    "    bit_width : 32;", "    bit_width : 8;\n    bit_width : 32;"
+                ),
+                f"{lib} / type (DATA_BUS) repeats bit_width",
+            ),
+            "pin": (twice_pin, f"{cell} / bus (D) repeats direction"),
+            "timing group": (
+                twice_timing,
+                f"{cell} / bus (D) / timing () repeats related_pin",
+            ),
+            "table": (
+                self.in_block(
+                    q_block,
+                    index,
+                    index.replace(
+                        'index_1 ("0.080");',
+                        'index_1 ("0.080");\n          index_1 ("0.080");',
+                    ),
+                ),
+                f"{cell} / bus (Q) / timing () / cell_rise (clk_to_q) repeats index_1",
+            ),
+            "simple and complex of one name": (
+                self.text.replace(
+                    "  capacitive_load_unit (1, pf);",
+                    "  capacitive_load_unit (1, pf);\n  capacitive_load_unit : 1;",
+                ),
+                f"{lib} repeats capacitive_load_unit",
+            ),
+            "two maps naming no supply": (
+                self.text.replace(
+                    "  voltage_map (VSS, 0);",
+                    "  voltage_map ();\n  voltage_map ();\n  voltage_map (VSS, 0);",
+                ),
+                f"{lib} repeats voltage_map ()",
+            ),
+        }
+        self.assertIn("  voltage_map (VDD, 3.3);\n  voltage_map (VSS, 0);", self.text)
+        self.assertEqual(self.repeated(self.text), [])
+        a_table = f"{cell} / bus (A) / timing () / rise_constraint (scalar)"
+        vdd_twice = self.text.replace(
+            "voltage_map (VDD, 3.3);",
+            "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+        )
+        issues = {
+            "nom_voltage": (
+                self.text.replace(
+                    "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
+                ),
+                f"{lib} repeats nom_voltage",
+            ),
+            "values": (
+                self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+                f"{a_table} repeats values",
+            ),
+            "VDD map": (vdd_twice, f"{lib} repeats voltage_map (VDD)"),
+        }
+        for name, (text, message) in (cases | issues).items():
+            with self.subTest(name):
+                self.assertEqual(self.repeated(text), [message])
+                self.assertIn(f"{where}: {message}", self.errors_for(text))
+        for name, (text, message) in issues.items():
+            with self.subTest(name):
+                self.assertEqual(self.errors_for(text), [f"{where}: {message}"])
+        self.assertEqual(
+            self.repeated(vdd_twice.replace(A_READ_SETUP, A_VALUES_TWICE)),
+            [f"{lib} repeats voltage_map (VDD)", f"{a_table} repeats values"],
+        )
+
+    def test_coverage_axes_must_be_json_arrays(self):
+        rise = next(t for t in self.entry["tables"] if t["table"] == "cell_rise")
+        for field in ("index_1", "index_2"):
+            # Iterating this object would yield exactly the expected coordinates.
+            malformed = dict.fromkeys(rise[field], "invalid")
+            with self.subTest(field), mock.patch.dict(rise, {field: malformed}):
+                self.assertEqual(
+                    self.errors_for(self.text),
+                    [
+                        "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): coverage entry "
+                        "('Q', 'rising_edge', '!CEN & GWEN', 'cell_rise') "
+                        "requires JSON arrays for index_1 and index_2"
+                    ],
+                )
+
+    def test_a_coverage_entry_that_is_no_corner_is_reported_as_such(self):
+        """A shipped entry whose corner id is not a corner of the decision
+        record's table is reported in one line, before anything else in the
+        file is read (#690)."""
+        for bad in ("zz", "tt_25c", "tt_25c_3.30x", None, 7):
+            with self.subTest(bad):
+                self.assertEqual(
+                    self.errors_for(self.text, {**self.entry, "corner_id": bad}),
+                    [
+                        (
+                            f"{self.path.name} ({bad}): the coverage entry does not name "
+                            "a corner of the decision record's table"
+                        )
+                    ],
+                )
 
     def test_values_must_match_the_coverage_report_and_the_record(self):
         changed = self.text.replace('values ("-0.40");', 'values ("-0.50");', 1)
@@ -856,8 +1537,28 @@ class CheckerTest(Scratch):
             ),
             self.errors_for(changed),
         )
+        intact, moved = "[0.080] x [0.020, 0.100]", "[0.080, 0.020] x [0.100]"
+        rule = "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge is indexed "
+        moved_file = self.text.replace(
+            'index_1 ("0.080");\n          index_2 ("0.020, 0.100");',
+            'index_1 ("0.080, 0.020");\n          index_2 ("0.100");',
+            1,
+        )
+        self.assertEqual(
+            self.errors_for(moved_file),
+            [rule + f"{moved}, the coverage report says {intact}"],
+        )
         report = copy.deepcopy(self.report)
         entry = next(s for s in report["shipped"] if s["corner_id"] == "tt_25c_3.30v")
+        rise = next(
+            t for t in entry["tables"] if t["pin"] == "Q" and t["table"] == "cell_rise"
+        )
+        rise["index_1"], rise["index_2"] = ["0.080", "0.020"], ["0.100"]
+        self.assertEqual(
+            self.errors_for(self.text, entry),
+            [rule + f"{intact}, the coverage report says {moved}"],
+        )
+        rise["index_1"], rise["index_2"] = ["0.080"], ["0.020", "0.100"]
         table = next(
             t
             for t in entry["tables"]
@@ -953,6 +1654,111 @@ class CheckerTest(Scratch):
             ],
         )
 
+    def test_pulse_values_come_from_the_record_s_result_table(self):
+        """The checker reads the pulse record's ``Result`` table -- the
+        section the generator reads -- and only under the pulse header: the
+        same intact table under another heading, or a ``Result`` table
+        without the header, supplies no row, so every pulse citation of
+        every shipped view fails (#731)."""
+        missing = [
+            f"{s['corner_id']}: {t['pin']} {t['table']} cites the pulse row "
+            f"{t['record_corner'][0]!r}, which the pulse record does not have"
+            for s in self.report["shipped"]
+            for t in s["tables"]
+            if t["record_file"] == "pulse_record"
+        ]
+        self.assertEqual(len(missing), 54)
+        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), [])
+        head = (
+            "| Corner | min CLK high (ns) | high-axis map | "
+            "min CLK low (ns) | low-axis map |"
+        )
+        for name, (old, new) in {
+            "result table under another heading": ("### Result", "### Appendix"),
+            "result table without the pulse header": (
+                head,
+                head.replace("min CLK high (ns)", "minimum CLK high (ns)"),
+            ),
+        }.items():
+            with self.subTest(name):
+                record = self.rewritten(PULSE, [(old, new)])
+                self.assertEqual(cl.check_out_dir(self.out, TIMING, record), missing)
+                rc, said = cli(cl, "--out-dir", self.out, "--pulse-record", record)
+                self.assertEqual(
+                    (rc, said.splitlines()[-1]),
+                    (1, "FAIL: 54 Liberty view check(s) failed"),
+                )
+
+    def test_clkq_citations_follow_their_edge_even_when_both_measurements_match(self):
+        rise, fall = "3.622..3.622", "3.590..3.590"
+        equal = self.rewritten(
+            TIMING, [(f"| {rise} | {fall} |", f"| {fall} | {fall} |")]
+        )
+        out = self.gen(equal)
+        with self.subTest("rise table cites the fall column"):
+            error = (
+                f"tt_25c_3.30v: Q cell_rise cites {fall!r}, "
+                f"but the CLK-to-Q rise (ns) column of clkq_c20 contains {rise!r}"
+            )
+            self.assertEqual(cl.check_out_dir(out, TIMING, PULSE), [error])
+        with self.subTest("both columns contain the same measurement"):
+            self.assertEqual(cl.check_out_dir(out, equal, PULSE), [])
+
+    def test_clkq_tables_reject_valid_pulse_citations(self):
+        pulse = next(
+            t
+            for t in self.entry["tables"]
+            if t["pin"] == "CLK" and t["deck"] == ["high"]
+        )
+        q_block = self.block("    bus (Q)", "    pg_pin (VDD)")
+        changed = q_block
+        expected = []
+        for name in ("cell_rise", "cell_fall"):
+            table = next(
+                t
+                for t in self.entry["tables"]
+                if t["pin"] == "Q" and t["table"] == name
+            )
+            old_values = ", ".join(table["values"])
+            count = len(table["values"])
+            table.update(
+                record_file=pulse["record_file"],
+                **{
+                    field: pulse[field] * count
+                    for field in ("values", "record", "deck", "record_corner", "map")
+                },
+            )
+            pulse_values = ", ".join(table["values"])
+            changed = changed.replace(
+                f'values ("{old_values}")', f'values ("{pulse_values}")'
+            )
+            expected.append(
+                f"tt_25c_3.30v: Q {name} requires timing_record for CLK-to-Q, got 'pulse_record'"
+            )
+
+        self.path.write_text(self.text.replace(q_block, changed))
+        (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(self.report))
+        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), expected)
+
+    def test_clkq_trace_requires_the_expected_header_and_row_width(self):
+        for name, old, new in (
+            (
+                "swapped column titles",
+                "CLK-to-Q rise (ns) | CLK-to-Q fall (ns)",
+                "CLK-to-Q fall (ns) | CLK-to-Q rise (ns)",
+            ),
+            ("short row", "3.622..3.622 | 3.590..3.590 |", "3.622..3.622 |"),
+        ):
+            with self.subTest(name):
+                timing = self.rewritten(
+                    TIMING, [(old, new)], ("#### `clkq_c20`", "#### `clkq_c100`")
+                )
+                self.assertIn(
+                    "tt_25c_3.30v: Q cell_rise requires a clkq_c20 row "
+                    "with the expected CLK-to-Q columns",
+                    cl.check_out_dir(self.out, timing, PULSE),
+                )
+
     def test_shipped_corner_whose_record_row_is_not_clean(self):
         cid = "ff_25c_3.63v"
         mutated = self.rewritten(
@@ -972,6 +1778,44 @@ class CheckerTest(Scratch):
             errors,
         )
         self.assertTrue(all(e.startswith(cid) for e in errors), errors)
+
+    def test_each_timing_row_s_verdict_is_read_once(self):
+        """The coverage pass and the value trace share one clean-PASS verdict
+        per timing table and corner of the parsed record: the classifier runs
+        once per row of the record, never once more per traced value, and a
+        record parsed anew -- a fixture override, or another parse of the same
+        file -- is read afresh (#680)."""
+        rows = len(gl.REQUIRED_DECKS) * len(gl.corner_ids())
+        classifier, asked = cl.row_is_clean, []
+
+        def counted(table: dict, row: list[str]) -> bool:
+            asked.append((id(table), row[0]))
+            return classifier(table, row)
+
+        cid = "ff_25c_3.63v"
+        mutated = self.rewritten(
+            TIMING,
+            [
+                (
+                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns |",
+                    f"| `{cid}` | open (precondition misses 1) | -0.40 < T_su <= -0.30 ns |",
+                )
+            ],
+            (ARC_D, ARC_WEN),
+        )
+        with mock.patch.object(cl, "row_is_clean", counted):
+            for timing in (TIMING, mutated):
+                with self.subTest(timing.name):
+                    asked.clear()
+                    cl.check_out_dir(self.out, timing, PULSE)
+                    self.assertEqual((len(asked), len(set(asked))), (rows, rows))
+            asked.clear()
+            first, second = cl.record_tables(TIMING), cl.record_tables(TIMING)
+            self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
+            self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
+            self.assertEqual(len(asked), 1)
+            self.assertTrue(second.is_clean(second["arc_d"], "tt_25c_3.30v"))
+            self.assertEqual(len(asked), 2)
 
     def test_coverage_faults(self):
         errors = cl.check_out_dir(self.out, TIMING, PULSE)
@@ -1094,6 +1938,16 @@ class CheckerTest(Scratch):
         ):
             with self.subTest(bad), self.assertRaises(cl.LibertyError):
                 cl.parse_liberty(bad, "t")
+        with self.assertRaisesRegex(
+            cl.LibertyError,
+            r"t line 2: g takes at most one argument, found \['a', 'b'\]",
+        ):
+            cl.parse_liberty("library (l) {\n  g (a, b) { }\n}", "t")
+        with self.assertRaisesRegex(
+            cl.LibertyError,
+            r"t line 2: expected a name or value, found '\"x\\\\\\ny\"'",
+        ):
+            cl.parse_liberty('library (l) {\n  a : "x\\\ny";\n}', "t")
         with self.assertRaisesRegex(cl.LibertyError, "not a number list: '1, x'"):
             cl.numbers("1, x")
 

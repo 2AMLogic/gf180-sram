@@ -231,16 +231,50 @@ def link_check_docs(tracked: set[str]) -> set[str]:
     return doc_paths
 
 
-def check_markdown_links(tracked: set[str], errors: list[str]) -> None:
+class LoadedDoc(NamedTuple):
+    """One document of the Markdown scope, read a single time (issue #672).
+
+    Exactly one of the two payload fields is set: ``text`` when the read
+    succeeded, ``read_error`` (the diagnostic) when it failed.
+    """
+
+    path: str  # repo-relative, as tracked
+    text: str | None
+    read_error: str | None
+
+
+def load_link_check_docs(tracked: set[str]) -> list[LoadedDoc]:
+    """Enumerate the Markdown scope once and read each document once.
+
+    Every check over these docs -- the link check, the "Files in"
+    inventory resolution and the ungated-table warning -- runs on the
+    texts returned here (issue #672), so one invocation validates links
+    and tables of the same revision of a receipt even when it is edited
+    during a local run, and a read failure is reported exactly once (by
+    :func:`check_markdown_links`; the receipt walk skips a document that
+    has no text). Sorted by path, the order the diagnostics come in.
+    """
+    docs: list[LoadedDoc] = []
     for doc in sorted(link_check_docs(tracked)):
-        full = REPO_ROOT / doc
         try:
-            text = full.read_text(encoding="utf-8")
+            text = (REPO_ROOT / doc).read_text(encoding="utf-8")
         except OSError as exc:
-            errors.append(f"could not read {doc}: {exc}")
+            docs.append(LoadedDoc(doc, None, f"could not read {doc}: {exc}"))
+        else:
+            docs.append(LoadedDoc(doc, text, None))
+    return docs
+
+
+def check_markdown_links(docs: Iterable[LoadedDoc], errors: list[str]) -> None:
+    """Report broken relative links -- and, as the one owner of the read
+    error, every document :func:`load_link_check_docs` could not read."""
+    for doc in docs:
+        if doc.read_error is not None:
+            errors.append(doc.read_error)
             continue
 
-        for match in LINK_RE.finditer(text):
+        full = REPO_ROOT / doc.path
+        for match in LINK_RE.finditer(doc.text):
             target = match.group(1).strip()
             if not target:
                 continue
@@ -254,7 +288,7 @@ def check_markdown_links(tracked: set[str], errors: list[str]) -> None:
             resolved = (full.parent / target_path).resolve()
             if not resolved.exists():
                 errors.append(
-                    f"broken relative link in {doc}: target {target!r} "
+                    f"broken relative link in {doc.path}: target {target!r} "
                     f"does not resolve to an existing file ({resolved})"
                 )
 
@@ -267,12 +301,14 @@ def walk_files_table_sections(
     Yields one ``(dir_name, header_line, rows)`` triple per heading, where
     ``rows`` is the raw cell rows the section's table contributed (header
     row first, separator rows already dropped -- exactly what
-    :func:`parse_files_tables` consumes) and ``header_line`` is the
+    :func:`parse_files_table_sections` consumes) and ``header_line`` is the
     0-based full-document line index of the table line taken as the
     header row (``-1`` when the section has no table). Sharing this one
     walk is what lets the ungated-table warning (issue #372) and the
     parser agree on which ``| File | What |`` rows are gated, instead of
-    re-deriving gated-ness with a second, differently-shaped scan.
+    re-deriving gated-ness with a second, differently-shaped scan. The
+    entry point walks each document once and hands both the parser and
+    the warning the result (issue #702).
     """
     headings = list(FILES_TABLE_HEADING_RE.finditer(doc_text))
     for i, heading in enumerate(headings):
@@ -300,22 +336,33 @@ def walk_files_table_sections(
         yield heading.group(1), header_line, rows
 
 
-def parse_files_tables(
-    doc_text: str,
-) -> list[tuple[str, list[tuple[list[str], bool]]]]:
-    """Parse every "## Files in `<dir>/`" section of a receipt.
+def consumed_header_lines(
+    sections: Iterable[tuple[str, int, list[list[str]]]],
+) -> set[int]:
+    """The header-row line indices the gate's walk consumed.
 
-    Returns one ``(dir_name, rows)`` pair per heading. Each row is
+    Takes what :func:`walk_files_table_sections` yielded and drops the
+    ``-1`` of a section with no table (it gates nothing). The
+    ungated-table warning treats exactly these ``| File | What |`` rows
+    as gated (issue #702).
+    """
+    return {header_line for _, header_line, _ in sections if header_line >= 0}
+
+
+def parse_files_table_sections(
+    sections: Iterable[tuple[str, int, list[list[str]]]],
+) -> list[tuple[str, list[tuple[list[str], bool]]]]:
+    """Parse the sections :func:`walk_files_table_sections` yielded.
+
+    Returns one ``(dir_name, rows)`` pair per section. Each row is
     ``(tokens, exempt)``: the backticked tokens of the File cell (the
     table's first column -- the What column is never scanned, it is full
     of backticked non-paths) and whether the What cell carries the
-    ``(none committed)`` exemption token. Skips prose between the heading
-    and the table, the ``| File | What |`` header and ``|---|---|``
-    separator rows; the table ends at the first non-table line or the
-    next heading.
+    ``(none committed)`` exemption token. ``rows[0]`` is the
+    ``| File | What |`` header and is not parsed as an entry.
     """
     tables: list[tuple[str, list[tuple[list[str], bool]]]] = []
-    for dir_name, _header_line, rows in walk_files_table_sections(doc_text):
+    for dir_name, _header_line, rows in sections:
         parsed: list[tuple[list[str], bool]] = []
         for cells in rows[1:]:  # rows[0] is the "| File | What |" header
             file_cell = cells[0] if cells else ""
@@ -328,6 +375,22 @@ def parse_files_tables(
             )
         tables.append((dir_name, parsed))
     return tables
+
+
+def parse_files_tables(
+    doc_text: str,
+) -> list[tuple[str, list[tuple[list[str], bool]]]]:
+    """Parse every "## Files in `<dir>/`" section of a receipt.
+
+    The text-in form of :func:`parse_files_table_sections` for a caller
+    that holds only the receipt text: it walks the sections itself. The
+    entry point does not call this -- it parses the sections of its one
+    walk per document (issue #702). Skips prose between the heading and
+    the table, the ``| File | What |`` header and ``|---|---|``
+    separator rows; the table ends at the first non-table line or the
+    next heading.
+    """
+    return parse_files_table_sections(walk_files_table_sections(doc_text))
 
 
 def glob_segment_match(pattern: str, path: str) -> bool:
@@ -344,21 +407,46 @@ def glob_segment_match(pattern: str, path: str) -> bool:
     )
 
 
-def walk_files_tables(
-    doc_text: str, base_dir: str, file_list: Iterable[str]
-) -> tuple[list[tuple[str, str]], FilesTableCoverage]:
-    """Single walk of a receipt's "Files in" tables (issue #372).
+GLOB_SYNTAX_CHARS = ("*", "?", "[")
 
-    Returns the unresolved ``(token, glob_pattern)`` findings -- what
+
+def has_glob_syntax(pattern: str) -> bool:
+    """Whether `pattern` carries fnmatch syntax and so needs the segment
+    matcher; without a `*`, `?` or `[` it can match only itself."""
+    return any(char in pattern for char in GLOB_SYNTAX_CHARS)
+
+
+def resolve_files_tables(
+    tables: Iterable[tuple[str, list[tuple[list[str], bool]]]],
+    base_dir: str,
+    file_list: Iterable[str],
+) -> tuple[list[tuple[str, str]], FilesTableCoverage]:
+    """Resolve a receipt's parsed "Files in" tables against committed files.
+
+    Takes what :func:`parse_files_table_sections` returned, the
+    repo-relative directory the receipt lives in (its heading dirs
+    resolve under it) and the tracked file list. Returns the unresolved
+    ``(token, glob_pattern)`` findings -- what
     :func:`unresolved_files_table_rows` reports -- together with the
-    :class:`FilesTableCoverage` counted along the way. One walk for both
+    :class:`FilesTableCoverage` counted along the way. One pass for both
     so the reported coverage cannot disagree with the errors produced:
     on the success path every non-exempt row counted is a row resolved.
+
+    A token whose whole pattern is a literal path (no fnmatch syntax,
+    issue #743) resolves by membership in the tracked set, an exact
+    lookup -- which is all the segment matcher's fnmatch amounted to
+    for such a pattern on POSIX. Only a glob pattern, placeholders
+    included, is walked through :func:`glob_segment_match`, which keeps
+    the segment and depth rules. A ``file_list`` that is not already a
+    set is materialized into one here, once, so any iterable serves
+    every token.
     """
     findings: list[tuple[str, str]] = []
-    tables = rows = rows_exempt = 0
-    for dir_name, doc_rows in parse_files_tables(doc_text):
-        tables += 1
+    table_count = rows = rows_exempt = 0
+    is_set = isinstance(file_list, (set, frozenset))
+    files = file_list if is_set else set(file_list)
+    for dir_name, doc_rows in tables:
+        table_count += 1
         prefix = f"{base_dir.rstrip('/')}/{dir_name}"
         for tokens, exempt in doc_rows:
             if exempt:
@@ -367,9 +455,27 @@ def walk_files_tables(
             rows += 1
             for token in tokens:
                 pattern = f"{prefix}/{PLACEHOLDER_RE.sub('*', token)}"
-                if not any(glob_segment_match(pattern, p) for p in file_list):
+                resolved = (
+                    any(glob_segment_match(pattern, p) for p in files)
+                    if has_glob_syntax(pattern)
+                    else pattern in files
+                )
+                if not resolved:
                     findings.append((token, pattern))
-    return findings, FilesTableCoverage(tables, rows, rows_exempt)
+    return findings, FilesTableCoverage(table_count, rows, rows_exempt)
+
+
+def walk_files_tables(
+    doc_text: str, base_dir: str, file_list: Iterable[str]
+) -> tuple[list[tuple[str, str]], FilesTableCoverage]:
+    """Walk a receipt's "Files in" tables from its text (issue #372).
+
+    The text-in form of :func:`resolve_files_tables`: it parses the
+    sections itself, for a caller that holds only the receipt text. The
+    entry point resolves the sections of its one walk per document
+    instead (issue #702).
+    """
+    return resolve_files_tables(parse_files_tables(doc_text), base_dir, file_list)
 
 
 def unresolved_files_table_rows(
@@ -399,39 +505,54 @@ def files_table_error(doc: str, token: str, pattern: str) -> str:
 
 
 def check_receipt_files_tables(
-    tracked: set[str], errors: list[str]
+    docs: Iterable[LoadedDoc],
+    tracked: set[str],
+    errors: list[str],
+    warnings: list[str],
 ) -> FilesTableCoverage:
-    """Walk every doc's "Files in" tables, collecting errors; return the
-    coverage the same walk counted (issue #372)."""
+    """Walk every doc's "Files in" sections once (issue #702).
+
+    Per document, one :func:`walk_files_table_sections` walk feeds both
+    table checks: its rows resolve against the tracked files (errors;
+    issue #356) and, for a receipt doc, its consumed header positions go
+    to the ungated-table scan (warnings; issue #372), which therefore
+    never re-walks the receipt. Returns the coverage the walk counted
+    (issue #372). Warnings land in their own list, so this loop's order
+    of diagnostics is the two separate loops' order: ``errors`` after the
+    link check's, ``warnings`` by document.
+    """
     tables = rows = rows_exempt = 0
-    for doc in sorted(link_check_docs(tracked)):
-        full = REPO_ROOT / doc
-        try:
-            text = full.read_text(encoding="utf-8")
-        except OSError:
-            # Already reported by check_markdown_links over the same set.
+    for doc in docs:
+        if doc.text is None:
+            # Unreadable: already reported by check_markdown_links.
             continue
-        base_dir = full.parent.relative_to(REPO_ROOT).as_posix()
-        findings, coverage = walk_files_tables(text, base_dir, tracked)
+        base_dir = Path(doc.path).parent.as_posix()
+        sections = list(walk_files_table_sections(doc.text))
+        findings, coverage = resolve_files_tables(
+            parse_files_table_sections(sections), base_dir, tracked
+        )
         tables += coverage.tables
         rows += coverage.rows
         rows_exempt += coverage.rows_exempt
         for token, pattern in findings:
-            errors.append(files_table_error(doc, token, pattern))
+            errors.append(files_table_error(doc.path, token, pattern))
+        if is_receipt_doc(doc.path):
+            gated_headers = consumed_header_lines(sections)
+            for heading, reason in ungated_receipt_headings(doc.text, gated_headers):
+                warning = ungated_files_table_warning(doc.path, heading, reason)
+                warnings.append(warning)
     return FilesTableCoverage(tables, rows, rows_exempt)
 
 
-def receipt_docs(tracked: set[str]) -> list[str]:
-    """Top-level deck-parity receipts: sim/deck-parity/*.md, README.md
-    excluded. The ungated-table warning's scan set (issue #372)."""
-    return sorted(
-        doc
-        for doc in link_check_docs(tracked)
-        if RECEIPT_DOC_RE.match(doc) and Path(doc).name != "README.md"
-    )
+def is_receipt_doc(doc: str) -> bool:
+    """Whether a doc is a top-level deck-parity receipt: sim/deck-parity/*.md,
+    README.md excluded. The ungated-table warning's scan set (issue #372)."""
+    return RECEIPT_DOC_RE.match(doc) is not None and Path(doc).name != "README.md"
 
 
-def ungated_receipt_headings(doc_text: str) -> list[tuple[str, str]]:
+def ungated_receipt_headings(
+    doc_text: str, gated_headers: set[int]
+) -> list[tuple[str, str]]:
     """Headings a ``| File | What |`` table sits under in a receipt doc
     that the receipt files gate does NOT gate (issue #372). The table
     under such a heading is invisible to check 7; the caller warns, it
@@ -443,15 +564,20 @@ def ungated_receipt_headings(doc_text: str) -> list[tuple[str, str]]:
     is fine but the section's single table slot is already taken, so the
     row is a second table the parser never consumed.
 
-    Gated-ness is decided by :func:`walk_files_table_sections` itself, not
-    re-derived: every ``| File | What |`` header row whose line index the
-    gate's walk consumed is gated, and every other one is ungated (issue
-    #408). That fixes both shapes where a backward heading scan disagreed
-    with the parser -- a ``#`` line inside a fence between a gated heading
-    and its table (warned on a table the gate gates), and a second table
-    under one heading (silently skipped, the exact case #372 exists to
-    surface). The backward scan remains only to name a heading in the
-    warning text; it is message text, not a gate.
+    ``gated_headers`` are the header-row line indices the gate's walk
+    (:func:`walk_files_table_sections`) consumed in this same text, as
+    :func:`consumed_header_lines` extracts them. Gated-ness is decided by
+    that walk, not re-derived: every ``| File | What |`` header row whose
+    line index is in the set is gated, and every other one is ungated
+    (issue #408). The scan takes the set from its caller rather than
+    walking the receipt again (issue #702), so it can never disagree with
+    what the inventory gate resolved. That fixes both shapes where a
+    backward heading scan disagreed with the parser -- a ``#`` line
+    inside a fence between a gated heading and its table (warned on a
+    table the gate gates), and a second table under one heading
+    (silently skipped, the exact case #372 exists to surface). The
+    backward scan remains only to name a heading in the warning text; it
+    is message text, not a gate.
 
     The forward scan tracks fenced-code-block state (issue #420): a
     ``| File | What |`` header row inside a ``` or ~~~ fence is
@@ -473,11 +599,6 @@ def ungated_receipt_headings(doc_text: str) -> list[tuple[str, str]]:
     skips it either way.
     """
     lines = doc_text.splitlines()
-    gated_headers = {
-        header_line
-        for _, header_line, _ in walk_files_table_sections(doc_text)
-        if header_line >= 0
-    }
     unmatched: list[tuple[str, str]] = []
     fence_char = ""
     fence_len = 0
@@ -543,18 +664,6 @@ def ungated_files_table_warning(doc: str, heading: str, reason: str) -> str:
         "`<receipt-dir>/`) or document the artifacts in prose if they are "
         "not a committed-bytes inventory"
     )
-
-
-def check_ungated_receipt_tables(tracked: set[str], warnings: list[str]) -> None:
-    """Warn (never fail) when a receipt's table is shaped like a "Files in"
-    table but sits under a heading the gate cannot see (issue #372)."""
-    for doc in receipt_docs(tracked):
-        try:
-            text = (REPO_ROOT / doc).read_text(encoding="utf-8")
-        except OSError:
-            continue
-        for heading, reason in ungated_receipt_headings(text):
-            warnings.append(ungated_files_table_warning(doc, heading, reason))
 
 
 def files_table_coverage_clause(coverage: FilesTableCoverage) -> str:
@@ -682,9 +791,9 @@ def main() -> int:
 
     check_readmes(tracked, errors)
     check_raw_artifacts(tracked, errors)
-    check_markdown_links(tracked, errors)
-    coverage = check_receipt_files_tables(tracked, errors)
-    check_ungated_receipt_tables(tracked, warnings)
+    docs = load_link_check_docs(tracked)
+    check_markdown_links(docs, errors)
+    coverage = check_receipt_files_tables(docs, tracked, errors, warnings)
     check_testbench_attestation(tracked, errors)
     for spec in DERIVED_FILES:
         check_derived_fresh(tracked, errors, spec)

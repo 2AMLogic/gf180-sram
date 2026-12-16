@@ -23,13 +23,24 @@
 #     measured during review of PR #502 at 0d20c242;
 #   pass-through (exit 0) — every stubbed tool "succeeds" writing
 #     nothing (commit_report IS python3, so no committed report can be
-#     written), letting the run play through for the two rows fail-fast
+#     written), letting the run play through for the checks fail-fast
 #     cannot observe: the no-arg full-run ORDER (0r,0c,0,1-5,0a,0m,done
 #     — the trailing `done` banner is printed only by the full-run
 #     branch), and `--column-path --native` reaching the native
 #     sub-branch (`0n.`), with GF180_PDK_PATH pointed at a nonexistent
 #     dir so sim/lib/pdk_env.sh refuses the install check right after
-#     the 0n. banner — deterministic, no PDK needed.
+#     the 0n. banner — deterministic, no PDK needed. Section 7 reads the
+#     call log this mode leaves for the DRC summaries' --print and any
+#     read-only `status` call (issue #661). Section 8 pins tool selection:
+#     the --macro block's LVS alone reaches klt through uvx at the revision
+#     in layout/macro/klt-revision (issue #665), and every other uvx call
+#     still selects klt through the T1 pin in signoff/klt-version.
+#
+# The stubs live under an exec-capable fixture directory that
+# fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
+# stub for the real tool (issue #621), so each candidate's klt stub is
+# executed through its absolute path first, and the suite aborts if none
+# runs. Section 6 pins that gate.
 #
 # The last section re-introduces the pre-0d20c24 defect (empty first
 # argument routed to the full run) in a scratch COPY of the script and
@@ -45,13 +56,8 @@ TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GEN="$TEST_DIR/../../../layout/reports/generate.sh"
 REPO_ROOT="$(cd "$TEST_DIR/../../.." && pwd)"
 
-FX=""
-CANDS=()
-cleanup() {
-    local d
-    for d in "${CANDS[@]}"; do rm -rf "$d"; done
-}
-trap cleanup EXIT
+# shellcheck source=fixture-dir.sh
+source "$TEST_DIR/fixture-dir.sh"
 
 # make_stubs <dir> — build the stub set under <dir>/bin. One stub under
 # four names. It never touches the filesystem beyond the call log —
@@ -68,33 +74,9 @@ STUB
     for tool in klt uv uvx python3; do ln -s stub "$1/bin/$tool"; done
 }
 
-# stubs_exec <dir> — true only if the stub really executes from <dir>/bin
-# (a noexec mount makes it fail). Invoked by absolute path on purpose: a
-# PATH lookup silently skips a non-executable stub and falls through to
-# the REAL tool of the same name (issue #621), which is the failure this
-# gate exists to stop.
-stubs_exec() {
-    local log="$1/probe.log"
-    : > "$log"
-    STUB_LOG="$log" STUB_EXIT=0 "$1/bin/klt" probe >/dev/null 2>&1 || return 1
-    [ -s "$log" ]
-}
-
 # Pick an exec-capable fixture dir (the default tmp dir may be noexec);
 # abort before any generator run if none is.
-for base in "${TMPDIR:-/tmp}" /dev/shm "${XDG_RUNTIME_DIR:-}" "$HOME/.cache"; do
-    [ -n "$base" ] && [ -d "$base" ] || continue
-    cand="$(mktemp -d "$base/loom-test-generate-dispatch.XXXXXX" 2>/dev/null)" || continue
-    CANDS+=("$cand")
-    make_stubs "$cand"
-    if stubs_exec "$cand"; then FX="$cand"; break; fi
-done
-if [ -z "$FX" ]; then
-    echo "test-generate-dispatch: ABORT — no exec-capable directory for the tool stubs" \
-         "(tried TMPDIR, /tmp, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); the real generator" \
-         "was NOT run" >&2
-    exit 1
-fi
+fixture_select test-generate-dispatch loom-test-generate-dispatch "the real generator"
 
 CALL_LOG="$FX/calls.log"
 RC=0
@@ -233,8 +215,9 @@ printf '#!/usr/bin/env bash\nklt\n' > "$NX/fake-gen.sh"
 chmod +x "$NX/fallback/klt" "$NX/fake-gen.sh"
 sum_reports() { (cd "$REPO_ROOT" && find layout/reports -type f -print0 | sort -z | xargs -0 sha256sum); }
 SUM_BEFORE="$(sum_reports)"
-# The gate exactly as the top of this script applies it; the stand-in
-# generator calls `klt` by PATH lookup, which would reach the fallback.
+# The gate exactly as fixture-dir.sh applies it at the top of this script;
+# the stand-in generator calls `klt` by PATH lookup, which would reach the
+# fallback.
 if stubs_exec "$NX"; then
     GATE_PASSED=1
     PATH="$NX/bin:$NX/fallback:$PATH" "$NX/fake-gen.sh" || true
@@ -251,7 +234,72 @@ else
     pass "non-executable stubs detected; generator not run, fallback never ran, report bytes unchanged"
 fi
 
-echo "=== 7. committed reports untouched ==="
+echo "=== 7. DRC summaries print from the write itself: no read-only status call (pass-through stubs) ==="
+while read -r mode reports; do
+    run_gen pt "$mode"
+    if [ "$RC" -ne 0 ]; then
+        fail "$mode pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
+        continue
+    fi
+    bad=0
+    for report in $reports; do
+        writes="$(grep -cE "commit_report\.py commit \S+ $report " "$CALL_LOG" || true)"
+        if [ "$writes" -ne 1 ]; then
+            fail "$mode — $report written $writes time(s), want 1"
+            bad=1
+        elif ! grep -E "commit_report\.py commit \S+ $report " "$CALL_LOG" | grep -qF ' --print '; then
+            fail "$mode — the $report write carries no --print"
+            bad=1
+        fi
+    done
+    reads="$(grep -cF 'commit_report.py status ' "$CALL_LOG" || true)"
+    if [ "$reads" -ne 0 ]; then
+        fail "$mode — $reads read-only commit_report.py status call(s), want 0"
+        bad=1
+    fi
+    if [ "$bad" -eq 0 ]; then
+        pass "$mode — every DRC write prints its own summary; 0 read-only status calls"
+    fi
+done <<'EOF'
+--row-path layout/reports/drc-row-path.json
+--control layout/reports/drc-sram-ctrl.json layout/reports/drc-col-decode.json
+--column-path layout/reports/drc-column-precharge-slice.json layout/reports/drc-column-io-slice.json layout/reports/drc-column-band.json layout/reports/drc-column-abut.json
+EOF
+
+echo "=== 8. tool selection: the macro LVS alone runs at its own klt pin; every other uvx keeps the T1 pin (pass-through stubs) ==="
+# layout/macro/lvs.sh is the --macro block's LVS (issue #665): one `klt lvs`
+# through uvx at the revision in layout/macro/klt-revision, no standalone
+# extract of a scratch macro copy (the block's own flat `klt extract` of the
+# committed GDS, for extract-macro.json, is not one). The array64 and ERC
+# blocks keep selecting klt through `klayout-tools==$(cat signoff/klt-version)`,
+# which this pin must leave alone.
+T1_PIN="klayout-tools==$(cat "$REPO_ROOT/signoff/klt-version")"
+MACRO_PIN="uvx --from git+https://github.com/2AMLogic/klayout-tools@$(cat "$REPO_ROOT/layout/macro/klt-revision") "
+run_gen pt --macro
+MACRO_COMPARES="$(grep -cE '^uvx .*klt lvs \S*/lvs-macro-request\.json' "$CALL_LOG" || true)"
+MACRO_PINNED="$(grep -cF -- "$MACRO_PIN" "$CALL_LOG" || true)"
+MACRO_EXTRACTS="$(grep -cE '^klt extract .*\S*/macro-(leafpins|abstract)' "$CALL_LOG" || true)"
+if [ "$RC" -ne 0 ]; then
+    fail "--macro pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
+elif [ "$(keys_line "$FX/out")" != "0m." ]; then
+    fail "--macro — stage banners '$(keys_line "$FX/out")', want '0m.'"
+elif [ "$MACRO_COMPARES" != 1 ] || [ "$MACRO_PINNED" != 1 ] || [ "$MACRO_EXTRACTS" != 0 ]; then
+    fail "--macro — $MACRO_COMPARES macro compare(s), $MACRO_PINNED at the macro pin, $MACRO_EXTRACTS standalone extract(s) of a scratch macro copy; want 1, 1, 0"
+else
+    pass "--macro — one klt lvs through uvx at layout/macro/klt-revision; no standalone macro extract"
+fi
+run_gen pt
+OTHER_UVX="$(grep -E '^uvx ' "$CALL_LOG" | grep -cvF -- 'lvs-macro-request.json' || true)"
+OTHER_PINNED="$(grep -E '^uvx ' "$CALL_LOG" | grep -vF -- 'lvs-macro-request.json' | grep -cF -- "$T1_PIN" || true)"
+if [ "$RC" -ne 0 ]; then
+    fail "no-arg pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
+elif [ "$OTHER_UVX" -eq 0 ] || [ "$OTHER_UVX" != "$OTHER_PINNED" ]; then
+    fail "full run — $OTHER_PINNED of $OTHER_UVX uvx call(s) outside the macro LVS select $T1_PIN; want all"
+else
+    pass "full run — all $OTHER_UVX uvx call(s) outside the macro LVS still select $T1_PIN"
+fi
+
+echo "=== 9. committed reports untouched ==="
 AFTER="$(git -C "$REPO_ROOT" status --porcelain -- layout/reports)"
 if [ "$BEFORE" = "$AFTER" ]; then
     pass "git status --porcelain -- layout/reports unchanged (stubs never write committed reports)"

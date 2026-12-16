@@ -117,6 +117,7 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(_HERE, "..")))
 
+from design import check_macro_pins  # noqa: E402  (repo root put on sys.path above)
 from layout.common import L_METAL3, ROOT, load_module  # noqa: E402  (repo root put on sys.path above)
 
 MACRO_GDS = "layout/macro/sram_256x32.gds"
@@ -137,20 +138,38 @@ def _classify(name: str) -> tuple[str, str]:
     raise ValueError(f"unclassified port name: {name!r}")
 
 
+def _serialize_outline(bbox, dbu: float) -> dict:
+    return {
+        "x0": round(bbox.left * dbu, 6),
+        "y0": round(bbox.bottom * dbu, 6),
+        "x1": round(bbox.right * dbu, 6),
+        "y1": round(bbox.top * dbu, 6),
+    }
+
+
+def _serialize_base_pin(
+    name: str, layer_pair: tuple[int, int], x: int, y: int, direction: str, use: str, dbu: float
+) -> dict:
+    return {
+        "name": name,
+        "layer": list(layer_pair),
+        "x": round(x * dbu, 6),
+        "y": round(y * dbu, 6),
+        "direction": direction,
+        "use": use,
+    }
+
+
 def build_descriptor(array_gen, rows: int, cols: int) -> dict:
+    import klayout.db as kdb
+
     bitcell = array_gen.bitcell
 
     layout = array_gen.build(rows=rows, cols=cols)
     top = layout.cell(array_gen.TOP_CELL)
     dbu = layout.dbu
 
-    bbox = top.bbox()
-    outline = {
-        "x0": round(bbox.left * dbu, 6),
-        "y0": round(bbox.bottom * dbu, 6),
-        "x1": round(bbox.right * dbu, 6),
-        "y1": round(bbox.top * dbu, 6),
-    }
+    outline = _serialize_outline(top.bbox(), dbu)
 
     label_layers = (
         bitcell.L_METAL1_LBL,  # BL<col> / BLB<col> / WL<row> (issue #121)
@@ -162,21 +181,12 @@ def build_descriptor(array_gen, rows: int, cols: int) -> dict:
         layer_index = layout.find_layer(*layer_pair)
         if layer_index is None:
             continue
-        for shape in top.shapes(layer_index).each():
-            if not shape.is_text():
-                continue
+        for shape in top.shapes(layer_index).each(kdb.Shapes.STexts):
             text = shape.text
             name = text.string
             direction, use = _classify(name)
             pins.append(
-                {
-                    "name": name,
-                    "layer": [layer_pair[0], layer_pair[1]],
-                    "x": round(text.x * dbu, 6),
-                    "y": round(text.y * dbu, 6),
-                    "direction": direction,
-                    "use": use,
-                }
+                _serialize_base_pin(name, layer_pair, text.x, text.y, direction, use, dbu)
             )
 
     pins.sort(key=lambda p: p["name"])
@@ -189,14 +199,14 @@ def build_descriptor(array_gen, rows: int, cols: int) -> dict:
     }
 
 
-def build_macro_descriptor(gds_path: str, model_path: str, pins_mod) -> dict:
+def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
     """``klt.socket/1`` descriptor of the full macro: the top cell's bounding
-    box, and one pin per name of ``pins_mod.expected()`` where the GDS labels
-    it, classified from the model's port declarations."""
+    box, and one pin per name of ``check_macro_pins.expected()`` where the
+    GDS labels it, classified from the model's port declarations."""
     import klayout.db as kdb
 
-    names = pins_mod.expected()
-    directions = pins_mod.verilog_port_directions(model_path)
+    names = check_macro_pins.expected()
+    directions = check_macro_pins.verilog_port_directions(model_path)
     if sorted(directions) != sorted(names):
         raise SystemExit(f"{model_path}: its ports differ from the expected() pin list")
 
@@ -210,11 +220,9 @@ def build_macro_descriptor(gds_path: str, model_path: str, pins_mod) -> dict:
     labels = {}
     for layer_index in layout.layer_indexes():
         info = layout.get_info(layer_index)
-        for shape in top.shapes(layer_index).each():
-            if shape.is_text():
-                labels.setdefault(shape.text.string, []).append(
-                    ((info.layer, info.datatype), shape.text.x, shape.text.y)
-                )
+        for shape in top.shapes(layer_index).each(kdb.Shapes.STexts):
+            text = shape.text
+            labels.setdefault(text.string, []).append(((info.layer, info.datatype), text.x, text.y))
 
     pins = []
     for name in names:
@@ -222,14 +230,9 @@ def build_macro_descriptor(gds_path: str, model_path: str, pins_mod) -> dict:
         if len(hits) != 1:
             raise SystemExit(f"{gds_path}: {len(hits)} label(s) named {name} in {MACRO_TOP}, expected one")
         layer_pair, x, y = hits[0]
-        pin = {
-            "name": name,
-            "layer": list(layer_pair),
-            "x": round(x * dbu, 6),
-            "y": round(y * dbu, 6),
-            "direction": directions[name],
-            "use": SUPPLY_USE.get(name, "SIGNAL"),
-        }
+        pin = _serialize_base_pin(
+            name, layer_pair, x, y, directions[name], SUPPLY_USE.get(name, "SIGNAL"), dbu
+        )
         if name in SUPPLY_USE:
             pin["metal_layer"] = list(L_METAL3)
         pins.append(pin)
@@ -240,12 +243,7 @@ def build_macro_descriptor(gds_path: str, model_path: str, pins_mod) -> dict:
     return {
         "schema": "klt.socket/1",
         "name": MACRO_TOP,
-        "outline": {
-            "x0": round(bbox.left * dbu, 6),
-            "y0": round(bbox.bottom * dbu, 6),
-            "x1": round(bbox.right * dbu, 6),
-            "y1": round(bbox.top * dbu, 6),
-        },
+        "outline": _serialize_outline(bbox, dbu),
         "pins": pins,
         "power_ports": {},
     }
@@ -289,9 +287,8 @@ def main() -> None:
         write_descriptor(build_descriptor(array_gen, rows, cols), args.out)
 
     if args.target in ("all", "macro"):
-        pins_mod = load_module("_gen_socket_macro_pins", "design/check_macro_pins.py")
         descriptor = build_macro_descriptor(
-            os.path.join(ROOT, MACRO_GDS), os.path.join(ROOT, MACRO_MODEL), pins_mod
+            os.path.join(ROOT, MACRO_GDS), os.path.join(ROOT, MACRO_MODEL)
         )
         write_descriptor(descriptor, args.macro_out)
 

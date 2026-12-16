@@ -53,6 +53,7 @@ foundry's 5 um because the control block (171 um tall) sits below the array band
 from __future__ import annotations
 
 import argparse
+import itertools
 import os
 import sys
 
@@ -121,20 +122,25 @@ def snap(v: float) -> float:
     return round(round(v / 0.005) * 0.005, 3)
 
 
+def riser_gap(pts: dict[str, list[float]]) -> float:
+    """Smallest x distance between two risers on different nets (``pts``: net ->
+    riser x). Only neighbours in x order are scored: the closest pair on
+    different nets has a net transition between its endpoints, and an adjacent
+    transition is never farther apart than that pair."""
+    flat = sorted((x, n) for n, xs in pts.items() for x in xs)
+    return min(abs(a[0] - b[0]) for a, b in itertools.pairwise(flat) if a[1] != b[1])
+
+
 # ---------------------------------------------------------------------------
 # Source blocks
 # ---------------------------------------------------------------------------
-def source_labels(path: str) -> list[tuple[tuple[int, int], str, float, float]]:
-    ly = kdb.Layout()
-    ly.read(path)
-    top = ly.top_cells()[0]
+def source_labels(src: kdb.Layout, top: kdb.Cell) -> list[tuple[tuple[int, int], str, float, float]]:
     out = []
-    for li in ly.layer_indexes():
-        info = ly.get_info(li)
-        for s in top.shapes(li).each():
-            if s.is_text():
-                out.append(((info.layer, info.datatype), s.text.string,
-                            s.text.x * ly.dbu, s.text.y * ly.dbu))
+    for li in src.layer_indexes():
+        info = src.get_info(li)
+        for s in top.shapes(li).each(kdb.Shapes.STexts):
+            out.append(((info.layer, info.datatype), s.text.string,
+                        s.text.x * src.dbu, s.text.y * src.dbu))
     return out
 
 
@@ -146,18 +152,20 @@ def strip_texts(layout: kdb.Layout, cell: kdb.Cell) -> None:
         c = layout.cell(ci)
         for li in layout.layer_indexes():
             sh = c.shapes(li)
-            for s in [s for s in sh.each() if s.is_text()]:
+            for s in list(sh.each(kdb.Shapes.STexts)):
                 sh.erase(s)
 
 
-def import_block(layout: kdb.Layout, name: str, path: str) -> kdb.Cell:
+def import_block(layout: kdb.Layout, name: str, path: str
+                 ) -> tuple[kdb.Cell, list[tuple[tuple[int, int], str, float, float]]]:
     src = kdb.Layout()
     src.read(path)
     top = src.top_cells()[0]
+    labels = source_labels(src, top)
     dst = layout.create_cell(name)
     dst.copy_tree(top)
     strip_texts(layout, dst)
-    return dst
+    return dst, labels
 
 
 def import_half(layout: kdb.Layout) -> kdb.Cell:
@@ -170,7 +178,10 @@ def import_half(layout: kdb.Layout) -> kdb.Cell:
 
 def check_half_against_committed(layout: kdb.Layout, half: kdb.Cell) -> None:
     """The half must be columns 0..63 of the committed 64 x 128 array, layer by
-    layer (the committed file's wider Metal3 straps clipped to the half)."""
+    layer (the committed file's wider Metal3 straps clipped to the half).
+
+    Neither side is merged first: the XOR compares each side as the union of
+    its polygons, so an unmerged region gives the same verdict (issue #796)."""
     ref = kdb.Layout()
     ref.read(ARRAY64_GDS)
     rtop = ref.cell("sram_64x128_array")
@@ -183,8 +194,6 @@ def check_half_against_committed(layout: kdb.Layout, half: kdb.Cell) -> None:
         hi = layout.find_layer(*lp)
         r = kdb.Region(rtop.begin_shapes_rec_touching(ri, win)) & kdb.Region(win)
         h = kdb.Region(half.begin_shapes_rec(hi)) if hi is not None else kdb.Region()
-        r.merge()
-        h.merge()
         if not (r ^ h).is_empty():
             raise SystemExit(f"half array differs from the committed 64x128 array on {lp}")
         n += 1
@@ -232,12 +241,13 @@ def build() -> kdb.Layout:
     ly = m.ly
     m.top = ly.create_cell(TOP_CELL)
 
-    cells = {n: import_block(ly, n, os.path.join(ROOT, p)) for n, p in BLOCKS.items()}
+    cells, lab = {}, {}
+    for n, p in BLOCKS.items():
+        cells[n], lab[n] = import_block(ly, n, os.path.join(ROOT, p))
     half = import_half(ly)
     check_half_against_committed(ly, half)
 
     # -- source geometry read back from the committed blocks ---------------------
-    lab = {n: source_labels(os.path.join(ROOT, p)) for n, p in BLOCKS.items()}
     bb = {n: cells[n].dbbox() for n in cells}
     io_h, pre_h = bb["io_slice"].height(), bb["precharge_slice"].height()
     assert abs(bb["io_slice"].width() - SLICE_W) < 1e-6
@@ -390,8 +400,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     for step in range(0, 800):
         dx = step * 0.005
         pts, _, _ = top_xs(dx)
-        flat = [(x, n) for n, xs in pts.items() for x in xs]
-        gap = min(abs(a[0] - b[0]) for i, a in enumerate(flat) for b in flat[i + 1:] if a[1] != b[1])
+        gap = riser_gap(pts)
         if best is None or gap > best[0] + 1e-9:
             best = (gap, dx)
     gap, dx_c = best

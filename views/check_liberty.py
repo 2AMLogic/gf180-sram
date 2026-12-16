@@ -3,10 +3,12 @@
 
 ``views/liberty/*.lib`` and ``views/reports/sram_256x32.liberty-coverage.json``
 are written by ``views/gen_liberty.py``. This checker does not import the
-generator: it reads the delivered Liberty back with its own parser of the
-Liberty grammar and fails on
+generator (it shares only ``views/liberty_corner.py``, the corner naming
+rule and the reader of the decision record's corner table): it reads the
+delivered Liberty back with its own parser of the Liberty grammar and fails on
 
-* a file that is not ASCII, does not parse, or repeats an attribute;
+* a file that is not ASCII, does not parse, or states one attribute twice
+  in a group (the library's ``voltage_map`` once per supply);
 * a ``library`` whose name is not its file stem and the corner the decision
   record's table maps it to, or whose ``nom_temperature`` / ``nom_voltage`` /
   operating conditions are not that corner's;
@@ -22,15 +24,17 @@ Liberty grammar and fails on
   minimum ``CLK`` pulse width;
 * a value the coverage report does not trace to a record row. Every table in
   the file must be one entry of the report (same pin, type, ``when`` and
-  table, same numbers); the report's record text must be a cell of that
-  corner's own row in the record it cites; reading that cell's conservative
-  end again -- the closed end of a bracket, the last crossing, the smallest
-  width that passed -- must give the number in the file; and the row must be
-  a clean PASS by this checker's own reading of it;
+  table, each index axis and the numbers). The cited cell must belong to that
+  corner's row and, for CLK-to-Q, to the table's edge column. Its conservative
+  end -- the closed end of a bracket, the last crossing, the smallest width
+  that passed -- must give the number in the file, and the row must be a
+  clean PASS by this checker's own reading of it;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * with ``--fresh``, a file that differs byte for byte from what the generator
   writes now (it is run twice, so the output is checked deterministic too).
+  Each delivered file is read once per invocation: the bytes the report and
+  the Liberty texts are parsed from are the ones compared.
 
 Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 
@@ -41,6 +45,7 @@ Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import subprocess
@@ -52,9 +57,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
+sys.path.insert(0, str(ROOT))
 
 from corner_matrix import corner_ids  # noqa: E402
+from design import check_macro_pins  # noqa: E402
+from liberty_corner import (  # noqa: E402
+    CornerNameError,
+    CornerTableError,
+    corner_parts,
+    corner_table,
+    liberty_corner,
+)
 
 MACRO = "sram_256x32"
 LIB_SUBDIR = "liberty"
@@ -63,7 +78,6 @@ SCHEMA = "gf180-sram/liberty-coverage/1"
 GENERATOR = HERE / "gen_liberty.py"
 MODEL = ROOT / "views" / "sram_256x32.v"
 DECISION = ROOT / "spec" / "macro-interface-decision.md"
-LIB_TEMP = {"-40": "n40C", "25": "025C", "125": "125C"}
 TIMING_TYPES = ("setup_rising", "hold_rising", "rising_edge", "min_pulse_width")
 TIMING_ATTRS = ("related_pin", "timing_type", "timing_sense", "when")
 TABLES = ("rise_constraint", "fall_constraint", "cell_rise", "cell_fall")
@@ -89,6 +103,7 @@ CLKQ_HEAD = [
     "unmeasured arcs",
     "verdict",
 ]
+CLKQ_COLUMNS = {"cell_rise": 2, "cell_fall": 3}
 PULSE_HEAD = [
     "Corner",
     "min CLK high (ns)",
@@ -96,6 +111,7 @@ PULSE_HEAD = [
     "min CLK low (ns)",
     "low-axis map",
 ]
+PULSE_SECTION = "Result"
 
 
 class LibertyError(ValueError):
@@ -103,16 +119,15 @@ class LibertyError(ValueError):
 
 
 _TOKEN = re.compile(
-    r"\s+|\\[ \t]*\r?\n"
-    r"|/\*.*?\*/|//[^\n]*"
-    r'|"(?:[^"\\\n]|\\.)*"'
-    r"|[(){};:,]"
-    r'|[^\s(){};:,"\\/]+|[/\\]',
+    r"(?P<skip>\s+|\\[ \t]*\r?\n|/\*.*?\*/|//[^\n]*)"
+    r'|(?P<string>"(?:[^"\\\n]|\\[^\n])*")'
+    r'|(?P<escaped_lf>"(?:[^"\\\n]|\\.)*")'
+    r"|(?P<punct>[(){};:,])"
+    r'|(?P<word>[^\s(){};:,"\\/]+|[/\\])',
     re.S,
 )
-_SKIP = re.compile(r"\s+|\\[ \t]*\r?\n|/\*.*?\*/|//[^\n]*", re.S)
 _ESCAPE = re.compile(r"\\(.)", re.S)
-_WORD = re.compile(r'"(?:[^"\\\n]|\\.)*"|[^\s(){};:,"\\/]+|[/\\]')
+WORDS = ("string", "word")
 
 
 class Group:
@@ -143,11 +158,13 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     does not cover is an error, never skipped. Accepted: ``/* */`` and ``//``
     comments, backslash line continuations, simple and complex attributes
     (the semicolon after a complex attribute may be omitted, as vendor
-    libraries do after a table's values) and named groups with one argument."""
+    libraries do after a table's values) and named groups with one argument.
+    A quoted string with an escaped line feed is a token, but no name or
+    value."""
     tokens = [
-        (m.group(), m.start())
+        (m.group(), m.start(), m.lastgroup)
         for m in _TOKEN.finditer(text)
-        if not _SKIP.fullmatch(m.group())
+        if m.lastgroup != "skip"
     ]
     if not tokens:
         raise LibertyError(f"{label}: no Liberty statements")
@@ -156,19 +173,19 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     def line(pos: int) -> str:
         return f"{label} line {text.count(chr(10), 0, pos) + 1}"
 
-    def take(expected: str | None = None) -> tuple[str, int]:
+    def take(expected: str | None = None) -> tuple[str, int, str]:
         nonlocal index
         if index >= len(tokens):
             raise LibertyError(f"{label}: unexpected end of file")
-        tok, pos = tokens[index]
+        tok, pos, kind = tokens[index]
         if expected is not None and tok != expected:
             raise LibertyError(f"{line(pos)}: expected {expected!r}, found {tok!r}")
         index += 1
-        return tok, pos
+        return tok, pos, kind
 
     def word() -> tuple[str, int]:
-        tok, pos = take()
-        if not _WORD.fullmatch(tok):
+        tok, pos, kind = take()
+        if kind not in WORDS:
             raise LibertyError(f"{line(pos)}: expected a name or value, found {tok!r}")
         return tok, pos
 
@@ -186,6 +203,15 @@ def parse_liberty(text: str, label: str) -> list[Group]:
             take(",")
         return out
 
+    def one_arg(name: str, pos: int, vals: list[str]) -> str | None:
+        """A group's argument: the one value ``vals`` may hold, or an error
+        naming the line of the group's name."""
+        if len(vals) > 1:
+            raise LibertyError(
+                f"{line(pos)}: {name} takes at most one argument, found {vals}"
+            )
+        return vals[0] if vals else None
+
     def body(g: Group) -> Group:
         """The statements of a group: ``name : value ;``, ``name (args) ;`` or
         a subgroup, until the closing brace."""
@@ -196,7 +222,7 @@ def parse_liberty(text: str, label: str) -> list[Group]:
             if tokens[index][0] == "}":
                 take()
                 return g
-            start, (name, pos), tok = index, word(), take()[0]
+            (name, pos), tok = word(), take()[0]
             if tok == ":":
                 value = word()[0]
                 take(";")
@@ -205,8 +231,10 @@ def parse_liberty(text: str, label: str) -> list[Group]:
                 vals = args()
                 take(")")
                 if tokens[index][0] == "{":
-                    index = start
-                    g.groups.append(group())
+                    take("{")
+                    g.groups.append(
+                        body(Group(unquote(name), one_arg(name, pos, vals)))
+                    )
                     continue
                 if tokens[index][0] == ";":
                     take()
@@ -222,12 +250,7 @@ def parse_liberty(text: str, label: str) -> list[Group]:
         tok = take()[0]
         arg = None
         if tok == "(":
-            vals = args()
-            if len(vals) > 1:
-                raise LibertyError(
-                    f"{line(pos)}: {name} takes at most one argument, found {vals}"
-                )
-            arg = vals[0] if vals else None
+            arg = one_arg(name, pos, args())
             take(")")
             tok = take()[0]
         if tok != "{":
@@ -242,9 +265,20 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     return out
 
 
-def shown(values: list[Decimal] | None) -> str:
+def shown(values: list[Decimal]) -> str:
     """A number list for a message, as plain numbers: `[-0.50, 0.75]`."""
-    return "None" if values is None else "[" + ", ".join(str(v) for v in values) + "]"
+    return "[" + ", ".join(str(v) for v in values) + "]"
+
+
+def shown_axes(axes: tuple[list[Decimal], list[Decimal]]) -> str:
+    """A table's two index axes for a message: `[0.080] x [0.020, 0.100]`."""
+    return " x ".join(shown(a) for a in axes)
+
+
+def shown_group(g: Group) -> str:
+    """A group for a message, as the grammar writes it: `pin (CLK)`,
+    `timing ()`."""
+    return f"{g.name} ({g.arg})" if g.arg is not None else f"{g.name} ()"
 
 
 def numbers(text: str) -> list[Decimal]:
@@ -261,44 +295,25 @@ def numbers(text: str) -> list[Decimal]:
 def expected_pins() -> tuple[list[str], dict[str, str]]:
     """``(every pin bit, {pin bit: liberty direction})`` from the single owner
     of the pin list and from the behavioural model the LEF is checked against."""
-    sys.path.insert(0, str(ROOT))
-    from layout.common import load_module  # noqa: E402  (path-injected import)
-
-    pins = load_module("_check_macro_pins_liberty", "design/check_macro_pins.py")
     directions = {
         pin: {"INPUT": "input", "OUTPUT": "output", "INOUT": "inout"}[d]
-        for pin, d in pins.verilog_port_directions(str(MODEL)).items()
+        for pin, d in check_macro_pins.verilog_port_directions(str(MODEL)).items()
     }
-    return pins.expected(), directions
-
-
-_SPEC_ROW = re.compile(
-    r"^\| `(?P<sim>\w+_-?\d+c_(?P<volt>[\d.]+)v)` \| `(?P<lib>\w+)` \| (?P<volt2>[\d.]+) \|"
-)
-_CORNER_PARTS = re.compile(r"(\w+)_(-?\d+)c_([\d.]+)v")
+    return check_macro_pins.expected(), directions
 
 
 def spec_corners() -> dict[str, tuple[str, str]]:
-    """``{Liberty corner: (sim/ corner id, volts)}`` from the decision record's
-    own 27-row table; the Liberty name must be what its rule makes of the id."""
-    out = {}
-    for line in DECISION.read_text().splitlines():
-        m = _SPEC_ROW.match(line.strip())
-        if m:
-            process, temp, vdd = _CORNER_PARTS.fullmatch(m.group("sim")).groups()
-            if (
-                m.group("lib") != f"{process}_{LIB_TEMP[temp]}_{vdd.replace('.', 'v')}"
-                or m.group("volt2") != vdd
-            ):
-                raise LibertyError(
-                    f"{DECISION.name}: row {m.group('sim')} does not follow its own naming rule"
-                )
-            out[m.group("lib")] = (m.group("sim"), vdd)
-    if len(out) != len(corner_ids()):
-        raise LibertyError(
-            f"{DECISION.name}: {len(out)} corner rows, the matrix has {len(corner_ids())}"
-        )
-    return out
+    """``{Liberty corner: (sim/ corner id, volts)}``: the decision record's
+    corner table by Liberty name, a projection of the one read
+    (:func:`liberty_corner.corner_table`) whose failure is this checker's
+    ``LibertyError``."""
+    try:
+        return {
+            row["liberty"]: (sim, row["volt"])
+            for sim, row in corner_table(DECISION).items()
+        }
+    except CornerTableError as exc:
+        raise LibertyError(str(exc)) from exc
 
 
 _HEADING = re.compile(r"^#{3,4} (.*)$")
@@ -307,12 +322,12 @@ _CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+)
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 
 
-def record_tables(path: Path) -> dict[str, dict]:
+def record_tables(path: Path) -> RecordTables:
     """``{section heading: {"head": columns, "rows": {label: cells}}}`` over the
     first markdown table of every ``###``/``####`` section of a record (the
     per-corner table; the raw pass/fail maps that follow an arc table are not
     read)."""
-    out: dict[str, dict] = {}
+    out = RecordTables()
     name = None
     for line in path.read_text().splitlines():
         m = _HEADING.match(line)
@@ -356,8 +371,11 @@ def clean_bracket(kind: str, cell: str) -> bool:
 def row_is_clean(table: dict, row: list[str]) -> bool:
     """Whether a per-corner row is a clean PASS by this checker's own reading:
     a CLK-to-Q row with every arc timed, no glitch and verdict PASS; an arc
-    row with a complete sweep and two clean brackets."""
+    row with a complete sweep and two clean brackets. Per parsed record,
+    :meth:`RecordTables.is_clean` answers this once for each table and corner."""
     if table["head"] == CLKQ_HEAD:
+        if len(row) != len(CLKQ_HEAD):
+            return False
         _, words, rise, fall, arcs, _multi, glitch, missing, unmeasured, verdict = row
         return (
             verdict == "PASS"
@@ -375,6 +393,27 @@ def row_is_clean(table: dict, row: list[str]) -> bool:
     )
 
 
+class RecordTables(dict[str, dict]):
+    """The tables of one parsed record. A timing row's clean-PASS verdict is
+    read once per table and corner and shared by every check that asks for it,
+    the coverage pass and the value trace alike; the verdicts belong to this
+    parse, so another record or a fixture override starts empty."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._clean: dict[tuple[int, str], tuple[dict, bool]] = {}
+
+    def is_clean(self, table: dict, cid: str) -> bool:
+        """:func:`row_is_clean` on `table`'s row for `cid`, evaluated on the
+        first ask. The entry keeps the table itself, so its ``id`` cannot be
+        recycled while the verdict lives."""
+        key = (id(table), cid)
+        hit = self._clean.get(key)
+        if hit is None:
+            hit = self._clean[key] = (table, row_is_clean(table, table["rows"][cid]))
+        return hit[1]
+
+
 def deck_row(
     tables: dict[str, dict], deck: str, cid: str
 ) -> tuple[dict | None, list[str] | None]:
@@ -384,11 +423,35 @@ def deck_row(
 
 
 def pulse_row(tables: dict[str, dict], label: str) -> list[str] | None:
-    """The corner's row of the pulse record's result table."""
-    for table in tables.values():
-        if table["head"] == PULSE_HEAD and label in table["rows"]:
-            return table["rows"][label]
-    return None
+    """The corner's row of the pulse record's ``Result`` table -- the section
+    the generator reads -- and only when that table carries the pulse header:
+    an unrelated section with the same column labels is not the source."""
+    table = tables.get(PULSE_SECTION)
+    if table is None or table["head"] != PULSE_HEAD:
+        return None
+    return table["rows"].get(label)
+
+
+def repeated_attributes(g: Group, above: str = "") -> list[str]:
+    """``{path} repeats {attribute}`` for every attribute `g` states more than
+    once, then the same for each subgroup in file order: `path` is the groups
+    from the library down through `above` to `g`. A simple and a complex
+    attribute of one name collide, but the library's ``voltage_map`` calls
+    are keyed by the supply each maps, so VDD and VSS coexist."""
+    path = f"{above} / {shown_group(g)}" if above else shown_group(g)
+    stated = [n for n, _ in g.attrs]
+    for key, args in g.calls:
+        if g.name == "library" and key == "voltage_map":
+            key = f"voltage_map ({args[0]})" if args else "voltage_map ()"
+        stated.append(key)
+    out = [
+        f"{path} repeats {key}"
+        for key in dict.fromkeys(stated)
+        if stated.count(key) > 1
+    ]
+    for sub in g.groups:
+        out += repeated_attributes(sub, path)
+    return out
 
 
 def check_lib(
@@ -415,10 +478,11 @@ def check_lib(
             f"{label}: expected one library group, found {[g.name for g in top]}"
         ]
     lib = top[0]
+    errors += [f"{where}: {e}" for e in repeated_attributes(lib)]
     try:
         sim, volts = spec[entry["liberty_corner"]]
-        _process, temp, vdd = _CORNER_PARTS.fullmatch(entry["corner_id"]).groups()
-    except (KeyError, AttributeError, TypeError):
+        _process, temp, vdd = corner_parts(entry["corner_id"])
+    except (KeyError, TypeError, CornerNameError):
         return errors + [
             f"{where}: the coverage entry does not name a corner of the decision record's table"
         ]
@@ -553,9 +617,9 @@ def check_lib(
                 f"{where}: {name} direction {direction!r}, the model's is {directions[owner_bits[0]]!r}"
             )
         allowed = ("voltage_name", "pg_type") if g.name == "pg_pin" else PIN_ATTRS
-        if len(set(g.names())) != len(g.names()) or set(g.names()) - set(allowed):
+        if set(g.names()) - set(allowed):
             errors.append(
-                f"{where}: {name} carries {g.names()}, expected distinct names among {allowed}"
+                f"{where}: {name} carries {g.names()}, expected names among {allowed}"
             )
     if "CLK" not in owners or owners["CLK"][1].attr("clock") not in (
         "true",
@@ -567,9 +631,9 @@ def check_lib(
     for name, (_direction, g, _bits) in owners.items():
         for t in g.sub("timing"):
             names = t.names()
-            if len(set(names)) != len(names) or set(names) - set(TIMING_ATTRS):
+            if set(names) - set(TIMING_ATTRS):
                 errors.append(
-                    f"{where}: {name} timing() attributes {names} are repeated or unknown"
+                    f"{where}: {name} timing() attributes {names} are unknown"
                 )
             kind, related, when, sense = (
                 t.attr("timing_type"),
@@ -621,17 +685,17 @@ def check_lib(
                     vals = numbers(", ".join(s.call("values")))
                     if s.arg == "scalar":
                         shape = len(vals) == 1
-                        index = None
+                        index = ([], [])
                     else:
-                        i1, i2 = (
-                            numbers(", ".join(s.call("index_1"))),
-                            numbers(", ".join(s.call("index_2"))),
+                        index = tuple(
+                            numbers(", ".join(s.call(a)))
+                            for a in ("index_1", "index_2")
                         )
+                        i1, i2 = index
                         shape = (
                             len(templates.get(s.arg, [])) == 2
                             and len(vals) == len(i1) * len(i2) > 0
                         )
-                        index = i1 + i2
                 except LibertyError as exc:
                     errors.append(f"{where}: {s.name} ({s.arg}): {exc}")
                     continue
@@ -664,11 +728,15 @@ def check_lib(
             )
         else:
             t = want[key]
-            try:
-                expected, index = (
-                    [Decimal(v) for v in t["values"]],
-                    [Decimal(v) for v in t.get("index_1", []) + t.get("index_2", [])],
+            raw_axes = (t.get("index_1", []), t.get("index_2", []))
+            if not all(isinstance(axis, list) for axis in raw_axes):
+                errors.append(
+                    f"{where}: coverage entry {key} requires JSON arrays for index_1 and index_2"
                 )
+                continue
+            try:
+                expected = [Decimal(v) for v in t["values"]]
+                axes = tuple([Decimal(v) for v in axis] for axis in raw_axes)
             except (KeyError, InvalidOperation, TypeError):
                 errors.append(f"{where}: coverage entry {key} has no numeric values")
                 continue
@@ -677,9 +745,10 @@ def check_lib(
                     f"{where}: {key[3]} of {key[0]} {key[1]} ({key[2]!r}) reads {shown(found[key]['values'])}, "
                     f"the coverage report says {shown(expected)}"
                 )
-            if found[key]["index"] != (index or None):
+            if found[key]["index"] != axes:
                 errors.append(
-                    f"{where}: {key[3]} of {key[0]} {key[1]} is indexed {shown(found[key]['index'])}, the coverage report says {shown(index)}"
+                    f"{where}: {key[3]} of {key[0]} {key[1]} is indexed {shown_axes(found[key]['index'])}, "
+                    f"the coverage report says {shown_axes(axes)}"
                 )
     return errors
 
@@ -712,7 +781,7 @@ def pulse_axis_is_clean(row: list[str], axis: str) -> bool:
 
 
 def check_traced(
-    entry: dict, timing: dict[str, dict], pulse: dict[str, dict]
+    entry: dict, timing: RecordTables, pulse: dict[str, dict]
 ) -> list[str]:
     """Every value of one shipped corner's coverage entry is the conservative
     end of a cell in that corner's own row of the record it cites, and that
@@ -726,10 +795,18 @@ def check_traced(
                 f"{cid}: {t['pin']} {t['table']} coverage entry has unequal values / record / deck lists"
             )
             continue
+        record_file = t["record_file"]
+        clkq_column = CLKQ_COLUMNS.get(t["table"])
+        if clkq_column is not None and record_file != "timing_record":
+            errors.append(
+                f"{cid}: {t['pin']} {t['table']} requires timing_record for CLK-to-Q, "
+                f"got {record_file!r}"
+            )
+            continue
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
-            if t["record_file"] == "pulse_record":
+            if record_file == "pulse_record":
                 row = pulse_row(pulse, t["record_corner"][i])
                 if row is None or len(row) != len(PULSE_HEAD):
                     errors.append(
@@ -747,19 +824,32 @@ def check_traced(
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a pulse axis whose width does not follow from its map: {row}"
                     )
-            elif t["record_file"] == "timing_record":
+            elif record_file == "timing_record":
                 table, row = deck_row(timing, deck, cid)
                 if row is None:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites {deck}, which has no row for this corner in the timing record"
                     )
                     continue
-                if record not in row or row.count(record) != 1:
+                if clkq_column is not None:
+                    if table["head"] != CLKQ_HEAD or len(row) != len(CLKQ_HEAD):
+                        errors.append(
+                            f"{cid}: {t['pin']} {t['table']} requires a {deck} row "
+                            "with the expected CLK-to-Q columns"
+                        )
+                        continue
+                    if record != row[clkq_column]:
+                        errors.append(
+                            f"{cid}: {t['pin']} {t['table']} cites {record!r}, "
+                            f"but the {CLKQ_HEAD[clkq_column]} column of {deck} contains {row[clkq_column]!r}"
+                        )
+                        continue
+                elif row.count(record) != 1:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
                     )
                     continue
-                if not row_is_clean(table, row):
+                if not timing.is_clean(table, cid):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a row that is not a clean PASS: {row[1:]}"
                     )
@@ -771,7 +861,7 @@ def check_traced(
                     )
             else:
                 errors.append(
-                    f"{cid}: {t['pin']} {t['table']} cites {t['record_file']!r}, which is no record"
+                    f"{cid}: {t['pin']} {t['table']} cites {record_file!r}, which is no record"
                 )
                 continue
             try:
@@ -784,7 +874,7 @@ def check_traced(
     return errors
 
 
-def check_omitted(entry: dict, timing: dict[str, dict]) -> list[str]:
+def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
     """An omitted corner names, for each deck it lacks, cells of its own row
     (each behind its column title) -- and each deck's row is indeed not a
     clean PASS, or the deck has no table in the record at all."""
@@ -820,7 +910,7 @@ def check_omitted(entry: dict, timing: dict[str, dict]) -> list[str]:
                 )
         if not parts:
             errors.append(f"{cid}: omitted for {deck} without a reason")
-        elif row_is_clean(table, row):
+        elif timing.is_clean(table, cid):
             errors.append(
                 f"{cid}: omitted for {deck} although its row is a clean PASS: {row}"
             )
@@ -828,7 +918,7 @@ def check_omitted(entry: dict, timing: dict[str, dict]) -> list[str]:
 
 
 def check_coverage(
-    report: dict, lib_dir: Path, timing: dict[str, dict], pulse: dict[str, dict]
+    report: dict, lib_dir: Path, timing: RecordTables, pulse: dict[str, dict]
 ) -> list[str]:
     """The report is the ratified matrix split once each into shipped corners
     with a file and omitted corners with their rows' own text."""
@@ -874,40 +964,72 @@ def check_coverage(
             errors.append(f"{cid}: shipped with no tables")
         for heading, table in decks.items():
             row = table["rows"].get(cid)
-            if row is not None and not row_is_clean(table, row):
+            if row is not None and not timing.is_clean(table, cid):
                 errors.append(
                     f"{cid}: shipped although its {heading} row is not a clean PASS: {row[1:]}"
                 )
     return errors
 
 
-def check_out_dir(
-    out_dir: Path, timing: Path | None = None, pulse: Path | None = None
-) -> list[str]:
-    """Every failure of the views under `out_dir`; [] when they pass."""
+class DeliveredFiles(dict[Path, bytes]):
+    """The delivered files under one out-dir, each opened once per
+    invocation: the coverage report and every Liberty text are parsed from
+    the bytes kept here, and ``--fresh`` compares those same bytes with a
+    regeneration, so a file replaced in between is compared as it was
+    validated. The bytes belong to one invocation: another out-dir, or a
+    standalone call of a check, starts empty."""
+
+    def raw(self, path: Path) -> bytes:
+        """The file's bytes, read on the first ask."""
+        hit = self.get(path)
+        if hit is None:
+            hit = self[path] = path.read_bytes()
+        return hit
+
+    def text(self, path: Path) -> str:
+        """:meth:`Path.read_text`'s text of the file: its bytes decoded in
+        the locale's encoding, every line ending read as a newline."""
+        return io.TextIOWrapper(
+            io.BytesIO(self.raw(path)), encoding=io.text_encoding(None)
+        ).read()
+
+
+def validate_out_dir(
+    out_dir: Path,
+    timing: Path | None = None,
+    pulse: Path | None = None,
+    delivered: DeliveredFiles | None = None,
+) -> tuple[list[str], str | None]:
+    """Every failure of the views under `out_dir` and, when there is none, the
+    PASS line the CLI prints -- both from the one coverage report the checks
+    read, its counts never read back from the file. `[]` when they pass;
+    beside any error the line is `None`. The report and the Liberty texts
+    are read through `delivered`, the per-invocation byte store (a fresh one
+    when none is given) that :func:`check_fresh` compares from too."""
+    delivered = DeliveredFiles() if delivered is None else delivered
     report_path = out_dir / COVERAGE_REPORT
     try:
-        report = json.loads(report_path.read_text())
+        report = json.loads(delivered.text(report_path))
     except (OSError, ValueError) as exc:
-        return [f"{report_path}: {exc}"]
+        return [f"{report_path}: {exc}"], None
     sources = report.get("sources", {})
     if not isinstance(sources, dict) or not {"timing_record", "pulse_record"} <= set(
         sources
     ):
-        return [f"{report_path}: names no timing_record and pulse_record"]
+        return [f"{report_path}: names no timing_record and pulse_record"], None
     errors = []
     try:
         spec, (pins, directions) = spec_corners(), expected_pins()
         timing_tables = record_tables(timing or ROOT / sources["timing_record"])
         pulse_tables = record_tables(pulse or ROOT / sources["pulse_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
-        return [f"cannot read the ratified interface or the records: {exc}"]
+        return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
     errors += check_coverage(report, out_dir / LIB_SUBDIR, timing_tables, pulse_tables)
     for entry in report.get("shipped", []):
         path = out_dir / str(entry.get("file", ""))
         try:
-            text = path.read_text()
+            text = delivered.text(path)
         except OSError as exc:
             errors.append(f"{entry.get('corner_id')}: {exc}")
             continue
@@ -918,13 +1040,36 @@ def check_out_dir(
             errors.append(
                 f"{path.name}: coverage entry cannot be read: {type(exc).__name__}: {exc}"
             )
-    return errors
+    if errors:
+        return errors, None
+    return [], (
+        f"PASS: {report['shipped_count']} Liberty views parse, carry the 109-pin interface, their corner's own "
+        f"operating conditions and every required timing check, and trace every value to a clean PASS row of "
+        f"their record; {report['omitted_count']} corner(s) omitted with the record's own text"
+    )
 
 
-def check_fresh(out_dir: Path, timing: Path | None, pulse: Path | None) -> list[str]:
+def check_out_dir(
+    out_dir: Path, timing: Path | None = None, pulse: Path | None = None
+) -> list[str]:
+    """:func:`validate_out_dir`'s diagnostics alone."""
+    return validate_out_dir(out_dir, timing, pulse)[0]
+
+
+def check_fresh(
+    out_dir: Path,
+    timing: Path | None,
+    pulse: Path | None,
+    delivered: DeliveredFiles | None = None,
+) -> list[str]:
     """Regenerate twice into scratch directories and compare byte for byte
-    with `out_dir`: the committed views are what the generator writes now,
-    and what it writes is deterministic."""
+    with the delivered files under `out_dir` -- every file directly in its
+    `liberty/` and its coverage report, the paths the generator writes, so a
+    backup kept elsewhere under `out_dir` is not one of them -- each read once
+    per invocation through `delivered` (a fresh one when none is given): the
+    committed views are what the generator writes now, and what it writes is
+    deterministic."""
+    delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
     with (
         tempfile.TemporaryDirectory() as first,
@@ -954,10 +1099,11 @@ def check_fresh(out_dir: Path, timing: Path | None, pulse: Path | None) -> list[
         if runs[0] != runs[1]:
             errors.append("the generator is not deterministic: two runs differ")
         committed = {
-            str(p.relative_to(out_dir)): p.read_bytes()
-            for p in sorted(out_dir.rglob("*"))
+            str(p.relative_to(out_dir)): delivered.raw(p)
+            for p in sorted(
+                [*(out_dir / LIB_SUBDIR).glob("*"), out_dir / COVERAGE_REPORT]
+            )
             if p.is_file()
-            and (p.parent.name == LIB_SUBDIR or p.name == Path(COVERAGE_REPORT).name)
         }
         for name in sorted(set(committed) | set(runs[0])):
             if name not in committed:
@@ -993,21 +1139,18 @@ def main(argv=None) -> int:
         help="also regenerate (twice) and compare byte for byte",
     )
     a = ap.parse_args(argv)
-    errors = check_out_dir(a.out_dir, a.timing_record, a.pulse_record)
+    delivered = DeliveredFiles()
+    errors, summary = validate_out_dir(
+        a.out_dir, a.timing_record, a.pulse_record, delivered
+    )
     if a.fresh:
-        errors += check_fresh(a.out_dir, a.timing_record, a.pulse_record)
+        errors += check_fresh(a.out_dir, a.timing_record, a.pulse_record, delivered)
     for error in errors:
         print(f"FAIL: {error}")
     if errors:
         print(f"FAIL: {len(errors)} Liberty view check(s) failed")
         return 1
-    report = json.loads((a.out_dir / COVERAGE_REPORT).read_text())
-    print(
-        f"PASS: {report['shipped_count']} Liberty views parse, carry the 109-pin interface, their corner's own "
-        f"operating conditions and every required timing check, and trace every value to a clean PASS row of "
-        f"their record; {report['omitted_count']} corner(s) omitted with the record's own text"
-        + ("; a regeneration is byte-identical" if a.fresh else "")
-    )
+    print(summary + ("; a regeneration is byte-identical" if a.fresh else ""))
     return 0
 
 

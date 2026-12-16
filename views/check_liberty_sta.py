@@ -22,6 +22,14 @@ it starts one OpenROAD session that
 * requires the arcs that must be absent to be absent: no ``D`` / ``WEN`` / ``Q``
   check outside its mode and no check for the polarity a deck did not exercise.
 
+The sessions share one Tcl script, written to scratch once. Each is handed
+its Liberty view's absolute path in the ``OPENROAD_LIBSTA_LIBERTY`` environment
+variable, which the script reads with ``$env()``; so a relative ``--lib-dir``
+stays relative to the caller even though OpenROAD runs from the repository
+root, the path may hold spaces and Tcl punctuation, and a view OpenROAD cannot
+read fails its corner. The ``OPENROAD_`` prefix is the one the Docker
+``openroad`` wrapper forwards into its container.
+
 Pulse widths are read through ``::sta::report_min_pulse_width_checks``, which
 this OpenROAD build exposes only in its internal form. Needs ``openroad`` on
 PATH and a tech LEF (``--tech-lef``, else ``$PDK_ROOT``, else what
@@ -52,6 +60,7 @@ LEF = "views/sram_256x32.lef"
 PDK_VARIANT, CELL_LIBRARY = "gf180mcuD", "gf180mcu_fd_sc_mcu9t5v0"
 READ, WRITE, GWEN_FREE = "!CEN & GWEN", "!CEN & !GWEN", "!CEN"
 ALLOWED_WARNING = "STA-1210"
+LIBERTY_VAR = "OPENROAD_LIBSTA_LIBERTY"
 
 BENCH = f"""module tb_liberty_sta (input CLK, input CEN, input GWEN, input [7:0] A,
                          input [31:0] D, input [31:0] WEN, output [31:0] Q);
@@ -85,10 +94,24 @@ def to_q(edge: str, load: str | None) -> list[str]:
     ]
 
 
+def timing_check(label: str, bit: str, edge: str, check: str, when: str) -> Check:
+    """One setup or hold check of a bit pin, from a single declaration (issue
+    #712): the Tcl names the bit pin and the coverage key its bus, so the two
+    cannot drift apart; the report line type follows from the check type, the
+    Liberty timing type from the check type and the rising clock, and the
+    constraint table from the data edge. The coverage condition stays a
+    declaration of its own because the CEN and GWEN scenarios are measured
+    under distinct conditions and polarities."""
+    return Check(
+        label,
+        [(setup if check == "setup" else hold)(bit, edge)],
+        ("library", check),
+        (bit.partition("[")[0], f"{check}_rising", when, f"{edge}_constraint"),
+    )
+
+
 PULSE = "::sta::report_min_pulse_width_checks [lindex [get_nets CLK] 0] 100 0 1 [get_scenes]"
-SETUP_LINE, HOLD_LINE, ARRIVAL, ABSENT, PULSE_HIGH, PULSE_LOW = (
-    ("library", "setup"),
-    ("library", "hold"),
+ARRIVAL, ABSENT, PULSE_HIGH, PULSE_LOW = (
     ("arrival",),
     ("absent",),
     ("pulse", "high"),
@@ -125,51 +148,31 @@ SCENES = [
         "read",
         "set_case_analysis 0 CEN; set_case_analysis 1 GWEN",
         [
-            (
-                "A setup rise",
-                [setup("A[0]", "rise")],
-                SETUP_LINE,
-                ("A", "setup_rising", READ, "rise_constraint"),
-            ),
-            (
-                "A setup fall",
-                [setup("A[1]", "fall")],
-                SETUP_LINE,
-                ("A", "setup_rising", READ, "fall_constraint"),
-            ),
-            (
-                "A hold rise",
-                [hold("A[3]", "rise")],
-                HOLD_LINE,
-                ("A", "hold_rising", READ, "rise_constraint"),
-            ),
-            (
-                "A hold fall",
-                [hold("A[7]", "fall")],
-                HOLD_LINE,
-                ("A", "hold_rising", READ, "fall_constraint"),
-            ),
+            timing_check("A setup rise", "A[0]", "rise", "setup", READ),
+            timing_check("A setup fall", "A[1]", "fall", "setup", READ),
+            timing_check("A hold rise", "A[3]", "rise", "hold", READ),
+            timing_check("A hold fall", "A[7]", "fall", "hold", READ),
             *Q_ARRIVALS,
-            (
+            Check(
                 "D has no setup check in read mode",
                 [setup("D[0]", "rise")],
                 ABSENT,
                 None,
             ),
-            (
+            Check(
                 "WEN has no setup check in read mode",
                 [setup("WEN[0]", "fall")],
                 ABSENT,
                 None,
             ),
-            ("a constant CEN has no check", [setup("CEN", "fall")], ABSENT, None),
-            (
+            Check("a constant CEN has no check", [setup("CEN", "fall")], ABSENT, None),
+            Check(
                 "CLK high width",
                 [PULSE],
                 PULSE_HIGH,
                 ("CLK", "min_pulse_width", None, "rise_constraint"),
             ),
-            (
+            Check(
                 "CLK low width",
                 [PULSE],
                 PULSE_LOW,
@@ -181,93 +184,61 @@ SCENES = [
         "write",
         "set_case_analysis 0 GWEN",
         [
-            (
-                "A setup rise",
-                [setup("A[0]", "rise")],
-                SETUP_LINE,
-                ("A", "setup_rising", WRITE, "rise_constraint"),
+            timing_check("A setup rise", "A[0]", "rise", "setup", WRITE),
+            timing_check("A setup fall", "A[1]", "fall", "setup", WRITE),
+            timing_check("A hold rise", "A[3]", "rise", "hold", WRITE),
+            timing_check("A hold fall", "A[7]", "fall", "hold", WRITE),
+            timing_check("D setup rise", "D[0]", "rise", "setup", WRITE),
+            timing_check("D hold fall", "D[5]", "fall", "hold", WRITE),
+            Check(
+                "a falling D has no setup check",
+                [setup("D[0]", "fall")],
+                ABSENT,
+                None,
             ),
-            (
-                "A setup fall",
-                [setup("A[1]", "fall")],
-                SETUP_LINE,
-                ("A", "setup_rising", WRITE, "fall_constraint"),
+            Check(
+                "a rising D has no hold check",
+                [hold("D[5]", "rise")],
+                ABSENT,
+                None,
             ),
-            (
-                "A hold rise",
-                [hold("A[3]", "rise")],
-                HOLD_LINE,
-                ("A", "hold_rising", WRITE, "rise_constraint"),
-            ),
-            (
-                "A hold fall",
-                [hold("A[7]", "fall")],
-                HOLD_LINE,
-                ("A", "hold_rising", WRITE, "fall_constraint"),
-            ),
-            (
-                "D setup rise",
-                [setup("D[0]", "rise")],
-                SETUP_LINE,
-                ("D", "setup_rising", WRITE, "rise_constraint"),
-            ),
-            (
-                "D hold fall",
-                [hold("D[5]", "fall")],
-                HOLD_LINE,
-                ("D", "hold_rising", WRITE, "fall_constraint"),
-            ),
-            ("a falling D has no setup check", [setup("D[0]", "fall")], ABSENT, None),
-            ("a rising D has no hold check", [hold("D[5]", "rise")], ABSENT, None),
-            (
-                "WEN setup fall",
-                [setup("WEN[0]", "fall")],
-                SETUP_LINE,
-                ("WEN", "setup_rising", WRITE, "fall_constraint"),
-            ),
-            (
-                "WEN hold rise",
-                [hold("WEN[9]", "rise")],
-                HOLD_LINE,
-                ("WEN", "hold_rising", WRITE, "rise_constraint"),
-            ),
-            (
+            timing_check("WEN setup fall", "WEN[0]", "fall", "setup", WRITE),
+            timing_check("WEN hold rise", "WEN[9]", "rise", "hold", WRITE),
+            Check(
                 "a rising WEN has no setup check",
                 [setup("WEN[0]", "rise")],
                 ABSENT,
                 None,
             ),
-            ("a falling WEN has no hold check", [hold("WEN[9]", "fall")], ABSENT, None),
-            ("Q has no arc in write mode", to_q(("rise", "max"), None), ABSENT, None),
+            Check(
+                "a falling WEN has no hold check",
+                [hold("WEN[9]", "fall")],
+                ABSENT,
+                None,
+            ),
+            Check(
+                "Q has no arc in write mode",
+                to_q(("rise", "max"), None),
+                ABSENT,
+                None,
+            ),
         ],
     ),
     (
         "gwen",
         "unset_case_analysis GWEN",
         [
-            (
-                "GWEN setup rise, the read bracket",
-                [setup("GWEN", "rise")],
-                SETUP_LINE,
-                ("GWEN", "setup_rising", GWEN_FREE, "rise_constraint"),
+            timing_check(
+                "GWEN setup rise, the read bracket", "GWEN", "rise", "setup", GWEN_FREE
             ),
-            (
-                "GWEN setup fall, the write bracket",
-                [setup("GWEN", "fall")],
-                SETUP_LINE,
-                ("GWEN", "setup_rising", GWEN_FREE, "fall_constraint"),
+            timing_check(
+                "GWEN setup fall, the write bracket", "GWEN", "fall", "setup", GWEN_FREE
             ),
-            (
-                "GWEN hold fall, the read bracket",
-                [hold("GWEN", "fall")],
-                HOLD_LINE,
-                ("GWEN", "hold_rising", GWEN_FREE, "fall_constraint"),
+            timing_check(
+                "GWEN hold fall, the read bracket", "GWEN", "fall", "hold", GWEN_FREE
             ),
-            (
-                "GWEN hold rise, the write bracket",
-                [hold("GWEN", "rise")],
-                HOLD_LINE,
-                ("GWEN", "hold_rising", GWEN_FREE, "rise_constraint"),
+            timing_check(
+                "GWEN hold rise, the write bracket", "GWEN", "rise", "hold", GWEN_FREE
             ),
         ],
     ),
@@ -275,42 +246,26 @@ SCENES = [
         "cen-read",
         "unset_case_analysis CEN; set_case_analysis 1 GWEN",
         [
-            (
-                "CEN setup fall in read mode",
-                [setup("CEN", "fall")],
-                SETUP_LINE,
-                ("CEN", "setup_rising", "GWEN", "fall_constraint"),
+            timing_check("CEN setup fall in read mode", "CEN", "fall", "setup", "GWEN"),
+            timing_check("CEN hold rise in read mode", "CEN", "rise", "hold", "GWEN"),
+            Check(
+                "a rising CEN has no setup check",
+                [setup("CEN", "rise")],
+                ABSENT,
+                None,
             ),
-            (
-                "CEN hold rise in read mode",
-                [hold("CEN", "rise")],
-                HOLD_LINE,
-                ("CEN", "hold_rising", "GWEN", "rise_constraint"),
-            ),
-            ("a rising CEN has no setup check", [setup("CEN", "rise")], ABSENT, None),
         ],
     ),
     (
         "cen-write",
         "set_case_analysis 0 GWEN",
         [
-            (
-                "CEN setup fall in write mode",
-                [setup("CEN", "fall")],
-                SETUP_LINE,
-                ("CEN", "setup_rising", "!GWEN", "fall_constraint"),
+            timing_check(
+                "CEN setup fall in write mode", "CEN", "fall", "setup", "!GWEN"
             ),
-            (
-                "CEN hold rise in write mode",
-                [hold("CEN", "rise")],
-                HOLD_LINE,
-                ("CEN", "hold_rising", "!GWEN", "rise_constraint"),
-            ),
+            timing_check("CEN hold rise in write mode", "CEN", "rise", "hold", "!GWEN"),
         ],
     ),
-]
-SCENES = [
-    (scene, analysis, [Check(*c) for c in checks]) for scene, analysis, checks in SCENES
 ]
 PATTERNS = {
     "library": re.compile(
@@ -320,6 +275,7 @@ PATTERNS = {
     "pulse": re.compile(r"^\s+([\d.]+)\s+required pulse width \((high|low)\)", re.M),
 }
 CLK_ARRIVAL = re.compile(r"^\s+(?:[-\d.]+\s+)?([-\d.]+)\s+\^?\s*u0/CLK", re.M)
+MARKER = re.compile(r"^LIBSTA: (BEGIN|END) (\S+)$")
 
 
 def tech_lef(explicit: str | None) -> Path:
@@ -357,11 +313,11 @@ def tech_lef(explicit: str | None) -> Path:
     )
 
 
-def tcl_script(work: Path, tech: Path, lef: Path, lib: Path) -> str:
+def tcl_script(work: Path, tech: Path, lef: Path) -> str:
     lines = [
         f"read_lef {{{tech}}}",
         f"read_lef {{{lef}}}",
-        f"read_liberty {{{lib}}}",
+        f"read_liberty $env({LIBERTY_VAR})",
         f"read_verilog {{{work / 'tb.v'}}}",
         "link_design tb_liberty_sta",
         'puts "LIBSTA: LINK-OK"',
@@ -385,6 +341,27 @@ def tcl_script(work: Path, tech: Path, lef: Path, lib: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def report_blocks(output: str) -> dict[str, str]:
+    """Every report the transcript closed, keyed ``scene|index``: the lines
+    between a BEGIN marker and the END marker carrying the same full id, read
+    in one pass. A BEGIN while a report is still open abandons that one (its
+    END never printed), so each later report is still read on its own."""
+    blocks: dict[str, str] = {}
+    open_id, lines = None, []
+    for line in output.splitlines():
+        marker = MARKER.match(line)
+        if marker:
+            kind, report_id = marker.groups()
+            if kind == "BEGIN":
+                open_id, lines = report_id, []
+            elif report_id == open_id:
+                blocks[open_id] = "\n".join(lines).strip()
+                open_id = None
+        elif open_id is not None:
+            lines.append(line)
+    return blocks
+
+
 def check_corner(name: str, output: str, entry: dict) -> list[str]:
     """Every way one corner's OpenSTA session disagrees with its coverage entry."""
     errors = [
@@ -401,18 +378,14 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
         ]
         for t in entry["tables"]
     }
+    blocks = report_blocks(output)
     for scene, _analysis, checks in SCENES:
         for i, check in enumerate(checks):
             label, kind, key = check.label, check.kind, check.key
-            report = re.search(
-                rf"LIBSTA: BEGIN {re.escape(scene)}\|{i}\n(.*?)LIBSTA: END {scene}\|{i}",
-                output,
-                re.S,
-            )
-            if not report:
+            block = blocks.get(f"{scene}|{i}")
+            if block is None:
                 errors.append(f"{name}: {scene}: {label}: no report")
                 continue
-            block = report.group(1).strip()
             if kind[0] == "absent":
                 if "No paths found" not in block:
                     errors.append(
@@ -481,16 +454,16 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory(prefix="liberty-sta-") as td:
         work = Path(td)
         (work / "tb.v").write_text(BENCH)
+        (work / "sta.tcl").write_text(tcl_script(work, tech, a.lef))
         for entry in report["shipped"]:
             name = entry["liberty_corner"]
-            lib = work / Path(entry["file"]).name
-            shutil.copyfile(a.lib_dir / Path(entry["file"]).name, lib)
-            (work / "sta.tcl").write_text(tcl_script(work, tech, a.lef, lib))
+            lib = (a.lib_dir / Path(entry["file"]).name).resolve()
             proc = subprocess.run(
                 [a.openroad, "-exit", "-no_init", str(work / "sta.tcl")],
                 capture_output=True,
                 text=True,
                 cwd=ROOT,
+                env={**os.environ, LIBERTY_VAR: str(lib)},
             )
             found = check_corner(name, proc.stdout + proc.stderr, entry)
             errors += found

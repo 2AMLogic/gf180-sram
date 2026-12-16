@@ -109,28 +109,25 @@ def rel(p: Path) -> str:
     return str(p.relative_to(REPO_ROOT))
 
 
-def worst_case_rows() -> list[dict]:
+def worst_case_rows(evidence: signoff.CornerEvidence) -> list[dict]:
     """One row per spec-row measurement: the worst value across all 27
     ratified corners, which corner produced it, its verdict, and the exact
     sim/ record it was read from -- the per-number citation acceptance
     criterion #2 asks for, at the granularity that matters (the extreme
-    value is what a reviewer checks first)."""
+    value is what a reviewer checks first). Reads the records and measured
+    values main() resolved once for the whole report (#669). A row's record
+    is the SelectedRecord the claim chose (#763): its path is what every
+    table cites, and its bytes are what the provenance table dates it by."""
+    records, values = evidence
     rows = []
-    for family, (records_rel, claim, key, unit) in signoff.RECORD_CLAIMS.items():
-        record = signoff.latest_record_for_claim(REPO_ROOT / "sim" / records_rel, claim)
-        parsed = signoff.parse_record(record)
+    for family, (_records_rel, _claim, _key, unit) in signoff.RECORD_CLAIMS.items():
+        record = records[family]
         # A bounded row's worst case is its minimum; a record-only row's
-        # binding case is the slowest (maximum) access time.
+        # binding case is the slowest (maximum) access time -- the one
+        # selector the minted sim envelope binds by too (#647).
         bounded = family in signoff.BOUNDED_FAMILIES
-        best_corner = None
-        best_val = None
-        for corner in signoff.CORNER_ORDER:
-            entry = parsed.get(corner)
-            if not isinstance(entry, dict) or key not in entry:
-                continue
-            val = entry[key]
-            if best_val is None or (val < best_val if bounded else val > best_val):
-                best_val, best_corner = val, corner
+        binding = signoff.binding_corner(values[family], bounded)
+        best_corner, best_val = binding if binding is not None else (None, None)
         fmt = signoff.UNIT_FORMATTERS[unit]
         verdict_fn = (
             signoff.verdict_threshold if bounded else signoff.verdict_recorded
@@ -170,10 +167,20 @@ def parse_md_table(text: str, heading_prefix: str) -> list[list[str]]:
     return rows
 
 
-def mc_summary(slug: str, claim_substring: str) -> dict:
+def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, str]:
+    """The campaign's latest record, chosen by the same claim selector the
+    Provenance section names, with its text decoded from the bytes that
+    selection read (#729). Every Monte Carlo section of the report is
+    rendered from this one (path, text) pair, so a record that appears
+    under sim/*/mc/records/ while the report is being built cannot leave
+    the provenance table and the summary citing one campaign while the
+    detail embeds another."""
     records_dir = REPO_ROOT / "sim" / slug / "mc" / "records"
     record = signoff.latest_record_for_claim(records_dir, claim_substring)
-    text = record.read_text()
+    return record.path, signoff.decode_record(record.data)
+
+
+def mc_summary(record: Path, text: str) -> dict:
     fields = parse_fields(text)
 
     table = parse_md_table(text, "## Per-corner result")
@@ -200,14 +207,11 @@ def mc_summary(slug: str, claim_substring: str) -> dict:
     }
 
 
-def embed_mc_record(slug: str, claim_substring: str) -> str:
+def embed_mc_record(record: Path, text: str) -> str:
     """Embed the source MC record verbatim through its warnings section
     (metadata + per-corner table + determinism control + negative control +
     klt-yield warnings), dropping the Links/Reproduce/verbatim-text-report
     tail that would otherwise duplicate the same numbers a third time."""
-    records_dir = REPO_ROOT / "sim" / slug / "mc" / "records"
-    record = signoff.latest_record_for_claim(records_dir, claim_substring)
-    text = record.read_text()
     lines = text.splitlines()
 
     cut = len(lines)
@@ -232,12 +236,13 @@ def embed_mc_record(slug: str, claim_substring: str) -> str:
     )
 
 
-def render_signoff_embed() -> str:
+def render_signoff_embed(evidence: signoff.CornerEvidence) -> str:
     """Render sim/lib/render_signoff_table.py's output fresh, in-process,
     and embed it verbatim (headers demoted by one level) -- the exact same
-    generator sim/signoff-summary.md is regenerated from, so the two can
-    never silently disagree about the 27-corner data."""
-    lines = signoff.render(REPO_ROOT).splitlines()
+    generator sim/signoff-summary.md is regenerated from, fed the records
+    and measured values the rest of this report cites (#669), so the two
+    can never silently disagree about the 27-corner data."""
+    lines = signoff.render(REPO_ROOT, evidence).splitlines()
     demoted = []
     for line in lines:
         if line.startswith("# "):
@@ -254,8 +259,14 @@ def main() -> int:
     if len(sys.argv) > 1:
         REPO_ROOT = Path(sys.argv[1]).resolve()
 
-    worst = worst_case_rows()
-    mc_stats = {slug: mc_summary(slug, claim) for slug, claim, _ in MC_MEASUREMENTS}
+    evidence = signoff.load_evidence(REPO_ROOT)
+    worst = worst_case_rows(evidence)
+    mc_sources = {
+        slug: select_mc_record(slug, claim) for slug, claim, _ in MC_MEASUREMENTS
+    }
+    mc_stats = {
+        slug: mc_summary(record, text) for slug, (record, text) in mc_sources.items()
+    }
 
     lines: list[str] = []
     lines.append("# SRAM macro characterization report")
@@ -336,11 +347,12 @@ def main() -> int:
     lines.append("| Row | Kind | Source record | Record ID | Git sha | Timestamp |")
     lines.append("|---|---|---|---|---|---|")
     for row in worst:
-        record_id, sha = record_id_and_sha(row["record"])
-        fields = parse_fields(row["record"].read_text())
+        record = row["record"]
+        record_id, sha = record_id_and_sha(record.path)
+        fields = parse_fields(signoff.decode_record(record.data))
         ts = (field_like(fields, "timestamp") or "?").split()[0].rstrip(",")
         lines.append(
-            f"| {row['measurement']} | 27-corner PVT | `{rel(row['record'])}` |"
+            f"| {row['measurement']} | 27-corner PVT | `{rel(record.path)}` |"
             f" `{record_id}` | `{sha}` | {ts} |"
         )
     for slug, claim, label in MC_MEASUREMENTS:
@@ -367,7 +379,7 @@ def main() -> int:
     for row in worst:
         lines.append(
             f"| {row['measurement']} | {row['value']} {row['unit']} |"
-            f" `{row['corner']}` | {row['verdict']} | `{rel(row['record'])}` |"
+            f" `{row['corner']}` | {row['verdict']} | `{rel(row['record'].path)}` |"
         )
     lines.append("")
 
@@ -408,10 +420,11 @@ def main() -> int:
         )
     lines.append("")
 
-    for slug, claim, label in MC_MEASUREMENTS:
+    for slug, _claim, label in MC_MEASUREMENTS:
         lines.append(f"### {label} -- Monte Carlo / yield detail")
         lines.append("")
-        lines.append(embed_mc_record(slug, claim))
+        record, text = mc_sources[slug]
+        lines.append(embed_mc_record(record, text))
 
     # --- Full 27-corner PVT detail ------------------------------------------
     lines.append("## Full 27-corner PVT results")
@@ -423,7 +436,7 @@ def main() -> int:
         " can never silently disagree."
     )
     lines.append("")
-    lines.append(render_signoff_embed())
+    lines.append(render_signoff_embed(evidence))
 
     sys.stdout.write("\n".join(lines).rstrip("\n") + "\n")
     return 0

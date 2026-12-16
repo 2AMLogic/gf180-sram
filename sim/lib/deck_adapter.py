@@ -62,8 +62,8 @@ import hashlib
 import io
 import json
 import os
-import shutil
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -244,9 +244,11 @@ def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root):
 
     The load-and-validate half both deck builders share: read the family
     testbench, compose the transport deck (`@@REPO_ROOT@@` -> `.`), and
-    resolve the family's staged DUT inputs (#437) -- validated only when
-    the testbench actually references the token, kept in FAMILIES order as
-    (repo-relative path, absolute source) pairs.
+    resolve the family's staged DUT inputs (#437) -- read once per request
+    into the byte snapshot every unit is staged from and the request's
+    `staged_inputs` hashes (#691), validated only when the testbench
+    actually references the token, kept in FAMILIES order as
+    (repo-relative path, bytes) pairs and empty when nothing is staged.
     """
     tb_path = Path(repo_root) / exp_dir / "testbench" / tb_name
     tb_bytes = tb_path.read_bytes()
@@ -256,9 +258,10 @@ def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root):
     staged = []
     for rel in staged_files:
         src = Path(repo_root) / rel
-        if needs_staging and not src.is_file():
-            raise FileNotFoundError(f"staged deck input not found: {src}")
-        staged.append((rel, src))
+        if needs_staging:
+            if not src.is_file():
+                raise FileNotFoundError(f"staged deck input not found: {src}")
+            staged.append((rel, src.read_bytes()))
     return tb_bytes, deck_bytes, needs_staging, staged
 
 
@@ -270,9 +273,10 @@ def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, needs_staging,
     transported as a staged deck input because the deck path silently
     drops `options.ngspice_init`), and -- when the testbench references
     the REPO_ROOT token -- the family's staged DUT inputs at their
-    repo-relative paths, wrapped as the `{id, deck, timeout_s, inputs[,
-    outputs]}` entry, with a declared output colliding with the staged
-    `.spiceinit` refused.
+    repo-relative paths, written from the request's byte snapshot so every
+    unit carries the same bytes (#691), wrapped as the `{id, deck,
+    timeout_s, inputs[, outputs]}` entry, with a declared output colliding
+    with the staged `.spiceinit` refused.
     """
     unit = stage / "units" / uid
     unit.mkdir(parents=True, exist_ok=True)
@@ -280,10 +284,10 @@ def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, needs_staging,
     (unit / "corner.inc").write_text(corner_inc_text, encoding="utf-8")
     (unit / SPICEINIT_NAME).write_text(SPICEINIT_TEXT, encoding="utf-8")
     if needs_staging:
-        for rel, src in staged:
+        for rel, data in staged:
             dest = unit / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dest)
+            dest.write_bytes(data)
     entry = {
         "id": uid,
         "deck": f"units/{uid}/{tb_name}",
@@ -365,10 +369,11 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
     # Per-family DUT staging audit (#437): the launcher-equivalent default
     # (the flat bitcell netlist only) adds no key, so the five ratified
     # families' requests stay byte-identical; a family staging anything else
-    # records exactly what it stages, with the staged bytes' sha256.
+    # records exactly what it stages, with the staged bytes' sha256 --
+    # the same snapshot every unit was written from (#691).
     if list(staged_files) != [DUT_NETLIST]:
         meta["staged_inputs"] = [
-            {"path": rel, "sha256": _sha256(src.read_bytes())} for rel, src in staged
+            {"path": rel, "sha256": _sha256(data)} for rel, data in staged
         ]
     request["x_gf180_sram_adapter"] = meta
     return request
@@ -384,18 +389,13 @@ def _snm_extract_lines(paths, label):
     file, or the L/R pair `--pair` grades. The launcher's `>> log 2>&1`
     shape: every RESULT/RESULT-ERROR line is captured and concatenated,
     and an unreadable or too-short data file is a RESULT-ERROR, never a
-    crash."""
+    crash. The sweeps are prepared by `snm_extract.prepare_sweeps`, the
+    same acceptance the CLI's own two modes apply."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            pts = [snm_extract.read_xy(str(p)) for p in paths]
-            if any(len(p) < 5 for p in pts):
-                names = " or ".join(str(p) for p in paths)
-                print(f"RESULT-ERROR: {label} -- fewer than 5 data points in {names}", file=sys.stderr)
-            else:
-                for p in pts:
-                    p.sort(key=lambda pt: pt[0])
-                snm_extract._run(pts[0], pts[1] if len(pts) > 1 else None, label)
+            pts = snm_extract.prepare_sweeps(paths)
+            snm_extract._run(pts[0], pts[1] if len(pts) > 1 else None, label)
         except (ValueError, OSError) as exc:
             print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
     return out.getvalue() + err.getvalue()
@@ -473,11 +473,13 @@ def _check_deck_coverage(report, expected, expected_deck_sha256, *, missing_labe
     else:
         units = report["units"]
     ids = [u.get("id") for u in units]
-    dupes = sorted({i for i in ids if ids.count(i) > 1}, key=str)
+    id_counts = Counter(ids)
+    dupes = sorted((i for i, n in id_counts.items() if n > 1), key=str)
     if dupes:
         coverage_errors.append(f"duplicate unit ids: {dupes}")
-    missing = [c for c in expected if c not in ids]
-    extra = [i for i in ids if i not in expected]
+    expected_set = set(expected)
+    missing = [c for c in expected if c not in id_counts]
+    extra = [i for i in ids if i not in expected_set]
     if missing:
         coverage_errors.append(f"missing {missing_label}: {missing}")
     if extra:
@@ -502,14 +504,21 @@ def _check_deck_coverage(report, expected, expected_deck_sha256, *, missing_labe
     return coverage_errors, by_id
 
 
+def _unit_stream_paths(base, unit, uid):
+    """A unit's stdout and stderr locations, both declared paths resolved
+    through unit_stream_relpath's one stream rule (#444). Resolving is the
+    validation: an absolute or escaping declaration refuses here, before
+    any payload is opened."""
+    return [base / unit_stream_relpath(unit, uid, stream, base=base) for stream in ("stdout", "stderr")]
+
+
 def _read_log(base, unit, uid):
-    """A unit's captured stdout+stderr text, resolved through
-    unit_stream_relpath's one stream rule (#444) -- the same rule the
+    """A unit's captured stdout+stderr text: each `_unit_stream_paths`
+    location that is a file, opened and decoded -- the same rule the
     record minter reads by -- with a stream that is not a file
     contributing nothing."""
     log = ""
-    for stream in ("stdout", "stderr"):
-        p = base / unit_stream_relpath(unit, uid, stream, base=base)
+    for p in _unit_stream_paths(base, unit, uid):
         if p.is_file():
             log += p.read_bytes().decode("utf-8", errors="replace")
     return log
@@ -611,16 +620,43 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
 # Monte Carlo (run_mc_campaign.py pool) -- offline deck-mode migration path
 # --------------------------------------------------------------------------
 
-# Per-family MC mode (run_mc_campaign.py --mode) and default --key. The SNM
-# fixtures use the two-instance `snm-pair` mode (module docstring of
-# run_mc_campaign.py); the others are `direct`.
-MC_FAMILIES = {
-    "read-snm": ("snm-pair:read_snm_sweep.txt:read_snm", "read_snm_v"),
-    "hold-snm": ("snm-pair:hold_snm_sweep.txt:hold_snm", "hold_snm_v"),
-    "write-margin": ("direct", "write_trip_voltage_v"),
-    "read-access": ("direct", "read_access_time_s"),
-    "write-access": ("direct", "write_access_time_s"),
+# The MC families' explicit membership and default --key (run_mc_campaign.py
+# --key). The SNM fixtures use the two-instance `snm-pair` mode (module
+# docstring of run_mc_campaign.py); the others are `direct`. The mode itself
+# is not declared here: see mc_mode.
+MC_KEYS = {
+    "read-snm": "read_snm_v",
+    "hold-snm": "hold_snm_v",
+    "write-margin": "write_trip_voltage_v",
+    "read-access": "read_access_time_s",
+    "write-access": "write_access_time_s",
 }
+
+
+def mc_mode(family):
+    """The deck mode for a family in MC_KEYS, as the `(kind, datafile,
+    label)` planning, staging and reduction consume directly.
+
+    The MC pool stages the deterministic grid's own testbenches, so the mode
+    is that family's mode -- the output filename its testbench writes and
+    the result label -- with `snm` mapped to the two-instance `snm-pair`
+    and `direct` passed through. It is never declared a second time, and
+    never round-tripped through a string inside the adapter: the parsed
+    values pass straight to every caller, and only a request or a
+    reduction result carries the string (format_mc_mode).
+    """
+    if family not in MC_KEYS:
+        raise KeyError(family)
+    kind, datafile, label = parse_mode(FAMILIES[family][2])
+    return ("direct", None, None) if kind == "direct" else ("snm-pair", datafile, label)
+
+
+def format_mc_mode(kind, datafile, label):
+    """The MC mode string a request or a reduction result records
+    (run_mc_campaign.py --mode): `direct` or `snm-pair:<datafile>:<label>`."""
+    return "direct" if kind == "direct" else f"snm-pair:{datafile}:{label}"
+
+
 MC_UNIT_PREFIX = "mc"
 # Batch kinds, in the order run_mc_campaign.main() runs them, with the
 # sw_stat_mismatch each uses (None = the caller's --nc-mismatch-scale).
@@ -628,17 +664,6 @@ MC_KINDS = (("mm", 1), ("ctrl", 0), ("nc", None))
 
 RESULT_RE = mc.RESULT_RE
 RESULT_ERROR_RE = mc.RESULT_ERROR_RE
-
-
-def parse_mc_mode(mode):
-    """('direct',None,None) | ('snm',datafile,label) | ('snm-pair',datafile,label)."""
-    if mode == "direct":
-        return "direct", None, None
-    for prefix in ("snm-pair", "snm"):
-        if mode.startswith(prefix + ":"):
-            _, datafile, label = mode.split(":", 2)
-            return prefix, datafile, label
-    raise ValueError(f"unsupported MC mode {mode!r}")
 
 
 def mc_unit_id(cid, kind, index, side=None):
@@ -653,20 +678,31 @@ def _parse_corner(spec):
     return tuple(parts)
 
 
-def mc_plan(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0, nc_vdd=None):
-    """Ordered manifest of every sample unit; seeds come from mc.derive_seed."""
-    mode, _key = MC_FAMILIES[family]
-    kind_of_mode = parse_mc_mode(mode)[0]
+def _plan_mc(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0, nc_vdd=None):
+    """`(corner ids, manifest)` from one planning pass over `corner_specs`.
+
+    The ids are every requested corner's base id in caller order, recorded
+    before that corner's samples are expanded -- so they still list every
+    requested corner when all sample counts are zero -- and the manifest
+    is the ordered manifest of every sample unit; seeds come from
+    mc.derive_seed. Both derive from the one parse of `corner_specs`, so a
+    request's unit manifest and its `corners` metadata describe the same
+    inputs even when the caller edits its list while the units are staged
+    (#758). An id is always the requested corner's own, never one derived
+    from an `nc_vdd` override, because it keys the seeds.
+    """
+    mode_kind, _datafile, _label = mc_mode(family)
     counts = {"mm": n, "ctrl": n_control, "nc": n_nc}
-    manifest = []
+    cids, manifest = [], []
     for spec in corner_specs:
         process, temp, vdd = _parse_corner(spec)
         cid = mc.corner_id(process, temp, vdd)
+        cids.append(cid)
         for kind, sw in MC_KINDS:
             sw = nc_mismatch_scale if sw is None else sw
             unit_vdd = nc_vdd if (kind == "nc" and nc_vdd is not None) else vdd
             for i in range(max(0, counts[kind])):
-                sides = ("L", "R") if kind_of_mode == "snm-pair" else (None,)
+                sides = ("L", "R") if mode_kind == "snm-pair" else (None,)
                 for side in sides:
                     k = f"{kind}-{side}" if side else kind
                     manifest.append({
@@ -676,7 +712,16 @@ def mc_plan(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale
                         "seed": mc.derive_seed(seed, cid, k, i),
                         "sw_stat_mismatch": sw,
                     })
-    return manifest
+    return cids, manifest
+
+
+def mc_plan(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0, nc_vdd=None):
+    """Ordered manifest of every sample unit; seeds come from mc.derive_seed.
+
+    The manifest half of `_plan_mc`, for a caller that wants the units
+    alone; a request is assembled from both halves."""
+    return _plan_mc(family, corner_specs, n=n, n_control=n_control, n_nc=n_nc, seed=seed,
+                    nc_mismatch_scale=nc_mismatch_scale, nc_vdd=nc_vdd)[1]
 
 
 def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, seed,
@@ -684,13 +729,15 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     """Stage one unit dir per MC sample and return the deck-list request.
 
     Request fields are `decks`/`options`/`models` only -- no generated-corner or
-    `monte_carlo` fields. The plan (seed per unit) rides in `x_gf180_sram_adapter`.
+    `monte_carlo` fields. The plan (seed per unit) rides in `x_gf180_sram_adapter`,
+    whose `corners` is the planned id list the units were planned from, never
+    a second read of `corner_specs`.
     """
     if len(corner_specs) < 2:
         raise ValueError("at least two corners are required (nominal-only is not an MC campaign)")
     exp_dir, tb_name, _, staged_files = FAMILIES[family]
-    mode, key = MC_FAMILIES[family]
-    kind, datafile, _label = parse_mc_mode(mode)
+    kind, datafile, label = mc_mode(family)
+    key = MC_KEYS[family]
     tb_bytes, deck_bytes, needs_staging, staged = _load_testbench_and_staged(
         exp_dir, tb_name, staged_files, repo_root
     )
@@ -700,8 +747,8 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     else:
         model_file = f"$PDK_ROOT/{MODEL_REL}"
 
-    manifest = mc_plan(family, corner_specs, n=n, n_control=n_control, n_nc=n_nc, seed=seed,
-                       nc_mismatch_scale=nc_mismatch_scale, nc_vdd=nc_vdd)
+    cids, manifest = _plan_mc(family, corner_specs, n=n, n_control=n_control, n_nc=n_nc, seed=seed,
+                              nc_mismatch_scale=nc_mismatch_scale, nc_vdd=nc_vdd)
     stage = Path(stage_dir)
     decks = []
     for m in manifest:
@@ -715,13 +762,13 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     request["x_gf180_sram_adapter"] = {
         "campaign": "monte-carlo",
         "family": family,
-        "mode": mode,
+        "mode": format_mc_mode(kind, datafile, label),
         "key": key,
         "testbench": f"{exp_dir}/testbench/{tb_name}",
         "testbench_sha256": _sha256(tb_bytes),
         "composed_deck_sha256": _sha256(deck_bytes),
         "base_seed": seed,
-        "corners": [mc.corner_id(*_parse_corner(c)) for c in corner_specs],
+        "corners": cids,
         "n_mismatch": n, "n_determinism_control": n_control, "n_negative_control": n_nc,
         "nc_mismatch_scale": nc_mismatch_scale, "nc_vdd": nc_vdd,
         # The pinned .spiceinit every unit carries (#338); see build_request.
@@ -752,11 +799,14 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
     `composed_deck_sha256` -- or a unit that reports none -- is itself a
     coverage error, so the deck check cannot silently not-run. Exit 0 is
     never read as a PASS.
+
+    A paired (`snm-pair`) draw is measured from its two VTC files only: each
+    side's declared engine streams still resolve through the one stream
+    rule, but their payloads are never opened (#778).
     """
     meta = request.get("x_gf180_sram_adapter") or {}
-    mode, default_key = MC_FAMILIES[family]
-    kind, datafile, label = parse_mc_mode(mode)
-    key = key or default_key
+    kind, datafile, label = mc_mode(family)
+    key = key or MC_KEYS[family]
     manifest = meta.get("units") or []
     composed = meta.get("composed_deck_sha256") or None
     base = Path(outdir or report.get("outdir") or ".")
@@ -776,13 +826,25 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
 
     infra = []
 
-    def unit_state(uid):
-        """(log text, data-file path, infra reasons) for one deck unit."""
+    def unit_state(uid, *, read_log):
+        """(log text, data-file path, infra reasons) for one deck unit.
+
+        Both declared stream paths resolve through unit_stream_relpath on
+        either path, so an absolute or escaping declaration refuses whether
+        or not its payload would be read. `read_log=False` stops there and
+        returns no text: a paired SNM draw is measured from its two VTC
+        files and the engine status, so its stream payloads -- which feed
+        no decision -- are validated and never opened (#778)."""
         unit = by_id.get(uid)
         if unit is None:
             return "", None, ["no unit in report"]
         reasons = _unit_infra_reasons(unit)
-        return _read_log(base, unit, uid), (base / uid / datafile if datafile else None), reasons
+        if read_log:
+            text = _read_log(base, unit, uid)
+        else:
+            _unit_stream_paths(base, unit, uid)
+            text = ""
+        return text, (base / uid / datafile if datafile else None), reasons
 
     # sample index -> (results, errors) per (corner, kind)
     grouped = {}
@@ -799,7 +861,7 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
                 paths = {}
                 for side in ("L", "R"):
                     m = sides[side]
-                    text, data, reasons = unit_state(m["id"])
+                    _text, data, reasons = unit_state(m["id"], read_log=False)
                     for r in reasons:
                         notes.append(f"{side}: {r}")
                         infra.append({"id": m["id"], "reason": r})
@@ -813,16 +875,10 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
                     log = _snm_pair_lines(paths["L"], paths["R"], label)
             else:
                 m = sides[None]
-                text, data, reasons = unit_state(m["id"])
+                log, _data, reasons = unit_state(m["id"], read_log=True)
                 for r in reasons:
                     notes.append(r)
                     infra.append({"id": m["id"], "reason": r})
-                log = text
-                if kind == "snm":
-                    if data is not None and data.is_file():
-                        log += _snm_lines(data, label)
-                    else:
-                        log += f"RESULT-ERROR: {label} -- expected data file {datafile} not produced\n"
                 labels.append(str(m["seed"]))
             results = {k: float(v) for k, v in RESULT_RE.findall(log)}
             errors = RESULT_ERROR_RE.findall(log)
@@ -866,7 +922,8 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
 
     ok = not coverage_errors and not infra
     return {
-        "family": family, "mode": mode, "key": key, "expected_units": len(expected),
+        "family": family, "mode": format_mc_mode(kind, datafile, label), "key": key,
+        "expected_units": len(expected),
         "expected_deck_sha256": composed,
         "coverage_errors": coverage_errors, "infra_failures": infra,
         "batches": batches, "measurements": measurements,
@@ -902,7 +959,7 @@ def main(argv=None):
                    help="the request `build` wrote: expect exactly its corners and deck sha256 "
                         "(required to grade a bounded run; without it all 27 corners are expected)")
     mb = sub.add_parser("mc-build")
-    mb.add_argument("family", choices=sorted(MC_FAMILIES))
+    mb.add_argument("family", choices=sorted(MC_KEYS))
     mb.add_argument("--corner", action="append", required=True, dest="corners", metavar="process:temp:vdd")
     mb.add_argument("--n", type=int, default=100)
     mb.add_argument("--n-control", type=int, default=8)
@@ -914,7 +971,7 @@ def main(argv=None):
     mb.add_argument("--request-out", required=True)
     mb.add_argument("--pdk-dir")
     mr = sub.add_parser("mc-reduce")
-    mr.add_argument("family", choices=sorted(MC_FAMILIES))
+    mr.add_argument("family", choices=sorted(MC_KEYS))
     mr.add_argument("request")
     mr.add_argument("report")
     mr.add_argument("--outdir")

@@ -43,9 +43,11 @@ superseded by a fresh sweep.
 """
 from __future__ import annotations
 
+import io
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Ratified PVT matrix, spec/sram.md "Corner set" -- process x temperature x
@@ -144,33 +146,54 @@ RESULT_RE = re.compile(r"RESULT:\s*(\w+)\s*=\s*([-+0-9.eE]+)\s*;?")
 ROW_RE = re.compile(r"^\s*-\s*\*\*(\S+)\*\*:\s*(.*)$")
 
 
-def latest_record_for_claim(records_dir: Path, claim_substring: str) -> Path:
+def decode_record(data: bytes) -> str:
+    """A record's bytes as `Path.read_text()` returns the file's: the
+    default text encoding, errors strict, universal newlines."""
+    return io.TextIOWrapper(io.BytesIO(data)).read()
+
+
+class SelectedRecord(NamedTuple):
+    """What latest_record_for_claim() returns: the record it chose, and the
+    bytes it read to recognize that record's Claim line (#729). Every
+    consumer that needs the selected record's content -- the per-corner
+    parse, the digests, the embedded text -- takes these bytes rather than
+    opening the path again, so the Claim check and what is derived from the
+    record cannot come from different versions of one path."""
+
+    path: Path
+    data: bytes
+
+
+def latest_record_for_claim(records_dir: Path, claim_substring: str) -> SelectedRecord:
     """Return the most recent record file (by <record-id> filename, which
     sorts chronologically -- see sim/README.md's <record-id> convention)
-    under records_dir whose Claim line contains claim_substring."""
-    candidates = []
+    under records_dir whose Claim line contains claim_substring, together
+    with the bytes it was read as."""
+    # <record-id> = <YYYYMMDD>-<HHMMSS>-<short-sha> sorts chronologically as
+    # a plain string, so the scan runs oldest to newest and the last match
+    # it keeps is the lexicographically-last (= most recent) one.
+    latest: SelectedRecord | None = None
     for path in sorted(records_dir.glob("*.md")):
-        text = path.read_text()
-        for line in text.splitlines():
+        data = path.read_bytes()
+        for line in decode_record(data).splitlines():
             if line.startswith("- **Claim**:") and claim_substring in line:
-                candidates.append(path)
+                latest = SelectedRecord(path, data)
                 break
-    if not candidates:
+    if latest is None:
         raise SystemExit(
             f"no record under {records_dir} has a Claim containing "
             f"{claim_substring!r}"
         )
-    # <record-id> = <YYYYMMDD>-<HHMMSS>-<short-sha> sorts chronologically as
-    # a plain string; take the lexicographically-last (= most recent).
-    return sorted(candidates)[-1]
+    return latest
 
 
-def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
-    """Parse a record's per-corner Result rows into
-    {corner_id: {key: value, ...}} or {corner_id: "OPEN"} for an open
-    result."""
+def parse_record_text(text: str) -> dict[str, dict[str, float] | str]:
+    """parse_record()'s per-corner Result-row parse over a record's text
+    (decode_record() output), for a caller that already holds the record's
+    bytes -- the ones latest_record_for_claim() read (#729), which
+    sim/lib/mint_sim_envelope.py hashes too (#675)."""
     per_corner: dict[str, dict[str, float] | str] = {}
-    for line in path.read_text().splitlines():
+    for line in text.splitlines():
         m = ROW_RE.match(line)
         if not m:
             continue
@@ -184,6 +207,51 @@ def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
         if values:
             per_corner[corner_id] = values
     return per_corner
+
+
+def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
+    """Parse a record's per-corner Result rows into
+    {corner_id: {key: value, ...}} or {corner_id: "OPEN"} for an open
+    result."""
+    return parse_record_text(decode_record(path.read_bytes()))
+
+
+def measured_values(
+    parsed: dict[str, dict[str, float] | str], key: str
+) -> dict[str, float | None]:
+    """One family's per-corner measured value from parse_record() output:
+    {corner_id: value}, with None wherever the corner has no valid
+    measurement (an OPEN result, or no line for `key`). The one shape every
+    rollup -- render(), the minted sim envelope, the characterization
+    report's worst-case rows -- reads a family through, and the only input
+    binding_corner() takes."""
+    return {
+        corner: vals.get(key) if isinstance(vals, dict) else None
+        for corner, vals in parsed.items()
+    }
+
+
+def binding_corner(
+    values: dict[str, float | None], bounded: bool
+) -> tuple[str, float] | None:
+    """The corner a family's rollup binds at, or None when nothing was
+    measured (#647).
+
+    Walks the ratified corner order over `values` (the measured_values()
+    shape) and keeps the minimum for a bounded family -- the tightest
+    margin -- or the maximum for a record-only one -- the slowest access
+    time. Only ratified corners with a numeric value are candidates, and
+    equal values keep the first one. None comes back when no candidate
+    exists, so a whole-family OPEN record never reaches min()/max() with
+    nothing to compare and the caller decides what to report."""
+    best: tuple[str, float] | None = None
+    for corner in CORNER_ORDER:
+        value = values.get(corner)
+        if value is None:
+            continue
+        if best is None or (value < best[1] if bounded else value > best[1]):
+            best = (corner, value)
+    return best
 
 
 def fmt_v(x: float) -> str:
@@ -224,33 +292,63 @@ def fmt_value(value: float | None, unit: str) -> str:
     return "--" if value is None else UNIT_FORMATTERS[unit](value)
 
 
-def render(repo_root: Path) -> str:
-    """Render the signoff-summary Markdown for the records latest under
-    repo_root -- the single derivation sim/signoff-summary.md commits and
-    measurements/generate_report.py embeds in-process."""
-    sim_dir = repo_root / "sim"
+class CornerEvidence(NamedTuple):
+    """What the corner rollups read from the append-only records, resolved
+    once per document (#669): `records` maps each RECORD_CLAIMS family to
+    the SelectedRecord its claim selection chose, and `values` maps each
+    family to that record's per-corner measured value for the family's
+    metric (the measured_values() shape).
 
+    Each record keeps the bytes its selection read (#729), so a consumer
+    that takes anything else from a record -- render()'s citation, the
+    sim envelope's digests (mint_sim_envelope.py), the characterization
+    report's provenance timestamp (#763) -- reads it off the path or the
+    bytes it was given, never off a reopen of the path."""
+
+    records: dict[str, SelectedRecord]
+    values: dict[str, dict[str, float | None]]
+
+
+def load_evidence(repo_root: Path) -> CornerEvidence:
+    """Select and parse every RECORD_CLAIMS family's latest record under
+    repo_root/sim: one claim selection and one per-corner parse per family,
+    the parse over the bytes the selection read (#729), so the consumers
+    that share the result -- render(), the minted sim envelope's values and
+    digests (mint_sim_envelope.py), and measurements/generate_report.py's
+    worst-case table and embedded signoff section -- cannot each land on a
+    different record of the same claim."""
+    sim_dir = repo_root / "sim"
     # The five records come from RECORD_CLAIMS (see its comment): same
     # (records dir, Claim substring) pairs render() has always resolved, now
     # shared with mint_sim_envelope.py and measurements/generate_report.py.
-    records = {
-        family: latest_record_for_claim(sim_dir / records_rel, claim)
-        for family, (records_rel, claim, _metric, _unit) in RECORD_CLAIMS.items()
-    }
-    parsed = {family: parse_record(record) for family, record in records.items()}
+    records: dict[str, SelectedRecord] = {}
+    values: dict[str, dict[str, float | None]] = {}
+    for family, (records_rel, claim, metric, _unit) in RECORD_CLAIMS.items():
+        selected = latest_record_for_claim(sim_dir / records_rel, claim)
+        records[family] = selected
+        values[family] = measured_values(
+            parse_record_text(decode_record(selected.data)), metric
+        )
+    return CornerEvidence(records, values)
+
+
+def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
+    """Render the signoff-summary Markdown for the records latest under
+    repo_root -- the single derivation sim/signoff-summary.md commits and
+    measurements/generate_report.py embeds in-process.
+
+    `evidence` is what load_evidence() resolved for repo_root. A document
+    that also cites those records elsewhere passes the one resolution it
+    already made, so its sections cannot disagree about which record is
+    latest for a claim (#669); None (the standalone renderer) loads them
+    here."""
+    records, values = load_evidence(repo_root) if evidence is None else evidence
 
     # Per-family working state, all keyed (and therefore ordered) by
     # RECORD_CLAIMS: the per-corner measured value, its verdict, and the
     # [verdicted, total] counter the Aggregate section reports. Bounded
     # families (BOUNDED_FAMILIES) take the strictly-> 0 V threshold
     # verdict; the two access-time families are record-only.
-    values: dict[str, dict[str, float | None]] = {
-        family: {
-            corner: vals.get(metric) if isinstance(vals, dict) else None
-            for corner, vals in parsed[family].items()
-        }
-        for family, (_records_rel, _claim, metric, _unit) in RECORD_CLAIMS.items()
-    }
     counts: dict[str, list[int]] = {family: [0, 0] for family in RECORD_CLAIMS}
     all_pass = True
 
@@ -329,7 +427,7 @@ def render(repo_root: Path) -> str:
     lines.append("")
     for family in RECORD_CLAIMS:
         label = FAMILY_LABELS[family]
-        entry = f"- {label}: `{rel(records[family])}`"
+        entry = f"- {label}: `{rel(records[family].path)}`"
         if family == "write-margin":
             entry += (
                 " (margin is `write_trip_voltage_v` (WTV) directly -- the minimum"

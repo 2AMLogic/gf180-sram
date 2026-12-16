@@ -77,10 +77,11 @@ check_view() { # step name gds pin_count
 
   hr "$step. $name: klt socket-check (released klt $KLT_VERSION)"
   $KLT socket-check "$gds" --socket "$socket" --format json > "$WORK/$name.socket-check.json"
-  python3 -c "import json; print(json.load(open('$WORK/$name.socket-check.json'))['status'])" \
-    > "$WORK/$name.socket-check.status"
-  if [ "$(cat "$WORK/$name.socket-check.status")" != "pass" ]; then
-    echo "FAIL: klt socket-check status=$(cat "$WORK/$name.socket-check.status") (expected pass)"
+  local status
+  status="$(python3 -c "import json, sys; print(json.load(sys.stdin)['status'])" \
+    < "$WORK/$name.socket-check.json")"
+  if [ "$status" != "pass" ]; then
+    echo "FAIL: klt socket-check status=$status (expected pass)"
     exit 1
   fi
   echo "PASS: klt socket-check status=pass (outline + all $pins pins)"
@@ -138,38 +139,9 @@ hr "5. $MACRO: the committed reports carry the verdicts just regenerated"
 # klayout versions, PDK content hashes, the resolved tech LEF path) that is
 # expected to vary by install, so they are not diffed. Everything else in them
 # must equal this run's.
-python3 - "$WORK/$MACRO.socket-check.json" "views/reports/$MACRO.socket-check.json" \
-  "$WORK/$MACRO.lef-abstract.json" "views/reports/$MACRO.lef-abstract.json" <<'EOF'
-import json
-import sys
-
-def load(path):
-    with open(path) as handle:
-        return json.load(handle)
-
-def without(report, *fields):
-    return {key: value for key, value in report.items() if key not in fields}
-
-fresh_sc, committed_sc, fresh_la, committed_la = (load(path) for path in sys.argv[1:5])
-# lef-abstract's provenance block and tech_lef path name this install, and
-# its output names the scratch file this run regenerated.
-pairs = [
-    ("socket-check", fresh_sc, committed_sc, ()),
-    ("lef-abstract", fresh_la, committed_la, ("provenance", "tech_lef", "output")),
-]
-failed = False
-for label, fresh, committed, dropped in pairs:
-    if without(fresh, *dropped) == without(committed, *dropped):
-        print(f"PASS: committed {label} report equals this run's"
-              f"{', apart from ' + ', '.join(dropped) if dropped else ''}")
-    else:
-        failed = True
-        differs = sorted(k for k in set(fresh) | set(committed)
-                         if k not in dropped and fresh.get(k) != committed.get(k))
-        print(f"FAIL: committed {label} report is stale -- field(s) {differs} differ from this run's;"
-              " re-mint it with the commands in views/README.md")
-sys.exit(1 if failed else 0)
-EOF
+python3 views/compare_reports.py \
+  "$WORK/$MACRO.socket-check.json" "views/reports/$MACRO.socket-check.json" \
+  "$WORK/$MACRO.lef-abstract.json" "views/reports/$MACRO.lef-abstract.json"
 
 hr "6. behavioural model (PDK-free): pin check + self-checking Icarus bench"
 ./views/check_model.sh

@@ -10,33 +10,40 @@ sides and compared once, in its own request (``verify.sh`` step 5); this
 script prepares the inputs that needs (klayout-tools#5322). All of them are
 scratch files -- nothing here is committed:
 
-* ``macro-leafpins.gds``: the committed macro with the five bitcell pin texts
-  (``BL``, ``BLB``, ``WL``, ``VDD``, ``VSS``) restored in its
-  ``sram_bitcell_6t`` cell, copied from the committed standalone bitcell. The
-  array generator suppresses them (8,192 copies of a cell-level label would
-  name 8,192 physically distinct nets alike), but ``layout.abstract_cells``
-  resolves a black box's pins from the labels drawn inside it. Nothing else
-  changes: the leaf's drawing layers are asserted identical to the standalone
-  bitcell's first, and the top cell keeps its 109 labels untouched.
 * ``macro-with-stub.spice``: the committed netlist with ``.subckt bitcell_6t``
   replaced by a pin-only stub named after the GDS cell,
   ``.subckt sram_bitcell_6t BL BLB WL VDD VSS``, at every call. The periphery
   is untouched, so ``options.flatten_reference`` can flatten it and keep the
   stub (the keep-list form).
-* ``lvs-macro-request.json``: the ``klt lvs`` request over the two, with every
-  option set except ``hints.same_nets``, which ``lvs_hints.py --into`` adds.
+* ``lvs-macro-request.json``: the ``klt lvs`` request over that stub and the
+  committed macro GDS, read as it is -- no scratch copy of the layout, so the
+  report's layout digest is the committed file's own (issue #665). The array
+  generator suppresses the bitcell pin texts (8,192 copies of a cell-level
+  label would name 8,192 physically distinct nets alike) but
+  ``layout.abstract_cells`` resolves a black box's pins from the labels drawn
+  inside it, so ``layout.abstract_cell_pins`` declares the five instead, at
+  the cell-local positions read from the committed standalone bitcell. klt
+  draws them in memory; the leaf's drawing layers are asserted identical to
+  the standalone bitcell's first, and the top cell keeps its 109 labels
+  untouched. ``options.derive_net_anchors`` pairs the nets of the schematic's
+  top subcircuit with the extracted ones inside the compare (klayout-tools
+  #9146), so the request states no ``hints.same_nets`` and each verdict costs
+  one extraction.
 
-``--cut-net NAME`` also writes ``macro-leafpins-cut.gds`` and
+``--cut-net NAME`` also writes ``macro-cut.gds`` and
 ``lvs-macro-cut-request.json``: the same layout with a 100 nm gap across the
-``Metal2`` stub that carries ``NAME`` to the bottom edge. It is the negative
-control of the macro LVS (``verify.sh`` step 13): a broken wire must come back
-``mismatch``.
+``Metal2`` stub that carries ``NAME`` to the bottom edge, built from a fresh
+read of the committed GDS. It is the negative control of the macro LVS
+(``verify.sh`` step 12): a broken wire must come back ``mismatch``. The two
+requests differ only in their layout path; ``options.anchor_top_level_pins``
+makes the cut an explicit assertion that the ``NAME`` pin is the same net on
+both sides, which the comparer refuses.
 
     uv run --with klayout python3 layout/macro/lvs_inputs.py OUTDIR [--cut-net CLK]
 
 Prints one line per output. Exits 1 when an assertion fails, or without the
 ``klayout`` module (``uv run --with klayout python3 ...``); only
-:func:`stub_reference` runs without it.
+:func:`stub_reference` and :func:`pin_declarations` run without it.
 """
 from __future__ import annotations
 
@@ -68,10 +75,9 @@ LEAF_PORTS = ("BL", "BLB", "WL", "VDD", "VSS")
 L_M2, L_M2_LBL, L_V1, L_V2 = (36, 0), (36, 10), (35, 0), (38, 0)
 CUT_GAP_UM = 0.1                       # the missing Metal2, across the stub's full width
 CUT_OFFSET_UM = 4.475                  # how far above the stub's bottom edge the gap starts
-COMPARE_TIMEOUT_S = 600                # bounds the compare if the hints ever stop resolving it
+COMPARE_TIMEOUT_S = 600                # bounds the compare if the derived anchors ever stop resolving it
 
-LEAFPIN_GDS = "macro-leafpins.gds"
-LEAFPIN_CUT_GDS = "macro-leafpins-cut.gds"
+CUT_GDS = "macro-cut.gds"
 STUB_SPICE = "macro-with-stub.spice"
 REQUEST = "lvs-macro-request.json"
 REQUEST_CUT = "lvs-macro-cut-request.json"
@@ -95,17 +101,14 @@ def all_texts(ly: kdb.Layout, cell: kdb.Cell) -> list[str]:
     return sorted(t for li in ly.layer_indexes() for t in texts(cell, ly, li))
 
 
-def restore_leaf_pins(macro: kdb.Layout, bitcell: kdb.Layout) -> list[tuple[str, str, int, int]]:
-    """Put the standalone bitcell's pin texts into the macro's leaf cell.
-
-    The leaf must already be the standalone bitcell, drawing layer for drawing
-    layer (datatype 0), so that the restored texts name nets of the very cell
-    ``lvs-bitcell.json`` compares. Returns the ``(name, layer, x, y)`` inserted.
-    """
+def assert_leaf_identical(macro: kdb.Layout, bitcell: kdb.Layout) -> None:
+    """Fail unless the macro's leaf cell is the standalone bitcell, drawing layer
+    for drawing layer (datatype 0), so that the pins declared from the one name
+    nets of the very cell ``lvs-bitcell.json`` compares."""
     leaf = macro.cell(LEAF_CELL)
-    source = bitcell.top_cell()
     if leaf is None:
         fail(f"the macro has no {LEAF_CELL} cell")
+    source = bitcell.top_cell()
     for li in bitcell.layer_indexes():
         info = bitcell.get_info(li)
         if info.datatype != 0:
@@ -117,18 +120,31 @@ def restore_leaf_pins(macro: kdb.Layout, bitcell: kdb.Layout) -> list[tuple[str,
         if want != got:
             fail(f"{LEAF_CELL} differs from {os.path.relpath(BITCELL_GDS, ROOT)} on "
                  f"{info.layer}/{info.datatype}")
+
+
+def leaf_pin_texts(bitcell: kdb.Layout) -> list[tuple[str, int, int, int, int]]:
+    """The ``(name, layer, datatype, x, y)`` of the standalone bitcell's pin texts.
+
+    These are what ``layout.abstract_cell_pins`` declares for the macro's leaf
+    cell, in cell-local database units.
+    """
+    source = bitcell.top_cell()
     pins = []
     for li in bitcell.layer_indexes():
         info = bitcell.get_info(li)
-        mi = macro.layer(info.layer, info.datatype)
         for s in source.shapes(li).each():
             if s.is_text() and s.text.string in LEAF_PORTS:
-                leaf.shapes(mi).insert(s.text)
-                pins.append((s.text.string, f"{info.layer}/{info.datatype}", s.text.x, s.text.y))
+                pins.append((s.text.string, info.layer, info.datatype, s.text.x, s.text.y))
     got = sorted(p[0] for p in pins)
     if got != sorted(LEAF_PORTS):
-        fail(f"restored leaf pins {got}, want one text each for {sorted(LEAF_PORTS)}")
+        fail(f"the standalone bitcell carries pin texts {got}, want one text each for "
+             f"{sorted(LEAF_PORTS)}")
     return pins
+
+
+def pin_declarations(pins: list[tuple[str, int, int, int, int]]) -> dict:
+    """``layout.abstract_cell_pins`` for the leaf cell, from :func:`leaf_pin_texts`' output."""
+    return {LEAF_CELL: {name: [[layer, datatype, x, y]] for name, layer, datatype, x, y in pins}}
 
 
 def cut_stub(macro: kdb.Layout, name: str) -> kdb.Box:
@@ -158,7 +174,7 @@ def cut_stub(macro: kdb.Layout, name: str) -> kdb.Box:
         li = macro.find_layer(*lp)
         area = kdb.Region(cut)
         if li is not None:
-            drawn = kdb.Region(top.begin_shapes_rec(li)) & area
+            drawn = kdb.Region(top.begin_shapes_rec_touching(li, cut)) & area
             if lp == L_M2 and drawn.area() != area.area():
                 fail(f"Metal2 does not fill the cut box {cut}")
             if lp != L_M2 and not drawn.is_empty():
@@ -166,7 +182,7 @@ def cut_stub(macro: kdb.Layout, name: str) -> kdb.Box:
     stubs[0].delete()
     top.shapes(m2).insert(kdb.Box(stub.left, stub.bottom, stub.right, cut.bottom))
     top.shapes(m2).insert(kdb.Box(stub.left, cut.top, stub.right, stub.top))
-    if not (kdb.Region(top.begin_shapes_rec(m2)) & kdb.Region(cut)).is_empty():
+    if not (kdb.Region(top.begin_shapes_rec_touching(m2, cut)) & kdb.Region(cut)).is_empty():
         fail("Metal2 still crosses the cut")
     return cut
 
@@ -224,20 +240,24 @@ def stub_reference(text: str) -> tuple[str, int]:
     return "".join(out), calls
 
 
-def request(gds: str, stub: str, ports: list[str]) -> dict:
-    """The ``klt lvs`` request over the prepared inputs, without the hints.
+def request(gds: str, stub: str, ports: list[str], cell_pins: dict) -> dict:
+    """The ``klt lvs`` request over the committed inputs.
 
-    The shape is the one klayout-tools#5322 documents for this macro: the
-    bitcell abstracted on the layout side, the stub kept while the rest of the
-    reference is flattened, and the boundary restricted to the schematic's
-    ports. ``ports`` goes in sorted: the report echoes the list, and klt sorts
-    it anyway.
+    The shape is the one klayout-tools#9147 documents for this macro: the
+    bitcell abstracted on the layout side with its pins declared, the stub
+    kept while the rest of the reference is flattened, and the boundary
+    restricted to the schematic's ports. ``ports`` goes in sorted: the report
+    echoes the list, and klt sorts it anyway. The nets are paired by klt
+    itself (``options.derive_net_anchors``) under the top-level pin anchors,
+    so no ``hints`` are stated.
     """
     return {
         "layout": {"file": os.path.abspath(gds), "deck": DECK, "top": TOP, "top_cell_pins": True,
-                   "declared_pins": sorted(ports), "abstract_cells": [LEAF_CELL]},
+                   "declared_pins": sorted(ports), "abstract_cells": [LEAF_CELL],
+                   "abstract_cell_pins": cell_pins},
         "reference": {"netlist": os.path.abspath(stub), "top": TOP, "form": "subckt-call"},
-        "options": {"flatten_reference": [LEAF_CELL], "compare_timeout_s": COMPARE_TIMEOUT_S},
+        "options": {"flatten_reference": [LEAF_CELL], "derive_net_anchors": True,
+                    "anchor_top_level_pins": True, "compare_timeout_s": COMPARE_TIMEOUT_S},
     }
 
 
@@ -267,24 +287,24 @@ def main() -> int:
     if sorted(ports) != top_labels:
         fail(f"the stub netlist's {len(ports)} ports differ from the macro's "
              f"{len(top_labels)} labels")
-    pins = restore_leaf_pins(macro, read(BITCELL_GDS))
-    if all_texts(macro, macro.cell(TOP)) != top_labels:
-        fail("the top cell's labels changed")
-    macro.write(out(LEAFPIN_GDS), save_options())
+    bitcell = read(BITCELL_GDS)
+    assert_leaf_identical(macro, bitcell)
+    cell_pins = pin_declarations(leaf_pin_texts(bitcell))
     with open(out(REQUEST), "w", encoding="utf-8") as handle:
-        json.dump(request(out(LEAFPIN_GDS), stub_path, ports), handle, indent=1)
+        json.dump(request(MACRO_GDS, stub_path, ports, cell_pins), handle, indent=1)
         handle.write("\n")
-    print(f"{LEAFPIN_GDS}: {os.path.relpath(MACRO_GDS, ROOT)} + {len(pins)} pin texts restored in "
-          f"{LEAF_CELL} ({' '.join(p[0] for p in pins)}); {len(top_labels)} top labels untouched")
-    print(f"{REQUEST}: abstract {LEAF_CELL}, keep the stub, {len(ports)} declared pins")
+    print(f"{REQUEST}: the committed {os.path.relpath(MACRO_GDS, ROOT)} as the layout, "
+          f"{len(LEAF_PORTS)} {LEAF_CELL} pins declared from "
+          f"{os.path.relpath(BITCELL_GDS, ROOT)} (drawing layers identical); abstract "
+          f"{LEAF_CELL}, keep the stub, {len(ports)} declared pins, anchors derived by klt")
 
     if args.cut_net:
         cut = cut_stub(macro, args.cut_net)
-        macro.write(out(LEAFPIN_CUT_GDS), save_options())
+        macro.write(out(CUT_GDS), save_options())
         with open(out(REQUEST_CUT), "w", encoding="utf-8") as handle:
-            json.dump(request(out(LEAFPIN_CUT_GDS), stub_path, ports), handle, indent=1)
+            json.dump(request(out(CUT_GDS), stub_path, ports, cell_pins), handle, indent=1)
             handle.write("\n")
-        print(f"{LEAFPIN_CUT_GDS}: {CUT_GAP_UM:g} um gap across the {args.cut_net} Metal2 stub "
+        print(f"{CUT_GDS}: {CUT_GAP_UM:g} um gap across the {args.cut_net} Metal2 stub "
               f"at y = {cut.bottom * macro.dbu:.3f} um; {REQUEST_CUT}")
     return 0
 

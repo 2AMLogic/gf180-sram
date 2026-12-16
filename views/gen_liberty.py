@@ -5,8 +5,9 @@
 
 writes, under ``DIR`` (default: this repository's ``views/``),
 * ``liberty/sram_256x32__<corner>.lib`` -- one NLDM Liberty per shipped corner,
-  named by the rule of ``spec/macro-interface-decision.md``
-  (``<macro>__<process>_<temp>_<volt>``, e.g. ``sram_256x32__ff_n40C_2v97``);
+  named by the rule of ``spec/macro-interface-decision.md`` as
+  ``liberty_corner.py`` states it (``<macro>__<process>_<temp>_<volt>``,
+  e.g. ``sram_256x32__ff_n40C_2v97``);
 * ``reports/sram_256x32.liberty-coverage.json`` -- every ratified corner as
   shipped or omitted with the record's own reason, and the record row behind
   every number written.
@@ -91,9 +92,24 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
+sys.path.insert(0, str(ROOT))
 
 from corner_matrix import corners, corner_id, corner_ids  # noqa: E402
+from design import check_macro_pins  # noqa: E402
+from liberty_corner import (  # noqa: E402
+    CornerTableError,
+    corner_parts,
+    corner_table,
+    liberty_corner,
+)
+from record_markdown import (  # noqa: E402
+    RecordError,
+    pulse_result_rows,
+    read_sections,
+    table_rows,
+)
 
 MACRO = "sram_256x32"
 TIMING_RECORD = "sim/macro-timing/records/20261207-161405-0f6deee1.md"
@@ -103,19 +119,7 @@ LEF = "views/sram_256x32.lef"
 LIB_SUBDIR = "liberty"
 COVERAGE_REPORT = "reports/sram_256x32.liberty-coverage.json"
 SCHEMA = "gf180-sram/liberty-coverage/1"
-CLKQ_DECKS = ("clkq_c20", "clkq_c100")
 CLKQ_LOAD_PF = {"clkq_c20": "0.020", "clkq_c100": "0.100"}
-ARC_DECKS = (
-    "arc_a_r",
-    "arc_a_w",
-    "arc_cen_r",
-    "arc_cen_w",
-    "arc_gwen_r",
-    "arc_gwen_w",
-    "arc_d",
-    "arc_wen",
-)
-REQUIRED_DECKS = CLKQ_DECKS + ARC_DECKS
 ARC_TITLE = {
     "arc_a_r": "A (read, GWEN=1)",
     "arc_a_w": "A (write, GWEN=0)",
@@ -126,6 +130,7 @@ ARC_TITLE = {
     "arc_d": "D (write)",
     "arc_wen": "WEN (write, per-bit)",
 }
+REQUIRED_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
 CLKQ_HEAD = [
     "Corner",
     "words",
@@ -137,13 +142,6 @@ CLKQ_HEAD = [
     "missing arcs",
     "unmeasured arcs",
     "verdict",
-]
-PULSE_HEAD = [
-    "Corner",
-    "min CLK high (ns)",
-    "high-axis map",
-    "min CLK low (ns)",
-    "low-axis map",
 ]
 PULSE_REUSE_HEAD = [
     "Corner",
@@ -240,51 +238,17 @@ CONSTRAINT_ARCS = (
 )
 SIGNAL_PINS = ("A", "CEN", "GWEN", "CLK", "D", "WEN", "Q")
 CLKQ_WHEN = "!CEN & GWEN"
-LIB_TEMP = {"-40": "n40C", "25": "025C", "125": "125C"}
 INPUT_SLEW_NS = "0.080"
 
 
-class RecordError(ValueError):
-    """The record does not have the shape this generator relies on."""
-
-
-_SPEC_ROW = re.compile(
-    r"^\| `(?P<sim>\w+_-?\d+c_[\d.]+v)` \| `(?P<lib>\w+)` \| (?P<volt>[\d.]+) \| (?P<partner>[^|]+) \|$"
-)
-_CORNER_PARTS = re.compile(r"(\w+)_(-?\d+)c_([\d.]+)v")
-
-
-def liberty_corner(cid: str) -> str:
-    """The Liberty corner name of `spec/macro-interface-decision.md`'s rule."""
-    process, temp, vdd = _CORNER_PARTS.fullmatch(cid).groups()
-    return f"{process}_{LIB_TEMP[temp]}_{vdd.replace('.', 'v')}"
-
-
 def interface_mapping(path: Path) -> dict[str, dict]:
-    """The decision record's 27-row table as {sim corner id: {liberty, volt, partner}}.
-    The rule is applied to the ratified matrix and every result must be a row
-    of the table with the same Liberty name, so the spec stays the owner of
-    the mapping and a drift between the two fails here.
-    """
-    rows = {}
-    for line in path.read_text().splitlines():
-        m = _SPEC_ROW.match(line.strip())
-        if m:
-            rows[m.group("sim")] = {
-                "liberty": m.group("lib"),
-                "volt": m.group("volt"),
-                "partner": m.group("partner").strip().replace("\u2212", "-"),
-            }
-    for process, temp, vdd in corners():
-        cid = corner_id(process, temp, vdd)
-        row = rows.get(cid)
-        if row is None:
-            raise RecordError(f"{path.name}: no corner-table row for {cid}")
-        if row["liberty"] != liberty_corner(cid) or row["volt"] != vdd:
-            raise RecordError(
-                f"{path.name}: row {cid} names {row['liberty']} at {row['volt']} V; the rule gives {liberty_corner(cid)} at {vdd} V"
-            )
-    return rows
+    """The decision record's corner table by sim/ corner id: the one read,
+    :func:`liberty_corner.corner_table`, whose failure is this generator's
+    ``RecordError``."""
+    try:
+        return corner_table(path)
+    except CornerTableError as exc:
+        raise RecordError(str(exc)) from exc
 
 
 def lef_area(path: Path) -> str:
@@ -300,12 +264,7 @@ def lef_area(path: Path) -> str:
 def pin_widths() -> dict[str, int]:
     """``{bus: bit width}`` in the #198 order, from the single owner of the pin
     list (``design/check_macro_pins.py``), the list the LEF is checked against."""
-    sys.path.insert(0, str(ROOT))
-    from layout.common import load_module  # noqa: E402  (path-injected import)
-
-    expected = load_module(
-        "_check_macro_pins_gen_liberty", "design/check_macro_pins.py"
-    ).expected()
+    expected = check_macro_pins.expected()
     names = list(dict.fromkeys(name.split("[")[0] for name in expected))
     if names != list(SIGNAL_PINS) + ["VDD", "VSS"]:
         raise RecordError(
@@ -317,46 +276,6 @@ def pin_widths() -> dict[str, int]:
         if m:
             widths[m.group(1)] = max(widths.get(m.group(1), 0), int(m.group(2)) + 1)
     return widths
-
-
-_SECTION = re.compile(r"^#{3,4} (.*)$")
-
-
-def read_sections(text: str, label: str) -> dict[str, str]:
-    """The record's ``###``/``####`` sections as {heading: body}. A heading
-    that appears twice is an error: a deck read from the wrong table would
-    silently give a corner the wrong numbers."""
-    out: dict[str, list[str]] = {}
-    name = None
-    for line in text.splitlines():
-        m = _SECTION.match(line)
-        if m:
-            name = m.group(1).strip()
-            if name in out:
-                raise RecordError(f"{label}: section heading appears twice: {name!r}")
-            out[name] = []
-        elif name is not None:
-            out[name].append(line)
-    return {k: "\n".join(v) for k, v in out.items()}
-
-
-def table_rows(section: str, label: str) -> list[list[str]]:
-    """The cells of the first markdown table of `section`, header first. Every
-    row must have the header's cell count, or the table is not the one relied on."""
-    rows: list[list[str]] = []
-    for line in section.splitlines():
-        if line.startswith("|"):
-            row = [c.strip() for c in line.strip()[1:-1].split("|")]
-            if rows and len(row) != len(rows[0]):
-                raise RecordError(
-                    f"{label}: row has {len(row)} cells, header has {len(rows[0])}: {line}"
-                )
-            rows.append(row)
-        elif rows:
-            break
-    if len(rows) < 2 or not all(re.fullmatch(r":?-+:?", c) for c in rows[1]):
-        raise RecordError(f"{label}: no markdown table with a separator row")
-    return [rows[0]] + rows[2:]
 
 
 def index_rows(
@@ -535,18 +454,15 @@ def parse_pulse(path: Path) -> dict[str, dict]:
     must be exactly the matrix, each once, each map monotonic and consistent
     with its stated minimum and floor marker. The matrix is materialized once
     per table as ``(process, temp, millivolts) -> corner id`` in matrix order,
-    which resolves every row and orders the missing-row report (#603)."""
+    which resolves every row and orders the missing-row report (#603). The
+    rows are the record's ``Result`` table under its pulse header
+    (:func:`record_markdown.pulse_result_rows`), the ones the timing
+    renderer's reuse table is held to."""
     out: dict[str, dict] = {}
-    result = read_sections(path.read_text(), PULSE_RECORD)["Result"]
-    rows = table_rows(result, f"{PULSE_RECORD}: Result")
-    if rows[0] != PULSE_HEAD:
-        raise RecordError(
-            f"{PULSE_RECORD}: Result: header is {rows[0]}, expected {PULSE_HEAD}"
-        )
     corner_of = {
         (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
     }
-    for row in rows[1:]:
+    for row in pulse_result_rows(path, PULSE_RECORD):
         label = f"{PULSE_RECORD}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:
@@ -661,13 +577,13 @@ def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
         deck = m.group(1)
         if deck in tables:
             raise RecordError(f"{timing.name}: deck {deck} has two sections")
-        if deck in CLKQ_DECKS and m.group(2) != deck[len("clkq_c") :]:
+        if deck in CLKQ_LOAD_PF and m.group(2) != deck[len("clkq_c") :]:
             raise RecordError(
                 f"{timing.name}: section {heading!r} disagrees with its deck name"
             )
         head = (
             CLKQ_HEAD
-            if deck in CLKQ_DECKS
+            if deck in CLKQ_LOAD_PF
             else [
                 "Corner",
                 "sweep",
@@ -683,7 +599,7 @@ def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
         measured = sum(has_values(r[1]) for r in rows.values())
         passed = (
             sum(r[9] == "PASS" for r in rows.values())
-            if deck in CLKQ_DECKS
+            if deck in CLKQ_LOAD_PF
             else sum(r[1] == "complete" for r in rows.values())
         )
         if s is None or (s["total"], s["measured"], s["pass"]) != (
@@ -706,14 +622,14 @@ def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
         cid = corner_id(process, temp, vdd)
         entry: dict = {"pulse": widths[cid]}
         lack = {d: [why] for d, why in absent.items()}
-        for deck in CLKQ_DECKS:
+        for deck in CLKQ_LOAD_PF:
             if deck in tables:
                 result = clkq_result(tables[deck][cid])
                 if "reasons" in result:
                     lack[deck] = result["reasons"]
                 else:
                     entry[deck] = result
-        for deck in ARC_DECKS:
+        for deck in ARC_TITLE:
             if deck in tables:
                 reasons, cells = bracket_cells(tables[deck][cid], deck)
                 if reasons:
@@ -748,12 +664,12 @@ def corner_tables(cid: str, entry: dict) -> list[dict]:
             "table": table,
             "template": "clk_to_q",
             "index_1": [INPUT_SLEW_NS],
-            "index_2": [CLKQ_LOAD_PF[d] for d in CLKQ_DECKS],
+            "index_2": list(CLKQ_LOAD_PF.values()),
             "record_file": "timing_record",
-            "deck": list(CLKQ_DECKS),
-            "multi_crossing_arcs": [entry[d]["multi"] for d in CLKQ_DECKS],
-            "values": [entry[d][edge]["ns"] for d in CLKQ_DECKS],
-            "record": [entry[d][edge]["record"] for d in CLKQ_DECKS],
+            "deck": list(CLKQ_LOAD_PF),
+            "multi_crossing_arcs": [entry[d]["multi"] for d in CLKQ_LOAD_PF],
+            "values": [entry[d][edge]["ns"] for d in CLKQ_LOAD_PF],
+            "record": [entry[d][edge]["record"] for d in CLKQ_LOAD_PF],
         }
         for table, edge in (("cell_rise", "rise"), ("cell_fall", "fall"))
     ]
@@ -796,7 +712,7 @@ def corner_tables(cid: str, entry: dict) -> list[dict]:
 def header_lines(cid: str, partner: str, provenance: dict) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it."""
-    vdd = _CORNER_PARTS.fullmatch(cid).group(3)
+    vdd = corner_parts(cid)[2]
     paragraphs = [
         f"Liberty timing view: {MACRO}, corner {liberty_corner(cid)} (gf180-sram issue #200). "
         f"sim/ corner id {cid}, supply {vdd} V. Logic-library partner: {partner}.",
@@ -875,11 +791,8 @@ def render_liberty(
     provenance: dict,
     widths: dict[str, int],
 ) -> str:
-    corner, vdd, temp = (
-        liberty_corner(cid),
-        _CORNER_PARTS.fullmatch(cid).group(3),
-        _CORNER_PARTS.fullmatch(cid).group(2),
-    )
+    corner = liberty_corner(cid)
+    _process, temp, vdd = corner_parts(cid)
     out = (
         ["/*"]
         + [
@@ -967,16 +880,17 @@ def render_liberty(
     return "\n".join(out) + "\n"
 
 
-def render_coverage(
+def coverage_report(
     provenance: dict,
     tables: dict[str, list[dict]],
     missing: dict,
     interface: dict,
     area: str,
-) -> str:
+) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
-    with the very tables `generate` handed `render_liberty` for it (`tables`,
-    keyed by corner id) or omitted with the record's own `missing` text."""
+    with the tables its Liberty file is rendered from (`tables`, keyed by
+    corner id) at the `file` path it is written to -- `generate_views` walks
+    these entries -- or omitted with the record's own `missing` text."""
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
@@ -1015,7 +929,7 @@ def render_coverage(
                 "index": INPUT_SLEW_NS,
                 "bench": "0.1 ns linear ramp, 0 to 100 % of VDD",
             },
-            "q_loads_pf": [CLKQ_LOAD_PF[d] for d in CLKQ_DECKS],
+            "q_loads_pf": list(CLKQ_LOAD_PF.values()),
             "delay_threshold": "50 % of the corner's own VDD on CLK and on every Q bit",
             "clk": "10 ns high / 10 ns low",
             "written_end": {
@@ -1032,16 +946,18 @@ def render_coverage(
         "shipped": shipped,
         "omitted": omitted,
     }
-    return json.dumps(report, indent=2) + "\n"
+    return report
 
 
-def generate(
+def generate_views(
     out_dir: Path, timing: Path, pulse: Path, interface_path: Path, lef_path: Path
-) -> list[Path]:
-    """Write `liberty/` and the coverage report under `out_dir`; the paths
-    written. Each shipped corner's tables are built once, here, and that one
-    list is what its Liberty file is rendered from and what the coverage
-    report records."""
+) -> tuple[list[Path], str]:
+    """Write `liberty/` and the coverage report under `out_dir`: the paths
+    written and the summary line the CLI prints, whose counts are the report's
+    own, never read back from the file. The coverage report is built first, in
+    memory: each shipped corner's tables are built once into its entry, and
+    that entry's own `file` path and `tables` are what its Liberty file is
+    written from, so the report never names a file the run did not write."""
     interface = interface_mapping(interface_path)
     provenance, values, missing = collect(timing, pulse)
     widths = pin_widths()
@@ -1051,15 +967,17 @@ def generate(
         )
     area = lef_area(lef_path)
     per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
+    coverage = coverage_report(provenance, per_corner, missing, interface, area)
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for cid, tables in per_corner.items():
-        path = lib_dir / f"{MACRO}__{liberty_corner(cid)}.lib"
+    for entry in coverage["shipped"]:
+        cid = entry["corner_id"]
+        path = out_dir / entry["file"]
         path.write_text(
             render_liberty(
                 cid,
-                tables,
+                entry["tables"],
                 area,
                 interface[cid]["partner"],
                 provenance,
@@ -1072,8 +990,19 @@ def generate(
             stale.unlink()
     report = out_dir / COVERAGE_REPORT
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(render_coverage(provenance, per_corner, missing, interface, area))
-    return written + [report]
+    report.write_text(json.dumps(coverage, indent=2) + "\n")
+    summary = (
+        f"wrote {len(written)} Liberty views under {lib_dir}: "
+        f"{coverage['shipped_count']} shipped, {coverage['omitted_count']} omitted"
+    )
+    return written + [report], summary
+
+
+def generate(
+    out_dir: Path, timing: Path, pulse: Path, interface_path: Path, lef_path: Path
+) -> list[Path]:
+    """:func:`generate_views`'s written paths alone."""
+    return generate_views(out_dir, timing, pulse, interface_path, lef_path)[0]
 
 
 def main(argv=None) -> int:
@@ -1110,17 +1039,13 @@ def main(argv=None) -> int:
     )
     a = ap.parse_args(argv)
     try:
-        written = generate(
+        _written, summary = generate_views(
             a.out_dir, a.timing_record, a.pulse_record, a.interface_decision, a.lef
         )
     except (RecordError, OSError, KeyError, ValueError) as exc:
         print(f"FAIL: {type(exc).__name__}: {exc}")
         return 1
-    report = json.loads((a.out_dir / COVERAGE_REPORT).read_text())
-    print(
-        f"wrote {len(written) - 1} Liberty views under {a.out_dir / LIB_SUBDIR}: "
-        f"{report['shipped_count']} shipped, {report['omitted_count']} omitted"
-    )
+    print(summary)
     return 0
 
 

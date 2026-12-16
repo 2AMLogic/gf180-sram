@@ -2,6 +2,11 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-15
+
+- **PR #170**: Bump Repo Skills 0.19.5 -> 0.24.1
+- **PR #168**: loom: unpin curator.md and guard-loom-workflow.sh (2am#4345 Q7)
+
 ### 2026-10-13
 
 - **PR #166**: chore(loom): drop onIdle [auditor] — follow the fleet idle-role setting

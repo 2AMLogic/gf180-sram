@@ -76,6 +76,7 @@ from klt_bench import (  # noqa: E402
     read_word,
     report_label,
 )
+from record_markdown import RecordError, pulse_result_rows  # noqa: E402
 from smoke import FIRST_EDGE, M32, TRISE, reduced_array  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -990,6 +991,15 @@ COVERAGE = [
 ]
 
 
+def graded_arc(corner, dk) -> dict:
+    """One arc corner's grade as the record's tables read it: the grade, the
+    corner's sweep status and the folded bracket of each of its sweeps,
+    derived once here so the envelope and the per-corner table print the
+    same status and the same bracket."""
+    g = grade_arc(corner, dk)
+    return dict(g, status=sweep_status(g), folded={key: fold(cells, key[2]) for key, cells in g["maps"].items()})
+
+
 def envelope_lines(graded) -> list[str]:
     """Per arc sweep, the range over the corners of the bracket's bounds, from
     the same folded rows the per-corner tables print. A corner whose sweep is
@@ -1006,10 +1016,10 @@ def envelope_lines(graded) -> list[str]:
         for key in keys:
             closed, opened, other, n = [], [], 0, 0
             for g in corner_rows.values():
-                if g is None or sweep_status(g) != PASS:
+                if g is None or g["status"] != PASS:
                     continue
                 n += 1
-                f = fold(g["maps"][key], key[2])
+                f = g["folded"][key]
                 if f["kind"] == "bracket" and not f["note"]:
                     sg = -1 if key[2] == "setup" else 1
                     closed.append(sg * f["pass"])
@@ -1049,7 +1059,9 @@ def record_markdown(paths) -> str:
     """The result tables of the graded reports, in record order (the 27-corner
     matrix order). The source of every corner, one CLK-to-Q table per load,
     one setup/hold table per arc deck, then every sweep's raw pass/fail map
-    so nothing is smoothed."""
+    so nothing is smoothed. An arc corner's sweep status and folded brackets
+    are derived once with its grade (`graded_arc`): the envelope and the
+    per-corner table read those, the raw-map table the grade's own maps."""
     order = {c: i for i, c in enumerate(corner_ids())}
     decks = merged(paths)
     out, graded = [], []
@@ -1057,7 +1069,7 @@ def record_markdown(paths) -> str:
         rows, errs, dups = {}, {}, {}
         for cid in order:
             c = picked.get(cid, (None, None))[1]
-            rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else grade_arc(c, dk)) if ran(c) else None
+            rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else graded_arc(c, dk)) if ran(c) else None
             if rows[cid] is None:
                 errs[cid] = not_collected(c)
                 if c is not None and DUPLICATE_KEY in c:
@@ -1112,13 +1124,13 @@ def record_markdown(paths) -> str:
             if rows[cid] is None:
                 out.append(f"| `{cid}` | {errs[cid]} | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
                 continue
-            maps = rows[cid]["maps"]
-            st = sweep_status(rows[cid])
-            how = "complete" if st == PASS else f"{st.lower()} (precondition misses {rows[cid]['pre_bad']})"
+            g = rows[cid]
+            st = g["status"]
+            how = "complete" if st == PASS else f"{st.lower()} (precondition misses {g['pre_bad']})"
             cells = []
             for k in keys:
                 for kind in ("setup", "hold"):
-                    cells.append(bracket_text(fold(maps.get((k[0], k[1], kind), {}), kind), kind))
+                    cells.append(bracket_text(g["folded"].get((k[0], k[1], kind)) or fold({}, kind), kind))
             out.append(f"| `{cid}` | {how} | " + " | ".join(cells) + " |")
         out.append("")
         out.append(f"Raw pass/fail maps of `{name}` (`offset:status`, P pass, F fail, O open/unmeasured):\n")
@@ -1137,34 +1149,42 @@ def record_markdown(paths) -> str:
 
 
 PULSE_RECORD = HERE.parent / "min-clock-pulse" / "records" / "20261115-010427-185a422.md"
-_PULSE_ROW = re.compile(r"^\| `([^`|]+)` \| ([^|]+) \| `([^`]+)` \| ([^|]+) \| `([^`]+)` \|$")
+_PULSE_CODE_CELL = re.compile(r"`([^`]+)`")
 
 
-def pulse_width_table(path=PULSE_RECORD) -> list[str]:
+def pulse_width_table(path: str | Path = PULSE_RECORD) -> list[str]:
     """The external CLK high/low limits of the ratified 27-corner functional
     pulse sweep (`sim/min-clock-pulse`), re-keyed to the `sim/` corner ids.
     Reused, not re-run: that sweep uses this bench's reduced array, 20 fF
     bit-line stand-ins, 20 fF `Q` load and 0.1 ns input ramps, at 2 ns
     resolution with a 4 ns floor.
 
-    Which corners the table holds, what each is called here and in what order
-    they print come from the ratified matrix (`corner_matrix`), never from
-    the record (#585). The record labels a corner as `klt sim` reported it --
-    process, supply to the millivolt, temperature, `ff/2.970V/-40C`, spelled
-    by `klt_bench.report_label` -- and each row's whole label is looked up
-    among the labels the matrix owner expects. Exactly one row per expected
-    label: a duplicate, a missing or an unexpected label is refused, so no
-    bound can be filed under another corner or replace the corner's own row."""
+    The rows are the record's `Result` table under its pulse header, read by
+    the same lookup the Liberty generator uses (#772); a row anywhere else in
+    the document is not the sweep's result. Which corners the table holds,
+    what each is called here and in what order they print come from the
+    ratified matrix (`corner_matrix`), never from the record (#585). The
+    record labels a corner as `klt sim` reported it -- process, supply to the
+    millivolt, temperature, `ff/2.970V/-40C`, spelled by `klt_bench.report_label`
+    -- and each row's whole label is looked up among the labels the matrix
+    owner expects. Exactly one row per expected label: a duplicate, a missing
+    or an unexpected label is refused, so no bound can be filed under another
+    corner or replace the corner's own row."""
     from corner_matrix import corner_id, corners
 
     corner_of = {report_label(p, v, t): corner_id(p, t, v) for p, t, v in corners()}
     rows = {}
-    for line in Path(path).read_text().splitlines():
-        m = _PULSE_ROW.match(line.strip())
-        if m:
-            rows.setdefault(m.group(1), []).append(m.groups()[1:])
-    if not rows:
-        raise ValueError(f"no per-corner pulse rows found in {path}")
+    for label, hi, hmap, lo, lmap in pulse_result_rows(Path(path), str(path)):
+        m = _PULSE_CODE_CELL.fullmatch(label)
+        if not m:
+            raise RecordError(f"{path}: pulse corner cell is not a quoted label: {label!r}")
+        for axis, width, sweep_map in (("high", hi, hmap), ("low", lo, lmap)):
+            if not width:
+                raise RecordError(f"{path}: {label}: empty {axis} width")
+            quoted = _PULSE_CODE_CELL.fullmatch(sweep_map)
+            if not quoted or not quoted.group(1).strip():
+                raise RecordError(f"{path}: {label}: {axis} map must contain a nonempty backtick-delimited value")
+        rows.setdefault(m.group(1), []).append((hi, hmap, lo, lmap))
     faults = [
         f"{what}: {labels}"
         for what, labels in (
@@ -1179,7 +1199,7 @@ def pulse_width_table(path=PULSE_RECORD) -> list[str]:
     body = []
     for source, cid in corner_of.items():
         hi, hmap, lo, lmap = rows[source][0]
-        body.append(f"| `{cid}` | {hi.strip()} | `{hmap}` | {lo.strip()} | `{lmap}` |")
+        body.append(f"| `{cid}` | {hi} | {hmap} | {lo} | {lmap} |")
     return [
         "| Corner | min CLK high | high-axis map (ns:P/F) | min CLK low | low-axis map (ns:P/F) |",
         "|---|---|---|---|---|",

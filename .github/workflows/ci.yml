@@ -6,7 +6,9 @@ name: CI
 # file). ANY edit -- even to this comment -- moves the pin and turns the
 # `klt signoff (T1 tier-verdict freshness)` job red until you run
 # `./signoff/regenerate.sh` and commit the refreshed pins plus
-# `signoff/signoff-report.json` in the same PR.
+# `signoff/signoff-report.json` in the same PR. The `repo hygiene` job's
+# pin check (scripts/ci/check-signoff-pins.sh, #750) fails on the same edit
+# in seconds and names the file; run it locally before pushing.
 #
 # Validates the design harness, the evidence-record format, and the freshness
 # of every committed derived artifact on each PR, each push to `main`, and
@@ -41,7 +43,11 @@ name: CI
 #                                 reports for host-path leaks (#340).
 #   generated array schematics -- regenerates the array schematics and
 #                                 requires the committed copies to match.
-#   repo hygiene               -- scripts/ci/check-repo-hygiene.sh: the
+#   repo hygiene               -- scripts/ci/check-signoff-pins.sh: the
+#                                 offline pinned-file drift gate over the
+#                                 three generic signoff wrappers, plus its
+#                                 fixture self-tests (#750); and
+#                                 scripts/ci/check-repo-hygiene.sh: the
 #                                 tracked-tree gate (size cap, binary
 #                                 allowlist, venv shape) plus per-rule
 #                                 fixture self-tests, plus the
@@ -191,14 +197,35 @@ jobs:
 
   # Hygiene gate (issue #361): every job above checks that tracked content
   # is *well formed*; this one bounds what may be tracked at all (blob
-  # size, binary type, venv-shaped paths). Pure git+bash over the
-  # checked-out tree — no language or PDK setup needed, and the default
-  # shallow checkout carries HEAD's full tree.
+  # size, binary type, venv-shaped paths) and, first, that no file pinned by
+  # a generic signoff wrapper has drifted (issue #750). Pure git+bash over
+  # the checked-out tree, plus jq and sha256sum for the pin check (both on
+  # the stock runner image) — no language or PDK setup needed, and the
+  # default shallow checkout carries HEAD's full tree.
   repo-hygiene:
     name: repo hygiene (tracked-tree gate)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Pinned-file drift gate (issue #750): the repo-hygiene, design and
+      # sim testbenches wrappers content-hash-pin ordinary repo files, this
+      # workflow included. A stale pin used to surface only in the `klt
+      # signoff` job as `met -> unmet/stale_evidence`, after a pip install
+      # and a full re-grade. This re-hashes every pinned member in well
+      # under a second and names the file and the fix. It proves a strict
+      # subset of what the signoff job proves, so it adds no authority.
+      - name: Check signoff pins (pinned-file drift, offline)
+        run: ./scripts/ci/check-signoff-pins.sh
+
+      # The gate is only worth a status check if it can go red: this runs
+      # the real script against fixture trees holding the three wrappers
+      # and every member they pin (stale workflow pin, a changed member
+      # from the design and from the simulation wrapper, a missing member,
+      # restore to green, malformed wrapper) and asserts it never writes to
+      # the tree it checks.
+      - name: Pin-check self-tests (fixture trees)
+        run: ./scripts/ci/tests/test-check-signoff-pins.sh
 
       - name: Check the tracked tree (size cap / binary allowlist / venv shape)
         run: ./scripts/ci/check-repo-hygiene.sh
@@ -213,3 +240,14 @@ jobs:
       # (issue #504).
       - name: Report-generator dispatch contract tests (stubbed tools)
         run: ./scripts/ci/tests/test-generate-dispatch.sh
+
+      # The same contract for the layout self-check entry point: a typo or
+      # an empty argument must not start its ~40 min full run. Every tool
+      # (uv/uvx/python3/git/klt) stubbed: pure bash, no PDK, seconds (issue #742).
+      - name: Layout self-check dispatch contract tests (stubbed tools)
+        run: ./scripts/ci/tests/test-verify-dispatch.sh
+
+      # The shared stub-fixture helper fails closed when a non-klt stub cannot
+      # be built (issue #755).
+      - name: Dispatch suite fixture helper tests
+        run: ./scripts/ci/tests/test-fixture-dir.sh

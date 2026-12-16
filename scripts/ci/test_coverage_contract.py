@@ -21,6 +21,7 @@ Run: python3 scripts/ci/test_coverage_contract.py   (or via `npm run test`)
 from __future__ import annotations
 
 import contextlib
+import copy
 import importlib.util
 import io
 import json
@@ -66,6 +67,22 @@ WELL_FORMED = {
 
 def load(path: Path) -> dict:
     return json.loads(path.read_text())
+
+
+def with_placeholder_records(envelope: dict) -> dict:
+    """The negative fixture: the historical collapse in place of the real records.
+
+    A deep copy of ``envelope`` whose antenna ``coverage.skipped`` and
+    ``coverage.inapplicable`` hold the placeholder strings issue #159's
+    abridgement wrote in place of the antenna scope's per-record work lists
+    (``layout/reports/pre-issue-635/``) instead of their work records.
+    Nothing else changes, so a reader that accepts this accepts the
+    historical report.
+    """
+    fixture = copy.deepcopy(dict(envelope))
+    fixture["coverage"]["skipped"] = ["<49920 entries omitted as bulk -- see _note>"]
+    fixture["coverage"]["inapplicable"] = ["<16640 entries omitted as bulk -- see _note>"]
+    return fixture
 
 
 @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
@@ -118,7 +135,7 @@ class CommittedErcReport(unittest.TestCase):
         self.assertEqual(ledger["layers_in_stream_without_declaration"], [])
 
     def test_historical_placeholder_substituted_for_real_records_is_rejected(self):
-        fixture = contract.with_placeholder_records(self.report)
+        fixture = with_placeholder_records(self.report)
         self.assertEqual(
             fixture["coverage"]["skipped"],
             ["<49920 entries omitted as bulk -- see _note>"],
@@ -142,7 +159,7 @@ class CommittedErcReport(unittest.TestCase):
         self.assertTrue(errors[0].startswith("coverage: inapplicable: work records require"), errors)
 
     def test_placeholder_in_any_versioned_block_is_named(self):
-        fixture = contract.with_placeholder_records(self.report)
+        fixture = with_placeholder_records(self.report)
         fixture["erc_coverage"]["skipped"] = fixture["coverage"]["skipped"]
         errors = contract.coverage_contract_errors(fixture)
         self.assertEqual(len(errors), 2, errors)
@@ -150,7 +167,7 @@ class CommittedErcReport(unittest.TestCase):
 
     def test_archive_holds_the_report_the_fixture_reproduces(self):
         historical = load(ARCHIVE)
-        fixture = contract.with_placeholder_records(self.report)
+        fixture = with_placeholder_records(self.report)
         self.assertEqual(
             historical["coverage"]["skipped"], fixture["coverage"]["skipped"]
         )
@@ -193,6 +210,39 @@ class Contract(unittest.TestCase):
                   "coverage": {"rules_skipped": ["a"], "deck_scope": ["b"]}}
         self.assertEqual(contract.coverage_contract_errors(legacy), [])
         self.assertEqual(list(contract.versioned_coverage_blocks(legacy)), [])
+
+    def test_non_object_coverage_is_named_without_the_validator(self):
+        for value in ("<49920 entries omitted as bulk -- see _note>", 7, [], True):
+            with self.subTest(value=value), mock.patch.object(contract, "_validator") as load:
+                self.assertEqual(
+                    contract.coverage_contract_errors({"coverage": value, "status": "clean"}),
+                    ["coverage: coverage must be an object"],
+                )
+                load.assert_not_called()
+
+    def test_validator_loads_only_once_a_block_claims_the_contract(self):
+        with mock.patch.object(contract, "_validator") as load:
+            for envelope in ({}, {"status": "clean"}, {"coverage": None},
+                             {"coverage": {"rules_skipped": ["a"], "deck_scope": ["b"]}}):
+                with self.subTest(envelope=envelope):
+                    self.assertEqual(contract.coverage_contract_errors(envelope), [])
+            load.assert_not_called()
+
+    @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
+    def test_non_object_coverage_is_named_first_then_each_block_in_order(self):
+        placeholder = "<49920 entries omitted as bulk -- see _note>"
+        malformed = dict(WELL_FORMED["coverage"], skipped=[placeholder])
+        errors = contract.coverage_contract_errors(
+            {"erc_coverage": malformed, "coverage": "placeholder", "other": malformed}
+        )
+        self.assertEqual(
+            errors,
+            [
+                "coverage: coverage must be an object",
+                "erc_coverage: skipped: work records require id and reason",
+                "other: skipped: work records require id and reason",
+            ],
+        )
 
     def test_cited_evidence_files_walks_list_citations(self):
         manifest = {
@@ -245,7 +295,7 @@ class FreshnessGate(unittest.TestCase):
 
     @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
     def test_placeholder_citation_fails_and_a_valid_one_passes(self):
-        self.cite(contract.with_placeholder_records(WELL_FORMED))
+        self.cite(with_placeholder_records(WELL_FORMED))
         errors = freshness.malformed_cited_coverage()
         self.assertEqual(len(errors), 1, errors)
         self.assertTrue(errors[0].startswith("erc.json: coverage: skipped: work records require"))
@@ -255,7 +305,7 @@ class FreshnessGate(unittest.TestCase):
     @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
     def test_cli_exit_codes(self):
         fixture = self.tmp / "fixture.json"
-        fixture.write_text(json.dumps(contract.with_placeholder_records(WELL_FORMED)))
+        fixture.write_text(json.dumps(with_placeholder_records(WELL_FORMED)))
         good = self.tmp / "good.json"
         good.write_text(json.dumps(WELL_FORMED))
         run = subprocess.run(
@@ -265,8 +315,10 @@ class FreshnessGate(unittest.TestCase):
             text=True,
         )
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("coverage contract: ", run.stdout)
-        self.assertIn("ok", run.stdout)
+        self.assertEqual(
+            run.stdout.splitlines(),
+            [f"coverage contract: {good} ok (1 versioned block(s) validated)"],
+        )
         run = subprocess.run(
             [sys.executable, str(SCRIPTS / "coverage_contract.py"), str(good), str(fixture)],
             check=False,

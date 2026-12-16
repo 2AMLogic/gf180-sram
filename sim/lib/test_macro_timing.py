@@ -245,6 +245,9 @@ class PulseReuseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mt.pulse_width_table(p)
 
+    def test_pulse_table_accepts_a_string_path(self):
+        self.assertEqual(mt.pulse_width_table(str(mt.PULSE_RECORD)), mt.pulse_width_table())
+
     def test_pulse_table_refuses_a_row_filed_under_another_voltage(self):
         # `3.301V` rounds to the same `3.30v` id: no row may be accepted for a corner it does not name
         lines = self.pinned_lines()
@@ -272,6 +275,55 @@ class PulseReuseTest(unittest.TestCase):
         i = next(k for k, l in enumerate(lines) if l.startswith(self.FLOOR_ROW))
         lines[i] = lines[i].replace("ff/3.300V/-40C", "ff/3.3V/-40C")
         with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]; unexpected: \['ff/3\.3V/-40C'\]"):
+            self.table_of(lines)
+
+    def test_pulse_table_takes_no_row_from_outside_result(self):
+        # the corner's own valid row, filed under an appendix with the table's header: the corner is missing
+        pinned = self.pinned_lines()
+        row = next(l for l in pinned if l.startswith(self.FLOOR_ROW))
+        lines = [l for l in pinned if l is not row]
+        lines += ["\n", "### Appendix\n", "\n", "| Corner | min CLK high (ns) | high-axis map | min CLK low (ns) | low-axis map |\n", "|---|---|---|---|---|\n", row]
+        with self.assertRaisesRegex(ValueError, r"missing: \['ff/3\.300V/-40C'\]\)$"):
+            self.table_of(lines)
+
+    def test_pulse_table_refuses_a_renamed_result_heading(self):
+        # every row intact, all under another heading: the sweep's result is gone, not relocated
+        lines = [l.replace("### Result", "### Appendix") for l in self.pinned_lines()]
+        with self.assertRaisesRegex(ValueError, r"no 'Result' section"):
+            self.table_of(lines)
+
+    def test_higher_level_heading_ends_pulse_result(self):
+        for heading in ("# Appendix", "## Appendix"):
+            with self.subTest(heading=heading):
+                lines = self.pinned_lines()
+                header = next(i for i, line in enumerate(lines) if line.startswith("| Corner | min CLK high"))
+                lines.insert(header, heading + "\n\n")
+                with self.assertRaisesRegex(ValueError, "Result: no markdown table"):
+                    self.table_of(lines)
+
+    def test_pulse_row_requires_a_width_and_quoted_map_on_each_axis(self):
+        for col, field in enumerate(("high width", "high map", "low width", "low map"), start=2):
+            values = ("", "``", "`   `", "4:P", "`4:P") if field.endswith("map") else ("",)
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    lines = self.pinned_lines()
+                    i = next(k for k, line in enumerate(lines) if line.startswith(self.FLOOR_ROW))
+                    cells = lines[i].split("|")
+                    cells[col] = f" {value} "
+                    lines[i] = "|".join(cells)
+                    with self.assertRaisesRegex(ValueError, rf"ff/3\.300V/-40C.*{field}"):
+                        self.table_of(lines)
+
+    def test_pulse_table_refuses_a_result_table_under_another_header(self):
+        lines = [l.replace("| Corner | min CLK high (ns) |", "| Corner | minimum CLK high (ns) |") for l in self.pinned_lines()]
+        with self.assertRaisesRegex(ValueError, r"Result: header is"):
+            self.table_of(lines)
+
+    def test_pulse_table_names_an_unquoted_corner_cell(self):
+        lines = self.pinned_lines()
+        i = next(k for k, l in enumerate(lines) if l.startswith(self.FLOOR_ROW))
+        lines[i] = lines[i].replace("| `ff/3.300V/-40C` |", "| ff/3.300V/-40C |")
+        with self.assertRaisesRegex(ValueError, r"not a quoted label: 'ff/3\.300V/-40C'"):
             self.table_of(lines)
 
 
@@ -701,6 +753,69 @@ class GradeTest(unittest.TestCase):
         self.assertNotIn(f"| `{cid}` | A/read/", text)  # no raw map of either copy
         self.assertNotIn("of 27 complete", text)
         self.assertEqual(text.count(" of 26 complete |"), len({(t["sig"], t["mode"], t["kind"]) for t in dk0.trials}))
+
+    def test_record_derives_each_arc_rows_status_and_brackets_once(self):
+        """The envelope and the per-corner table read one derivation per
+        collected arc row: neither folds a bracket or grades a sweep status
+        for itself."""
+        ids = mt.corner_ids()
+        _, arc = deck_stub("arc_a_r", lost_ids={ids[0]})
+        _, clkq = deck_stub("clkq_c20")
+        calls = {"fold": 0, "sweep_status": 0}
+        fold, sweep_status = mt.fold, mt.sweep_status
+
+        def counted(name, fn):
+            def inner(*a, **kw):
+                calls[name] += 1
+                return fn(*a, **kw)
+
+            return inner
+
+        mt.fold, mt.sweep_status = counted("fold", fold), counted("sweep_status", sweep_status)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                mt.record_markdown(write_reps([arc, clkq], td))
+        finally:
+            mt.fold, mt.sweep_status = fold, sweep_status
+        sweeps = len({(t["sig"], t["mode"], t["kind"]) for t in mt.DECKS["arc_a_r"]().trials})
+        self.assertEqual(calls, {"sweep_status": len(ids) - 1, "fold": (len(ids) - 1) * sweeps})
+
+    def test_record_envelope_and_per_corner_table_read_one_folded_bracket(self):
+        """A complete corner with a plain bracket is ranged by the envelope at
+        the bounds its table row prints, a complete corner whose bracket
+        carries a note is counted in `other`, and a corner with an unmeasured
+        offset is `open` in the table and in neither envelope count."""
+        import corner_matrix as cm
+
+        ids = cm.corner_ids()
+        dk, rep = deck_stub("arc_d")
+        k = next(t for t in dk.trials if t["kind"] == "setup")["result"]
+        ids_by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        by_id = {ids_by_key[klt_bench.corner_key(c)]: c for c in rep["corners"]}
+
+        def setup_sample(corner, status_of):
+            """Replace the D setup trial's result sample bit by bit: PASS reads the rail, FAIL reads 0, OPEN has no sample."""
+            vdd = corner["supply_v"]["vvdd"]
+            corner["measurements"] = [m for m in corner["measurements"] if not m["name"].endswith(f"_op{k}")] + [
+                {"name": f"q{b}_op{k}", "value": vdd if status_of(b) == "PASS" else 0.0, "status": "pass"}
+                for b in range(32)
+                if status_of(b) != "OPEN"
+            ]
+
+        plain, noted, unmeasured = (by_id[cid] for cid in ids[:3])
+        setup_sample(plain, lambda b: "PASS" if b < 20 else "FAIL")
+        setup_sample(noted, lambda b: "PASS" if b < 20 or b == 31 else "FAIL")
+        setup_sample(unmeasured, lambda b: "OPEN" if b == 0 else "PASS")
+        with tempfile.TemporaryDirectory() as td:
+            text = mt.record_markdown(write_reps([rep], td))
+        lines = text.splitlines()
+        self.assertIn("| `arc_d` | D (write) | setup | 1 of 26 complete | -0.30 .. -0.30 | -0.40 .. -0.40 | 25 |", lines)
+        self.assertIn("| `arc_d` | D (write) | hold | 0 of 26 complete | n/a | n/a | 26 |", lines)
+        floor = "passes at every swept offset (boundary beyond the grid)"
+        self.assertIn(f"| `{ids[0]}` | complete | -0.40 < T_su <= -0.30 ns | {floor} |", lines)
+        self.assertIn(f"| `{ids[1]}` | complete | -0.40 < T_su <= -0.30 ns [non-monotonic: PASS at +1.5] | {floor} |", lines)
+        beyond = ", ".join(f"{o:+g}" for o in mt.BIT_OFFSETS[1:])
+        self.assertIn(f"| `{ids[2]}` | open (precondition misses 0) | OPEN (first swept offset unmeasured; non-monotonic: PASS at {beyond}) | {floor} |", lines)
 
     def test_off_grid_supply_does_not_fill_the_nearest_matrix_row(self):
         """A 3.301 V row is not the 3.300 V corner (a two-decimal key merged
