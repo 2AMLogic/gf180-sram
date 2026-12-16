@@ -19,6 +19,8 @@ Covered:
   * the minter's measurement default is the adapter's key table: a grading
     without a `key` mints every claimed family's artifacts under its
     `deck_adapter.MC_KEYS` default (#710);
+  * the artifacts land under the experiment path `deck_adapter.FAMILIES`
+    declares for the family (#806);
   * the mc CLI offers exactly the claimed families at argparse (#446).
 
 Run: `python3 sim/lib/test_mint_records.py` (in `npm test`).
@@ -237,6 +239,53 @@ def test_mc_default_key(tmp: Path) -> None:
         mint_records.pdk_identity = saved
 
 
+def test_mc_output_dir_follows_adapter(tmp: Path) -> None:
+    """The minter places every artifact under the experiment path
+    `deck_adapter.FAMILIES` declares for the family (#806) -- the table
+    `mc-build` stages the testbench from, never a second copy of the
+    directory name. A moved directory moves the artifacts with it; the
+    summary keeps the bare experiment name and the Reproduce block's
+    `mc-build` command keeps the family key."""
+    family = "read-snm"
+    cid = "tt_25c_3.30v"
+    moved = "sim/moved-snm"
+    repo = tmp / "repo"
+    repo.mkdir(parents=True)
+    saved_families = deck_adapter.FAMILIES[family]
+    saved_pdk = mint_records.pdk_identity
+    deck_adapter.FAMILIES[family] = (moved, *saved_families[1:])
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    try:
+        request_path, reduced_path, _seed = stub_mc_request(tmp, family=family)
+        shim = install_stub_klt(tmp, f"stub_v@{cid}")
+        rid = "20270101-000001-abc0001"
+        record = mint_records.mint_mc(
+            family, request_path, reduced_path, supersedes="", record_id=rid,
+            repo_root=repo, now=mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc),
+            klt_bin=str(shim),
+        )
+        mc = repo / moved / "mc"
+        check("record lands under the adapter's experiment path",
+              record == mc / "records" / f"{rid}.md", str(record))
+        check("sample doc lands under the adapter's experiment path",
+              (mc / "samples" / f"{rid}.json").is_file())
+        check("raw logs land under the adapter's experiment path",
+              (mc / "raw-logs" / rid / f"{cid}.log").is_file())
+        check("nothing is minted under the family key", not (repo / "sim" / family).exists())
+        summary = json.loads((mc / "raw-logs" / rid / "summary.json").read_text())
+        check("summary keeps the bare experiment name", summary["experiment"] == "moved-snm",
+              summary["experiment"])
+        check("summary keeps the family key", summary["family"] == family, summary["family"])
+        text = record.read_text()
+        check("Reproduce mc-build names the family key",
+              f"deck_adapter.py mc-build {family} \\" in text)
+        check("deterministic-records link names the bare experiment name",
+              "`sim/moved-snm/records/`" in text)
+    finally:
+        deck_adapter.FAMILIES[family] = saved_families
+        mint_records.pdk_identity = saved_pdk
+
+
 def test_infra_accounted() -> None:
     """Infra failures mint only when every one is a counted negative-control
     errored draw; any mm/ctrl failure or unaccounted nc failure aborts."""
@@ -377,6 +426,7 @@ def main() -> int:
         test_mc_mint(tmp / "t3")
         test_mc_default_key(tmp / "t5")
         test_mc_reused_id_preserves_evidence(tmp / "t4")
+        test_mc_output_dir_follows_adapter(tmp / "t6")
         test_infra_accounted()
         test_mc_cli_claim_gating()
     if FAILURES:
