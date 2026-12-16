@@ -13,6 +13,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-16
 
+- **PR #811**: chore(loom): resync installed Loom to v0.20.144
 - **PR #807**: refactor: source Monte Carlo mint paths from deck_adapter.FAMILIES
 - **PR #805**: refactor(sim): read MC corner names from corner_matrix directly
 - **PR #804**: refactor: drop the Liberty generate() and check_out_dir() forwarders
