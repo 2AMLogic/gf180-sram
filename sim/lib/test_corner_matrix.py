@@ -108,12 +108,12 @@ class ConsumersHaveNoPrivateCopyTest(unittest.TestCase):
         self.assertIs(rst.TEMPS, cm.TEMPS)
         self.assertIs(rst.VDDS, cm.VDDS)
 
+    def test_run_mc_campaign_has_no_corner_matrix_aliases(self):
+        self.assertFalse(hasattr(mc, "LIB_SECTION"))
+        self.assertFalse(hasattr(mc, "corner_id"))
+
     def test_run_mc_campaign(self):
-        """`build_corner_inc` selects each process's model section through
-        the owner's `tt -> typical` mapping (#331). #769 retired the
-        `mc.LIB_SECTION` / `mc.corner_id` aliases this used to pin -- the
-        adapter imports the matrix from the owner directly now -- so the one
-        place the library still reads it is what is left to guard."""
+        """Each process selects its model section from the corner matrix."""
         model = "/pdk/sm141064.ngspice"
         for process in cm.PROCESSES:
             inc = mc.build_corner_inc({"GF180_MODEL_FILE": model}, process, "25", "3.30", 1, 1)
