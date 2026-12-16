@@ -537,8 +537,10 @@ schematic-level and nominal: the macro top netlist
 `design/netlist/sram_256x32.spice` at `8b483b6d` with a reduced array
 (rows 0, 15 and 41 populated, a 20 fF stand-in per bit line for the other
 rows) and no wire RC -- a full-array or extracted run would move every
-delay. **The macro is not LVS-verified** (issue #247 is open), so nothing
-yet ties that netlist to the committed layout.
+delay. Whether the committed layout is that netlist is the macro LVS
+question; its verdict, and the limits it rests on, are stated in
+[`layout/README.md` "The macro"](../layout/README.md#the-macro-issues-326-247),
+which this guide links to rather than repeats.
 
 **Checks.** The views are read back three ways:
 
@@ -767,12 +769,11 @@ change, not this directory's.
   cross-check remain untested for both abstracts.
 * **Timing of the shipped layout.** The Liberty views time the schematic
   netlist with a reduced array and no wire RC, not the committed layout:
-  the macro is not LVS-verified (issue #247) and nothing was extracted.
-  They also state only what was measured -- no `Q` slew, no pin
-  capacitance, no cycle time, no power, and no constraint for the polarity
-  a deck did not exercise ("The Liberty timing views" above). The
-  behavioural model is **not** a substitute for them either: it has no
-  timing at all, no `specify` block, no delays.
+  nothing was extracted for them. They also state only what was measured --
+  no `Q` slew, no pin capacitance, no cycle time, no power, and no
+  constraint for the polarity a deck did not exercise ("The Liberty timing
+  views" above). The behavioural model is **not** a substitute for them
+  either: it has no timing at all, no `specify` block, no delays.
 * **Model-vs-SPICE equivalence.** The `OPS` replay is agreement on one
   recorded vector set, not a proof the two descriptions agree everywhere --
   see "What the bench checks" above.

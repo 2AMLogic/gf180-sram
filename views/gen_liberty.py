@@ -742,7 +742,6 @@ def header_lines(cid: str, partner: str, provenance: dict) -> list[str]:
         "so a reader reports no check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise (hold), "
         "or a WEN rise (setup) or fall (hold); a GWEN rise is checked against the read bracket and a GWEN "
         "fall against the write bracket.",
-        "The macro layout is not LVS-verified (gf180-sram#247).",
     ]
     out: list[str] = []
     for paragraph in paragraphs:
