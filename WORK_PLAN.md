@@ -5,12 +5,12 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-15T07:51:34Z (snapshot; compare against live labels)_
+_Generated: 2026-12-16T09:14:31Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#642**: chore(loom): resync installed Loom to v0.20.136 *(held: champion merge-risk hold)*
+_None._
 
 ## Very Important
 
@@ -41,31 +41,18 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-- **#723**: Reuse one GDS list for layout regeneration and grid precheck
-- **#725**: Read the socket-check verdict without a status file
-- **#726**: Reuse one Tcl script for all Liberty verification corners
-- **#734**: Run macro report comparison tests without parsing verify.sh
-- **#737**: Import the shared macro pin checker directly in view tools
-- **#742**: Reject malformed layout self-check arguments before regeneration
-- **#743**: Resolve literal receipt paths directly from the tracked set
-- **#744**: Share the compact extraction report policy
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
 - **#264**: feat: store new evidence bytes in the artifact store, commit manifests only *(held)*
-- **#730**: fix(views): capture the socket-check status once from stdin *(held)*
-- **#745**: refactor: import the macro pin checker directly in the view tools
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#642**: chore(loom): resync installed Loom to v0.20.136 *(held: champion merge-risk hold)*
-- **#733**: fix(layout): check regenerated GDS against HEAD from one list — closes #723
-- **#735**: refactor(views): reuse one Tcl script across OpenSTA sessions — closes #726
-- **#739**: refactor: move the verify.sh report comparison to a shared script — closes #734
+_None._
 
 ## Proposed
 
@@ -78,7 +65,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#665**: Use native klt anchors for macro LVS *(hermit)* *(held)*
+_None._
 
 ## Epics
 
@@ -88,15 +75,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 0 |
 | Very important | 0 |
 | Important | 1 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 9 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 3 |
-| Approved PRs awaiting merge | 4 |
+| PRs awaiting review | 1 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 4 |
-| Architect / Hermit proposals | 1 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
