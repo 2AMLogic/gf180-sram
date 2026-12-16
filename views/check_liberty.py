@@ -1049,13 +1049,6 @@ def validate_out_dir(
     )
 
 
-def check_out_dir(
-    out_dir: Path, timing: Path | None = None, pulse: Path | None = None
-) -> list[str]:
-    """:func:`validate_out_dir`'s diagnostics alone."""
-    return validate_out_dir(out_dir, timing, pulse)[0]
-
-
 def check_fresh(
     out_dir: Path,
     timing: Path | None,

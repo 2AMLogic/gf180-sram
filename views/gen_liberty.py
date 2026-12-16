@@ -997,13 +997,6 @@ def generate_views(
     return written + [report], summary
 
 
-def generate(
-    out_dir: Path, timing: Path, pulse: Path, interface_path: Path, lef_path: Path
-) -> list[Path]:
-    """:func:`generate_views`'s written paths alone."""
-    return generate_views(out_dir, timing, pulse, interface_path, lef_path)[0]
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument(

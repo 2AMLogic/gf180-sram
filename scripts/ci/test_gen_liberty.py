@@ -276,6 +276,12 @@ def coverage(out: Path) -> dict:
     return json.loads((out / gl.COVERAGE_REPORT).read_text())
 
 
+def diagnostics(out: Path, timing: Path, pulse: Path) -> list[str]:
+    """The checker's diagnostics for the views under `out`, without the PASS
+    line a clean run pairs with them."""
+    return cl.validate_out_dir(out, timing, pulse)[0]
+
+
 ARC_D, ARC_WEN = "#### `arc_d`", "#### `arc_wen`"
 D_BLOCK, A_BLOCK = ("    bus (D)", "    bus (WEN)"), ("    bus (A)", "    pin (CEN)")
 D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
@@ -321,7 +327,7 @@ class GeneratorTest(Scratch):
             ),
             (27, 0, 27),
         )
-        self.assertEqual(cl.check_out_dir(out, TIMING, PULSE), [])
+        self.assertEqual(diagnostics(out, TIMING, PULSE), [])
         self.assertEqual(
             report["sources"],
             {
@@ -509,7 +515,7 @@ class GeneratorTest(Scratch):
         self.assertFalse(
             (out / gl.LIB_SUBDIR / "sram_256x32__ss_025C_3v30.lib").exists()
         )
-        self.assertEqual(cl.check_out_dir(out, mutated, PULSE), [])
+        self.assertEqual(diagnostics(out, mutated, PULSE), [])
 
     def test_each_shipped_corner_s_tables_are_built_once(self):
         def built_for(timing: Path) -> list[str]:
@@ -518,10 +524,10 @@ class GeneratorTest(Scratch):
             with mock.patch.object(
                 gl, "corner_tables", wraps=gl.corner_tables
             ) as built:
-                gl.generate(
+                gl.generate_views(
                     out, timing, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
                 )
-            self.assertEqual(cl.check_out_dir(out, timing, PULSE), [])
+            self.assertEqual(diagnostics(out, timing, PULSE), [])
             return [c.args[0] for c in built.call_args_list]
 
         self.assertEqual(built_for(TIMING), gl.corner_ids())
@@ -557,13 +563,14 @@ class GeneratorTest(Scratch):
                     ),
                 )
 
-    def test_generate_is_generate_views_written_paths(self):
-        """`generate_views` is one run's written paths and summary line;
-        `generate` keeps returning the paths alone."""
+    def test_generate_views_returns_the_written_paths_and_summary(self):
+        """`generate_views` is one run's written paths and summary line: every
+        shipped corner's Liberty file, then the coverage report, and the
+        counts the CLI prints."""
         out = self.tmp / "out"
-        args = (out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF)
-        written, summary = gl.generate_views(*args)
-        self.assertEqual(gl.generate(*args), written)
+        written, summary = gl.generate_views(
+            out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+        )
         self.assertEqual(
             written,
             [
@@ -593,7 +600,7 @@ class GeneratorTest(Scratch):
 
         out = self.tmp / "renamed"
         with mock.patch.object(gl, "coverage_report", renamed):
-            written = gl.generate(
+            written, _summary = gl.generate_views(
                 out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
             )
         renamed_to = [
@@ -676,7 +683,7 @@ class GeneratorTest(Scratch):
             report["omitted"][0]["missing"],
             {"arc_d": "D (write): T_su -0.40 < T_su <= -0.30 ns [unmeasured at +0.4]"},
         )
-        self.assertEqual(cl.check_out_dir(out, mutated, PULSE), [])
+        self.assertEqual(diagnostics(out, mutated, PULSE), [])
 
     def test_a_deck_without_a_table_omits_every_corner_and_says_so(self):
         mutated = self.rewritten(
@@ -696,7 +703,7 @@ class GeneratorTest(Scratch):
             {"clkq_c100": "no `clkq_c100` table in the record (pass 27)"},
         )
         self.assertEqual(list((out / gl.LIB_SUBDIR).glob("*.lib")), [])
-        self.assertEqual(cl.check_out_dir(out, mutated, PULSE), [])
+        self.assertEqual(diagnostics(out, mutated, PULSE), [])
 
     def test_first_record_ships_nothing_and_names_every_missing_deck(self):
         out = self.gen(FIRST_TIMING)
@@ -713,7 +720,7 @@ class GeneratorTest(Scratch):
         self.assertEqual(
             by["tt_-40c_3.30v"]["arc_d"], "sweep not collected (lost_shard)"
         )
-        self.assertEqual(cl.check_out_dir(out, FIRST_TIMING, PULSE), [])
+        self.assertEqual(diagnostics(out, FIRST_TIMING, PULSE), [])
 
     def test_a_record_whose_shape_changed_fails_the_run(self):
         row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
@@ -820,7 +827,7 @@ class GeneratorTest(Scratch):
             report["omitted"][0]["missing"],
             {"arc_wen": "WEN (write, per-bit): T_su -0.40 < T_h <= -0.30 ns"},
         )
-        self.assertEqual(cl.check_out_dir(self.tmp / "out", mutated, PULSE), [])
+        self.assertEqual(diagnostics(self.tmp / "out", mutated, PULSE), [])
 
     def test_pulse_table_must_be_exactly_the_ratified_matrix(self):
         row = "| `ff/2.970V/-40C` | 6 ns | `4:F 6:P 8:P 10:P 12:P 14:P` | 4 ns (grid floor) | `4:P 6:P 8:P 10:P` |"
@@ -1082,7 +1089,7 @@ class CheckerTest(Scratch):
     def test_generated_file_passes(self):
         self.assertEqual(self.errors_for(self.text), [])
         self.assertEqual(cl.check_traced(self.entry, self.timing, self.pulse), [])
-        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), [])
+        self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
 
     def test_pass_line_comes_from_the_validated_report(self):
         """`validate_out_dir` pairs an empty diagnostic list with the PASS line
@@ -1128,7 +1135,7 @@ class CheckerTest(Scratch):
         )
         self.assertEqual(
             cl.validate_out_dir(self.out, TIMING, PULSE),
-            (cl.check_out_dir(self.out, TIMING, PULSE), None),
+            (diagnostics(self.out, TIMING, PULSE), None),
         )
         with coverage_reads(self.out) as reads:
             rc, said = cli(
@@ -1643,7 +1650,7 @@ class CheckerTest(Scratch):
         self.assert_fails(TIMING, bad_map, "does not follow from its map")
         errors = [
             e
-            for e in cl.check_out_dir(self.out, TIMING, bad_map)
+            for e in diagnostics(self.out, TIMING, bad_map)
             if "whose width does not follow" in e
         ]
         self.assertEqual(
@@ -1668,7 +1675,7 @@ class CheckerTest(Scratch):
             if t["record_file"] == "pulse_record"
         ]
         self.assertEqual(len(missing), 54)
-        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), [])
+        self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
         head = (
             "| Corner | min CLK high (ns) | high-axis map | "
             "min CLK low (ns) | low-axis map |"
@@ -1682,7 +1689,7 @@ class CheckerTest(Scratch):
         }.items():
             with self.subTest(name):
                 record = self.rewritten(PULSE, [(old, new)])
-                self.assertEqual(cl.check_out_dir(self.out, TIMING, record), missing)
+                self.assertEqual(diagnostics(self.out, TIMING, record), missing)
                 rc, said = cli(cl, "--out-dir", self.out, "--pulse-record", record)
                 self.assertEqual(
                     (rc, said.splitlines()[-1]),
@@ -1700,9 +1707,9 @@ class CheckerTest(Scratch):
                 f"tt_25c_3.30v: Q cell_rise cites {fall!r}, "
                 f"but the CLK-to-Q rise (ns) column of clkq_c20 contains {rise!r}"
             )
-            self.assertEqual(cl.check_out_dir(out, TIMING, PULSE), [error])
+            self.assertEqual(diagnostics(out, TIMING, PULSE), [error])
         with self.subTest("both columns contain the same measurement"):
-            self.assertEqual(cl.check_out_dir(out, equal, PULSE), [])
+            self.assertEqual(diagnostics(out, equal, PULSE), [])
 
     def test_clkq_tables_reject_valid_pulse_citations(self):
         pulse = next(
@@ -1738,7 +1745,7 @@ class CheckerTest(Scratch):
 
         self.path.write_text(self.text.replace(q_block, changed))
         (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(self.report))
-        self.assertEqual(cl.check_out_dir(self.out, TIMING, PULSE), expected)
+        self.assertEqual(diagnostics(self.out, TIMING, PULSE), expected)
 
     def test_clkq_trace_requires_the_expected_header_and_row_width(self):
         for name, old, new in (
@@ -1756,7 +1763,7 @@ class CheckerTest(Scratch):
                 self.assertIn(
                     "tt_25c_3.30v: Q cell_rise requires a clkq_c20 row "
                     "with the expected CLK-to-Q columns",
-                    cl.check_out_dir(self.out, timing, PULSE),
+                    diagnostics(self.out, timing, PULSE),
                 )
 
     def test_shipped_corner_whose_record_row_is_not_clean(self):
@@ -1771,7 +1778,7 @@ class CheckerTest(Scratch):
             ],
             (ARC_D, ARC_WEN),
         )
-        errors = cl.check_out_dir(self.out, mutated, PULSE)
+        errors = diagnostics(self.out, mutated, PULSE)
         self.assertIn(
             f"{cid}: shipped although its arc_d row is not a clean PASS: ['open (precondition misses 1)', '-0.40 < T_su <= -0.30 ns', "
             "'+0.30 < T_h <= +0.40 ns']",
@@ -1807,7 +1814,7 @@ class CheckerTest(Scratch):
             for timing in (TIMING, mutated):
                 with self.subTest(timing.name):
                     asked.clear()
-                    cl.check_out_dir(self.out, timing, PULSE)
+                    diagnostics(self.out, timing, PULSE)
                     self.assertEqual((len(asked), len(set(asked))), (rows, rows))
             asked.clear()
             first, second = cl.record_tables(TIMING), cl.record_tables(TIMING)
@@ -1818,7 +1825,7 @@ class CheckerTest(Scratch):
             self.assertEqual(len(asked), 2)
 
     def test_coverage_faults(self):
-        errors = cl.check_out_dir(self.out, TIMING, PULSE)
+        errors = diagnostics(self.out, TIMING, PULSE)
         self.assertEqual(errors, [])
         report = copy.deepcopy(self.report)
         first = report["shipped"].pop(0)
@@ -1837,7 +1844,7 @@ class CheckerTest(Scratch):
             )
 
         write()
-        errors = cl.check_out_dir(self.out, TIMING, PULSE)
+        errors = diagnostics(self.out, TIMING, PULSE)
         row = "['`ff_-40c_2.97v`', 'complete', '-0.40 < T_su <= -0.30 ns', '+0.30 < T_h <= +0.40 ns']"
         self.assertEqual(
             [e for e in errors if "omitted" in e],
@@ -1851,7 +1858,7 @@ class CheckerTest(Scratch):
         }
         write()
         self.assertEqual(
-            [e for e in cl.check_out_dir(self.out, TIMING, PULSE) if "omitted" in e],
+            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
             [
                 f"{first['corner_id']}: omitted for arc_d with 'D (write): T_su invented', which is not a cell of its own row {row}",
                 f"{first['corner_id']}: omitted for arc_d although its row is a clean PASS: {row}",
@@ -1860,7 +1867,7 @@ class CheckerTest(Scratch):
         report["omitted"][-1]["missing"] = {"arc_q": "sweep complete"}
         write()
         self.assertEqual(
-            [e for e in cl.check_out_dir(self.out, TIMING, PULSE) if "omitted" in e],
+            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
             [
                 f"{first['corner_id']}: omitted for arc_q as absent, but the reason is 'sweep complete'"
             ],
@@ -1868,14 +1875,14 @@ class CheckerTest(Scratch):
         report["omitted"][-1]["missing"] = {"arc_d": "sweep complete"}
         write()
         self.assertEqual(
-            [e for e in cl.check_out_dir(self.out, TIMING, PULSE) if "omitted" in e],
+            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
             [
                 f"{first['corner_id']}: omitted for arc_d although its row is a clean PASS: {row}"
             ],
         )
         report["shipped"].insert(0, copy.deepcopy(report["shipped"][0]))
         write()
-        errors = cl.check_out_dir(self.out, TIMING, PULSE)
+        errors = diagnostics(self.out, TIMING, PULSE)
         self.assertIn("coverage is not every ratified corner exactly once", errors)
         self.assertTrue(
             any(
@@ -1889,7 +1896,7 @@ class CheckerTest(Scratch):
         (self.out / gone["file"]).unlink()
         report["omitted"].append({k: v for k, v in gone.items() if k != "tables"})
         write()
-        errors = cl.check_out_dir(self.out, TIMING, PULSE)
+        errors = diagnostics(self.out, TIMING, PULSE)
         self.assertTrue(any("omitted without a reason" in e for e in errors), errors)
         (self.out / gl.LIB_SUBDIR / "sram_256x32__zz_000C_0v00.lib").write_text(
             self.text
@@ -1897,7 +1904,7 @@ class CheckerTest(Scratch):
         self.assertTrue(
             any(
                 "liberty/ holds 27 files, the coverage report ships 26" in e
-                for e in cl.check_out_dir(self.out, TIMING, PULSE)
+                for e in diagnostics(self.out, TIMING, PULSE)
             )
         )
 
