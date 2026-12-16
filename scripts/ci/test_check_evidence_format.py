@@ -27,6 +27,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from typing import Iterable
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -68,15 +69,37 @@ def ungated_headings(doc_text: str) -> list[tuple[str, str]]:
     return cef.ungated_receipt_headings(doc_text, cef.consumed_header_lines(sections))
 
 
+def parse_files_tables(
+    doc_text: str,
+) -> list[tuple[str, list[tuple[list[str], bool]]]]:
+    """Parse every "## Files in `<dir>/`" section of a receipt's text: the
+    section walk and parser the entry point runs, composed here for a
+    test that holds only the text (issue #760). Skips prose between the
+    heading and the table, the ``| File | What |`` header and
+    ``|---|---|`` separator rows; the table ends at the first
+    non-table line or the next heading."""
+    return cef.parse_files_table_sections(cef.walk_files_table_sections(doc_text))
+
+
+def walk_files_tables(
+    doc_text: str, base_dir: str, file_list: Iterable[str]
+) -> tuple[list[tuple[str, str]], cef.FilesTableCoverage]:
+    """Resolve a receipt's "Files in" tables from its text through the
+    production parser and resolver (issue #760): the unresolved
+    ``(token, glob_pattern)`` findings and the coverage counted in the
+    same pass, so a test needing only the findings drops the counts."""
+    return cef.resolve_files_tables(parse_files_tables(doc_text), base_dir, file_list)
+
+
 class ParseFilesTablesTest(unittest.TestCase):
     def test_heading_dir_and_cells_parsed(self):
-        tables = cef.parse_files_tables(
+        tables = parse_files_tables(
             receipt("run-a", "`ok.json`", "the `klt sim` envelope (none committed)")
         )
         self.assertEqual(tables, [("run-a", [(["ok.json"], True)])])
 
     def test_multi_token_cell(self):
-        tables = cef.parse_files_tables(receipt("run-a", "`a.json`, `b.json`"))
+        tables = parse_files_tables(receipt("run-a", "`a.json`, `b.json`"))
         self.assertEqual(tables[0][1], [(["a.json", "b.json"], False)])
 
     def test_non_receipt_heading_ignored(self):
@@ -86,7 +109,7 @@ class ParseFilesTablesTest(unittest.TestCase):
             "## Files in This Directory\n\n"
             "| File | What |\n|---|---|\n| `nope.json` | x |\n"
         )
-        self.assertEqual(cef.parse_files_tables(text), [])
+        self.assertEqual(parse_files_tables(text), [])
 
     def test_prose_before_table_and_after_it(self):
         text = (
@@ -95,7 +118,7 @@ class ParseFilesTablesTest(unittest.TestCase):
             "| File | What |\n|---|---|\n| `a.json` | the `units/` scratch is not committed |\n"
             "\nTimestamp.\n\n## Next section\n"
         )
-        tables = cef.parse_files_tables(text)
+        tables = parse_files_tables(text)
         self.assertEqual(tables[0][1], [(["a.json"], False)])
 
 
@@ -106,7 +129,7 @@ class UnresolvedRowsTest(unittest.TestCase):
     ]
 
     def test_missing_concrete_path_fails(self):
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run-a", "`missing-artifact.json`"), "sim/deck-parity", self.FILES
         )
         self.assertEqual(
@@ -122,7 +145,7 @@ class UnresolvedRowsTest(unittest.TestCase):
     def test_zero_match_placeholder_fails(self):
         # The #346 shape: <family>/stdout.log with no stdout.log under any
         # family. Placeholders must be expanded, not skipped.
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run-a", "`<family>/stdout.log`"), "sim/deck-parity", self.FILES
         )
         self.assertEqual(len(findings), 1)
@@ -131,7 +154,7 @@ class UnresolvedRowsTest(unittest.TestCase):
         self.assertEqual(pattern, "sim/deck-parity/run-a/*/stdout.log")
 
     def test_none_committed_row_accepted_with_zero_matches(self):
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run-a", "`<family>/stdout.log`", "engine stdout (none committed)"),
             "sim/deck-parity",
             self.FILES,
@@ -143,7 +166,7 @@ class UnresolvedRowsTest(unittest.TestCase):
         # directory vs `hold_snm_sweep.txt` the file), so each <...> is a
         # glob, never a literal substitution.
         files = ["receipts/run/hold-snm/c01/hold_snm_sweep.txt"]
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run", "`<family>/<corner-id>/<family>_sweep.txt`"),
             "receipts",
             files,
@@ -152,7 +175,7 @@ class UnresolvedRowsTest(unittest.TestCase):
 
     def test_placeholder_does_not_cross_directories(self):
         # <family>/stdout.log is not satisfied by a deeper a/b/stdout.log.
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run-a", "`<family>/stdout.log`"),
             "sim/deck-parity",
             ["sim/deck-parity/run-a/a/b/stdout.log"],
@@ -160,7 +183,7 @@ class UnresolvedRowsTest(unittest.TestCase):
         self.assertEqual(len(findings), 1)
 
     def test_resolution_scoped_to_heading_dir(self):
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run-b", "`request.json`"),
             "sim/deck-parity",
             ["sim/deck-parity/run-a/request.json"],
@@ -171,7 +194,7 @@ class UnresolvedRowsTest(unittest.TestCase):
         # Only the table's first column is parsed: the What cell is full of
         # backticked non-paths that must never produce a finding.
         what = "the `klt sim` envelope; its `units/` scratch, `--batch-set` flag and `x_gf180_sram_adapter` sha256 are not paths here"
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run-a", "`batch-set-envelope.json`", what),
             "sim/deck-parity",
             ["sim/deck-parity/run-a/batch-set-envelope.json"],
@@ -179,7 +202,7 @@ class UnresolvedRowsTest(unittest.TestCase):
         self.assertEqual(findings, [])
 
     def test_multi_token_cell_reports_only_missing(self):
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run-a", "`batch-set-envelope.json`, `gone.json`"),
             "sim/deck-parity",
             ["sim/deck-parity/run-a/batch-set-envelope.json"],
@@ -197,7 +220,7 @@ class UnresolvedRowsTest(unittest.TestCase):
             "`<family>/<corner-id>/<family>_sweep.txt`",
         ):
             self.assertEqual(
-                cef.unresolved_files_table_rows(receipt("run", cell), "r", files),
+                walk_files_tables(receipt("run", cell), "r", files)[0],
                 [],
                 cell,
             )
@@ -259,11 +282,11 @@ class LiteralLookupTest(unittest.TestCase):
         self.addCleanup(matcher.stop)
 
     def resolve(self, file_cell, what_cell="description", files=None):
-        return cef.unresolved_files_table_rows(
+        return walk_files_tables(
             receipt("run-a", file_cell, what_cell),
             "sim/deck-parity",
             self.FILES if files is None else files,
-        )
+        )[0]
 
     def matcher_patterns(self):
         """The patterns the segment matcher was asked about, in order."""
@@ -315,7 +338,7 @@ class LiteralLookupTest(unittest.TestCase):
     def test_glob_syntax_in_the_heading_dir_reaches_the_matcher(self):
         """The whole pattern decides, not the token: a glob in the heading's
         directory still needs the matcher, and still matches, as before."""
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             receipt("run-[ab]", "`batch-set-envelope.json`"),
             "sim/deck-parity",
             self.FILES,
@@ -380,7 +403,7 @@ class LiteralLookupTest(unittest.TestCase):
             "| `<family>/stdout.log` | engine stdout (none committed) |\n"
             "| `<family>/stdout.log` | engine stdout at the wrong depth |\n"
         )
-        findings, coverage = cef.walk_files_tables(doc, "sim/deck-parity", self.FILES)
+        findings, coverage = walk_files_tables(doc, "sim/deck-parity", self.FILES)
         self.assertEqual(
             findings,
             [
@@ -407,7 +430,7 @@ class RealReceiptsTest(unittest.TestCase):
         for doc in RECEIPT_DOCS:
             text = (REPO / "sim" / "deck-parity" / doc).read_text(encoding="utf-8")
             self.assertEqual(
-                cef.unresolved_files_table_rows(text, "sim/deck-parity", files),
+                walk_files_tables(text, "sim/deck-parity", files)[0],
                 [],
                 f"{doc} must fully resolve",
             )
@@ -416,8 +439,8 @@ class RealReceiptsTest(unittest.TestCase):
         # The only intentional zero-match row in the repo is the full-grid
         # stdout row; the one-corner receipt has none.
         base = REPO / "sim" / "deck-parity"
-        one = cef.parse_files_tables((base / RECEIPT_DOCS[0]).read_text(encoding="utf-8"))
-        grid = cef.parse_files_tables((base / RECEIPT_DOCS[1]).read_text(encoding="utf-8"))
+        one = parse_files_tables((base / RECEIPT_DOCS[0]).read_text(encoding="utf-8"))
+        grid = parse_files_tables((base / RECEIPT_DOCS[1]).read_text(encoding="utf-8"))
         self.assertEqual(sum(1 for _, ex in one[0][1] if ex), 0)
         self.assertEqual(sum(1 for _, ex in grid[0][1] if ex), 1)
 
@@ -428,7 +451,7 @@ class RealReceiptsTest(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         self.assertIn(cef.NONE_COMMITTED_TOKEN, text)
         stripped = text.replace(cef.NONE_COMMITTED_TOKEN, "(deliberately absent)")
-        findings = cef.unresolved_files_table_rows(
+        findings, _ = walk_files_tables(
             stripped, "sim/deck-parity", deck_parity_files()
         )
         self.assertEqual(
@@ -447,7 +470,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             + "\n"
             + receipt("run-b", "`ok.json`", "(none committed)")
         )
-        findings, coverage = cef.walk_files_tables(
+        findings, coverage = walk_files_tables(
             doc, "sim/deck-parity", ["sim/deck-parity/run-b/ok.json"]
         )
         self.assertEqual([t for t, _ in findings], ["missing.json"])
@@ -506,7 +529,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             self.assertIn("sim/deck-parity/r.md", warning)
             self.assertIn(heading, warning)
             self.assertIn("Fix the heading", warning)
-            findings, _ = cef.walk_files_tables(
+            findings, _ = walk_files_tables(
                 text, "sim/deck-parity", ["sim/deck-parity/run-a/whatever.json"]
             )
             self.assertEqual(findings, [], heading)
@@ -532,7 +555,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             "| `ok.json` | the thing |\n"
         )
         self.assertEqual(
-            cef.parse_files_tables(text), [("run-a", [(["ok.json"], False)])]
+            parse_files_tables(text), [("run-a", [(["ok.json"], False)])]
         )
         self.assertEqual(ungated_headings(text), [])
 
@@ -551,7 +574,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             "| `b.json` | two |\n"
         )
         self.assertEqual(
-            cef.parse_files_tables(text), [("run-a", [(["a.json"], False)])]
+            parse_files_tables(text), [("run-a", [(["a.json"], False)])]
         )
         self.assertEqual(
             ungated_headings(text),
@@ -751,7 +774,7 @@ class FilesTableCoverageTest(unittest.TestCase):
             p.relative_to(REPO).as_posix()
             for p in (REPO / "sim" / "deck-parity").rglob("*.md")
         }
-        _, coverage = cef.walk_files_tables(
+        _, coverage = walk_files_tables(
             (REPO / "sim" / "deck-parity" / "20261115-full-grid.md").read_text(
                 encoding="utf-8"
             ),

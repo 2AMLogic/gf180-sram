@@ -377,22 +377,6 @@ def parse_files_table_sections(
     return tables
 
 
-def parse_files_tables(
-    doc_text: str,
-) -> list[tuple[str, list[tuple[list[str], bool]]]]:
-    """Parse every "## Files in `<dir>/`" section of a receipt.
-
-    The text-in form of :func:`parse_files_table_sections` for a caller
-    that holds only the receipt text: it walks the sections itself. The
-    entry point does not call this -- it parses the sections of its one
-    walk per document (issue #702). Skips prose between the heading and
-    the table, the ``| File | What |`` header and ``|---|---|``
-    separator rows; the table ends at the first non-table line or the
-    next heading.
-    """
-    return parse_files_table_sections(walk_files_table_sections(doc_text))
-
-
 def glob_segment_match(pattern: str, path: str) -> bool:
     """fnmatch per path segment, so `*` (a `<...>` placeholder) stays
     inside one directory level -- `<a>/<b>/f.txt` must not be satisfied
@@ -427,7 +411,8 @@ def resolve_files_tables(
     repo-relative directory the receipt lives in (its heading dirs
     resolve under it) and the tracked file list. Returns the unresolved
     ``(token, glob_pattern)`` findings -- what
-    :func:`unresolved_files_table_rows` reports -- together with the
+    :func:`check_receipt_files_tables` reports through
+    :func:`files_table_error` -- together with the
     :class:`FilesTableCoverage` counted along the way. One pass for both
     so the reported coverage cannot disagree with the errors produced:
     on the success path every non-exempt row counted is a row resolved.
@@ -463,35 +448,6 @@ def resolve_files_tables(
                 if not resolved:
                     findings.append((token, pattern))
     return findings, FilesTableCoverage(table_count, rows, rows_exempt)
-
-
-def walk_files_tables(
-    doc_text: str, base_dir: str, file_list: Iterable[str]
-) -> tuple[list[tuple[str, str]], FilesTableCoverage]:
-    """Walk a receipt's "Files in" tables from its text (issue #372).
-
-    The text-in form of :func:`resolve_files_tables`: it parses the
-    sections itself, for a caller that holds only the receipt text. The
-    entry point resolves the sections of its one walk per document
-    instead (issue #702).
-    """
-    return resolve_files_tables(parse_files_tables(doc_text), base_dir, file_list)
-
-
-def unresolved_files_table_rows(
-    doc_text: str, base_dir: str, file_list: Iterable[str]
-) -> list[tuple[str, str]]:
-    """Resolve a receipt's "Files in" tables against committed files.
-
-    Pure helper: takes the receipt text, the repo-relative directory the
-    receipt lives in (its heading dirs resolve under it), and the tracked
-    file list, so it unit-tests without a git checkout. Returns
-    ``(token, glob_pattern)`` for every File-cell token that resolves to
-    zero committed files; exempt rows (What cell carries
-    ``(none committed)``) are skipped entirely.
-    """
-    findings, _ = walk_files_tables(doc_text, base_dir, file_list)
-    return findings
 
 
 def files_table_error(doc: str, token: str, pattern: str) -> str:

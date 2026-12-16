@@ -742,7 +742,6 @@ def header_lines(cid: str, partner: str, provenance: dict) -> list[str]:
         "so a reader reports no check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise (hold), "
         "or a WEN rise (setup) or fall (hold); a GWEN rise is checked against the read bracket and a GWEN "
         "fall against the write bracket.",
-        "The macro layout is not LVS-verified (gf180-sram#247).",
     ]
     out: list[str] = []
     for paragraph in paragraphs:
@@ -996,13 +995,6 @@ def generate_views(
         f"{coverage['shipped_count']} shipped, {coverage['omitted_count']} omitted"
     )
     return written + [report], summary
-
-
-def generate(
-    out_dir: Path, timing: Path, pulse: Path, interface_path: Path, lef_path: Path
-) -> list[Path]:
-    """:func:`generate_views`'s written paths alone."""
-    return generate_views(out_dir, timing, pulse, interface_path, lef_path)[0]
 
 
 def main(argv=None) -> int:
