@@ -13,6 +13,16 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-16
 
+- **PR #807**: refactor: source Monte Carlo mint paths from deck_adapter.FAMILIES
+- **PR #805**: refactor(sim): read MC corner names from corner_matrix directly
+- **PR #804**: refactor: drop the Liberty generate() and check_out_dir() forwarders
+- **PR #803**: docs: drop the stale macro LVS status from Liberty view headers
+- **PR #802**: refactor: move the receipt-text wrappers out of the evidence-format checker
+- **Issue #806** (closed): Use the deck adapter's experiment paths when minting Monte Carlo records
+- **Issue #769** (closed): Read Monte Carlo corner definitions directly from corner_matrix
+- **Issue #790** (closed): Retire the paths-only and diagnostics-only Liberty entry points
+- **Issue #770** (closed): Remove the stale macro LVS status from Liberty views
+- **Issue #760** (closed): Move test-only receipt parsing wrappers out of the evidence-format checker
 - **PR #642**: chore(loom): resync installed Loom to v0.20.136
 
 ### 2026-12-15
