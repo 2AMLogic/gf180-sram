@@ -673,8 +673,8 @@ def mc_unit_id(cid, kind, index, side=None):
 
 def _parse_corner(spec):
     parts = spec.split(":")
-    if len(parts) != 3 or parts[0] not in mc.LIB_SECTION:
-        raise ValueError(f"corner {spec!r} must be process:temp:vdd with process in {sorted(mc.LIB_SECTION)}")
+    if len(parts) != 3 or parts[0] not in LIB_SECTION:
+        raise ValueError(f"corner {spec!r} must be process:temp:vdd with process in {sorted(LIB_SECTION)}")
     return tuple(parts)
 
 
@@ -696,7 +696,7 @@ def _plan_mc(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scal
     cids, manifest = [], []
     for spec in corner_specs:
         process, temp, vdd = _parse_corner(spec)
-        cid = mc.corner_id(process, temp, vdd)
+        cid = corner_id(process, temp, vdd)
         cids.append(cid)
         for kind, sw in MC_KINDS:
             sw = nc_mismatch_scale if sw is None else sw

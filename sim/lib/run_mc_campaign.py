@@ -36,11 +36,6 @@ here, imported, unchanged:
   with the batch's `sw_stat_mismatch` and the unit's seed baked in.
 - `RESULT_RE` / `RESULT_ERROR_RE` -- the `RESULT:`/`RESULT-ERROR:` grammar
   the testbenches' own `.control` blocks emit and every reducer parses.
-- `LIB_SECTION` / `corner_id` -- re-exported from
-  `sim/lib/corner_matrix.py` (#331), the single owner of the ratified
-  matrix and the `tt -> typical` model-section mapping, because callers
-  (`sim/lib/deck_adapter.py`) already reach them as `mc.LIB_SECTION` /
-  `mc.corner_id`.
 
 The committed MC evidence (`sim/*/mc/`) predates the retirement and is
 append-only; each record's "Reproduce" section carries the exact CLI
@@ -123,11 +118,11 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(SCRIPT_DIR))
 # The ratified corner matrix has a single owner, sim/lib/corner_matrix.py
-# (#331): the `tt -> typical` model-section mapping and the corner-id format
-# are imported, never re-derived here. Re-exported under this module's own
-# names because callers (sim/lib/deck_adapter.py) already reach them as
-# `mc.LIB_SECTION` / `mc.corner_id`.
-from corner_matrix import LIB_SECTION, corner_id  # noqa: E402,F401
+# (#331): the `tt -> typical` model-section mapping `build_corner_inc` emits
+# is imported, never re-derived here. The import is internal to this module;
+# callers (sim/lib/deck_adapter.py) import the matrix's names from
+# corner_matrix directly.
+from corner_matrix import LIB_SECTION  # noqa: E402
 
 # design.ngspice's own defaults for every name its combined `.param` card
 # sets, reproduced verbatim here (see module docstring, "Known ngspice/

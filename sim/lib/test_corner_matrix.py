@@ -109,12 +109,16 @@ class ConsumersHaveNoPrivateCopyTest(unittest.TestCase):
         self.assertIs(rst.VDDS, cm.VDDS)
 
     def test_run_mc_campaign(self):
-        self.assertIs(mc.LIB_SECTION, cm.LIB_SECTION)
-        self.assertIs(mc.corner_id, cm.corner_id)
-        self.assertEqual(
-            [mc.corner_id(*c) for c in cm.corners()], cm.corner_ids(),
-            "run_mc_campaign's corner ids drifted from the owner's",
-        )
+        """`build_corner_inc` selects each process's model section through
+        the owner's `tt -> typical` mapping (#331). #769 retired the
+        `mc.LIB_SECTION` / `mc.corner_id` aliases this used to pin -- the
+        adapter imports the matrix from the owner directly now -- so the one
+        place the library still reads it is what is left to guard."""
+        model = "/pdk/sm141064.ngspice"
+        for process in cm.PROCESSES:
+            inc = mc.build_corner_inc({"GF180_MODEL_FILE": model}, process, "25", "3.30", 1, 1)
+            lib_lines = [line for line in inc.splitlines() if line.startswith(".lib")]
+            self.assertEqual(lib_lines, [f".lib '{model}' {cm.LIB_SECTION[process]}"], f"{process} model section")
 
     def test_macro_smoke_request(self):
         corners = smoke.klt_request()["corners"]
