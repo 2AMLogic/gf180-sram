@@ -70,7 +70,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402 (path-injected sibling import)
 import mint_corner_records as mcr  # noqa: E402
 from mint_corner_records import (  # noqa: E402
-    FAMILY_CLAIMS,
     git_short_sha,
     new_record_id,
     pdk_identity,
@@ -126,7 +125,6 @@ def build_sample_doc(family: str, request: dict, reduced: dict, rid: str,
     """The `klt yield` sample-set document, rebuilt from `mc-reduce`'s
     measurements -- the same shape the retired pool's main() wrote."""
     meta = request["x_gf180_sram_adapter"]
-    exp_dir, _ = FAMILY_CLAIMS[family]
     tb_rel = meta["testbench"]  # already sim/-relative (FAMILIES carries the prefix)
     key = key or reduced.get("key") or deck_adapter.MC_KEYS[family]
     provenance = {
@@ -347,7 +345,7 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
         "",
         "```bash",
         "# deck-mode path (#230 cutover); the retired run_mc_campaign.py CLI is a tombstone",
-        f"python3 sim/lib/deck_adapter.py mc-build {summary['experiment']} \\",
+        f"python3 sim/lib/deck_adapter.py mc-build {summary['family']} \\",
         *[f"  --corner {':'.join(axes[c])} \\" for c in meta["corners"]],
         f"  --n {prov['n_mismatch']} --n-control {prov['n_determinism_control']} "
         f"--n-nc {prov['n_negative_control']} \\",
@@ -427,7 +425,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     # batch (the measurement and its determinism anchors must be untouched).
     infra_accounted = _check_infra_accounted(request, reduced)
 
-    exp_dir, _ = FAMILY_CLAIMS[family]
+    exp_dir = deck_adapter.FAMILIES[family][0]
     key = reduced.get("key") or deck_adapter.MC_KEYS[family]
     rid = record_id or new_record_id()
     now = now or datetime.now(timezone.utc)
@@ -444,7 +442,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     nc_description = "known-bad variant: " + ", ".join(parts)
 
     root = Path(repo_root)
-    mc_dir = root / "sim" / exp_dir / "mc"
+    mc_dir = root / exp_dir / "mc"
     logs_dir = mc_dir / "raw-logs" / rid
     samples_dir = mc_dir / "samples"
     reports_dir = mc_dir / "yield-reports"
@@ -534,7 +532,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
 
     summary = {
         "record_id": rid,
-        "experiment": exp_dir,
+        "experiment": Path(exp_dir).name,
         "family": family,
         "key": key,
         "claim": MC_CLAIMS[family],

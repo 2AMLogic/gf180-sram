@@ -444,7 +444,7 @@ def test_claim_ownership():
             md = mcr.mint_record("write-margin", reduced, req, report=reduced["_stub_report"],
                                  unit_dir=Path(reduced["_stub_report_outdir"]),
                                  exp_dir=exp, record_id="20261117-120310-deadbee")
-            canonical = mcr.FAMILY_CLAIMS["write-margin"][1]
+            canonical = mcr.FAMILY_CLAIMS["write-margin"]
             check("canonical claim minted by default",
                   f"- **Claim**: {canonical}" in md.read_text(), md.read_text()[:400])
             # a divergent explicit claim refuses
@@ -480,7 +480,7 @@ def test_mint_claimed_families():
     corner path contributed at the #452 consolidation)."""
     saved = stub_pdk()
     try:
-        for i, (family, (_exp, claim)) in enumerate(sorted(mcr.FAMILY_CLAIMS.items())):
+        for i, (family, claim) in enumerate(sorted(mcr.FAMILY_CLAIMS.items())):
             with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud:
                 req = da.build_request(family, ud)
                 values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}

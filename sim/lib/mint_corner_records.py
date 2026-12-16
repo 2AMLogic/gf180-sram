@@ -115,17 +115,17 @@ PROVENANCE_WORD = {
 }
 DEFAULT_PROVENANCE_WORD = "schematic"
 
-# family -> (experiment dir under sim/, Claim text). The Claim text is the
+# family -> canonical Claim text. The Claim text is the
 # exact string the current records carry (RECORD_CLAIMS in
 # render_signoff_table.py matches its substring against whatever minting
 # writes, so a reword here would silently retarget the rollups) -- which is
 # why mint_record refuses a divergent --claim for these families.
 FAMILY_CLAIMS = {
-    "read-snm": ("read-snm", "spec/sram.md Characterization -- read SNM"),
-    "hold-snm": ("hold-snm", "spec/sram.md Characterization -- hold SNM"),
-    "write-margin": ("write-margin", "spec/sram.md Characterization -- write margin (write trip voltage)"),
-    "read-access": ("access-time", "spec/sram.md Characterization -- read access time (bit-line differential proxy)"),
-    "write-access": ("access-time", "spec/sram.md Characterization -- write access time"),
+    "read-snm": "spec/sram.md Characterization -- read SNM",
+    "hold-snm": "spec/sram.md Characterization -- hold SNM",
+    "write-margin": "spec/sram.md Characterization -- write margin (write trip voltage)",
+    "read-access": "spec/sram.md Characterization -- read access time (bit-line differential proxy)",
+    "write-access": "spec/sram.md Characterization -- write access time",
 }
 
 
@@ -263,7 +263,7 @@ def mint_record(
     # divergent explicit claim would mint a record the signoff rollup
     # cannot find, and no claim at all for a family with no canonical
     # string leaves the record substantiating nothing enumerable.
-    canonical = FAMILY_CLAIMS.get(family, (None, None))[1]
+    canonical = FAMILY_CLAIMS.get(family)
     if canonical is None and not claim:
         raise ValueError(
             f"{family}: not in FAMILY_CLAIMS, so it has no canonical Claim "
