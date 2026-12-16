@@ -11,8 +11,34 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-16
+
+- **PR #642**: chore(loom): resync installed Loom to v0.20.136
+
 ### 2026-12-15
 
+- **Issue #799** (closed): Read only the SPICE port header for macro pin checks
+- **PR #800**: perf(design): read only the SPICE port header for macro pin checks
+- **Issue #796** (closed): Drop explicit polygon merges from the macro half-array check
+- **PR #798**: perf(layout): drop explicit merges from the macro half-array check
+- **Issue #795** (closed): Select text shapes directly in macro layout tools
+- **PR #797**: refactor: select macro layout labels with KLayout's text iterator
+- **Issue #793** (closed): Limit macro LVS cut checks to the cut window
+- **PR #794**: perf(layout): limit the macro LVS cut checks to the cut window
+- **Issue #778** (closed): Skip unused engine log reads in paired Monte Carlo SNM reduction
+- **PR #782**: perf(sim): skip unused engine log reads in paired MC SNM reduction
+- **Issue #788** (closed): Remove the Git dependency from the standalone macro GDS and LEF pin checks
+- **PR #792**: fix: run the standalone pin checkers from a source export
+- **Issue #789** (closed): Skip whole-layer polygon merges when checking pin coverage
+- **PR #791**: perf(layout): skip whole-layer merges in the macro pin check
+- **Issue #781** (closed): Share SNM sweep preparation between the CLI and deck adapter
+- **PR #786**: refactor(sim): share SNM sweep preparation between CLI and adapter
+- **Issue #783** (closed): Share socket pin and outline serialization between the array and macro
+- **PR #785**: refactor(views): deduplicate socket outline and pin serialization
+- **Issue #775** (closed): Run socket-check regression tests through the views verifier
+- **PR #779**: test: run socket-check verdict tests through views/verify.sh itself
+- **Issue #780** (closed): Remove the macro LVS shell source assertion
+- **PR #784**: test: replace macro LVS source assertion with dispatch coverage
 - **PR #776**: fix: read the pulse sweep's Result table through one shared reader
 - **Issue #772** (closed): Share the pulse sweep Result reader between timing generators
 - **PR #777**: refactor: mint sim envelope via the shared corner evidence loader
