@@ -13,6 +13,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-16
 
+- **PR #815**: Bump Repo Skills 0.27.3 -> 0.29.20
 - **PR #811**: chore(loom): resync installed Loom to v0.20.144
 - **PR #807**: refactor: source Monte Carlo mint paths from deck_adapter.FAMILIES
 - **PR #805**: refactor(sim): read MC corner names from corner_matrix directly
@@ -596,15 +597,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **Issue #202** (closed): Periphery architecture and floorplan record for the 1RW macro
 - **PR #208**: docs(spec): fix macro interface details and Liberty corner names
 - **Issue #198** (closed): Ratify 1RW macro interface details and Liberty corner naming (spec decision record)
-
-### 2026-10-17
-
-- **PR #195**: chore(signoff): re-grade T1 verdict on klayout-tools 0.7.0
-- **Issue #194** (closed): Re-grade the T1 verdict of record on klayout-tools 0.7.0 (grader pin is still 0.6.0)
-- **PR #192**: refactor: table-drive derived-file freshness checks in check_evidence_format
-- **Issue #191** (closed): Simplify check_evidence_format.py: collapse three copy-pasted freshness checks into one
-- **PR #186**: chore(layout): remove no-op LVS reference rewrite script
-- **Issue #185** (closed): Remove layout/lvs_reference.py: documented no-op bulk-net rewrite
-- **PR #183**: chore(views): drop LEF-abstract wrapper, regenerate with released klt 0.6.0
-- **Issue #182** (closed): Remove views/run_lef_abstract.py: upstream klayout-tools#1613 is closed
 

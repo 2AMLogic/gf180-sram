@@ -2,6 +2,17 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-17
+
+- **PR #195**: chore(signoff): re-grade T1 verdict on klayout-tools 0.7.0
+- **Issue #194** (closed): Re-grade the T1 verdict of record on klayout-tools 0.7.0 (grader pin is still 0.6.0)
+- **PR #192**: refactor: table-drive derived-file freshness checks in check_evidence_format
+- **Issue #191** (closed): Simplify check_evidence_format.py: collapse three copy-pasted freshness checks into one
+- **PR #186**: chore(layout): remove no-op LVS reference rewrite script
+- **Issue #185** (closed): Remove layout/lvs_reference.py: documented no-op bulk-net rewrite
+- **PR #183**: chore(views): drop LEF-abstract wrapper, regenerate with released klt 0.6.0
+- **Issue #182** (closed): Remove views/run_lef_abstract.py: upstream klayout-tools#1613 is closed
+
 ### 2026-10-16
 
 - **PR #176**: Bump Repo Skills 0.24.1 -> 0.24.3
