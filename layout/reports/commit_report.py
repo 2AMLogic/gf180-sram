@@ -45,15 +45,18 @@ This implements issue #109's ratified rule (repo-relative paths in committed
 evidence; existing records never rewritten retroactively) with one
 implementation instead of ten.
 
-Usage (`generate.sh` wraps `commit` in a shell function; `status` is the
-standalone read-only form for a report an earlier run already committed):
+Usage (`generate.sh` wraps `commit` in a shell function):
 
     commit_report.py commit RAW OUT --root ROOT --work WORK \
         [--set FIELD=VALUE ...] [--set-format FIELD=TEMPLATE ...] \
         [--drop FIELD ...] [--print FORMAT] \
         [--allow-prefix PREFIX ...] [--skip-lint]
 
-    commit_report.py status JSON --print FORMAT
+`commit` is the only subcommand. The read-only `status` form that issue
+#661 kept for querying an already-committed report was retired in #813:
+every commit prints its own summary through `--print`, and an ad hoc
+query reads the committed JSON directly, e.g.
+`jq -r '.status' layout/reports/drc-array.json`.
 
 The stages run in this order: `--drop`, the rewrite, `--set`, `--set-format`.
 `--drop` removes a top-level field BEFORE the rewrite (the ~18 MB
@@ -88,7 +91,7 @@ from typing import Any
 # placeholder (KeyError), a bad index (IndexError), a malformed template
 # (ValueError), a type mismatch such as {list[key]} (TypeError), or an
 # attribute access like {str.attr} (AttributeError). Issue #391's tuple,
-# shared by --set-format and both --print sites (issue #393) so the
+# shared by --set-format and the --print site (issue #393) so the two
 # surfaces cannot drift.
 TEMPLATE_ERRORS = (KeyError, IndexError, ValueError, TypeError, AttributeError)
 
@@ -281,21 +284,6 @@ def _do_commit(args: argparse.Namespace) -> int:
     return 0
 
 
-def _do_status(args: argparse.Namespace) -> int:
-    with open(args.json) as handle:
-        data = json.load(handle)
-    try:
-        print(args.print.format(**data))
-    except TEMPLATE_ERRORS as exc:
-        # Same guard as --set-format; status only reads an already-committed
-        # report, so nothing was written either way (issue #393).
-        sys.exit(
-            f"FATAL: --print template {args.print!r} does not format "
-            f"against the report's top-level fields: {exc!r}"
-        )
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
@@ -360,19 +348,6 @@ def main(argv: list[str] | None = None) -> int:
         "only -- never in generate.sh)",
     )
     commit.set_defaults(func=_do_commit)
-
-    status = sub.add_parser(
-        "status", help="print a status line from an already-committed report"
-    )
-    status.add_argument("json", metavar="JSON", help="the committed report to read")
-    status.add_argument(
-        "--print",
-        required=True,
-        metavar="FORMAT",
-        help="str.format template over the report's top-level fields; a "
-        "malformed template fails the run (status only reads the report)",
-    )
-    status.set_defaults(func=_do_status)
 
     args = parser.parse_args(argv)
     return args.func(args)
