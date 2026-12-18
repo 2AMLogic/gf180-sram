@@ -489,30 +489,16 @@ class CommitTest(unittest.TestCase):
         self.assertIn("FATAL: --print", out)
         self.assertTrue(self.out.exists(), "the commit itself succeeded")
 
-    def test_print_unknown_placeholder_on_status_fails_without_a_traceback(self):
-        """`status --print` has nothing to commit; the same guard keeps it
-        a FATAL message naming the template's error instead of a traceback
-        (issue #393)."""
-        self.commit({"status": "clean", "device_count": 3}, "--skip-lint")
-        proc = run(["status", str(self.out), "--print", "{nope}"], check=False)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        out = proc.stdout + proc.stderr
-        self.assertNotIn("Traceback", out)
-        self.assertIn("FATAL: --print", out)
-        self.assertIn("nope", out)
-
-    def test_print_type_error_over_a_list_on_status_fails_without_a_traceback(self):
-        """`{devices[key]}` on `status` formats to TypeError, covered by
-        the same guard (issue #393)."""
-        self.commit({"status": "clean", "devices": [1, 2]}, "--skip-lint")
-        proc = run(
-            ["status", str(self.out), "--print", "{devices[key]}"],
-            check=False,
-        )
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        out = proc.stdout + proc.stderr
-        self.assertNotIn("Traceback", out)
-        self.assertIn("FATAL: --print", out)
+    def test_status_subcommand_is_retired(self):
+        """Issue #813: `commit` is the only subcommand. The read-only `status`
+        form is gone -- a commit prints its own summary through `--print`, and
+        an ad hoc query reads the committed JSON directly -- so the retired
+        invocation is a usage error that names the rejected choice."""
+        self.out.write_text(json.dumps({"status": "clean", "violation_count": 7}))
+        proc = run(["status", str(self.out), "--print", "{status}"], check=False)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("invalid choice: 'status'", proc.stderr)
+        self.assertEqual(proc.stdout, "")
 
     def test_generate_sh_note_templates_render_committed_notes_byte_for_byte(self):
         """Issue #371 item 1's no-op oracle: each `--set-format` template in
@@ -557,18 +543,6 @@ class CommitTest(unittest.TestCase):
                     )
                 self.assertEqual(note.format(**committed), expected)
 
-    def test_status_subcommand_prints_from_a_committed_report(self):
-        self.out.write_text(json.dumps({"status": "clean", "violation_count": 7}))
-        proc = run(
-            [
-                "status",
-                str(self.out),
-                "--print",
-                "drc-row-path: {status} | violations: {violation_count}",
-            ]
-        )
-        self.assertEqual(proc.stdout.strip(), "drc-row-path: clean | violations: 7")
-
     def test_generate_sh_drc_writes_print_their_own_summary(self):
         """Issue #661: every DRC write in generate.sh prints its summary from
         the commit itself, so no DRC report needs a second process to read it
@@ -593,8 +567,10 @@ class CommitTest(unittest.TestCase):
                 self.assertIn("--print", rest)
 
     def test_generate_sh_never_calls_the_read_only_status_form(self):
-        """Issue #661: generate.sh only ever runs `commit`; the standalone
-        `status` form is for querying a report an earlier run committed."""
+        """Issue #661: generate.sh only ever runs `commit`; each summary is
+        printed from its own write, never read back. The standalone `status`
+        form that once served the read-back was retired in #813, so a call
+        like this would now fail outright."""
         text = (HERE / "generate.sh").read_text()
         self.assertIsNone(STATUS_CALL.search(text), text)
 

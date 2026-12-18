@@ -68,8 +68,6 @@ hr() { printf '\n=== %s ===\n' "$1"; }
 # already drifted apart -- into this. Issue #109 is the rule it implements;
 # layout/reports/commit_report.py is the implementation and
 # layout/reports/README.md "Provenance hygiene: one scrub path" the contract.
-# `python3 commit_report.py status <json> --print FMT` is the read-only half,
-# for a status line printed from a report an earlier run already committed.
 REPORT_PY="$OUT/commit_report.py"
 commit_report() {
   python3 "$REPORT_PY" commit "$1" "$2" --root "$ROOT" --work "$WORK" "${@:3}"
