@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-16T21:58:10Z (snapshot; compare against live labels)_
+_Generated: 2026-12-19T17:27:01Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -46,7 +46,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#264**: feat: store new evidence bytes in the artifact store, commit manifests only *(held)*
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -65,8 +65,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#810**: Use the shared corner and root helpers in the PEX write-margin comparator *(hermit)* *(held)*
-- **#813**: Retire the standalone layout report status command *(hermit)* *(held)*
+_None._
 
 ## Epics
 
@@ -82,9 +81,9 @@ _None._
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 4 |
-| Architect / Hermit proposals | 2 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
