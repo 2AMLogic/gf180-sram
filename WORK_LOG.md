@@ -11,6 +11,13 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-18
+
+- **Issue #813** (closed): Retire the standalone layout report status command
+- **PR #818**: refactor(reports): retire the standalone status subcommand
+- **Issue #810** (closed): Use the shared corner and root helpers in the PEX write-margin comparator
+- **PR #817**: refactor(sim): read PEX delta corner order and root from their owners
+
 ### 2026-12-16
 
 - **PR #815**: Bump Repo Skills 0.27.3 -> 0.29.20
