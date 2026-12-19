@@ -21,6 +21,7 @@ Run: python3 sim/lib/test_render_signoff_table.py
 """
 from __future__ import annotations
 
+import math
 import sys
 import tempfile
 import unittest
@@ -184,6 +185,21 @@ class FamilyClassificationTest(unittest.TestCase):
     def test_known_units_format(self):
         self.assertEqual(rst.fmt_value(0.5, "V"), "0.500000")
         self.assertEqual(rst.fmt_value(None, "A"), "--")
+
+
+class VerdictThresholdTest(unittest.TestCase):
+    """verdict_threshold() is the one bounded verdict the signoff summary,
+    the characterization report and the minted sim envelope all apply
+    (#824): strictly above BOUNDED_LIMIT_MIN passes, the limit itself and
+    anything below fails, and only a missing value is OPEN."""
+
+    def test_only_a_value_strictly_above_the_limit_passes(self):
+        limit = rst.BOUNDED_LIMIT_MIN
+        self.assertEqual(rst.verdict_threshold(limit + 0.25), "PASS")
+        self.assertEqual(rst.verdict_threshold(math.nextafter(limit, math.inf)), "PASS")
+        self.assertEqual(rst.verdict_threshold(limit), "FAIL")
+        self.assertEqual(rst.verdict_threshold(limit - 0.25), "FAIL")
+        self.assertEqual(rst.verdict_threshold(None), "OPEN")
 
 
 class LatestRecordForClaimTest(unittest.TestCase):

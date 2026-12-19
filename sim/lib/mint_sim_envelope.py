@@ -71,6 +71,14 @@ Both reports -- this envelope and measurements/characterization-report.md
 bounded row, the maximum for a recorded access time, the first ratified
 corner on a tie, and no binding case when nothing was measured.
 
+A measured bounded value's verdict is that module's
+`render_signoff_table.verdict_threshold()`, lowercased for the JSON, and
+the limit it is verdicted against is the one `BOUNDED_LIMIT_MIN` this
+envelope also reports as `limits.min` and measures both of its margins
+from (issue #824), so one comparison backs the Markdown rollups, the
+characterization report and this envelope. A missing measurement never
+reaches the verdict: it stays the envelope's own error.
+
 Usage:
     python3 sim/lib/mint_sim_envelope.py [repo-root] > sim/signoff-sim-envelope.json
 
@@ -87,10 +95,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from corner_matrix import corner_id, corners  # noqa: E402 (path-injected sibling import)
 from render_signoff_table import (  # noqa: E402 (path-injected sibling import)
     BOUNDED_FAMILIES,
+    BOUNDED_LIMIT_MIN,
     CORNER_ORDER,
     RECORD_CLAIMS,
     binding_corner,
     load_evidence,
+    verdict_threshold,
 )
 from repo_root import find_repo_root  # noqa: E402
 
@@ -101,15 +111,6 @@ from repo_root import find_repo_root  # noqa: E402
 # measurement names are the records' own RESULT keys, and which rows the
 # Signoff definition bounds comes from BOUNDED_FAMILIES -- neither is
 # restated here.
-
-#: `spec/sram.md` "### Signoff definition": read SNM, hold SNM, and write
-#: margin must be strictly positive at every one of the 27 corners.
-LIMIT_MIN = 0.0
-
-
-def bounded_status(value: float) -> str:
-    """A bounded measurement's verdict from its recorded value."""
-    return "pass" if value > LIMIT_MIN else "fail"
 
 
 def main() -> int:
@@ -155,9 +156,13 @@ def main() -> int:
                 corner_status = "error"
                 errored += 1
             elif family in BOUNDED_FAMILIES:
-                status = bounded_status(value)
+                status = verdict_threshold(value).lower()
                 entry.update(
-                    {"value": value, "status": status, "margin": value - LIMIT_MIN}
+                    {
+                        "value": value,
+                        "status": status,
+                        "margin": value - BOUNDED_LIMIT_MIN,
+                    }
                 )
                 if status == "fail" and corner_status != "error":
                     corner_status = "fail"
@@ -197,7 +202,7 @@ def main() -> int:
             "unit": unit,
         }
         if family in BOUNDED_FAMILIES:
-            measurement["limits"] = {"min": LIMIT_MIN}
+            measurement["limits"] = {"min": BOUNDED_LIMIT_MIN}
             if binding is None:
                 # The whole family is OPEN: no measured corner binds.
                 measurement["status"] = "error"
@@ -206,10 +211,10 @@ def main() -> int:
                 measurement["worst_case"] = {
                     "corner_id": binding_id,
                     "value": binding_value,
-                    "margin": binding_value - LIMIT_MIN,
+                    "margin": binding_value - BOUNDED_LIMIT_MIN,
                 }
                 measurement["status"] = (
-                    "error" if row_open else bounded_status(binding_value)
+                    "error" if row_open else verdict_threshold(binding_value).lower()
                 )
         else:
             measurement["status"] = "error" if row_open else "reported"
