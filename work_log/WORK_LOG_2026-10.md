@@ -2,6 +2,24 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-18
+
+- **PR #226**: refactor: drop local-only macro smoke flavor in favor of klt sim
+- **Issue #224** (closed): Retire local-only macro-smoke testbench flavor; the klt twin supersedes it
+- **PR #221**: feat: draw the column path (precharge and I/O slices) from the netlists
+- **Issue #205** (closed): Draw column periphery layout (precharge, mux, sense amp, write driver)
+- **PR #220**: feat: sweep control pulse and macro smoke over all 27 corners
+- **Issue #217** (closed): Sweep macro-smoke and control-pulse testbenches across the 27-corner PVT set via klt sim
+- **PR #219**: feat: add 64x128 bitcell array layout for the 4:1 organization
+- **PR #216**: feat: add periphery netlists, 4:1 array and macro top with write/read smoke sim
+- **Issue #203** (closed): Periphery schematics, netlists and macro top netlist for the 1RW macro
+- **PR #214**: fix: measure SNM as inscribed-square side, not vertical curve gap
+- **Issue #213** (closed): snm_extract.py reports the largest vertical gap, not the inscribed square (over-reads SNM)
+- **PR #210**: docs(spec): add periphery architecture, floorplan, and pin placement record
+- **Issue #202** (closed): Periphery architecture and floorplan record for the 1RW macro
+- **PR #208**: docs(spec): fix macro interface details and Liberty corner names
+- **Issue #198** (closed): Ratify 1RW macro interface details and Liberty corner naming (spec decision record)
+
 ### 2026-10-17
 
 - **PR #195**: chore(signoff): re-grade T1 verdict on klayout-tools 0.7.0
