@@ -13,6 +13,10 @@ CONTRACT:
     family / the maximum of a record-only one over the ratified corner
     order, keeps the first corner on a tie, and returns None when nothing
     was measured;
+  - a measured bounded value's verdict, at the per-corner entry and at the
+    family rollup, is the one shared verdict_threshold() lowercased
+    (#824): positive passes, zero and negative fail, and a missing value
+    is the envelope's own error -- it never reaches the shared verdict;
   - the envelope CLI mints its documented error envelope for one OPEN
     corner and for a whole-OPEN family, bounded and record-only alike: the
     OPEN rows stay, they drive `status: error`, the binding case comes from
@@ -347,6 +351,115 @@ class ErroredEnvelopeTest(ScratchTree):
             measurement(env, "read-access")["slowest_case"],
             {"corner_id": rst.CORNER_ORDER[1], "value": 2e-10},
         )
+
+
+class MeasuredBoundedVerdictTest(ScratchTree):
+    """A measured bounded value's verdict, at the per-corner entry and at
+    the family rollup, is the ratified strictly-positive rule the signoff
+    summary and the characterization report apply too (#824): positive
+    passes, zero and negative fail, and a missing value is an error at
+    every level."""
+
+    def test_value_passes_only_when_strictly_positive(self):
+        for case, (recorded, status) in (
+            ("positive", (0.25, "pass")),
+            ("zero", (0.0, "fail")),
+            ("negative", (-0.25, "fail")),
+        ):
+            for family in sorted(rst.BOUNDED_FAMILIES):
+                with self.subTest(case=case, family=family):
+                    _root, env = self.tree(**{family: {FIRST: recorded}})
+                    key = rst.RECORD_CLAIMS[family][2]
+                    unit = rst.RECORD_CLAIMS[family][3]
+                    self.assertEqual(rst.verdict_threshold(recorded), status.upper())
+                    self.assertEqual(
+                        self.corner_entry(env, FIRST, family),
+                        (
+                            status,
+                            {
+                                "name": key,
+                                "unit": unit,
+                                "value": recorded,
+                                "status": status,
+                                "margin": recorded,
+                            },
+                        ),
+                    )
+                    m = measurement(env, family)
+                    self.assertEqual(m["limits"], {"min": 0.0})
+                    self.assertEqual(m["status"], status)
+                    self.assertEqual(
+                        m["worst_case"],
+                        {"corner_id": FIRST, "value": recorded, "margin": recorded},
+                    )
+                    failed = int(status == "fail")
+                    self.assertEqual(
+                        (env["status"], env["passed"], env["failed"], env["errored"]),
+                        (status, N - failed, failed, 0),
+                    )
+                    for other in rst.BOUNDED_FAMILIES - {family}:
+                        self.assertEqual(measurement(env, other)["status"], "pass")
+
+    def test_missing_value_is_an_error_at_every_level(self):
+        for family in sorted(rst.BOUNDED_FAMILIES):
+            with self.subTest(family=family):
+                _root, env = self.tree(**{family: {FIRST: None}})
+                self.assert_open_row_kept(env, FIRST, family)
+
+
+class VerdictComesFromTheSharedVerdict(ScratchTree):
+    """Both JSON call sites -- the per-corner entry and the family rollup
+    -- take a measured bounded value's verdict from the one
+    `render_signoff_table.verdict_threshold()`, lowercased for the envelope
+    (#824). The minter used to repeat the comparison in its own
+    `bounded_status()`, so the rule lived in two places and one edit to it
+    could verdict the same evidence differently in the Markdown rollups and
+    the JSON: under a shared verdict that passes only values above 5 V, the
+    envelope must say so -- each corner by its own value, each family by
+    its binding value."""
+
+    def mint_under(self, root: Path, verdict) -> tuple[dict, list[float | None]]:
+        """main() in-process over `root`, with the shared verdict the minter
+        resolves replaced by `verdict`. Returns the envelope and every value
+        the minter handed the verdict."""
+        seen: list[float | None] = []
+
+        def recording(value: float | None) -> str:
+            seen.append(value)
+            return verdict(value)
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(mse, "verdict_threshold", recording),
+            mock.patch.object(sys, "argv", [str(MINTER), str(root)]),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(mse.main(), 0)
+        return json.loads(out.getvalue()), seen
+
+    def test_both_call_sites_follow_the_shared_verdict(self):
+        def above_five_volts(value: float | None) -> str:
+            return "PASS" if value > 5 else "FAIL"
+
+        root, _env = self.tree()
+        env, seen = self.mint_under(root, above_five_volts)
+        self.assertNotIn(None, seen)
+        self.assertEqual(
+            [row["status"] for row in env["corners"]],
+            ["fail"] * 5 + ["pass"] * (N - 5),
+        )
+        for family in rst.BOUNDED_FAMILIES:
+            self.assertEqual(measurement(env, family)["status"], "fail")
+        self.assertEqual(
+            (env["status"], env["passed"], env["failed"], env["errored"]),
+            ("fail", N - 5, 5, 0),
+        )
+
+    def test_a_missing_measurement_never_reaches_the_verdict(self):
+        root, _env = self.tree(**{"read-snm": {FIRST: None}})
+        env, seen = self.mint_under(root, lambda value: "FAIL")
+        self.assertNotIn(None, seen)
+        self.assert_open_row_kept(env, FIRST, "read-snm")
 
 
 class CompleteEvidenceTest(unittest.TestCase):

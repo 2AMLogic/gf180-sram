@@ -272,10 +272,17 @@ UNIT_FORMATTERS = {"V": fmt_v, "s": fmt_s}
 check_claim_units(RECORD_CLAIMS, UNIT_FORMATTERS)
 
 
+#: `spec/sram.md` "### Signoff definition": read SNM, hold SNM, and write
+#: margin must be strictly positive at every one of the 27 corners -- the
+#: limit verdict_threshold() compares against, and the minted sim envelope's
+#: `limits.min` with its margins measured from it (#824).
+BOUNDED_LIMIT_MIN = 0.0
+
+
 def verdict_threshold(value: float | None) -> str:
     if value is None:
         return "OPEN"
-    return "PASS" if value > 0 else "FAIL"
+    return "PASS" if value > BOUNDED_LIMIT_MIN else "FAIL"
 
 
 def verdict_recorded(value: float | None) -> str:
