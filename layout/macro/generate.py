@@ -500,10 +500,12 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
                 return wy0 + b.bottom * 0.001, wy0 + b.top * 0.001
         raise SystemExit(f"no {net} rail reaches the {block} band edge")
 
+    rail = {block: {net: rail_at_edge(block, net, wy0) for net in ("VDD", "VSS")}
+            for block, wy0 in (("io_slice", Y_IO), ("precharge_slice", Y_PRE))}
+
     # -- band rails -> trunks (Metal1 bar, Via1 onto the Metal2 trunk) ------------------------
-    for block, wy0 in (("io_slice", Y_IO), ("precharge_slice", Y_PRE)):
-        for net in ("VDD", "VSS"):
-            ylo, yhi = rail_at_edge(block, net, wy0)
+    for bounds in rail.values():
+        for net, (ylo, yhi) in bounds.items():
             yc = round(0.5 * (ylo + yhi), 3)
             for side in "LR":
                 xt = TRUNK[side][net]
@@ -549,7 +551,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     stripe = {"VDD": bitcell.X_VDD_M2_C, "VSS": bitcell.X_VSS_M2_C}
     for side in "LR":
         for net in ("VDD", "VSS"):
-            ylo, yhi = rail_at_edge("precharge_slice", net, Y_PRE)
+            ylo, yhi = rail["precharge_slice"][net]
             done = False
             for c in range(HALF_COLS):
                 fx = PB + c * W_CELL + stripe[net]
