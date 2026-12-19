@@ -32,8 +32,9 @@ trap 'rm -rf "$scratch"' EXIT
 
 # One leg: build -> fleet run -> grade -> mint. Invoked as a plain command,
 # never captured: its progress streams, and `set -e` aborts it on any
-# non-zero step or a grading that is not `recorded`, before the mint. Only
-# the minter's stdout is kept, teed to a per-leg log for record_id().
+# non-zero step before the mint -- `reduce` exits 1 on any grading but
+# `recorded`, so its exit status is the gate. Only the minter's stdout is
+# kept, teed to a per-leg log for record_id().
 run_leg() {
   local family="$1" leg="$2" claim="$3"
   echo "--- $leg leg ($family) ---"
@@ -50,15 +51,6 @@ run_leg() {
     --request "$scratch/$family/request.json" \
     --outdir "$scratch/out-$family" \
     --json-out "$scratch/reduced-$family.json"
-
-  python3 - "$scratch/reduced-$family.json" <<'EOF'
-import json, sys
-with open(sys.argv[1]) as f:
-    reduced = json.load(f)
-if reduced.get("overall") != "recorded":
-    sys.exit(f"{sys.argv[1]}: grading is {reduced.get('overall')!r} -- an OPEN grid "
-             "never mints a record; fix the OPEN corners above and re-run")
-EOF
 
   python3 sim/lib/mint_corner_records.py "$family" "$scratch/reduced-$family.json" \
     --request "$scratch/$family/request.json" \

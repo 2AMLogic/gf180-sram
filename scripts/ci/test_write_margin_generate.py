@@ -2,21 +2,22 @@
 """Offline control-flow tests for sim/pex/write-margin/generate.sh (issue #645).
 
 The runner regenerates the by-hand write-margin PEX evidence: an extraction,
-then two deck-mode legs (build, `klt sim`, reduce, grade, mint), then
+then two deck-mode legs (build, `klt sim`, reduce, mint), then
 compare_records.py over the two minted record ids. Here it runs from a
 scratch copy of its own bytes with every tool stubbed on PATH: `klt`, and a
 `python3` that stands in for deck_adapter.py, mint_corner_records.py and
-compare_records.py but runs the runner's inline grade check on the real
-interpreter. Nothing here is physical evidence and no stub value may be
-quoted as a measurement; what is under test is the control flow:
+compare_records.py. Nothing here is physical evidence and no stub value may
+be quoted as a measurement; what is under test is the control flow:
 
 * a successful pair hands compare_records.py the two distinct ids the
   minter announced, schematic first, with the batch arguments and both
   claims intact;
-* a non-zero exit from any step of a leg (build, `klt sim`, reduce, mint),
-  an OPEN grading and a mint that announces no id each stop the run at that
-  step: before that leg's mint where the failure precedes it, and always
-  before the next leg and the comparison.
+* a non-zero exit from any step of a leg (build, `klt sim`, reduce, mint)
+  and a mint that announces no id each stop the run at that step: before
+  that leg's mint where the failure precedes it, and always before the next
+  leg and the comparison. An OPEN grading is the reducer's exit 1: like the
+  real reducer, the stub writes the grade, prints its diagnostic and fails,
+  and the runner gates the mint on that exit status alone.
 
 The copy is what keeps the fixture offline: the committed runner's first
 step is the real dut/generate.sh, which needs the PDK and would truncate a
@@ -49,7 +50,7 @@ CLAIM = ("spec/sram.md Characterization -- write margin (write trip voltage), "
          "post-layout PEX by-hand workflow (issue #95), {} leg")
 COMPARE = "sim/pex/write-margin/compare_records.py"
 
-LEG_STEPS = ["build", "sim", "reduce", "grade", "mint"]
+LEG_STEPS = ["build", "sim", "reduce", "mint"]
 SUCCESS = ["extract"] + [f"{step}:{leg}" for leg in ("sch", "ext") for step in LEG_STEPS]
 SUCCESS.append("compare")
 
@@ -71,8 +72,6 @@ if tool == "klt":
         sys.exit(int(os.environ.get("WM_FAIL_EXIT", "1")))
     sys.exit(0)
 
-if argv[0] == "-":
-    os.execv(sys.executable, [sys.executable] + argv)
 script = argv[0]
 if script.endswith("deck_adapter.py"):
     step, family = argv[1], argv[2]
@@ -88,10 +87,13 @@ if (step, family) == (fail_step, fail_family):
     sys.exit(int(os.environ.get("WM_FAIL_EXIT", "1")))
 
 if step == "reduce":
+    overall = "OPEN" if family == os.environ.get("WM_OPEN_FAMILY") else "recorded"
     out = argv[argv.index("--json-out") + 1]
     with open(out, "w") as reduced:
-        json.dump({"overall": "OPEN" if family == os.environ.get("WM_OPEN_FAMILY")
-                   else "recorded"}, reduced)
+        json.dump({"overall": overall}, reduced)
+    print(f"overall: {overall}")
+    if overall != "recorded":
+        sys.exit(1)
 elif step == "mint":
     record_id = {ids}[family]
     print(f"Wrote 27 corner logs under sim/pex/write-margin/corners/{record_id}")
@@ -184,7 +186,7 @@ class Scratch(unittest.TestCase):
 
     def trace(self):
         """The run as ordered step labels: extract, then per leg
-        build/sim/reduce/grade/mint, then compare."""
+        build/sim/reduce/mint, then compare."""
         steps = []
         for call in self.calls():
             tool, argv = call["tool"], call["argv"]
@@ -194,8 +196,6 @@ class Scratch(unittest.TestCase):
                 steps.append(f"sim:{self.leg(argv)}")
             elif argv[0] == COMPARE:
                 steps.append("compare")
-            elif argv[0] == "-":
-                steps.append(f"grade:{self.leg(argv)}")
             else:
                 step = argv[1] if Path(argv[0]).name == "deck_adapter.py" else "mint"
                 steps.append(f"{step}:{self.leg(argv)}")
@@ -261,8 +261,8 @@ class ControlFlow(Scratch):
         for family in (SCH, EXT):
             with self.subTest(leg=LEG[family]):
                 run = self.generate(OPEN_FAMILY=family)
-                self.assert_stopped(run, 1, f"grade:{LEG[family]}",
-                                    "grading is 'OPEN' -- an OPEN grid never mints")
+                self.assert_stopped(run, 1, f"reduce:{LEG[family]}")
+                self.assertIn("overall: OPEN", run.stdout)
 
     def test_mint_without_record_id_stops_before_compare(self):
         for marker, why in (("0", "no record-id line"), ("empty", "record-id line names no id")):
