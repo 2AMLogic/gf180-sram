@@ -13,6 +13,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-21
 
+- **Issue #831** (closed): Build canonical simulation record claims from the signoff claim fragments
+- **PR #832**: refactor(sim): derive corner-record claims from signoff selector
+- **Issue #437** (closed): Migrate the pex write-margin by-hand legs off the retired run_corner_sweep.sh (deck-mode port + parity receipt)
+- **PR #829**: feat(sim): pex write-margin deck-mode parity receipt, both legs
 - **Issue #247** (closed): Assemble the sram_256x32 macro GDS with pins, macro DRC and LVS
 
 ### 2026-12-19
@@ -581,22 +585,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **Issue #266** (closed): snm_extract.py over-reads SNM: vertical gap, not inscribed square
 - **PR #259**: ci: pin Node to 22.23.4 (Node 20 is end-of-life)
 - **Issue #258** (closed): security: pin CI Node to 22.23.4 (node-version 20 is end-of-life)
-
-### 2026-10-21
-
-- **PR #251**: Bump Repo Skills 0.24.3 -> 0.24.7
-- **PR #249**: layout: draw sram_ctrl and col_decode, DRC clean and LVS-matched at block level
-- **Issue #246** (closed): Layout the sram_ctrl and col_decode blocks (block-level DRC and LVS)
-- **PR #244**: layout: draw the row decoder and wordline-driver strip
-- **Issue #204** (closed): Draw row decoder and wordline driver layout, pitch-matched to the array
-- **PR #228**: sim: wordline RC gate fails for the left-fed 4:1 row; propose superseding decision
-
-### 2026-10-20
-
-- **PR #241**: ci: pin setup-python to 3.12 so klayout installs from wheels
-- **Issue #239** (closed): CI: signoff job fails installing klayout-tools==0.7.0 when setup-python '3.x' resolves to 3.15 (no klayout wheel)
-- **PR #238**: feat(sim): add offline Monte Carlo deck-mode adapter
-- **PR #233**: feat(sim): offline klt deck-mode adapter for the 27-corner grid
-- **PR #236**: refactor(sim): inline PDK identity dict and remove env_provenance shim
-- **Issue #235** (closed): Remove sim/lib/env_provenance.py: single-use shim for a klt subcommand that now exists
 
