@@ -2084,9 +2084,10 @@ class CheckerTest(Scratch):
     def test_pulse_values_come_from_the_record_s_result_table(self):
         """The checker reads the pulse record's ``Result`` table -- the
         section the generator reads -- and only under the pulse header: the
-        same intact table under another heading, or a ``Result`` table
-        without the header, supplies no row, so every pulse citation of
-        every shipped view fails (#731)."""
+        same intact table under another heading, a ``Result`` table without
+        the header, or the table left past a ``#`` / ``##`` heading that ends
+        the ``Result`` section, supplies no row, so every pulse citation of
+        every shipped view fails (#731, #882)."""
         missing = [
             f"{s['corner_id']}: {t['pin']} {t['table']} cites the pulse row "
             f"{t['record_corner'][0]!r}, which the pulse record does not have"
@@ -2102,6 +2103,24 @@ class CheckerTest(Scratch):
         )
         for name, (old, new) in {
             "result table under another heading": ("### Result", "### Appendix"),
+            "level-one heading before the result table": (
+                head,
+                f"# Appendix\n\n{head}",
+            ),
+            "level-two heading before the result table": (
+                head,
+                f"## Appendix\n\n{head}",
+            ),
+            "indented heading before the result table": (
+                head,
+                f"  ## Appendix\n\n{head}",
+            ),
+            "three-space indent before the heading": (
+                head,
+                f"   ## Appendix\n\n{head}",
+            ),
+            "tab after the heading marker": (head, f"#\tAppendix\n\n{head}"),
+            "bare heading marker": (head, f"##\n\n{head}"),
             "result table without the pulse header": (
                 head,
                 head.replace("min CLK high (ns)", "minimum CLK high (ns)"),
@@ -2327,6 +2346,91 @@ class CheckerTest(Scratch):
                 for e in diagnostics(self.out, TIMING, PULSE)
             )
         )
+
+    def test_omitted_and_unmeasured_reasons_are_matched_by_one_loop(self):
+        """Before #885 the checker matched a reason's parts against its row
+        twice: inline for an omitted corner, in `row_cells_quoted` for an
+        unmeasured table. Both now go through that one loop and keep their own
+        diagnostics: a part under no column title, or with a cell the row does
+        not carry, is reported in each path with the caller's message; a part
+        under two column titles is read under the longer one, and none is a
+        cell of a row narrower than its head; and an empty reason is one
+        invalid part for an omitted corner but `<no reason>` for an unmeasured
+        table."""
+        cid, deck = "tt_25c_3.30v", cl.D_ZERO_DECK
+        row = [
+            f"`{cid}`",
+            "open",
+            "-0.40 < T_su <= -0.30 ns",
+            "+0.30 < T_h <= +0.40 ns",
+        ]
+        setup, hold = row[2:]
+        tables = cl.RecordTables()
+        tables[deck] = {
+            "head": ["Corner", "sweep", "D", "D (write)"],
+            "rows": {cid: row},
+        }
+        keys = list(cl.D_ZERO_TABLES)
+
+        def omitted(reason: object) -> list[str]:
+            return cl.check_omitted({"corner_id": cid, "missing": {deck: reason}}, tables)
+
+        def unmeasured(reason: object) -> list[str]:
+            return cl.check_unmeasured(
+                {
+                    "corner_id": cid,
+                    "tables": [],
+                    "unmeasured": [
+                        {
+                            "pin": k[0],
+                            "timing_type": k[1],
+                            "when": k[2],
+                            "table": k[3],
+                            "record_file": "d_zero_record",
+                            "deck": deck,
+                            "sweep": cl.D_ZERO_TABLES[k],
+                            "reason": reason,
+                        }
+                        for k in keys
+                    ],
+                },
+                tables,
+            )
+
+        def omitted_errors(bad: list[str]) -> list[str]:
+            return [
+                f"{cid}: omitted for {deck} with {part!r}, which is not a cell of its own row {row}"
+                for part in bad
+            ]
+
+        def unmeasured_errors(gives: list[str]) -> list[str]:
+            return [] if not gives else [
+                f"{cid}: `unmeasured` {k[3]} of {k[0]} {k[1]} gives {gives}, "
+                f"which is not a cell of its own row {row[1:]}"
+                for k in keys
+            ]
+
+        for name, reason, bad in (
+            ("an empty reason", "", [""]),
+            ("a part under no column title", "invented: open", ["invented: open"]),
+            ("a cell the row does not carry", "sweep complete", ["sweep complete"]),
+            ("the longer of two titles it is under", f"D (write) {hold}", []),
+            ("the shorter title alone", f"D {setup}", []),
+            ("its own cells", f"sweep open | D {setup} | D (write) {hold}", []),
+        ):
+            with self.subTest(name):
+                self.assertEqual(omitted(reason), omitted_errors(bad))
+                self.assertEqual(
+                    unmeasured(reason),
+                    unmeasured_errors(bad if reason else ["<no reason>"]),
+                )
+        self.assertEqual(omitted(None), [f"{cid}: omitted for {deck} without a reason"])
+        self.assertEqual(unmeasured(None), unmeasured_errors(["<no reason>"]))
+        row.pop()
+        for part in ("sweep open", f"D (write) {hold}"):
+            with self.subTest("a row narrower than its head", part=part):
+                self.assertEqual(omitted(part), omitted_errors([part]))
+                self.assertEqual(unmeasured(part), unmeasured_errors([part]))
 
     def test_parser_reads_vendor_liberty(self):
         text = '/* c */ library (l /* in */ ) {\n  // line\n  a : "x\\"y";\n  cap (1, pf);\n  lu (t) {\n    values ( \\\n      "1, 2", \\\n      "3, 4" )\n  }\n  g (n) { b : 1.5; }\n}\n'

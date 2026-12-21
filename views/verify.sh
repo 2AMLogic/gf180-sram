@@ -9,13 +9,12 @@
 # Mirrors layout/verify.sh's own "regenerate, diff, re-check" shape. This is
 # a *views self-check*, not a substitute for reading views/README.md's own
 # "Pin geometry" section on what geometry_source: synthesized/none mean here.
-# Steps 1-5 need the PDK (step 4, views/check_lef.py, needs only the klayout
-# module; step 7's first half needs nothing but python3 and its second half
-# needs openroad plus the PDK's tech LEF); step 6 (views/check_model.sh) does
-# not and can be run on its own from a fresh clone. SKIP_LIBERTY_STA=1 skips
-# only the OpenSTA read of step 7. Step 8 reads the committed route of one
-# macro instance (views/route/, issue #855) and needs nothing but python3; it
-# does not re-route -- views/route/run.sh does.
+# Steps 1-5 use the PDK (step 4, views/check_lef.py, needs only the klayout
+# module). Step 6 (views/check_model.sh) is PDK-free. Step 7 uses python3
+# for the repository parser, uvx for klt, and openroad plus the PDK's tech
+# LEF for OpenSTA. SKIP_LIBERTY_STA=1 skips only the OpenSTA read.
+# Step 8 uses python3 to check the committed route of one macro instance
+# (views/route/, issue #855). Run views/route/run.sh to regenerate the route.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -148,14 +147,16 @@ python3 views/compare_reports.py \
 hr "6. behavioural model (PDK-free): pin check + self-checking Icarus bench"
 ./views/check_model.sh
 
-hr "7. Liberty timing views: regenerate (twice), check, and read in OpenSTA"
+hr "7. Liberty timing views: regenerate (twice), check with klt, and read in OpenSTA"
 # views/check_liberty.py --fresh regenerates the views twice, requires both
 # runs and the committed files to be byte-identical, and reads every file
 # back with its own Liberty parser (also in CI: npm run test:liberty).
-# views/check_liberty_sta.py is the second read: OpenSTA reads each view
+# klt reads the same files beside the macro LEF and must reject both controls.
+# OpenSTA reads each view
 # beside the macro LEF and must use the view's numbers in its timing checks
 # (needs openroad on PATH and the PDK's tech LEF; SKIP_LIBERTY_STA=1 skips).
 python3 views/check_liberty.py --fresh
+python3 views/check_liberty_klt.py
 if [[ "${SKIP_LIBERTY_STA:-0}" == "1" ]]; then
   echo "SKIP: SKIP_LIBERTY_STA=1 -- the OpenSTA read of the Liberty views was not run"
 else

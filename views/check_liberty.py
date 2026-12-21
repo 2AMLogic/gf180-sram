@@ -336,7 +336,7 @@ def spec_corners() -> dict[str, tuple[str, str]]:
         raise LibertyError(str(exc)) from exc
 
 
-_HEADING = re.compile(r"^#{3,4} (.*)$")
+_HEADING = re.compile(r"^ {0,3}(#{1,4})([ \t].*|$)")
 _BRACKET = re.compile(r"^([+-]?\d+\.\d{2}) < T_(su|h) <= ([+-]?\d+\.\d{2}) ns$")
 _CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+))?$")
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
@@ -346,26 +346,31 @@ def record_tables(path: Path) -> RecordTables:
     """``{section heading: {"head": columns, "rows": {label: cells}}}`` over the
     first markdown table of every ``###``/``####`` section of a record (the
     per-corner table; the raw pass/fail maps that follow an arc table are not
-    read)."""
+    read). One table is active at a time: every heading ends it -- a ``###`` /
+    ``####`` heading opens the next, a ``#`` / ``##`` heading opens none, so
+    the lines after it belong to no section -- and a line that is not a
+    table row ends it once its header is read."""
     out = RecordTables()
-    name = None
+    table = None
     for line in path.read_text().splitlines():
         m = _HEADING.match(line)
         if m:
-            quoted = re.match(r"`([^`]+)`", m.group(1).strip())
-            name = quoted.group(1) if quoted else m.group(1).strip()
-            out[name] = {"head": None, "rows": {}, "closed": False}
-        elif name is None or out[name]["closed"]:
+            table = None
+            if len(m.group(1)) < 3:
+                continue
+            quoted = re.match(r"`([^`]+)`", m.group(2).strip())
+            name = quoted.group(1) if quoted else m.group(2).strip()
+            table = out[name] = {"head": None, "rows": {}}
+        elif table is None:
             continue
         elif line.startswith("|"):
             cells = [c.strip() for c in line.strip()[1:-1].split("|")]
-            table = out[name]
             if table["head"] is None:
                 table["head"] = cells
             elif not all(re.fullmatch(r":?-+:?", c) for c in cells):
                 table["rows"][cells[0].strip("`")] = cells
-        elif out[name]["head"] is not None:
-            out[name]["closed"] = True
+        elif table["head"] is not None:
+            table = None
     return out
 
 
@@ -928,18 +933,10 @@ def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
         if row is None:
             errors.append(f"{cid}: omitted for {deck}, which has no row for it")
             continue
-        head = table["head"]
-        for part in parts:
-            titles = [t for t in head if part.startswith(t + " ")]
-            title = max(titles, key=len) if titles else None
-            if (
-                title is None
-                or len(row) != len(head)
-                or row[head.index(title)] != part[len(title) + 1 :]
-            ):
-                errors.append(
-                    f"{cid}: omitted for {deck} with {part!r}, which is not a cell of its own row {row}"
-                )
+        for part in row_cells_quoted(parts, table, row):
+            errors.append(
+                f"{cid}: omitted for {deck} with {part!r}, which is not a cell of its own row {row}"
+            )
         if not parts:
             errors.append(f"{cid}: omitted for {deck} without a reason")
         elif timing.is_clean(table, cid):
@@ -949,10 +946,11 @@ def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
     return errors
 
 
-def row_cells_quoted(reason: object, table: dict, row: list[str]) -> list[str]:
-    """The parts of `reason` (cells joined by `` | ``, each behind its column
-    title) that are not a cell of `row`; `["<no reason>"]` for an empty one."""
-    parts = reason.split(" | ") if isinstance(reason, str) and reason else []
+def row_cells_quoted(parts: list[str], table: dict, row: list[str]) -> list[str]:
+    """The parts of a reason (cells joined by `` | ``, each behind its column
+    title, the longest one it starts with) that are not a cell of `row`. Both
+    reason checks, an omitted corner and an unmeasured table, match here;
+    each splits its own reason and names an empty one its own way (#885)."""
     head, bad = table["head"], []
     for part in parts:
         titles = [t for t in head if part.startswith(t + " ")]
@@ -963,7 +961,7 @@ def row_cells_quoted(reason: object, table: dict, row: list[str]) -> list[str]:
             or row[head.index(title)] != part[len(title) + 1 :]
         ):
             bad.append(part)
-    return bad if parts else ["<no reason>"]
+    return bad
 
 
 def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
@@ -1029,7 +1027,9 @@ def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
             f"{cid}: {D_ZERO_DECK} is listed as unmeasured although its row is a clean PASS: {row[1:]}"
         )
     for key, item in stated.items():
-        bad = row_cells_quoted(item.get("reason"), table, row)
+        reason = item.get("reason")
+        parts = reason.split(" | ") if isinstance(reason, str) and reason else []
+        bad = row_cells_quoted(parts, table, row) if parts else ["<no reason>"]
         if bad:
             errors.append(
                 f"{cid}: `unmeasured` {key[3]} of {key[0]} {key[1]} gives {bad}, which is not a cell of its own row {row[1:]}"

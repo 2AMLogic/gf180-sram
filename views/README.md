@@ -30,7 +30,7 @@ The record, with what it does not prove, is `route/README.md`.
 `route/check_route.py` holds the committed DEF and reports to it in CI
 (`npm run test:route`) and in `./views/verify.sh` (step 8).
 
-## Status (2026-12-07): Liberty timing views of the full 1RW macro
+## Status (2026-12-21): Liberty timing views of the full 1RW macro
 
 `liberty/sram_256x32__<corner>.lib` holds one NLDM Liberty view per ratified
 corner, 27 files, generated (not hand-written) by `gen_liberty.py` from the
@@ -49,9 +49,10 @@ end of a cell in a clean PASS row of the record it cites, and
 | Min `CLK` width | high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` |
 | `views/check_liberty.py --fresh` | **pass** -- regenerates the views twice (byte-identical to each other and to the committed files) and reads every file back with its own Liberty parser: the 109-pin interface, each corner's own operating conditions, every timing check the acceptance criteria list, every value traced to a clean PASS row of the record it cites, and each shipped corner's two `arc_d_zero` tables either written or listed as unmeasured with the cells of its own row. Runs in CI (`npm run test:liberty`); its tests are `scripts/ci/test_gen_liberty.py` (`npm run test`) |
 | `views/check_liberty_sta.py` | **pass** -- OpenROAD's OpenSTA reads all 27 views beside the macro LEF (no pin in one and not the other, no error, only the expected missing-`Q`-transition warnings) and uses the views' own numbers in 37 setup / hold / CLK-to-Q / pulse-width checks per corner, the falling-`D` setup and rising-`D` hold among them wherever the corner carries the table. Not in CI: it needs `openroad` and the PDK |
+| `klt liberty check --lef` | **pass** across all 27 views, with zero findings and matching pin sets for every corner. See [the committed report](reports/sram_256x32.liberty-check.json). |
 
 Everything above is reproduced end-to-end by `./views/verify.sh` (step 7,
-and the PDK-free half of it in CI). What the views do and do not state is in
+with the repository parser also run in CI). What the views do and do not state is in
 "The Liberty timing views" and "What this does and does not prove" below.
 
 ## Status (2026-12-06): a generated LEF abstract of the full 1RW macro
@@ -109,6 +110,8 @@ views/
                                          and reports/sram_256x32.liberty-coverage.json
   check_liberty.py                      regenerates the Liberty views and checks every
                                          file with its own Liberty parser (runs in CI)
+  check_liberty_klt.py                  verifies the klt report and two negative controls
+  klt-liberty-version                   released klt pin for the Liberty read
   check_liberty_sta.py                  reads every Liberty view in OpenSTA (OpenROAD)
                                          beside the macro LEF and checks its arcs' numbers
   liberty_corner.py                     the one owner of the Liberty corner naming rule
@@ -147,6 +150,7 @@ views/
                                          the reports, check_route.py and the record
                                          (route/README.md)
   reports/
+    sram_256x32.liberty-check.json      klt Liberty report for all corners against the macro LEF
     sram_256x32.socket-check.json       committed klt socket-check response
     sram_256x32.lef-abstract.json       committed klt lef-abstract response
     sram_256x32_array.socket-check.json committed klt socket-check response
@@ -289,7 +293,9 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
 7. The Liberty timing views: `views/check_liberty.py --fresh` regenerates
    them twice, requires both runs and the committed files to be
    byte-identical, and reads every committed file back with its own Liberty
-   parser (the same command runs in CI as `npm run test:liberty`). Then
+   parser (the same command runs in CI as `npm run test:liberty`).
+   `views/check_liberty_klt.py` checks the klt report against the committed
+   JSON and runs the two negative controls described below. Finally,
    `views/check_liberty_sta.py` reads each view in OpenSTA beside the macro
    LEF and requires OpenSTA to use the view's own numbers in its setup, hold,
    CLK-to-Q and pulse-width checks; it needs `openroad` on `PATH` and the
@@ -349,7 +355,13 @@ uv run --with klayout python3 views/check_lef.py
 python3 views/gen_liberty.py
 python3 views/check_liberty.py --fresh
 
-# 8. the second read: every view in OpenSTA beside the macro LEF (openroad +
+# 8. reproduce the standalone klt report, then verify it and its controls
+uvx --from "klayout-tools==$(cat views/klt-liberty-version)" klt liberty check \
+    --lef views/sram_256x32.lef views/liberty/*.lib --format json \
+    > views/reports/sram_256x32.liberty-check.json
+python3 views/check_liberty_klt.py
+
+# 9. every view in OpenSTA beside the macro LEF (openroad +
 # the PDK's tech LEF, resolved from $PDK_ROOT or `klt pdk find`)
 python3 views/check_liberty_sta.py
 ```
@@ -655,8 +667,15 @@ which this guide links to rather than repeats.
    entry: OpenSTA must use the table's number in write mode where the
    corner carries it, must report no check where the corner lists it as
    `unmeasured`, and must report neither in read mode.
-3. `views/verify.sh` runs both after regenerating everything else in this
-   directory.
+3. `klt liberty check` parses the files, checks each library name against
+   its filename, checks timing table dimensions and numeric values, and
+   compares the expanded bus bits, scalar pins and supply pins with the
+   macro LEF. The klt report records the declared corner and timing arcs.
+   The repository parser checks those declarations against the ratified
+   corner matrix, required arcs and measured values in the cited records.
+   Step 7 also tests two scratch copies of the typical view. Removing the
+   `VSS` pin gives `lef_only_pins`. Removing one value from the two-load
+   `cell_rise` table gives `table_shape`. klt must exit 1 for each copy.
 
 **Comparison against the foundry's Liberty** (a cited sanity check, per
 #200's out-of-scope row; comparison, not copy). The nearest foundry macro's
@@ -675,13 +694,9 @@ corner; faster because it is a reduced-array schematic simulation with no
 wire RC rather than a characterized layout, and wider (32 bits against 8).
 Nothing more is concluded from the comparison.
 
-**Tool friction filed** while checking the views
-([klayout-tools#9384](https://github.com/2AMLogic/klayout-tools/issues/9384)):
-no `klt` verb reads a bare Liberty file, so #200's "`klt` verb if one
-exists" has no answer -- `klt sta` needs a netlist, a PDK and `openroad`,
-and the Liberty readers behind `techmap` / `synthesize` have no command-line
-surface. The checks above are this repo's own parser and OpenSTA until one
-exists.
+**Tool friction resolved.** The released klt pinned in `klt-liberty-version`
+provides the standalone Liberty read requested in #200. It needs only the
+Liberty files and the macro LEF. [klayout-tools#9384](https://github.com/2AMLogic/klayout-tools/issues/9384)
 
 ## Pin geometry: every pin comes back `drawn`
 
@@ -840,9 +855,10 @@ change, not this directory's.
   reduced-array SPICE smoke trace.
 * Liberty timing views of the 1RW macro exist at all 27 ratified corners,
   generated from the `sim/` records by `gen_liberty.py`, byte-deterministic,
-  and read back two ways: by this repo's own Liberty parser against the
+  and read back three ways: by this repo's own Liberty parser against the
   ratified interface, the decision record's corner table and every value's
-  record row (`views/check_liberty.py`, in CI), and by OpenSTA beside the
+  record row (`views/check_liberty.py`, in CI), by klt against the macro
+  LEF pin set and the timing table dimensions, and by OpenSTA beside the
   macro LEF, every arc used at its stated number and every absent arc
   absent (`views/check_liberty_sta.py`).
 * One instance of the full macro places and routes against its abstract in
@@ -914,8 +930,8 @@ change, not this directory's.
   macro LVS, still open, which the Liberty views do not wait for and do not
   claim.
 - [klayout-tools#9384](https://github.com/2AMLogic/klayout-tools/issues/9384) --
-  no `klt` verb reads a bare Liberty file, so the views are checked by this
-  repo's own parser and by OpenSTA.
+  delivered the standalone Liberty and LEF pin check now run alongside
+  this repo's parser and OpenSTA in `views/verify.sh` step 7.
 - [gf180-sram#468](https://github.com/2AMLogic/gf180-sram/issues/468) --
   published the behavioural model, its bench and its pin guard (this
   directory's `sram_256x32.v` / `tb_sram_256x32.v` / `fv_sram_256x32.json`
