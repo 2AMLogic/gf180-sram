@@ -487,7 +487,7 @@ def slew_result(row: list[str]) -> dict:
         reasons.append(f"verdict {verdict}")
     if not words.startswith("PASS ("):
         reasons.append(f"words {words}")
-    if not re.fullmatch(r"(\d+)/\1", paired):
+    if paired != "160/160":  # Five timed reads of all 32 Q bits.
         reasons.append(f"edges paired {paired}")
     for title, value in (
         ("ambiguous edges", ambiguous),

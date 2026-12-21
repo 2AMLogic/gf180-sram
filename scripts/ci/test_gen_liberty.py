@@ -610,6 +610,24 @@ class GeneratorTest(Scratch):
         self.assertFalse((out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(cid)}.lib").exists())
         self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
 
+    def test_short_paired_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
+        cid = "ss_25c_3.30v"
+        deck = "clkq_slew_c20"
+        row = cl.record_tables(SLEW)[deck]["rows"][cid]
+        text = "| " + " | ".join(row) + " |"
+        for count in ("159/159", "0/0"):
+            with self.subTest(count=count):
+                mutated = self.rewritten(SLEW, [(text, text.replace("160/160", count))])
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                omitted, = report["omitted"]
+                self.assertEqual(omitted["corner_id"], cid)
+                self.assertEqual(omitted["missing"], {deck: f"edges paired {count}"})
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+                errors = diagnostics(ROOT / "views", TIMING, PULSE, slew=mutated)
+                self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
     def test_a_transition_record_of_another_circuit_fails_the_run(self):
         """The transitions are written onto the delay arc only because they
         were measured on the delay record's circuit: a transition record that
@@ -1600,7 +1618,7 @@ class CheckerTest(Scratch):
         t = next(t for t in other["tables"] if t["table"] == "rise_transition")
         delay = self.timing["clkq_c20"]["rows"][cid][cl.CLKQ_COLUMNS["cell_rise"]]
         t["deck"][0], t["record"][0], t["values"][0] = "clkq_c20", delay, delay.split("..")[1]
-        self.assertEqual(traced(other), [f"{cid}: Q rise_transition requires a clkq_c20 row with the expected CLK-to-Q columns"])
+        self.assertEqual(traced(other), [f"{cid}: Q rise_transition requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF, got {t['deck']} at {t['index_2']}"])
         text = "| " + " | ".join(row) + " |"
         broken = self.rewritten(SLEW, [(text, text.replace("| 160/160 | 0 | 0 | 0 | PASS |", "| 157/160 | 3 | 0 | 0 | FAIL |"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`"))
         tables = cl.record_tables(broken)
@@ -1609,6 +1627,25 @@ class CheckerTest(Scratch):
         self.assertTrue(all(e.startswith(f"{cid}: Q {table} is written from a row that is not a clean PASS: ") for e, table in zip(errors, ["rise_transition", "fall_transition"])), errors)
         self.assertTrue(any(f"{cid}: shipped although its clkq_slew_c20 row is not a clean PASS" in e for e in cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)))
         self.assertEqual(cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, self.slew), [])
+
+    def test_transition_record_decks_must_match_the_load_axis(self):
+        for table in ("rise_transition", "fall_transition"):
+            for swap_axis in (False, True):
+                with self.subTest(table=table, swap_axis=swap_axis):
+                    entry = copy.deepcopy(self.entry)
+                    t = next(t for t in entry["tables"] if t["table"] == table)
+                    # Keep the file and coverage in agreement. Only the
+                    # independent check against the measured loads can fail.
+                    fields = ("index_2",) if swap_axis else ("values", "record", "deck")
+                    old = ", ".join(t[fields[0]])
+                    for field in fields:
+                        t[field].reverse()
+                    start = self.text.index(f"{table} (clk_to_q)")
+                    text = self.text[:start] + self.text[start:].replace(old, ", ".join(t[fields[0]]), 1)
+                    self.assertEqual(self.errors_for(text, entry), [])
+                    errors = cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero)
+                    self.assertEqual(len(errors), 1, errors)
+                    self.assertIn(f"{table} requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF", errors[0])
 
     def test_each_d_zero_table_is_written_or_listed_as_unmeasured(self):
         """A shipped corner accounts for the two `arc_d_zero` tables exactly

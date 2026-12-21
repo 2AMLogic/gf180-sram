@@ -134,6 +134,11 @@ SLEW_HEAD = [
     "verdict",
 ]
 SLEW_COLUMNS = {"rise_transition": 2, "fall_transition": 3}
+# The two columns of the measured Q transition table, in load order (pF).
+SLEW_LOAD_DECKS = [
+    (Decimal("0.020"), "clkq_slew_c20"),
+    (Decimal("0.100"), "clkq_slew_c100"),
+]
 # A Q table is a delay of the timing record or a transition of the
 # transition record, and is read from that record's own edge column.
 Q_RECORD_COLUMNS = {"timing_record": CLKQ_COLUMNS, "slew_record": SLEW_COLUMNS}
@@ -446,7 +451,7 @@ def row_is_clean(table: dict, row: list[str]) -> bool:
             verdict == "PASS"
             and words.startswith("PASS (")
             and ambiguous == missing == unmeasured == "0"
-            and re.fullmatch(r"(\d+)/\1", paired) is not None
+            and paired == "160/160"  # Five timed reads of all 32 Q bits.
             and _CROSSING.fullmatch(rise)
             and _CROSSING.fullmatch(fall)
         )
@@ -879,6 +884,17 @@ def check_traced(
                 f"{'the Q transition' if transition else 'CLK-to-Q'}, got {record_file!r}"
             )
             continue
+        if t["table"] in SLEW_COLUMNS:
+            try:
+                loads = [Decimal(str(load)) for load in t["index_2"]]
+            except (KeyError, TypeError, InvalidOperation):
+                loads = []
+            if len(loads) != n or list(zip(loads, t["deck"])) != SLEW_LOAD_DECKS:
+                errors.append(
+                    f"{cid}: Q {t['table']} requires clkq_slew_c20 at 0.020 pF and "
+                    f"clkq_slew_c100 at 0.100 pF, got {t['deck']} at {t.get('index_2')}"
+                )
+                continue
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
@@ -906,10 +922,7 @@ def check_traced(
                         f"{cid}: {t['pin']} {t['table']} cites {deck} in {record_file}, which is not the record of that deck"
                     )
                     continue
-                if record_file == "d_zero_record":
-                    table, row = deck_row(d_zero, deck, cid)
-                else:
-                    table, row = deck_row(timing, deck, cid, slew)
+                table, row = deck_row(deck_records[record_file], deck, cid)
                 if row is None:
                     which = "transition record" if record_file == "slew_record" else record_file.replace("_", " ")
                     errors.append(

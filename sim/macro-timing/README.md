@@ -132,13 +132,14 @@ graded rows; quote it, not hand-typed figures.
   50 %, 90 % for a rise, the reverse for a fall); the edge's transition is
   its 90 % crossing minus its 10 % crossing and its delay the 50 % crossing
   after the edge. Within a bounded read a wrong-way crossing, a second
-  crossing of a level or crossings out of order make the edge *ambiguous*
-  (`ambiguous=`, each with its crossings); no crossing of a level in a fully
-  covered window is a *missing* crossing; other incomplete series leave the
-  edge unmeasured. Ambiguous and missing edges fail the corner, unmeasured
-  ones leave it OPEN. The record prints each corner's smallest and largest
-  paired transition over every bit and read; the Liberty view writes the
-  largest (the slowest edge), as it writes the last crossing for the delay.
+  crossing of a level, or thresholds crossed out of order or at the same
+  time make the edge *ambiguous*. The grader lists each such edge and its
+  crossings. If one level covers the window and has no crossing, the edge
+  is *missing* even when another level is truncated. Other incomplete
+  series leave the edge unmeasured. An ambiguous or missing edge fails the
+  corner. With only unmeasured edges outstanding, the verdict is OPEN.
+  The record gives the smallest and largest paired transition over all bits
+  and reads. The Liberty view uses the largest transition at each load.
 - A bit is defined only if its sample is strictly below 0.2 x or strictly
   above 0.8 x the corner's own VDD (the shared `sim/lib/klt_bench.py` rule); a
   sample at either threshold or between them, or an unmeasured one, never

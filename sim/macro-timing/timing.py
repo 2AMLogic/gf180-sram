@@ -814,8 +814,8 @@ def grade_slew(corner, dk) -> dict:
 
     The timed reads' windows are `grade_clkq`'s. In a window a Q bit's edge
     is one crossing of each level of `dk.levels` (10 %, 50 % and 90 % of the
-    corner's own VDD), every one in the read's direction and in time order --
-    10 %, 50 %, 90 % for a rise, the reverse for a fall; the edge's
+    corner's own VDD), in the read's direction and in strict time order --
+    10 %, 50 %, 90 % for a rise, the reverse for a fall. The edge's
     transition is its 90 % crossing minus its 10 % crossing and its delay
     the 50 % crossing after the CLK edge, both in ns. `rise` / `fall` hold
     the paired transitions and `rise_delay` / `fall_delay` their delays, one
@@ -864,14 +864,17 @@ def grade_slew(corner, dk) -> dict:
             if any(e != direction for hits, _covered in per_level for _, e in hits) or any(len(hits) > 1 for hits, _covered in per_level):
                 ambiguous(k, b, t0, per_level)
                 continue
-            if not all(covered for _hits, covered in per_level):
+            # An observed order violation is conclusive even if a series ends
+            # early or a third threshold has no crossing in this window.
+            times = [hits[0][0] for hits, _covered in per_level if hits]
+            in_edge_order = times if direction == "rise" else times[::-1]
+            if any(left >= right for left, right in zip(in_edge_order, in_edge_order[1:])):
+                ambiguous(k, b, t0, per_level)
                 continue
-            if any(not hits for hits, _covered in per_level):
+            if any(covered and not hits for hits, covered in per_level):
                 out["missing"] += 1
                 continue
-            times = [hits[0][0] for hits, _covered in per_level]
-            if times != sorted(times, reverse=direction == "fall"):
-                ambiguous(k, b, t0, per_level)
+            if not all(covered for _hits, covered in per_level):
                 continue
             out["arcs"] += 1
             t10, t50, t90 = times
@@ -1124,7 +1127,8 @@ def check_klt(reports) -> int:
                     f" unmeasured={g['unmeasured']} words_bad={g['functional']['words_bad']}{extra})"
                 )
                 for k, b, xs in g["ambiguities"]:
-                    print(f"RESULT: {cid} {name} ambiguous cycle={k} Q[{b}] crossings=" + ",".join(f"{f:g}%{e}@{t:+.3f}ns" for f, e, t in xs))
+                    crossings = ",".join(f"{f:.0%}{e}@{t:+.3f}ns" for f, e, t in xs)
+                    print(f"RESULT: {cid} {name} ambiguous cycle={k} Q[{b}] crossings={crossings}")
             elif name.startswith("clkq"):
                 g = grade_clkq(c, dk)
                 st = g["status"]
