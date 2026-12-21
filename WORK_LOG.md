@@ -13,6 +13,19 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-21
 
+- **PR #868**: feat(views): place and route one macro instance against the LEF abstract
+- **PR #866**: feat(layout): run the PDK's native DRC deck on the assembled macro
+- **PR #862**: fix: account for Monte Carlo failures using the request manifest
+- **PR #853**: fix(sim): verify corner coverage for full macro smoke sweeps
+- **PR #833**: docs: refresh the roadmap to 2026-12-21
+- **PR #845**: fix(views): fail a Liberty corner whose OpenROAD session exits nonzero
+- **PR #844**: fix(sim): reject repeated corner_id rows in min-clock-pulse reports before grading
+- **Issue #855** (closed): Route a one-macro wrapper against the macro LEF abstract
+- **Issue #849** (closed): Check the assembled macro GDS with the gf180mcuD native DRC deck
+- **Issue #850** (closed): Account Monte Carlo infra failures from the request's unit manifest
+- **Issue #842** (closed): Verify corner coverage before reporting a full macro smoke pass
+- **Issue #836** (closed): Fail Liberty verification when an OpenROAD process exits unsuccessfully
+- **Issue #839** (closed): Reject duplicate corner rows before grading minimum clock pulse widths
 - **Issue #831** (closed): Build canonical simulation record claims from the signoff claim fragments
 - **PR #832**: refactor(sim): derive corner-record claims from signoff selector
 - **Issue #437** (closed): Migrate the pex write-margin by-hand legs off the retired run_corner_sweep.sh (deck-mode port + parity receipt)
