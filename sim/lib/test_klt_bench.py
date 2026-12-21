@@ -31,6 +31,12 @@ Since #611 it owns the label a report corner carries too (`report_label`):
 macro-timing each hand-built before -- and that a `corner_key`'s numbers and
 the matrix's text axes spell the same label.
 
+Since #843 it also hands out the per-word rows that verdict is the rollup of
+(`ops_words`): `OpsWordsTest` pins one row per sampled OPS row, the word
+actually read beside the expected one, and that `grade_ops_corner` is exactly
+their sum -- so a grader that prints the words behind a verdict (smoke.py
+`check-klt --words`) can never print a row that disagrees with it.
+
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -334,6 +340,83 @@ class GradeOpsCornerTest(unittest.TestCase):
             word, b = WORDS[k // 32], k % 32
             probes.append({**m, "value": VDD if (word >> b) & 1 else 0.0})
         self.assertEqual(self.verdict(probes), {"status": "PASS", "words_bad": 0, "unmeasured_bits": 0, "undefined_bits": 0})
+
+
+class OpsWordsTest(unittest.TestCase):
+    """The per-word rows `grade_ops_corner` rolls up (#843): what a grader
+    prints when it shows the words behind a verdict, so a printed row can
+    never disagree with the verdict printed beside it."""
+
+    def rows(self, measurements, vdd=VDD) -> list:
+        return klt_bench.ops_words(corner(measurements, vdd), OPS)
+
+    def test_one_row_per_sampled_op_with_the_word_it_read(self):
+        self.assertEqual(
+            self.rows(both_words()),
+            [
+                {"op": 1, "expected": WORDS[0], "got": WORDS[0], "undefined_bits": 0, "unmeasured_bits": 0, "bad": False},
+                {"op": 2, "expected": WORDS[1], "got": WORDS[1], "undefined_bits": 0, "unmeasured_bits": 0, "bad": False},
+            ],
+        )
+
+    def test_unsampled_row_yields_no_row(self):
+        self.assertEqual(self.rows(rail_probes(0, 0xFFFFFFFF) + both_words()), self.rows(both_words()))
+
+    def test_mismatching_word_is_bad_and_shows_what_was_read(self):
+        rows = self.rows(rail_probes(1, WORDS[0]) + rail_probes(2, WORDS[1] ^ (1 << 8)))
+        self.assertEqual(
+            (rows[1]["got"], rows[1]["expected"], rows[1]["undefined_bits"], rows[1]["bad"]),
+            (WORDS[1] ^ (1 << 8), WORDS[1], 0, True),
+        )
+        self.assertEqual((rows[0]["got"], rows[0]["bad"]), (WORDS[0], False))
+
+    def test_undefined_bit_makes_its_word_bad(self):
+        probes = both_words()
+        probes[9]["value"] = VDD / 2  # mid-rail: reads 0, which WORDS[0] happens to have there
+        rows = self.rows(probes)
+        self.assertEqual((rows[0]["undefined_bits"], rows[0]["unmeasured_bits"], rows[0]["bad"]), (1, 0, True))
+        self.assertEqual((rows[1]["undefined_bits"], rows[1]["bad"]), (0, False))
+
+    def test_unmeasured_bit_reads_zero_and_alone_leaves_the_word_good(self):
+        probes = both_words()
+        probes[32 + 5]["value"] = None  # WORDS[1] has a 1 in bit 5: unmeasured, it reads 0
+        rows = self.rows(probes)
+        self.assertEqual(
+            (rows[1]["got"], rows[1]["expected"], rows[1]["unmeasured_bits"], rows[1]["bad"]),
+            (WORDS[1] & ~(1 << 5), WORDS[1], 1, False),
+        )
+
+    def test_unmeasured_bit_hides_a_mismatch_only_under_that_bit(self):
+        """A missing probe is not held against the word (it makes the corner
+        OPEN instead); every measured bit still is."""
+        probes = both_words()
+        probes[32 + 5]["value"] = None
+        probes[32]["value"] = VDD  # WORDS[1] has a 0 in bit 0
+        rows = self.rows(probes)
+        self.assertEqual((rows[1]["got"], rows[1]["unmeasured_bits"], rows[1]["bad"]), (WORDS[1] ^ (1 << 5) | 1, 1, True))
+
+    def test_corner_without_measurements_yields_every_word_unmeasured(self):
+        rows = klt_bench.ops_words(corner(None), OPS)
+        self.assertEqual([(r["op"], r["got"], r["unmeasured_bits"], r["bad"]) for r in rows], [(1, 0, 32, False), (2, 0, 32, False)])
+
+    def test_verdict_is_the_rollup_of_the_rows(self):
+        probes = both_words()
+        probes[3]["value"] = None
+        probes[9]["value"] = VDD / 2
+        probes[32 + 4]["value"] = None
+        probes[32]["value"] = VDD
+        rows = self.rows(probes)
+        v = klt_bench.grade_ops_corner(corner(probes), OPS)
+        self.assertEqual(
+            v,
+            {
+                "status": "OPEN",
+                "words_bad": sum(r["bad"] for r in rows),
+                "unmeasured_bits": sum(r["unmeasured_bits"] for r in rows),
+                "undefined_bits": sum(r["undefined_bits"] for r in rows),
+            },
+        )
+        self.assertEqual((v["words_bad"], v["unmeasured_bits"], v["undefined_bits"]), (2, 2, 1))
 
 
 def axis_corner(process, vdd, temp, **extra) -> dict:

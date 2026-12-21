@@ -2,14 +2,17 @@
 """Macro write/read smoke test: klt sim body generator and result checker (#203, #217).
 
     smoke.py gen-klt [--out ...] [--request-out ...]   # klt sim body + request
-    smoke.py check-klt <klt-sim-report.json>
+    smoke.py check-klt <klt-sim-report.json> [--words] # grade the report per corner
 
 `gen-klt` writes the macro testbench body and its request: a pure function of
 the OPS table below (explicit PWL sources, no environment content), so the
 committed files are reproducible. `check-klt` rebuilds every sampled `Q` word
 per corner from a `klt sim` report and compares it with the expected word,
 printing `RESULT:` lines in the repo's convention and exiting non-zero on any
-mismatch. Functional only: no timing or margin is derived.
+mismatch. Each corner's line carries `words=`, the number of sampled words its
+verdict rests on; `--words` also prints every rebuilt word beside the one OPS
+expects, so a record quotes the grader instead of retyping a count (#843).
+Functional only: no timing or margin is derived.
 """
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 # owner, sim/lib/klt_bench.py; its `corners` block is in turn derived from
 # the ratified matrix's own owner, sim/lib/corner_matrix.py (#331), so this
 # request sweeps exactly the matrix the deck adapter's requests sweep.
-from klt_bench import base_request, grade_ops_corner, q_probes  # noqa: E402
+from klt_bench import base_request, grade_ops_corner, ops_words, q_probes  # noqa: E402
 
 PERIOD = 20.0  # ns
 FIRST_EDGE = 5.0  # ns; edge 0 is an idle (CEN=1) initialisation cycle
@@ -167,21 +170,40 @@ def klt_request():
     )
 
 
-def check_klt(report):
+def check_klt(report, words=False):
     """Grade a `klt sim` report of klt_request(): per corner, rebuild every sampled
     Q word against that corner's own VDD (the shared OPS-walking grader,
     sim/lib/klt_bench.py). A corner with a missing/errored measurement is
-    reported OPEN, never dropped. Exit 1 on any FAIL, 2 if only OPEN rows remain."""
+    reported OPEN, never dropped. Exit 1 on any FAIL, 2 if only OPEN rows remain.
+    A corner's line carries `words=`, the number of sampled words its verdict
+    rests on; with `words=True` each rebuilt word is printed first, beside the
+    word OPS expects."""
     import json
 
-    rep = json.load(open(report))
-    fail = open_ = 0
+    with open(report) as f:
+        rep = json.load(f)
+    fail = open_ = total = 0
     for c in rep["corners"]:
+        rows = ops_words(c, OPS)
         v = grade_ops_corner(c, OPS)
         fail += v["status"] == "FAIL"
         open_ += v["status"] == "OPEN"
-        print(f"RESULT: {c['corner_id']} {v['status']} (words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']})")
-    print(f"RESULT: smoke = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(rep['corners'])} corners")
+        total += len(rows)
+        if words:
+            for w in rows:
+                print(
+                    f"RESULT: {c['corner_id']} op{w['op']} [{OPS[w['op']][0]}] Q = 0x{w['got']:08X} "
+                    f"expected 0x{w['expected']:08X} undefined_bits={w['undefined_bits']} "
+                    f"unmeasured_bits={w['unmeasured_bits']} {'FAIL' if w['bad'] else 'PASS'}"
+                )
+        print(
+            f"RESULT: {c['corner_id']} {v['status']} (words={len(rows)} words_bad={v['words_bad']} "
+            f"unmeasured_bits={v['unmeasured_bits']} undefined_bits={v['undefined_bits']})"
+        )
+    print(
+        f"RESULT: smoke = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(rep['corners'])} corners "
+        f"({sum(o[6] is not None for o in OPS)} sampled words per corner, {total} words, {32 * total} bit probes)"
+    )
     return 1 if fail else 2 if open_ else 0
 
 
@@ -193,6 +215,7 @@ if __name__ == "__main__":
     gk.add_argument("--request-out", default="sim/macro-smoke/requests/macro_write_read.json")
     ck = sub.add_parser("check-klt")
     ck.add_argument("report")
+    ck.add_argument("--words", action="store_true", help="also print every sampled Q word rebuilt from the report, beside the word OPS expects")
     a = ap.parse_args()
     if a.cmd == "gen-klt":
         import json
@@ -200,4 +223,4 @@ if __name__ == "__main__":
         open(a.out, "w").write(gen_klt())
         open(a.request_out, "w").write(json.dumps(klt_request(), indent=2) + "\n")
     else:
-        sys.exit(check_klt(a.report))
+        sys.exit(check_klt(a.report, a.words))
