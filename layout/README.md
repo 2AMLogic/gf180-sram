@@ -21,7 +21,7 @@ existed) is gone.
 | Devices | `klt extract --deck gf180mcu`: 6 devices in the bitcell, 49,152 (32,768 nfet + 16,384 pfet) in the array — exactly 6 x 8,192 |
 | LVS | Bitcell: `klt lvs` vs. `design/netlist/bitcell_6t.spice`: **`status: match`** — 6/6 devices, 7/7 nets. Array: `klt lvs` vs. `design/netlist/sram_256x32_array.spice`, using `options.flatten_reference` (klayout-tools#1085, closed 2026-08-17): **`status: match`** — 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins; the sole `mismatches[]` entry is a `severity: warning` `topology.flattened` disclosure, not a defect (see "Known tool gaps" #2 and `layout/reports/lvs-array.json`, issue #108) |
 | Column path (issue #205) | `periphery/column/` — `precharge_slice` (12 PMOS, 17.84 x 7.50 um) and `io_slice` (99 devices: 4:1 mux, sense amp, write driver, three flops; 17.84 x 58.50 um), each exactly four bitcell columns wide, plus a 32-slice band of each (570.88 um). `klt drc --deck gf180mcu`: **clean** on both slices, both bands, and on the bands abutted to the committed 64 x 128 array. The PDK's native deck (640 rule categories, `klt drc --engine klayout`): **clean** on both slices and on the abutted composite. `klt lvs` vs `design/netlist/{precharge,io}_slice.spice`: **`status: match`** — 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins (reference flattened, same `topology.flattened` disclosure as the array). See "The column path" |
-| Macro (issues #326, #247) | `macro/sram_256x32.gds` — every block above placed and wired into one top cell, 669.330 x 611.625 um. `klt drc --deck gf180mcu`: **clean, 0 violations**. The PDK's native deck at the pinned revision (`klt drc --engine klayout`, 771 rule categories): **8 violations, every one a die-level density minimum; no geometry rule fires** (`reports/drc-native-macro.json`, issue #849). `klt extract`: 53,628 devices (34,830 nfet + 18,798 pfet). `klt lvs` vs. `design/netlist/sram_256x32.spice` with the bitcell kept hierarchical on both sides: **`status: match`**, 0 errors — 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the wiring of all 8,192 bitcell instances; a cut `CLK` wire answers `mismatch`. See "The macro" |
+| Macro (issues #326, #247) | `macro/sram_256x32.gds` — every block above placed and wired into one top cell, 676.530 x 611.625 um, 3.6 um of it an empty margin inside the left and right edges (issue #867). `klt drc --deck gf180mcu`: **clean, 0 violations**. The PDK's native deck at the pinned revision (`klt drc --engine klayout`, 771 rule categories): **8 violations, every one a die-level density minimum; no geometry rule fires** (`reports/drc-native-macro.json`, issue #849). `klt extract`: 53,628 devices (34,830 nfet + 18,798 pfet). `klt lvs` vs. `design/netlist/sram_256x32.spice` with the bitcell kept hierarchical on both sides: **`status: match`**, 0 errors — 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the wiring of all 8,192 bitcell instances; a cut `CLK` wire answers `mismatch`. See "The macro" |
 
 Everything above is reproduced end-to-end by `./layout/verify.sh` (see
 "Reproducing and re-checking"). What is *not* claimed is in "What this does
@@ -59,7 +59,7 @@ layout/
   macro/
     generate.py                         assembles every block below into the macro (issue #326)
     check_pins.py                       macro GDS labels vs the 109-name #198 pin list
-    sram_256x32.gds                     committed: top cell sram_256x32, 669.330 x 611.625 um
+    sram_256x32.gds                     committed: top cell sram_256x32, 676.530 x 611.625 um
     lvs.sh                              macro LVS + its negative control: the one pipeline
                                         verify.sh and reports/generate.sh both run (issue #247),
                                         at the released klt in klt-version (issues #665, #835)
@@ -341,14 +341,30 @@ the `row_path` strip, `sram_ctrl`, `col_decode`, and the `precharge_slice` /
 
 | | |
 | --- | --- |
-| bounding box | `(0.000, -252.525)` to `(669.330, 359.100)` um |
-| width x height | **669.330 x 611.625 um** |
-| area | **0.409379 mm^2** |
+| bounding box | `(0.000, -252.525)` to `(676.530, 359.100)` um |
+| width x height | **676.530 x 611.625 um** |
+| area | **0.413783 mm^2** |
 
 This is the drawn bounding box of the assembled macro, nothing more: it is not a
 sign-off area number, and no floorplan, utilisation or routability claim follows
 from it. (`spec/area-clock-pulse-power-decision.md`'s "Macro area" row is left at
 `not yet measured` — that row needs a decision record, which this does not touch.)
+
+**Side margins (issue #867).** Everything drawn sits `SIDE_MARGIN` = 3.6 um
+inside the left and right edges of that box; only the `VDD` / `VSS` straps
+cross the margin, along the top edge. Measured on the committed GDS, the
+nearest `Nwell` (21/0), `Poly2` (30/0) and `Metal1` (34/0) are 3.600 um from
+each side edge, the nearest `COMP` (22/0) 3.760 um; the top and bottom edges
+keep their 7.26 um and 23.84 um of well margin. Before the margin the two
+array halves' N-well reached the side edges and their diffusion came within
+0.16 um of them, and a stock place-and-route flow's row end caps — whose own
+N-well is drawn 2.93 um past the end cap's boundary — landed on them: 112
+N-well violations in the routed wrapper (`views/route/README.md`, "DRC of
+the merged GDS"). The margin is that reach plus NW.2a's 0.6 um between wells
+that do not merge, so an end cap may abut the outline. The GDS grew 7.2 um
+wide, every pin moved 3.6 um in the macro's frame, and the socket, the LEF
+and the layout reports were regenerated with it; no device, net or pin
+changed.
 
 **Pins.** `macro/check_pins.py` checks the GDS labels against the 109-name list
 `design/check_macro_pins.py` derives from
@@ -529,8 +545,8 @@ too -- see "Control block and column decoder" and "The macro".
   DRC-clean against the same curated deck -- `reports/drc-macro.json`,
   `status: clean`, 0 violations -- and carries exactly the 109 pins
   `spec/macro-interface-decision.md` ratifies, on the right layers and edges
-  (`macro/check_pins.py`). Its drawn bounding box is 669.330 x 611.625 um
-  (0.409379 mm^2). It is also its netlist: `klt lvs` vs.
+  (`macro/check_pins.py`). Its drawn bounding box is 676.530 x 611.625 um
+  (0.413783 mm^2). It is also its netlist: `klt lvs` vs.
   `design/netlist/sram_256x32.spice`, with the bitcell kept hierarchical on
   both sides, reports `status: match`, 0 errors (`reports/lvs-macro.json`),
   and the same compare answers `mismatch` on a cut `CLK` wire (`verify.sh`

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the routed one-macro wrapper against the macro LEF abstract (issue #855).
+"""Check the routed one-macro wrapper against the macro LEF abstract (issues #855, #867).
 
 ``views/route/sram_256x32_wrap.def`` is the routed DEF of one ``sram_256x32``
 instance with one standard cell on each signal pin, written by ``klt
@@ -20,24 +20,29 @@ place-and-route`` against the committed ``views/sram_256x32.lef``
   route``, ``route_drc_violation_count: 0``, no unrouted, partially routed or
   open net, the same placement as the DEF, and the wrapper netlist it hashed
   is the committed one;
-* the two ``klt drc`` reports of the merged GDS say what the record claims:
-  the control run (no row end caps) is clean, and every violation of the run
-  of record is an N-well rule at the macro's left or right edge, where the
-  flow's row end caps stand (``views/route/README.md``, "DRC of the merged
-  GDS") -- a violation anywhere else, or in any other rule, fails;
+* the ``klt drc`` report of the merged GDS is **clean**: ``status: clean``,
+  ``violation_count`` 0 and no violation listed, whatever its rule and
+  wherever it lies. The flow's row end caps draw their N-well past the
+  macro's outline; before issue #867 gave the macro a margin inside its left
+  and right edges that made 112 N-well violations there, and this check
+  accepted exactly those (``views/route/README.md``, "DRC of the merged
+  GDS"). It accepts none now;
 * the run record includes every required input and output hash, and each
   matches the committed file and any alternate path actually checked --
   a regenerated abstract makes the route stale, and says so here.
 
 It also measures, without grading it, the signal routing that lies inside the
 macro outline: wire centreline length per layer and via count. The LEF
-obstructs only drawn metal, so a router is free to use the rest.
+obstructs only drawn metal, so a router is free to use the rest. And it
+prints, again without grading it, the record's ``lateral_clearance``: what
+``views/route/lateral_clearance.py`` measured on the merged GDS, which this
+check cannot read back (no klayout here) -- how far the neighbours' N-well
+reaches past the macro's outline and how far the macro's own stays inside it.
 
 Pure Python: no PDK, no klt, no klayout, no OpenROAD.
 
     python3 views/route/check_route.py [--def PATH] [--lef PATH] [--report PATH]
-                                       [--drc PATH] [--drc-control PATH]
-                                       [--record PATH] [--json]
+                                       [--drc PATH] [--record PATH] [--json]
 """
 from __future__ import annotations
 
@@ -62,23 +67,13 @@ GDS = "layout/macro/sram_256x32.gds"
 WRAPPER = "views/route/sram_256x32_wrap.v"
 DEF = "views/route/sram_256x32_wrap.def"
 REPORT = "views/route/reports/sram_256x32_wrap.place-and-route.json"
-REPORT_CONTROL = "views/route/reports/sram_256x32_wrap.no-endcap.place-and-route.json"
 DRC = "views/route/reports/sram_256x32_wrap.drc.json"
-DRC_CONTROL = "views/route/reports/sram_256x32_wrap.no-endcap.drc.json"
 RECORD = "views/route/reports/sram_256x32_wrap.run.json"
 # Required artifacts are the inputs and outputs written by run.sh.
 RECORD_FILES = {
-    "inputs": (LEF, GDS, WRAPPER, "views/route/par_sram_256x32_wrap.json",
-               "views/route/par_sram_256x32_wrap.no-endcap.json"),
-    "outputs": (DEF, REPORT, DRC, REPORT_CONTROL, DRC_CONTROL),
+    "inputs": (LEF, GDS, WRAPPER, "views/route/par_sram_256x32_wrap.json"),
+    "outputs": (DEF, REPORT, DRC),
 }
-# A violation the run of record may carry: an N-well rule whose marker comes
-# within this of the macro's left or right edge. gf180mcu_fd_sc_mcu9t5v0's
-# end cap draws its N-well 2.93 um past its own boundary and the flow ends a
-# row 2.24 um (left) and 2.11 um (right) from the macro, so that well stops
-# 0.69 um and 0.82 um inside the outline.
-DRC_EDGE_BAND_UM = 1.0
-DRC_EDGE_RULE_PREFIX = "nwell."
 SUPPLY_PINS = {"VDD": "POWER", "VSS": "GROUND"}
 ORIENTATIONS = ("N", "S", "E", "W", "FN", "FS", "FE", "FW")
 
@@ -567,45 +562,37 @@ def check_report(report: dict, design: dict, summary: dict, *, instance: str, ne
     return errors
 
 
-def check_drc(drc: dict, control: dict, summary: dict) -> list[str]:
-    """Hold the two committed ``klt drc`` reports of the merged GDS to the
-    record: the control is clean, and the run of record's violations are all
-    N-well markers at the macro's left or right edge."""
+def check_drc(drc: dict, summary: dict) -> list[str]:
+    """Hold the committed ``klt drc`` report of the merged GDS to a clean run:
+    ``status: clean``, ``violation_count`` 0 and no violation listed, whatever
+    its rule and wherever it lies -- an N-well marker at the macro's left or
+    right edge, where the flow's row end caps stand, like any other."""
     errors = []
+    violations = drc.get("violations")
     summary["drc"] = {
         "status": drc.get("status"),
         "violation_count": drc.get("violation_count"),
         "rule_counts": drc.get("rule_counts"),
-        "control_status": control.get("status"),
-        "control_violation_count": control.get("violation_count"),
     }
-    if control.get("status") != "clean" or control.get("violation_count") != 0:
-        errors.append(f"drc control: status {control.get('status')!r} with {control.get('violation_count')!r} "
-                      f"violations, expected a clean run")
-    violations = drc.get("violations")
-    if drc.get("status") not in ("clean", "violations") or not isinstance(violations, list):
-        return errors + [f"drc: status {drc.get('status')!r} is not a verdict with a violations list"]
-    if drc.get("violation_count") != len(violations):
-        errors.append(f"drc: violation_count {drc.get('violation_count')!r} but {len(violations)} violations listed")
-    outline = summary.get("outline_um")
-    if violations and outline is None:
-        return errors + ["drc: violations cannot be located without the macro's placement"]
-    scale = drc.get("dbu_um")
-    elsewhere = []
-    for violation in violations:
-        box = violation.get("bbox") or {}
-        try:
-            left, bottom, right, top = (box[key] * scale for key in ("left", "bottom", "right", "top"))
-        except (KeyError, TypeError):
-            elsewhere.append(f"{violation.get('rule')} with no readable bbox")
-            continue
-        at_an_edge = any(left - DRC_EDGE_BAND_UM <= x <= right + DRC_EDGE_BAND_UM for x in (outline[0], outline[2]))
-        beside_the_macro = bottom >= outline[1] and top <= outline[3]
-        if not (str(violation.get("rule", "")).startswith(DRC_EDGE_RULE_PREFIX) and at_an_edge and beside_the_macro):
-            elsewhere.append(f"{violation.get('rule')} at ({left:.3f}, {bottom:.3f}) .. ({right:.3f}, {top:.3f}) um")
-    if elsewhere:
-        errors.append(f"drc: {len(elsewhere)} violation(s) that are not N-well markers at the macro's left or right "
-                      f"edge, e.g. {'; '.join(elsewhere[:3])}")
+    if drc.get("status") != "clean":
+        errors.append(f"drc: status {drc.get('status')!r}, expected 'clean'")
+    if drc.get("violation_count") != 0:
+        errors.append(f"drc: violation_count {drc.get('violation_count')!r}, expected 0")
+    if violations != []:
+        listed = []
+        if isinstance(violations, list):
+            scale = drc.get("dbu_um")
+            for violation in violations:
+                box = violation.get("bbox") or {}
+                try:
+                    left, bottom, right, top = (box[key] * scale for key in ("left", "bottom", "right", "top"))
+                    listed.append(f"{violation.get('rule')} at ({left:.3f}, {bottom:.3f}) .. ({right:.3f}, {top:.3f}) um")
+                except (KeyError, TypeError):
+                    listed.append(f"{violation.get('rule')} with no readable bbox")
+            detail = f"{len(violations)} violation(s) listed, e.g. {'; '.join(listed[:3])}"
+        else:
+            detail = f"violations is {violations!r}, expected an empty list"
+        errors.append(f"drc: {detail}")
     return errors
 
 
@@ -620,7 +607,7 @@ def sha256(path: str) -> str:
 def check_record(record: dict, root: str, graded: dict | None = None,
                  artifacts: dict[str, tuple[str, str]] | None = None) -> list[str]:
     """Require the run's artifact hashes and match them to the checkout and
-    to the (path, sha256) of the bytes actually read in ``artifacts``. Each
+    to the (path, sha256) of the bytes actually read in ``artifacts``. The
     DRC report in ``graded`` must have graded the merged GDS the record names."""
     if not isinstance(record, dict):
         return ["record: expected a JSON object"]
@@ -629,10 +616,9 @@ def check_record(record: dict, root: str, graded: dict | None = None,
     if not isinstance(merged, dict):
         errors.append("record: merged_gds_sha256 must be an object")
         merged = {}
-    for key in ("place_and_route", "control"):
-        digest = merged.get(key)
-        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
-            errors.append(f"record: missing or invalid merged GDS sha256 for {key}")
+    digest = merged.get("place_and_route")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        errors.append("record: missing or invalid merged GDS sha256 for place_and_route")
     for key, report in sorted((graded or {}).items()):
         want = merged.get(key)
         got = ((report.get("provenance") or {}).get("input") or {}).get("content_hash")
@@ -670,9 +656,7 @@ def main() -> int:
     parser.add_argument("--report", default=os.path.join(ROOT, REPORT),
                         help="the klt place-and-route report ('' to skip it)")
     parser.add_argument("--drc", default=os.path.join(ROOT, DRC),
-                        help="klt drc report of the merged GDS ('' to skip both DRC reports)")
-    parser.add_argument("--drc-control", default=os.path.join(ROOT, DRC_CONTROL),
-                        help="klt drc report of the control run's merged GDS")
+                        help="klt drc report of the merged GDS ('' to skip it)")
     parser.add_argument("--record", default=os.path.join(ROOT, RECORD), help="the run record ('' to skip it)")
     parser.add_argument("--instance", default=INSTANCE, help="the macro instance in the DEF")
     parser.add_argument("--json", action="store_true", help="print the summary as JSON instead of text")
@@ -694,8 +678,7 @@ def main() -> int:
         graded = {}
         if args.drc:
             graded["place_and_route"] = json.loads(read_artifact(DRC, args.drc))
-            graded["control"] = json.loads(read_artifact(DRC_CONTROL, args.drc_control))
-            errors += check_drc(graded["place_and_route"], graded["control"], summary)
+            errors += check_drc(graded["place_and_route"], summary)
         if args.report:
             report = json.loads(read_artifact(REPORT, args.report))
         netlist_sha256 = None
@@ -706,6 +689,10 @@ def main() -> int:
             inputs = record.get("inputs") if isinstance(record, dict) else None
             if isinstance(inputs, dict) and isinstance(inputs.get(WRAPPER), str):
                 netlist_sha256 = inputs[WRAPPER]
+            # Measured by run.sh on the merged GDS, not re-measured here.
+            lateral = record.get("lateral_clearance") if isinstance(record, dict) else None
+            if isinstance(lateral, dict) and isinstance(lateral.get("left"), dict) and isinstance(lateral.get("right"), dict):
+                summary["lateral_clearance"] = lateral
         if args.report:
             errors += check_report(report, design, summary, instance=args.instance,
                                    netlist_sha256=netlist_sha256)
@@ -737,6 +724,13 @@ def main() -> int:
         print(f"report: {summary['report']}")
     if "drc" in summary:
         print(f"klt drc of the merged GDS: {summary['drc']}")
+    if "lateral_clearance" in summary:
+        left, right = summary["lateral_clearance"]["left"], summary["lateral_clearance"]["right"]
+        print("lateral clearance on the merged GDS (measured by lateral_clearance.py, recorded by run.sh; "
+              f"not graded): the neighbours' N-well reaches {left.get('neighbour_nwell_reach_past_outline_um')} um "
+              f"(left) and {right.get('neighbour_nwell_reach_past_outline_um')} um (right) past the outline, where "
+              f"the macro's N-well stays {left.get('macro_nwell_margin_um')} um inside it; N-well to N-well "
+              f"{left.get('nwell_to_nwell_um')} um (left), {right.get('nwell_to_nwell_um')} um (right)")
     if errors:
         return 1
     print(f"PASS: {os.path.relpath(args.def_path, ROOT)} routes all {summary['signal_pins']} signal pins of "
