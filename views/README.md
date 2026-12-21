@@ -168,7 +168,9 @@ lef-abstract` under the released `klayout-tools==0.8.0`:
   (`A[7:0] CEN GWEN CLK D[31:0] WEN[31:0] Q[31:0] VDD VSS`). The LEF macro,
   the GDS top cell and the behavioural model are all named `sram_256x32`;
   a consumer that instantiates the block under another name maps that name
-  to this master. See "The full-macro abstract" below.
+  to this master. The name is decided by the 2026-12-21 addendum to
+  `spec/macro-interface-decision.md` (#847), which also fixes the Liberty
+  `cell (...)`. See "The full-macro abstract" below.
 * **`sram_256x32_array.lef` -- the storage-array core only, kept and
   labelled core-only.** Generated from
   `layout/sram_256x32/sram_256x32_array.gds`, it exposes the array's raw
