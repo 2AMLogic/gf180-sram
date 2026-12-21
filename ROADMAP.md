@@ -43,10 +43,9 @@ Known soft spots, all disclosed in the repo:
 - T1 item 7 has no post-layout path for read SNM and hold SNM
   (`sim/pex/README.md`, recorded as structural).
 - The macro LVS verdict runs on the committed GDS, with the bitcell kept
-  hierarchical on both sides, at the macro-specific klt revision in
-  `layout/macro/klt-revision`. That is not a tagged release
-  (klayout-tools#9927) and not the 0.8.0 pin the signoff grades under
-  (`layout/README.md`, "The macro").
+  hierarchical on both sides, using released klt 0.10.1 (#835), pinned in
+  `layout/macro/klt-version`. The T1 signoff grades the array under klt
+  0.8.0 (`layout/README.md`, "The macro").
 - The T1 signoff still binds the 256 x 32 array files, not the macro: items 2,
   3, 4 and 11 cite the array GDS or its reports, and the macro instantiates
   two 64 x 64 array halves (`sram_64x64_half`) instead (`layout/README.md`,
@@ -71,11 +70,11 @@ work and leaves each item's state to the live tracker:
 [ready queue](https://github.com/2AMLogic/gf180-sram/issues?q=is%3Aissue+is%3Aopen+label%3Aloom%3Aissue),
 [open pull requests](https://github.com/2AMLogic/gf180-sram/pulls).
 
-- **Macro LVS on a released klt** (#835). Qualify the macro LVS on the klt
-  0.10.1 package before `layout/macro/lvs.sh` leaves the development
-  revision: a match on the committed macro GDS and a mismatch on the existing
-  100 nm CLK cut. This is separate from #285, which concerns the array core
-  under the 0.8.0 grader pin.
+- **Macro LVS on a released klt** (#835, PR #846). The release 0.10.1
+  package has passed both controls: a match on the committed macro GDS and a
+  mismatch on the existing 100 nm CLK cut. `layout/macro/lvs.sh` reads the
+  release pin, and `layout/reports/lvs-macro.json` records the released build.
+  The array core under the 0.8.0 grader pin remains tracked by #285.
 - **Native-deck DRC on the assembled macro** (#849). The committed macro DRC
   report used the curated `gf180mcu` deck: 51 rules checked, 97 unmodeled
   (`layout/reports/README.md`). The issue asks for a run of the PDK's native

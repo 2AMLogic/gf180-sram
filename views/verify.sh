@@ -13,7 +13,9 @@
 # module; step 7's first half needs nothing but python3 and its second half
 # needs openroad plus the PDK's tech LEF); step 6 (views/check_model.sh) does
 # not and can be run on its own from a fresh clone. SKIP_LIBERTY_STA=1 skips
-# only the OpenSTA read of step 7.
+# only the OpenSTA read of step 7. Step 8 reads the committed route of one
+# macro instance (views/route/, issue #855) and needs nothing but python3; it
+# does not re-route -- views/route/run.sh does.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -159,6 +161,15 @@ if [[ "${SKIP_LIBERTY_STA:-0}" == "1" ]]; then
 else
   python3 views/check_liberty_sta.py
 fi
+
+hr "8. routed wrapper (PDK-free): the committed route of one $MACRO instance"
+# views/route/ holds one $MACRO instance placed and routed against this LEF
+# (issue #855). This reads the committed DEF and reports and requires them to
+# describe the LEF and GDS checked above; a regenerated LEF or GDS makes the
+# route stale, and views/route/run.sh -- not this script -- re-runs it, with
+# its own released klt (views/route/klt-release).
+python3 views/route/gen_wrapper.py --check
+python3 views/route/check_route.py
 
 echo
 echo "All views/ checks passed."

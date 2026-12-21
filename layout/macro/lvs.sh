@@ -36,14 +36,17 @@
 # `status: mismatch` and one refused CLK pin anchor, the same counts, again
 # on one extraction (lvs_verdict.py).
 #
-# Runs klt at the macro-specific revision in layout/macro/klt-revision through
-# uvx: the request needs klayout-tools#9145 (abstract_cell_pins), #9146
-# (derived anchors), #9179 (tear tolerance, without which the cut reaches no
-# verdict) and #9194 (pin.open), and no release carries them -- so the shared
-# T1 pin in signoff/klt-version stays where it is (issue #665). The KLayout
-# engine is pinned to the version that build was tested against, so the report
-# carries no klayout_version_mismatch. Also needs python3, and uv with the
-# klayout module for lvs_inputs.py. Under a minute a compare.
+# Runs the released klt that layout/macro/klt-version names, through uvx with
+# the KLayout engine that release was tested against, so the report carries no
+# klayout_version_mismatch. 0.10.1 is the first release carrying
+# klayout-tools#9145 (abstract_cell_pins), #9146 (derived anchors), #9179 (tear
+# tolerance, without which the cut reaches no verdict) and #9194 (pin.open);
+# issue #835 qualified it on this request and this cut. It is not the shared T1
+# pin in signoff/klt-version, which stays where it is. layout/macro/klt-revision
+# keeps the development commit the report was minted from before that release
+# (issue #665), for reproducing that evidence (layout/reports/README.md, "The
+# report before issue #835"). Also needs python3, and uv with the klayout
+# module for lvs_inputs.py. Under a minute a compare.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -55,8 +58,8 @@ MACRO_DIR=layout/macro
 MACRO_GDS=$MACRO_DIR/sram_256x32.gds
 PY="uv run --with klayout python3"
 CUT_NET=CLK
-KLT_KLAYOUT_ENGINE=0.30.13          # what klt at the revision below was tested against
-KLT=(uvx --from "git+https://github.com/2AMLogic/klayout-tools@$(cat "$MACRO_DIR/klt-revision")" \
+KLT_KLAYOUT_ENGINE=0.30.14          # what the klt release below was tested against
+KLT=(uvx --from "klayout-tools==$(cat "$MACRO_DIR/klt-version")" \
      --with "klayout==$KLT_KLAYOUT_ENGINE" klt)
 
 # What each verdict must show, beyond its status: the whole periphery (every
