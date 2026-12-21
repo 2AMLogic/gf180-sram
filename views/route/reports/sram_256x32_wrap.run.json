@@ -7,12 +7,12 @@
   "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
   "threads": 2,
   "wall_time_s": {
-    "place_and_route": 40.4,
-    "drc": 63.8,
-    "control_place_and_route": 42.5
+    "place_and_route": 64.4,
+    "drc": 84.0,
+    "control_place_and_route": 75.4
   },
   "inputs": {
-    "views/sram_256x32.lef": "795ec4d49e4a212353daefb85189eeae3297e1c9d940dad5a7c44d5af789f110",
+    "views/sram_256x32.lef": "2d3cab939093e014633aecaa36aad25dc5f5f2d24203dfb77e4fda8694315bca",
     "layout/macro/sram_256x32.gds": "6f676f00bea7d557c714a2cf58403ce512060a32fe4e0b88a5346166a3a9657c",
     "views/route/sram_256x32_wrap.v": "88e505bc541355b6378beccdfa1c86216ecde20c0e069bbf0852ab204ed25984",
     "views/route/par_sram_256x32_wrap.json": "395960e493c18c70769600bf9d28924eb715ab3a40031958c5303b14039f49a0",
@@ -20,9 +20,9 @@
   },
   "outputs": {
     "views/route/sram_256x32_wrap.def": "6a1d8ef45041989919156d5cb12dc5e5832f0d1e2f8c0731b9e821f252b01ecd",
-    "views/route/reports/sram_256x32_wrap.place-and-route.json": "ab8bab1c523eb424b0b16d2ea9a6d4a155a4103a2dfb8d9ad5ddf410fe374107",
+    "views/route/reports/sram_256x32_wrap.place-and-route.json": "ae2ca1cb0319997ca679f6e3f27ebb9902d77c61cbce1185bab155e098e07c31",
     "views/route/reports/sram_256x32_wrap.drc.json": "cdb6de6633e9dd97f2182529f8f3f2d78a6fa46ae755412330377a9f1c134260",
-    "views/route/reports/sram_256x32_wrap.no-endcap.place-and-route.json": "3ad9ac79d5147231625acf408d134d2bbf13ab8a50614693245d78c8d5f45698",
+    "views/route/reports/sram_256x32_wrap.no-endcap.place-and-route.json": "4b37ce6dd35aea1d805e049feacbdcf4cea7cd3c02480c83cf73ba339fc01c9e",
     "views/route/reports/sram_256x32_wrap.no-endcap.drc.json": "adc1ccde2f133e507f032e1e6ccad2476a4335fc470bedae47cf4e281664ebaf"
   },
   "merged_gds_sha256": {
