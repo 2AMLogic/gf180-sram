@@ -724,10 +724,10 @@ def grade_clkq(corner, dk) -> dict:
     }
     tstop = transient_stop_ns(dk) * _NS
     windows = _read_windows(vals, corner, dk, out)
-    q_series = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
+    q_mid = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
-        for b, (series, complete) in enumerate(q_series):
+        for b, (series, complete) in enumerate(q_mid):
             hits = [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
             if any(e != direction for _, e in hits):
                 out["glitch"] += 1

@@ -253,7 +253,7 @@ class Scratch(unittest.TestCase):
         return out
 
     def assert_fails(
-        self, timing: Path, pulse: Path, slew: Path = SLEW, *words: str
+        self, timing: Path, pulse: Path, *words: str, slew: Path = SLEW
     ) -> None:
         self.n += 1
         out = self.tmp / f"must-fail-{self.n}"
@@ -526,35 +526,35 @@ class GeneratorTest(Scratch):
         were measured on the delay record's circuit: a transition record that
         states another DUT, or no longer states the levels and the pairing
         the transition columns are read by, fails the generator."""
-        self.assert_fails(TIMING, PULSE, self.rewritten(SLEW, [("at `8b483b6d`", "at `00000000`")]), "states the circuit", "design/netlist/sram_256x32.spice at 00000000")
+        self.assert_fails(TIMING, PULSE, "states the circuit", "design/netlist/sram_256x32.spice at 00000000", slew=self.rewritten(SLEW, [("at `8b483b6d`", "at `00000000`")]))
         self.assert_fails(
             TIMING,
             PULSE,
-            self.rewritten(SLEW, [("10 %, 50 % and 90 % of each corner's own VDD", "10 %, 50 % and 90 % of VDD")]),
             "no longer states",
             "10 %, 50 % and 90 % of each corner's own VDD",
+            slew=self.rewritten(SLEW, [("10 %, 50 % and 90 % of each corner's own VDD", "10 %, 50 % and 90 % of VDD")]),
         )
         self.assert_fails(
             TIMING,
             PULSE,
-            self.rewritten(SLEW, [("the 90 % crossing of one bit's own edge minus that edge's 10 % crossing", "a 20-80 % transition")]),
             "no longer states",
             "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
+            slew=self.rewritten(SLEW, [("the 90 % crossing of one bit's own edge minus that edge's 10 % crossing", "a 20-80 % transition")]),
         )
         summary = "| `clkq_slew_c20` | Q transition, Q load 20 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 182 |"
         self.assert_fails(
             TIMING,
             PULSE,
-            self.rewritten(SLEW, [(summary, summary.replace("pass 27", "pass 26"))]),
             "clkq_slew_c20 reads",
             "27 rows, 27 with values, 27 passing",
+            slew=self.rewritten(SLEW, [(summary, summary.replace("pass 27", "pass 26"))]),
         )
         head = "| " + " | ".join(cl.SLEW_HEAD) + " |"
         self.assert_fails(
             TIMING,
             PULSE,
-            self.rewritten(SLEW, [(head, head.replace("Q rise transition (ns)", "Q rise slew (ns)"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")),
             "header is",
+            slew=self.rewritten(SLEW, [(head, head.replace("Q rise transition (ns)", "Q rise slew (ns)"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")),
         )
 
     def test_a_transition_deck_without_a_table_omits_every_corner_and_says_so(self):
@@ -577,7 +577,7 @@ class GeneratorTest(Scratch):
         for entry in report["omitted"]:
             self.assertEqual(entry["missing"], {"clkq_slew_c100": "no `clkq_slew_c100` table in the record (not run)"})
         self.assertEqual(diagnostics(out, TIMING, PULSE, mutated), [])
-        self.assert_fails(TIMING, PULSE, TIMING, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD")
+        self.assert_fails(TIMING, PULSE, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD", slew=TIMING)
 
     def test_only_the_exercised_polarity_carries_a_constraint(self):
         out = self.gen()

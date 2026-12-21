@@ -175,7 +175,6 @@ SLEW_HEAD = [
     "unmeasured edges",
     "verdict",
 ]
-SLEW_COLUMNS = {"rise_transition": 2, "fall_transition": 3}
 PULSE_REUSE_HEAD = [
     "Corner",
     "min CLK high",

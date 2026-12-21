@@ -182,8 +182,10 @@ def grade_corner(c, expected_word):
 def check_klt(report):
     """Grade a `klt sim` report of klt_request(). Prints one `RESULT:` line per
     expected corner -- a corner absent from the report, or a corner the report
-    carries more than once, is `OPEN`, not dropped -- then the rollup. Exit 1
-    on any FAIL, 2 if only OPEN rows remain, else 0."""
+    carries more than once, is `OPEN`, not dropped -- then one `OPEN` line per
+    report row outside the matrix (an off-grid supply or temperature), named
+    by its own axes, then the rollup. Exit 1 on any FAIL, 2 if only OPEN rows
+    remain, else 0."""
     rep = json.loads(Path(report).read_text())
     expected_word = smoke.OPS[op_index(READ_LABEL)][6]
     if expected_word is None:
@@ -212,10 +214,18 @@ def check_klt(report):
         print(f"RESULT: {label} {status} ({note})")
     for key, rows in sorted(index.items()):
         open_ += 1
+        # Named by the axes that put the row off the grid, not by the label
+        # the report gives it: a label is not evidence of the temperature, and
+        # one that still reads as a ratified corner would print beside that
+        # corner's own absent row (#841). A differing label rides along.
+        label = report_label(*key)
         note = "corner not in the ratified 27-point matrix"
+        reported = rows[-1].get("corner_id")
+        if reported and reported != label:
+            note = f"{note}; reported as {reported}"
         if len(rows) > 1:
             note = f"duplicate corner in report; {note}"
-        print(f"RESULT: {rows[-1].get('corner_id') or key} OPEN ({note})")
+        print(f"RESULT: {label} OPEN ({note})")
 
     total = len(expected_corners()) + len(index)
     roll = "FAIL" if fail else "OPEN" if open_ else "PASS"
