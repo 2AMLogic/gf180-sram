@@ -17,6 +17,12 @@ Two pins beyond the grader:
   `tb_macro_write_read.klt.spice` modulo comment lines, so the 10/10 ns
   variant is provably the same bench as the ratified baseline.
 
+One input rule and one replay (#839): a report repeating a corner_id is
+refused by both entry points whatever the row order (DuplicateCornerRowTest),
+and the nine COMMITTED reports of the recorded sweep -- real evidence, read
+offline, not stubs -- still fold to the 27 minimum rows their record states
+(CommittedSweepReplayTest).
+
 Run: python3 sim/lib/test_min_clock_pulse.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -557,6 +563,157 @@ class FixtureGradingTest(unittest.TestCase):
         finally:
             Path(high_bad).unlink()
             Path(low_bad).unlink()
+
+
+def captured(fn, arg):
+    """Run a grader entry point with stdout/stderr captured; return
+    (exit code, stdout, stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = fn(arg)
+    return code, out.getvalue(), err.getvalue()
+
+
+class DuplicateCornerRowTest(unittest.TestCase):
+    """One variant report carries each corner_id on exactly one row (#839).
+
+    The verdict map is keyed by corner_id, so a repeated id used to collapse
+    to its LAST row before anything compared corner sets: the same two rows
+    graded 6 ns or 8 ns depending only on their order. Both entry points must
+    refuse the report instead -- exit 1, an ERROR naming the variant and the
+    repeated id, and no verdict or minimum on stdout -- for a conflicting
+    pair in either order and for a byte-identical repeat alike."""
+
+    VARIANT = "h06_l10"
+    CID = "ff_-40c_2.97v"  # FAIL at h06_l10, PASS at h08_l10 (EXPECTED_FOLD: high = 8 ns)
+
+    def row(self, tag: str, cid: str) -> dict:
+        return next(c for c in fixture(tag)["corners"] if c["corner_id"] == cid)
+
+    def assert_rejected(self, rep: dict, want_err: list):
+        """`rep` (a VARIANT report) is refused by check-klt and by grade-set
+        with exactly `want_err` on stderr and nothing graded on stdout."""
+        code, out, err = captured(pulse.check_klt, rep)
+        self.assertEqual(code, 1)
+        self.assertEqual(err.splitlines(), want_err)
+        self.assertEqual(out, "")  # no RESULT line for a report that was not graded
+        with tempfile.TemporaryDirectory() as tmp:
+            dup = Path(tmp) / "klt-sim-report.json"
+            dup.write_text(json.dumps(rep))
+            others = [
+                p for p in sorted(FIXTURES.glob("fixture_min_clk_*.json"))
+                if not p.name.endswith(f"{self.VARIANT}.json")
+            ]
+            self.assertEqual(len(others), 8)
+            for argv in (others + [dup], [dup] + others):  # last and first in argv
+                code, out, err = captured(pulse.grade_set, argv)
+                self.assertEqual(code, 1)
+                self.assertEqual(err.splitlines(), want_err)
+                self.assertEqual(out, "")  # zero MIN rows, no RESULT summary
+
+    def test_rows_conflict(self):
+        """The premise of the conflicting case: the two rows grade differently."""
+        self.assertEqual(pulse.grade_corner(self.row("h06_l10", self.CID))["status"], "FAIL")
+        self.assertEqual(pulse.grade_corner(self.row("h08_l10", self.CID))["status"], "PASS")
+
+    def test_conflicting_duplicate_is_rejected_in_either_row_order(self):
+        passing = self.row("h08_l10", self.CID)
+        want = [f"ERROR: {self.VARIANT}: corner {self.CID} appears 2 times in one report (one row per corner)"]
+        appended, prepended = fixture(self.VARIANT), fixture(self.VARIANT)
+        appended["corners"] = appended["corners"] + [passing]
+        prepended["corners"] = [passing] + prepended["corners"]
+        for rep in (appended, prepended):
+            self.assertEqual(len(rep["corners"]), 8)
+            self.assert_rejected(rep, want)
+
+    def test_identical_duplicate_is_rejected(self):
+        """A repeat that agrees with the row it repeats is still not one row
+        per corner: the grader cannot tell a harmless copy from a merge that
+        added a row where it should have replaced one."""
+        rep = fixture(self.VARIANT)
+        rep["corners"].append(json.loads(json.dumps(self.row(self.VARIANT, self.CID))))
+        self.assert_rejected(
+            rep,
+            [f"ERROR: {self.VARIANT}: corner {self.CID} appears 2 times in one report (one row per corner)"],
+        )
+
+    def test_every_repeated_id_is_named_with_its_row_count(self):
+        rep = fixture(self.VARIANT)
+        rep["corners"] += [self.row("h08_l10", "tt_25c_3.30v")] + 2 * [self.row("h08_l10", self.CID)]
+        self.assert_rejected(
+            rep,
+            [
+                f"ERROR: {self.VARIANT}: corner {self.CID} appears 3 times in one report (one row per corner)",
+                f"ERROR: {self.VARIANT}: corner tt_25c_3.30v appears 2 times in one report (one row per corner)",
+            ],
+        )
+
+    def test_grade_report_does_not_return_a_collapsed_verdict_map(self):
+        rep = fixture(self.VARIANT)
+        rep["corners"].append(self.row("h08_l10", self.CID))
+        with self.assertRaises(pulse.DuplicateCornerError) as ctx:
+            pulse.grade_report(rep)
+        self.assertEqual(ctx.exception.tag, self.VARIANT)
+        self.assertEqual(ctx.exception.repeated, {self.CID: 2})
+
+    def test_one_corner_debug_report_is_still_valid(self):
+        """The README's single-corner debug probe: a report with ONE corner row
+        is short, not repeated, and grades as before -- alone under check-klt,
+        and as a one-corner sweep under grade-set."""
+        cid = "tt_25c_3.30v"  # EXPECTED_FOLD: bracketed on both axes
+        rep = fixture("h10_l10")
+        rep["corners"] = [self.row("h10_l10", cid)]
+        code, out, err = captured(pulse.check_klt, rep)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(
+            [l.split(" (")[0] for l in out.splitlines()],
+            [f"RESULT: {cid} h10_l10 PASS", "RESULT: h10_l10 = PASS over 1 corners"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            argv = []
+            for h, l in pulse.grid_points():
+                tag = pulse.variant_tag(h, l)
+                one = fixture(tag)
+                one["corners"] = [self.row(tag, cid)]
+                argv.append(Path(tmp) / f"{tag}.json")
+                argv[-1].write_text(json.dumps(one))
+            code, out, err = captured(pulse.grade_set, argv)
+        self.assertEqual((code, err), (0, ""))
+        mins = [l for l in out.splitlines() if l.startswith("MIN:")]
+        self.assertEqual(len(mins), 1)
+        self.assertTrue(mins[0].startswith(f"MIN: {cid} high=4 ns low=4 ns "), mins[0])
+
+
+class CommittedSweepReplayTest(unittest.TestCase):
+    """The committed sweep still grades to its record (#839): rejecting a
+    repeated corner_id must not reject, or move, the recorded evidence."""
+
+    RECORD_ID = "20261115-010427-185a422"
+
+    def test_committed_reports_replay_the_recorded_minimum_rows(self):
+        reports = sorted((REPO / "sim/min-clock-pulse/corners" / self.RECORD_ID).glob("*/klt-sim-report.json"))
+        self.assertEqual(len(reports), 9)
+        code, out, err = captured(pulse.grade_set, reports)
+        self.assertEqual((code, err), (0, ""))
+        replayed = {}
+        for line in out.splitlines():
+            if m := re.fullmatch(r"MIN: (\S+) high=(.+?) low=(.+?)\s+\[high (.+?) \| low (.+?)\]", line):
+                replayed[m.group(1)] = m.groups()[1:]
+        # the record's result table: corner | min high | high map | min low | low map
+        # (its "(grid floor)" annotation is the record's own, not grade-set's)
+        row = re.compile(
+            r"\| `([^`]+)` \| (.+?)(?: \(grid floor\))? \| `([^`]+)`"
+            r" \| (.+?)(?: \(grid floor\))? \| `([^`]+)` \|"
+        )
+        record = (REPO / "sim/min-clock-pulse/records" / f"{self.RECORD_ID}.md").read_text()
+        recorded = {}
+        for line in record.splitlines():
+            if m := row.fullmatch(line):
+                cid, high, high_map, low, low_map = m.groups()
+                recorded[cid] = (high, low, high_map, low_map)
+        self.assertEqual(len(recorded), 27)
+        self.assertEqual(replayed, recorded)
+        self.assertIn("RESULT: grade-set over 27 corners x 9 variants", out)
 
 
 if __name__ == "__main__":

@@ -585,14 +585,15 @@ which this guide links to rather than repeats.
 2. `views/check_liberty_sta.py` (`views/verify.sh` step 7) is the second,
    independent read #200's acceptance criteria name, "a parser such as
    OpenSTA read": OpenROAD's OpenSTA reads each view beside the committed
-   macro LEF and fails on a pin in one and not the other, on any error and
-   on any warning (the `STA-1210` that a view without `Q` transitions
-   raised is no longer expected); it then must use the view's own numbers
-   in 39 checks per corner -- `A`, `CEN`, `GWEN`, `D` and `WEN` setup and
-   hold in the mode each was measured, `Q` rise and fall at both loads, the
-   `Q` slew OpenSTA propagates to the output port for a rise and for a
-   fall at both loads, the high and low pulse widths -- and must report
-   none where the record has no arc.
+   macro LEF and fails on a session that exits unsuccessfully, on a pin in
+   one and not the other, on any error and on any warning (the `STA-1210`
+   that a view without `Q` transitions raised is no longer expected); it
+   then must use the view's own numbers in 39 checks per corner -- `A`,
+   `CEN`, `GWEN`, `D` and `WEN` setup and hold in the mode each was
+   measured, `Q` rise and fall at both loads, the `Q` slew OpenSTA
+   propagates to the output port for a rise and for a fall at both loads,
+   the high and low pulse widths -- and must report none where the record
+   has no arc.
 3. `views/verify.sh` runs both after regenerating everything else in this
    directory.
 
