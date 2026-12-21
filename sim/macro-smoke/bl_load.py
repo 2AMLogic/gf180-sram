@@ -52,7 +52,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import sys
 from pathlib import Path
@@ -66,6 +65,8 @@ from klt_bench import (  # noqa: E402
     grade_ops_corner,
     index_corners,
     matrix_keys,
+    measurement_values,
+    ops_word_probes,
     q_probes,
     read_word,
     report_label,
@@ -216,16 +217,6 @@ def klt_request(body: str = "../" + BODY) -> dict:
     return req
 
 
-def _finite_value(raw):
-    if isinstance(raw, bool):
-        return None
-    try:
-        value = float(raw)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return value if math.isfinite(value) else None
-
-
 def grade_diff(corner) -> dict:
     """One corner's differential, signed towards the data, in volts.
 
@@ -234,16 +225,12 @@ def grade_diff(corner) -> dict:
     `read1` / `read0` as `(volts, op index, bit)` for the smallest
     differential of each polarity (None if that polarity has no value), and
     `t_sen` as `{op index: seconds after that cycle's CLK edge}`."""
-    vals = {}
-    for m in corner.get("measurements") or []:
-        name = m["name"]
-        # Keep the name even when the first value is null. Every repeat is ambiguous.
-        vals[name] = None if name in vals else m.get("value")
+    vals = measurement_values(corner)
     missing = 0
     best = {1: None, 0: None}
     t_sen = {}
     for i, o in read_ops():
-        t = _finite_value(vals.get(f"t_sen_op{i}"))
+        t = vals.get(f"t_sen_op{i}")
         lo = smoke.edge(i) * 1e-9
         in_cycle = t is not None and lo <= t < lo + smoke.PERIOD * 1e-9
         if not in_cycle:
@@ -251,7 +238,7 @@ def grade_diff(corner) -> dict:
             continue
         t_sen[i] = t - lo
         for b in range(WORD_BITS):
-            d = _finite_value(vals.get(f"dbl{b}_op{i}"))
+            d = vals.get(f"dbl{b}_op{i}")
             if d is None:
                 missing += 1
                 continue
@@ -284,23 +271,15 @@ def words_read(corner) -> dict:
     counts are over every sampled bit the report carries a value for. The
     verdict stays `grade_ops_corner`'s: this is the detail behind it."""
     vdd = corner["supply_v"]["vvdd"]
-    vals = {
-        m["name"]: float(m["value"])
-        for m in corner.get("measurements") or []
-        if m["name"].startswith("q") and m.get("value") is not None
-    }
     words = []
     sampled = one_as_zero = zero_as_one = 0
-    for i, o in enumerate(smoke.OPS):
-        if o[6] is None:
-            continue
-        probes = [vals.get(f"q{b}_op{i}") for b in range(WORD_BITS)]
+    for i, expected, probes in ops_word_probes(corner, smoke.OPS):
         got, undefined, unmeasured = read_word(probes, vdd)
         measured = sum(1 << b for b, v in enumerate(probes) if v is not None)
-        words.append(SampledWord(i, o[6], got, undefined, unmeasured))
+        words.append(SampledWord(i, expected, got, undefined, unmeasured))
         sampled += WORD_BITS - unmeasured
-        one_as_zero += bin(o[6] & ~got & measured).count("1")
-        zero_as_one += bin(~o[6] & got & measured).count("1")
+        one_as_zero += bin(expected & ~got & measured).count("1")
+        zero_as_one += bin(~expected & got & measured).count("1")
     return {"words": words, "sampled": sampled, "one_as_zero": one_as_zero, "zero_as_one": zero_as_one}
 
 

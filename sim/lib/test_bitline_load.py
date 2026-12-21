@@ -578,6 +578,48 @@ class DeriveLoadTest(unittest.TestCase):
 
 
 class GradeTest(unittest.TestCase):
+    def assert_q0_op3_unmeasured(self, c):
+        rep = {"corners": [c]}
+        code, lines = grade(rep, subset=True)
+        self.assertEqual(code, 2)
+        self.assertIn("OPEN (words_bad=0 unmeasured_bits=1 undefined_bits=0)", lines[0])
+        self.assertIn("sampled bits = 223: a 1 read as 0 in 0, a 0 read as 1 in 0", lines[1])
+        row, = bl.grade_report(rep, subset=True)
+        self.assertIn("op3 (1 unmeasured, 0 undefined)", bl._word_summary(row["read"]["words"]))
+
+    def test_only_the_requested_q_probe_name_supplies_a_bit(self):
+        for alias in ("q00_op3", "q0_op03", None):
+            with self.subTest(alias=alias):
+                c = corner("tt", 3.3, 25)
+                next(m for m in c["measurements"] if m["name"] == "q0_op3")["name"] = alias
+                self.assert_q0_op3_unmeasured(c)
+
+    def test_alias_cannot_hide_a_measured_wrong_q_bit(self):
+        c = corner("tt", 3.3, 25, words={3: 0xDEADBEEE})
+        c["measurements"].append({"name": "q00_op3", "value": 3.3})
+        rep = {"corners": [c]}
+        code, lines = grade(rep, subset=True)
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL (words_bad=1 unmeasured_bits=0 undefined_bits=0)", lines[0])
+        self.assertIn("sampled bits = 224: a 1 read as 0 in 1, a 0 read as 1 in 0", lines[1])
+        row, = bl.grade_report(rep, subset=True)
+        self.assertEqual(row["read"]["words"][0].value, 0xDEADBEEE)
+
+    def test_duplicate_q_probe_is_unmeasured_in_either_order(self):
+        for first, second in ((0.0, 3.3), (3.3, 0.0), (3.3, 3.3), (None, 3.3), (3.3, None)):
+            with self.subTest(first=first, second=second):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, "q0_op3", first)
+                c["measurements"].append({"name": "q0_op3", "value": second})
+                self.assert_q0_op3_unmeasured(c)
+
+    def test_unusable_q_probe_is_unmeasured(self):
+        for value in (10**400, "1e400", "NaN", "-Infinity", "invalid", True):
+            with self.subTest(value=value):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, "q0_op3", value)
+                self.assert_q0_op3_unmeasured(c)
+
     def test_full_well_formed_report_passes_and_names_the_minimum(self):
         rep = full_report()
         set_meas(rep["corners"][7], "dbl4_op6", 0.123 if smoke.OPS[6][6] >> 4 & 1 else -0.123)

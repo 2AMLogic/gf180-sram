@@ -81,7 +81,7 @@ sharing the skeleton instead of copying it buys.
 """
 from __future__ import annotations
 
-import re
+import math
 import sys
 from pathlib import Path
 
@@ -175,9 +175,33 @@ def read_word(bit_values, vdd: float) -> tuple:
     return word, undefined, unmeasured
 
 
-# The inverse of `q_probes`' naming: `q{b}_{suffix}`, with both benches
-# passing `op{i}` for OPS row i.
-_OP_PROBE = re.compile(r"q(\d+)_op(\d+)")
+def _finite_value(raw):
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def measurement_values(corner) -> dict:
+    """Index finite samples by exact name. Repeated names are unmeasured."""
+    vals = {}
+    for m in corner.get("measurements") or []:
+        if not isinstance(m, dict) or not isinstance(m.get("name"), str):
+            continue
+        name = m["name"]
+        vals[name] = None if name in vals else _finite_value(m.get("value"))
+    return vals
+
+
+def ops_word_probes(corner, ops):
+    """Yield the op index, expected word and requested Q voltages in bit order."""
+    vals = measurement_values(corner)
+    for i, op in enumerate(ops):
+        if op[6] is not None:
+            yield i, op[6], [vals.get(f"q{b}_op{i}") for b in range(_WORD_BITS)]
 
 
 def ops_words(corner, ops) -> list[dict]:
@@ -194,26 +218,18 @@ def ops_words(corner, ops) -> list[dict]:
     FAIL. A corner with no measurements still yields a row per sampled OPS
     row, every bit unmeasured."""
     vdd = corner["supply_v"]["vvdd"]
-    vals = {}
-    for m in corner.get("measurements") or []:
-        r = _OP_PROBE.fullmatch(m["name"])
-        if r and m.get("value") is not None:
-            vals[(int(r.group(2)), int(r.group(1)))] = float(m["value"])
     words = []
-    for i, o in enumerate(ops):
-        if o[6] is None:
-            continue
-        probes = [vals.get((i, b)) for b in range(_WORD_BITS)]
+    for i, expected, probes in ops_word_probes(corner, ops):
         got, undefined, unmeasured = read_word(probes, vdd)
         unknown_bits = sum(1 << b for b, value in enumerate(probes) if value is None)
         words.append(
             {
                 "op": i,
-                "expected": o[6],
+                "expected": expected,
                 "got": got,
                 "undefined_bits": undefined,
                 "unmeasured_bits": unmeasured,
-                "bad": bool(undefined or (got ^ o[6]) & ~unknown_bits),
+                "bad": bool(undefined or (got ^ expected) & ~unknown_bits),
             }
         )
     return words
