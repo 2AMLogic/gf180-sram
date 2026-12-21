@@ -58,7 +58,7 @@ native DRC deck" below.
 | `drc-row-path.json`, `extract-row-path.json`, `lvs-row-path.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/row/row_path.gds` vs. `design/netlist/row_path.spice` (issue #204; `generate.sh --row-path`) | DRC `status: clean`, 0 violations; 528 devices (264 nfet + 264 pfet), 279 nets, 79 pins; LVS `status: match`, 528/528 devices, 279/279 nets, 79/79 pins, `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Strip only -- no physical-fit, parasitic or wordline-RC claim; PDK-native deck not run (not installed on the generating host) |
 | `drc-sram-ctrl.json`, `extract-sram-ctrl.json`, `lvs-sram-ctrl.json`, `drc-col-decode.json`, `extract-col-decode.json`, `lvs-col-decode.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/control/{sram_ctrl,col_decode}.gds` vs. `design/netlist/{sram_ctrl,col_decode}.spice` (issue #246; `generate.sh --control`) | DRC `status: clean`, 0 violations on both; `sram_ctrl` 356 devices, 171 nets, 35 pins and `col_decode` 40 devices, 27 nets, 15 pins, each LVS `status: match` with everything matched and `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Block level only -- no timing, delay-calibration, parasitic or physical-fit claim; PDK-native deck not run |
 | [`drc-macro.json`](drc-macro.json) | `klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds` on the assembled macro, hierarchical top cell `sram_256x32` (issue #326; `generate.sh --macro`) | `status: clean`, 0 violations -- 51 rules checked, 63 inapplicable, 97 unmodeled, 11 layers. Its extract and LVS counterparts are the next row. Minted under the pinned released `klayout-tools==0.8.0` with `klayout==0.30.12` (the 64 x 128 trio below is minted the same way), so it carries `schema_version: 3` and an object-valued `file` where the older rows carry `schema_version: 1`/`2` and a string |
-| [`extract-macro.json`](extract-macro.json), [`lvs-macro.json`](lvs-macro.json) | `klt extract --deck gf180mcu` on the committed `layout/macro/sram_256x32.gds`; `klt lvs` on that same committed GDS, compared as it is, vs. `design/netlist/sram_256x32.spice` with the bitcell abstracted (`layout.abstract_cells`, its five pins declared through `layout.abstract_cell_pins` from the labelled standalone bitcell), the reference flattened except its pin-only bitcell stub (`options.flatten_reference: ["sram_bitcell_6t"]`), the 109 boundary pins anchored by name and 1,754 net pairs derived inside the compare (`options.derive_net_anchors`; issue #247, #665; `layout/macro/lvs.sh`, `generate.sh --macro`) | extract `status: extracted`, 53,628 devices (34,830 nfet + 18,798 pfet), 18,247 nets, 109 pins, no warnings and no dead metal, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 0 errors -- 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the five connections of every one of the 8,192 bitcell instances, `mismatches[]` only the "no bjt on either side" note and three `severity: warning` disclosures (`topology.flattened`, `topology.top_level_pins_anchored`, `topology.net_anchors_derived`). `environment.layout_sha256` and `provenance.input.content_hash` are the committed GDS's own (`6f676f00...`). Minted with the released klt `0.10.1` pinned in `layout/macro/klt-version`, not the `0.8.0` pin -- see "The macro LVS pair" below |
+| [`extract-macro.json`](extract-macro.json), [`lvs-macro.json`](lvs-macro.json) | `klt extract --deck gf180mcu` on the committed `layout/macro/sram_256x32.gds`; `klt lvs` on that same committed GDS, compared as it is, vs. `design/netlist/sram_256x32.spice` with the bitcell abstracted (`layout.abstract_cells`, its five pins declared through `layout.abstract_cell_pins` from the labelled standalone bitcell), the reference flattened except its pin-only bitcell stub (`options.flatten_reference: ["sram_bitcell_6t"]`), the 109 boundary pins anchored by name and 1,754 net pairs derived inside the compare (`options.derive_net_anchors`; issue #247, #665; `layout/macro/lvs.sh`, `generate.sh --macro`) | extract `status: extracted`, 53,628 devices (34,830 nfet + 18,798 pfet), 18,247 nets, 109 pins, no warnings and no dead metal, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 0 errors -- 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the five connections of every one of the 8,192 bitcell instances, `mismatches[]` only the "no bjt on either side" note and three `severity: warning` disclosures (`topology.flattened`, `topology.top_level_pins_anchored`, `topology.net_anchors_derived`). `environment.layout_sha256` and `provenance.input.content_hash` are the committed GDS's own (`3c76850d...`). Minted with the released klt `0.10.1` pinned in `layout/macro/klt-version`, not the `0.8.0` pin -- see "The macro LVS pair" below |
 | [`drc-array-64x128.json`](drc-array-64x128.json), [`extract-array-64x128.json`](extract-array-64x128.json), [`lvs-array-64x128.json`](lvs-array-64x128.json) | `klt drc --deck gf180mcu`, `klt extract` and `klt lvs` (scratch extract, `options.flatten_reference: true`) on `layout/sram_64x128/sram_64x128_array.gds` vs. `design/netlist/sram_64x128_array.spice` -- the 4:1 array the macro floorplan is built on (issue #327; `generate.sh --array64`, under the pinned `klt 0.8.0` with `klayout 0.30.12`) | DRC `status: clean`, 0 violations; extract `status: extracted`, 49,152 devices (32,768 nfet + 16,384 pfet), 16,706 nets, 322 pins, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins, `mismatches[]` only the `severity: warning` `topology.flattened` disclosure. The LVS layout input is a scratch extract that does not bind the committed GDS -- see "The 64 x 128 array trio" below |
 | `extract-column-precharge-slice.json`, `extract-column-io-slice.json` | `klt extract --deck gf180mcu` on the slices | 12 devices (pfet), 14 nets, 14 pins; 99 devices (50 nfet + 49 pfet), 59 nets, 26 pins |
 | `lvs-column-precharge-slice.json`, `lvs-column-io-slice.json` | `klt lvs` (inline `layout.file` + `deck`, `options.flatten_reference: true`) vs. `design/netlist/{precharge,io}_slice.spice` | `status: match`; 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins. `mismatches[]` holds only `severity: warning` entries: the `topology.flattened` disclosure and "device class absent on both sides" notes -- no `net.supply_fragmented` |
@@ -160,7 +160,7 @@ switches (`metal_top=11K`, `metal_level=5LM`, `mim_option=B`), `decks=all`,
   SRAM rule scope can be reassessed.
 - **The input.** The deck takes its top cell from its own `topcell` switch
   rather than from klt's `--top`, so klt hashes the committed file:
-  `provenance.input.content_hash` is `sha256:6f676f00...`, the
+  `provenance.input.content_hash` is `sha256:3c76850d...`, the
   `layout/macro/sram_256x32.gds` digest that `drc-macro.json` and
   `extract-macro.json` record.
 
@@ -190,15 +190,15 @@ rule that checks geometry reports anything on the assembled macro -- not
 the FEOL or BEOL width, space, enclosure and off-grid rules, not the
 antenna, latch-up or guard-ring rules, not the `S.*` variants. The 8
 findings are one marker each over the whole macro (`(0, -252.525)` to
-`(669.330, 359.100)` um, cell `sram_256x32`):
+`(676.530, 359.100)` um, cell `sram_256x32`):
 
 | Rule | Requires | Measured on the macro |
 |---|---|---|
-| `DCF.1b` | COMP + dummy COMP >= 25 % | 10.74 % |
-| `PL.8` | Poly2 >= 14 % | 8.76 % |
-| `M1.4` | Metal1 > 30 % | 21.56 % |
-| `M2.4` | Metal2 > 30 % | 14.55 % |
-| `M3.4` | Metal3 > 30 % | 2.32 % |
+| `DCF.1b` | COMP + dummy COMP >= 25 % | 10.63 % |
+| `PL.8` | Poly2 >= 14 % | 8.67 % |
+| `M1.4` | Metal1 > 30 % | 21.33 % |
+| `M2.4` | Metal2 > 30 % | 14.40 % |
+| `M3.4` | Metal3 > 30 % | 2.30 % |
 | `M4.4` | Metal4 > 30 % | 0 % (not drawn) |
 | `M5.4` | Metal5 > 30 % | 0 % (not drawn) |
 | `MT.3` | MetalTop > 30 % | 0 % (not drawn) |
@@ -211,8 +211,8 @@ deck reports them. Whether the macro is filled before integration or the
 minimums are met at chip level is a layout decision that is not made here:
 it is [#861](https://github.com/2AMLogic/gf180-sram/issues/861).
 
-**Cross-checks** (klt `0.10.10.dev239+gd9d962590e15`, standalone KLayout
-0.30.12, the same switches):
+**Cross-checks** (klt `0.10.11.dev33+gcaa7195755de`, standalone KLayout
+0.30.12, the same switches; re-run on the GDS with the issue #867 side margins):
 
 - A fresh run declared the same 771 categories and reported the same 8
   rules and counts. `klt drc --check --rerun` against the committed report
@@ -423,7 +423,7 @@ What the other report fields do and do not mean:
 
 `extract-macro.json` is a flat extraction of the committed macro -- every
 transistor, bitcells included -- and `provenance.input.content_hash` is the
-committed GDS's own (`sha256:6f676f00...`, the hash `drc-macro.json` records).
+committed GDS's own (`sha256:3c76850d...`, the hash `drc-macro.json` records).
 Its 53,628 devices are 8,192 x 6 bitcell transistors plus 4,476 in the periphery.
 
 `lvs-macro.json` compares the committed macro -- `layout/macro/sram_256x32.gds`
@@ -522,8 +522,9 @@ disclosed rather than hidden:
 - `lvs-macro.json` is minted with the released klt `0.10.1` pinned in
   `layout/macro/klt-version` (KLayout 0.30.14), which `lvs.sh` runs through
   `uvx` -- not the `0.8.0` pin `drc-macro.json` and the 64 x 128 trio are
-  minted under, and `extract-macro.json` was minted with an earlier
-  development build (`0.10.1.dev656+g7f7de7a5d7cb`). The request needs
+  minted under, and `extract-macro.json` was minted with the host's
+  development build (`0.10.11.dev33+gcaa7195755de`, the one issue #867
+  regenerated the macro under). The request needs
   klayout-tools#9145 (`abstract_cell_pins`), #9146 (derived anchors), #9179
   (tear tolerance) and #9194 (`pin.open`); 0.10.1 is the first tagged release
   to carry them, and until it shipped the report was minted from a

@@ -12,7 +12,7 @@ committed GDS (copied in as a child cell, hierarchy kept).
 
 ::
 
-     VDD / VSS straps (Metal3, top edge)
+     VDD / VSS straps (Metal3, top edge, the full width)
      +--------------+ ch +---------+ ch +--------------+
      | precharge x16|    |         |    | precharge x16|   y = 345.6 .. 353.1
      | array half   |    |  row    |    | array half   |   64 rows x 64 cols
@@ -21,6 +21,17 @@ committed GDS (copied in as a child cell, hierarchy kept).
      +--------------+    +---------+    +--------------+
                          | sram_ctrl | col_decode |       below the strip
      bottom edge: A CEN GWEN CLK (ctrl), D WEN Q (slice i), Metal2
+
+Everything drawn sits ``SIDE_MARGIN`` (3.6 um) inside the outline on the left
+and the right: x = 0 .. 3.6 and the last 3.6 um before the right edge carry
+nothing but the two supply straps (issue #867). The array halves' N-well and
+diffusion reach their own edges, and a standard-cell row that ends at the macro
+puts its end cap's N-well, drawn 2.93 um past the end cap's boundary, past the
+outline: with no margin it landed on them (112 N-well violations in the routed
+wrapper of ``views/route/``). With the margin, an abutting end cap leaves
+0.67 um between the wells, which meets NW.2a at the same potential under the
+GF180 low-voltage rules. At different potentials the end cap needs a
+0.73 um boundary gap to meet NW.2b.
 
 * Two 64-column halves of the array (``layout/sram_256x32/generate.py``, the
   generator that drew ``layout/sram_64x128/sram_64x128_array.gds``) around the
@@ -110,6 +121,16 @@ CHL = 14.0                                    # left channel (risers, trunks)
 CHR = 30.0                                    # right channel (+ column decoder)
 TOP_CH = 16.0                                 # control top channel
 BOT_CH = 16.0                                 # control bottom channel
+
+# Empty margin inside the outline on the left and the right (issue #867). The
+# array halves' N-well and diffusion reach the macro's sides, and a
+# standard-cell row that ends at the outline puts its end cap's N-well on them:
+# gf180mcu_fd_sc_mcu9t5v0__endcap is 1.12 um wide and draws its N-well 2.93 um
+# past its own boundary. At abutment the 3.6 um margin leaves 0.67 um between
+# the wells, enough for NW.2a's 0.6 um at the same potential under the GF180
+# low-voltage rules. At different potentials a 0.73 um boundary gap is
+# needed to meet NW.2b's 1.4 um.
+SIDE_MARGIN = 3.6
 
 # Band control nets (macro net -> io_slice bus label); precharge buses carry csel only
 BAND_NETS = ["csel0", "csel1", "csel2", "csel3", "cseln0", "cseln1", "cseln2", "cseln3",
@@ -261,12 +282,12 @@ def build() -> kdb.Layout:
     y_arr0 = round(lbl("row_path", "wl0", L_M3_LBL)[0][1] - wl_y, 3)   # strip frame y of array row 0
 
     # -- x / y frame ------------------------------------------------------------
-    XLP = round(AW + PB, 3)                  # left half: mirror axis (x -> XLP - x)
+    XLP = round(AW + PB + SIDE_MARGIN, 3)   # left half: mirror axis (x -> XLP - x)
     SX = round(XLP + CHL, 3)                 # strip left edge
     SR = round(SX + strip_w, 3)              # strip right edge
     XRA = round(SR + CHR, 3)                 # right half origin (its pad band starts here)
     XRC = round(XRA + PB, 3)                 # right cells start
-    X_END = round(XRC + AW, 3)
+    X_END = round(XRC + AW + SIDE_MARGIN, 3)  # the outline's right edge: the straps reach it, the right half stops short
     Y_IO = -io_h                             # io band bottom
     Y_PRE = H_ARR                            # precharge band bottom
     Y_PRE_TOP = round(Y_PRE + pre_h, 3)
@@ -277,8 +298,9 @@ def build() -> kdb.Layout:
     m.inst(half, kdb.Trans(kdb.Trans.M90, nm(XLP), 0))          # mirrored: pads face the strip
     m.inst(half, kdb.Trans(kdb.Trans.R0, nm(XRA), 0))
     io, pre = cells["io_slice"], cells["precharge_slice"]
-    m.inst_row(io, kdb.Trans(kdb.Trans.M90, nm(SLICE_W), nm(Y_IO)), 16, SLICE_W)
-    m.inst_row(pre, kdb.Trans(kdb.Trans.M90, nm(SLICE_W), nm(Y_PRE)), 16, SLICE_W)
+    XLB = SIDE_MARGIN                      # left bands: left edge; each slice is mirrored in place
+    m.inst_row(io, kdb.Trans(kdb.Trans.M90, nm(XLB + SLICE_W), nm(Y_IO)), 16, SLICE_W)
+    m.inst_row(pre, kdb.Trans(kdb.Trans.M90, nm(XLB + SLICE_W), nm(Y_PRE)), 16, SLICE_W)
     m.inst_row(io, kdb.Trans(kdb.Trans.R0, nm(XRC), nm(Y_IO)), 16, SLICE_W)
     m.inst_row(pre, kdb.Trans(kdb.Trans.R0, nm(XRC), nm(Y_PRE)), 16, SLICE_W)
     m.inst(cells["row_path"], kdb.Trans(kdb.Trans.R0, nm(SX), nm(SY)))
@@ -291,7 +313,7 @@ def build() -> kdb.Layout:
     Y_B = round(YA - BOT_CH, 3)                   # macro bottom edge
 
     wire_macro(m, cells, lab, dict(
-        XLP=XLP, SX=SX, SR=SR, XRA=XRA, XRC=XRC, X_END=X_END, Y_IO=Y_IO, Y_PRE=Y_PRE,
+        XLP=XLP, SX=SX, SR=SR, XRA=XRA, XRC=XRC, X_END=X_END, XLB=XLB, Y_IO=Y_IO, Y_PRE=Y_PRE,
         Y_PRE_TOP=Y_PRE_TOP, SY=SY, Y_STRIP_BOT=Y_STRIP_BOT, Y_CTRL_TOP=Y_CTRL_TOP, YA=YA,
         Y_B=Y_B, ctrl_w=ctrl_w, cd_w=cd_w, cd_h=cd_h, wl_y=wl_y))
     return m.ly
@@ -330,11 +352,11 @@ def covered(m: Macro, lp, rect) -> bool:
 
 
 def wire_macro(m: Macro, cells, lab, g: dict) -> None:
-    XLP, SX, SR, XRA, XRC, X_END = (g[k] for k in ("XLP", "SX", "SR", "XRA", "XRC", "X_END"))
+    XLP, SX, SR, XRA, XRC, X_END, XLB = (g[k] for k in ("XLP", "SX", "SR", "XRA", "XRC", "X_END", "XLB"))
     Y_IO, Y_PRE, Y_PRE_TOP, SY = g["Y_IO"], g["Y_PRE"], g["Y_PRE_TOP"], g["SY"]
     Y_STRIP_BOT, Y_CTRL_TOP, YA, Y_B = g["Y_STRIP_BOT"], g["Y_CTRL_TOP"], g["YA"], g["Y_B"]
     ctrl_w, cd_w, cd_h, wl_y = g["ctrl_w"], g["cd_w"], g["cd_h"], g["wl_y"]
-    AL_END = AW                                     # left cells end (= left band end)
+    AL_END = round(XLB + AW, 3)               # left cells end (= left band end)
     L2 = L_M2_LBL
 
     def pin_of(block, name, lp=L2):
@@ -371,7 +393,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     for j in range(32):
         for bus, stub in (("D", "d_in"), ("WEN", "wen_in"), ("Q", "q_out")):
             fx = io_stub[stub]
-            x = round((j + 1) * SLICE_W - fx, 3) if j < 16 else round(XRC + (j - 16) * SLICE_W + fx, 3)
+            x = round(XLB + (j + 1) * SLICE_W - fx, 3) if j < 16 else round(XRC + (j - 16) * SLICE_W + fx, 3)
             m.box(L_M2, x - HW, Y_B, x + HW, Y_IO + 1.0)
             m.pins.append((f"{bus}[{j}]", L_M2_LBL, x, Y_B + 0.65))
 

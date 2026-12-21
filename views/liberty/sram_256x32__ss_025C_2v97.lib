@@ -101,7 +101,7 @@ library (sram_256x32__ss_025C_2v97) {
   }
   cell (sram_256x32) {
     interface_timing : true;
-    area : 409378.9612;
+    area : 413782.6612;
     bus (A) {
       bus_type : A_BUS;
       direction : input;

@@ -16,13 +16,13 @@
   "engine_version": "26Q3-1510-g6cb3f2b704",
   "engine_logs": [
     {
-      "invocation_id": "fea33e5be86a4613a75aece8d50f222b",
+      "invocation_id": "cf843456e97d4763a26c92cf0c7216af",
       "script_name": "pnr_sram_256x32_wrap_floorplan.tcl",
       "script_path": {
         "path": "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_floorplan.tcl",
         "scope": "repo"
       },
-      "script_sha256": "fc0fd616549daacfba4a1dfae08ca151b7e98de4c90572d3992e7fb38b0588bd",
+      "script_sha256": "a620c79843ca8c3bea897985ebb6aab68cdaf08f7e0692b80966dc058b1b30f3",
       "metrics_path": {
         "path": "views/route/.klt/place-and-route/sram_256x32_wrap_floorplan_metrics.json",
         "scope": "repo"
@@ -38,38 +38,38 @@
         "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_floorplan.tcl"
       ],
       "env_overrides": {
-        "KLT_OPENROAD_INVOCATION_ID": "fea33e5be86a4613a75aece8d50f222b",
-        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/fea33e5be86a4613a75aece8d50f222b/container.cid"
+        "KLT_OPENROAD_INVOCATION_ID": "cf843456e97d4763a26c92cf0c7216af",
+        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/cf843456e97d4763a26c92cf0c7216af/container.cid"
       },
       "outcome": "exited",
       "returncode": 0,
       "container_id": null,
       "directory": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/fea33e5be86a4613a75aece8d50f222b",
+        "path": "views/route/.klt/place-and-route/openroad-logs/cf843456e97d4763a26c92cf0c7216af",
         "scope": "repo"
       },
       "stdout_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/fea33e5be86a4613a75aece8d50f222b/stdout.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/cf843456e97d4763a26c92cf0c7216af/stdout.log",
         "scope": "repo"
       },
       "stderr_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/fea33e5be86a4613a75aece8d50f222b/stderr.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/cf843456e97d4763a26c92cf0c7216af/stderr.log",
         "scope": "repo"
       },
       "metadata_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/fea33e5be86a4613a75aece8d50f222b/invocation.json",
+        "path": "views/route/.klt/place-and-route/openroad-logs/cf843456e97d4763a26c92cf0c7216af/invocation.json",
         "scope": "repo"
       },
       "retention_errors": []
     },
     {
-      "invocation_id": "eaea533999704db3b23c40752fded0d6",
+      "invocation_id": "d4d306ce4c544b61828f04ae5ad2442a",
       "script_name": "pnr_sram_256x32_wrap_place.tcl",
       "script_path": {
         "path": "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_place.tcl",
         "scope": "repo"
       },
-      "script_sha256": "6c588904150050dcb4ed80def49ddcacc2cf7cbbcea3b869ef9c4cf7e7714f80",
+      "script_sha256": "d74d2e3daf9224ef3e75870ef4c8481cdbbf6044a68da1ce0184594f4ab2d91e",
       "metrics_path": {
         "path": "views/route/.klt/place-and-route/sram_256x32_wrap_place_metrics.json",
         "scope": "repo"
@@ -85,38 +85,38 @@
         "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_place.tcl"
       ],
       "env_overrides": {
-        "KLT_OPENROAD_INVOCATION_ID": "eaea533999704db3b23c40752fded0d6",
-        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/eaea533999704db3b23c40752fded0d6/container.cid"
+        "KLT_OPENROAD_INVOCATION_ID": "d4d306ce4c544b61828f04ae5ad2442a",
+        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/d4d306ce4c544b61828f04ae5ad2442a/container.cid"
       },
       "outcome": "exited",
       "returncode": 0,
       "container_id": null,
       "directory": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/eaea533999704db3b23c40752fded0d6",
+        "path": "views/route/.klt/place-and-route/openroad-logs/d4d306ce4c544b61828f04ae5ad2442a",
         "scope": "repo"
       },
       "stdout_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/eaea533999704db3b23c40752fded0d6/stdout.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/d4d306ce4c544b61828f04ae5ad2442a/stdout.log",
         "scope": "repo"
       },
       "stderr_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/eaea533999704db3b23c40752fded0d6/stderr.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/d4d306ce4c544b61828f04ae5ad2442a/stderr.log",
         "scope": "repo"
       },
       "metadata_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/eaea533999704db3b23c40752fded0d6/invocation.json",
+        "path": "views/route/.klt/place-and-route/openroad-logs/d4d306ce4c544b61828f04ae5ad2442a/invocation.json",
         "scope": "repo"
       },
       "retention_errors": []
     },
     {
-      "invocation_id": "f8287d91e557413fb010b40da7195c24",
+      "invocation_id": "900726b8cae1427b8d30c00c2e0a4266",
       "script_name": "pnr_sram_256x32_wrap_cts.tcl",
       "script_path": {
         "path": "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_cts.tcl",
         "scope": "repo"
       },
-      "script_sha256": "50dcd297e120c9a59ef63a2413f132b1436a5db5f1f8fd116d86e4a985c7f557",
+      "script_sha256": "1d3768d259a0f978d777b1571cb039373fa1ae43d82e169cac6b583bec6f999c",
       "metrics_path": {
         "path": "views/route/.klt/place-and-route/sram_256x32_wrap_cts_metrics.json",
         "scope": "repo"
@@ -132,38 +132,38 @@
         "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_cts.tcl"
       ],
       "env_overrides": {
-        "KLT_OPENROAD_INVOCATION_ID": "f8287d91e557413fb010b40da7195c24",
-        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/f8287d91e557413fb010b40da7195c24/container.cid"
+        "KLT_OPENROAD_INVOCATION_ID": "900726b8cae1427b8d30c00c2e0a4266",
+        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/900726b8cae1427b8d30c00c2e0a4266/container.cid"
       },
       "outcome": "exited",
       "returncode": 0,
       "container_id": null,
       "directory": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/f8287d91e557413fb010b40da7195c24",
+        "path": "views/route/.klt/place-and-route/openroad-logs/900726b8cae1427b8d30c00c2e0a4266",
         "scope": "repo"
       },
       "stdout_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/f8287d91e557413fb010b40da7195c24/stdout.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/900726b8cae1427b8d30c00c2e0a4266/stdout.log",
         "scope": "repo"
       },
       "stderr_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/f8287d91e557413fb010b40da7195c24/stderr.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/900726b8cae1427b8d30c00c2e0a4266/stderr.log",
         "scope": "repo"
       },
       "metadata_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/f8287d91e557413fb010b40da7195c24/invocation.json",
+        "path": "views/route/.klt/place-and-route/openroad-logs/900726b8cae1427b8d30c00c2e0a4266/invocation.json",
         "scope": "repo"
       },
       "retention_errors": []
     },
     {
-      "invocation_id": "360767b1818140c48ea462d957700791",
+      "invocation_id": "0af905c5b9424b86af08c5cdf5e5f5f6",
       "script_name": "pnr_sram_256x32_wrap_route.tcl",
       "script_path": {
         "path": "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_route.tcl",
         "scope": "repo"
       },
-      "script_sha256": "b0bc9638fdd24dae0b1dd9b9862ea5204fc34e33c015dca6b83b7cc70272e50e",
+      "script_sha256": "128ced12b48176fafe3948822b683258cf35501a67135c9144a170efdb57a8ca",
       "metrics_path": {
         "path": "views/route/.klt/place-and-route/sram_256x32_wrap_route_metrics.json",
         "scope": "repo"
@@ -179,38 +179,38 @@
         "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_route.tcl"
       ],
       "env_overrides": {
-        "KLT_OPENROAD_INVOCATION_ID": "360767b1818140c48ea462d957700791",
-        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/360767b1818140c48ea462d957700791/container.cid"
+        "KLT_OPENROAD_INVOCATION_ID": "0af905c5b9424b86af08c5cdf5e5f5f6",
+        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/0af905c5b9424b86af08c5cdf5e5f5f6/container.cid"
       },
       "outcome": "exited",
       "returncode": 0,
       "container_id": null,
       "directory": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/360767b1818140c48ea462d957700791",
+        "path": "views/route/.klt/place-and-route/openroad-logs/0af905c5b9424b86af08c5cdf5e5f5f6",
         "scope": "repo"
       },
       "stdout_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/360767b1818140c48ea462d957700791/stdout.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/0af905c5b9424b86af08c5cdf5e5f5f6/stdout.log",
         "scope": "repo"
       },
       "stderr_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/360767b1818140c48ea462d957700791/stderr.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/0af905c5b9424b86af08c5cdf5e5f5f6/stderr.log",
         "scope": "repo"
       },
       "metadata_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/360767b1818140c48ea462d957700791/invocation.json",
+        "path": "views/route/.klt/place-and-route/openroad-logs/0af905c5b9424b86af08c5cdf5e5f5f6/invocation.json",
         "scope": "repo"
       },
       "retention_errors": []
     },
     {
-      "invocation_id": "e8ffd8c980024b188508740017f8aac9",
+      "invocation_id": "b82d3d0988984a0c9e19a48140f0108e",
       "script_name": "pnr_sram_256x32_wrap_route_corners.tcl",
       "script_path": {
         "path": "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_route_corners.tcl",
         "scope": "repo"
       },
-      "script_sha256": "b9149b7d19d179ad26bd2067664179f450b2bface4646f52d52423f9b903483c",
+      "script_sha256": "dbfe69d0cc03f39651ca9badea71f12f0a2afeddfd6f7aa905b108834eee5191",
       "metrics_path": {
         "path": "views/route/.klt/place-and-route/sram_256x32_wrap_route_corners_metrics.json",
         "scope": "repo"
@@ -226,26 +226,26 @@
         "views/route/.klt/place-and-route/pnr_sram_256x32_wrap_route_corners.tcl"
       ],
       "env_overrides": {
-        "KLT_OPENROAD_INVOCATION_ID": "e8ffd8c980024b188508740017f8aac9",
-        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/e8ffd8c980024b188508740017f8aac9/container.cid"
+        "KLT_OPENROAD_INVOCATION_ID": "b82d3d0988984a0c9e19a48140f0108e",
+        "KLT_OPENROAD_CIDFILE": "views/route/.klt/place-and-route/openroad-logs/b82d3d0988984a0c9e19a48140f0108e/container.cid"
       },
       "outcome": "exited",
       "returncode": 0,
       "container_id": null,
       "directory": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/e8ffd8c980024b188508740017f8aac9",
+        "path": "views/route/.klt/place-and-route/openroad-logs/b82d3d0988984a0c9e19a48140f0108e",
         "scope": "repo"
       },
       "stdout_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/e8ffd8c980024b188508740017f8aac9/stdout.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/b82d3d0988984a0c9e19a48140f0108e/stdout.log",
         "scope": "repo"
       },
       "stderr_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/e8ffd8c980024b188508740017f8aac9/stderr.log",
+        "path": "views/route/.klt/place-and-route/openroad-logs/b82d3d0988984a0c9e19a48140f0108e/stderr.log",
         "scope": "repo"
       },
       "metadata_path": {
-        "path": "views/route/.klt/place-and-route/openroad-logs/e8ffd8c980024b188508740017f8aac9/invocation.json",
+        "path": "views/route/.klt/place-and-route/openroad-logs/b82d3d0988984a0c9e19a48140f0108e/invocation.json",
         "scope": "repo"
       },
       "retention_errors": []
@@ -294,8 +294,8 @@
   "interconnect_corner": "nom",
   "die_area_um2": 601369,
   "core_area_um2": 570492,
-  "utilization_pct": 74.8283,
-  "wirelength_um": 32938,
+  "utilization_pct": 75.619,
+  "wirelength_um": 33072,
   "worst_slack_ns": 1e+39,
   "total_negative_slack_ns": 0,
   "fmax_mhz": null,
@@ -304,7 +304,7 @@
   "nominal_hold_slack_ns": 1e+39,
   "antenna_violation_count": 0,
   "route_drc_violation_count": 0,
-  "estimated_power_mw": 2.629,
+  "estimated_power_mw": 2.7407,
   "clock_skew_ns": 0,
   "worst_setup_slack_ns": 1e+39,
   "worst_hold_slack_ns": 1e+39,
@@ -329,7 +329,7 @@
       "max_horizontal_overflow": 0,
       "max_vertical_overflow": 0,
       "usage_pct": 1.07,
-      "max_layer_usage_pct": 2.01,
+      "max_layer_usage_pct": 1.98,
       "overflow_per_layer": {
         "Metal1": {
           "resource": 0,
@@ -340,24 +340,24 @@
           "total_overflow": 0
         },
         "Metal2": {
-          "resource": 80589,
-          "demand": 1504,
-          "usage_pct": 1.87,
+          "resource": 80652,
+          "demand": 1524,
+          "usage_pct": 1.89,
           "max_horizontal_overflow": 0,
           "max_vertical_overflow": 0,
           "total_overflow": 0
         },
         "Metal3": {
-          "resource": 119544,
-          "demand": 2400,
-          "usage_pct": 2.01,
+          "resource": 119673,
+          "demand": 2369,
+          "usage_pct": 1.98,
           "max_horizontal_overflow": 0,
           "max_vertical_overflow": 0,
           "total_overflow": 0
         },
         "Metal4": {
           "resource": 102488,
-          "demand": 28,
+          "demand": 33,
           "usage_pct": 0.03,
           "max_horizontal_overflow": 0,
           "max_vertical_overflow": 0,
@@ -365,8 +365,8 @@
         },
         "Metal5": {
           "resource": 70026,
-          "demand": 61,
-          "usage_pct": 0.09,
+          "demand": 70,
+          "usage_pct": 0.1,
           "max_horizontal_overflow": 0,
           "max_vertical_overflow": 0,
           "total_overflow": 0
@@ -379,12 +379,14 @@
       "max_gcell_usage_pct": null
     },
     "detailed_route": {
-      "first_iteration_drc_violation_count": 62,
-      "iteration_count": 4,
+      "first_iteration_drc_violation_count": 95,
+      "iteration_count": 6,
       "drc_violations_per_iteration": [
-        62,
-        18,
-        8,
+        95,
+        11,
+        4,
+        1,
+        1,
         0
       ],
       "converged": true
@@ -403,7 +405,7 @@
     "placement": {
       "total_routing_overflow": 0.0,
       "overflowed_tile_count": 0,
-      "final_weighted_congestion": 0.6556
+      "final_weighted_congestion": 0.657
     },
     "null_reasons": {
       "global_route.overflow_regions": "no `global_route -congestion_report_file` report was produced or it held no congestion violations",
@@ -423,7 +425,7 @@
       "name": "floorplan",
       "die_area_um2": 601369,
       "core_area_um2": 570492,
-      "utilization_pct": 74.7026,
+      "utilization_pct": 75.4745,
       "worst_slack_ns": 1e+39,
       "total_negative_slack_ns": 0,
       "timing_status": "unconstrained",
@@ -442,12 +444,12 @@
       "name": "place",
       "die_area_um2": 601369,
       "core_area_um2": 570492,
-      "utilization_pct": 74.7026,
+      "utilization_pct": 75.4745,
       "worst_slack_ns": 1e+39,
       "total_negative_slack_ns": 0,
-      "wirelength_um": 40535.3,
+      "wirelength_um": 40510,
       "fmax_mhz": null,
-      "estimated_power_mw": 1.9691,
+      "estimated_power_mw": 1.969,
       "setup_violation_count": 0,
       "hold_violation_count": 0,
       "nominal_hold_slack_ns": 1e+39,
@@ -467,12 +469,12 @@
       "name": "cts",
       "die_area_um2": 601369,
       "core_area_um2": 570492,
-      "utilization_pct": 74.8253,
+      "utilization_pct": 75.617,
       "worst_slack_ns": 1e+39,
       "total_negative_slack_ns": 0,
-      "wirelength_um": 41490.6,
+      "wirelength_um": 41425.9,
       "fmax_mhz": null,
-      "estimated_power_mw": 2.6714,
+      "estimated_power_mw": 2.7746,
       "clock_skew_ns": 0,
       "setup_violation_count": 0,
       "hold_violation_count": 0,
@@ -493,12 +495,12 @@
       "name": "route",
       "die_area_um2": 601369,
       "core_area_um2": 570492,
-      "utilization_pct": 74.8283,
+      "utilization_pct": 75.619,
       "worst_slack_ns": 1e+39,
       "total_negative_slack_ns": 0,
-      "wirelength_um": 32938,
+      "wirelength_um": 33072,
       "fmax_mhz": null,
-      "estimated_power_mw": 2.629,
+      "estimated_power_mw": 2.7407,
       "clock_skew_ns": 0,
       "setup_violation_count": 0,
       "hold_violation_count": 0,
@@ -533,7 +535,7 @@
           "max_horizontal_overflow": 0,
           "max_vertical_overflow": 0,
           "usage_pct": 1.07,
-          "max_layer_usage_pct": 2.01,
+          "max_layer_usage_pct": 1.98,
           "overflow_per_layer": {
             "Metal1": {
               "resource": 0,
@@ -544,24 +546,24 @@
               "total_overflow": 0
             },
             "Metal2": {
-              "resource": 80589,
-              "demand": 1504,
-              "usage_pct": 1.87,
+              "resource": 80652,
+              "demand": 1524,
+              "usage_pct": 1.89,
               "max_horizontal_overflow": 0,
               "max_vertical_overflow": 0,
               "total_overflow": 0
             },
             "Metal3": {
-              "resource": 119544,
-              "demand": 2400,
-              "usage_pct": 2.01,
+              "resource": 119673,
+              "demand": 2369,
+              "usage_pct": 1.98,
               "max_horizontal_overflow": 0,
               "max_vertical_overflow": 0,
               "total_overflow": 0
             },
             "Metal4": {
               "resource": 102488,
-              "demand": 28,
+              "demand": 33,
               "usage_pct": 0.03,
               "max_horizontal_overflow": 0,
               "max_vertical_overflow": 0,
@@ -569,8 +571,8 @@
             },
             "Metal5": {
               "resource": 70026,
-              "demand": 61,
-              "usage_pct": 0.09,
+              "demand": 70,
+              "usage_pct": 0.1,
               "max_horizontal_overflow": 0,
               "max_vertical_overflow": 0,
               "total_overflow": 0
@@ -583,12 +585,14 @@
           "max_gcell_usage_pct": null
         },
         "detailed_route": {
-          "first_iteration_drc_violation_count": 62,
-          "iteration_count": 4,
+          "first_iteration_drc_violation_count": 95,
+          "iteration_count": 6,
           "drc_violations_per_iteration": [
-            62,
-            18,
-            8,
+            95,
+            11,
+            4,
+            1,
+            1,
             0
           ],
           "converged": true
@@ -607,7 +611,7 @@
         "placement": {
           "total_routing_overflow": 0.0,
           "overflowed_tile_count": 0,
-          "final_weighted_congestion": 0.6556
+          "final_weighted_congestion": 0.657
         },
         "null_reasons": {
           "global_route.overflow_regions": "no `global_route -congestion_report_file` report was produced or it held no congestion violations",
@@ -1578,10 +1582,10 @@
       "unavailable_reason": null,
       "status": "complete",
       "missing": [],
-      "components": 4915,
+      "components": 4912,
       "tapcells": 936,
       "endcaps": 542,
-      "fillers": 3307,
+      "fillers": 3302,
       "special_nets": [
         {
           "name": "VDD",
@@ -1631,7 +1635,7 @@
         "sha256": "307fa030469edc6d1f7b3b8fa42d10dc41d19525bad49cb26a8572bf45fa4918",
         "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
         "via": "artifact-broker",
-        "synced": "2026-11-23T06:48:48Z"
+        "synced": "2026-11-23T06:51:12Z"
       },
       "store_layout": "manager_family"
     },

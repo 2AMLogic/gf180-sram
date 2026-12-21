@@ -138,7 +138,9 @@ try:
 except SystemExit:
     HAS_STA = False
 
-AREA = "409378.9612"
+# views/sram_256x32.lef's SIZE 676.530 BY 611.625 um: the macro's 3.6 um margin
+# inside its left and right edges included (issue #867).
+AREA = "413782.6612"
 
 
 def generate(
@@ -2023,7 +2025,7 @@ class CheckerTest(Scratch):
                 "slew_upper_threshold_pct_rise : 90.000;",
                 "slew_upper_threshold_pct_rise : 50.000;",
             ),
-            "area": (self.text, "area : 409378.9612;", "area : 1;"),
+            "area": (self.text, f"area : {AREA};", "area : 1;"),
             "missing bus": (self.text, wen, ""),
             "extra pin": (
                 self.text,
@@ -2124,8 +2126,8 @@ class CheckerTest(Scratch):
             "operating_conditions 'tt_025C_3v30' is not 25 C and 3.30 V",
         )
         one(
-            self.text.replace("area : 409378.9612;", "area : 1;"),
-            "cell area is '1', the coverage report says 409378.9612",
+            self.text.replace(f"area : {AREA};", "area : 1;"),
+            f"cell area is '1', the coverage report says {AREA}",
         )
         bad_when = D_HOLD.replace("!GWEN", "!WEN[0]")
         one(

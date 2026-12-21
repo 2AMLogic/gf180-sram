@@ -629,7 +629,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:6f676f00bea7d557c714a2cf58403ce512060a32fe4e0b88a5346166a3a9657c",
+      "content_hash": "sha256:3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260",
       "role": "layout"
     },
     "klayout_version_mismatch": false
