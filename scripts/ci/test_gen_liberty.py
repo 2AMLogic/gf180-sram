@@ -585,6 +585,35 @@ class GeneratorTest(Scratch):
         self.assertIn('fall_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.320, 1.273");', tt)
         self.assertNotIn("zero slew", tt)
 
+    def test_transition_override_is_cited_in_both_artifacts(self):
+        """A changed measured value must trace to the selected record, even
+        when the checker receives only the output directory."""
+        mutated = self.rewritten(SLEW, [("0.377..0.377", "0.377..0.400")])
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            local = Path(directory) / "transition-record.md"
+            shutil.copyfile(mutated, local)
+            for record, citation in (
+                (mutated, str(mutated.resolve())),
+                (local, local.relative_to(ROOT).as_posix()),
+            ):
+                with self.subTest(record=record):
+                    out = self.gen(slew=record)
+                    report = coverage(out)
+                    self.assertEqual(report["sources"]["slew_record"], citation)
+                    for entry in report["shipped"]:
+                        text = (out / entry["file"]).read_text()
+                        self.assertIn(citation, text)
+                        self.assertNotIn(gl.SLEW_RECORD, text)
+                    tt = next(e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v")
+                    rise = next(t for t in tt["tables"] if t["table"] == "rise_transition")
+                    self.assertEqual(rise["values"], ["0.400", "1.581"])
+                    self.assertIn('values ("0.400, 1.581");', (out / tt["file"]).read_text())
+                    self.assertEqual(cli(cl, "--out-dir", out), (0, PASS_LINE.format(27, 0)))
+                    self.assertEqual(
+                        cli(cl, "--out-dir", out, "--fresh"),
+                        (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+                    )
+
     def test_a_corner_with_bad_edges_is_omitted_with_its_own_cells(self):
         """Collection can pass even when the grader finds bad edges. Keep the
         collection summary intact and require coverage of the actual grade."""
@@ -664,6 +693,19 @@ class GeneratorTest(Scratch):
             slew=self.rewritten(SLEW, [(head, head.replace("Q rise transition (ns)", "Q rise slew (ns)"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")),
         )
 
+    def test_transition_record_with_incompatible_conditions_is_refused(self):
+        cases = (
+            ("0.1 ns linear ramps", "0.5 ns linear ramps", "0.1 ns linear ramps"),
+            ("0.1 ns linear ramps", "10.1 ns linear ramps", "0.1 ns linear ramps"),
+            ("about 0.08 ns 10-90 %", "about 0.40 ns 10-90 %", "0.08 ns 10-90 %"),
+            ("`CLK` 10 ns high / 10 ns low", "`CLK` 8 ns high / 12 ns low", "10 ns high / 10 ns low"),
+            ("no wire RC.", "with extracted wire RC.", "no wire RC"),
+        )
+        for old, new, expected in cases:
+            with self.subTest(new=new):
+                mutated = self.rewritten(SLEW, [(old, new)])
+                self.assert_fails(TIMING, PULSE, expected, slew=mutated)
+
     def test_the_transition_record_can_state_both_polarities(self):
         """Corrected wording is accepted alongside the append-only record."""
         corrected = self.rewritten(SLEW, [(
@@ -671,7 +713,9 @@ class GeneratorTest(Scratch):
             "the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall)",
         )])
         out = self.gen(slew=corrected)
-        self.assertEqual(coverage(out), coverage(self.gen(name="original")))
+        expected = coverage(self.gen(name="original"))
+        expected["sources"]["slew_record"] = str(corrected.resolve())
+        self.assertEqual(coverage(out), expected)
         self.assertEqual(diagnostics(out, TIMING, PULSE, slew=corrected), [])
 
     def test_a_transition_deck_without_a_table_omits_every_corner_and_says_so(self):

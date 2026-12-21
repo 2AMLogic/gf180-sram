@@ -235,7 +235,10 @@ EXERCISED = {
         "hold: `WEN[i]` rises `0 -> 1`",
     ),
 }
-CONDITIONS = ("`CLK` 10 ns high / 10 ns low", "0.1 ns linear ramps")
+CONDITIONS = (
+    "`CLK` 10 ns high / 10 ns low (the ratified operating point of `sim/macro-smoke`)",
+    "0.1 ns linear ramps (0 to 100 %, about 0.08 ns 10-90 %) on `CLK` and on every input",
+)
 # The transition record must state the levels and the same-bit pairing.
 # The second wording is retained for the append-only #838 record, whose
 # falling values were always computed in reverse threshold order.
@@ -570,8 +573,10 @@ def check_exercised(section: str, expected: dict[str, tuple] | None = None) -> N
 
 
 def check_conditions(section: str) -> None:
-    for text in CONDITIONS:
-        if text not in section:
+    stimulus = re.search(r"^- \*\*Stimulus\*\*: (.*)$", section, re.MULTILINE)
+    clauses = stimulus.group(1).split("; ") if stimulus else []
+    for index, text in enumerate(CONDITIONS):
+        if index >= len(clauses) or clauses[index] != text:
             raise RecordError(f"{CONDITIONS_SECTION}: no longer states {text!r}")
 
 
@@ -657,7 +662,10 @@ def parse_pulse_reuse(section: str) -> dict[str, tuple[str, str, str, str]]:
 _DECK_SECTION = re.compile(r"^`(clkq_(?:slew_)?c\d+|arc_\w+)`(?: -- Q load (\d+) fF per bit)?$")
 _NETLIST = re.compile(r"DUT `(design/netlist/\S+)` at `([0-9a-f]+)`")
 _CIRCUIT = re.compile(
-    r"reduced array -- (rows \d+, \d+ and \d+ populated)[^\n]*?, a (\d+ fF) lumped stand-in per bit line"
+    r"^- \*\*Circuit\*\*: the macro top netlist, periphery unmodified; "
+    r"reduced array -- (rows \d+, \d+ and \d+ populated)[^\n]*?, "
+    r"a (\d+ fF) lumped stand-in per bit line for the other \d+ rows, no wire RC\.",
+    re.MULTILINE,
 )
 
 
@@ -670,7 +678,8 @@ def record_provenance(text: str, sections: dict[str, str], label: str) -> dict:
     )
     if not netlist or not circuit:
         raise RecordError(
-            f"{label}: the netlist provenance or the reduced-array circuit line is not in the shape relied on"
+            f"{label}: the netlist provenance or the reduced-array circuit line "
+            "stating no wire RC is not in the shape relied on"
         )
     return {
         "dut": f"{netlist.group(1)} at {netlist.group(2)}",
@@ -733,8 +742,8 @@ def collect_slew(slew: Path, want: dict) -> tuple[dict, dict]:
     deck it has no table for. The collection summary must agree with each
     table's measured corner count. The edge-grade verdicts in the table
     determine which corners ship independently of the collection status.
-    The conditions must still state the thresholds the transition
-    columns are read at, and its circuit must be the timing record's `want`
+    The conditions must still state the clock, input ramps and thresholds
+    the transition columns are read at, and its circuit must be the timing record's `want`
     (`dut` and `circuit`): the transitions are written onto the delay arc
     only because they were measured on the circuit the delays were."""
     text = slew.read_text()
@@ -743,6 +752,7 @@ def collect_slew(slew: Path, want: dict) -> tuple[dict, dict]:
         if name not in sections:
             raise RecordError(f"{slew.name}: no {name!r} section")
     conditions = sections[CONDITIONS_SECTION]
+    check_conditions(conditions)
     if SLEW_THRESHOLDS not in conditions:
         raise RecordError(f"{CONDITIONS_SECTION}: {slew.name} no longer states {SLEW_THRESHOLDS!r}")
     if not any(pairing in conditions for pairing in SLEW_PAIRINGS):
@@ -998,7 +1008,7 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
 
 
 def header_lines(
-    cid: str, partner: str, provenance: dict, d_zero: bool = False
+    cid: str, partner: str, provenance: dict, slew_source: str, d_zero: bool = False
 ) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it.
@@ -1023,7 +1033,7 @@ def header_lines(
         "Source of every number (append-only evidence; nothing is re-simulated or extrapolated here): "
         f"{TIMING_RECORD} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
-        f"{SLEW_RECORD} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
+        f"{slew_source} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
         f"{PULSE_RECORD} (issue #328: the external CLK high/low widths); "
         f"{D_ZERO_RECORD} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
         "netlist, reduced array, load, slew and offset grid); "
@@ -1097,6 +1107,7 @@ def render_liberty(
     partner: str,
     provenance: dict,
     widths: dict[str, int],
+    slew_source: str,
 ) -> str:
     corner = liberty_corner(cid)
     _process, temp, vdd = corner_parts(cid)
@@ -1108,6 +1119,7 @@ def render_liberty(
                 cid,
                 partner,
                 provenance,
+                slew_source,
                 any(D_ZERO_DECK in t["deck"] for t in tables),
             )
         ]
@@ -1198,6 +1210,7 @@ def coverage_report(
     missing: dict,
     interface: dict,
     area: str,
+    slew_source: str,
     unmeasured: dict[str, str] | None = None,
 ) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
@@ -1236,7 +1249,7 @@ def coverage_report(
         "generator": "views/gen_liberty.py",
         "sources": {
             "timing_record": TIMING_RECORD,
-            "slew_record": SLEW_RECORD,
+            "slew_record": slew_source,
             "pulse_record": PULSE_RECORD,
             "d_zero_record": D_ZERO_RECORD,
             "interface_decision": INTERFACE_DECISION,
@@ -1290,6 +1303,10 @@ def generate_views(
     a shipped corner takes its two brackets from a clean PASS row there and
     is listed as not carrying them otherwise."""
     interface = interface_mapping(interface_path)
+    slew = slew.resolve()
+    # Repo records have portable citations. Scratch records outside the
+    # checkout keep an absolute path so the checker can still follow them.
+    slew_source = str(slew.relative_to(ROOT) if slew.is_relative_to(ROOT) else slew)
     provenance, values, missing = collect(timing, pulse, slew)
     zero_values, zero_unmeasured = collect_d_zero(
         ROOT / D_ZERO_RECORD if d_zero is None else d_zero, provenance
@@ -1305,7 +1322,7 @@ def generate_views(
     area = lef_area(lef_path)
     per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
     coverage = coverage_report(
-        provenance, per_corner, missing, interface, area, zero_unmeasured
+        provenance, per_corner, missing, interface, area, slew_source, zero_unmeasured
     )
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
@@ -1321,6 +1338,7 @@ def generate_views(
                 interface[cid]["partner"],
                 provenance,
                 widths,
+                slew_source,
             )
         )
         written.append(path)

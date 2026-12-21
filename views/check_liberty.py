@@ -1277,6 +1277,15 @@ def check_fresh(
     deterministic."""
     delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
+    if slew is None:
+        # Use the same cited transition record as validate_out_dir. The
+        # report's bytes are already cached during a --fresh CLI invocation.
+        try:
+            report = json.loads(delivered.text(out_dir / COVERAGE_REPORT))
+            slew = ROOT / report["sources"]["slew_record"]
+        except (OSError, ValueError, KeyError, TypeError):
+            # A missing or malformed report will fail the byte comparison.
+            pass
     with (
         tempfile.TemporaryDirectory() as first,
         tempfile.TemporaryDirectory() as second,
