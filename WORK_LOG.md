@@ -13,6 +13,14 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-21
 
+- **PR #902**: fix: interpolate the goodness-of-fit cutoff in threshold records
+- **PR #898**: test: build clock-pulse grader fixtures from a scenario table
+- **PR #891**: fix: keep the SRAM macro's wells 3.6 um inside its side edges
+- **PR #897**: fix: explain --outdir when a threshold report redacts its run directory
+- **Issue #893** (closed): Threshold record minter prints {GOF_FLAG:g} literally
+- **Issue #870** (closed): Build the clock-pulse grader's stub reports in the test from one scenario table
+- **Issue #867** (closed): The macro's N-well reaches its left and right outline edges: a stock flow's row end caps land on it (112 DRC violations in the routed wrapper)
+- **Issue #886** (closed): Explain how to locate the run directory when a threshold report redacts outdir
 - **PR #872**: feat(sim): macro smoke at the layout-extracted bit-line load; read fails at 27/27 corners
 - **PR #892**: refactor(sim): roll up macro smoke verdicts from rebuilt Q-word rows
 - **PR #877**: feat(sim): add sense-amp offset Monte Carlo bench and record
