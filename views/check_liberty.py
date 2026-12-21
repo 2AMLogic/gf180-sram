@@ -31,6 +31,12 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   clean PASS by this checker's own reading of it;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
+* a shipped corner that does not account for the two ``arc_d_zero`` tables
+  (``D`` setup of a falling input, ``D`` hold of a rising one, issue #840):
+  each is written and traced to a clean PASS row of that record, or listed as
+  ``unmeasured`` with cells of the corner's own row there -- a table in
+  neither or in both, a listing whose row is a clean PASS, and a reason the
+  row does not carry all fail;
 * with ``--fresh``, a file that differs byte for byte from what the generator
   writes now (it is run twice, so the output is checked deterministic too).
   Each delivered file is read once per invocation: the bytes the report and
@@ -39,7 +45,8 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
 Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 
     python3 views/check_liberty.py [--out-dir DIR] [--timing-record PATH]
-                                   [--pulse-record PATH] [--fresh]
+                                   [--pulse-record PATH] [--d-zero-record PATH]
+                                   [--fresh]
 """
 
 from __future__ import annotations
@@ -74,7 +81,7 @@ from liberty_corner import (  # noqa: E402
 MACRO = "sram_256x32"
 LIB_SUBDIR = "liberty"
 COVERAGE_REPORT = "reports/sram_256x32.liberty-coverage.json"
-SCHEMA = "gf180-sram/liberty-coverage/1"
+SCHEMA = "gf180-sram/liberty-coverage/2"
 GENERATOR = HERE / "gen_liberty.py"
 MODEL = ROOT / "views" / "sram_256x32.v"
 DECISION = ROOT / "spec" / "macro-interface-decision.md"
@@ -112,6 +119,19 @@ PULSE_HEAD = [
     "low-axis map",
 ]
 PULSE_SECTION = "Result"
+# The tables a shipped corner may lack (issue #840): the `arc_d_zero` record's
+# two brackets, `D` setup of a falling input and `D` hold of a rising one.
+# Each is in the corner's `tables`, traced to a clean PASS row of that record,
+# or in its `unmeasured` list with the cells of its own row -- never in
+# neither, so a bracket that was not measured stays stated.
+D_ZERO_DECK = "arc_d_zero"
+D_ZERO_TABLES = {
+    ("D", "setup_rising", "!CEN & !GWEN", "fall_constraint"): "setup",
+    ("D", "hold_rising", "!CEN & !GWEN", "rise_constraint"): "hold",
+}
+# Which record a coverage entry's `record_file` names, by the kind of row it
+# cites: a setup/hold or CLK-to-Q deck row, or a pulse row.
+DECK_RECORDS = ("timing_record", "d_zero_record")
 
 
 class LibertyError(ValueError):
@@ -781,13 +801,19 @@ def pulse_axis_is_clean(row: list[str], axis: str) -> bool:
 
 
 def check_traced(
-    entry: dict, timing: RecordTables, pulse: dict[str, dict]
+    entry: dict,
+    timing: RecordTables,
+    pulse: dict[str, dict],
+    d_zero: RecordTables,
 ) -> list[str]:
     """Every value of one shipped corner's coverage entry is the conservative
     end of a cell in that corner's own row of the record it cites, and that
     row is a clean PASS (a CLK-to-Q or setup/hold row) or a self-consistent
-    pulse axis by this checker's own reading."""
+    pulse axis by this checker's own reading. A table cites the record its
+    deck is in: an `arc_d_zero` table the `d_zero` record and no other table
+    that one."""
     cid, errors = entry["corner_id"], []
+    deck_records = {"timing_record": timing, "d_zero_record": d_zero}
     for t in entry["tables"]:
         n = len(t["values"])
         if not (n and len(t["record"]) == len(t["deck"]) == n):
@@ -824,11 +850,17 @@ def check_traced(
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a pulse axis whose width does not follow from its map: {row}"
                     )
-            elif record_file == "timing_record":
-                table, row = deck_row(timing, deck, cid)
+            elif record_file in DECK_RECORDS:
+                if (record_file == "d_zero_record") != (deck == D_ZERO_DECK):
+                    errors.append(
+                        f"{cid}: {t['pin']} {t['table']} cites {deck} in {record_file}, which is not the record of that deck"
+                    )
+                    continue
+                table, row = deck_row(deck_records[record_file], deck, cid)
                 if row is None:
                     errors.append(
-                        f"{cid}: {t['pin']} {t['table']} cites {deck}, which has no row for this corner in the timing record"
+                        f"{cid}: {t['pin']} {t['table']} cites {deck}, which has no row for this corner in the "
+                        f"{record_file.replace('_', ' ')}"
                     )
                     continue
                 if clkq_column is not None:
@@ -849,7 +881,7 @@ def check_traced(
                         f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
                     )
                     continue
-                if not timing.is_clean(table, cid):
+                if not deck_records[record_file].is_clean(table, cid):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a row that is not a clean PASS: {row[1:]}"
                     )
@@ -913,6 +945,94 @@ def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
         elif timing.is_clean(table, cid):
             errors.append(
                 f"{cid}: omitted for {deck} although its row is a clean PASS: {row}"
+            )
+    return errors
+
+
+def row_cells_quoted(reason: object, table: dict, row: list[str]) -> list[str]:
+    """The parts of `reason` (cells joined by `` | ``, each behind its column
+    title) that are not a cell of `row`; `["<no reason>"]` for an empty one."""
+    parts = reason.split(" | ") if isinstance(reason, str) and reason else []
+    head, bad = table["head"], []
+    for part in parts:
+        titles = [t for t in head if part.startswith(t + " ")]
+        title = max(titles, key=len) if titles else None
+        if (
+            title is None
+            or len(row) != len(head)
+            or row[head.index(title)] != part[len(title) + 1 :]
+        ):
+            bad.append(part)
+    return bad if parts else ["<no reason>"]
+
+
+def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
+    """A shipped corner accounts for each `arc_d_zero` table exactly once:
+    written (then :func:`check_traced` holds it to a clean PASS row) or
+    listed in `unmeasured` with cells of the corner's own row of that deck,
+    a row that is indeed not a clean PASS. The two tables stand or fall
+    together, as the row does."""
+    cid, errors = entry["corner_id"], []
+    listed = entry.get("unmeasured")
+    if not isinstance(listed, list):
+        return [f"{cid}: shipped without an `unmeasured` list (the {D_ZERO_DECK} tables it does not carry)"]
+    written = set()
+    for t in entry["tables"]:
+        key = (t["pin"], t["timing_type"], t["when"], t["table"])
+        if key not in D_ZERO_TABLES:
+            continue
+        written.add(key)
+        if (t.get("deck"), t.get("sweep")) != ([D_ZERO_DECK], [D_ZERO_TABLES[key]]):
+            errors.append(
+                f"{cid}: {key[3]} of {key[0]} {key[1]} is written from {t.get('deck')} {t.get('sweep')}, "
+                f"not from the {D_ZERO_TABLES[key]} sweep of {D_ZERO_DECK}"
+            )
+    stated: dict[tuple, dict] = {}
+    for item in listed:
+        key = (
+            tuple(item.get(k) for k in ("pin", "timing_type", "when", "table"))
+            if isinstance(item, dict)
+            else None
+        )
+        if key not in D_ZERO_TABLES or key in stated:
+            errors.append(
+                f"{cid}: `unmeasured` lists {key}, which is not one {D_ZERO_DECK} table, once"
+            )
+            continue
+        stated[key] = item
+        if (item.get("deck"), item.get("sweep"), item.get("record_file")) != (
+            D_ZERO_DECK,
+            D_ZERO_TABLES[key],
+            "d_zero_record",
+        ):
+            errors.append(
+                f"{cid}: `unmeasured` {key[3]} of {key[0]} {key[1]} does not name the {D_ZERO_TABLES[key]} sweep of {D_ZERO_DECK} in d_zero_record"
+            )
+    for key in D_ZERO_TABLES:
+        if (key in written) == (key in stated):
+            errors.append(
+                f"{cid}: {key[3]} of {key[0]} {key[1]} is "
+                + (
+                    "both written and listed as unmeasured"
+                    if key in written
+                    else f"neither written nor listed as unmeasured: the {D_ZERO_DECK} bracket is unaccounted for"
+                )
+            )
+    table, row = deck_row(d_zero, D_ZERO_DECK, cid)
+    if row is None:
+        return errors + [
+            f"{cid}: the d zero record has no {D_ZERO_DECK} row for this corner"
+        ]
+    clean = d_zero.is_clean(table, cid)
+    if clean and stated:
+        errors.append(
+            f"{cid}: {D_ZERO_DECK} is listed as unmeasured although its row is a clean PASS: {row[1:]}"
+        )
+    for key, item in stated.items():
+        bad = row_cells_quoted(item.get("reason"), table, row)
+        if bad:
+            errors.append(
+                f"{cid}: `unmeasured` {key[3]} of {key[0]} {key[1]} gives {bad}, which is not a cell of its own row {row[1:]}"
             )
     return errors
 
@@ -999,6 +1119,7 @@ def validate_out_dir(
     timing: Path | None = None,
     pulse: Path | None = None,
     delivered: DeliveredFiles | None = None,
+    d_zero: Path | None = None,
 ) -> tuple[list[str], str | None]:
     """Every failure of the views under `out_dir` and, when there is none, the
     PASS line the CLI prints -- both from the one coverage report the checks
@@ -1013,15 +1134,20 @@ def validate_out_dir(
     except (OSError, ValueError) as exc:
         return [f"{report_path}: {exc}"], None
     sources = report.get("sources", {})
-    if not isinstance(sources, dict) or not {"timing_record", "pulse_record"} <= set(
-        sources
-    ):
-        return [f"{report_path}: names no timing_record and pulse_record"], None
+    if not isinstance(sources, dict) or not {
+        "timing_record",
+        "pulse_record",
+        "d_zero_record",
+    } <= set(sources):
+        return [
+            f"{report_path}: names no timing_record, pulse_record and d_zero_record"
+        ], None
     errors = []
     try:
         spec, (pins, directions) = spec_corners(), expected_pins()
         timing_tables = record_tables(timing or ROOT / sources["timing_record"])
         pulse_tables = record_tables(pulse or ROOT / sources["pulse_record"])
+        d_zero_tables = record_tables(d_zero or ROOT / sources["d_zero_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
@@ -1035,7 +1161,8 @@ def validate_out_dir(
             continue
         try:
             errors += check_lib(text, path, entry, area, spec, pins, directions)
-            errors += check_traced(entry, timing_tables, pulse_tables)
+            errors += check_traced(entry, timing_tables, pulse_tables, d_zero_tables)
+            errors += check_unmeasured(entry, d_zero_tables)
         except (KeyError, TypeError, ValueError, IndexError) as exc:
             errors.append(
                 f"{path.name}: coverage entry cannot be read: {type(exc).__name__}: {exc}"
@@ -1054,6 +1181,7 @@ def check_fresh(
     timing: Path | None,
     pulse: Path | None,
     delivered: DeliveredFiles | None = None,
+    d_zero: Path | None = None,
 ) -> list[str]:
     """Regenerate twice into scratch directories and compare byte for byte
     with the delivered files under `out_dir` -- every file directly in its
@@ -1074,6 +1202,7 @@ def check_fresh(
             for flag, override in (
                 ("--timing-record", timing),
                 ("--pulse-record", pulse),
+                ("--d-zero-record", d_zero),
             ):
                 if override is not None:
                     cmd += [flag, str(override)]
@@ -1127,6 +1256,11 @@ def main(argv=None) -> int:
         help="read this pulse record instead of the committed one",
     )
     ap.add_argument(
+        "--d-zero-record",
+        type=Path,
+        help="read this arc_d_zero record instead of the committed one",
+    )
+    ap.add_argument(
         "--fresh",
         action="store_true",
         help="also regenerate (twice) and compare byte for byte",
@@ -1134,10 +1268,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     delivered = DeliveredFiles()
     errors, summary = validate_out_dir(
-        a.out_dir, a.timing_record, a.pulse_record, delivered
+        a.out_dir, a.timing_record, a.pulse_record, delivered, a.d_zero_record
     )
     if a.fresh:
-        errors += check_fresh(a.out_dir, a.timing_record, a.pulse_record, delivered)
+        errors += check_fresh(
+            a.out_dir, a.timing_record, a.pulse_record, delivered, a.d_zero_record
+        )
     for error in errors:
         print(f"FAIL: {error}")
     if errors:

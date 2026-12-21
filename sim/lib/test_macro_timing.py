@@ -15,6 +15,7 @@ Run: python3 sim/lib/test_macro_timing.py   (or via `npm run test`)
 from __future__ import annotations
 
 import copy
+import hashlib
 import io
 import json
 import re
@@ -136,6 +137,37 @@ class StimulusTest(unittest.TestCase):
             self.assertAlmostEqual(corner[0], mt.edge(k) + off, places=9)
             self.assertEqual(corner[1], 1)
         self.assertEqual(sig["A2"][1:], [(mt.edge(1) - mt.SETUP, 1)], "A2 is 1 in both 0xA7 and 0x3C: only the init write moves it")
+
+    def test_write_zero_deck_moves_d_against_a_word_of_ones(self):
+        """`arc_d_zero` (#840) is `arc_d`'s opposite polarity on the same grid:
+        the setup sweep's `D[i]` FALLS at grid point i out of a steady 1, the
+        hold sweep's `D[i]` RISES at grid point i after falling SETUP before
+        the edge, and the word is written all ones and read back first with
+        `D` and `WEN` held still through that read."""
+        dk = mt.deck_arc_d_zero()
+        sd = mt.signals(dk)
+        self.assertEqual([t["kind"] for t in dk.trials], ["setup", "hold"])
+        for t in dk.trials:
+            c, (pre,) = t["cycle"], t["pre"]
+            self.assertEqual((t["sig"], t["mode"], t["reads"], t["bit_offs"]), ("D", mt.WRITE_ZERO, 0, mt.BIT_OFFSETS))
+            self.assertEqual(pre, c - 1)
+            restore, read = dk.ops[c - 2], dk.ops[pre]
+            self.assertEqual((restore[1], restore[2], restore[3], restore[4], restore[5]), (0, 0, mt.T_ADDR, mt.DATA_T, 0))
+            self.assertEqual((read[1], read[2], read[3], read[6]), (0, 1, mt.T_ADDR, mt.DATA_T), "the precondition reads the ones back")
+            self.assertEqual(dk.ops[t["result"]][6], mt.DATA_P, "a word of captured zeros is the all-pass outcome")
+            for i, off in enumerate(mt.BIT_OFFSETS):
+                around = [x for x in sd[f"D{i}"][1:] if mt.edge(pre) - mt.SETUP - 1 < x[0] < mt.edge(c) + 2]
+                wen = [x for x in sd[f"WEN{i}"][1:] if mt.edge(c - 2) < x[0] < mt.edge(c) + 2]
+                self.assertEqual(wen, [], "WEN stays enabled from the restore through the trial")
+                if t["kind"] == "setup":
+                    self.assertEqual(len(around), 1, "D holds 1 through the read; the swept fall is its only move")
+                    self.assertAlmostEqual(around[0][0], mt.edge(c) + off, places=9)
+                    self.assertEqual(around[0][1], 0)
+                else:
+                    (fall_t, fall_v), (rise_t, rise_v) = around
+                    self.assertAlmostEqual(fall_t, mt.edge(c) - mt.SETUP, places=9)
+                    self.assertAlmostEqual(rise_t, mt.edge(c) + off, places=9)
+                    self.assertEqual((fall_v, rise_v), (0, 1))
 
     def test_every_late_transition_is_a_change(self):
         for name, fn in mt.DECKS.items():
@@ -561,6 +593,126 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(mt.bracket_text(mt.fold(cells, "hold"), "hold"), "+0.10 < T_h <= +0.20 ns")
         self.assertEqual(cells[-1.6], "FAIL")
         self.assertEqual(maps[("D", "write", "setup")][-1.6], "PASS")
+
+    def test_write_zero_trial_passes_on_the_bits_that_read_back_zero(self):
+        """#840: the word starts as ones, so a captured bit reads 0 and a
+        missed capture leaves the 1 it held. The modeled flop captures a
+        falling `D` that arrives by +0.3 ns and a rising `D` that leaves no
+        earlier than +0.4 ns."""
+        dk0 = mt.deck_arc_d_zero()
+        result = {t["kind"]: t["result"] for t in dk0.trials}
+
+        def words(k, b):
+            off = mt.BIT_OFFSETS[b]
+            if k == result["setup"]:
+                return 0 if off <= 0.3 else 1
+            if k == result["hold"]:
+                return 0 if off >= 0.4 else 1
+            return dk0.ops[k][6] >> b & 1
+
+        dk, rep = self.arc_corner("arc_d_zero", words)
+        g = mt.grade_arc(rep["corners"][0], dk)
+        setup, hold = g["maps"][("D", mt.WRITE_ZERO, "setup")], g["maps"][("D", mt.WRITE_ZERO, "hold")]
+        self.assertEqual(g["pre_bad"], 0)
+        self.assertEqual((setup[0.3], setup[0.4]), ("PASS", "FAIL"))
+        self.assertEqual(mt.bracket_text(mt.fold(setup, "setup"), "setup"), "-0.40 < T_su <= -0.30 ns")
+        self.assertEqual((hold[0.3], hold[0.4]), ("FAIL", "PASS"))
+        self.assertEqual(mt.bracket_text(mt.fold(hold, "hold"), "hold"), "+0.30 < T_h <= +0.40 ns")
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 0)
+        self.assertIn(f"D/{mt.WRITE_ZERO}/setup", stdout.getvalue())
+
+    def test_write_zero_missed_write_is_a_failure_at_every_offset(self):
+        """A write that never lands leaves the word at ones: every offset
+        FAILS (`ceiling`), where the ones-writing rule would read 32 passes."""
+        dk0 = mt.deck_arc_d_zero()
+        results = {t["result"] for t in dk0.trials}
+        dk, rep = self.arc_corner("arc_d_zero", lambda k, b: 1 if k in results else dk0.ops[k][6] >> b & 1)
+        maps = mt.grade_arc(rep["corners"][0], dk)["maps"]
+        for kind in ("setup", "hold"):
+            cells = maps[("D", mt.WRITE_ZERO, kind)]
+            self.assertEqual(set(cells.values()), {"FAIL"}, kind)
+            self.assertEqual(mt.fold(cells, kind)["kind"], "ceiling", kind)
+
+    def test_write_zero_rail_rule_is_strictly_below_the_low_threshold(self):
+        dk0 = mt.deck_arc_d_zero()
+        t = next(t for t in dk0.trials if t["kind"] == "setup")
+        dk, rep = self.arc_corner("arc_d_zero", lambda k, b: dk0.ops[k][6] >> b & 1)
+        c = rep["corners"][0]
+        vdd = c["supply_v"]["vvdd"]
+        level = {1: 0.2 * vdd, 2: 0.6 * vdd, 3: 0.19 * vdd}  # at the threshold, in the band, just defined
+        for m in c["measurements"]:
+            for b, v in level.items():
+                if m["name"] == f"q{b}_op{t['result']}":
+                    m["value"] = v
+        cells = mt.grade_arc(c, dk)["maps"][("D", mt.WRITE_ZERO, "setup")]
+        self.assertEqual([cells[mt.BIT_OFFSETS[b]] for b in (0, 1, 2, 3)], ["PASS", "FAIL", "FAIL", "PASS"])
+
+    def test_write_zero_sweep_is_open_unless_the_word_read_back_ones(self):
+        """The read of the restored word is the precondition: a word that did
+        not hold ones (or was not sampled) makes the sweep OPEN, never a
+        column of failures or passes."""
+        dk0 = mt.deck_arc_d_zero()
+        primes = {t["kind"]: t["pre"][0] for t in dk0.trials}
+        ok = lambda k, b: dk0.ops[k][6] >> b & 1
+        # bit 9 of the setup sweep's restored word reads 0
+        dk, rep = self.arc_corner("arc_d_zero", lambda k, b: 0 if (k, b) == (primes["setup"], 9) else ok(k, b))
+        g = mt.grade_arc(rep["corners"][0], dk)
+        self.assertEqual(g["pre_bad"], 1)
+        self.assertEqual(set(g["maps"][("D", mt.WRITE_ZERO, "setup")].values()), {"OPEN"})
+        self.assertEqual(set(g["maps"][("D", mt.WRITE_ZERO, "hold")].values()), {"PASS"})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(mt.check_klt(rep), 2)
+        dk, rep = self.arc_corner("arc_d_zero", ok, missing={(primes["hold"], 0)})
+        g = mt.grade_arc(rep["corners"][0], dk)
+        self.assertEqual(set(g["maps"][("D", mt.WRITE_ZERO, "hold")].values()), {"OPEN"})
+
+    def test_record_of_the_write_zero_deck_states_its_own_pattern(self):
+        """A record grading `arc_d_zero` alone prints that deck's exercised
+        row and no other family's, titles its table by the captured level,
+        and leaves the reused CLK width table out when asked to."""
+        _, rep = deck_stub("arc_d_zero")
+        with tempfile.TemporaryDirectory() as td:
+            paths = write_reps([rep], td)
+            text, bare = mt.record_markdown(paths), mt.record_markdown(paths, pulse_widths=False)
+        self.assertIn("| Corner | sweep | D (write, capturing 0): T_su | D (write, capturing 0): T_h |", text)
+        self.assertIn("| `arc_d_zero` | D (write, capturing 0) | setup | 0 of 27 complete | n/a | n/a | 27 |", text)
+        rows = [l for l in text.splitlines() if l.startswith("| `") and "Exercised" not in l and "grid offset" in l]
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0].startswith("| `D` (write, capturing 0) | setup: `D[i]` falls `1 -> 0`"), rows[0])
+        self.assertIn("hold: `D[i]` rises `0 -> 1`", rows[0])
+        self.assertIn("#### External `CLK` high / low width", text)
+        self.assertNotIn("External `CLK`", bare)
+        self.assertEqual(text[: len(bare)], bare)
+
+    def test_record_of_the_first_decks_prints_the_four_rows_their_records_carry(self):
+        """The exercised-patterns table follows the decks graded: the #559
+        decks print the four rows of the committed records, unchanged."""
+        committed = (REPO / "sim/macro-timing/records/20261207-161405-0f6deee1.md").read_text()
+        first = set(mt.DECKS) - {"arc_d_zero"}
+        self.assertIn("\n".join(mt.coverage_lines(first)), committed)
+        self.assertEqual(len(mt.coverage_lines(set(mt.DECKS))), len(mt.coverage_lines(first)) + 1)
+        self.assertEqual(mt.coverage_lines({"clkq_c20"}), mt.COVERAGE_HEAD + [""])
+
+    def test_committed_write_zero_record_is_its_report_s_own_rendering(self):
+        """The `arc_d_zero` record's Result section is `record
+        --no-pulse-widths` of the committed fleet report, byte for byte, so
+        every bracket the record states is the grader's reading of that
+        report; all 27 corners grade PASS with no precondition miss; and the
+        report ran the body frozen as the record's netlist snapshot (issue
+        #840)."""
+        rid = "20261221-162319-8bb55827"
+        report = REPO / f"sim/macro-timing/corners/{rid}/arc_d_zero/report.json"
+        committed = (REPO / f"sim/macro-timing/records/{rid}.md").read_text()
+        rendered = mt.record_markdown([str(report)], pulse_widths=False).replace(f"{REPO}/", "")
+        self.assertNotIn(str(REPO), rendered)
+        self.assertIn("\n### Result\n\n" + rendered.rstrip("\n") + "\n\n### Collection note\n", committed)
+        rep = json.loads(report.read_text())
+        dk = mt.deck_arc_d_zero()
+        grades = [mt.graded_arc(c, dk) for c in rep["corners"]]
+        self.assertEqual([(g["status"], g["pre_bad"]) for g in grades], [(mt.PASS, 0)] * 27)
+        snapshot = (REPO / f"sim/macro-timing/netlist-snapshots/{rid}.arc_d_zero.spice").read_bytes()
+        self.assertEqual(rep["environment"]["netlist_sha256"], hashlib.sha256(snapshot).hexdigest())
 
     def test_unmeasured_bit_is_open_never_fail(self):
         dk0 = mt.deck_arc_wen()
@@ -989,7 +1141,8 @@ class FollowupTest(unittest.TestCase):
         base = REPO / "sim/macro-timing/corners/20261207-002231-6b85c777"
         committed = {p.stem: json.loads(p.read_text()) for p in (mt.FOLLOWUP_DIR).glob("*.json")}
         paths = sorted(base.glob("*/report.json"))
-        self.assertEqual(len(paths), len(mt.DECKS) - 1)  # clkq_c100 was never run
+        # the first campaign never ran clkq_c100, and arc_d_zero (#840) is a later deck
+        self.assertEqual({p.parent.name for p in paths}, set(mt.DECKS) - {"clkq_c100", "arc_d_zero"})
         decks = {name: (dk, picked) for name, (dk, _, _, picked) in mt.merged(paths).items()}
         self.assertEqual(set(committed), {n for n, (_, picked) in decks.items() if mt.uncollected(picked)})
         for name, (dk, picked) in decks.items():
