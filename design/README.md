@@ -203,6 +203,19 @@ open and belongs with the corner sweep and #204's extracted loads. The `CLK`
 high time must exceed the chain delay (about 5 ns nominal); no minimum clock
 width is ratified or claimed.
 
+**Array loading, measured (issue #851): the read fails at the layout-derived
+bit-line load.** `sim/macro-smoke/records/20261221-175221-518770e.md` re-runs the
+macro write/read smoke with each bit line loaded as the macro layout loads it
+(51.6 fF of wire plus 61 off access devices, `sim/pex/bitline-load/`) in place
+of the 20 fF stand-in. No corner of the 27 returns the expected words: a 0
+reads as 1 in 2,400 of the 2,430 sampled bits that should read 0, although the
+selected bit lines have split the right way by 243 mV or more when `s_en`
+rises. The same deck at 20 fF reads correctly at the one corner re-run for
+comparison (`tt/3.300V/25C`). Every other macro-level record was collected at
+20 fF. Where the read is lost between the bit line and `Q` is not measured
+yet, and nothing in the control block or the periphery is changed here; #869
+tracks both.
+
 **Write pulse >= 2 ns (row 12): met at all 27 corners.** The internal write
 pulse (`wpn` low) of the control block, swept over the full ff/tt/ss x
 -40/25/125 C x 2.97/3.30/3.63 V set on the batch fleet

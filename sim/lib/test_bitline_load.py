@@ -1,0 +1,823 @@
+#!/usr/bin/env python3
+"""Offline tests for the layout-derived bit-line load bench (issue #851):
+`sim/macro-smoke/bl_load.py` and `sim/pex/bitline-load/derive.py`.
+
+No PDK, no ngspice, no klt, no batch fleet -- synthetic `klt sim` and
+`klt extract` reports only, so they run in CI. What they pin:
+
+* the committed 20 fF deck and request still regenerate byte-identically
+  through the stand-in argument this bench added to `smoke.py`;
+* the new deck differs from that one only in the stand-in cards and the
+  probes, and its 20 fF control differs only in the probes;
+* every number in the stand-in is read from
+  `sim/pex/bitline-load/bitline-load.json`, which restates the committed
+  extraction report, whose input hash is the committed macro GDS;
+* the grader's fail-closed contract: an absent or repeated corner, a missing
+  probe and an `s_en` crossing outside its own cycle are written as
+  uncollected, a wrong word is FAIL, and the differential -- signed towards
+  the data -- never changes a word verdict.
+
+Run: python3 sim/lib/test_bitline_load.py   (or via `npm run test`)
+"""
+from __future__ import annotations
+
+import contextlib
+import copy
+import hashlib
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "sim" / "lib"))
+sys.path.insert(0, str(REPO / "sim" / "macro-smoke"))
+sys.path.insert(0, str(REPO / "sim" / "pex" / "bitline-load"))
+import bl_load as bl  # noqa: E402  (path-injected imports)
+import corner_matrix as cm  # noqa: E402
+import derive  # noqa: E402
+import smoke  # noqa: E402
+
+SMOKE_DIR = REPO / "sim" / "macro-smoke"
+PEX_DIR = REPO / "sim" / "pex" / "bitline-load"
+STANDIN = re.compile(r"^(Cblb?|XJblb?)\d+ ")
+PROBE = re.compile(r"^Bp_")
+
+
+def cards(body: str) -> list:
+    return [ln for ln in body.splitlines() if not ln.startswith("*")]
+
+
+def sha256(path: Path) -> str:
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# -- synthetic klt sim reports ------------------------------------------------
+
+T_SEN = 6.2e-9  # s_en crossing after the cycle's CLK edge
+DIFF = 0.25  # |BL - BLB| at that crossing
+
+
+def corner(process, vdd, temp, words=None, diff=DIFF, t_sen=T_SEN):
+    """One well-formed corner: every Q probe on its rail, every differential
+    `diff` volts towards the data, `s_en` crossing `t_sen` into each read."""
+    meas = []
+    for i, o in enumerate(smoke.OPS):
+        if o[6] is None:
+            continue
+        word = o[6] if words is None else words.get(i, o[6])
+        for b in range(32):
+            meas.append({"name": f"q{b}_op{i}", "value": vdd if word >> b & 1 else 0.0})
+    for i, o in bl.read_ops():
+        meas.append({"name": f"t_sen_op{i}", "value": smoke.edge(i) * 1e-9 + t_sen})
+        for b in range(32):
+            meas.append({"name": f"dbl{b}_op{i}", "value": diff if o[6] >> b & 1 else -diff})
+    return {
+        "corner_id": bl.report_label(process, vdd, temp),
+        "process": process,
+        "supply_v": {"vvdd": vdd},
+        "temperature_c": temp,
+        "status": "pass",
+        "measurements": meas,
+    }
+
+
+def full_report(**kw):
+    return {"corners": [corner(p, float(v), int(t), **kw) for p, t, v in cm.corners()]}
+
+
+def set_meas(c, name, value):
+    for m in c["measurements"]:
+        if m["name"] == name:
+            m["value"] = value
+            return
+    raise KeyError(name)
+
+
+def grade(report, subset=False):
+    """check_klt(report) -> (exit code, RESULT: lines)."""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "klt-sim-report.json"
+        path.write_text(json.dumps(report))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = bl.check_klt(str(path), subset)
+    return code, [ln for ln in buf.getvalue().splitlines() if ln.startswith("RESULT:")]
+
+
+def line_for(lines, label):
+    hits = [ln for ln in lines if f" {label} " in ln]
+    assert len(hits) == 1, f"expected exactly one line for {label}, got {hits}"
+    return hits[0]
+
+
+class CommittedDecksTest(unittest.TestCase):
+    def test_the_20ff_deck_and_request_regenerate_unchanged(self):
+        """The stand-in argument's default is the committed 20 fF pair."""
+        self.assertEqual(
+            (SMOKE_DIR / "testbench" / "tb_macro_write_read.klt.spice").read_text(), smoke.gen_klt()
+        )
+        self.assertEqual(
+            (SMOKE_DIR / "requests" / "macro_write_read.json").read_text(),
+            json.dumps(smoke.klt_request(), indent=2) + "\n",
+        )
+
+    def test_reduced_array_default_standin_is_20ff_whatever_the_rows(self):
+        out = []
+        smoke.reduced_array(out.append)
+        caps = [ln for ln in out if ln.startswith("C")]
+        self.assertEqual(len(caps), 256)
+        self.assertTrue(all(ln.endswith(" VSS 20f") for ln in caps))
+        self.assertEqual(smoke.standin_20ff(5, 61), smoke.standin_20ff(5, 1))
+
+    def test_committed_body_and_request_match_the_generator(self):
+        self.assertEqual((SMOKE_DIR / bl.BODY).read_text(), bl.gen_klt(), "run: python3 sim/macro-smoke/bl_load.py gen-klt")
+        self.assertEqual(
+            (SMOKE_DIR / bl.REQUEST).read_text(), json.dumps(bl.klt_request(), indent=2) + "\n"
+        )
+
+    def test_staged_layout_and_control_requests_select_their_own_decks(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            layout, request = root / bl.BODY, root / bl.REQUEST
+            layout.parent.mkdir()
+            request.parent.mkdir()
+            control = layout.with_name("control.spice")
+            control_request = request.with_name("control.json")
+            for standin, deck, req in (("layout", layout, request), ("20ff", control, control_request)):
+                args = ["gen-klt", "--standin", standin, "--out", str(deck), "--request-out", str(req)]
+                self.assertEqual(bl.main(args), 0)
+            for deck, req, wire in (
+                (layout, request, bl.load_doc()["wire"]["deck_ff"]),
+                (control, control_request, 20),
+            ):
+                netlist = Path(json.loads(req.read_text())["netlist"])
+                self.assertFalse(netlist.is_absolute())
+                resolved = (req.parent / netlist).resolve()
+                self.assertEqual(resolved, deck)
+                self.assertIn(f"Cbl0 BL0 VSS {wire}f", resolved.read_text().splitlines())
+
+    def test_the_deck_differs_from_the_smoke_deck_only_in_standin_and_probes(self):
+        theirs, ours = cards(smoke.gen_klt()), cards(bl.gen_klt())
+
+        def rest(lines):
+            return [ln for ln in lines if not STANDIN.match(ln) and not PROBE.match(ln)]
+
+        self.assertEqual(rest(ours), rest(theirs))
+        self.assertIn(smoke.DUT_INCLUDE, ours)
+        self.assertEqual([ln for ln in theirs if PROBE.match(ln)], [])
+        self.assertEqual(len([ln for ln in theirs if STANDIN.match(ln)]), 256)
+        self.assertEqual(len([ln for ln in ours if STANDIN.match(ln)]), 512)
+
+    def test_the_control_deck_is_the_smoke_deck_plus_probes(self):
+        theirs, ctl = cards(smoke.gen_klt()), cards(bl.gen_klt("20ff"))
+        self.assertEqual(ctl[: len(theirs)], theirs)
+        added = ctl[len(theirs) :]
+        self.assertEqual(len(added), 1 + len(bl.probed_columns()))
+        self.assertTrue(all(PROBE.match(ln) for ln in added))
+
+    def test_probes_only_read(self):
+        """A B-source output node is named only on its own card: nothing in
+        the circuit is connected to a probe."""
+        body = bl.gen_klt()
+        for ln in cards(body):
+            if PROBE.match(ln):
+                node = ln.split()[1]
+                uses = [x for x in cards(body) if re.search(rf"(?<![\w.]){re.escape(node)}(?![\w.])", x)]
+                self.assertEqual(uses, [ln])
+
+    def test_unknown_standin_is_refused(self):
+        with self.assertRaises(ValueError):
+            bl.gen_klt("56ff")
+
+
+class StandinTest(unittest.TestCase):
+    def setUp(self):
+        self.load = bl.load_doc()
+        out = []
+        smoke.reduced_array(out.append, standin=bl.standin_layout(self.load))
+        self.out = out
+
+    def test_wire_capacitor_is_the_load_files_deck_value(self):
+        wire = self.load["wire"]["deck_ff"]
+        caps = [ln for ln in self.out if ln.startswith("C")]
+        self.assertEqual(len(caps), 256)
+        self.assertEqual(caps[0], f"Cbl0 BL0 VSS {wire}f")
+        self.assertEqual(caps[-1], f"Cblb127 BLB127 VSS {wire}f")
+        self.assertEqual({ln.split()[-1] for ln in caps}, {f"{wire}f"})
+        self.assertGreater(wire, smoke.BL_STANDIN_FF)
+
+    def test_junction_cards_are_the_extracted_devices_times_the_rows_replaced(self):
+        populated = {m.group(1) for m in (re.match(r"Xr(\d+)c0 ", ln) for ln in self.out) if m}
+        replaced = smoke.ARRAY_ROWS - len(populated)
+        self.assertEqual(replaced, 61)  # rows 0, 15 and 41 are populated
+        j = self.load["junction"]
+        self.assertIn(
+            f"XJbl7 VDD VSS BL7 VSS nfet_03v3 L=0.28U W=0.24U AS={j['source_on_bit_line']['as_um2']}P "
+            f"AD={j['source_on_bit_line']['ad_um2']}P PS={j['source_on_bit_line']['ps_um']}U "
+            f"PD={j['source_on_bit_line']['pd_um']}U m={replaced}",
+            self.out,
+        )
+        self.assertIn(
+            f"XJblb7 BLB7 VSS VDD VSS nfet_03v3 L=0.28U W=0.24U AS={j['drain_on_bit_line']['as_um2']}P "
+            f"AD={j['drain_on_bit_line']['ad_um2']}P PS={j['drain_on_bit_line']['ps_um']}U "
+            f"PD={j['drain_on_bit_line']['pd_um']}U m={replaced}",
+            self.out,
+        )
+        self.assertEqual(len([ln for ln in self.out if ln.startswith("XJ")]), 256)
+
+    def test_the_multiplier_follows_the_rows_the_deck_populates(self):
+        out = []
+        smoke.reduced_array(out.append, [(0, 1, 1, 0x08, 0, 0)], standin=bl.standin_layout(self.load))
+        self.assertTrue(all(ln.endswith(" m=63") for ln in out if ln.startswith("XJ")))
+
+    def test_bit_line_side_carries_the_larger_diffusion(self):
+        """XJbl's bit line is its source, XJblb's its drain: each card puts
+        the extracted bit-line-side diffusion on the bit line."""
+        j = self.load["junction"]
+        self.assertEqual(j["source_on_bit_line"]["as_um2"], j["drain_on_bit_line"]["ad_um2"])
+        self.assertEqual(j["source_on_bit_line"]["ps_um"], j["drain_on_bit_line"]["pd_um"])
+        self.assertGreater(j["source_on_bit_line"]["as_um2"], j["source_on_bit_line"]["ad_um2"])
+
+
+class RequestTest(unittest.TestCase):
+    def test_q_probes_are_the_smoke_requests_own(self):
+        ours, theirs = bl.klt_request(), smoke.klt_request()
+        n = len(theirs["measurements"])
+        self.assertEqual(ours["measurements"][:n], theirs["measurements"])
+        for key in ("engine", "models", "corners", "analysis", "netlist_source", "options"):
+            self.assertEqual(ours[key], theirs[key])
+        self.assertEqual(ours["netlist"], "../" + bl.BODY)
+
+    def test_one_crossing_and_32_differentials_per_read(self):
+        extra = bl.diff_probes()
+        reads = [i for i, _ in bl.read_ops()]
+        self.assertEqual(reads, [3, 4, 6, 7, 9])
+        self.assertEqual(len(extra), len(reads) * 33)
+        by_name = {m["name"]: m["spice"] for m in extra}
+        self.assertEqual(len(by_name), len(extra))
+        self.assertEqual(by_name["t_sen_op3"], ".meas tran t_sen_op3 WHEN v(p_sen)=0 RISE=1 FROM=65n TO=85n")
+        # read A7: A[1:0] = 3 selects column 4b+3; read 3C: A[1:0] = 0 selects 4b
+        self.assertEqual(
+            by_name["dbl5_op3"], ".meas tran dbl5_op3 FIND v(p_d23) WHEN v(p_sen)=0 RISE=1 FROM=65n TO=85n"
+        )
+        self.assertEqual(
+            by_name["dbl5_op4"], ".meas tran dbl5_op4 FIND v(p_d20) WHEN v(p_sen)=0 RISE=1 FROM=85n TO=105n"
+        )
+
+    def test_every_measured_column_has_a_probe_and_no_other(self):
+        body = bl.gen_klt()
+        sources = {m.group(1) for m in re.finditer(r"^Bp_d(\d+) p_d\1 0 V='v\(XDUT\.BL\1\)-v\(XDUT\.BLB\1\)'$", body, re.M)}
+        measured = {m.group(1) for x in bl.diff_probes() for m in re.finditer(r"v\(p_d(\d+)\)", x["spice"])}
+        self.assertEqual(sources, measured)
+        self.assertEqual(len(sources), 64)
+        self.assertIn("Bp_sen p_sen 0 V='v(XDUT.s_en)-v(VDD)/2'", body)
+
+    def test_request_is_sharded(self):
+        self.assertEqual(bl.klt_request()["remote"], {"hosts": bl.REMOTE_HOSTS})
+
+
+class LoadFileTest(unittest.TestCase):
+    """The deck value traces to the committed report, and the report to the GDS."""
+
+    def setUp(self):
+        self.load = bl.load_doc()
+        self.report = json.loads((PEX_DIR / "extract-report.json").read_text())
+
+    def test_report_input_is_the_committed_macro_gds(self):
+        gds = REPO / "layout" / "macro" / "sram_256x32.gds"
+        self.assertEqual(self.report["file"]["path"], "layout/macro/sram_256x32.gds")
+        self.assertEqual(self.report["provenance"]["input"]["content_hash"], sha256(gds))
+        self.assertEqual(self.load["source"]["input_content_hash"], sha256(gds))
+        self.assertEqual(self.load["source"]["report"], "sim/pex/bitline-load/extract-report.json")
+        self.assertEqual(self.load["source"]["klt_version"], self.report["provenance"]["klt_version"])
+
+    def test_per_net_table_restates_the_report(self):
+        par = self.report["parasitics"]
+        nets = {n["net"]: n for n in par["nets"]}
+        self.assertEqual(sorted(nets), sorted(par["parasitics_nets"]))
+        self.assertEqual(par["lateral_coupling"], "computed")
+        lines = {k: v for k, v in nets.items() if k not in derive.SUPPLIES}
+        self.assertEqual(len(lines), 256)
+        self.assertEqual(len(nets), 256 + len(derive.SUPPLIES))
+        self.assertEqual(sorted(par["critical_nets"]), sorted(lines))
+        self.assertEqual([n["net"] for n in self.load["nets"]], sorted(lines, key=lambda k: lines[k]["net_id"]))
+        for row in self.load["nets"]:
+            src = nets[row["net"]]
+            # a scoped pass couples a bit line only to nets it was given
+            self.assertTrue(all(c["net"] in nets for c in src["coupled"]))
+            to_lines = sum(c["capacitance_ff"] for c in src["coupled"] if c["net"] in lines)
+            to_supply = sum(c["capacitance_ff"] for c in src["coupled"] if c["net"] in derive.SUPPLIES)
+            self.assertEqual(row["ground_ff"], src["capacitance_ff"])
+            self.assertEqual(row["bit_line_coupling_ff"], round(to_lines, 6))
+            self.assertEqual(row["supply_coupling_ff"], round(to_supply, 6))
+            self.assertEqual(
+                row["total_ff"],
+                round(row["ground_ff"] + row["bit_line_coupling_ff"] + row["supply_coupling_ff"], 6),
+            )
+            self.assertEqual(row["resistance_ohm"], src["resistance_ohm"])
+            self.assertEqual(row["access_devices"], 64)
+
+    def test_deck_value_is_the_largest_per_net_sum(self):
+        totals = [n["total_ff"] for n in self.load["nets"]]
+        wire = self.load["wire"]
+        self.assertEqual(wire["deck_ff"], max(totals))
+        self.assertEqual(wire["total_ff"]["min"], min(totals))
+        self.assertEqual(wire["total_ff"]["max"], max(totals))
+        self.assertEqual(wire["ground_ff"]["max"], max(n["ground_ff"] for n in self.load["nets"]))
+        self.assertEqual(
+            next(n["total_ff"] for n in self.load["nets"] if n["net"] == wire["deck_net"]), wire["deck_ff"]
+        )
+
+    def test_no_line_couples_to_its_complement_or_to_a_column_selected_with_it(self):
+        """What lets the deck lump the bit-line coupling to ground: every line
+        a bit line runs beside belongs to a column on another column select,
+        which is never read or written in the same cycle."""
+        nb = self.load["wire"]["neighbours"]
+        self.assertEqual((nb["column_selects"], nb["lines_per_column_select"]), (4, 64))
+        self.assertEqual(nb["to_own_complement_ff_max"], 0)
+        self.assertEqual(nb["to_same_column_select_ff_max"], 0)
+
+    def test_junction_geometry_is_the_committed_bitcell_extractions(self):
+        """The macro tiles the bitcell by translation, so the diffusion on a
+        macro bit line is the bitcell's own, as its committed extraction
+        (whose input is the committed bitcell GDS) reports it."""
+        cell = json.loads((REPO / "sim" / "pex" / "extract-report.json").read_text())
+        self.assertEqual(
+            cell["provenance"]["input"]["content_hash"],
+            sha256(REPO / "layout" / "bitcell" / "sram_bitcell_6t.gds"),
+        )
+        on_bl = next(d for d in cell["devices"] if d["nets"]["s"] == "BL")
+        on_blb = next(d for d in cell["devices"] if d["nets"]["d"] == "BLB")
+        j = self.load["junction"]
+        for key in ("l_um", "w_um", "as_um2", "ad_um2", "ps_um", "pd_um"):
+            self.assertEqual(j["source_on_bit_line"][key], on_bl["params"][key])
+            self.assertEqual(j["drain_on_bit_line"][key], on_blb["params"][key])
+        self.assertEqual(j["source_on_bit_line"]["devices"], 128 * 64)
+        self.assertEqual(j["drain_on_bit_line"]["devices"], 128 * 64)
+
+    def test_committed_report_omits_only_the_named_bulk(self):
+        self.assertNotIn("devices", self.report)
+        self.assertNotIn("nets", self.report)
+        self.assertIn("_note", self.report)
+        self.assertIn("_slim", self.report)
+        self.assertNotIn("leg_resistance_spread", self.report["parasitics"])
+        self.assertTrue(all("terminals" not in n for n in self.report["parasitics"]["nets"]))
+        self.assertEqual(self.report["device_count"], 53628)
+
+
+# -- derive.py on synthetic extraction reports --------------------------------
+
+
+def access(name, s, d, cell=derive.BITCELL, w=0.24, g="wl"):
+    return {
+        "name": name,
+        "class": "nfet",
+        "nets": {"s": s, "g": g, "d": d, "b": "VSS"},
+        "params": {"l_um": 0.28, "w_um": w, "as_um2": 0.1684, "ad_um2": 0.1022, "ps_um": 1.72, "pd_um": 0.96},
+        "instance_path": [{"cell": "half", "array_index": None}, {"cell": cell, "array_index": [0, 0]}],
+    }
+
+
+def line(k):
+    """Line 2p is the BL of column p and line 2p+1 its BLB; column p is on
+    column select p % 4."""
+    return f"\\$bl{k}"
+
+
+def extraction(lines=derive.BITLINES, rows=derive.ROWS):
+    devices = []
+    for k in range(lines):
+        for r in range(rows):
+            # even lines hold the device's source, odd lines its drain
+            if k % 2 == 0:
+                devices.append(access(f"$a{k}_{r}", line(k), f"\\$q{k}_{r}"))
+            else:
+                dev = access(f"$a{k}_{r}", f"\\$q{k}_{r}", line(k))
+                p = dev["params"]
+                p["as_um2"], p["ad_um2"], p["ps_um"], p["pd_um"] = 0.1022, 0.1684, 0.96, 1.72
+                devices.append(dev)
+            # the cell's pull-down: gated by this line's storage node, driving the complement's
+            devices.append(access(f"$n{k}_{r}", "VSS", f"\\$q{k ^ 1}_{r}", w=0.36, g=f"\\$q{k}_{r}"))
+        # column periphery: a precharge device and a mux device, gated by the column's select
+        sel = f"\\$csel{k // 2 % derive.MUX}"
+        devices.append(access(f"$pc{k}", line(k), "VDD", cell="precharge_slice", w=1.0, g=sel))
+        devices.append(access(f"$mux{k}", line(k), f"\\$mbl{k}", cell="io_slice", w=2.0, g=sel))
+    return {"devices": devices}
+
+
+class DeriveTest(unittest.TestCase):
+    def test_bit_lines_are_the_nets_with_one_access_device_per_row(self):
+        lines = derive.bitline_nets(extraction())
+        self.assertEqual(len(lines), 256)
+        self.assertEqual({len(v) for v in lines.values()}, {64})
+        self.assertNotIn(line(0).replace("bl", "mbl"), lines)
+
+    def test_a_short_bit_line_is_refused(self):
+        rep = extraction()
+        rep["devices"] = [d for d in rep["devices"] if d["name"] != "$a3_10"]
+        with self.assertRaises(SystemExit):
+            derive.bitline_nets(rep)
+
+    def test_a_missing_bit_line_is_refused(self):
+        with self.assertRaises(SystemExit):
+            derive.bitline_nets(extraction(lines=254))
+
+    def test_a_report_without_devices_is_refused(self):
+        with self.assertRaises(SystemExit):
+            derive.bitline_nets({"devices": []})
+
+    def test_slim_drops_the_leg_detail_and_nothing_else(self):
+        raw = {
+            "warnings": [derive.LEG_SPREAD_WARNING + "'x' differ", "another warning"],
+            "parasitics": {
+                "leg_resistance_spread": [{"net": "x"}],
+                "total_capacitance_ff": 1.5,
+                "nets": [{"net": "x", "capacitance_ff": 1.5, "coupled": [], "terminals": [{"device": "$1"}]}],
+            },
+        }
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = Path(d) / "raw.json", Path(d) / "slim.json"
+            src.write_text(json.dumps(raw))
+            self.assertEqual(derive.main(["slim", str(src), "-o", str(dst)]), 0)
+            out = json.loads(dst.read_text())
+        self.assertEqual(out["warnings"], ["another warning"])
+        self.assertEqual(out["parasitics"]["nets"], [{"net": "x", "capacitance_ff": 1.5, "coupled": []}])
+        self.assertEqual(out["parasitics"]["total_capacitance_ff"], 1.5)
+        self.assertIn("1 legs", out["_slim"])
+
+
+def pex_report():
+    """`extraction()` as the scoped parasitic pass reports it: every line 10 fF
+    to substrate (line 7: 11), 1.5 fF to the supplies, and 2 fF to the line it
+    runs beside -- the BLB of column p beside the BL of column p + 1, so the
+    first and last lines, at the array edges, have no neighbour."""
+    rep = extraction()
+    lines = [line(k) for k in range(derive.BITLINES)]
+    nets = []
+    for k, name in enumerate(lines):
+        coupled = [{"net": "VDD", "capacitance_ff": 1.0}, {"net": "VSS", "capacitance_ff": 0.5}]
+        beside = k + 1 if k % 2 else k - 1
+        if 0 <= beside < len(lines):
+            coupled.append({"net": lines[beside], "capacitance_ff": 2.0})
+        nets.append(
+            {"net": name, "net_id": k, "capacitance_ff": 10.0 + (k == 7), "resistance_ohm": 100.0, "coupled": coupled}
+        )
+    for k, name in enumerate(derive.SUPPLIES):
+        nets.append({"net": name, "net_id": 1000 + k, "capacitance_ff": 99.0, "resistance_ohm": 1.0, "coupled": []})
+    rep["parasitics"] = {"lateral_coupling": "computed", "model_revision": 4, "nets": nets}
+    rep["file"] = {"path": str(derive.REPO / "layout" / "macro" / "sram_256x32.gds")}
+    rep["provenance"] = {
+        "input": {"content_hash": "sha256:00"},
+        "klt_version": "0.0.0",
+        "klayout_version": "0.0.0",
+        "deck": {"name": "gf180mcu", "content_hash": "sha256:11"},
+    }
+    return rep, lines
+
+
+def derive_load(rep):
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d) / "raw.json", Path(d) / "load.json"
+        src.write_text(json.dumps(rep))
+        with contextlib.redirect_stdout(io.StringIO()):
+            derive.main(["load", str(src), "--report", "sim/pex/bitline-load/extract-report.json", "-o", str(dst)])
+        return json.loads(dst.read_text())
+
+
+class DeriveLoadTest(unittest.TestCase):
+    def test_per_net_sum_and_the_deck_value(self):
+        rep, lines = pex_report()
+        doc = derive_load(rep)
+        rows = {n["net"]: n for n in doc["nets"]}
+        self.assertEqual(len(rows), 256)
+        edge, heavy, plain = rows[lines[0]], rows[lines[7]], rows[lines[8]]
+        self.assertEqual(
+            (edge["ground_ff"], edge["bit_line_coupling_ff"], edge["supply_coupling_ff"], edge["total_ff"]),
+            (10.0, 0, 1.5, 11.5),
+        )
+        self.assertEqual(plain["total_ff"], 13.5)
+        self.assertEqual(heavy["total_ff"], 14.5)
+        self.assertEqual(doc["wire"]["deck_ff"], 14.5)
+        self.assertEqual(doc["wire"]["deck_net"], lines[7])
+        self.assertEqual(doc["wire"]["total_ff"]["min"], 11.5)
+        self.assertEqual(doc["source"]["layout"], "layout/macro/sram_256x32.gds")
+        self.assertEqual(doc["source"]["input_content_hash"], "sha256:00")
+        j = doc["junction"]
+        self.assertEqual((j["source_on_bit_line"]["bit_line_terminal"], j["source_on_bit_line"]["devices"]), ("S", 8192))
+        self.assertEqual((j["drain_on_bit_line"]["bit_line_terminal"], j["drain_on_bit_line"]["devices"]), ("D", 8192))
+        self.assertEqual(j["drain_on_bit_line"]["ad_um2"], 0.1684)
+        self.assertEqual(j["drain_on_bit_line"]["as_um2"], 0.1022)
+
+    def test_neighbour_classes_are_recorded(self):
+        """Coupling to a line's own complement, or to a line of a column on
+        the same column select, is reported as such: neither can be lumped to
+        ground without saying so."""
+        rep, lines = pex_report()
+        nb = derive_load(rep)["wire"]["neighbours"]
+        self.assertEqual((nb["column_selects"], nb["lines_per_column_select"]), (4, 64))
+        self.assertEqual((nb["to_own_complement_ff_max"], nb["to_same_column_select_ff_max"]), (0.0, 0.0))
+        rep["parasitics"]["nets"][4]["coupled"] += [
+            {"net": lines[5], "capacitance_ff": 0.7},  # column 2's own BLB
+            {"net": lines[12], "capacitance_ff": 0.4},  # column 6, also on select 2
+            {"net": lines[6], "capacitance_ff": 0.9},  # column 3, select 3
+        ]
+        nb = derive_load(rep)["wire"]["neighbours"]
+        self.assertEqual((nb["to_own_complement_ff_max"], nb["to_same_column_select_ff_max"]), (0.7, 1.1))
+
+    def test_lines_that_do_not_pair_or_group_are_refused(self):
+        rep, _ = pex_report()
+        rep["devices"].append(access("$stray", "VSS", "\\$q9_0", w=0.36, g="\\$q4_0"))
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+        rep, _ = pex_report()
+        rep["devices"] = [d for d in rep["devices"] if d["name"] not in ("$pc3", "$mux3")]
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+        rep, _ = pex_report()
+        next(d for d in rep["devices"] if d["name"] == "$pc3")["nets"]["g"] = "\\$csel0"
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+
+    def test_a_pass_that_measured_other_nets_is_refused(self):
+        """The net names are the run's own: a table of bit lines the run did
+        not measure, or of nets that are not its bit lines, is not written."""
+        rep, _ = pex_report()
+        rep["parasitics"]["nets"].pop(3)
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+        rep, _ = pex_report()
+        rep["parasitics"]["nets"] = [n for n in rep["parasitics"]["nets"] if n["net"] != "VDD"]
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+        rep, _ = pex_report()
+        rep["parasitics"]["nets"].append({"net": "wl", "net_id": 5000, "capacitance_ff": 1.0, "coupled": []})
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+
+    def test_coupling_to_an_unscoped_net_is_refused(self):
+        rep, _ = pex_report()
+        rep["parasitics"]["nets"][5]["coupled"].append({"net": "wl", "capacitance_ff": 0.3})
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+
+    def test_a_pass_without_lateral_coupling_is_refused(self):
+        rep, _ = pex_report()
+        rep["parasitics"]["lateral_coupling"] = "skipped"
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+
+    def test_a_layout_outside_the_repository_is_refused(self):
+        rep, _ = pex_report()
+        rep["file"] = {"path": "/nonexistent/elsewhere/sram_256x32.gds"}
+        with self.assertRaises(SystemExit):
+            derive_load(rep)
+
+
+class GradeTest(unittest.TestCase):
+    def assert_q0_op3_unmeasured(self, c):
+        rep = {"corners": [c]}
+        code, lines = grade(rep, subset=True)
+        self.assertEqual(code, 2)
+        self.assertIn("OPEN (words_bad=0 unmeasured_bits=1 undefined_bits=0)", lines[0])
+        self.assertIn("sampled bits = 223: a 1 read as 0 in 0, a 0 read as 1 in 0", lines[1])
+        row, = bl.grade_report(rep, subset=True)
+        self.assertIn("op3 (1 unmeasured, 0 undefined)", bl._word_summary(row["read"]["words"]))
+
+    def test_only_the_requested_q_probe_name_supplies_a_bit(self):
+        for alias in ("q00_op3", "q0_op03", None):
+            with self.subTest(alias=alias):
+                c = corner("tt", 3.3, 25)
+                next(m for m in c["measurements"] if m["name"] == "q0_op3")["name"] = alias
+                self.assert_q0_op3_unmeasured(c)
+
+    def test_alias_cannot_hide_a_measured_wrong_q_bit(self):
+        c = corner("tt", 3.3, 25, words={3: 0xDEADBEEE})
+        c["measurements"].append({"name": "q00_op3", "value": 3.3})
+        rep = {"corners": [c]}
+        code, lines = grade(rep, subset=True)
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL (words_bad=1 unmeasured_bits=0 undefined_bits=0)", lines[0])
+        self.assertIn("sampled bits = 224: a 1 read as 0 in 1, a 0 read as 1 in 0", lines[1])
+        row, = bl.grade_report(rep, subset=True)
+        self.assertEqual(row["read"]["words"][0].value, 0xDEADBEEE)
+
+    def test_duplicate_q_probe_is_unmeasured_in_either_order(self):
+        for first, second in ((0.0, 3.3), (3.3, 0.0), (3.3, 3.3), (None, 3.3), (3.3, None)):
+            with self.subTest(first=first, second=second):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, "q0_op3", first)
+                c["measurements"].append({"name": "q0_op3", "value": second})
+                self.assert_q0_op3_unmeasured(c)
+
+    def test_unusable_q_probe_is_unmeasured(self):
+        for value in (10**400, "1e400", "NaN", "-Infinity", "invalid", True):
+            with self.subTest(value=value):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, "q0_op3", value)
+                self.assert_q0_op3_unmeasured(c)
+
+    def test_full_well_formed_report_passes_and_names_the_minimum(self):
+        rep = full_report()
+        set_meas(rep["corners"][7], "dbl4_op6", 0.123 if smoke.OPS[6][6] >> 4 & 1 else -0.123)
+        code, lines = grade(rep)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(lines), 27 + 3)
+        self.assertEqual(lines[-1], "RESULT: smoke = PASS over 27 corners")
+        sampled = 27 * 32 * sum(o[6] is not None for o in smoke.OPS)
+        self.assertEqual(lines[-3], f"RESULT: sampled bits = {sampled}: a 1 read as 0 in 0, a 0 read as 1 in 0")
+        label = rep["corners"][7]["corner_id"]
+        self.assertIn(f"differential minimum = 123.0 mV at {label} ", lines[-2])
+        self.assertIn("op6 [read A7 after mask] bit 4", lines[-2])
+        self.assertIn("recorded, not graded", lines[-2])
+        self.assertIn("diff_read1_min=250.0mV", lines[0])
+        self.assertIn("diff_read0_min=250.0mV", lines[0])
+
+    def test_differential_is_signed_towards_the_data(self):
+        """A pair split the wrong way is negative for either polarity."""
+        for bit_value in (1, 0):
+            op = 3
+            bit = next(b for b in range(32) if (smoke.OPS[op][6] >> b & 1) == bit_value)
+            rep = full_report()
+            set_meas(rep["corners"][0], f"dbl{bit}_op{op}", -0.04 if bit_value else 0.04)
+            d = bl.grade_diff(rep["corners"][0])
+            self.assertEqual(d[f"read{bit_value}"], (-0.04, op, bit))
+            self.assertAlmostEqual(d[f"read{1 - bit_value}"][0], DIFF)
+            code, lines = grade(rep)
+            self.assertEqual(code, 0, "the differential is recorded, not graded")
+            self.assertIn("differential minimum = -40.0 mV", lines[-2])
+
+    def test_wrong_word_fails_and_keeps_the_differential(self):
+        rep = full_report()
+        rep["corners"][2] = corner("ff", 3.63, -40, words={3: 0xDEADBEEE})
+        label = rep["corners"][2]["corner_id"]
+        code, lines = grade(rep)
+        self.assertEqual(code, 1)
+        row = line_for(lines, label)
+        self.assertIn(" FAIL (words_bad=1 ", row)
+        self.assertIn("diff_read1_min=250.0mV", row)
+        self.assertEqual(lines[-1], "RESULT: smoke = FAIL over 27 corners")
+        # DEADBEEF read as DEADBEEE: one 1 read as 0, at this corner only
+        self.assertTrue(lines[-3].endswith(": a 1 read as 0 in 1, a 0 read as 1 in 0"))
+
+    def test_words_read_names_the_direction_of_every_wrong_bit(self):
+        c = corner("ss", 2.97, -40, words={3: 0xFFFFFFFF, 4: 0x12345670})
+        got = bl.words_read(c)
+        self.assertEqual(got["words"][0], bl.SampledWord(3, 0xDEADBEEF, 0xFFFFFFFF, 0, 0))
+        self.assertEqual(got["sampled"], 32 * len(got["words"]))
+        self.assertEqual(got["zero_as_one"], 32 - bin(0xDEADBEEF).count("1"))
+        self.assertEqual(got["one_as_zero"], 1)
+        # a bit without a value is in neither count, and not in `sampled`
+        set_meas(c, "q3_op4", None)
+        got = bl.words_read(c)
+        self.assertEqual((got["sampled"], got["one_as_zero"]), (32 * len(got["words"]) - 1, 0))
+
+    def test_absent_corner_is_written_as_uncollected(self):
+        rep = full_report()
+        gone = rep["corners"].pop(11)["corner_id"]
+        code, lines = grade(rep)
+        self.assertEqual(code, 2)
+        row = line_for(lines, gone)
+        self.assertIn(" OPEN (uncollected: corner absent from the report) differential uncollected", row)
+        self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 27 corners")
+
+    def test_repeated_corner_is_not_graded(self):
+        rep = full_report()
+        rep["corners"].append(copy.deepcopy(rep["corners"][0]))
+        code, lines = grade(rep)
+        self.assertEqual(code, 2)
+        self.assertIn("uncollected: corner carried 2 times", line_for(lines, rep["corners"][0]["corner_id"]))
+
+    def test_off_matrix_corner_is_a_row(self):
+        rep = full_report()
+        rep["corners"].append(corner("tt", 3.0, 25))
+        code, lines = grade(rep)
+        self.assertEqual(code, 2)
+        self.assertIn("corner outside the ratified matrix", line_for(lines, "tt/3.000V/25C"))
+        self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 28 corners")
+
+    def test_missing_probe_leaves_the_words_graded_and_the_differential_uncollected(self):
+        rep = full_report()
+        set_meas(rep["corners"][5], "dbl9_op7", None)
+        code, lines = grade(rep)
+        self.assertEqual(code, 2)
+        row = line_for(lines, rep["corners"][5]["corner_id"])
+        self.assertIn(" PASS (", row)
+        self.assertIn("differential uncollected (1 probes without a value)", row)
+
+    def test_s_en_crossing_outside_its_cycle_discards_that_reads_probes(self):
+        for t in (None, smoke.edge(4) * 1e-9 + 1e-9):  # no value / the next cycle's crossing
+            rep = full_report()
+            set_meas(rep["corners"][5], "t_sen_op3", t)
+            d = bl.grade_diff(rep["corners"][5])
+            self.assertFalse(d["collected"])
+            self.assertEqual(d["missing"], 33)
+            self.assertNotIn(3, d["t_sen"])
+            self.assertEqual(grade(rep)[0], 2)
+
+    def test_repeated_measurement_name_is_unmeasured(self):
+        rep = full_report()
+        c = rep["corners"][0]
+        c["measurements"].append({"name": "dbl0_op3", "value": 0.9})
+        c["measurements"].append({"name": "dbl0_op3", "value": 0.8})
+        d = bl.grade_diff(c)
+        self.assertEqual(d["missing"], 1)
+
+    def test_null_first_duplicate_cannot_supply_a_differential(self):
+        c = corner("tt", 3.3, 25)
+        c["measurements"].insert(0, {"name": "dbl0_op3", "value": None})
+        code, lines = grade({"corners": [c]}, subset=True)
+        self.assertEqual(code, 2)
+        self.assertIn("differential uncollected (1 probes without a value)", lines[0])
+
+    def test_unusable_differentials_are_uncollected(self):
+        for value in ("NaN", "Infinity", "-Infinity", "invalid", False):
+            with self.subTest(value=value):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, "dbl0_op3", value)
+                code, lines = grade({"corners": [c]}, subset=True)
+                self.assertEqual(code, 2)
+                self.assertIn("differential uncollected (1 probes without a value)", lines[0])
+
+    def test_s_en_time_is_relative_to_the_cycles_own_edge(self):
+        d = bl.grade_diff(corner("tt", 3.3, 25))
+        self.assertEqual(sorted(d["t_sen"]), [3, 4, 6, 7, 9])
+        for t in d["t_sen"].values():
+            self.assertAlmostEqual(t, T_SEN)
+
+    def test_subset_grades_only_the_corners_carried(self):
+        rep = {"corners": [corner("tt", 3.3, 25)]}
+        code, lines = grade(rep, subset=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[-1], "RESULT: smoke = PASS over 1 corners")
+        self.assertEqual(grade(rep)[0], 2)
+
+    def test_empty_report_is_open(self):
+        code, lines = grade({"corners": []})
+        self.assertEqual(code, 2)
+        self.assertEqual(len(lines), 27 + 1)
+
+    def test_empty_subset_is_open(self):
+        for rep in ({}, {"corners": []}):
+            with self.subTest(rep=rep):
+                code, lines = grade(rep, subset=True)
+                self.assertEqual(code, 2)
+                self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 0 corners")
+
+
+class TableTest(unittest.TestCase):
+    def render(self, rep):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "r.json"
+            path.write_text(json.dumps(rep))
+            return bl.table(str(path)).splitlines()
+
+    def test_27_rows_in_matrix_order_with_both_polarities(self):
+        rows = self.render(full_report())
+        self.assertEqual(rows[0], "| " + " | ".join(bl.TABLE_HEAD) + " |")
+        self.assertEqual(len(rows), 2 + 27)
+        labels = [r.split("|")[1].strip().strip("`") for r in rows[2:]]
+        self.assertEqual(labels, [bl.report_label(p, v, t) for p, t, v in cm.corners()])
+        self.assertTrue(all(r.count("|") == len(bl.TABLE_HEAD) + 1 for r in rows))
+        self.assertIn("| PASS | 250.0 (op", rows[2])
+        self.assertIn("| 6.20..6.20 | as expected |", rows[2])
+
+    def test_a_failing_corner_shows_the_words_it_read(self):
+        rep = full_report()
+        every = {i: 0xFFFFFFFF for i, o in enumerate(smoke.OPS) if o[6] is not None}
+        rep["corners"][0] = corner("ff", 2.97, -40, words={**every, 3: 0xDEBDFEFF})
+        rows = self.render(rep)
+        self.assertTrue(rows[2].endswith(f"| DEBDFEFF FFFFFFFF x{len(every) - 1} |"), rows[2])
+        self.assertIn("| FAIL (words_bad=", rows[2])
+
+    def test_missing_and_undefined_bits_identify_the_affected_word(self):
+        for probe, value, status, counts in (
+            ("q4_op3", None, "OPEN", "1 unmeasured, 0 undefined"),
+            ("q0_op3", 2.0, "FAIL", "0 unmeasured, 1 undefined"),
+        ):
+            with self.subTest(probe=probe):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, probe, value)
+                row = next(r for r in self.render({"corners": [c]}) if c["corner_id"] in r)
+                self.assertIn(f"| {status} (", row)
+                self.assertIn(f"| op3 ({counts}) 12345678 x2", row)
+                self.assertNotIn("as expected", row)
+
+    def test_uncollected_rows_say_so(self):
+        rep = full_report()
+        gone = rep["corners"].pop(0)["corner_id"]
+        set_meas(rep["corners"][0], "dbl0_op3", None)
+        rows = self.render(rep)
+        self.assertEqual(len(rows), 2 + 27)
+        self.assertEqual(
+            rows[2],
+            f"| `{gone}` | OPEN (uncollected: corner absent from the report) | uncollected | uncollected | uncollected | uncollected |",
+        )
+        self.assertIn("| PASS | uncollected (1 probes without a value) |", rows[3])
+
+
+if __name__ == "__main__":
+    unittest.main()

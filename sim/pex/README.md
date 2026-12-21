@@ -624,6 +624,18 @@ convention or otherwise -- the *tool*-side gap klayout-tools#1255 tracks
 (a silent vacuous pass rather than a loud refusal) is still worth fixing
 upstream, independent of this repo-side conclusion.
 
+## `bitline-load/` -- the load on one macro bit line (issue #851)
+
+Not a T1 item-7 artifact and not a bitcell extraction: `bitline-load/` runs
+`klt extract --parasitics` on the **macro** layout of record
+(`layout/macro/sram_256x32.gds`), scoped to its 256 bit lines and the supply
+nets, and reduces the report to the per-bit-line wire capacitance (51.576794 fF
+on the heaviest line) and the access-device diffusion on the line. Its
+consumer is `sim/macro-smoke/bl_load.py`, which loads the macro smoke deck's
+bit lines with it in place of the 20 fF stand-in. See
+[`bitline-load/README.md`](bitline-load/README.md) for the arithmetic, the two
+passes and what the lumped model leaves out.
+
 ## Follow-up
 
 - **klayout-tools#1255** -- the two structural `klt pex` gaps in
@@ -648,6 +660,10 @@ upstream, independent of this repo-side conclusion.
   `env_provenance.repo_relative_path` defines, never an absolute path), so
   the rewrite was removed in #492 and the committed report is exactly the
   bytes `klt pex` wrote (see that script's own comments for both).
+- **klayout-tools#10207** -- a parasitic pass cannot be scoped to an
+  unlabelled net in one run (the `$N` placeholder is only known after an
+  extraction), so `bitline-load/generate.sh` extracts twice. Filed during
+  #851; the cost of the unscoped pass it avoids is klayout-tools#9372.
 - **gf180-sram#106** -- re-extract and re-run everything in this directory
   against the issue #103 bitcell revision. **Done** -- see "Freshness"
   above.

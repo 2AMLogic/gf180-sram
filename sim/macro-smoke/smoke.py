@@ -79,12 +79,25 @@ def pwl(values, vdd="VDDC"):
     return "PWL(" + " ".join(pts) + ")"
 
 
-def reduced_array(w, ops=None):
+ARRAY_ROWS = 64  # wordlines of the array the reduced one stands in for
+
+
+def standin_20ff(p, rows_replaced):
+    """The stand-in every committed deck uses: one 20 fF capacitor per bit
+    line of column pair `p`, whatever the number of rows it replaces."""
+    return [f"Cbl{p} BL{p} VSS {BL_STANDIN_FF}f", f"Cblb{p} BLB{p} VSS {BL_STANDIN_FF}f"]
+
+
+def reduced_array(w, ops=None, standin=standin_20ff):
     """The reduced `sram_64x128_array`: only the rows `ops` addresses, 20 fF stand-ins.
 
-    `ops` is an OPS-shaped cycle table; the default is this bench's own OPS."""
+    `ops` is an OPS-shaped cycle table; the default is this bench's own OPS.
+    `standin(p, rows_replaced)` returns the cards that load column pair `p`'s
+    two bit lines in place of the `rows_replaced` rows left unpopulated; the
+    default is the 20 fF capacitor pair (#851 measures another load through
+    sim/macro-smoke/bl_load.py)."""
     rows = sorted({o[3] >> 2 for o in (OPS if ops is None else ops)})
-    pins = [f"WL{r}" for r in range(64)]
+    pins = [f"WL{r}" for r in range(ARRAY_ROWS)]
     for p in range(128):
         pins += [f"BL{p}", f"BLB{p}"]
     w(".subckt sram_64x128_array " + " ".join(pins) + " VDD VSS")
@@ -92,8 +105,8 @@ def reduced_array(w, ops=None):
         for p in range(128):
             w(f"Xr{r}c{p} BL{p} BLB{p} WL{r} VDD VSS bitcell_6t")
     for p in range(128):
-        w(f"Cbl{p} BL{p} VSS {BL_STANDIN_FF}f")
-        w(f"Cblb{p} BLB{p} VSS {BL_STANDIN_FF}f")
+        for card in standin(p, ARRAY_ROWS - len(rows)):
+            w(card)
     w(".ends")
 
 
@@ -113,14 +126,15 @@ BANNER = [
 DUT_INCLUDE = ".include './sram_256x32.noarray.spice'"
 
 
-def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE):
+def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE, standin=standin_20ff):
     """klt sim circuit BODY of the same testbench (issue #217): no corner.inc,
     .tran, .meas or .end. The supply is `VVDD` (altered by the request's
     `corners.supply_v.vvdd` axis); every stimulus is a 0..1 PWL scaled by
     V(VDD) through a B-source, since a body cannot use `.param VDDC`.
     `banner` is the list of leading comment lines and `dut_include` the DUT
     include card that follows them; the defaults are this deck's own, and a
-    caller reusing the circuit under its own heading supplies both."""
+    caller reusing the circuit under its own heading supplies both. `standin`
+    is reduced_array()'s bit-line stand-in, 20 fF by default."""
     out = list(banner)
     w = out.append
     w(dut_include)
@@ -129,7 +143,7 @@ def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE):
         w(f".param {p}")
     w("VVDD VDD 0 DC 3.3")
     w("VVSS VSS 0 DC 0")
-    reduced_array(w)
+    reduced_array(w, standin=standin)
     w("")
     n = len(OPS)
     clk = ["0 0"]

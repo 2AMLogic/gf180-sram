@@ -79,3 +79,48 @@ gives it a PASS.
 
 Runs are about 40 s per corner (control) and 5-6 min per corner (macro) on the
 workers; the committed records give the exact `klt sim` command lines.
+
+## Layout-derived bit-line load (issue #851)
+
+Everything above loads each bit line with 20 fF in place of the rows the
+reduced array leaves out. `bl_load.py` generates the same body (it imports
+`smoke.py`'s `gen_klt()`) with two differences and nothing else:
+
+- the stand-in is what `sim/pex/bitline-load/` extracts from
+  `layout/macro/sram_256x32.gds`: 51.576794 fF of wire per line (the heaviest
+  of the 256 extracted bit-line nets, as one capacitor to `VSS`) and one off
+  access device per replaced row, as the extracted device card with `m=61`
+  (the deck populates rows 0, 15 and 41 of 64; wordline at `VSS`, storage side
+  at `VDD`). `sim/pex/bitline-load/README.md` has the arithmetic and what the
+  extraction does not model;
+- probe sources, and per read cycle the time `s_en` rises through VDD/2 and
+  the selected column's `BL - BLB` at that instant, for all 32 bits.
+
+| Request | Body | Record | Result |
+|---|---|---|---|
+| `requests/macro_write_read_blload.json` | `testbench/tb_macro_write_read_blload.klt.spice` (+ `sram_256x32.noarray.spice`) | `records/20261221-175221-518770e.md` | **0/27 corners return the expected words.** Every wrong bit is a 0 read as 1 (2,400 of the 2,430 sampled bits that should read 0; no 1 is read as 0). The bit lines had split the right way at every corner when `s_en` rose: 243.3 mV at the smallest (`ss/2.970V/-40C`). Filed as #869 |
+
+The control is the same deck with the committed stand-in (`bl_load.py gen-klt
+--standin 20ff`, which is `tb_macro_write_read.klt.spice`'s cards plus the
+probes). At `tt/3.300V/25C`, run once on the fleet and once on a local
+simulator build, it returns the seven words of the committed 20 fF
+record, with 519.7 / 563.8 mV on the bit lines at `s_en` against 290.4 /
+337.9 mV at the layout-derived load. So the 20 fF results above stand as what
+they are -- results at a 20 fF stand-in -- and the read does not survive the
+load the layout puts on a bit line.
+
+`bl_load.py check-klt <klt-sim-report.json>` prints one `RESULT:` line per
+ratified corner (word verdict from the shared OPS grader, the smallest
+differential of each polarity), the tally of wrong bits by direction, the
+overall minimum and its corner. Exit `1` if any corner's words fail, `2` if a
+corner or a probe is uncollected, `0` otherwise. The differential is signed
+towards the stored data and is **recorded, not graded**: no ratified number
+exists for it, and sense-amp offset is a Monte Carlo question
+(`spec/statistical-treatment-decision.md`). `bl_load.py table <report>` renders
+the record's per-corner table.
+
+The record does not say where between the bit line and `Q` the read is lost
+(the sense node and `q_clk` are not probed), carries no wire resistance, and
+measures load, not the leakage of the unselected cells; its Limits list the
+rest. The 27-corner sweep is a batch submit (the request carries
+`remote.hosts: 14`); the record gives the command line.
