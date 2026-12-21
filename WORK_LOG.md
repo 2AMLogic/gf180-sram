@@ -11,6 +11,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-21
+
+- **Issue #247** (closed): Assemble the sram_256x32 macro GDS with pins, macro DRC and LVS
+
 ### 2026-12-19
 
 - **PR #825**: refactor(sim): mint envelope verdicts via the shared signoff verdict
