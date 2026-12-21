@@ -81,6 +81,14 @@ happens to contain, and prints one `RESULT:` line per corner:
 Exit `1` on any `FAIL`, `2` if only `OPEN` rows remain, `0` on all-`PASS`. A
 26-corner report cannot exit `0`.
 
+A report row is matched to the matrix on its numeric axes (the shared corner
+index in `sim/lib/klt_bench.py`): the supply to the millivolt and the
+temperature as the report carries it. `25` and `25.0` are the same point; a
+row at `25.75` or `-40.5` is outside the matrix and does not stand in for the
+`25` or `-40` corner, which stays `corner absent from report`. A row outside
+the matrix is printed under its own axes (`tt/3.300V/25.75C`), followed by
+`reported as <corner_id>` when the report labels it differently.
+
 ## Running it
 
 The 27-corner sweep is a batch submit — never a local multi-corner loop:

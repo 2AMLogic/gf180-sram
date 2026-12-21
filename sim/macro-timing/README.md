@@ -1,4 +1,4 @@
-# sim/macro-timing — macro pin timing for the Liberty tables (issue #559)
+# sim/macro-timing — macro pin timing for the Liberty tables (issues #559, #840)
 
 The Liberty generator in #200 needs measured timing at the external pins of
 the 256 x 32 1RW SRAM: when `Q` crosses its output threshold after the
@@ -35,7 +35,8 @@ unmodified macro netlist.
 | `arc_a_r`, `arc_a_w` | setup and hold of `A` in read mode (`GWEN`=1) and write mode (`GWEN`=0) | 11, 19 |
 | `arc_cen_r`, `arc_cen_w` | setup and hold of `CEN` in read and write mode | 14, 17 |
 | `arc_gwen_r`, `arc_gwen_w` | setup and hold of `GWEN` in read (`GWEN`=1) and write (`GWEN`=0) mode | 14, 17 |
-| `arc_d` | setup and hold of `D` in write mode, 32 parallel trials per sweep | 9 |
+| `arc_d` | setup and hold of `D` in write mode, 32 parallel trials per sweep: the edge captures 1 (setup of a rising `D`, hold of a falling one) | 9 |
+| `arc_d_zero` | the opposite data polarity of `arc_d` (issue #840), same grid: the word is written all ones and read back, then the edge must capture 0 (setup of a falling `D`, hold of a rising one) and a read shows whether it did | 11 |
 | `arc_wen` | setup and hold of `WEN` in write mode, 32 parallel trials per sweep | 10 |
 
 Every input is registered inside the macro by the same `dff` cell on the same
@@ -88,11 +89,22 @@ bus-wide or opposite-polarity constraint:
   never transition in these trials.
 - `CEN`, `GWEN`: one polarity each (arrival at the capturing level for setup,
   departure from it for hold).
-- `D`: setup is a rising input (`0 -> 1`), hold a falling one (`1 -> 0`);
-  `WEN`: setup is a falling input (`1 -> 0`, write enabled), hold a rising one.
-  The opposite polarities are not measured. Each bit supplies one offset per
-  sweep, so a bit's offset and its position are confounded and bit-to-bit
-  equivalence is not shown.
+- `D`: `arc_d` measures setup of a rising input (`0 -> 1`) and hold of a
+  falling one (`1 -> 0`), the edge capturing 1 over a word of zeros;
+  `arc_d_zero` measures the other two, setup of a falling input and hold of a
+  rising one, the edge capturing 0 over a word of ones. The two decks are
+  separate records: a corner has the second pair only where `arc_d_zero`'s
+  own row for it is a complete sweep with two clean brackets.
+- `WEN`: setup is a falling input (`1 -> 0`, write enabled), hold a rising one.
+  The opposite polarity is not measured.
+- `D` and `WEN`: each bit supplies one offset per sweep, so a bit's offset and
+  its position are confounded and bit-to-bit equivalence is not shown.
+
+A write trial must be told apart from a write that did nothing. `arc_d`
+restores the word to zeros and expects ones; `arc_d_zero` restores it to ones,
+reads it back (the precondition: a sweep whose word did not read all ones is
+OPEN at every offset, never failed) and expects zeros, so a bit that still
+reads 1 is a missed write and a bit that reads 0 a captured one.
 
 The record's `Measured envelope` table derives every summary range from the
 graded rows; quote it, not hand-typed figures.
@@ -158,6 +170,10 @@ grade as one table: each corner is read from the first report that has
 values for it, and `record` opens with a `Sources` table naming the report
 behind every corner and the diagnostic of every corner still not collected.
 
+`record --no-pulse-widths` leaves out the reused `CLK` width table: a record
+that adds one deck to an earlier collection (`arc_d_zero`) prints the tables
+of the decks it grades and nothing it did not collect.
+
 `check-klt` exits 1 on any FAIL (a word mismatch, an undefined bit, a
 missing `Q` crossing, or a glitch -- a crossing against the read's direction,
 reported as `glitch=` with each crossing's edge and time, apart from `missing=`), 2 if only OPEN rows remain, 0 when
@@ -170,7 +186,10 @@ report carries more than once is `OPEN` as `duplicate corner in report` in
 `check-klt` and in every `record` table: none of its copies is graded, so no
 verdict, recorded bound or envelope range depends on row order. A supply off
 the matrix grid (`3.301 V`, say) fills no row -- that corner is `not
-collected`.
+collected`. Nor does a temperature off the grid: the temperature is joined as
+the report carries it, so `-40` and `-40.0` are the same row and a row at
+`-40.5` or `25.75` leaves the `-40` or `25` corner `not collected`, for
+`followup` to request again.
 
 The reused `CLK` high / low width table is the pulse record's `Result`
 table under its pulse header, read by `sim/lib/record_markdown.py` -- the
@@ -193,3 +212,4 @@ physical evidence.
 |---|---|
 | `records/20261207-002231-6b85c777.md` | first campaign (243 corner-runs): CLK-to-Q 2.485 .. 5.845 ns rising and 2.466 .. 5.795 ns falling at 24 of 27 corners with the 20 fF load; every measured corner of every arc puts the capture window after the external edge -- `D` and `WEN` resolve it to 0.1 ns (`D`: `-0.70 < T_su <= -0.30` and `+0.20 < T_h <= +0.70` ns; `WEN`: `-0.50 < T_su <= -0.20` and `+0.30 < T_h <= +0.60` ns, each over the corners it measured), `A`, `CEN` and `GWEN` confirm `-0.75 < T_su <= 0` and `0 < T_h <= +0.75` ns in read and write mode; `CLK` high / low widths reused from `sim/min-clock-pulse`. Collection stopped at the campaign's time box: 3 to 12 corners per deck are explicit not-collected rows (fleet capacity), `clkq_c100` was not run |
 | `records/20261207-161405-0f6deee1.md` | follow-up collection (100 corner-runs): the 73 corner-runs the first record lists as not collected, re-collected from requests that hold only those pairs, and the 100 fF `Q` load point at all 27 corners; every deck is now 27 of 27 with no failed or unmeasured corner. CLK-to-Q over 27 corners: 2.485 .. 5.845 ns rising and 2.466 .. 5.795 ns falling at 20 fF, 2.888 .. 6.691 ns rising and 2.843 .. 6.544 ns falling at 100 fF; every measured corner of every arc still puts the capture window after the external edge -- `D`: `-0.70 < T_su <= -0.60` .. `-0.40 < T_su <= -0.30` and `+0.20 < T_h <= +0.30` .. `+0.60 < T_h <= +0.70` ns, `WEN`: `-0.70 < T_su <= -0.60` .. `-0.30 < T_su <= -0.20` and `+0.30 < T_h <= +0.40` .. `+0.60 < T_h <= +0.70` ns (each range over the 27 corners' brackets), `A`, `CEN` and `GWEN` confirm `-0.75 < T_su <= 0` and `0 < T_h <= +0.75` ns in read and write mode at every corner; `CLK` high / low widths reused from `sim/min-clock-pulse`. The tables are the merged 27-corner view of both collections, and a `Sources` table names the report behind every corner |
+| `records/20261221-162319-8bb55827.md` | the `arc_d_zero` deck (issue #840, 27 corner-runs, one request): the two `D` transitions the first two records list as not exercised. The word is written all ones and read back, the edge must capture zeros, and a read tells a missed write from a captured one. Every corner is a complete sweep with two clean brackets and no precondition miss: setup of a falling `D` closes at -0.60 .. -0.20 ns (open end -0.70 .. -0.30 ns) and hold of a rising `D` at +0.40 .. +0.80 ns (open end +0.30 .. +0.70 ns) over the 27 corners; 207 min of simulation. Same DUT bytes, reduced array, 20 fF `Q` load, 0.1 ns slew and offset grid as `arc_d`, whose rising-setup and falling-hold brackets stand as recorded; the reduced-array and one-offset-per-bit limits apply unchanged |

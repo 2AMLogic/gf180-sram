@@ -492,6 +492,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -504,6 +514,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -1079,6 +1099,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -1091,6 +1121,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -1666,6 +1706,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -1678,6 +1728,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -2253,6 +2313,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -2265,6 +2335,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -2840,6 +2920,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -2852,6 +2942,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -3427,6 +3527,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -3439,6 +3549,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -4014,6 +4134,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -4026,6 +4156,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -4601,6 +4741,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -4613,6 +4763,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -5188,6 +5348,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -5200,6 +5370,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -5775,6 +5955,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -5787,6 +5977,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -6362,6 +6562,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -6374,6 +6584,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -6949,6 +7169,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -6961,6 +7191,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -7536,6 +7776,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -7548,6 +7798,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -8123,6 +8383,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -8135,6 +8405,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -8710,6 +8990,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -8722,6 +9012,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -9297,6 +9597,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -9309,6 +9619,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -9884,6 +10204,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -9896,6 +10226,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -10471,6 +10811,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -10483,6 +10833,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -11058,6 +11418,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -11070,6 +11440,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -11645,6 +12025,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -11657,6 +12047,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -12232,6 +12632,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -12244,6 +12654,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -12819,6 +13239,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -12831,6 +13261,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -13406,6 +13846,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -13418,6 +13868,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -13993,6 +14453,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -14005,6 +14475,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -14580,6 +15060,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -14592,6 +15082,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -15167,6 +15667,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -15179,6 +15689,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
@@ -15754,6 +16274,16 @@
                     1,
                     1
                   ]
+                },
+                {
+                  "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
                 }
               ]
             },
@@ -15766,6 +16296,16 @@
               "tables": [
                 {
                   "name": "fall_constraint(scalar)",
+                  "template": "scalar",
+                  "value_count": 1,
+                  "dimension": 0,
+                  "shape": [
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "name": "rise_constraint(scalar)",
                   "template": "scalar",
                   "value_count": 1,
                   "dimension": 0,
