@@ -989,7 +989,9 @@ class FollowupTest(unittest.TestCase):
         base = REPO / "sim/macro-timing/corners/20261207-002231-6b85c777"
         committed = {p.stem: json.loads(p.read_text()) for p in (mt.FOLLOWUP_DIR).glob("*.json")}
         paths = sorted(base.glob("*/report.json"))
-        self.assertEqual(len(paths), len(mt.DECKS) - 1)  # clkq_c100 was never run
+        # clkq_c100 was never run in that campaign, and the transition decks
+        # are the later collection of their own (issue #838)
+        self.assertEqual(len(paths), len(mt.DECKS) - 3)
         decks = {name: (dk, picked) for name, (dk, _, _, picked) in mt.merged(paths).items()}
         self.assertEqual(set(committed), {n for n, (_, picked) in decks.items() if mt.uncollected(picked)})
         for name, (dk, picked) in decks.items():

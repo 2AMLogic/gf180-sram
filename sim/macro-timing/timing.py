@@ -24,6 +24,14 @@ and the same 20 fF per-bit-line stand-in as `sim/macro-smoke` (imported from
                 `t(Q crossing) - t(CLK rising edge)` of the read's own cycle.
                 `<load>` is the per-bit `Q` load in fF.
 
+`clkq_slew_c<load>`
+                 the `Q` transition times on that deck's circuit, stimulus
+                 and load (issue #838). Every `Q[b]` crossing series is
+                 collected at 10 %, 50 % and 90 % of the corner's own VDD; in
+                 a timed read's window a bit's edge is one crossing of each
+                 level, all in the read's direction and in time order, and its
+                 transition is the 90 % crossing minus the 10 % one.
+
 `arc_<sig>`     setup / hold of one registered input, graded functionally.
                 The input's transition is moved across the sampling `CLK`
                 edge at a fixed grid of offsets and every offset's cycle is
@@ -97,6 +105,15 @@ DATA_P, DATA_T = 0x00000000, 0xFFFFFFFF
 # Timed read cycles of the CLK-to-Q deck (Q toggles on each).
 CLKQ_READS = 5
 
+# The Q transition decks (`clkq_slew_c<load>`, issue #838): the CLK-to-Q
+# deck's circuit, read stimulus, input slew and load as they are, with every
+# Q bit's crossing series collected at 10 %, 50 % and 90 % of the corner's own
+# VDD. A transition time is the 90 % crossing of one bit's own edge minus that
+# edge's 10 % crossing; the 50 % series is collected beside them so a pair is
+# one monotonic edge (10 %, 50 %, 90 % in time order) and the deck's own 50 %
+# delays can be held against the delay deck's.
+SLEW_LEVELS = (0.1, 0.5, 0.9)
+
 # Setup/hold offset grid of the single-pin arcs (ns): 0 and +0.75. The
 # sampling edge inside the macro is `clk_buf`, one inverter pair behind the
 # pin, so the critical offsets sit on the late side of the external edge
@@ -167,9 +184,13 @@ def _write(dk, label, addr, data, late=None) -> int:
     return dk.cycle(label, 0, 0, addr, data, 0, None, late)
 
 
-def deck_clkq(load_ff: int) -> Deck:
-    dk = Deck(f"clkq_c{load_ff}")
+def deck_clkq(load_ff: int, slew: bool = False) -> Deck:
+    """The CLK-to-Q deck at a per-bit `Q` load, or (`slew`) the transition
+    deck built on the same cycles: `levels` is the fractions of VDD each `Q`
+    bit's crossing series is collected at."""
+    dk = Deck(f"clkq_slew_c{load_ff}" if slew else f"clkq_c{load_ff}")
     dk.qload = load_ff
+    dk.levels = SLEW_LEVELS if slew else (0.5,)
     dk.init_words()
     addrs = [P_ADDR, T_ADDR]
     _read(dk, "read P (untimed settle)", P_ADDR, DATA_P)
@@ -177,6 +198,17 @@ def deck_clkq(load_ff: int) -> Deck:
         a = addrs[(i + 1) % 2]
         _read(dk, f"timed read {i}", a, DATA_T if a == T_ADDR else DATA_P)
     return dk
+
+
+def is_slew(name: str) -> bool:
+    """Whether a deck name is a Q transition deck (`clkq_slew_c<load>`)."""
+    return name.startswith("clkq_slew_")
+
+
+def q_series(b: int, fraction: float) -> str:
+    """The name of `Q[b]`'s crossing series at `fraction` of VDD: the delay
+    decks' committed `q{b}_x` for 50 %, `q{b}_x10` / `q{b}_x90` beside it."""
+    return f"q{b}_x" if fraction == 0.5 else f"q{b}_x{round(fraction * 100)}"
 
 
 def deck_arc_a(part: str) -> Deck:
@@ -335,6 +367,8 @@ DECKS = {
     "arc_cen_w": lambda: deck_arc_cen("w"),
     "arc_gwen_w": lambda: deck_arc_gwen("w"),
     "clkq_c100": lambda: deck_clkq(100),
+    "clkq_slew_c20": lambda: deck_clkq(20, slew=True),
+    "clkq_slew_c100": lambda: deck_clkq(100, slew=True),
 }
 DECK_HEADER = {
     "clkq": "Rising-edge CLK-to-Q of the 256x32 macro (issue #559)",
@@ -407,6 +441,9 @@ def gen_klt(dk: Deck) -> str:
     if kind == "clkq":
         w(f"* Two words of opposite data (A7=0x00000000, 3C=0xFFFFFFFF), then {CLKQ_READS} alternating")
         w(f"* reads; every Q bit rises and falls. Q load {dk.qload} fF per bit.")
+        if is_slew(dk.name):
+            w("* The Q transition deck (issue #838): the same circuit as the CLK-to-Q deck, each Q")
+            w("* crossing series collected at 10 %, 50 % and 90 % of VDD.")
     else:
         w("* One trial per swept input offset (see the cycle labels); Q is sampled")
         w(f"* {SAMPLE:g} ns after each edge and graded by what the macro did.")
@@ -459,10 +496,16 @@ def gen_klt(dk: Deck) -> str:
 
 def half_vdd(signal: str, edge_kind: str = "either") -> dict:
     """A 50 %-of-the-corner's-own-VDD crossing series on one signal."""
+    return vdd_fraction(signal, 0.5, edge_kind)
+
+
+def vdd_fraction(signal: str, fraction: float, edge_kind: str = "either") -> dict:
+    """A crossing series on one signal at `fraction` of the corner's own VDD
+    (the supply-relative level, resolved per corner)."""
     return {
         "crossings": {
             "signal": f"v({signal})",
-            "level": {"frac_of": "vvdd", "fraction": 0.5},
+            "level": {"frac_of": "vvdd", "fraction": fraction},
             "edge": edge_kind,
         }
     }
@@ -476,13 +519,15 @@ def transient_stop_ns(dk: Deck) -> float:
 def klt_request(dk: Deck) -> dict:
     """The `klt sim` request of one deck: the ratified 27-corner matrix (the
     shared skeleton), one FIND per sampled Q bit, and for the CLK-to-Q decks
-    the CLK and Q crossing series the delays are read from."""
+    the CLK and Q crossing series the delays are read from -- a transition
+    deck's Q series at every level of its `levels`."""
     tstop = transient_stop_ns(dk)
     meas = q_probes((f"op{i}", edge(i) + SAMPLE) for i, o in enumerate(dk.ops) if o[6] is not None)
     if dk.name.startswith("clkq"):
         meas.append({"name": "clk_x", **half_vdd("CLK", "rise")})
         for b in range(32):
-            meas.append({"name": f"q{b}_x", **half_vdd(f"Qn{b}")})
+            for fraction in dk.levels:
+                meas.append({"name": q_series(b, fraction), **vdd_fraction(f"Qn{b}", fraction)})
     return base_request(f"../testbench/tb_macro_timing_{dk.name}.klt.spice", f"0.02n {tstop:g}n", meas)
 
 
