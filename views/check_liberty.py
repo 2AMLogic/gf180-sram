@@ -336,7 +336,7 @@ def spec_corners() -> dict[str, tuple[str, str]]:
         raise LibertyError(str(exc)) from exc
 
 
-_HEADING = re.compile(r"^(#{1,4}) (.*)$")
+_HEADING = re.compile(r"^ {0,3}(#{1,4})([ \t].*|$)")
 _BRACKET = re.compile(r"^([+-]?\d+\.\d{2}) < T_(su|h) <= ([+-]?\d+\.\d{2}) ns$")
 _CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+))?$")
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")

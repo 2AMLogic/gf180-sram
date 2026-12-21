@@ -2111,6 +2111,16 @@ class CheckerTest(Scratch):
                 head,
                 f"## Appendix\n\n{head}",
             ),
+            "indented heading before the result table": (
+                head,
+                f"  ## Appendix\n\n{head}",
+            ),
+            "three-space indent before the heading": (
+                head,
+                f"   ## Appendix\n\n{head}",
+            ),
+            "tab after the heading marker": (head, f"#\tAppendix\n\n{head}"),
+            "bare heading marker": (head, f"##\n\n{head}"),
             "result table without the pulse header": (
                 head,
                 head.replace("min CLK high (ns)", "minimum CLK high (ns)"),
