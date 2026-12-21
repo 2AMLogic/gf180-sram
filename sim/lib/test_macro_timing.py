@@ -5,7 +5,9 @@ No ngspice, no PDK, no fleet. The reports built here are hand-made STUBS in
 the real klt-sim-report shape: they exercise the generator's stimulus
 contract (where an input transition lands, what each trial samples) and the
 grader's contract (50 %-of-VDD crossing delays, PASS/FAIL/OPEN verdicts, the
-setup/hold bracket and its sentinels, and since #582 the fail-closed join of
+setup/hold bracket and its sentinels, the Q transition decks' paired 10-90 %
+edges with their ambiguous, missing and unmeasured outcomes (#838), and
+since #582 the fail-closed join of
 report rows to the matrix: a corner carried twice is OPEN by name in either
 row order and an off-grid supply fills no row), not physical evidence, and
 nothing here may be quoted as a measurement.
@@ -119,6 +121,26 @@ class GenTest(unittest.TestCase):
             self.assertEqual(req["corners"]["supply_v"]["vvdd"], [float(v) for v in cm.VDDS])
             self.assertTrue(req["analysis"]["args"].startswith("0.02n "))
             self.assertEqual(req["options"]["timeout_s"], 1500)
+
+    def test_transition_decks_are_the_delay_decks_circuit_with_wider_series(self):
+        """A transition deck is its delay deck's circuit, stimulus, transient
+        and load: the bodies agree from the `.include` down, and the request
+        differs only in the netlist it names and in each Q bit's two extra
+        crossing series, at 10 % and 90 % of the corner's own VDD."""
+        for load_ff in (20, 100):
+            with self.subTest(load_ff=load_ff):
+                delay, slew = mt.deck_clkq(load_ff), mt.deck_clkq(load_ff, slew=True)
+                self.assertEqual((slew.name, slew.qload, slew.ops, slew.late), (f"clkq_slew_c{load_ff}", load_ff, delay.ops, delay.late))
+                self.assertEqual(slew.levels, (0.1, 0.5, 0.9))
+                circuit = lambda dk: mt.gen_klt(dk).split(".include", 1)[1]
+                self.assertEqual(circuit(slew), circuit(delay))
+                a, b = mt.klt_request(delay), mt.klt_request(slew)
+                self.assertEqual({k: v for k, v in a.items() if k not in ("netlist", "measurements")}, {k: v for k, v in b.items() if k not in ("netlist", "measurements")})
+                self.assertEqual(a["measurements"][:193], b["measurements"][:193])
+                self.assertEqual(len(b["measurements"]), 289)
+                self.assertEqual([m["name"] for m in b["measurements"][192:195]], ["clk_x", "q0_x10", "q0_x"])
+                self.assertEqual([m["crossings"]["level"]["fraction"] for m in b["measurements"][192:195]], [0.5, 0.1, 0.5])
+                self.assertEqual(b["measurements"][195], {"name": "q0_x90", "crossings": {"signal": "v(Qn0)", "level": {"frac_of": "vvdd", "fraction": 0.9}, "edge": "either"}})
 
 
 class StimulusTest(unittest.TestCase):
@@ -504,6 +526,188 @@ class GradeTest(unittest.TestCase):
                         with redirect_stdout(io.StringIO()) as stdout:
                             self.assertEqual(mt.check_klt(rep), 1)
                         self.assertIn("words_bad=1", stdout.getvalue())
+
+    def slew_corner(self, load_ff=20, rise=(4.0, 0.5), fall=(4.5, 0.8), edge_of=None):
+        """A transition-deck stub at one corner: every sampled cycle reads
+        its word, and every timed bit's edge crosses 10 %, 50 % and 90 % of
+        VDD in order -- `edge_of(k, b)` gives that edge's `(50 % delay,
+        transition)` in ns, else the direction's `rise` / `fall` default, the
+        outer crossings straddling the 50 % one by half the transition."""
+        dk = mt.deck_clkq(load_ff, slew=True)
+        vdd = 3.3
+        clk = [((mt.edge(k) + mt.TRISE / 2) * 1e-9, "rise") for k in range(len(dk.ops))]
+        values, x = {}, {}
+        for k, o in enumerate(dk.ops):
+            if o[6] is None:
+                continue
+            up = o[6] == mt.DATA_T
+            for b in range(32):
+                values[f"q{b}_op{k}"] = vdd if up else 0.0
+                if k < mt.TIMED_FIRST:
+                    continue
+                delay, width = (edge_of or (lambda k, b: None))(k, b) or (rise if up else fall)
+                t0, edge = clk[k][0], "rise" if up else "fall"
+                for fraction, offset in ((0.1 if up else 0.9, -width / 2), (0.5, 0.0), (0.9 if up else 0.1, width / 2)):
+                    x.setdefault(mt.q_series(b, fraction), []).append((t0 + (delay + offset) * 1e-9, edge))
+        return dk, stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))])
+
+    def test_slew_pairs_each_edges_own_crossings(self):
+        for load_ff in (20, 100):
+            with self.subTest(load_ff=load_ff):
+                dk, rep = self.slew_corner(load_ff=load_ff, edge_of=lambda k, b: (4.0, 0.9) if (k, b) == (4, 3) else None)
+                g = mt.grade_slew(rep["corners"][0], dk)
+                self.assertEqual(g["status"], "PASS")
+                self.assertEqual((g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), (160, 0, 0, 0))
+                self.assertEqual((len(g["rise"]), len(g["fall"])), (96, 64))
+                self.assertAlmostEqual(min(g["rise"]), 0.5, places=6)
+                self.assertAlmostEqual(max(g["rise"]), 0.9, places=6)
+                self.assertAlmostEqual(max(g["fall"]), 0.8, places=6)
+                self.assertAlmostEqual(min(g["rise_delay"]), 4.0, places=6)
+                with redirect_stdout(io.StringIO()) as stdout:
+                    self.assertEqual(mt.check_klt(rep), 0)
+                self.assertIn(
+                    f"{dk.name} PASS (paired=160/160 ambiguous=0 missing=0 unmeasured=0 words_bad=0"
+                    " rise[min 0.500 .. max 0.900] fall[min 0.800 .. max 0.800] ns)",
+                    stdout.getvalue(),
+                )
+
+    def test_slew_missing_crossing_fails(self):
+        """A level a bit never reaches in a fully covered read is a proven
+        missing crossing, never a transition read from the other levels."""
+        for load_ff in (20, 100):
+            for name in ("q0_x10", "q0_x", "q0_x90"):
+                with self.subTest(load_ff=load_ff, name=name):
+                    dk, rep = self.slew_corner(load_ff=load_ff)
+                    corner = rep["corners"][0]
+                    series = next(m for m in corner["measurements"] if m["name"] == name)["crossings"]
+                    del series["times"][0]
+                    del series["edges"][0]
+                    g = mt.grade_slew(corner, dk)
+                    self.assertEqual(g["status"], "FAIL")
+                    self.assertEqual((g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), (159, 0, 1, 0))
+                    with redirect_stdout(io.StringIO()) as stdout:
+                        self.assertEqual(mt.check_klt(rep), 1)
+                    self.assertIn("paired=159/160 ambiguous=0 missing=1 unmeasured=0", stdout.getvalue())
+
+    def test_slew_ambiguous_edges_fail_and_are_listed(self):
+        """A wrong-way crossing, a second crossing of one level and crossings
+        out of order each make the edge ambiguous: counted, listed with its
+        crossings, and never paired."""
+        for defect in ("wrong-way", "doubled", "out-of-order"):
+            with self.subTest(defect=defect):
+                dk, rep = self.slew_corner(edge_of=lambda k, b: (4.0, 0.9) if (k, b) == (mt.TIMED_FIRST, 3) else None)
+                corner = rep["corners"][0]
+                measurements = {m["name"]: m for m in corner["measurements"]}
+                t0 = measurements["clk_x"]["crossings"]["times"][mt.TIMED_FIRST]
+                series = measurements["q3_x10" if defect != "out-of-order" else "q3_x"]["crossings"]
+                if defect == "wrong-way":
+                    series["times"][1:1] = [t0 + 4.5e-9]
+                    series["edges"][1:1] = ["fall"]
+                elif defect == "doubled":
+                    series["times"][1:1] = [t0 + 3.6e-9, t0 + 3.7e-9]
+                    series["edges"][1:1] = ["rise", "rise"]
+                else:
+                    series["times"][0] = t0 + 4.5e-9
+                g = mt.grade_slew(corner, dk)
+                self.assertEqual(g["status"], "FAIL")
+                self.assertEqual((g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), (159, 1, 0, 0))
+                self.assertEqual(g["ambiguities"][0][:2], (mt.TIMED_FIRST, 3))
+                self.assertEqual(len(g["rise"]), 95)
+                self.assertAlmostEqual(max(g["rise"]), 0.5, places=6)
+                with redirect_stdout(io.StringIO()) as stdout:
+                    self.assertEqual(mt.check_klt(rep), 1)
+                self.assertIn(f"{dk.name} ambiguous cycle={mt.TIMED_FIRST} Q[3] crossings=", stdout.getvalue())
+
+    def test_slew_incomplete_crossing_series_are_open(self):
+        for load_ff in (20, 100):
+            for name in ("clk_x", "q3_x10", "q3_x", "q3_x90"):
+                for defect in ("absent", "truncated", "unpaired"):
+                    with self.subTest(load_ff=load_ff, name=name, defect=defect):
+                        dk, rep = self.slew_corner(load_ff=load_ff)
+                        corner = rep["corners"][0]
+                        corner["measurements"] = list(corner["measurements"])
+                        measurement = next(m for m in corner["measurements"] if m["name"] == name)
+                        if defect == "absent":
+                            corner["measurements"].remove(measurement)
+                        elif defect == "truncated":
+                            measurement["crossings"]["truncated"] = True
+                        else:
+                            measurement["crossings"]["edges"].pop()
+                        g = mt.grade_slew(corner, dk)
+                        self.assertEqual(g["status"], "OPEN")
+                        self.assertEqual((g["ambiguous"], g["missing"]), (0, 0))
+                        self.assertLess(g["arcs"], g["arcs_expected"])
+                        with redirect_stdout(io.StringIO()) as stdout:
+                            self.assertEqual(mt.check_klt(rep), 2)
+                        unmeasured = 160 if name == "clk_x" else 5
+                        if defect == "truncated":
+                            unmeasured = 32 if name == "clk_x" else 1
+                        self.assertEqual(g["unmeasured"], unmeasured)
+                        self.assertIn(f"paired={160 - unmeasured}/160 ambiguous=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
+
+    def test_slew_bad_word_fails_even_with_paired_edges(self):
+        dk, rep = self.slew_corner()
+        c = rep["corners"][0]
+        for m in c["measurements"]:
+            if m["name"] == "q7_op6":
+                m["value"] = 1.6
+        self.assertEqual(mt.grade_slew(c, dk)["status"], "FAIL")
+        self.assertEqual(mt.check_klt(rep), 1)
+
+    def test_slew_record_holds_the_transition_tables_and_nothing_of_the_arcs(self):
+        dk, rep = self.slew_corner()
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "r.json"
+            p.write_text(json.dumps(rep))
+            text = mt.record_markdown([p])
+        self.assertIn(f"#### `{dk.name}` -- Q load 20 fF per bit", text)
+        self.assertIn("| " + " | ".join(mt.SLEW_HEAD) + " |", text)
+        self.assertIn("| `tt_25c_3.30v` | PASS (bad=0, undefined=0, unmeasured=0) | 0.500..0.500 | 0.800..0.800 | 4.000..4.000 | 4.500..4.500 | 160/160 | 0 | 0 | 0 | PASS |", text)
+        for absent in ("Exercised patterns", "Measured envelope", "min CLK high"):
+            self.assertNotIn(absent, text)
+
+    def test_slew_duplicate_corner_is_open_and_its_row_says_so(self):
+        import corner_matrix as cm
+
+        cid = cm.corner_ids()[0]
+        _, rep = self.slew_corner()
+        rep = self.with_duplicate(rep, 0, True)
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 2)
+        self.assertIn(f"RESULT: {cid} clkq_slew_c20 OPEN (duplicate corner in report, 2 rows)", stdout.getvalue())
+        text = self.record_text(rep)
+        why = f"| `{cid}` | duplicate corner in report, 2 rows |"
+        rows = [ln for ln in text.splitlines() if ln.startswith(why)]
+        self.assertEqual(rows, [f"{why} n/a | n/a | n/a | n/a | 0/160 | 0 | n/a | n/a | OPEN |"])
+
+    def test_slew_lost_shard_row_is_not_collected(self):
+        import corner_matrix as cm
+
+        ids = cm.corner_ids()
+        dk, rep = self.slew_corner()
+        by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        i = next(i for i, c in enumerate(rep["corners"]) if by_key[klt_bench.corner_key(c)] == ids[5])
+        rep["corners"][i] = lost(rep["corners"][i])
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 2)
+        self.assertIn(f"RESULT: {ids[5]} clkq_slew_c20 OPEN (not collected (lost_shard))", stdout.getvalue())
+        text = self.record_text(rep)
+        self.assertIn(f"| `{ids[5]}` | not collected (lost_shard) | n/a | n/a | n/a | n/a | 0/160 | 0 | n/a | n/a | OPEN |", text)
+
+    def test_slew_followup_keeps_every_level_of_the_series(self):
+        ids = mt.corner_ids()
+        dk, rep = self.slew_corner()
+        by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        for i, c in enumerate(rep["corners"]):
+            if by_key[klt_bench.corner_key(c)] in ids[:2]:
+                rep["corners"][i] = lost(c)
+        with tempfile.TemporaryDirectory() as td:
+            _, _, _, picked = mt.merged(write_reps([rep], td))[dk.name]
+            req = mt.followup_request(dk, picked, mt.FOLLOWUP_DIR)
+        self.assertEqual(len(req["corners"]["units"]), 2)
+        want = mt.klt_request(dk)
+        self.assertEqual([m for m in req["measurements"] if "crossings" in m], [m for m in want["measurements"] if "crossings" in m])
+        self.assertEqual(sum("crossings" in m for m in req["measurements"]), 97)
 
     def arc_corner(self, name, word_fn, missing=()):
         dk = mt.DECKS[name]()
