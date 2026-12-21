@@ -327,18 +327,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:ba258df728bcb2a8d7ce782a84aaec4e177bd48c53808cafd34fd96182452d24",
+        "content_hash": "sha256:da79a00d374f6412aec49dec4d5e411ba33ea52691fdcd94797d085fc2799cff",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:ba258df728bcb2a8d7ce782a84aaec4e177bd48c53808cafd34fd96182452d24",
+          "content_hash": "sha256:da79a00d374f6412aec49dec4d5e411ba33ea52691fdcd94797d085fc2799cff",
           "input_verified": true,
           "members": [
             {
               "path": "sim/README.md",
-              "content_hash": "sha256:8930b6e880b54501aa39982b7cf250f63d51f72b381e5e77d56761fc916d91ae",
+              "content_hash": "sha256:14509ef162eb7bf676ece3704e74c7519d0db8d8663ca980dc41ea9f4fb4a000",
               "status": "verified"
             },
             {
@@ -409,6 +409,11 @@
             {
               "path": "sim/macro-timing/testbench/tb_macro_timing_arc_d.klt.spice",
               "content_hash": "sha256:b1c53c24e9c9bb46ff89cd8fe48d624a70616aba2ab4a2f97a2c626133509502",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_d_zero.klt.spice",
+              "content_hash": "sha256:bcf3f6992a77249b5284928fdd06837fe2d00a7ad3fe444f789dc52ffd697100",
               "status": "verified"
             },
             {
