@@ -379,24 +379,25 @@ def _check_infra_accounted(request: dict, reduced: dict) -> list[dict]:
     never a silently dropped one -- and the kind must be 'nc' only."""
     if not reduced.get("infra_failures"):
         return []
-    by_id = {}
+    units_by_id = {
+        unit["id"]: unit for unit in request["x_gf180_sram_adapter"]["units"]
+    }
+    errored_by_sample = {}
     for cid, kinds in reduced["batches"].items():
         for kind, batch in kinds.items():
             for i, _results, errors in batch["samples"]:
-                by_id[(cid, kind, i)] = bool(errors)
+                errored_by_sample[(cid, kind, i)] = bool(errors)
     unaccounted = []
-    for f in reduced["infra_failures"]:
-        uid = f.get("id", "")
-        parts = uid.split(".")
-        if len(parts) < 4:
-            unaccounted.append(f)
-            continue
-        if parts[-1] in ("L", "R"):  # snm-pair unit: mc.<corner>.<kind>.<idx>.<side>
-            cid, kind, idx = f"{parts[1]}.{parts[2]}", parts[3], int(parts[4])
-        else:  # direct unit: mc.<corner>.<kind>.<idx>
-            cid, kind, idx = f"{parts[1]}.{parts[2]}", parts[3], int(parts[4])
-        if kind != "nc" or not by_id.get((cid, kind, idx), False):
-            unaccounted.append(f)
+    for failure in reduced["infra_failures"]:
+        unit = units_by_id.get(failure.get("id"))
+        if (
+            unit is None
+            or unit["kind"] != "nc"
+            or not errored_by_sample.get(
+                (unit["corner_id"], unit["kind"], unit["index"])
+            )
+        ):
+            unaccounted.append(failure)
     if unaccounted:
         raise SystemExit(
             "infra failures not accounted as counted negative-control errored "
