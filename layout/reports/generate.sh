@@ -14,13 +14,15 @@
 #     ./layout/reports/generate.sh --control        # only sram_ctrl + col_decode (#246)
 #     ./layout/reports/generate.sh --erc            # only step 5, the array supply ERC (#124, #159, #635)
 #     ./layout/reports/generate.sh --macro          # only the assembled macro: DRC, extract, LVS (#326, #247)
+#     ./layout/reports/generate.sh --macro --native  # ... plus the PDK-native DRC deck on the macro (#849)
 #     ./layout/reports/generate.sh --array64        # only the 64 x 128 array trio (#327)
 #
-# Unknown flags (and --native without --column-path) are rejected with a
-# usage message on stderr and exit status 2 (issue #500).
+# Unknown flags (and --native without --column-path or --macro) are rejected
+# with a usage message on stderr and exit status 2 (issue #500).
 #
 # Requires: klt (klayout-tools) on PATH, python3. No PDK install needed --
-# klt's curated gf180mcu deck is bundled, same as layout/verify.sh.
+# klt's curated gf180mcu deck is bundled, same as layout/verify.sh -- except
+# by the two --native blocks, which need the pinned gf180mcuD install.
 #
 # Steps 3-4 (klt lvs, T1 item 4) additionally need a klt that records LVS
 # `provenance.input.content_hash` -- klayout-tools#1969-era or later; the
@@ -175,6 +177,48 @@ bash layout/macro/lvs.sh "$WORK"
 commit_report "$WORK/lvs-macro-raw.json" "$OUT/lvs-macro.json" \
   --set "_note=${MACRO_LVS_NOTE/__SHA256__/$(sha256sum "$MACRO_REF" | cut -d' ' -f1)}" \
   --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count} | derived pairs: {derived_net_anchors[pair_count]}'
+}
+
+# --- 0mn. the assembled macro vs the PDK's native DRC deck (issue #849) ----
+# `./layout/reports/generate.sh --macro --native` adds this block after 0m
+# (~40 s more). The deck is the gf180mcuD install's own
+# libs.tech/klayout/tech/drc/gf180mcu.drc, resolved at the pinned revision
+# by sim/lib/pdk_env.sh and run as it ships: it loads rule_decks/*.rb beside
+# it, and the pinned tree has no run_drc.py, so unlike 0n there is no deck to
+# materialize. It is driven by `klt drc --engine klayout` at the T1 pin with
+# the KLayout engine that release was tested against. The deck selects the
+# top cell itself (`topcell`), so the file klt hashes is the committed GDS.
+# --expect-rule-categories fails the run unless the deck declares exactly
+# NATIVE_MACRO_RULE_CATEGORIES rule categories: the 763 it declares on an
+# empty layout (`klt drc --list-rule-categories`, a post-0.8.0 klt) plus the
+# 8 that rule_decks/density.rb declares only when a measured density is out
+# of bounds. A re-derive is needed whenever the PDK pin moves. Violations are
+# a recorded result, not a failed run: only klt's violations exit (3) is
+# tolerated; an error, or an unsatisfied assertion, still fails.
+NATIVE_MACRO_RULE_CATEGORIES=771
+MACRO_NATIVE_NOTE='PDK-native deck: gf180mcu.drc from the gf180mcuD install sim/lib/pdk_env.sh resolves at the sim/lib/pdk_pin.txt revision, run as it ships (it loads rule_decks/*.rb beside it; nothing is materialized). provenance.input.content_hash is the committed layout/macro/sram_256x32.gds sha256, the hash drc-macro.json and extract-macro.json record; the deck selects topcell sram_256x32 itself, so the file on disk is the one hashed. Deck switches are provenance.deck.options: decks=all runs every rule group, including the SramCore (108/5) variants S.*, but the macro draws no 108/5 marker, so those scope to empty geometry and every rule is checked at its generic threshold (sram-rule-survey.md, Part A). coverage_assertion: {coverage_assertion[observed]} declared categories = the 763 the deck declares on an empty layout (klt drc --list-rule-categories) + the density categories rule_decks/density.rb declares only when a measured density is out of bounds. This run: {violation_count} violation(s), {rule_counts}. Regenerate via layout/reports/generate.sh --macro --native.'
+run_macro_native() {
+  hr "0mn. macro vs the PDK's native DRC deck (klt drc --engine klayout)"
+  # shellcheck source=../../sim/lib/pdk_env.sh
+  source "$ROOT/sim/lib/pdk_env.sh"
+  local deck="$GF180_VARIANT_DIR/libs.tech/klayout/tech/drc/gf180mcu.drc"
+  [ -f "$deck" ] || {
+    echo "resolved PDK install ($GF180_VARIANT_DIR) has no libs.tech/klayout/tech/drc/gf180mcu.drc -- the native deck needs a full gf180mcuD install (ciel enable --pdk-family gf180mcu -l gf180mcu_fd_pr $(tr -d '[:space:]' < sim/lib/pdk_pin.txt))" >&2
+    exit 1
+  }
+  local klt_native=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" --with klayout==0.30.12 klt)
+  "${klt_native[@]}" drc --engine klayout --deck-file "$deck" --min-klayout-version 0.30.12 \
+    --deck-var topcell=sram_256x32 \
+    --deck-var variant=gf180mcuD --deck-var metal_top=11K --deck-var metal_level=5LM \
+    --deck-var mim_option=B --deck-var decks=all --deck-var run_mode=deep --deck-var threads=2 \
+    --expect-rule-categories "$NATIVE_MACRO_RULE_CATEGORIES" \
+    --format json "$MACRO_GDS" > "$WORK/native-macro-raw.json" || test $? -eq 3
+  # `deck` names the PDK's own deck file; the honest value is which PDK tree
+  # it came from, not this host's install path.
+  commit_report "$WORK/native-macro-raw.json" "$OUT/drc-native-macro.json" \
+    --set "deck=gf180mcu.drc (gf180mcuD libs.tech/klayout/tech/drc at open_pdks $GF180_PDK_VERSION, the sim/lib/pdk_pin.txt revision)" \
+    --set-format "_note=$MACRO_NATIVE_NOTE" \
+    --print 'drc-native-macro: {status} | violations: {violation_count} | rule categories: {coverage_assertion[observed]}/{coverage_assertion[expected]}'
 }
 
 # --- 0a. the 64 x 128 array (issue #327) -------------------------------------
@@ -390,7 +434,7 @@ hr "done -- reports written under $OUT/"
 # guards, which ran the row-path and control blocks ahead of `--column-path`,
 # kept a dead `!= "--row-path"` guard after `--row-path` had already exited,
 # and silently ran the entire script on any unrecognized flag. `--native` is
-# only meaningful as the second flag after `--column-path`.
+# only meaningful as the second flag after `--column-path` or `--macro`.
 usage() {
   cat >&2 <<'EOF'
 usage: ./layout/reports/generate.sh [flag]
@@ -400,13 +444,14 @@ usage: ./layout/reports/generate.sh [flag]
   --row-path     only the row decoder strip (#204)
   --control      only sram_ctrl + col_decode (#246)
   --erc          only step 5, the array supply ERC (#124, #159, #635)
-  --macro        only the assembled macro: DRC (#326), extract + LVS (#247)
+  --macro        only the assembled macro: DRC (#326), extract + LVS (#247); add
+                 --native to also run it against the PDK's own DRC deck
   --array64      only the 64 x 128 array trio (#327)
 EOF
 }
 
-if [ $# -gt 2 ] || { [ $# -eq 2 ] && { [ "$1" != "--column-path" ] || [ "$2" != "--native" ]; }; }; then
-  echo "layout/reports/generate.sh: bad arguments: $* (--native is only valid as '--column-path --native')" >&2
+if [ $# -gt 2 ] || { [ $# -eq 2 ] && { [ "$1" != "--column-path" ] && [ "$1" != "--macro" ] || [ "$2" != "--native" ]; }; }; then
+  echo "layout/reports/generate.sh: bad arguments: $* (--native is only valid as '--column-path --native' or '--macro --native')" >&2
   usage
   exit 2
 fi
@@ -423,7 +468,9 @@ case "$1" in
   --control)     run_control ;;
   --column-path) run_column_path "${2:-}" ;;
   --erc)         run_erc ;;
-  --macro)       run_macro ;;
+  --macro)
+    run_macro
+    if [ "${2:-}" = "--native" ]; then run_macro_native; fi ;;
   --array64)     run_array64 ;;
   *)             echo "layout/reports/generate.sh: unknown flag: $1" >&2; usage; exit 2 ;;
 esac
