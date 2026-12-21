@@ -3,8 +3,8 @@
 
 ``views/sram_256x32.lef`` is ``klt lef-abstract``'s abstract of the committed
 ``layout/macro/sram_256x32.gds``, written through ``views/sram_256x32.socket.json``.
-``views/verify.sh`` regenerates the LEF and sets its FOREIGN offset from the
-socket. This checker independently reads the delivered LEF and fails on
+``views/verify.sh`` regenerates the LEF and compares it byte for byte. This
+checker independently reads the delivered LEF and fails on
 
 * a ``MACRO`` that is not the GDS top cell ``sram_256x32`` (the behavioural
   model's module name too), is not ``CLASS BLOCK``, or is not the GDS

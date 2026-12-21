@@ -14,8 +14,12 @@
     "width": 676.53,
     "height": 611.625
   },
+  "frame_shift_um": {
+    "x": 0.0,
+    "y": -252.525
+  },
   "cell_library": "gf180mcu_fd_sc_mcu9t5v0",
-  "tech_lef": "~/.ciel/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu9t5v0/techlef/gf180mcu_fd_sc_mcu9t5v0__nom.tlef",
+  "tech_lef": "$PDK_ROOT/ciel/gf180mcu/versions/f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu9t5v0/techlef/gf180mcu_fd_sc_mcu9t5v0__nom.tlef",
   "pins": [
     {
       "name": "A[0]",
@@ -2091,6 +2095,7 @@
   ],
   "pin_count": 109,
   "unroutable_pins": [],
+  "obs_mode": "detailed",
   "obs": [
     {
       "layer": "Metal1",
@@ -2106,6 +2111,43 @@
     }
   ],
   "obs_shape_count": 42246,
+  "routing_resource": [
+    {
+      "layer": "Metal1",
+      "direction": "HORIZONTAL",
+      "pitch_um": 0.56,
+      "obstructed_fraction": 0.213309,
+      "free_tracks": 89
+    },
+    {
+      "layer": "Metal2",
+      "direction": "VERTICAL",
+      "pitch_um": 0.56,
+      "obstructed_fraction": 0.127972,
+      "free_tracks": 102
+    },
+    {
+      "layer": "Metal3",
+      "direction": "HORIZONTAL",
+      "pitch_um": 0.56,
+      "obstructed_fraction": 0.018139,
+      "free_tracks": 799
+    },
+    {
+      "layer": "Metal4",
+      "direction": "VERTICAL",
+      "pitch_um": 0.56,
+      "obstructed_fraction": 0.0,
+      "free_tracks": 1207
+    },
+    {
+      "layer": "Metal5",
+      "direction": "HORIZONTAL",
+      "pitch_um": 0.9,
+      "obstructed_fraction": 0.0,
+      "free_tracks": 679
+    }
+  ],
   "warnings": [],
   "self_check": {
     "status": "pass",
@@ -2134,15 +2176,21 @@
     ]
   },
   "provenance": {
-    "klt_version": "0.8.0",
+    "klt_version": "0.10.1",
+    "klt_git_commit": "fcfe97c4918daab0d42f83bd5ec452f4f2e369a1",
+    "klt_reinstall_spec": "klayout-tools==0.10.1",
     "klayout_version": "0.30.14",
     "pdk": {
       "name": "gf180mcuD",
       "source": "search root: ~/.ciel",
       "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
-      "ambiguous_sources": [
-        "search root: ~/.volare"
-      ]
+      "install": {
+        "sha256": "307fa030469edc6d1f7b3b8fa42d10dc41d19525bad49cb26a8572bf45fa4918",
+        "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "via": "artifact-broker",
+        "synced": "2026-11-23T06:51:12Z"
+      },
+      "store_layout": "manager_family"
     },
     "deck": {
       "name": "gf180mcu_fd_sc_mcu9t5v0",

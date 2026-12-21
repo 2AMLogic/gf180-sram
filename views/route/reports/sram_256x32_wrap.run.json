@@ -7,18 +7,18 @@
   "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
   "threads": 2,
   "wall_time_s": {
-    "place_and_route": 55.4,
-    "drc": 74.0
+    "place_and_route": 59.2,
+    "drc": 84.8
   },
   "inputs": {
-    "views/sram_256x32.lef": "4a75f030e1852d722ab192ddaf1331c4672b2393612d8b86a2c655c93a8adf0d",
+    "views/sram_256x32.lef": "c8f7dd1a8a04c7651ac0388700ca0fe41b8ef320c88123d710dc688b6c67486a",
     "layout/macro/sram_256x32.gds": "3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260",
     "views/route/sram_256x32_wrap.v": "88e505bc541355b6378beccdfa1c86216ecde20c0e069bbf0852ab204ed25984",
     "views/route/par_sram_256x32_wrap.json": "395960e493c18c70769600bf9d28924eb715ab3a40031958c5303b14039f49a0"
   },
   "outputs": {
     "views/route/sram_256x32_wrap.def": "5c61b4f59c6b25f71cc799bd1112b0627d1dd1d7d0d84c64dd6dacd65637e4dc",
-    "views/route/reports/sram_256x32_wrap.place-and-route.json": "411c748a27fc87a41249fa8b64723e27237e69eeabe2135cb58f31666149262a",
+    "views/route/reports/sram_256x32_wrap.place-and-route.json": "17b7c23c302ef719b24282121f3b24dcbc292fc4f8ca3b025f18716d7b3283b1",
     "views/route/reports/sram_256x32_wrap.drc.json": "f204dafd11389855fbff0081892092f7f6abd93618f150e832e3a8b5b7ae3248"
   },
   "lateral_clearance": {
