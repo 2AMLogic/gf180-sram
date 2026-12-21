@@ -30,9 +30,10 @@ not shown.
 
 A single corner (debug probe): copy a request, keep one entry per corner axis
 (e.g. process `tt`, `vvdd` `[3.3]`, temperature `[25]`) and run
-`klt sim <request.json> --backend local -o <outdir>`; `smoke.py check-klt
-<outdir report>` then grades it. A multi-corner sweep belongs on the batch
-fleet via `klt sim`, not a local loop.
+`klt sim <request.json> --backend local -o <outdir>`; `python3 smoke.py
+check-klt <outdir>/klt-sim-report.json` then grades it. An empty report
+returns OPEN. A multi-corner sweep belongs on the batch fleet via `klt sim`,
+not a local loop.
 
 ## 27-corner sweeps (issue #217)
 
@@ -49,9 +50,18 @@ through B-sources, probes digitised at `V(VDD)/2`) and a request under
 
 `smoke.py gen-klt` regenerates the macro body and request; the checked-in
 `testbench/sram_256x32.noarray.spice` is `design/netlist/sram_256x32.spice`
-with the `sram_64x128_array` block removed (`awk '/^\.subckt sram_64x128_array /{skip=1} !skip{print} skip&&/^\.ends/{skip=0}'`), and
-`smoke.py check-klt <klt-sim-report.json>` grades a macro report per corner
-against that corner's own VDD. Runs are about 40 s per corner (control) and
+with the `sram_64x128_array` block removed (`awk '/^\.subckt sram_64x128_array /{skip=1} !skip{print} skip&&/^\.ends/{skip=0}'`).
+
+Replay the committed macro write/read report from `sim/macro-smoke/` with
+
+```sh
+python3 smoke.py check-klt --full-sweep corners/20261018-082302-37ba562/klt-sim-report.json
+```
+
+A full-sweep PASS requires exactly one row for each ratified combination of
+process, supply and temperature, with every sampled word passing at that
+corner's own VDD. The grader names each missing, repeated or off-grid corner
+and exits nonzero if it finds one. Runs are about 40 s per corner (control) and
 5-6 min per corner (macro) on the workers; the committed records give the exact
 `klt sim` command lines.
 
