@@ -13,6 +13,19 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-21
 
+- **PR #879**: refactor(views): share the LEF syntax reader between both LEF checks
+- **PR #860**: feat(macro-timing): add arc_d_zero deck and write its D brackets into the Liberty views
+- **PR #878**: test(ci): share the exec-capable stub directory between Python suites
+- **PR #859**: fix(sim): stop fractional temperatures filling ratified corner rows
+- **PR #852**: fix(sim): regrade macro smoke record to seven sampled words
+- **PR #846**: chore(layout): run the macro LVS on released klt 0.10.1
+- **Issue #875** (closed): Share the LEF syntax reader between the geometry and routed-net checks
+- **Issue #840** (closed): Measure falling-data setup and rising-data hold for SRAM writes
+- **Issue #881** (closed): views: name the line a refused LEF statement opened on
+- **Issue #863** (closed): Share one exec-capable fixture directory helper across the Python tool-stub suites
+- **Issue #841** (closed): Keep fractional temperatures out of ratified corner results
+- **Issue #843** (closed): Correct the macro smoke record’s sampled-word count
+- **Issue #835** (closed): Qualify the full macro LVS on released klt 0.10.1
 - **PR #868**: feat(views): place and route one macro instance against the LEF abstract
 - **PR #866**: feat(layout): run the PDK's native DRC deck on the assembled macro
 - **PR #862**: fix: account for Monte Carlo failures using the request manifest
