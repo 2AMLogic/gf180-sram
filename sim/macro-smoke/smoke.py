@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 # request sweeps exactly the matrix the deck adapter's requests sweep.
 from klt_bench import (  # noqa: E402
     base_request,
-    grade_ops_corner,
+    grade_ops_words,
     index_corners,
     matrix_keys,
     ops_words,
@@ -194,9 +194,12 @@ def klt_request():
 
 def check_klt(report, full_sweep=False, *, words=False):
     """Grade a `klt sim` report of klt_request(): per corner, rebuild every sampled
-    Q word against that corner's own VDD (the shared OPS-walking grader,
-    sim/lib/klt_bench.py). A corner with a missing/errored measurement is
-    reported OPEN. A full sweep also requires one row per ratified corner.
+    Q word against that corner's own VDD once (`ops_words`, the shared
+    sim/lib/klt_bench.py rows) and roll those same rows up to the corner's
+    verdict (`grade_ops_words`), so the `--words` lines, the coverage counts
+    and the verdict are one reading of the corner. A corner with a
+    missing/errored measurement is reported OPEN. A full sweep also requires
+    one row per ratified corner.
     Exit 1 on any FAIL, 2 for incomplete evidence, or 0 for PASS.
     Coverage counts complete words and individually measured probes. With
     `words=True`, each scheduled word is printed beside the word OPS expects."""
@@ -225,7 +228,7 @@ def check_klt(report, full_sweep=False, *, words=False):
     total_words = total_probes = 0
     for c in corners:
         rows = ops_words(c, OPS)
-        v = grade_ops_corner(c, OPS)
+        v = grade_ops_words(rows)
         fail |= v["status"] == "FAIL"
         open_ |= v["status"] == "OPEN"
         complete_words = sum(w["unmeasured_bits"] == 0 for w in rows)

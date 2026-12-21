@@ -1,6 +1,9 @@
 {
-  "schema_version": 1,
-  "file": "layout/sram_256x32/sram_256x32_array.gds",
+  "schema_version": 2,
+  "file": {
+    "path": "layout/sram_256x32/sram_256x32_array.gds",
+    "scope": "repo"
+  },
   "socket": "views/sram_256x32_array.socket.json",
   "output": "views/sram_256x32_array.lef",
   "macro_name": "sram_256x32_array",
@@ -11,14 +14,22 @@
     "width": 143.15,
     "height": 1382.4
   },
+  "frame_shift_um": {
+    "x": 0.0,
+    "y": 0.0
+  },
   "cell_library": "gf180mcu_fd_sc_mcu9t5v0",
-  "tech_lef": "~/.ciel/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu9t5v0/techlef/gf180mcu_fd_sc_mcu9t5v0__nom.tlef",
+  "tech_lef": "$PDK_ROOT/ciel/gf180mcu/versions/f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu9t5v0/techlef/gf180mcu_fd_sc_mcu9t5v0__nom.tlef",
   "pins": [
     {
       "name": "BL0",
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -34,6 +45,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -49,6 +64,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -64,6 +83,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -79,6 +102,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -94,6 +121,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -109,6 +140,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -124,6 +159,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -139,6 +178,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -154,6 +197,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -169,6 +216,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -184,6 +235,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -199,6 +254,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -214,6 +273,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -229,6 +292,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -244,6 +311,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -259,6 +330,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -274,6 +349,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -289,6 +368,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -304,6 +387,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -319,6 +406,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -334,6 +425,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -349,6 +444,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -364,6 +463,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -379,6 +482,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -394,6 +501,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -409,6 +520,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -424,6 +539,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -439,6 +558,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -454,6 +577,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -469,6 +596,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -484,6 +615,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -499,6 +634,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -514,6 +653,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -529,6 +672,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -544,6 +691,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -559,6 +710,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -574,6 +729,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -589,6 +748,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -604,6 +767,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -619,6 +786,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -634,6 +805,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -649,6 +824,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -664,6 +843,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -679,6 +862,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -694,6 +881,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -709,6 +900,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -724,6 +919,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -739,6 +938,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -754,6 +957,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -769,6 +976,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -784,6 +995,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -799,6 +1014,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -814,6 +1033,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -829,6 +1052,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -844,6 +1071,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -859,6 +1090,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -874,6 +1109,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -889,6 +1128,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -904,6 +1147,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -919,6 +1166,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -934,6 +1185,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -949,6 +1204,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -964,6 +1223,10 @@
       "direction": "INOUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -979,6 +1242,10 @@
       "direction": "INOUT",
       "use": "POWER",
       "layer": "Metal3",
+      "gds_layer": [
+        42,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -994,6 +1261,10 @@
       "direction": "INOUT",
       "use": "GROUND",
       "layer": "Metal3",
+      "gds_layer": [
+        42,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1009,6 +1280,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1024,6 +1299,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1039,6 +1318,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1054,6 +1337,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1069,6 +1356,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1084,6 +1375,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1099,6 +1394,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1114,6 +1413,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1129,6 +1432,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1144,6 +1451,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1159,6 +1470,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1174,6 +1489,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1189,6 +1508,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1204,6 +1527,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1219,6 +1546,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1234,6 +1565,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1249,6 +1584,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1264,6 +1603,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1279,6 +1622,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1294,6 +1641,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1309,6 +1660,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1324,6 +1679,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1339,6 +1698,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1354,6 +1717,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1369,6 +1736,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1384,6 +1755,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1399,6 +1774,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1414,6 +1793,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1429,6 +1812,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1444,6 +1831,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1459,6 +1850,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1474,6 +1869,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1489,6 +1888,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1504,6 +1907,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1519,6 +1926,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1534,6 +1945,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1549,6 +1964,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1564,6 +1983,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1579,6 +2002,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1594,6 +2021,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1609,6 +2040,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1624,6 +2059,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1639,6 +2078,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1654,6 +2097,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1669,6 +2116,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1684,6 +2135,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1699,6 +2154,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1714,6 +2173,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1729,6 +2192,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1744,6 +2211,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1759,6 +2230,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1774,6 +2249,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1789,6 +2268,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1804,6 +2287,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1819,6 +2306,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1834,6 +2325,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1849,6 +2344,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1864,6 +2363,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1879,6 +2382,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1894,6 +2401,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1909,6 +2420,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1924,6 +2439,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1939,6 +2458,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1954,6 +2477,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1969,6 +2496,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1984,6 +2515,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -1999,6 +2534,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2014,6 +2553,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2029,6 +2572,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2044,6 +2591,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2059,6 +2610,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2074,6 +2629,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2089,6 +2648,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2104,6 +2667,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2119,6 +2686,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2134,6 +2705,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2149,6 +2724,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2164,6 +2743,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2179,6 +2762,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2194,6 +2781,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2209,6 +2800,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2224,6 +2819,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2239,6 +2838,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2254,6 +2857,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2269,6 +2876,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2284,6 +2895,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2299,6 +2914,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2314,6 +2933,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2329,6 +2952,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2344,6 +2971,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2359,6 +2990,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2374,6 +3009,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2389,6 +3028,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2404,6 +3047,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2419,6 +3066,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2434,6 +3085,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2449,6 +3104,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2464,6 +3123,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2479,6 +3142,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2494,6 +3161,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2509,6 +3180,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2524,6 +3199,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2539,6 +3218,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2554,6 +3237,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2569,6 +3256,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2584,6 +3275,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2599,6 +3294,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2614,6 +3313,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2629,6 +3332,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2644,6 +3351,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2659,6 +3370,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2674,6 +3389,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2689,6 +3408,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2704,6 +3427,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2719,6 +3446,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2734,6 +3465,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2749,6 +3484,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2764,6 +3503,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2779,6 +3522,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2794,6 +3541,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2809,6 +3560,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2824,6 +3579,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2839,6 +3598,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2854,6 +3617,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2869,6 +3636,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2884,6 +3655,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2899,6 +3674,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2914,6 +3693,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2929,6 +3712,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2944,6 +3731,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2959,6 +3750,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2974,6 +3769,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -2989,6 +3788,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3004,6 +3807,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3019,6 +3826,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3034,6 +3845,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3049,6 +3864,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3064,6 +3883,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3079,6 +3902,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3094,6 +3921,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3109,6 +3940,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3124,6 +3959,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3139,6 +3978,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3154,6 +3997,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3169,6 +4016,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3184,6 +4035,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3199,6 +4054,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3214,6 +4073,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3229,6 +4092,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3244,6 +4111,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3259,6 +4130,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3274,6 +4149,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3289,6 +4168,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3304,6 +4187,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3319,6 +4206,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3334,6 +4225,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3349,6 +4244,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3364,6 +4263,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3379,6 +4282,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3394,6 +4301,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3409,6 +4320,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3424,6 +4339,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3439,6 +4358,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3454,6 +4377,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3469,6 +4396,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3484,6 +4415,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3499,6 +4434,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3514,6 +4453,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3529,6 +4472,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3544,6 +4491,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3559,6 +4510,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3574,6 +4529,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3589,6 +4548,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3604,6 +4567,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3619,6 +4586,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3634,6 +4605,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3649,6 +4624,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3664,6 +4643,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3679,6 +4662,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3694,6 +4681,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3709,6 +4700,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3724,6 +4719,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3739,6 +4738,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3754,6 +4757,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3769,6 +4776,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3784,6 +4795,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3799,6 +4814,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3814,6 +4833,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3829,6 +4852,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3844,6 +4871,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3859,6 +4890,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3874,6 +4909,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3889,6 +4928,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3904,6 +4947,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3919,6 +4966,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3934,6 +4985,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3949,6 +5004,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3964,6 +5023,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3979,6 +5042,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -3994,6 +5061,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4009,6 +5080,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4024,6 +5099,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4039,6 +5118,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4054,6 +5137,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4069,6 +5156,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4084,6 +5175,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4099,6 +5194,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4114,6 +5213,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4129,6 +5232,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4144,6 +5251,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4159,6 +5270,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4174,6 +5289,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4189,6 +5308,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4204,6 +5327,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4219,6 +5346,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4234,6 +5365,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4249,6 +5384,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4264,6 +5403,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4279,6 +5422,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4294,6 +5441,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4309,6 +5460,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4324,6 +5479,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4339,6 +5498,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4354,6 +5517,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4369,6 +5536,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4384,6 +5555,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4399,6 +5574,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4414,6 +5593,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4429,6 +5612,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4444,6 +5631,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4459,6 +5650,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4474,6 +5669,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4489,6 +5688,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4504,6 +5707,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4519,6 +5726,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4534,6 +5745,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4549,6 +5764,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4564,6 +5783,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4579,6 +5802,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4594,6 +5821,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4609,6 +5840,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4624,6 +5859,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4639,6 +5878,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4654,6 +5897,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4669,6 +5916,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4684,6 +5935,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4699,6 +5954,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4714,6 +5973,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4729,6 +5992,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4744,6 +6011,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4759,6 +6030,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4774,6 +6049,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4789,6 +6068,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4804,6 +6087,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4819,6 +6106,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4834,6 +6125,10 @@
       "direction": "INPUT",
       "use": "SIGNAL",
       "layer": "Metal1",
+      "gds_layer": [
+        34,
+        10
+      ],
       "geometry_source": "drawn",
       "rects_um": [
         [
@@ -4847,6 +6142,7 @@
   ],
   "pin_count": 322,
   "unroutable_pins": [],
+  "obs_mode": "detailed",
   "obs": [
     {
       "layer": "Metal1",
@@ -4858,14 +6154,86 @@
     }
   ],
   "obs_shape_count": 32896,
+  "routing_resource": [
+    {
+      "layer": "Metal1",
+      "direction": "HORIZONTAL",
+      "pitch_um": 0.56,
+      "obstructed_fraction": 0.381832,
+      "free_tracks": 0
+    },
+    {
+      "layer": "Metal2",
+      "direction": "VERTICAL",
+      "pitch_um": 0.56,
+      "obstructed_fraction": 0.169892,
+      "free_tracks": 180
+    },
+    {
+      "layer": "Metal3",
+      "direction": "HORIZONTAL",
+      "pitch_um": 0.56,
+      "obstructed_fraction": 0.0,
+      "free_tracks": 2468
+    },
+    {
+      "layer": "Metal4",
+      "direction": "VERTICAL",
+      "pitch_um": 0.56,
+      "obstructed_fraction": 0.0,
+      "free_tracks": 255
+    },
+    {
+      "layer": "Metal5",
+      "direction": "HORIZONTAL",
+      "pitch_um": 0.9,
+      "obstructed_fraction": 0.0,
+      "free_tracks": 1535
+    }
+  ],
   "warnings": [],
+  "self_check": {
+    "status": "pass",
+    "findings": [],
+    "missing_macros": [],
+    "unexpected_macros": []
+  },
+  "power_pins": {
+    "status": "pass",
+    "findings": [],
+    "pins": [
+      {
+        "name": "VDD",
+        "use": "POWER",
+        "use_read_back": "POWER",
+        "layer": "Metal3",
+        "geometry_source": "drawn"
+      },
+      {
+        "name": "VSS",
+        "use": "GROUND",
+        "use_read_back": "GROUND",
+        "layer": "Metal3",
+        "geometry_source": "drawn"
+      }
+    ]
+  },
   "provenance": {
-    "klt_version": "0.6.0",
-    "klayout_version": "0.30.12",
+    "klt_version": "0.10.1",
+    "klt_git_commit": "fcfe97c4918daab0d42f83bd5ec452f4f2e369a1",
+    "klt_reinstall_spec": "klayout-tools==0.10.1",
+    "klayout_version": "0.30.14",
     "pdk": {
       "name": "gf180mcuD",
       "source": "search root: ~/.ciel",
-      "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+      "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+      "install": {
+        "sha256": "307fa030469edc6d1f7b3b8fa42d10dc41d19525bad49cb26a8572bf45fa4918",
+        "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "via": "artifact-broker",
+        "synced": "2026-11-23T06:48:48Z"
+      },
+      "store_layout": "manager_family"
     },
     "deck": {
       "name": "gf180mcu_fd_sc_mcu9t5v0",

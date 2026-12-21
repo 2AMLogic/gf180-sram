@@ -15,6 +15,11 @@ and, with `--words`, every rebuilt word beside the expected one. These tests
 pin both output shapes on stubs, then regrade the committed October report
 itself, so the correction record's claim is checked rather than quoted.
 
+`SingleReconstructionTest` pins that the grader rebuilds each sampled word
+once (#890): the verdict line and the `--words` lines beside it are one
+`ops_words` pass, rolled up by `grade_ops_words`, where the verdict used to
+walk the corner's probes a second time through `grade_ops_corner`.
+
 Run: python3 sim/lib/test_macro_smoke.py   (or via `npm test`)
 """
 from __future__ import annotations
@@ -29,6 +34,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -89,6 +95,18 @@ def grade(rep: dict, words=False) -> tuple[int, list[str]]:
         with contextlib.redirect_stdout(out):
             code = smoke.check_klt(path, words=words)
     return code, out.getvalue().splitlines()
+
+
+def read_word_calls(rep: dict, **flags) -> int:
+    """How many Q words `smoke.check_klt` rebuilds while grading `rep`: the
+    calls into `klt_bench.read_word`, the one place a word is reconstructed."""
+    with patch.object(klt_bench, "read_word", wraps=klt_bench.read_word) as read:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "klt-sim-report.json"
+            path.write_text(json.dumps(rep))
+            with contextlib.redirect_stdout(io.StringIO()):
+                smoke.check_klt(path, **flags)
+    return read.call_count
 
 
 @functools.cache
@@ -258,6 +276,29 @@ class ArchivedReportRegradeTest(unittest.TestCase):
         self.assertTrue(all(line.endswith(" PASS (words=7 words_bad=0 unmeasured_bits=0 undefined_bits=0)") for line in corner_lines))
         self.assertTrue(all(line.endswith(" undefined_bits=0 unmeasured_bits=0 PASS") for line in word_lines))
         self.assertEqual(lines[-1], "RESULT: smoke = PASS over 27 corners " + ROLLUP)
+
+
+class SingleReconstructionTest(unittest.TestCase):
+    """One reading per corner (#890): the word lines, the coverage counts and
+    the verdict are all taken from the one `ops_words` pass, where before the
+    verdict called `grade_ops_corner` and rebuilt every word a second time."""
+
+    ONCE = 27 * len(SAMPLED)  # one reconstruction per sampled word per corner
+
+    def test_each_sampled_word_is_rebuilt_once_whatever_the_flags(self):
+        rep = stub_report()
+        rep["corners"][3]["measurements"] = []  # nothing measured: still its seven rows
+        probe(rep["corners"][4], 5, 0)["value"] = rep["corners"][4]["supply_v"]["vvdd"] / 2  # a FAIL corner
+        probe(rep["corners"][5], 6, 1)["value"] = None  # an OPEN corner
+        for words in (False, True):
+            for full_sweep in (False, True):
+                with self.subTest(words=words, full_sweep=full_sweep):
+                    self.assertEqual(read_word_calls(rep, words=words, full_sweep=full_sweep), self.ONCE)
+
+    def test_the_archived_report_is_rebuilt_once_too(self):
+        for words in (False, True):
+            with self.subTest(words=words):
+                self.assertEqual(read_word_calls(archived(), words=words), self.ONCE)
 
 
 def check_report(report, *options):

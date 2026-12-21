@@ -24,10 +24,14 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 PY="uv run --with klayout python3"
-# Released klt from the repo pin (signoff/klt-version) -- never the klt
-# already on the host.
+# Released klt from a repo pin, never the klt already on the host: the repo
+# pin (signoff/klt-version) for socket-check, and views/klt-lef-version for
+# lef-abstract, whose 0.8.0 output wrote FOREIGN <macro> 0 0 for a block not
+# drawn at the origin (klayout-tools#9153).
 KLT_VERSION="$(cat "$ROOT/signoff/klt-version")"
 KLT="uvx --from klayout-tools==$KLT_VERSION klt"
+LEF_KLT_VERSION="$(cat "$ROOT/views/klt-lef-version")"
+LEF_KLT="uvx --from klayout-tools==$LEF_KLT_VERSION klt"
 CELL_LIBRARY=gf180mcu_fd_sc_mcu9t5v0
 PDK_VARIANT=gf180mcuD
 
@@ -87,8 +91,8 @@ check_view() { # step name gds pin_count
   fi
   echo "PASS: klt socket-check status=pass (outline + all $pins pins)"
 
-  hr "$step. $name: klt lef-abstract (released klt $KLT_VERSION)"
-  $KLT lef-abstract "$gds" \
+  hr "$step. $name: klt lef-abstract (released klt $LEF_KLT_VERSION)"
+  $LEF_KLT lef-abstract "$gds" \
     --socket "$socket" \
     --macro-name "$name" \
     --cell-library "$CELL_LIBRARY" \
@@ -96,7 +100,6 @@ check_view() { # step name gds pin_count
     --pdk "$PDK_VARIANT" \
     --format json \
     -o "$WORK/$name.regen.lef" > "$WORK/$name.lef-abstract.json"
-  python3 views/set_lef_foreign.py "$socket" "$WORK/$name.regen.lef"
   echo "wrote $WORK/$name.regen.lef"
   require_abstract_verdicts "$WORK/$name.lef-abstract.json" "$name"
 
@@ -178,5 +181,5 @@ echo "(The committed LEF reports under views/reports/ carry host-specific"
 echo " provenance -- klt/klayout versions, PDK content hashes -- that is"
 echo " expected to vary by install. The .lef and .socket.json files, and the"
 echo " Liberty views with their coverage report, are checked byte-identical;"
-echo " the $MACRO LEF reports' verdict fields are compared in step 5, the"
-echo " $ARRAY reports were minted by an older klt and are not.)"
+echo " the $MACRO reports are compared in step 5; the $ARRAY reports are"
+echo " not.)"

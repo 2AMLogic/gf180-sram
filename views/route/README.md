@@ -17,7 +17,7 @@ one `sram_256x32` instance, one standard cell on each of its 107 signal pins,
 | Antenna violations | 0 -- but the LEF carries no antenna properties, so this says nothing about the macro's own gates |
 | Timing | not a verdict here: `timing_status: unconstrained` (no Liberty view was linked, see below) |
 | **`klt drc --deck gf180mcu` on the merged GDS** | **`violations`: 112**, all N-well, all at the macro's left and right edges (see "DRC of the merged GDS") |
-| Wall time | 40.4 s for place-and-route, one OpenROAD process, 2 threads |
+| Wall time | 64.4 s for place-and-route, one OpenROAD process, 2 threads |
 
 So the abstract is **routable**: every pin is reached and the power grid
 lands on both straps, with no routing violation. The assembled layout is
@@ -28,7 +28,7 @@ has no violation; the control run without end caps is clean.
 ## What was run
 
 `views/route/run.sh` is the whole run. It needs `openroad`, `uv` and the
-gf180mcuD PDK, and takes about four minutes:
+gf180mcuD PDK, and takes about five minutes:
 
 1. `gen_wrapper.py --check` -- the committed wrapper is what the generator
    writes.
@@ -125,7 +125,7 @@ and the run record, and fails unless:
 The last one is a staleness gate. The run record pins
 
 ```
-795ec4d49e4a212353daefb85189eeae3297e1c9d940dad5a7c44d5af789f110  views/sram_256x32.lef
+2d3cab939093e014633aecaa36aad25dc5f5f2d24203dfb77e4fda8694315bca  views/sram_256x32.lef
 6f676f00bea7d557c714a2cf58403ce512060a32fe4e0b88a5346166a3a9657c  layout/macro/sram_256x32.gds
 ```
 

@@ -168,7 +168,8 @@ design/        bitcell and periphery schematics
 sim/           testbenches + PVT corner results (ngspice)
 layout/        GDS + DRC/LVS reports (klayout-tools driven)
 views/         macro and array-core LEF abstracts, the macro's 27 Liberty
-                timing views (liberty/), plus its behavioural Verilog model
+                timing views (liberty/), its behavioural Verilog model, and a
+                one-macro place-and-route wrapper check (route/)
 measurements/  aggregated characterization report (schematic-level today;
                silicon measurements supersede it after tape-out)
 signoff/       block manifest + committed `klt signoff` tier report — the
