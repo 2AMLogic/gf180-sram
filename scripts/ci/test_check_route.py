@@ -1,0 +1,586 @@
+#!/usr/bin/env python3
+"""Tests for views/route/check_route.py and views/route/gen_wrapper.py (issue #855).
+
+``views/route/`` holds one routed ``sram_256x32`` instance: the wrapper
+netlist, the ``klt place-and-route`` requests, the routed DEF, the reports and
+the run record. ``check_route.py`` is what says the DEF routes the macro's
+pins and the reports carry the verdict the record states. These tests pin
+that, with no PDK, no klt, no klayout and no OpenROAD:
+
+* the committed evidence passes, through the same command CI runs;
+* **a signal pin's net removed from a copy of the committed DEF fails**, and
+  the failure names the pin (issue #855, "How to verify"); so does a net left
+  without wiring, and wiring that no longer reaches the pin once the macro is
+  moved one track;
+* a supply strap whose grid vias are gone fails and is named;
+* the DEF reader on a block small enough to read: ``*`` coordinates, a taper
+  rule, a patch rectangle, a ``VIRTUAL`` jump, a via array, special wiring;
+* the measurement of signal routing inside the macro outline: a wire is
+  clipped to the outline, a wire ending on the boundary is outside, a via
+  strictly inside is counted;
+* the report, the two DRC reports and the run record are each held to the
+  record: a routing violation, an unrouted net, a dirty control run, a DRC
+  violation away from the macro's left and right edges, an edge violation in
+  a rule that is not an N-well rule, and a changed input each fail;
+* the two requests differ in the end caps and the output directory only, and
+  the wrapper is what its generator writes: one cell on every signal pin.
+
+Run: python3 scripts/ci/test_check_route.py   (or via `npm run test`)
+"""
+from __future__ import annotations
+
+import copy
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from design import check_macro_pins  # noqa: E402
+from layout.common import load_module  # noqa: E402
+
+check_route = load_module("_check_route_test", "views/route/check_route.py")
+gen_wrapper = load_module("_gen_wrapper_test", "views/route/gen_wrapper.py")
+
+ROUTE = ROOT / "views" / "route"
+CHECK = ROUTE / "check_route.py"
+DEF = ROUTE / "sram_256x32_wrap.def"
+LEF = ROOT / "views" / "sram_256x32.lef"
+REPORTS = ROUTE / "reports"
+SIGNALS = [name for name in check_macro_pins.expected() if name not in ("VDD", "VSS")]
+
+
+def run_check(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(CHECK), *args], cwd=ROOT, text=True,
+                          capture_output=True, check=False)
+
+
+def net_entry(text: str, terminal: str) -> re.Match:
+    """The ``- name ... ;`` NETS entry that lists ``terminal``."""
+    match = re.search(r"^    - \S+(?: \( [^)]* \))*? " + re.escape(terminal) + r".*?;\n", text, re.S | re.M)
+    assert match, terminal
+    return match
+
+
+# ---------------------------------------------------------------------------
+# A block small enough to read: a 10 x 10 um macro at (10, 20) um, dbu 1000
+# ---------------------------------------------------------------------------
+TINY_LEF = """\
+VERSION 5.7 ;
+MACRO tiny
+  CLASS BLOCK ;
+  SIZE 10.000 BY 10.000 ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER Metal2 ;
+        RECT 2.000 0.000 2.400 3.000 ;
+    END
+  END A
+  PIN Q
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER Metal2 ;
+        RECT 6.000 0.000 6.400 3.000 ;
+    END
+  END Q
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER Metal3 ;
+        RECT 0.000 9.000 10.000 10.000 ;
+    END
+  END VDD
+  OBS
+      LAYER Metal1 ;
+        RECT 1.000 4.000 9.000 8.000 ;
+  END
+END tiny
+END LIBRARY
+"""
+
+# A reaches its pin with a wire that ends on the bottom edge; Q is reached by
+# a via dropped onto the pin from a Metal3 wire that runs 4 um inside the
+# outline (x 12 -> 16 at y 21), 1 um above the bottom edge.
+TINY_DEF = """\
+VERSION 5.8 ;
+DESIGN top ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 40000 40000 ) ;
+VIAS 1 ;
+    - pdn_via + VIARULE gen + CUTSIZE 200 200  + LAYERS Metal3 Via3 Metal4  + ROWCOL 1 2  ;
+END VIAS
+COMPONENTS 3 ;
+    - u_macro tiny + FIXED ( 10000 20000 ) N ;
+    - u_a buf + PLACED ( 12000 10000 ) N ;
+    - u_q buf + SOURCE TIMING + PLACED ( 16000 10000 ) FS ;
+END COMPONENTS
+SPECIALNETS 1 ;
+    - VDD ( PIN VDD ) ( * VDD ) + USE POWER
+      + ROUTED Metal4 2000 + SHAPE STRIPE ( 15000 0 ) ( 15000 40000 )
+      NEW Metal3 0 + SHAPE STRIPE ( 15000 29500 ) pdn_via
+      NEW Metal3 0 + SHAPE STRIPE ( 12000 5000 ) pdn_via DO 2 BY 1 STEP 3000 0 ;
+END SPECIALNETS
+NETS 2 ;
+    - a_m ( u_macro A ) ( u_a Z ) + USE SIGNAL
+      + ROUTED Metal2 ( 12200 11000 ) ( * 20000 0 )
+      NEW Metal1 ( 12200 11000 ) Via1_VV ;
+    - q_m ( u_macro Q ) ( u_q I ) + USE CLOCK + NONDEFAULTRULE ndr
+      + ROUTED Metal3 TAPERRULE ndr ( 12000 21000 ) ( 16200 * )
+      NEW Metal2 ( 16200 21000 ) Via2_VH
+      NEW Metal2 ( 12000 11000 ) RECT ( -70 -300 70 300 ) ( * 21000 )
+      NEW Metal2 ( 12000 21000 ) Via2_VH
+      NEW Metal1 ( 12000 11000 ) Via1_VV ;
+END NETS
+END DESIGN
+"""
+
+
+def tiny(def_text: str = TINY_DEF, lef_text: str = TINY_LEF):
+    design = check_route.parse_def(def_text)
+    macro = check_route.read_lef_pins(lef_text)
+    return check_route.check(design, macro, instance="u_macro", signal_pins=["A", "Q"])
+
+
+class TinyBlock(unittest.TestCase):
+    def assert_one_error(self, errors: list, message: str) -> None:
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn(message, errors[0])
+
+    def test_the_block_passes(self):
+        errors, summary = tiny()
+        self.assertEqual(errors, [])
+        self.assertEqual(summary["signal_pins_on_a_routed_net"], 2)
+        self.assertEqual(summary["signal_pin_access"], {"via": 1, "wire": 1})
+        self.assertEqual(summary["supply_strap_landings"], {"VDD": 1})
+        self.assertEqual(summary["placement_um"], [10.0, 20.0])
+        self.assertEqual(summary["outline_um"], [10.0, 20.0, 20.0, 30.0])
+
+    def test_lef_reader_skips_the_obstructions(self):
+        macro = check_route.read_lef_pins(TINY_LEF)
+        self.assertEqual(macro["name"], "tiny")
+        self.assertEqual([str(v) for v in macro["size"]], ["10.000", "10.000"])
+        self.assertEqual(sorted(macro["pins"]), ["A", "Q", "VDD"])
+        self.assertEqual(macro["pins"]["VDD"]["use"], "POWER")
+        self.assertEqual(len(macro["pins"]["A"]["rects"]), 1)
+
+    def test_def_reader(self):
+        design = check_route.parse_def(TINY_DEF)
+        self.assertEqual((design["design"], design["dbu"], design["die"]), ("top", 1000, (0, 0, 40000, 40000)))
+        self.assertEqual(design["components"]["u_q"],
+                         {"master": "buf", "status": "PLACED", "x": 16000, "y": 10000, "orient": "FS"})
+        self.assertEqual(design["vias"], {"pdn_via": ["Metal3", "Via3", "Metal4"]})
+        a_m, q_m = design["nets"]["a_m"], design["nets"]["q_m"]
+        self.assertEqual(a_m["terms"], [("u_macro", "A"), ("u_a", "Z")])
+        self.assertEqual(q_m["use"], "CLOCK")
+        # '*' repeats the previous coordinate; an extension value is not a point
+        self.assertEqual(a_m["paths"][0]["points"], [(12200, 11000), (12200, 20000)])
+        # a taper rule is skipped, a RECT patch is not a routing point
+        self.assertEqual(q_m["paths"][0]["points"], [(12000, 21000), (16200, 21000)])
+        self.assertEqual(q_m["paths"][2]["points"], [(12000, 11000), (12000, 21000)])
+        self.assertEqual(q_m["paths"][1]["vias"], [(16200, 21000, "Via2_VH")])
+        # special wiring: the width is not a point, and DO .. BY .. STEP repeats a via
+        vdd = design["specialnets"]["VDD"]
+        self.assertEqual(vdd["paths"][0]["points"], [(15000, 0), (15000, 40000)])
+        self.assertEqual(vdd["paths"][2]["vias"], [(12000, 5000, "pdn_via"), (15000, 5000, "pdn_via")])
+
+    def test_a_virtual_jump_is_not_a_wire(self):
+        text = TINY_DEF.replace("( 12000 21000 ) ( 16200 * )", "( 12000 21000 ) VIRTUAL ( 16200 21000 )")
+        path = check_route.parse_def(text)["nets"]["q_m"]["paths"][0]
+        self.assertEqual((path["points"], path["breaks"]), ([(12000, 21000), (16200, 21000)], {1}))
+        _, summary = tiny(text)
+        self.assertEqual(summary["signal_routing_inside_macro_outline"]["wire_um_by_layer"], {"Metal2": 1.0})
+
+    def test_routing_inside_the_outline_is_measured(self):
+        _, summary = tiny()
+        self.assertEqual(summary["signal_routing_inside_macro_outline"], {
+            # Metal3 x 12 -> 16.2 at y 21 (4.2 um), Metal2 x 12, y 20 -> 21 (1 um)
+            "wire_um_by_layer": {"Metal2": 1.0, "Metal3": 4.2},
+            "vias_by_name": {"Via2_VH": 2},
+            "nets": 1,
+            "extent_in_macro_frame_um": [2.0, 0.0, 6.2, 1.0],
+        })
+
+    def test_a_wire_ending_on_the_boundary_is_outside(self):
+        # a_m stops on the bottom edge (y 20): nothing of it is inside
+        _, summary = tiny(TINY_DEF[:TINY_DEF.index("    - q_m")].replace("NETS 2 ;", "NETS 1 ;")
+                          + "END NETS\nEND DESIGN\n")
+        self.assertEqual(summary["signal_routing_inside_macro_outline"],
+                         {"wire_um_by_layer": {}, "vias_by_name": {}, "nets": 0, "extent_in_macro_frame_um": None})
+
+    def test_a_pin_on_no_net_fails(self):
+        text = TINY_DEF.replace("( u_macro A ) ", "")
+        errors, summary = tiny(text)
+        self.assert_one_error(errors, "A: on 0 nets of the DEF (none), expected exactly one")
+        self.assertEqual(summary["signal_pins_on_a_routed_net"], 1)
+
+    def test_a_pin_alone_on_its_net_fails(self):
+        errors, _ = tiny(TINY_DEF.replace(" ( u_a Z )", ""))
+        self.assert_one_error(errors, "A: net a_m has no other terminal")
+
+    def test_an_unrouted_net_fails(self):
+        text = re.sub(r"(- a_m \( u_macro A \) \( u_a Z \) \+ USE SIGNAL)\n.*?;", r"\1 ;", TINY_DEF, flags=re.S)
+        errors, _ = tiny(text)
+        self.assert_one_error(errors, "A: net a_m has no routed wiring")
+
+    def test_a_wire_that_stops_short_of_the_pin_fails(self):
+        errors, _ = tiny(TINY_DEF.replace("( * 20000 0 )", "( * 19000 0 )"))
+        self.assert_one_error(errors, "A: net a_m is routed, but no routed point or via on Metal2 lies on the pin's PORT rectangle")
+
+    def test_a_via_on_another_layer_does_not_reach_the_pin(self):
+        # Q is reached by a Via2 (Metal2-Metal3); a Via3 at the same point lands on Metal3 and Metal4 only
+        text = TINY_DEF.replace("NEW Metal2 ( 16200 21000 ) Via2_VH", "NEW Metal3 ( 16200 21000 ) Via3_HV")
+        errors, _ = tiny(text)
+        self.assert_one_error(errors, "Q: net q_m is routed, but no routed point or via on Metal2")
+
+    def test_a_supply_strap_without_a_landing_fails(self):
+        errors, summary = tiny(TINY_DEF.replace("( 15000 29500 ) pdn_via", "( 15000 28500 ) pdn_via"))
+        self.assert_one_error(errors, "VDD: no via of special net VDD lands on the strap's PORT rectangle")
+        self.assertEqual(summary["supply_strap_landings"], {"VDD": 0})
+
+    def test_a_landing_needs_a_via_on_the_straps_layer(self):
+        text = TINY_DEF.replace("+ LAYERS Metal3 Via3 Metal4", "+ LAYERS Metal4 Via4 Metal5")
+        errors, _ = tiny(text)
+        self.assert_one_error(errors, "VDD: no via of special net VDD lands")
+
+    def test_a_missing_instance(self):
+        errors, _ = tiny(TINY_DEF.replace("- u_macro tiny", "- u_other tiny"))
+        self.assertEqual(errors, ["the DEF has no component u_macro"])
+
+    def test_a_rotated_macro_is_refused_not_misread(self):
+        errors, _ = tiny(TINY_DEF.replace("FIXED ( 10000 20000 ) N", "FIXED ( 10000 20000 ) S"))
+        self.assert_one_error(errors, "u_macro is placed S; this check reads a north (R0) placement only")
+
+    def test_a_macro_outside_the_die_fails(self):
+        errors, _ = tiny(TINY_DEF.replace("DIEAREA ( 0 0 ) ( 40000 40000 )", "DIEAREA ( 0 0 ) ( 15000 40000 )"))
+        self.assertIn("u_macro's outline (10000, 20000, 20000, 30000) leaves the die (0, 0, 15000, 40000)", errors)
+
+    def test_an_unclosed_entry_is_malformed(self):
+        # the next entry is then read as wiring: a named error, not a traceback
+        with self.assertRaisesRegex(check_route.RouteCheckError, "NETS: cannot read the entry of a_m"):
+            check_route.parse_def(TINY_DEF.replace("NEW Metal1 ( 12200 11000 ) Via1_VV ;", "NEW Metal1 ( 12200 11000 ) Via1_VV"))
+        with self.assertRaisesRegex(check_route.RouteCheckError, "NETS: the last entry is not closed by ';'"):
+            check_route.parse_def(TINY_DEF.replace("NEW Metal1 ( 12000 11000 ) Via1_VV ;", "NEW Metal1 ( 12000 11000 ) Via1_VV"))
+
+    def test_a_malformed_def_is_a_named_error_from_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.def"
+            path.write_text(DEF.read_text().replace("END NETS", "- dangling ( u_sram D[5] )\nEND NETS", 1))
+            result = run_check("--def", str(path), "--report", "", "--record", "", "--drc", "")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "FAIL: NETS: the last entry is not closed by ';'\n")
+        self.assertEqual(result.stderr, "")
+
+    def test_a_non_manhattan_segment_is_refused(self):
+        with self.assertRaises(check_route.RouteCheckError):
+            tiny(TINY_DEF.replace("( 12000 21000 ) ( 16200 * )", "( 12000 21000 ) ( 16200 22000 )"))
+
+
+class CommittedRoute(unittest.TestCase):
+    """The evidence under views/route/, and copies of it with one thing wrong."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.def_text = DEF.read_text()
+        cls.macro = check_route.read_lef_pins(LEF.read_text())
+        cls.design = check_route.parse_def(cls.def_text)
+        cls.report = json.loads((REPORTS / "sram_256x32_wrap.place-and-route.json").read_text())
+        cls.drc = json.loads((REPORTS / "sram_256x32_wrap.drc.json").read_text())
+        cls.control = json.loads((REPORTS / "sram_256x32_wrap.no-endcap.drc.json").read_text())
+        cls.record = json.loads((REPORTS / "sram_256x32_wrap.run.json").read_text())
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def check_copy(self, text: str) -> subprocess.CompletedProcess:
+        """The CLI on a changed copy of the DEF alone (the reports and the
+        record describe the committed DEF, so they are left out)."""
+        path = self.dir / "copy.def"
+        path.write_text(text)
+        return run_check("--def", str(path), "--report", "", "--record", "", "--drc", "")
+
+    def summary(self) -> dict:
+        errors, summary = check_route.check(self.design, self.macro, instance="u_sram", signal_pins=SIGNALS)
+        self.assertEqual(errors, [])
+        return summary
+
+    # -- the committed evidence ----------------------------------------------
+
+    def test_the_committed_route_passes(self):
+        result = run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("107 of 107 signal pins on a routed net that reaches the pin", result.stdout)
+        self.assertIn("PASS: views/route/sram_256x32_wrap.def routes all 107 signal pins of sram_256x32 "
+                      "and lands the grid on 2 supply straps", result.stdout)
+        self.assertNotIn("FAIL", result.stdout)
+
+    def test_every_signal_pin_and_both_straps(self):
+        summary = self.summary()
+        self.assertEqual(len(SIGNALS), 107)
+        self.assertEqual(summary["signal_pins_on_a_routed_net"], 107)
+        self.assertEqual(sum(summary["signal_pin_access"].values()), 107)
+        self.assertEqual(sorted(summary["supply_strap_landings"]), ["VDD", "VSS"])
+        self.assertTrue(all(count >= 1 for count in summary["supply_strap_landings"].values()))
+
+    def test_the_json_summary_is_the_text_summary(self):
+        result = run_check("--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["errors"], [])
+        self.assertEqual(summary["signal_pins_on_a_routed_net"], 107)
+        self.assertEqual(summary["report"]["route_drc_violation_count"], 0)
+        self.assertEqual(summary["report"]["unrouted_net_count"], 0)
+        self.assertEqual(summary["drc"]["control_violation_count"], 0)
+
+    # -- one thing wrong in a copy of the DEF --------------------------------
+
+    def test_a_pin_whose_net_is_removed_fails(self):
+        entry = net_entry(self.def_text, "( u_sram D[5] )")
+        text = self.def_text[:entry.start()] + self.def_text[entry.end():]
+        result = self.check_copy(text)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("FAIL: D[5]: on 0 nets of the DEF (none), expected exactly one", result.stdout)
+        self.assertIn("106 of 107 signal pins on a routed net that reaches the pin", result.stdout)
+        self.assertNotIn("PASS", result.stdout)
+        self.assertEqual(result.stdout.count("FAIL"), 1, result.stdout)
+
+    def test_a_pin_whose_net_lost_its_wiring_fails(self):
+        entry = net_entry(self.def_text, "( u_sram Q[3] )")
+        unrouted = entry.group(0)[:entry.group(0).index("\n")] + " ;\n"
+        result = self.check_copy(self.def_text[:entry.start()] + unrouted + self.def_text[entry.end():])
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("FAIL: Q[3]: net q_m[3] has no routed wiring", result.stdout)
+        self.assertEqual(result.stdout.count("FAIL"), 1, result.stdout)
+
+    def test_the_clock_pin_is_found_on_whatever_net_cts_left_it(self):
+        # CTS renames the net: the check goes by the terminal, not by a name
+        entry = net_entry(self.def_text, "( u_sram CLK )")
+        self.assertNotIn("- clk_i ", entry.group(0))
+        result = self.check_copy(self.def_text[:entry.start()] + self.def_text[entry.end():])
+        self.assertIn("FAIL: CLK: on 0 nets of the DEF (none), expected exactly one", result.stdout)
+
+    def test_routing_does_not_reach_a_macro_moved_one_row(self):
+        # every route ends within 3.36 um of the macro's bottom edge (the
+        # measured extent), so a macro one 5.04 um row higher is reached by none
+        self.assertLess(self.summary()["signal_routing_inside_macro_outline"]["extent_in_macro_frame_um"][3], 5.04)
+        placed = "- u_sram sram_256x32 + FIXED ( 131040 221760 ) N ;"
+        self.assertIn(placed, self.def_text)
+        result = self.check_copy(self.def_text.replace(placed, placed.replace("221760", "231840")))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("FAIL: D[5]: net d_m[5] is routed, but no routed point or via on Metal2 lies on the pin's "
+                      "PORT rectangle", result.stdout)
+        self.assertIn("0 of 107 signal pins on a routed net that reaches the pin", result.stdout)
+        # ... and the grid vias no longer sit on its two straps either
+        self.assertIn("supply-strap landings: {'VDD': 0, 'VSS': 0}", result.stdout)
+        self.assertEqual(result.stdout.count("FAIL"), 109, result.stdout[-400:])
+
+    def test_a_strap_whose_grid_vias_are_gone_fails(self):
+        design = copy.deepcopy(self.design)
+        strap = self.macro["pins"]["VDD"]["rects"][0]
+        low = design["components"]["u_sram"]["y"] + int(strap[2] * design["dbu"])
+        high = design["components"]["u_sram"]["y"] + int(strap[4] * design["dbu"])
+        removed = 0
+        for path in design["specialnets"]["VDD"]["paths"]:
+            kept = [via for via in path["vias"] if not low <= via[1] <= high]
+            removed += len(path["vias"]) - len(kept)
+            path["vias"] = kept
+        self.assertGreater(removed, 0)
+        errors, summary = check_route.check(design, self.macro, instance="u_sram", signal_pins=SIGNALS)
+        self.assertEqual(errors, ["VDD: no via of special net VDD lands on the strap's PORT rectangle"])
+        self.assertEqual(summary["supply_strap_landings"]["VDD"], 0)
+        self.assertGreaterEqual(summary["supply_strap_landings"]["VSS"], 1)
+
+    # -- the klt place-and-route report --------------------------------------
+
+    def report_errors(self, report: dict) -> list:
+        netlist = self.record["inputs"]["views/route/sram_256x32_wrap.v"]
+        return check_route.check_report(report, self.design, self.summary(), instance="u_sram", netlist_sha256=netlist)
+
+    def test_the_committed_report_carries_the_verdict(self):
+        self.assertEqual(self.report_errors(self.report), [])
+        self.assertEqual((self.report["status"], self.report["stage_reached"]), ("ok", "route"))
+
+    def test_a_routing_violation_in_the_report_fails(self):
+        report = copy.deepcopy(self.report)
+        report["route_drc_violation_count"] = 3
+        self.assertEqual(self.report_errors(report), ["report: route_drc_violation_count is 3, expected 0"])
+
+    def test_an_unrouted_net_in_the_report_fails(self):
+        report = copy.deepcopy(self.report)
+        report["congestion"]["completeness"]["unrouted_net_count"] = 1
+        self.assertEqual(self.report_errors(report),
+                         ["report: congestion.completeness.unrouted_net_count is 1, expected 0"])
+
+    def test_a_run_that_stopped_before_route_fails(self):
+        report = copy.deepcopy(self.report)
+        report["stage_reached"] = "cts"
+        report["route_drc_violation_count"] = None
+        self.assertEqual(self.report_errors(report), [
+            "report: stage_reached is 'cts', expected 'route'",
+            "report: route_drc_violation_count is None, expected 0",
+        ])
+
+    def test_a_report_of_another_netlist_or_placement_fails(self):
+        report = copy.deepcopy(self.report)
+        report["provenance"]["input"]["content_hash"] = "sha256:" + "0" * 64
+        report["macros"][0]["x_um"] = 70.0
+        errors = self.report_errors(report)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("macros[u_sram] placement is [70.0, 110.88], expected [65.52, 110.88]", errors[0])
+        self.assertIn("provenance.input.content_hash", errors[1])
+
+    # -- the two klt drc reports ---------------------------------------------
+
+    def drc_errors(self, drc: dict, control: dict) -> list:
+        return check_route.check_drc(drc, control, self.summary())
+
+    def test_the_committed_drc_reports_are_what_the_record_says(self):
+        self.assertEqual(self.drc_errors(self.drc, self.control), [])
+        self.assertEqual((self.control["status"], self.control["violation_count"]), ("clean", 0))
+        # every violation of the run of record is an N-well rule
+        self.assertTrue(self.drc["violations"])
+        self.assertEqual({v["rule"].split(".")[0] for v in self.drc["violations"]}, {"nwell"})
+
+    def test_a_control_run_with_violations_fails(self):
+        self.assertEqual(self.drc_errors(self.drc, self.drc),
+                         [f"drc control: status 'violations' with {self.drc['violation_count']} violations, "
+                          "expected a clean run"])
+
+    def test_a_violation_away_from_the_macro_edges_fails(self):
+        drc = copy.deepcopy(self.drc)
+        box = drc["violations"][0]["bbox"]
+        shift = round(300 / drc["dbu_um"]) - box["left"]  # to x = 300 um: mid-macro
+        box["left"] += shift
+        box["right"] += shift
+        errors = self.drc_errors(drc, self.control)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("drc: 1 violation(s) that are not N-well markers at the macro's left or right edge", errors[0])
+
+    def test_an_edge_violation_in_another_rule_fails(self):
+        drc = copy.deepcopy(self.drc)
+        drc["violations"][0]["rule"] = "metal3.space.1"
+        errors = self.drc_errors(drc, self.control)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("e.g. metal3.space.1 at", errors[0])
+
+    def test_a_violation_count_that_disagrees_with_the_list_fails(self):
+        drc = copy.deepcopy(self.drc)
+        drc["violation_count"] += 1
+        self.assertEqual(len(self.drc_errors(drc, self.control)), 1)
+
+    def test_a_clean_run_of_record_passes(self):
+        # what the reports will say once the row cut can be moved
+        self.assertEqual(self.drc_errors(self.control, self.control), [])
+
+    # -- the run record ------------------------------------------------------
+
+    def test_the_record_hashes_the_committed_files(self):
+        graded = {"place_and_route": self.drc, "control": self.control}
+        self.assertEqual(check_route.check_record(self.record, str(ROOT), graded), [])
+        for path in ("views/sram_256x32.lef", "layout/macro/sram_256x32.gds", "views/route/sram_256x32_wrap.v",
+                     "views/route/par_sram_256x32_wrap.json"):
+            self.assertEqual(self.record["inputs"][path], check_route.sha256(str(ROOT / path)), path)
+        self.assertIn("views/route/sram_256x32_wrap.def", self.record["outputs"])
+
+    def test_a_regenerated_input_makes_the_route_stale(self):
+        record = copy.deepcopy(self.record)
+        record["inputs"]["views/sram_256x32.lef"] = "0" * 64
+        errors = check_route.check_record(record, str(ROOT))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("record: views/sram_256x32.lef is sha256", errors[0])
+        self.assertIn("the route is stale, re-run views/route/run.sh", errors[0])
+
+    def test_a_drc_report_of_another_gds_fails(self):
+        record = copy.deepcopy(self.record)
+        record["merged_gds_sha256"]["control"] = "0" * 64
+        errors = check_route.check_record(record, str(ROOT), {"control": self.control})
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("record: the control DRC report graded sha256:", errors[0])
+
+    def test_an_empty_record_fails_and_keeps_the_other_findings(self):
+        errors = check_route.check_record({}, str(ROOT), {"control": self.control})
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("record: the control DRC report graded sha256:", errors[0])
+        self.assertEqual(errors[1], "record: no inputs or outputs are recorded")
+
+    def test_a_recorded_file_missing_from_the_checkout(self):
+        record = {"inputs": {"views/route/absent.def": "0" * 64}}
+        self.assertEqual(check_route.check_record(record, str(ROOT)),
+                         ["record: views/route/absent.def is recorded but not in the checkout"])
+
+
+class Requests(unittest.TestCase):
+    def test_the_control_differs_in_the_end_caps_and_the_output_directory_only(self):
+        request = json.loads((ROUTE / "par_sram_256x32_wrap.json").read_text())
+        control = json.loads((ROUTE / "par_sram_256x32_wrap.no-endcap.json").read_text())
+        self.assertIsNone(control["library"]["tapcell"]["endcap"])
+        self.assertEqual(control["outputs"], {"dir": ".klt/no-endcap"})
+        for key in ("_comment", "library", "outputs"):
+            control.pop(key, None)
+            request.pop(key, None)
+        self.assertEqual(control, request)
+
+    def test_the_request_names_the_committed_views(self):
+        request = json.loads((ROUTE / "par_sram_256x32_wrap.json").read_text())
+        macro, = request["macros"]
+        self.assertEqual((ROUTE / macro["lef"]).resolve(), LEF)
+        self.assertEqual((ROUTE / macro["gds"]).resolve(), ROOT / "layout" / "macro" / "sram_256x32.gds")
+        self.assertEqual((ROUTE / request["netlist"]).resolve(), ROUTE / "sram_256x32_wrap.v")
+        self.assertEqual(request["target_stage"], "route")
+        self.assertIn("power", request)
+
+
+class Wrapper(unittest.TestCase):
+    def test_the_committed_wrapper_is_what_the_generator_writes(self):
+        self.assertEqual((ROUTE / "sram_256x32_wrap.v").read_text(), gen_wrapper.render())
+
+    def test_check_mode_fails_on_a_changed_wrapper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "wrap.v"
+            path.write_text(gen_wrapper.render().replace("u_out_q_0", "u_out_q_zero"))
+            changed = subprocess.run([sys.executable, str(ROUTE / "gen_wrapper.py"), "--check", "--out", str(path)],
+                                     cwd=ROOT, text=True, capture_output=True, check=False)
+            self.assertEqual(changed.returncode, 1, changed.stdout)
+            path.write_text(gen_wrapper.render())
+            same = subprocess.run([sys.executable, str(ROUTE / "gen_wrapper.py"), "--check", "--out", str(path)],
+                                  cwd=ROOT, text=True, capture_output=True, check=False)
+            self.assertEqual(same.returncode, 0, same.stdout)
+
+    def test_one_standard_cell_on_every_signal_pin(self):
+        text = gen_wrapper.render()
+        flops = re.findall(r"__dffq_1 (\w+) \(\.D\(([^)]+)\), \.CLK\(clk_i\), \.Q\(([^)]+)\)\);", text)
+        self.assertEqual(len(flops), 106)
+        self.assertEqual(text.count("__clkbuf_8 u_clk_root (.I(clk), .Z(clk_i));"), 1)
+        # every macro-side net bit is driven by, or drives, exactly one flop
+        macro_side = [q for _, d, q in flops if "_m" in q] + [d for _, d, q in flops if "_m" in d]
+        expected = sorted(re.sub(r"^(\w+?)(\[\d+\])?$", lambda m: m.group(1).lower() + "_m" + (m.group(2) or ""), pin)
+                          for pin in SIGNALS if pin != "CLK")
+        self.assertEqual(sorted(macro_side), expected)
+        # and the macro is instantiated once, each port on its own net
+        self.assertEqual(len(re.findall(r"\bsram_256x32 u_sram \(", text)), 1)
+        for port, net in (("A", "a_m"), ("CEN", "cen_m"), ("GWEN", "gwen_m"), ("CLK", "clk_i"),
+                          ("D", "d_m"), ("WEN", "wen_m"), ("Q", "q_m")):
+            self.assertIn(f".{port}({net})", text)
+        self.assertNotIn("VDD", text.split("module", 1)[1])
+
+    def test_the_def_instantiates_what_the_wrapper_declares(self):
+        design = check_route.parse_def(DEF.read_text())
+        self.assertEqual(design["design"], gen_wrapper.TOP)
+        for name in re.findall(r"__dffq_1 (\w+) \(", gen_wrapper.render()) + ["u_clk_root", gen_wrapper.INSTANCE]:
+            self.assertIn(name, design["components"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
