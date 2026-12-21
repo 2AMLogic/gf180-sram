@@ -102,6 +102,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter as da  # noqa: E402
 from corner_matrix import PROCESSES, TEMPS, VDDS, corner_id, corners  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
+# The signoff reader's selector table (#479): its per-family Claim
+# *fragment* is the text latest_record_for_claim() matches a record's Claim
+# line on, so the writer builds its canonical Claim from that same entry
+# rather than keeping a second copy of the phrase (#831).
+from render_signoff_table import RECORD_CLAIMS  # noqa: E402
 
 REPO_ROOT = find_repo_root(Path(__file__))
 
@@ -115,17 +120,25 @@ PROVENANCE_WORD = {
 }
 DEFAULT_PROVENANCE_WORD = "schematic"
 
-# family -> canonical Claim text. The Claim text is the
-# exact string the current records carry (RECORD_CLAIMS in
-# render_signoff_table.py matches its substring against whatever minting
-# writes, so a reword here would silently retarget the rollups) -- which is
-# why mint_record refuses a divergent --claim for these families.
+# family -> canonical Claim text, BUILT from the signoff selector's own
+# table: render_signoff_table.RECORD_CLAIMS carries the per-family Claim
+# fragment its reader matches a record's Claim line against
+# (latest_record_for_claim), so the minter takes that fragment and wraps
+# it in the one specification prefix and the family-specific qualifier
+# suffixes the selector deliberately does not look at. Writer and reader
+# therefore cannot drift: rewording the selector's phrase rewords what the
+# minter writes, instead of minting a newer record the rollup silently
+# fails to select (#831). The result must stay byte-identical to the Claim
+# lines the committed append-only records carry -- which is why mint_record
+# refuses a divergent --claim for these families.
+CLAIM_PREFIX = "spec/sram.md Characterization -- "
+CLAIM_SUFFIXES = {
+    "write-margin": " (write trip voltage)",
+    "read-access": " (bit-line differential proxy)",
+}
 FAMILY_CLAIMS = {
-    "read-snm": "spec/sram.md Characterization -- read SNM",
-    "hold-snm": "spec/sram.md Characterization -- hold SNM",
-    "write-margin": "spec/sram.md Characterization -- write margin (write trip voltage)",
-    "read-access": "spec/sram.md Characterization -- read access time (bit-line differential proxy)",
-    "write-access": "spec/sram.md Characterization -- write access time",
+    family: CLAIM_PREFIX + fragment + CLAIM_SUFFIXES.get(family, "")
+    for family, (_records_rel, fragment, _metric, _unit) in RECORD_CLAIMS.items()
 }
 
 
