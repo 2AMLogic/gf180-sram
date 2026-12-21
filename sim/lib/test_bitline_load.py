@@ -139,6 +139,27 @@ class CommittedDecksTest(unittest.TestCase):
             (SMOKE_DIR / bl.REQUEST).read_text(), json.dumps(bl.klt_request(), indent=2) + "\n"
         )
 
+    def test_staged_layout_and_control_requests_select_their_own_decks(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            layout, request = root / bl.BODY, root / bl.REQUEST
+            layout.parent.mkdir()
+            request.parent.mkdir()
+            control = layout.with_name("control.spice")
+            control_request = request.with_name("control.json")
+            for standin, deck, req in (("layout", layout, request), ("20ff", control, control_request)):
+                args = ["gen-klt", "--standin", standin, "--out", str(deck), "--request-out", str(req)]
+                self.assertEqual(bl.main(args), 0)
+            for deck, req, wire in (
+                (layout, request, bl.load_doc()["wire"]["deck_ff"]),
+                (control, control_request, 20),
+            ):
+                netlist = Path(json.loads(req.read_text())["netlist"])
+                self.assertFalse(netlist.is_absolute())
+                resolved = (req.parent / netlist).resolve()
+                self.assertEqual(resolved, deck)
+                self.assertIn(f"Cbl0 BL0 VSS {wire}f", resolved.read_text().splitlines())
+
     def test_the_deck_differs_from_the_smoke_deck_only_in_standin_and_probes(self):
         theirs, ours = cards(smoke.gen_klt()), cards(bl.gen_klt())
 
@@ -603,7 +624,7 @@ class GradeTest(unittest.TestCase):
     def test_words_read_names_the_direction_of_every_wrong_bit(self):
         c = corner("ss", 2.97, -40, words={3: 0xFFFFFFFF, 4: 0x12345670})
         got = bl.words_read(c)
-        self.assertEqual(got["words"][0], (3, 0xDEADBEEF, 0xFFFFFFFF))
+        self.assertEqual(got["words"][0], bl.SampledWord(3, 0xDEADBEEF, 0xFFFFFFFF, 0, 0))
         self.assertEqual(got["sampled"], 32 * len(got["words"]))
         self.assertEqual(got["zero_as_one"], 32 - bin(0xDEADBEEF).count("1"))
         self.assertEqual(got["one_as_zero"], 1)
@@ -663,6 +684,22 @@ class GradeTest(unittest.TestCase):
         d = bl.grade_diff(c)
         self.assertEqual(d["missing"], 1)
 
+    def test_null_first_duplicate_cannot_supply_a_differential(self):
+        c = corner("tt", 3.3, 25)
+        c["measurements"].insert(0, {"name": "dbl0_op3", "value": None})
+        code, lines = grade({"corners": [c]}, subset=True)
+        self.assertEqual(code, 2)
+        self.assertIn("differential uncollected (1 probes without a value)", lines[0])
+
+    def test_unusable_differentials_are_uncollected(self):
+        for value in ("NaN", "Infinity", "-Infinity", "invalid", False):
+            with self.subTest(value=value):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, "dbl0_op3", value)
+                code, lines = grade({"corners": [c]}, subset=True)
+                self.assertEqual(code, 2)
+                self.assertIn("differential uncollected (1 probes without a value)", lines[0])
+
     def test_s_en_time_is_relative_to_the_cycles_own_edge(self):
         d = bl.grade_diff(corner("tt", 3.3, 25))
         self.assertEqual(sorted(d["t_sen"]), [3, 4, 6, 7, 9])
@@ -680,6 +717,13 @@ class GradeTest(unittest.TestCase):
         code, lines = grade({"corners": []})
         self.assertEqual(code, 2)
         self.assertEqual(len(lines), 27 + 1)
+
+    def test_empty_subset_is_open(self):
+        for rep in ({}, {"corners": []}):
+            with self.subTest(rep=rep):
+                code, lines = grade(rep, subset=True)
+                self.assertEqual(code, 2)
+                self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 0 corners")
 
 
 class TableTest(unittest.TestCase):
@@ -706,6 +750,19 @@ class TableTest(unittest.TestCase):
         rows = self.render(rep)
         self.assertTrue(rows[2].endswith(f"| DEBDFEFF FFFFFFFF x{len(every) - 1} |"), rows[2])
         self.assertIn("| FAIL (words_bad=", rows[2])
+
+    def test_missing_and_undefined_bits_identify_the_affected_word(self):
+        for probe, value, status, counts in (
+            ("q4_op3", None, "OPEN", "1 unmeasured, 0 undefined"),
+            ("q0_op3", 2.0, "FAIL", "0 unmeasured, 1 undefined"),
+        ):
+            with self.subTest(probe=probe):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, probe, value)
+                row = next(r for r in self.render({"corners": [c]}) if c["corner_id"] in r)
+                self.assertIn(f"| {status} (", row)
+                self.assertIn(f"| op3 ({counts}) 12345678 x2", row)
+                self.assertNotIn("as expected", row)
 
     def test_uncollected_rows_say_so(self):
         rep = full_report()

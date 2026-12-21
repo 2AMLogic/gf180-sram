@@ -52,8 +52,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
@@ -213,6 +216,16 @@ def klt_request(body: str = "../" + BODY) -> dict:
     return req
 
 
+def _finite_value(raw):
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) else None
+
+
 def grade_diff(corner) -> dict:
     """One corner's differential, signed towards the data, in volts.
 
@@ -222,21 +235,15 @@ def grade_diff(corner) -> dict:
     differential of each polarity (None if that polarity has no value), and
     `t_sen` as `{op index: seconds after that cycle's CLK edge}`."""
     vals = {}
-    repeated = set()
     for m in corner.get("measurements") or []:
         name = m["name"]
-        if name in vals or name in repeated:
-            # two claims about one quantity: grade it unmeasured, never last-wins
-            vals.pop(name, None)
-            repeated.add(name)
-            continue
-        if m.get("value") is not None:
-            vals[name] = float(m["value"])
+        # Keep the name even when the first value is null. Every repeat is ambiguous.
+        vals[name] = None if name in vals else m.get("value")
     missing = 0
     best = {1: None, 0: None}
     t_sen = {}
     for i, o in read_ops():
-        t = vals.get(f"t_sen_op{i}")
+        t = _finite_value(vals.get(f"t_sen_op{i}"))
         lo = smoke.edge(i) * 1e-9
         in_cycle = t is not None and lo <= t < lo + smoke.PERIOD * 1e-9
         if not in_cycle:
@@ -244,7 +251,7 @@ def grade_diff(corner) -> dict:
             continue
         t_sen[i] = t - lo
         for b in range(WORD_BITS):
-            d = vals.get(f"dbl{b}_op{i}")
+            d = _finite_value(vals.get(f"dbl{b}_op{i}"))
             if d is None:
                 missing += 1
                 continue
@@ -261,25 +268,37 @@ def grade_diff(corner) -> dict:
     }
 
 
+class SampledWord(NamedTuple):
+    op: int
+    expected: int
+    value: int
+    undefined: int
+    unmeasured: int
+
+
 def words_read(corner) -> dict:
     """What `Q` returned in each sampled cycle, by the shared rule
     (`klt_bench.read_word`: digitised at half of the corner's own VDD).
 
-    `words` is `[(op index, expected, read), ...]` in cycle order; the three
+    `words` lists the sampled words and their bit counts in cycle order; the three
     counts are over every sampled bit the report carries a value for. The
     verdict stays `grade_ops_corner`'s: this is the detail behind it."""
     vdd = corner["supply_v"]["vvdd"]
-    vals = {m["name"]: float(m["value"]) for m in corner.get("measurements") or [] if m.get("value") is not None}
+    vals = {
+        m["name"]: float(m["value"])
+        for m in corner.get("measurements") or []
+        if m["name"].startswith("q") and m.get("value") is not None
+    }
     words = []
     sampled = one_as_zero = zero_as_one = 0
     for i, o in enumerate(smoke.OPS):
         if o[6] is None:
             continue
         probes = [vals.get(f"q{b}_op{i}") for b in range(WORD_BITS)]
-        got = read_word(probes, vdd)[0]
+        got, undefined, unmeasured = read_word(probes, vdd)
         measured = sum(1 << b for b, v in enumerate(probes) if v is not None)
-        words.append((i, o[6], got))
-        sampled += bin(measured).count("1")
+        words.append(SampledWord(i, o[6], got, undefined, unmeasured))
+        sampled += WORD_BITS - unmeasured
         one_as_zero += bin(o[6] & ~got & measured).count("1")
         zero_as_one += bin(~o[6] & got & measured).count("1")
     return {"words": words, "sampled": sampled, "one_as_zero": one_as_zero, "zero_as_one": zero_as_one}
@@ -341,15 +360,21 @@ def minimum(rows):
     return min(cands) if cands else None
 
 
-def _runs(words) -> str:
-    """Hex words in cycle order, a repeated word written once: `FFFFFFFF x7`."""
+def _word_summary(words) -> str:
+    """List sampled words in order, marking incomplete words by cycle."""
+    if all(not w.unmeasured and not w.undefined and w.value == w.expected for w in words):
+        return "as expected"
     out = []
     for w in words:
-        if out and out[-1][0] == w:
+        if w.unmeasured or w.undefined:
+            label = f"op{w.op} ({w.unmeasured} unmeasured, {w.undefined} undefined)"
+        else:
+            label = f"{w.value:08X}"
+        if out and out[-1][0] == label:
             out[-1][1] += 1
         else:
-            out.append([w, 1])
-    return " ".join(f"{w:08X}" + (f" x{n}" if n > 1 else "") for w, n in out)
+            out.append([label, 1])
+    return " ".join(label + (f" x{n}" if n > 1 else "") for label, n in out)
 
 
 def check_klt(report, subset=False) -> int:
@@ -358,6 +383,9 @@ def check_klt(report, subset=False) -> int:
     not fully collected, else 0. The differential never fails a corner."""
     with open(report) as f:
         rows = grade_report(json.load(f), subset)
+    if not rows:
+        print("RESULT: smoke = OPEN over 0 corners")
+        return 2
     fail = sum(r["words"] == "FAIL" for r in rows)
     open_ = sum(r["words"] == "OPEN" or not (r["diff"] and r["diff"]["collected"]) for r in rows)
     for r in rows:
@@ -420,8 +448,7 @@ def table(report) -> str:
                 cells = [f"{_mv(d[k])}{_where(d[k])}" for k in ("read1", "read0")] + [span]
             else:
                 cells = [f"uncollected ({d['missing']} probes without a value)"] * 2 + [span]
-            got = [w for _, _, w in r["read"]["words"]]
-            cells.append("as expected" if got == [e for _, e, _ in r["read"]["words"]] else _runs(got))
+            cells.append(_word_summary(r["read"]["words"]))
         out.append(f"| `{r['label']}` | {words} | " + " | ".join(cells) + " |")
     return "\n".join(out) + "\n"
 
@@ -441,7 +468,9 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "gen-klt":
         Path(a.out).write_text(gen_klt(a.standin))
-        Path(a.request_out).write_text(json.dumps(klt_request(), indent=2) + "\n")
+        request = Path(a.request_out)
+        body = os.path.relpath(Path(a.out).resolve(), request.resolve().parent)
+        request.write_text(json.dumps(klt_request(body), indent=2) + "\n")
         return 0
     if a.cmd == "check-klt":
         return check_klt(a.report, a.subset)
