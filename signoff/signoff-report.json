@@ -327,18 +327,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:4f9fea842ac648dcfe7453895d24022b3b76e3eded4b22219bf4a466d140bd06",
+        "content_hash": "sha256:5c591f79cdc9a3b8e349a1e98b3c47870ccec13ccae5ebc55a8a49ef18a31b3c",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:4f9fea842ac648dcfe7453895d24022b3b76e3eded4b22219bf4a466d140bd06",
+          "content_hash": "sha256:5c591f79cdc9a3b8e349a1e98b3c47870ccec13ccae5ebc55a8a49ef18a31b3c",
           "input_verified": true,
           "members": [
             {
               "path": "sim/README.md",
-              "content_hash": "sha256:bdee459bc4960c8dd8fe1c4cd4d206ac1a77b34306f12b481303193a2c74eff1",
+              "content_hash": "sha256:cc3e381a166aee4f200622130422ac2520d50e2db48aa9f64ac857bfe9a05967",
               "status": "verified"
             },
             {
@@ -367,13 +367,13 @@
               "status": "verified"
             },
             {
-              "path": "sim/lib/deck_adapter.py",
-              "content_hash": "sha256:5bb74e3c51c6b52c5bbe4cefc7a4e0223f4ebfc8eb7402dd3e7843cbbfb61501",
+              "path": "sim/lib/pdk_pin.txt",
+              "content_hash": "sha256:f25b4d6a065b9b4c4e3cd78b734d90718bef40e00b09e876c9958757dc1e9cd3",
               "status": "verified"
             },
             {
-              "path": "sim/lib/pdk_pin.txt",
-              "content_hash": "sha256:f25b4d6a065b9b4c4e3cd78b734d90718bef40e00b09e876c9958757dc1e9cd3",
+              "path": "sim/lib/deck_adapter.py",
+              "content_hash": "sha256:5bb74e3c51c6b52c5bbe4cefc7a4e0223f4ebfc8eb7402dd3e7843cbbfb61501",
               "status": "verified"
             },
             {
@@ -517,6 +517,16 @@
               "status": "verified"
             },
             {
+              "path": "sim/sense-latch-precharge/testbench/tb_sa_polarity_baseline.klt.spice",
+              "content_hash": "sha256:513246debd0a96f7ca931c01555acd117aa0e987e81f4062b0d32dd1af07cdb6",
+              "status": "verified"
+            },
+            {
+              "path": "sim/sense-latch-precharge/testbench/tb_sa_polarity_inverted.klt.spice",
+              "content_hash": "sha256:4b4788938d0c0304b5d5c428e685d8fbe39f5ab1374ebcafb420d16674979be0",
+              "status": "verified"
+            },
+            {
               "path": "sim/wordline-rc/testbench/tb_wl_rc_centre_x1.klt.spice",
               "content_hash": "sha256:9dd84c62adbef8c3a57faab0ecf34a830e4abf2fcff34ec0da1c2b0604fc1d36",
               "status": "verified"
@@ -552,7 +562,7 @@
               "status": "verified"
             }
           ],
-          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
+          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
         }
       }
     },
