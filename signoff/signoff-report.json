@@ -327,18 +327,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:ba258df728bcb2a8d7ce782a84aaec4e177bd48c53808cafd34fd96182452d24",
+        "content_hash": "sha256:6e97cb2aed9908452af0fa23d203aac7734f19398da7bc94e4af37c63b8b027b",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:ba258df728bcb2a8d7ce782a84aaec4e177bd48c53808cafd34fd96182452d24",
+          "content_hash": "sha256:6e97cb2aed9908452af0fa23d203aac7734f19398da7bc94e4af37c63b8b027b",
           "input_verified": true,
           "members": [
             {
               "path": "sim/README.md",
-              "content_hash": "sha256:8930b6e880b54501aa39982b7cf250f63d51f72b381e5e77d56761fc916d91ae",
+              "content_hash": "sha256:50ebe7c2f432e871a71edc100f19419b3452c5b3d5b068b4ba4b2654e202200b",
               "status": "verified"
             },
             {
@@ -367,13 +367,13 @@
               "status": "verified"
             },
             {
-              "path": "sim/lib/pdk_pin.txt",
-              "content_hash": "sha256:f25b4d6a065b9b4c4e3cd78b734d90718bef40e00b09e876c9958757dc1e9cd3",
+              "path": "sim/lib/deck_adapter.py",
+              "content_hash": "sha256:5bb74e3c51c6b52c5bbe4cefc7a4e0223f4ebfc8eb7402dd3e7843cbbfb61501",
               "status": "verified"
             },
             {
-              "path": "sim/lib/deck_adapter.py",
-              "content_hash": "sha256:5bb74e3c51c6b52c5bbe4cefc7a4e0223f4ebfc8eb7402dd3e7843cbbfb61501",
+              "path": "sim/lib/pdk_pin.txt",
+              "content_hash": "sha256:f25b4d6a065b9b4c4e3cd78b734d90718bef40e00b09e876c9958757dc1e9cd3",
               "status": "verified"
             },
             {
@@ -507,6 +507,11 @@
               "status": "verified"
             },
             {
+              "path": "sim/sa-offset/testbench/tb_sa_offset.spice",
+              "content_hash": "sha256:451c573cc4dd90afbc3b8489c4e3f290e5ec2dc63037bfc6037ecf83c6eed592",
+              "status": "verified"
+            },
+            {
               "path": "sim/wordline-rc/testbench/tb_wl_rc_centre_x1.klt.spice",
               "content_hash": "sha256:9dd84c62adbef8c3a57faab0ecf34a830e4abf2fcff34ec0da1c2b0604fc1d36",
               "status": "verified"
@@ -542,7 +547,7 @@
               "status": "verified"
             }
           ],
-          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
+          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
         }
       }
     },

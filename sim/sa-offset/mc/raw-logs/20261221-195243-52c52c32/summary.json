@@ -1,0 +1,566 @@
+{
+  "record_id": "20261221-195243-52c52c32",
+  "experiment": "sa-offset",
+  "family": "sa-offset",
+  "key": "sa_decided_high",
+  "quantity": "input-referred offset of the io_slice sense latch, as the imposed mblb-minus-mbl differential at s_en that flips its decision",
+  "provenance": {
+    "record_id": "20261221-195243-52c52c32",
+    "testbench": "sim/sa-offset/testbench/tb_sa_offset.spice",
+    "testbench_sha256": "451c573cc4dd90afbc3b8489c4e3f290e5ec2dc63037bfc6037ecf83c6eed592",
+    "composed_deck_sha256": "1c23d6c234dcfe033f46f4b1f5920aa7f5dba035642718f3d6ddc719b9de95a1",
+    "staged_inputs": [
+      {
+        "path": "design/netlist/io_slice.spice",
+        "sha256": "2f18aa0e5e575b642370c93a8106fd4f3fe0961bb9a117c97a95807fec888dc4"
+      }
+    ],
+    "seed": 20261221,
+    "seed_derivation": "sha256(base_seed:corner_id:kind-level_tag:sample_index), truncated to a positive 31-bit integer",
+    "levels": [
+      -0.15,
+      0.0,
+      0.1,
+      0.15,
+      0.2,
+      0.25,
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.6,
+      0.7,
+      0.85,
+      1.0
+    ],
+    "n_mismatch": 40,
+    "n_determinism_control": 2,
+    "n_negative_control": 40,
+    "negative_control_description": "known-bad variant: sw_stat_mismatch=3 (3x the PDK's per-instance Vt/current-factor mismatch sigma)",
+    "corners": [
+      "ff_-40c_2.97v",
+      "ff_25c_3.30v",
+      "ff_125c_2.97v",
+      "tt_-40c_3.63v",
+      "tt_25c_3.30v",
+      "tt_125c_2.97v",
+      "ss_-40c_3.63v",
+      "ss_25c_2.97v",
+      "ss_125c_3.63v"
+    ],
+    "spec_limits": "none: no ratified offset threshold exists; recorded, not graded",
+    "mismatch": {
+      "switch": "sw_stat_mismatch",
+      "model_file": "libs.tech/ngspice/sm141064.ngspice",
+      "mechanism": "delvto='mis_vth*sw_stat_mismatch' / mulu0='1-mis_k*sw_stat_mismatch' per nfet_03v3/pfet_03v3 instance",
+      "seeding": ".options seed=<derived>, one independent ngspice invocation per draw"
+    },
+    "pdk": {
+      "variant": "gf180mcuD",
+      "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+      "source": "sim/lib/pdk_pin.txt (issue #173 pin)"
+    },
+    "klt_version": "klt 0.10.10.dev246+gee6e74a21e78",
+    "git_sha": "52c52c32",
+    "engine_environment": "pinned run-directory .spiceinit staged per deck unit (issue #338; spec/environment-pin-decision.md)",
+    "spiceinit_sha256": "e1a1d1767609427159244035b5a761f1bf43df653e7cfd0cd40a6f762829dffc"
+  },
+  "request_meta": {
+    "corners": [
+      "ff_-40c_2.97v",
+      "ff_25c_3.30v",
+      "ff_125c_2.97v",
+      "tt_-40c_3.63v",
+      "tt_25c_3.30v",
+      "tt_125c_2.97v",
+      "ss_-40c_3.63v",
+      "ss_25c_2.97v",
+      "ss_125c_3.63v"
+    ],
+    "levels": [
+      -0.15,
+      0.0,
+      0.1,
+      0.15,
+      0.2,
+      0.25,
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.6,
+      0.7,
+      0.85,
+      1.0
+    ],
+    "nc_mismatch_scale": 3.0
+  },
+  "corners": [
+    {
+      "corner_id": "ff_-40c_2.97v",
+      "n_mismatch_draws": 600,
+      "n_fit": 600,
+      "n_errored": 0,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.2955161269764692,
+        "sigma": 0.06668964445218273,
+        "mu_ci": {
+          "lower": 0.2821640707900104,
+          "upper": 0.30900413866325294
+        },
+        "sigma_ci": {
+          "lower": 0.05581627410981451,
+          "upper": 0.08024973377527446
+        },
+        "log_likelihood": -96.1171397392514,
+        "iterations": 9
+      },
+      "goodness_of_fit_p": 0.8779670994249897,
+      "determinism_control": {
+        "pattern": "000000111111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 600,
+        "n_errored": 0,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.2816724020732803,
+          "sigma": 0.20336447439086372,
+          "mu_ci": {
+            "lower": 0.25494109781384533,
+            "upper": 0.3078854513777606
+          },
+          "sigma_ci": {
+            "lower": 0.17555596542684296,
+            "upper": 0.23813179098825904
+          },
+          "log_likelihood": -238.56452069748175,
+          "iterations": 6
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 3.0494160834322406
+      }
+    },
+    {
+      "corner_id": "ff_25c_3.30v",
+      "n_mismatch_draws": 600,
+      "n_fit": 600,
+      "n_errored": 0,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.3152075261090099,
+        "sigma": 0.06161838575859316,
+        "mu_ci": {
+          "lower": 0.30232684540347066,
+          "upper": 0.32808101643266696
+        },
+        "sigma_ci": {
+          "lower": 0.05120777227025452,
+          "upper": 0.07466528871482474
+        },
+        "log_likelihood": -89.14973902192409,
+        "iterations": 9
+      },
+      "goodness_of_fit_p": 0.9999944321773735,
+      "determinism_control": {
+        "pattern": "000000011111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 600,
+        "n_errored": 0,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.3136630800766479,
+          "sigma": 0.19209237943531776,
+          "mu_ci": {
+            "lower": 0.28840394605442765,
+            "upper": 0.3390545721394279
+          },
+          "sigma_ci": {
+            "lower": 0.16617450688640728,
+            "upper": 0.22429065101712908
+          },
+          "log_likelihood": -230.20748390163982,
+          "iterations": 6
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 3.1174523167142367
+      }
+    },
+    {
+      "corner_id": "ff_125c_2.97v",
+      "n_mismatch_draws": 600,
+      "n_fit": 597,
+      "n_errored": 3,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.25510627995622626,
+        "sigma": 0.06695903765703543,
+        "mu_ci": {
+          "lower": 0.2414631547538248,
+          "upper": 0.26861730935759276
+        },
+        "sigma_ci": {
+          "lower": 0.05584682993971299,
+          "upper": 0.0809275781647863
+        },
+        "log_likelihood": -95.06451061779765,
+        "iterations": 9
+      },
+      "goodness_of_fit_p": 0.9292132736128039,
+      "determinism_control": {
+        "pattern": "000000111111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 598,
+        "n_errored": 2,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.2566670148930301,
+          "sigma": 0.19336624374926514,
+          "mu_ci": {
+            "lower": 0.23042012235773124,
+            "upper": 0.2821324894160887
+          },
+          "sigma_ci": {
+            "lower": 0.16689943986672442,
+            "upper": 0.22650522873102175
+          },
+          "log_likelihood": -227.04849653629248,
+          "iterations": 6
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 2.8878288953268436
+      }
+    },
+    {
+      "corner_id": "tt_-40c_3.63v",
+      "n_mismatch_draws": 600,
+      "n_fit": 600,
+      "n_errored": 0,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.3846279336898646,
+        "sigma": 0.07643394608588107,
+        "mu_ci": {
+          "lower": 0.36999061093170094,
+          "upper": 0.3997665844419972
+        },
+        "sigma_ci": {
+          "lower": 0.06429599624502826,
+          "upper": 0.09177069962949519
+        },
+        "log_likelihood": -103.46390548678976,
+        "iterations": 8
+      },
+      "goodness_of_fit_p": 1.7377893816547146e-50,
+      "determinism_control": {
+        "pattern": "000000001111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 600,
+        "n_errored": 0,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.36118363341513826,
+          "sigma": 0.22918799271329982,
+          "mu_ci": {
+            "lower": 0.33270051156579183,
+            "upper": 0.39041162914780014
+          },
+          "sigma_ci": {
+            "lower": 0.19804743520938667,
+            "upper": 0.2679272284927596
+          },
+          "log_likelihood": -257.18016961456686,
+          "iterations": 5
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 2.9985105368730345
+      }
+    },
+    {
+      "corner_id": "tt_25c_3.30v",
+      "n_mismatch_draws": 600,
+      "n_fit": 600,
+      "n_errored": 0,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.29276766062835463,
+        "sigma": 0.07871698852634838,
+        "mu_ci": {
+          "lower": 0.27818917915703534,
+          "upper": 0.30730701367690694
+        },
+        "sigma_ci": {
+          "lower": 0.06650081990117819,
+          "upper": 0.09392771837069101
+        },
+        "log_likelihood": -114.29976595885081,
+        "iterations": 8
+      },
+      "goodness_of_fit_p": 0.4667293879210308,
+      "determinism_control": {
+        "pattern": "000000011111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 600,
+        "n_errored": 0,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.30649840975239817,
+          "sigma": 0.22122755987712134,
+          "mu_ci": {
+            "lower": 0.2783814123057251,
+            "upper": 0.3343853454826782
+          },
+          "sigma_ci": {
+            "lower": 0.1912938185419614,
+            "upper": 0.2586617587240948
+          },
+          "log_likelihood": -251.45782257270366,
+          "iterations": 6
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 2.810416963589396
+      }
+    },
+    {
+      "corner_id": "tt_125c_2.97v",
+      "n_mismatch_draws": 600,
+      "n_fit": 596,
+      "n_errored": 4,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.25076233509725604,
+        "sigma": 0.05415843461174255,
+        "mu_ci": {
+          "lower": 0.23858986797858783,
+          "upper": 0.2629908818843818
+        },
+        "sigma_ci": {
+          "lower": 0.04448844534161814,
+          "upper": 0.06648143799268946
+        },
+        "log_likelihood": -76.55620446708788,
+        "iterations": 9
+      },
+      "goodness_of_fit_p": 0.6759352122487636,
+      "determinism_control": {
+        "pattern": "000001111111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 598,
+        "n_errored": 2,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.21727753217583914,
+          "sigma": 0.19295977283181165,
+          "mu_ci": {
+            "lower": 0.18961050228470316,
+            "upper": 0.2432299363208063
+          },
+          "sigma_ci": {
+            "lower": 0.16619019565249846,
+            "upper": 0.22670192117760743
+          },
+          "log_likelihood": -219.79660397729123,
+          "iterations": 6
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 3.5628757406879408
+      }
+    },
+    {
+      "corner_id": "ss_-40c_3.63v",
+      "n_mismatch_draws": 600,
+      "n_fit": 599,
+      "n_errored": 1,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.3464638280881154,
+        "sigma": 0.08232785699000321,
+        "mu_ci": {
+          "lower": 0.3315180539207784,
+          "upper": 0.3616369562356878
+        },
+        "sigma_ci": {
+          "lower": 0.0694980668196888,
+          "upper": 0.09835287414906324
+        },
+        "log_likelihood": -117.5783250586694,
+        "iterations": 8
+      },
+      "goodness_of_fit_p": 0.9644603038447269,
+      "determinism_control": {
+        "pattern": "000000001111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 600,
+        "n_errored": 0,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.3271762269842062,
+          "sigma": 0.20637781204443456,
+          "mu_ci": {
+            "lower": 0.3006390368177686,
+            "upper": 0.3539399004924876
+          },
+          "sigma_ci": {
+            "lower": 0.1786877098021493,
+            "upper": 0.24079525404694144
+          },
+          "log_likelihood": -240.55008395094518,
+          "iterations": 6
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 2.5067798384390634
+      }
+    },
+    {
+      "corner_id": "ss_25c_2.97v",
+      "n_mismatch_draws": 600,
+      "n_fit": 597,
+      "n_errored": 3,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.23752256357236404,
+        "sigma": 0.05489545973452758,
+        "mu_ci": {
+          "lower": 0.2252409003733008,
+          "upper": 0.24978476005885497
+        },
+        "sigma_ci": {
+          "lower": 0.044997483715110156,
+          "upper": 0.06753996427438706
+        },
+        "log_likelihood": -78.23521343138069,
+        "iterations": 9
+      },
+      "goodness_of_fit_p": 0.8948076179289258,
+      "determinism_control": {
+        "pattern": "000001111111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 598,
+        "n_errored": 2,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.23041058233400694,
+          "sigma": 0.1650148299616186,
+          "mu_ci": {
+            "lower": 0.20626109301588613,
+            "upper": 0.2534467157848259
+          },
+          "sigma_ci": {
+            "lower": 0.14196910042704813,
+            "upper": 0.19384609680307918
+          },
+          "log_likelihood": -201.54675266752707,
+          "iterations": 7
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 3.005983204433012
+      }
+    },
+    {
+      "corner_id": "ss_125c_3.63v",
+      "n_mismatch_draws": 600,
+      "n_fit": 596,
+      "n_errored": 4,
+      "fit": {
+        "status": "ok",
+        "reason": null,
+        "mu": 0.3136720534612748,
+        "sigma": 0.05914891845115287,
+        "mu_ci": {
+          "lower": 0.30087847646605326,
+          "upper": 0.32647484732470555
+        },
+        "sigma_ci": {
+          "lower": 0.04898084126710973,
+          "upper": 0.07192770423755569
+        },
+        "log_likelihood": -82.91680266516889,
+        "iterations": 9
+      },
+      "goodness_of_fit_p": 0.9992385571583179,
+      "determinism_control": {
+        "pattern": "000000011111111",
+        "unanimous_levels": 15,
+        "levels": 15,
+        "deterministic": true
+      },
+      "negative_control": {
+        "n_fit": 593,
+        "n_errored": 7,
+        "fit": {
+          "status": "ok",
+          "reason": null,
+          "mu": 0.3033885520783728,
+          "sigma": 0.20937205682025964,
+          "mu_ci": {
+            "lower": 0.2761691075457874,
+            "upper": 0.330353498998757
+          },
+          "sigma_ci": {
+            "lower": 0.1805682005803649,
+            "upper": 0.2453508063445467
+          },
+          "log_likelihood": -240.9095602126282,
+          "iterations": 6
+        },
+        "verdict": "detected (sigma)",
+        "sigma_ratio": 3.5397444670635188
+      }
+    }
+  ],
+  "yield_threshold_status": {
+    "mm": "no limits declared, ok at 9/9 corners",
+    "nc": "no limits declared, ok at 9/9 corners",
+    "ctrl": "no limits declared, separated at 9/9 corners"
+  }
+}
