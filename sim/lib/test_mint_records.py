@@ -289,35 +289,51 @@ def test_mc_output_dir_follows_adapter(tmp: Path) -> None:
 def test_infra_accounted() -> None:
     """Infra failures mint only when every one is a counted negative-control
     errored draw; any mm/ctrl failure or unaccounted nc failure aborts."""
-    def reduced(infra):
-        return {
-            "batches": {
-                "ff_25c_3.30v": {
-                    "mm": {"seed_labels": ["s1"], "samples": [(0, {"k": 1.0}, [])]},
-                    "ctrl": {"seed_labels": ["s2"], "samples": [(0, {"k": 1.0}, [])]},
-                    "nc": {"seed_labels": ["s3", "s4"],
-                           "samples": [(11, {}, ["R: expected data file not produced"]),
-                                       (12, {"k": -0.5}, [])]},
-                },
-            },
-            "infra_failures": infra,
-        }
-
-    ok = reduced([{"id": "mc.ff_25c_3.30v.nc.00011.R", "reason": "declared outputs missing"}])
-    out = mint_records._check_infra_accounted({}, ok)
-    check("accounted nc infra failure classifies", len(out) == 1)
-
-    for name, infra in [
-        ("unaccounted nc infra aborts",
-         [{"id": "mc.ff_25c_3.30v.nc.00012.L", "reason": "declared outputs missing"}]),
-        ("mm infra aborts", [{"id": "mc.ff_25c_3.30v.mm.00003.L", "reason": "timed out"}]),
-        ("ctrl infra aborts", [{"id": "mc.ff_25c_3.30v.ctrl.00000.R", "reason": "timed out"}]),
+    for family, corner, side in [
+        ("read-snm", "ff:25:3.30", "R"),
+        ("write-margin", "tt:25:3", None),
+        ("read-snm", "tt:25.5:3.30", "R"),
     ]:
-        try:
-            mint_records._check_infra_accounted({}, reduced(infra))
-            check(name, False)
-        except SystemExit:
-            check(name, True)
+        units = deck_adapter.mc_plan(family, [corner], n=1, n_control=1, n_nc=2, seed=1)
+        request = {"x_gf180_sram_adapter": {"units": units}}
+        cid = units[0]["corner_id"]
+        errored = (0, {}, ["timed out"])
+        batches = {
+            cid: {
+                "mm": {"samples": [errored]},
+                "ctrl": {"samples": [errored]},
+                "nc": {"samples": [errored, (1, {"k": -0.5}, [])]},
+            }
+        }
+        accounted = [
+            {"id": deck_adapter.mc_unit_id(cid, "nc", 0, side), "reason": "timed out"}
+        ]
+        out = mint_records._check_infra_accounted(
+            request, {"batches": batches, "infra_failures": accounted}
+        )
+        check(f"{cid} counted nc failure classifies", out == accounted)
+
+        # The other unit shape refers to the same errored draw but belongs
+        # to a different manifest (paired SNM versus direct write margin).
+        other_side = "R" if side is None else None
+        for name, kind, index, unit_side in [
+            ("nc draw without errors", "nc", 1, side),
+            ("mm failure", "mm", 0, side),
+            ("ctrl failure", "ctrl", 0, side),
+            ("id absent from manifest", "nc", 0, other_side),
+        ]:
+            uid = deck_adapter.mc_unit_id(cid, kind, index, unit_side)
+            infra = accounted + [{"id": uid, "reason": "timed out"}]
+            try:
+                mint_records._check_infra_accounted(
+                    request, {"batches": batches, "infra_failures": infra}
+                )
+            except SystemExit as exc:
+                check(
+                    f"{cid} {name} names rejected id", repr(uid) in str(exc), str(exc)
+                )
+            else:
+                check(f"{cid} {name} aborts", False)
 
 
 def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:

@@ -13,6 +13,8 @@
 # module). Step 6 (views/check_model.sh) is PDK-free. Step 7 uses python3
 # for the repository parser, uvx for klt, and openroad plus the PDK's tech
 # LEF for OpenSTA. SKIP_LIBERTY_STA=1 skips only the OpenSTA read.
+# Step 8 uses python3 to check the committed route of one macro instance
+# (views/route/, issue #855). Run views/route/run.sh to regenerate the route.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -160,6 +162,15 @@ if [[ "${SKIP_LIBERTY_STA:-0}" == "1" ]]; then
 else
   python3 views/check_liberty_sta.py
 fi
+
+hr "8. routed wrapper (PDK-free): the committed route of one $MACRO instance"
+# views/route/ holds one $MACRO instance placed and routed against this LEF
+# (issue #855). This reads the committed DEF and reports and requires them to
+# describe the LEF and GDS checked above; a regenerated LEF or GDS makes the
+# route stale, and views/route/run.sh -- not this script -- re-runs it, with
+# its own released klt (views/route/klt-release).
+python3 views/route/gen_wrapper.py --check
+python3 views/route/check_route.py
 
 echo
 echo "All views/ checks passed."
