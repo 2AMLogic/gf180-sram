@@ -21,7 +21,7 @@ existed) is gone.
 | Devices | `klt extract --deck gf180mcu`: 6 devices in the bitcell, 49,152 (32,768 nfet + 16,384 pfet) in the array — exactly 6 x 8,192 |
 | LVS | Bitcell: `klt lvs` vs. `design/netlist/bitcell_6t.spice`: **`status: match`** — 6/6 devices, 7/7 nets. Array: `klt lvs` vs. `design/netlist/sram_256x32_array.spice`, using `options.flatten_reference` (klayout-tools#1085, closed 2026-08-17): **`status: match`** — 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins; the sole `mismatches[]` entry is a `severity: warning` `topology.flattened` disclosure, not a defect (see "Known tool gaps" #2 and `layout/reports/lvs-array.json`, issue #108) |
 | Column path (issue #205) | `periphery/column/` — `precharge_slice` (12 PMOS, 17.84 x 7.50 um) and `io_slice` (99 devices: 4:1 mux, sense amp, write driver, three flops; 17.84 x 58.50 um), each exactly four bitcell columns wide, plus a 32-slice band of each (570.88 um). `klt drc --deck gf180mcu`: **clean** on both slices, both bands, and on the bands abutted to the committed 64 x 128 array. The PDK's native deck (640 rule categories, `klt drc --engine klayout`): **clean** on both slices and on the abutted composite. `klt lvs` vs `design/netlist/{precharge,io}_slice.spice`: **`status: match`** — 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins (reference flattened, same `topology.flattened` disclosure as the array). See "The column path" |
-| Macro (issues #326, #247) | `macro/sram_256x32.gds` — every block above placed and wired into one top cell, 669.330 x 611.625 um. `klt drc --deck gf180mcu`: **clean, 0 violations**. `klt extract`: 53,628 devices (34,830 nfet + 18,798 pfet). `klt lvs` vs. `design/netlist/sram_256x32.spice` with the bitcell kept hierarchical on both sides: **`status: match`**, 0 errors — 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the wiring of all 8,192 bitcell instances; a cut `CLK` wire answers `mismatch`. See "The macro" |
+| Macro (issues #326, #247) | `macro/sram_256x32.gds` — every block above placed and wired into one top cell, 669.330 x 611.625 um. `klt drc --deck gf180mcu`: **clean, 0 violations**. The PDK's native deck at the pinned revision (`klt drc --engine klayout`, 771 rule categories): **8 violations, every one a die-level density minimum; no geometry rule fires** (`reports/drc-native-macro.json`, issue #849). `klt extract`: 53,628 devices (34,830 nfet + 18,798 pfet). `klt lvs` vs. `design/netlist/sram_256x32.spice` with the bitcell kept hierarchical on both sides: **`status: match`**, 0 errors — 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the wiring of all 8,192 bitcell instances; a cut `CLK` wire answers `mismatch`. See "The macro" |
 
 Everything above is reproduced end-to-end by `./layout/verify.sh` (see
 "Reproducing and re-checking"). What is *not* claimed is in "What this does
@@ -365,6 +365,19 @@ runs it.
   Report: `reports/drc-macro.json`, minted under the pinned
   `klayout-tools==0.8.0` with `klayout==0.30.12` (`reports/generate.sh --macro`).
   `verify.sh` step 11 re-runs the same check.
+* **The PDK's own native deck** (issue #849): `klt drc --engine klayout` on
+  the pinned gf180mcuD tree's `gf180mcu.drc`, every rule group, 771 rule
+  categories declared and checked (`coverage_assertion` 771 = 771):
+  **`status: violations`, 8 violations -- all of them the deck's die-level
+  density minimums** (`DCF.1b`, `PL.8`, `M1.4` to `M5.4`, `MT.3`; the macro
+  carries no fill, and their disposition is #861). No geometry rule reports
+  anything on the assembled layout, block-to-block boundaries included. The
+  macro draws no `SramCore` marker, so the 14 `S.*` SRAM variants run on
+  empty scope and every rule applies at its generic threshold. Report:
+  `reports/drc-native-macro.json` (`reports/generate.sh --macro --native`,
+  minted at the pinned `klayout-tools==0.8.0` with `klayout==0.30.12`);
+  `reports/README.md` "The macro against the PDK's native DRC deck" has the
+  deck configuration and what the report does not claim.
 * **The macro is its netlist: `klt lvs` vs. `design/netlist/sram_256x32.spice`
   reports `status: match`, 0 errors.** Every one of the 4,476 peripheral
   devices (2,062 nfet + 2,414 pfet, `W` and `L` compared), all 1,863 top-level
@@ -759,7 +772,12 @@ Filed generically against `2AMLogic/klayout-tools` per `CLAUDE.md` (1–4 predat
    `run_drc.py --macro_gen` (which needs the `docopt` and `klayout` packages
    and a `--path` that exists but is unused). `layout/reports/generate.sh
    --column-path --native` does those steps. Not re-filed: it continues
-   klayout-tools#1302 / #3816, not a new gap.
+   klayout-tools#1302 / #3816, not a new gap. At the pinned revision
+   (`f6eeac7d`) the PDK ships a runnable `gf180mcu.drc` instead, which loads
+   `rule_decks/*.rb` beside it, so there is no deck to build:
+   `layout/reports/generate.sh --macro --native` drives it directly through
+   `--deck-file` (issue #849), while `--column-path --native` still expects
+   the earlier `run_drc.py` tree and stops under the pin.
 
 8. **A GDS-start compare of a large regular array is not a one-flag request**
    (found by the macro LVS, issue #247, in three trips upstream). A flat
@@ -900,6 +918,7 @@ Expected results, as committed (2026-08-16):
 | `klt drc --deck gf180mcu` (precharge_slice, io_slice, column_band) | `status: clean`, 0 violations |
 | `klt drc --deck gf180mcu` (bands abutted to a 64 x 128 array, scratch) | `status: clean`, 0 violations (~1 min) |
 | `klt drc --engine klayout` native deck (both slices, abutted composite) | `status: clean`, 0 violations, 640/640 rule categories |
+| `klt drc --engine klayout` native deck (assembled macro, pinned `gf180mcu.drc`; `generate.sh --macro --native`) | `status: violations`, 8 violations, all die-level density minimums, 771/771 rule categories (~40 s) |
 | `klt lvs` (precharge_slice / io_slice, reference flattened) | `status: match`; 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins; `mismatches[]` holds only warnings |
 | `klt stats` (bitcell) | `bbox_um: (0.0, 0.0) - (4.46, 5.4)`, 38 polygons |
 | `klt stats` (array) | `bbox_um: (0.0, 0.0) - (143.15, 1382.4)` |

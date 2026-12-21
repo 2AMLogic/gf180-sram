@@ -26,10 +26,11 @@
 #     written), letting the run play through for the checks fail-fast
 #     cannot observe: the no-arg full-run ORDER (0r,0c,0,1-5,0a,0m,done
 #     — the trailing `done` banner is printed only by the full-run
-#     branch), and `--column-path --native` reaching the native
-#     sub-branch (`0n.`), with GF180_PDK_PATH pointed at a nonexistent
-#     dir so sim/lib/pdk_env.sh refuses the install check right after
-#     the 0n. banner — deterministic, no PDK needed. Section 7 reads the
+#     branch), and each `--native` form reaching its native sub-branch
+#     (`0n.`; `0mn.` for `--macro --native`, section 9), with GF180_PDK_PATH
+#     pointed at a nonexistent dir so sim/lib/pdk_env.sh refuses the install
+#     check right after the banner — deterministic, no PDK needed. Section 7
+#     reads the
 #     call log this mode leaves for the DRC summaries' --print and any
 #     read-only `status` call (issue #661). Section 8 pins tool selection:
 #     the --macro block's LVS alone reaches klt through uvx at the revision
@@ -67,6 +68,7 @@ make_stubs() {
     cat > "$1/bin/stub" <<'STUB'
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$STUB_LOG"
+if [[ -n "${STUB_FAIL_CALL:-}" && "${0##*/} $*" == "$STUB_FAIL_CALL" ]]; then exit 1; fi
 exit "${STUB_EXIT:-1}"
 STUB
     chmod +x "$1/bin/stub"
@@ -148,6 +150,7 @@ ff_row "--column-path enters only the column path" "0." --column-path
 ff_row "--column-path --native enters the column path (0n. sub-branch covered in section 4)" "0." --column-path --native
 ff_row "--erc enters only step 5, the array supply ERC" "5." --erc
 ff_row "--macro enters only the assembled-macro block" "0m." --macro
+ff_row "--macro --native enters the assembled-macro block (0mn. sub-branch covered in section 9)" "0m." --macro --native
 ff_row "--array64 enters only the 64 x 128 array block" "0a." --array64
 
 echo "=== 2. rejected forms: rc 2, usage on stderr, no tool invoked ==="
@@ -156,7 +159,8 @@ rej_row "unknown flag --bogus" "unknown flag: --bogus" --bogus
 rej_row "--native alone is rejected" "unknown flag: --native" --native
 rej_row "-h is rejected like any unknown flag" "unknown flag: -h" -h
 rej_row "--column-path '' (empty second arg) is bad arguments" "bad arguments:" --column-path ''
-rej_row "--macro --native is bad arguments" "bad arguments:" --macro --native
+rej_row "--array64 --native is bad arguments" "bad arguments:" --array64 --native
+rej_row "--macro --foo is bad arguments" "bad arguments:" --macro --foo
 rej_row "--column-path --foo is bad arguments" "bad arguments:" --column-path --foo
 rej_row "three arguments are bad arguments" "bad arguments:" --row-path --control extra
 
@@ -299,7 +303,70 @@ else
     pass "full run — all $OTHER_UVX uvx call(s) outside the macro LVS still select $T1_PIN"
 fi
 
-echo "=== 9. committed reports untouched ==="
+echo "=== 9. --macro --native reaches its native sub-branch at the T1 pin (pass-through stubs) ==="
+# Issue #849: the 0mn. block runs the pinned PDK tree's own deck through
+# `uvx --from klayout-tools==<signoff/klt-version> --with klayout==0.30.12
+# klt drc --engine klayout --deck-file <pdk>/libs.tech/klayout/tech/drc/
+# gf180mcu.drc`, asserts NATIVE_MACRO_RULE_CATEGORIES and commits
+# drc-native-macro.json through commit_report with a --print. A fake install
+# lets the run play through the deck check: pdk_env.sh accepts any
+# GF180_PDK_PATH holding the two model files and a SOURCES naming the pinned
+# revision, no real PDK involved. The asserted count is read back from the
+# committed report, so the constant and the minted evidence cannot drift
+# apart silently. A nonexistent install is refused right after the 0mn.
+# banner, as in section 4.
+FAKE_PDK="$FX/fake-pdk"
+PIN="$(tr -d '[:space:]' < "$REPO_ROOT/sim/lib/pdk_pin.txt")"
+mkdir -p "$FAKE_PDK/libs.tech/ngspice" "$FAKE_PDK/libs.tech/klayout/tech/drc"
+: > "$FAKE_PDK/libs.tech/ngspice/sm141064.ngspice"
+: > "$FAKE_PDK/libs.tech/ngspice/design.ngspice"
+: > "$FAKE_PDK/libs.tech/klayout/tech/drc/gf180mcu.drc"
+printf 'open_pdks %s\n' "$PIN" > "$FAKE_PDK/SOURCES"
+NATIVE_PIN="uvx --from klayout-tools==$(cat "$REPO_ROOT/signoff/klt-version") --with klayout==0.30.12 klt drc --engine klayout --deck-file $FAKE_PDK/libs.tech/klayout/tech/drc/gf180mcu.drc "
+: > "$CALL_LOG"
+rc=0
+STUB_LOG="$CALL_LOG" STUB_EXIT=0 PATH="$FX/bin:$PATH" GF180_PDK_PATH="$FAKE_PDK" \
+    "$GEN" --macro --native >"$FX/out" 2>"$FX/err" || rc=$?
+GOT="$(keys_line "$FX/out")"
+NATIVE_CALLS="$(grep -cF -- "$NATIVE_PIN" "$CALL_LOG" || true)"
+WANT_N="$(sed -n '/^  "coverage_assertion": {/,/^  }/ s/^ *"expected": \([0-9][0-9]*\),$/\1/p' "$REPO_ROOT/layout/reports/drc-native-macro.json" | head -n 1)"
+NATIVE_N="$(grep -F -- "$NATIVE_PIN" "$CALL_LOG" | sed -n 's/.*--expect-rule-categories \([0-9][0-9]*\) .*/\1/p' | head -n 1)"
+WRITES="$(grep -cE 'commit_report\.py commit \S+ layout/reports/drc-native-macro\.json ' "$CALL_LOG" || true)"
+if [ "$rc" -ne 0 ]; then
+    fail "--macro --native pass-through — rc $rc, want 0 (stubs succeed, nothing to write)"
+elif [ "$GOT" != "0m. 0mn." ]; then
+    fail "--macro --native — stage banners '$GOT', want '0m. 0mn.'"
+elif [ "$NATIVE_CALLS" != 1 ]; then
+    fail "--macro --native — $NATIVE_CALLS native klt drc call(s) at the T1 pin over the resolved PDK's deck; want 1"
+elif [ -z "$WANT_N" ] || [ "$NATIVE_N" != "$WANT_N" ]; then
+    fail "--macro --native — asserts '$NATIVE_N' rule categories; the committed drc-native-macro.json recorded '$WANT_N'"
+elif [ "$WRITES" != 1 ] || ! grep -E 'commit_report\.py commit \S+ layout/reports/drc-native-macro\.json ' "$CALL_LOG" | grep -qF ' --print '; then
+    fail "--macro --native — drc-native-macro.json written $WRITES time(s) through commit_report with a --print; want 1"
+else
+    pass "--macro --native — one klt drc at the T1 pin over the resolved PDK's deck, asserting the committed report's $WANT_N categories; one --print commit"
+fi
+: > "$CALL_LOG"
+rc=0
+SCOPE_CHECK="uv run --with klayout==0.30.12 python3 layout/reports/check_sramcore_scope.py layout/macro/sram_256x32.gds sram_256x32"
+STUB_FAIL_CALL="$SCOPE_CHECK" STUB_LOG="$CALL_LOG" STUB_EXIT=0 PATH="$FX/bin:$PATH" GF180_PDK_PATH="$FAKE_PDK" \
+    "$GEN" --macro --native >"$FX/out" 2>"$FX/err" || rc=$?
+if [ "$rc" -eq 1 ] && [ "$(tail -n 1 "$CALL_LOG")" = "$SCOPE_CHECK" ] && ! grep -qF 'layout/reports/drc-native-macro.json' "$CALL_LOG"; then
+    pass "a failed SramCore check stops regeneration before the native report write"
+else
+    fail "a failed SramCore check must stop regeneration before the native report write"
+fi
+: > "$CALL_LOG"
+rc=0
+STUB_LOG="$CALL_LOG" STUB_EXIT=0 PATH="$FX/bin:$PATH" GF180_PDK_PATH="$FX/no-such-pdk" \
+    "$GEN" --macro --native >"$FX/out" 2>"$FX/err" || rc=$?
+GOT="$(keys_line "$FX/out")"
+if [ "$rc" -eq 1 ] && [ "$GOT" = "0m. 0mn." ]; then
+    pass "0m. then 0mn. entered; pdk_env.sh refuses the fake install right after the 0mn. banner (rc 1, no PDK needed)"
+else
+    fail "--macro --native without a PDK — rc $rc, banners '$GOT', want rc 1 / '0m. 0mn.'"
+fi
+
+echo "=== 10. committed reports untouched ==="
 AFTER="$(git -C "$REPO_ROOT" status --porcelain -- layout/reports)"
 if [ "$BEFORE" = "$AFTER" ]; then
     pass "git status --porcelain -- layout/reports unchanged (stubs never write committed reports)"
