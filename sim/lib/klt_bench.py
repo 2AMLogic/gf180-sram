@@ -46,6 +46,14 @@ looks a reused record's rows up by it, and each hand-built it from the axes
 they agreed only while the text temperatures were integer strings.
 `report_label` is the one spelling, for either type of axis.
 
+The temperature axis is joined on the number a report carries (#841). The
+key used to take `int(temperature_c)`, which drops a fraction toward zero:
+a row measured at 25.75 C keyed as the 25 C corner and one at -40.5 C as
+the -40 C corner, so each graded as a ratified corner that had not been
+measured -- and beside the real row, the pair read as a duplicate. An
+integer-valued temperature is one value however it is typed (25, 25.0, the
+matrix's `'25'`); any other is its own key and its own label, off the grid.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
@@ -206,31 +214,47 @@ def grade_ops_corner(corner, ops) -> dict:
 _SUPPLY_DECIMALS = 3
 
 
+def _temperature(value):
+    """A temperature as the corner index holds it: the number itself, with an
+    integer-valued one as an `int`, so a report's 25 and 25.0 and the matrix's
+    `'25'` are one value that prints as `25`. Never rounded or truncated, and
+    with no tolerance band (unlike the supply): `int()` drops the fraction
+    toward zero, which keyed a 25.75 C row as the 25 C corner and a -40.5 C
+    row as the -40 C one, each filling a ratified corner nothing had measured
+    (#841)."""
+    t = float(value)
+    return int(t) if t.is_integer() else t
+
+
 def corner_key(corner) -> tuple:
     """A report corner's identity on the ratified axes, as `klt sim` reports
-    them: `(process, vvdd rounded to the millivolt, temperature_c)`. Only the
-    three axis fields take part -- not the `corner_id` label, which the
-    reports spell as `ff/2.970V/-40C` and the repo as `ff_-40c_2.97v`, and
-    not the measurements."""
-    return (corner["process"], round(float(corner["supply_v"]["vvdd"]), _SUPPLY_DECIMALS), int(corner["temperature_c"]))
+    them: `(process, vvdd rounded to the millivolt, temperature_c)`, the
+    temperature exactly as reported (`_temperature`). Only the three axis
+    fields take part -- not the `corner_id` label, which the reports spell as
+    `ff/2.970V/-40C` and the repo as `ff_-40c_2.97v`, and not the
+    measurements."""
+    return (corner["process"], round(float(corner["supply_v"]["vvdd"]), _SUPPLY_DECIMALS), _temperature(corner["temperature_c"]))
 
 
 def report_label(process, vdd, temp) -> str:
     """The label `klt sim` reports a corner's `corner_id` as: `ff/2.970V/-40C`
-    -- process, supply to the millivolt, integer temperature. `corner_key`'s
-    three fields spelled, for a grader that prints or matches a report row by
-    its label. Takes the axes as either caller holds them: a `corner_key`'s
+    -- process, supply to the millivolt, temperature. `corner_key`'s three
+    fields spelled, for a grader that prints or matches a report row by its
+    label. Takes the axes as either caller holds them: a `corner_key`'s
     numbers (`3.3`, `-40`) or the matrix's own text (`'3.30'`, `'-40'`).
+    The temperature is spelled as `klt sim` spells one -- an integer-valued
+    one without a fraction, any other in full (`tt/3.300V/25.75C`) -- so an
+    off-grid row's label is never a ratified corner's (#841).
     Not `corner_matrix.corner_id`, the repo's own and different id
     (`ff_-40c_2.97v`)."""
-    return f"{process}/{float(vdd):.3f}V/{int(temp)}C"
+    return f"{process}/{float(vdd):.3f}V/{_temperature(temp)}C"
 
 
 def matrix_keys() -> list:
     """`corner_key` of every ratified corner, in the matrix owner's own order
     (`corner_matrix.corners()`): the keys a complete report carries, one per
     entry of `corner_matrix.corner_ids()` in the same positions."""
-    return [(p, round(float(v), _SUPPLY_DECIMALS), int(t)) for p, t, v in ratified_corners()]
+    return [(p, round(float(v), _SUPPLY_DECIMALS), _temperature(t)) for p, t, v in ratified_corners()]
 
 
 def index_corners(corners) -> dict:
@@ -238,7 +262,8 @@ def index_corners(corners) -> dict:
     first-seen order. Every copy is kept, so a corner the report carries more
     than once is a key with two or more rows -- for the caller to fail closed
     on -- rather than one row that happens to be whichever copy came last.
-    A key outside `matrix_keys()` is a corner the report should not carry."""
+    A key outside `matrix_keys()` is a corner the report should not carry:
+    an off-grid supply or temperature is its own key, never a ratified row's."""
     index = {}
     for c in corners or []:
         index.setdefault(corner_key(c), []).append(c)

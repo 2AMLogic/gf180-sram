@@ -22,14 +22,17 @@ Since #582 it owns the report side of the corner matrix too (`corner_key`,
 the ratified matrix by, shared by the access-power and macro-timing graders.
 `CornerIndexTest` pins that the identity is the three numeric axes at
 millivolt precision (never the label, never a two-decimal supply string, so
-3.301 V is not the 3.300 V row), that the expected keys are the ratified
+3.301 V is not the 3.300 V row), that the temperature is the number the report
+carries (#841: 25 and 25.0 are one key, 25.75 C is not the 25 C row and
+-40.5 C is not the -40 C row), that the expected keys are the ratified
 matrix in its own order, and that the index keeps every copy of a repeated
 corner instead of letting the last one win.
 
 Since #611 it owns the label a report corner carries too (`report_label`):
 `ReportLabelTest` pins the spelling of all 27 labels -- what access-power and
-macro-timing each hand-built before -- and that a `corner_key`'s numbers and
-the matrix's text axes spell the same label.
+macro-timing each hand-built before -- that a `corner_key`'s numbers and
+the matrix's text axes spell the same label, and that a fractional
+temperature is spelled in full rather than as the grid point beside it.
 
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
@@ -365,6 +368,36 @@ class CornerIndexTest(unittest.TestCase):
         self.assertIn(("tt", 3.3, 25), klt_bench.matrix_keys())
         self.assertNotIn(("tt", 3.301, 25), klt_bench.matrix_keys())
 
+    def test_integer_valued_temperatures_are_one_key(self):
+        """25 and 25.0 are the 25 C grid point however the report types it."""
+        for temp in (25, 25.0):
+            with self.subTest(temp=repr(temp)):
+                key = klt_bench.corner_key(axis_corner("tt", 3.3, temp))
+                self.assertEqual(key, ("tt", 3.3, 25))
+                self.assertIn(key, klt_bench.matrix_keys())
+        self.assertIn(klt_bench.corner_key(axis_corner("ff", 2.97, -40.0)), klt_bench.matrix_keys())
+
+    def test_fractional_temperature_is_its_own_key(self):
+        """25.75 C is not the 25 C row and -40.5 C is not the -40 C one (#841):
+        truncating toward zero keyed each as the grid point beside it."""
+        for process, vdd, temp, grid in (("tt", 3.3, 25.75, 25), ("ff", 2.97, -40.5, -40)):
+            with self.subTest(temp=temp):
+                key = klt_bench.corner_key(axis_corner(process, vdd, temp))
+                self.assertEqual(key, (process, vdd, temp))
+                self.assertIn((process, vdd, grid), klt_bench.matrix_keys())
+                self.assertNotIn(key, klt_bench.matrix_keys())
+
+    def test_index_keeps_a_fractional_temperature_apart_from_its_grid_row(self):
+        """The grid row is one row under its own key, not a duplicate of the
+        fractional row beside it, in either order."""
+        for process, vdd, temp, grid in (("tt", 3.3, 25.75, 25), ("ff", 2.97, -40.5, -40)):
+            on, off = axis_corner(process, vdd, grid), axis_corner(process, vdd, temp)
+            for rows in ([on, off], [off, on]):
+                with self.subTest(temp=temp, first=rows[0]["temperature_c"]):
+                    index = klt_bench.index_corners(rows)
+                    self.assertEqual(index[(process, vdd, grid)], [on])
+                    self.assertEqual(index[(process, vdd, temp)], [off])
+
     def test_matrix_keys_are_the_ratified_matrix_in_its_order(self):
         keys = klt_bench.matrix_keys()
         self.assertEqual(keys, [(p, float(v), int(t)) for p, t, v in cm.corners()])
@@ -417,6 +450,14 @@ class ReportLabelTest(unittest.TestCase):
     def test_supply_is_spelled_to_the_millivolt_even_off_grid(self):
         self.assertEqual(klt_bench.report_label("tt", 3.301, 25), "tt/3.301V/25C")
         self.assertEqual(klt_bench.report_label("tt", 3.3, 25.0), "tt/3.300V/25C")
+
+    def test_fractional_temperature_is_spelled_in_full(self):
+        """An off-grid temperature keeps its own label, as `klt sim` spells
+        one, rather than the label of the grid point it truncates to (#841)."""
+        self.assertEqual(klt_bench.report_label("tt", 3.3, 25.75), "tt/3.300V/25.75C")
+        self.assertEqual(klt_bench.report_label("ff", 2.97, -40.5), "ff/2.970V/-40.5C")
+        self.assertEqual(klt_bench.report_label("ff", 2.97, -40.0), "ff/2.970V/-40C")
+        self.assertEqual(klt_bench.report_label(*klt_bench.corner_key(axis_corner("tt", 3.3, 25.75))), "tt/3.300V/25.75C")
 
 
 if __name__ == "__main__":
