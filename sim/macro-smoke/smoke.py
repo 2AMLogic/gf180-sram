@@ -2,7 +2,7 @@
 """Macro write/read smoke test: klt sim body generator and result checker (#203, #217).
 
     smoke.py gen-klt [--out ...] [--request-out ...]   # klt sim body + request
-    smoke.py check-klt <klt-sim-report.json> [--words] # grade the report per corner
+    smoke.py check-klt [--full-sweep] [--words] <klt-sim-report.json>
 
 `gen-klt` writes the macro testbench body and its request: a pure function of
 the OPS table below (explicit PWL sources, no environment content), so the
@@ -25,7 +25,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 # owner, sim/lib/klt_bench.py; its `corners` block is in turn derived from
 # the ratified matrix's own owner, sim/lib/corner_matrix.py (#331), so this
 # request sweeps exactly the matrix the deck adapter's requests sweep.
-from klt_bench import base_request, grade_ops_corner, ops_words, q_probes  # noqa: E402
+from klt_bench import (  # noqa: E402
+    base_request,
+    grade_ops_corner,
+    index_corners,
+    matrix_keys,
+    ops_words,
+    q_probes,
+    report_label,
+)
 
 PERIOD = 20.0  # ns
 FIRST_EDGE = 5.0  # ns; edge 0 is an idle (CEN=1) initialisation cycle
@@ -170,24 +178,42 @@ def klt_request():
     )
 
 
-def check_klt(report, words=False):
+def check_klt(report, full_sweep=False, *, words=False):
     """Grade a `klt sim` report of klt_request(): per corner, rebuild every sampled
     Q word against that corner's own VDD (the shared OPS-walking grader,
     sim/lib/klt_bench.py). A corner with a missing/errored measurement is
-    reported OPEN, never dropped. Exit 1 on any FAIL, 2 if only OPEN rows remain.
+    reported OPEN. A full sweep also requires one row per ratified corner.
+    Exit 1 on any FAIL, 2 for incomplete evidence, or 0 for PASS.
     Coverage counts complete words and individually measured probes. With
     `words=True`, each scheduled word is printed beside the word OPS expects."""
     import json
 
     with open(report) as f:
-        rep = json.load(f)
-    fail = open_ = 0
+        corners = json.load(f).get("corners") or []
+    fail = False
+    open_ = not corners
+    if full_sweep:
+        expected = set(matrix_keys())
+        index = index_corners(corners)
+        for key in sorted(expected - index.keys()):
+            open_ = True
+            print(f"RESULT: coverage {report_label(*key)} OPEN (missing corner)")
+        for key, rows in index.items():
+            if key not in expected:
+                open_ = True
+                print(f"RESULT: coverage {report_label(*key)} OPEN (off-grid corner)")
+            if len(rows) > 1:
+                open_ = True
+                print(
+                    f"RESULT: coverage {report_label(*key)} OPEN (duplicate corner, {len(rows)} rows)"
+                )
+
     total_words = total_probes = 0
-    for c in rep["corners"]:
+    for c in corners:
         rows = ops_words(c, OPS)
         v = grade_ops_corner(c, OPS)
-        fail += v["status"] == "FAIL"
-        open_ += v["status"] == "OPEN"
+        fail |= v["status"] == "FAIL"
+        open_ |= v["status"] == "OPEN"
         complete_words = sum(w["unmeasured_bits"] == 0 for w in rows)
         total_words += complete_words
         total_probes += 32 * len(rows) - v["unmeasured_bits"]
@@ -203,9 +229,9 @@ def check_klt(report, words=False):
             f"RESULT: {c['corner_id']} {v['status']} (words={complete_words} words_bad={v['words_bad']} "
             f"unmeasured_bits={v['unmeasured_bits']} undefined_bits={v['undefined_bits']})"
         )
-    schedule = "scheduled" if open_ or not rep["corners"] else "sampled"
+    schedule = "scheduled" if open_ else "sampled"
     print(
-        f"RESULT: smoke = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(rep['corners'])} corners "
+        f"RESULT: smoke = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(corners)} corners "
         f"({sum(o[6] is not None for o in OPS)} {schedule} words per corner, {total_words} words, {total_probes} bit probes)"
     )
     return 1 if fail else 2 if open_ else 0
@@ -219,6 +245,11 @@ if __name__ == "__main__":
     gk.add_argument("--request-out", default="sim/macro-smoke/requests/macro_write_read.json")
     ck = sub.add_parser("check-klt")
     ck.add_argument("report")
+    ck.add_argument(
+        "--full-sweep",
+        action="store_true",
+        help="require exactly one row per ratified corner",
+    )
     ck.add_argument("--words", action="store_true", help="also print every sampled Q word rebuilt from the report, beside the word OPS expects")
     a = ap.parse_args()
     if a.cmd == "gen-klt":
@@ -227,4 +258,4 @@ if __name__ == "__main__":
         open(a.out, "w").write(gen_klt())
         open(a.request_out, "w").write(json.dumps(klt_request(), indent=2) + "\n")
     else:
-        sys.exit(check_klt(a.report, a.words))
+        sys.exit(check_klt(a.report, full_sweep=a.full_sweep, words=a.words))
