@@ -22,14 +22,23 @@ Since #582 it owns the report side of the corner matrix too (`corner_key`,
 the ratified matrix by, shared by the access-power and macro-timing graders.
 `CornerIndexTest` pins that the identity is the three numeric axes at
 millivolt precision (never the label, never a two-decimal supply string, so
-3.301 V is not the 3.300 V row), that the expected keys are the ratified
+3.301 V is not the 3.300 V row), that the temperature is the number the report
+carries (#841: 25 and 25.0 are one key, 25.75 C is not the 25 C row and
+-40.5 C is not the -40 C row), that the expected keys are the ratified
 matrix in its own order, and that the index keeps every copy of a repeated
 corner instead of letting the last one win.
 
 Since #611 it owns the label a report corner carries too (`report_label`):
 `ReportLabelTest` pins the spelling of all 27 labels -- what access-power and
-macro-timing each hand-built before -- and that a `corner_key`'s numbers and
-the matrix's text axes spell the same label.
+macro-timing each hand-built before -- that a `corner_key`'s numbers and
+the matrix's text axes spell the same label, and that a fractional
+temperature is spelled in full rather than as the grid point beside it.
+
+Since #843 it also hands out the per-word rows that verdict is the rollup of
+(`ops_words`): `OpsWordsTest` pins one row per sampled OPS row, the word
+actually read beside the expected one, and that `grade_ops_corner` is exactly
+their sum -- so a grader that prints the words behind a verdict (smoke.py
+`check-klt --words`) can never print a row that disagrees with it.
 
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
@@ -336,6 +345,83 @@ class GradeOpsCornerTest(unittest.TestCase):
         self.assertEqual(self.verdict(probes), {"status": "PASS", "words_bad": 0, "unmeasured_bits": 0, "undefined_bits": 0})
 
 
+class OpsWordsTest(unittest.TestCase):
+    """The per-word rows `grade_ops_corner` rolls up (#843): what a grader
+    prints when it shows the words behind a verdict, so a printed row can
+    never disagree with the verdict printed beside it."""
+
+    def rows(self, measurements, vdd=VDD) -> list:
+        return klt_bench.ops_words(corner(measurements, vdd), OPS)
+
+    def test_one_row_per_sampled_op_with_the_word_it_read(self):
+        self.assertEqual(
+            self.rows(both_words()),
+            [
+                {"op": 1, "expected": WORDS[0], "got": WORDS[0], "undefined_bits": 0, "unmeasured_bits": 0, "bad": False},
+                {"op": 2, "expected": WORDS[1], "got": WORDS[1], "undefined_bits": 0, "unmeasured_bits": 0, "bad": False},
+            ],
+        )
+
+    def test_unsampled_row_yields_no_row(self):
+        self.assertEqual(self.rows(rail_probes(0, 0xFFFFFFFF) + both_words()), self.rows(both_words()))
+
+    def test_mismatching_word_is_bad_and_shows_what_was_read(self):
+        rows = self.rows(rail_probes(1, WORDS[0]) + rail_probes(2, WORDS[1] ^ (1 << 8)))
+        self.assertEqual(
+            (rows[1]["got"], rows[1]["expected"], rows[1]["undefined_bits"], rows[1]["bad"]),
+            (WORDS[1] ^ (1 << 8), WORDS[1], 0, True),
+        )
+        self.assertEqual((rows[0]["got"], rows[0]["bad"]), (WORDS[0], False))
+
+    def test_undefined_bit_makes_its_word_bad(self):
+        probes = both_words()
+        probes[9]["value"] = VDD / 2  # mid-rail: reads 0, which WORDS[0] happens to have there
+        rows = self.rows(probes)
+        self.assertEqual((rows[0]["undefined_bits"], rows[0]["unmeasured_bits"], rows[0]["bad"]), (1, 0, True))
+        self.assertEqual((rows[1]["undefined_bits"], rows[1]["bad"]), (0, False))
+
+    def test_unmeasured_bit_reads_zero_and_alone_leaves_the_word_good(self):
+        probes = both_words()
+        probes[32 + 5]["value"] = None  # WORDS[1] has a 1 in bit 5: unmeasured, it reads 0
+        rows = self.rows(probes)
+        self.assertEqual(
+            (rows[1]["got"], rows[1]["expected"], rows[1]["unmeasured_bits"], rows[1]["bad"]),
+            (WORDS[1] & ~(1 << 5), WORDS[1], 1, False),
+        )
+
+    def test_unmeasured_bit_hides_a_mismatch_only_under_that_bit(self):
+        """A missing probe is not held against the word (it makes the corner
+        OPEN instead); every measured bit still is."""
+        probes = both_words()
+        probes[32 + 5]["value"] = None
+        probes[32]["value"] = VDD  # WORDS[1] has a 0 in bit 0
+        rows = self.rows(probes)
+        self.assertEqual((rows[1]["got"], rows[1]["unmeasured_bits"], rows[1]["bad"]), (WORDS[1] ^ (1 << 5) | 1, 1, True))
+
+    def test_corner_without_measurements_yields_every_word_unmeasured(self):
+        rows = klt_bench.ops_words(corner(None), OPS)
+        self.assertEqual([(r["op"], r["got"], r["unmeasured_bits"], r["bad"]) for r in rows], [(1, 0, 32, False), (2, 0, 32, False)])
+
+    def test_verdict_is_the_rollup_of_the_rows(self):
+        probes = both_words()
+        probes[3]["value"] = None
+        probes[9]["value"] = VDD / 2
+        probes[32 + 4]["value"] = None
+        probes[32]["value"] = VDD
+        rows = self.rows(probes)
+        v = klt_bench.grade_ops_corner(corner(probes), OPS)
+        self.assertEqual(
+            v,
+            {
+                "status": "OPEN",
+                "words_bad": sum(r["bad"] for r in rows),
+                "unmeasured_bits": sum(r["unmeasured_bits"] for r in rows),
+                "undefined_bits": sum(r["undefined_bits"] for r in rows),
+            },
+        )
+        self.assertEqual((v["words_bad"], v["unmeasured_bits"], v["undefined_bits"]), (2, 2, 1))
+
+
 def axis_corner(process, vdd, temp, **extra) -> dict:
     """A report corner carrying only what the corner index reads: the three
     axis fields `klt sim` reports (`process`, `supply_v.vvdd`, `temperature_c`)."""
@@ -364,6 +450,36 @@ class CornerIndexTest(unittest.TestCase):
         self.assertEqual(klt_bench.corner_key(axis_corner("tt", 3.301, 25)), ("tt", 3.301, 25))
         self.assertIn(("tt", 3.3, 25), klt_bench.matrix_keys())
         self.assertNotIn(("tt", 3.301, 25), klt_bench.matrix_keys())
+
+    def test_integer_valued_temperatures_are_one_key(self):
+        """25 and 25.0 are the 25 C grid point however the report types it."""
+        for temp in (25, 25.0):
+            with self.subTest(temp=repr(temp)):
+                key = klt_bench.corner_key(axis_corner("tt", 3.3, temp))
+                self.assertEqual(key, ("tt", 3.3, 25))
+                self.assertIn(key, klt_bench.matrix_keys())
+        self.assertIn(klt_bench.corner_key(axis_corner("ff", 2.97, -40.0)), klt_bench.matrix_keys())
+
+    def test_fractional_temperature_is_its_own_key(self):
+        """25.75 C is not the 25 C row and -40.5 C is not the -40 C one (#841):
+        truncating toward zero keyed each as the grid point beside it."""
+        for process, vdd, temp, grid in (("tt", 3.3, 25.75, 25), ("ff", 2.97, -40.5, -40)):
+            with self.subTest(temp=temp):
+                key = klt_bench.corner_key(axis_corner(process, vdd, temp))
+                self.assertEqual(key, (process, vdd, temp))
+                self.assertIn((process, vdd, grid), klt_bench.matrix_keys())
+                self.assertNotIn(key, klt_bench.matrix_keys())
+
+    def test_index_keeps_a_fractional_temperature_apart_from_its_grid_row(self):
+        """The grid row is one row under its own key, not a duplicate of the
+        fractional row beside it, in either order."""
+        for process, vdd, temp, grid in (("tt", 3.3, 25.75, 25), ("ff", 2.97, -40.5, -40)):
+            on, off = axis_corner(process, vdd, grid), axis_corner(process, vdd, temp)
+            for rows in ([on, off], [off, on]):
+                with self.subTest(temp=temp, first=rows[0]["temperature_c"]):
+                    index = klt_bench.index_corners(rows)
+                    self.assertEqual(index[(process, vdd, grid)], [on])
+                    self.assertEqual(index[(process, vdd, temp)], [off])
 
     def test_matrix_keys_are_the_ratified_matrix_in_its_order(self):
         keys = klt_bench.matrix_keys()
@@ -417,6 +533,14 @@ class ReportLabelTest(unittest.TestCase):
     def test_supply_is_spelled_to_the_millivolt_even_off_grid(self):
         self.assertEqual(klt_bench.report_label("tt", 3.301, 25), "tt/3.301V/25C")
         self.assertEqual(klt_bench.report_label("tt", 3.3, 25.0), "tt/3.300V/25C")
+
+    def test_fractional_temperature_is_spelled_in_full(self):
+        """An off-grid temperature keeps its own label, as `klt sim` spells
+        one, rather than the label of the grid point it truncates to (#841)."""
+        self.assertEqual(klt_bench.report_label("tt", 3.3, 25.75), "tt/3.300V/25.75C")
+        self.assertEqual(klt_bench.report_label("ff", 2.97, -40.5), "ff/2.970V/-40.5C")
+        self.assertEqual(klt_bench.report_label("ff", 2.97, -40.0), "ff/2.970V/-40C")
+        self.assertEqual(klt_bench.report_label(*klt_bench.corner_key(axis_corner("tt", 3.3, 25.75))), "tt/3.300V/25.75C")
 
 
 if __name__ == "__main__":

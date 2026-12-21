@@ -33,9 +33,12 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fixture_dir import exec_capable_dir  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = ("layout/verify.sh", "layout/lvs_request.sh")
@@ -117,39 +120,12 @@ def precheck(rel: str) -> str:
     return f"precheck --deck gf180mcu --grid-um 0.005 {rel}"
 
 
-def exec_capable_dir() -> Path:
-    """A new temporary directory where an executable file really runs: the
-    default temp dir may be mounted noexec."""
-    bases = filter(None, (os.environ.get("TMPDIR"), "/tmp", "/dev/shm",
-                          os.environ.get("XDG_RUNTIME_DIR"),
-                          str(Path.home() / ".cache")))
-    for base in dict.fromkeys(bases):
-        try:
-            tmp = Path(tempfile.mkdtemp(prefix="layout-verify.", dir=os.path.abspath(base)))
-        except OSError:
-            continue
-
-        try:
-            probe = tmp / "probe.sh"
-            probe.write_text("#!/bin/sh\nexit 0\n")
-            probe.chmod(0o755)
-            subprocess.run([str(probe)], capture_output=True, check=True)
-            probe.unlink()
-        except (OSError, subprocess.CalledProcessError):
-            shutil.rmtree(tmp, ignore_errors=True)
-            continue
-        return tmp
-    raise RuntimeError(
-        "test_layout_verify_regenerate: no exec-capable directory for the tool stubs "
-        "(tried TMPDIR, /tmp, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); verify.sh was NOT run")
-
-
 class Fixture:
     """A scratch Git repository holding verify.sh, its sourced helper, the
     tool stubs and the ten GDS outputs at their committed bytes."""
 
     def __init__(self):
-        tmp = exec_capable_dir()
+        tmp = exec_capable_dir("test_layout_verify_regenerate", "layout-verify.", "verify.sh")
         self.tmp = tmp
         self.tree = tmp / "tree"
         for rel in SCRIPTS:
@@ -254,7 +230,7 @@ class CallerRepository(unittest.TestCase):
     """The fixture must not touch the repository of whoever runs the test."""
 
     def test_alternate_index_in_caller_environment_is_left_intact(self):
-        caller = exec_capable_dir()
+        caller = exec_capable_dir("test_layout_verify_regenerate", "layout-verify.", "verify.sh")
         self.addCleanup(shutil.rmtree, caller, True)
         base = {k: v for k, v in os.environ.items() if k not in git_local_env_vars()}
         base.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
