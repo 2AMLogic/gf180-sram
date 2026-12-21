@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620),
-report boundaries (issue #689), shared setup/hold declaration (issue #712) and
-one Tcl script for every corner (issue #726).
+report boundaries (issue #689), shared setup/hold declaration (issue #712),
+one Tcl script for every corner (issue #726) and the propagated Q slew
+(issue #838).
 
 OpenROAD is not needed: ``check_corner`` is fed a synthetic OpenSTA transcript
 built from the committed coverage report, one block per check, so the tests
@@ -13,7 +14,12 @@ session was handed and prints the transcript of the corner it was pointed at.
 * renaming the Q diagnostics changes nothing -- the load comes from the
   check's declaration, not its label;
 * a 20 fF value in a 100 fF block (and the reverse) is rejected;
-* the Tcl keeps one ``set_load`` before each rise/fall pair, rise/max first;
+* the Tcl keeps one ``set_load`` before each rise/fall pair, rise/max first,
+  and each pair is followed by the two slew reports at that load;
+* the slew a check reads is the one OpenSTA propagated to the output port,
+  per polarity and per load: a 20 fF slew in a 100 fF block (and the reverse)
+  or a fall slew read where a rise was due is rejected, and the
+  ``STA-1210`` warning a view without transitions raised is an error;
 * a report whose END marker is missing is the only one diagnosed, though an
   END marker sharing its prefix is still there and every later report is
   intact;
@@ -52,6 +58,8 @@ sta = load_module("_check_liberty_sta_test", "views/check_liberty_sta.py")
 COVERAGE = json.loads((sta.HERE / sta.COVERAGE_REPORT).read_text())
 RISE_REPORT = "report_checks -path_delay max -rise_to [get_ports {Q[0]}]"
 FALL_REPORT = "report_checks -path_delay min -fall_to [get_ports {Q[0]}]"
+RISE_SLEW_REPORT = RISE_REPORT + " -fields {slew}"
+FALL_SLEW_REPORT = FALL_REPORT + " -fields {slew}"
 LIBERTY_VAR = "OPENROAD_LIBSTA_LIBERTY"
 
 
@@ -72,7 +80,12 @@ def read_q_commands():
 
 def read_q_reports():
     """Map each read report's marker to its coverage table and active load (pF)."""
-    tables = {RISE_REPORT: "cell_rise", FALL_REPORT: "cell_fall"}
+    tables = {
+        RISE_REPORT: "cell_rise",
+        FALL_REPORT: "cell_fall",
+        RISE_SLEW_REPORT: "rise_transition",
+        FALL_SLEW_REPORT: "fall_transition",
+    }
     load = None
     for index, command in read_q_commands():
         if command.startswith("set_load "):
@@ -96,6 +109,9 @@ def block(check, value: Decimal) -> str:
         return "No paths found"
     if kind == "arrival":
         return f"Startpoint\n   {value}   data arrival time"
+    if kind == "slew":
+        arrow = "^" if check.kind[1] == "rise" else "v"
+        return f"Point\n   {value}   0.0000   3.6220   {arrow} Q[0] (out)"
     if kind == "pulse":
         return f"Pin\n   {value}   required pulse width ({check.kind[1]})"
     clk = Decimal("20.0000")
@@ -145,8 +161,8 @@ class QLoadSelection(unittest.TestCase):
                 sta.check_corner(entry["liberty_corner"], transcript(entry), entry), []
             )
 
-    def test_35_checks_per_corner(self):
-        self.assertEqual(sum(len(c[2]) for c in sta.SCENES), 35)
+    def test_39_checks_per_corner(self):
+        self.assertEqual(sum(len(c[2]) for c in sta.SCENES), 39)
 
     def test_label_rename_does_not_change_the_load(self):
         entry = COVERAGE["shipped"][0]
@@ -182,11 +198,63 @@ class QLoadSelection(unittest.TestCase):
                 "set_load 0.020 [get_ports Q]",
                 RISE_REPORT,
                 FALL_REPORT,
+                RISE_SLEW_REPORT,
+                FALL_SLEW_REPORT,
                 "set_load 0.100 [get_ports Q]",
                 RISE_REPORT,
                 FALL_REPORT,
+                RISE_SLEW_REPORT,
+                FALL_SLEW_REPORT,
             ],
         )
+
+    def test_the_slew_read_is_the_one_propagated_to_the_port(self):
+        """Each slew check is compared with its own polarity's table at the
+        load in force: the rise slew at 20 fF, the fall slew at 20 fF, then
+        both at 100 fF."""
+        entry = COVERAGE["shipped"][0]
+        self.assertEqual(
+            [key for _index, key in read_q_reports()],
+            [
+                (table, load)
+                for load in ("0.020", "0.100")
+                for table in ("cell_rise", "cell_fall", "rise_transition", "fall_transition")
+            ],
+        )
+        slews = q_delays(entry)
+        self.assertEqual(len([k for k in slews if k[0].endswith("_transition")]), 4)
+        checks = next(checks for scene, _, checks in sta.SCENES if scene == "read")
+        self.assertEqual([c.kind for c in checks[4:12]], [sta.ARRIVAL, sta.ARRIVAL, sta.SLEW_RISE, sta.SLEW_FALL] * 2)
+        for index, (table, load) in read_q_reports():
+            if not table.endswith("_transition"):
+                continue
+            with self.subTest(table=table, load=load):
+                other = ("fall_transition" if table == "rise_transition" else "rise_transition", load)
+                self.assertNotEqual(slews[other], slews[table, load])
+                errors = sta.check_corner("c", transcript(entry, {(table, load): slews[other]}), entry)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(checks[index].label, errors[0])
+
+    def test_a_missing_transition_warning_is_an_error(self):
+        entry = COVERAGE["shipped"][0]
+        warned = transcript(entry) + (
+            "[WARNING STA-1210] x.lib line 260, missing rise_transition.\n"
+        )
+        errors = sta.check_corner("c", warned, entry)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("STA-1210", errors[0])
+
+    def test_a_slew_report_without_the_port_line_is_diagnosed(self):
+        entry = COVERAGE["shipped"][0]
+        checks = next(checks for scene, _, checks in sta.SCENES if scene == "read")
+        index = next(i for i, c in enumerate(checks) if c.kind == sta.SLEW_RISE)
+        output = transcript(entry)
+        a = output.index(f"LIBSTA: BEGIN read|{index}\n")
+        b = output.index(f"LIBSTA: END read|{index}\n")
+        output = output[:a] + output[a:b].replace("Q[0] (out)", "Q[1] (out)") + output[b:]
+        errors = sta.check_corner("c", output, entry)
+        self.assertEqual(len(errors), 1)
+        self.assertIn(f"read: {checks[index].label}: no slew rise line in the report", errors[0])
 
 
 class ReportBoundaries(unittest.TestCase):
@@ -360,7 +428,7 @@ class OneScriptForEveryCorner(unittest.TestCase):
     def test_each_session_is_handed_its_views_absolute_path(self):
         rc, said = self.run_main()
         self.assertEqual(rc, 0, said)
-        self.assertIn("used the views' numbers in 945 timing checks", said)
+        self.assertIn("used the views' numbers in 1053 timing checks, the propagated Q slew included", said)
         sessions = self.sessions()
         self.assertEqual([(s["lib"], s["view"]) for s in sessions], self.views())
 

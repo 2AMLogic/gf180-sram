@@ -8,11 +8,12 @@ macro, plus the behavioural Verilog model of it, driven by
 "Deliverables: GDS, LEF abstract, Liberty timing" row lands: the LEF
 abstracts (the array core's with issue #120, the full macro's with issue
 #199) and the Liberty timing views (`spec/sram.md` deliverable 3, issue
-#200, read from the macro pin-timing records of issue #559). The behavioural
+#200, read from the macro pin-timing records of issue #559 and the `Q`
+transition record of issue #838). The behavioural
 model (issue #468) is a *functional* view for consumers' RTL simulation, not
 one of the three deliverables -- see "The behavioural Verilog model" below.
 
-## Status (2026-12-07): Liberty timing views of the full 1RW macro
+## Status (2026-12-21): Liberty timing views of the full 1RW macro
 
 `liberty/sram_256x32__<corner>.lib` holds one NLDM Liberty view per ratified
 corner, 27 files, generated (not hand-written) by `gen_liberty.py` from the
@@ -22,15 +23,16 @@ end of a cell in a clean PASS row of the record it cites, and
 
 | | |
 |---|---|
-| Records | `sim/macro-timing/records/20261207-161405-0f6deee1.md` (#559, the merged 27-corner view of both collections) for CLK-to-Q and the setup / hold brackets; `sim/min-clock-pulse/records/20261115-010427-185a422.md` (#328) for the external `CLK` widths |
+| Records | `sim/macro-timing/records/20261207-161405-0f6deee1.md` (#559, the merged 27-corner view of both collections) for CLK-to-Q and the setup / hold brackets; `sim/macro-timing/records/20261221-161745-b8267667.md` (#838) for the `Q` transitions, measured on the CLK-to-Q decks' own circuit, stimulus and load; `sim/min-clock-pulse/records/20261115-010427-185a422.md` (#328) for the external `CLK` widths |
 | Corners | **27 shipped, 0 omitted.** Every deck the #200 acceptance criteria list carries a clean PASS row at every corner; any other corner would be in the coverage report as omitted with the cells of its own row |
 | Names | `spec/macro-interface-decision.md`'s rule `<macro>__<process>_<temp>_<volt>` (`sram_256x32__tt_025C_3v30`); `library (...)` equals the file stem; the cell is `sram_256x32`, the LEF `MACRO` and the model's module |
 | Interface | `A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]` as `pin` / `bus` groups and `VDD` / `VSS` as `pg_pin` -- the 109 pins of `design/check_macro_pins.py`'s `expected()`, the list the LEF is held to |
 | Clock-to-Q | one input slew (0.08 ns) by two `Q` loads (20 fF, 100 fF per bit): rise 2.485 .. 5.845 ns and fall 2.466 .. 5.795 ns at 20 fF, 2.888 .. 6.691 ns and 2.843 .. 6.544 ns at 100 fF over the 27 corners -- the last 50 % crossing of the slowest bit and read |
+| `Q` transition | one input slew (0.08 ns) by the same two `Q` loads, 10-90 % of VDD, each edge its own bit's 90 % crossing minus its 10 % crossing: rise 0.272 .. 0.567 ns and fall 0.236 .. 0.487 ns at 20 fF, 1.136 .. 2.366 ns rise and 0.947 .. 1.923 ns fall at 100 fF over the 27 corners -- the largest paired transition of all 32 bits and timed reads (#838); OpenSTA now propagates these on `Q` instead of a zero slew |
 | Setup / hold | the closed end of each bracket: `A`, `CEN` and `GWEN` 0.00 ns setup and 0.75 ns hold in read and in write mode; `D` setup -0.60 .. -0.30 ns and hold 0.30 .. 0.70 ns; `WEN` setup -0.60 .. -0.20 ns and hold 0.40 .. 0.70 ns. The `D` and `WEN` setup values are negative by measurement: the capture edge is the macro's buffered clock |
 | Min `CLK` width | high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` |
 | `views/check_liberty.py --fresh` | **pass** -- regenerates the views twice (byte-identical to each other and to the committed files) and reads every file back with its own Liberty parser: the 109-pin interface, each corner's own operating conditions, every timing check the acceptance criteria list, and every value traced to a clean PASS row of the record it cites. Runs in CI (`npm run test:liberty`); its tests are `scripts/ci/test_gen_liberty.py` (`npm run test`) |
-| `views/check_liberty_sta.py` | **pass** -- OpenROAD's OpenSTA reads all 27 views beside the macro LEF (no pin in one and not the other, no error, only the expected missing-`Q`-transition warnings) and uses the views' own numbers in 35 setup / hold / CLK-to-Q / pulse-width checks per corner. Not in CI: it needs `openroad` and the PDK |
+| `views/check_liberty_sta.py` | **pass** -- OpenROAD's OpenSTA reads all 27 views beside the macro LEF (no pin in one and not the other, no error, no warning -- the `STA-1210` a view without `Q` transitions raised is gone) and uses the views' own numbers in 39 checks per corner: setup / hold, CLK-to-Q, the `Q` slew OpenSTA propagates to the output port for a rise and a fall at both loads, and the pulse widths. Not in CI: it needs `openroad` and the PDK |
 
 Everything above is reproduced end-to-end by `./views/verify.sh` (step 7,
 and the PDK-free half of it in CI). What the views do and do not state is in
@@ -422,17 +424,20 @@ rewritten to `~`).
 
 **What they are.** 27 NLDM Liberty files, `sram_256x32__<corner>.lib`, one
 per corner of the ratified set of `spec/sram.md`, each carrying the timing
-the macro showed at its external pins: clock-to-`Q`, setup and hold on `A`,
-`CEN`, `GWEN`, `D` and `WEN`, and the minimum `CLK` high and low widths.
+the macro showed at its external pins: clock-to-`Q` and the `Q` output
+transition, setup and hold on `A`, `CEN`, `GWEN`, `D` and `WEN`, and the
+minimum `CLK` high and low widths.
 `gen_liberty.py` writes them from committed evidence alone -- no PDK, no
 `klt`, no simulation -- so, like `sim/signoff-summary.md`, they are a
 derived artifact of the `sim/` records and are regenerated and byte-compared
 on every run of the checker.
 
 **Where every number comes from.** The generator reads the graded record
-`sim/macro-timing/records/20261207-161405-0f6deee1.md` (issue #559) and the
-pulse-width record `sim/min-clock-pulse/records/20261115-010427-185a422.md`
-(issue #328) that the timing record reuses; it does not re-grade the raw
+`sim/macro-timing/records/20261207-161405-0f6deee1.md` (issue #559), the
+`Q` transition record `sim/macro-timing/records/20261221-161745-b8267667.md`
+(issue #838) and the pulse-width record
+`sim/min-clock-pulse/records/20261115-010427-185a422.md` (issue #328) that
+the timing record reuses; it does not re-grade the raw
 `klt sim` reports. The #559 record is the merged 27-corner view of both of
 its collections: the first, `20261207-002231-6b85c777.md`, stands as written
 with 73 corner-runs not collected and its 100 fF deck not run, and the
@@ -440,7 +445,8 @@ second re-collected all 73 and ran that deck, so every deck now has 27 of 27
 corners with none failed or unmeasured. A corner ships only when every deck
 the acceptance criteria list carries a *clean* PASS row for it -- a complete
 sweep whose bracket carries no note, a CLK-to-Q row with every arc timed and
-no glitch. Any other corner would be written to the coverage report as
+no glitch, a transition row with every edge paired and no ambiguous or
+missing edge. Any other corner would be written to the coverage report as
 omitted with the cells of its own row, never back-filled; against the
 committed records none is. Run against the first record alone the generator
 ships nothing and names, for every corner, the decks it lacks
@@ -469,16 +475,24 @@ negative at the slow corners because the capture edge is the macro's
 buffered clock, one inverter pair behind the pin. Clock-to-`Q` is the *last*
 50 % crossing of each `Q` bit, the slowest over all 32 bits and every timed
 read (the record's own advice), which equals the first crossing here: no
-bit crossed twice at any corner. A pulse width is the smallest swept width
+bit crossed twice at any corner. A `Q` transition is the *largest* 10-90 %
+transition, the same rule (take the slowest) applied to the edge's own
+duration: the transition record pairs the 10 % and 90 % crossings of one
+bit's own edge in one read, and the view takes the slowest of those 160
+pairs at each load. A pulse width is the smallest swept width
 that passed, so a corner at the sweep's 4 ns floor states 4 ns, which is the
 floor and not a measured minimum; the coverage report marks those 28 axes.
 
 **Table shape: what was measured, stated.** One input slew (the bench's
 0.1 ns linear ramp, 0 to 100 % of VDD, 0.08 ns at the library's 10-90 %
 thresholds, which the header sets) and two `Q` loads (20 and 100 fF per
-bit) were measured, so `cell_rise` and `cell_fall` are one-row, two-column
-tables and every constraint is a scalar. The header comment of each file
-says so and the checker holds the files to it.
+bit) were measured, so `cell_rise`, `cell_fall`, `rise_transition` and
+`fall_transition` are one-row, two-column tables and every constraint is a
+scalar. The header comment of each file says so and the checker holds the
+files to it. The transitions are measured, not modelled from the delays:
+#838 collected every `Q` bit's 10 % and 90 % crossing series on the CLK-to-Q
+deck's own circuit, stimulus and load, and the 50 % crossings collected in
+the same runs give the delay record's CLK-to-Q numbers at every corner.
 
 **Which arcs, under which condition.** Every `timing()` group carries the
 state its deck measured it under as its `when`, so one file serves read,
@@ -486,7 +500,7 @@ write and idle cycles:
 
 | Pin | `timing_type` | `when` | Tables | Decks |
 |---|---|---|---|---|
-| `Q` (bus) | `rising_edge`, `non_unate` | `!CEN & GWEN` | `cell_rise`, `cell_fall`: 1 slew x 2 loads | `clkq_c20`, `clkq_c100` |
+| `Q` (bus) | `rising_edge`, `non_unate` | `!CEN & GWEN` | `cell_rise`, `cell_fall`, `rise_transition`, `fall_transition`: 1 slew x 2 loads | `clkq_c20`, `clkq_c100`, `clkq_slew_c20`, `clkq_slew_c100` |
 | `A` (bus) | `setup_rising`, `hold_rising` | `!CEN & GWEN` (read) | rise and fall constraint | `arc_a_r` |
 | `A` (bus) | `setup_rising`, `hold_rising` | `!CEN & !GWEN` (write) | rise and fall constraint | `arc_a_w` |
 | `CEN` | `setup_rising` / `hold_rising` | `GWEN` (read), `!GWEN` (write) | `fall_constraint` / `rise_constraint` | `arc_cen_r`, `arc_cen_w` |
@@ -521,13 +535,18 @@ with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
   minimum low pulse; the 1 x 2 tables interpolate linearly between the two
   measured loads (3.80 ns at 0.06 pF between 3.622 and 4.185 ns) and a
   reader extrapolates outside them on its own.
-* `Q` has no `rise_transition` / `fall_transition`, so OpenSTA warns
-  `STA-1210` twice per file and propagates a zero slew on `Q`: the delays
-  of whatever a consumer connects to `Q` are then computed from that zero
-  slew.
+* `Q` carries `rise_transition` / `fall_transition` (#838), so OpenSTA
+  raises no `STA-1210` and propagates the table's slew to the output port:
+  0.377 ns rising and 0.320 ns falling at 20 fF, 1.581 ns and 1.273 ns at
+  100 fF at `tt_025C_3v30`, each read with `-fields {slew}` at exactly the
+  load's table value; at a load between the two it interpolates linearly
+  (0.979 ns rising and 0.797 ns falling at 0.060 pF), as it does for the
+  delay. Before #838 the file stated no `Q` transition, OpenSTA warned
+  `STA-1210` twice per file and computed every downstream delay from a zero
+  slew on `Q`.
 
-**What a view does not state.** Nothing that was not measured: `Q` output
-transition times; any pin capacitance or `max_capacitance`; `min_period`
+**What a view does not state.** Nothing that was not measured: any pin
+capacitance or `max_capacitance`; `min_period`
 and any cycle time (`spec/macro-interface-decision.md` ratifies none; the
 two pulse widths bound it instead); any power; dependence on slew; the
 opposite polarity of each single-polarity arc; and bit-to-bit equivalence
@@ -566,12 +585,14 @@ which this guide links to rather than repeats.
 2. `views/check_liberty_sta.py` (`views/verify.sh` step 7) is the second,
    independent read #200's acceptance criteria name, "a parser such as
    OpenSTA read": OpenROAD's OpenSTA reads each view beside the committed
-   macro LEF and fails on a pin in one and not the other, on any error, and
-   on any warning but `STA-1210`; it then must use the view's own numbers
-   in 35 checks per corner -- `A`, `CEN`, `GWEN`, `D` and `WEN` setup and
+   macro LEF and fails on a pin in one and not the other, on any error and
+   on any warning (the `STA-1210` that a view without `Q` transitions
+   raised is no longer expected); it then must use the view's own numbers
+   in 39 checks per corner -- `A`, `CEN`, `GWEN`, `D` and `WEN` setup and
    hold in the mode each was measured, `Q` rise and fall at both loads, the
-   high and low pulse widths -- and must report none where the record has
-   no arc.
+   `Q` slew OpenSTA propagates to the output port for a rise and for a
+   fall at both loads, the high and low pulse widths -- and must report
+   none where the record has no arc.
 3. `views/verify.sh` runs both after regenerating everything else in this
    directory.
 
@@ -770,7 +791,7 @@ change, not this directory's.
 * **Timing of the shipped layout.** The Liberty views time the schematic
   netlist with a reduced array and no wire RC, not the committed layout:
   nothing was extracted for them. They also state only what was measured --
-  no `Q` slew, no pin capacitance, no cycle time, no power, and no
+  no pin capacitance, no cycle time, no power, and no
   constraint for the polarity a deck did not exercise ("The Liberty timing
   views" above). The behavioural model is **not** a substitute for them
   either: it has no timing at all, no `specify` block, no delays.

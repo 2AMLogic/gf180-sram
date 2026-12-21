@@ -4,6 +4,7 @@
   "generator": "views/gen_liberty.py",
   "sources": {
     "timing_record": "sim/macro-timing/records/20261207-161405-0f6deee1.md",
+    "slew_record": "sim/macro-timing/records/20261221-161745-b8267667.md",
     "pulse_record": "sim/min-clock-pulse/records/20261115-010427-185a422.md",
     "interface_decision": "spec/macro-interface-decision.md",
     "lef": "views/sram_256x32.lef"
@@ -20,11 +21,13 @@
       "0.100"
     ],
     "delay_threshold": "50 % of the corner's own VDD on CLK and on every Q bit",
+    "transition_threshold": "10 % and 90 % of the corner's own VDD, the same Q bit's own edge in one read",
     "clk": "10 ns high / 10 ns low",
     "written_end": {
       "setup": "closed end of T_su (latest passing arrival)",
       "hold": "closed end of T_h (earliest passing departure)",
       "clk_to_q": "last 50 % crossing, slowest bit and read",
+      "transition": "largest 10-90 % transition, slowest bit and read",
       "pulse": "smallest swept width that passed (2 ns grid, 4 ns floor)"
     }
   },
@@ -106,6 +109,60 @@
           "record": [
             "2.850..2.850",
             "3.259..3.259"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.307",
+            "1.292"
+          ],
+          "record": [
+            "0.307..0.307",
+            "1.292..1.292"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.257",
+            "1.027"
+          ],
+          "record": [
+            "0.257..0.257",
+            "1.027..1.027"
           ]
         },
         {
@@ -634,6 +691,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.286",
+            "1.203"
+          ],
+          "record": [
+            "0.286..0.286",
+            "1.203..1.203"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.245",
+            "0.982"
+          ],
+          "record": [
+            "0.245..0.245",
+            "0.982..0.982"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -1156,6 +1267,60 @@
           "record": [
             "2.466..2.466",
             "2.843..2.843"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.272",
+            "1.136"
+          ],
+          "record": [
+            "0.272..0.272",
+            "1.136..1.136"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.236",
+            "0.947"
+          ],
+          "record": [
+            "0.236..0.236",
+            "0.947..0.947"
           ]
         },
         {
@@ -1684,6 +1849,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.352",
+            "1.478"
+          ],
+          "record": [
+            "0.352..0.352",
+            "1.478..1.478"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.293",
+            "1.162"
+          ],
+          "record": [
+            "0.293..0.293",
+            "1.162..1.162"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -2206,6 +2425,60 @@
           "record": [
             "3.056..3.056",
             "3.484..3.484"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.329",
+            "1.374"
+          ],
+          "record": [
+            "0.329..0.329",
+            "1.374..1.374"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.278",
+            "1.104"
+          ],
+          "record": [
+            "0.278..0.278",
+            "1.104..1.104"
           ]
         },
         {
@@ -2734,6 +3007,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.310",
+            "1.294"
+          ],
+          "record": [
+            "0.310..0.310",
+            "1.294..1.294"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.266",
+            "1.060"
+          ],
+          "record": [
+            "0.266..0.266",
+            "1.060..1.060"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -3256,6 +3583,60 @@
           "record": [
             "4.029..4.029",
             "4.547..4.547"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.414",
+            "1.718"
+          ],
+          "record": [
+            "0.414..0.414",
+            "1.718..1.718"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.354",
+            "1.390"
+          ],
+          "record": [
+            "0.354..0.354",
+            "1.390..1.390"
           ]
         },
         {
@@ -3784,6 +4165,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.385",
+            "1.593"
+          ],
+          "record": [
+            "0.385..0.385",
+            "1.593..1.593"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.334",
+            "1.311"
+          ],
+          "record": [
+            "0.334..0.334",
+            "1.311..1.311"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -4306,6 +4741,60 @@
           "record": [
             "3.451..3.451",
             "3.920..3.920"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.362",
+            "1.493"
+          ],
+          "record": [
+            "0.362..0.362",
+            "1.493..1.493"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.318",
+            "1.249"
+          ],
+          "record": [
+            "0.318..0.318",
+            "1.249..1.249"
           ]
         },
         {
@@ -4834,6 +5323,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.355",
+            "1.503"
+          ],
+          "record": [
+            "0.355..0.355",
+            "1.503..1.503"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.296",
+            "1.189"
+          ],
+          "record": [
+            "0.296..0.296",
+            "1.189..1.189"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -5356,6 +5899,60 @@
           "record": [
             "3.083..3.083",
             "3.540..3.540"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.328",
+            "1.382"
+          ],
+          "record": [
+            "0.328..0.328",
+            "1.382..1.382"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.280",
+            "1.127"
+          ],
+          "record": [
+            "0.280..0.280",
+            "1.127..1.127"
           ]
         },
         {
@@ -5884,6 +6481,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.308",
+            "1.293"
+          ],
+          "record": [
+            "0.308..0.308",
+            "1.293..1.293"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.268",
+            "1.081"
+          ],
+          "record": [
+            "0.268..0.268",
+            "1.081..1.081"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -6406,6 +7057,60 @@
           "record": [
             "3.954..3.954",
             "4.486..4.486"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.409",
+            "1.721"
+          ],
+          "record": [
+            "0.409..0.409",
+            "1.721..1.721"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.339",
+            "1.350"
+          ],
+          "record": [
+            "0.339..0.339",
+            "1.350..1.350"
           ]
         },
         {
@@ -6934,6 +7639,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.377",
+            "1.581"
+          ],
+          "record": [
+            "0.377..0.377",
+            "1.581..1.581"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.320",
+            "1.273"
+          ],
+          "record": [
+            "0.320..0.320",
+            "1.273..1.273"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -7456,6 +8215,60 @@
           "record": [
             "3.321..3.321",
             "3.802..3.802"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.353",
+            "1.476"
+          ],
+          "record": [
+            "0.353..0.353",
+            "1.476..1.476"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.305",
+            "1.215"
+          ],
+          "record": [
+            "0.305..0.305",
+            "1.215..1.215"
           ]
         },
         {
@@ -7984,6 +8797,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.482",
+            "2.002"
+          ],
+          "record": [
+            "0.482..0.482",
+            "2.002..2.002"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.412",
+            "1.622"
+          ],
+          "record": [
+            "0.412..0.412",
+            "1.622..1.622"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -8506,6 +9373,60 @@
           "record": [
             "4.352..4.352",
             "4.932..4.932"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.443",
+            "1.836"
+          ],
+          "record": [
+            "0.443..0.443",
+            "1.836..1.836"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.385",
+            "1.520"
+          ],
+          "record": [
+            "0.385..0.385",
+            "1.520..1.520"
           ]
         },
         {
@@ -9034,6 +9955,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.413",
+            "1.708"
+          ],
+          "record": [
+            "0.413..0.413",
+            "1.708..1.708"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.364",
+            "1.440"
+          ],
+          "record": [
+            "0.364..0.364",
+            "1.440..1.440"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -9556,6 +10531,60 @@
           "record": [
             "4.113..4.113",
             "4.694..4.694"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.420",
+            "1.784"
+          ],
+          "record": [
+            "0.420..0.420",
+            "1.784..1.784"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.348",
+            "1.402"
+          ],
+          "record": [
+            "0.348..0.348",
+            "1.402..1.402"
           ]
         },
         {
@@ -10084,6 +11113,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.383",
+            "1.618"
+          ],
+          "record": [
+            "0.383..0.383",
+            "1.618..1.618"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.326",
+            "1.318"
+          ],
+          "record": [
+            "0.326..0.326",
+            "1.318..1.318"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -10606,6 +11689,60 @@
           "record": [
             "3.382..3.382",
             "3.904..3.904"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.355",
+            "1.497"
+          ],
+          "record": [
+            "0.355..0.355",
+            "1.497..1.497"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.311",
+            "1.256"
+          ],
+          "record": [
+            "0.311..0.311",
+            "1.256..1.256"
           ]
         },
         {
@@ -11134,6 +12271,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.483",
+            "2.039"
+          ],
+          "record": [
+            "0.483..0.483",
+            "2.039..2.039"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.400",
+            "1.596"
+          ],
+          "record": [
+            "0.400..0.400",
+            "1.596..1.596"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -11656,6 +12847,60 @@
           "record": [
             "4.292..4.292",
             "4.896..4.896"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.440",
+            "1.850"
+          ],
+          "record": [
+            "0.440..0.440",
+            "1.850..1.850"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.373",
+            "1.493"
+          ],
+          "record": [
+            "0.373..0.373",
+            "1.493..1.493"
           ]
         },
         {
@@ -12184,6 +13429,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.407",
+            "1.710"
+          ],
+          "record": [
+            "0.407..0.407",
+            "1.710..1.710"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.354",
+            "1.416"
+          ],
+          "record": [
+            "0.354..0.354",
+            "1.416..1.416"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -12706,6 +14005,60 @@
           "record": [
             "5.795..5.795",
             "6.544..6.544"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.567",
+            "2.366"
+          ],
+          "record": [
+            "0.567..0.567",
+            "2.366..2.366"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.487",
+            "1.923"
+          ],
+          "record": [
+            "0.487..0.487",
+            "1.923..1.923"
           ]
         },
         {
@@ -13234,6 +14587,60 @@
           ]
         },
         {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.516",
+            "2.147"
+          ],
+          "record": [
+            "0.516..0.516",
+            "2.147..2.147"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.452",
+            "1.790"
+          ],
+          "record": [
+            "0.452..0.452",
+            "1.790..1.790"
+          ]
+        },
+        {
           "pin": "A",
           "timing_type": "setup_rising",
           "when": "!CEN & GWEN",
@@ -13756,6 +15163,60 @@
           "record": [
             "4.755..4.755",
             "5.417..5.417"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "rise_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.477",
+            "1.980"
+          ],
+          "record": [
+            "0.477..0.477",
+            "1.980..1.980"
+          ]
+        },
+        {
+          "pin": "Q",
+          "timing_type": "rising_edge",
+          "when": "!CEN & GWEN",
+          "table": "fall_transition",
+          "template": "clk_to_q",
+          "index_1": [
+            "0.080"
+          ],
+          "index_2": [
+            "0.020",
+            "0.100"
+          ],
+          "record_file": "slew_record",
+          "deck": [
+            "clkq_slew_c20",
+            "clkq_slew_c100"
+          ],
+          "values": [
+            "0.425",
+            "1.687"
+          ],
+          "record": [
+            "0.425..0.425",
+            "1.687..1.687"
           ]
         },
         {
