@@ -24,10 +24,10 @@ the cut (skipped without it):
   touching the gap can trip them, so the recursive touching iterator is read
   and the exact intersection with the gap kept.
 
-How ``layout/macro/lvs.sh`` dispatches those -- klt through uvx at the revision
-in ``layout/macro/klt-revision``, one compare a verdict, no standalone
-extraction -- is pinned by the two suites that run the real script through its
-callers with stubbed tools, ``scripts/ci/tests/test-verify-dispatch.sh`` and
+How ``layout/macro/lvs.sh`` dispatches those -- klt through uvx at the
+released package in ``layout/macro/klt-version``, one compare a verdict, no
+standalone extraction -- is pinned by the two suites that run the real script
+through its callers with stubbed tools, ``scripts/ci/tests/test-verify-dispatch.sh`` and
 ``scripts/ci/tests/test-generate-dispatch.sh``, not by reading its source here.
 
 Run: python3 scripts/ci/test_macro_lvs.py   (or via `npm run test`)
@@ -63,8 +63,8 @@ LEAF_PINS = [("BL", 34, 10, 350, 2700), ("BLB", 34, 10, 4110, 2700), ("WL", 30, 
 PROGRESS = "klt extract: extract_layout started (0s total)\nklt extract: extract_layout finished in 12.5s (13s total)\n"
 
 
-# A report with the shape klt 0.10.1.dev779 writes for the two requests, at
-# the counts the full-size compares gave; `mismatches` is the one difference.
+# A report with the shape klt 0.10.1 writes for the two requests, at the counts
+# the full-size compares gave; `mismatches` is the one difference.
 def report(status: str) -> dict:
     errors = status == "mismatch"
     return {

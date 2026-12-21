@@ -81,9 +81,10 @@ and waiting".
   minutes; the landed verdict keeps the bitcell hierarchical on both sides
   (`layout/macro/lvs.sh`). Since issue #665 (2026-12-15) the compare runs on
   the committed GDS with klt's native net anchors
-  (klayout-tools#9145/#9146/#9179/#9194), one extraction a verdict, at the
-  macro-specific klt revision in `layout/macro/klt-revision` -- not a tagged
-  release (klayout-tools#9927) and not the 0.8.0 pin.
+  (klayout-tools#9145/#9146/#9179/#9194), one extraction a verdict. Since
+  issue #835 (2026-12-21) it runs on the released klt `0.10.1` pinned in
+  `layout/macro/klt-version`, qualified on both controls first -- not the
+  0.8.0 pin; before that release, a development commit (klayout-tools#9927).
   #247 stays open only for the operator's closure decision.
 - **Array LVS bound to a committed input** (#285). Done when `lvs-array.json` is
   `match` under klt 0.8.0 with an input hash equal to a committed file, and
