@@ -8,11 +8,11 @@ this is the second, independent read the acceptance criteria name ("a parser
 such as OpenSTA read"): OpenROAD's embedded OpenSTA. For each shipped corner
 it starts one OpenROAD session that
 
-* reads the tech LEF, the committed macro LEF and the Liberty view together
-  and fails on any pin OpenROAD finds in one of LEF and Liberty but not the
-  other (ORD-2001 / ORD-2002), on any error, and on any warning but the
-  expected ``STA-1210`` (no ``rise_transition`` / ``fall_transition`` on ``Q``:
-  none was measured);
+* reads the tech LEF, the committed macro LEF and the Liberty view together;
+  the corner fails if the session exits unsuccessfully or on any pin OpenROAD
+  finds in one of LEF and Liberty but not the other (ORD-2001 / ORD-2002), on
+  any error, and on any warning but the expected ``STA-1210`` (no
+  ``rise_transition`` / ``fall_transition`` on ``Q``: none was measured);
 * links a one-instance Verilog bench, clocks it, and, mode by mode
   (``set_case_analysis`` on ``CEN`` / ``GWEN``), reports the timing checks the
   acceptance criteria list -- CLK-to-Q rise and fall at 20 fF and at 100 fF,
@@ -466,6 +466,10 @@ def main(argv=None) -> int:
                 env={**os.environ, LIBERTY_VAR: str(lib)},
             )
             found = check_corner(name, proc.stdout + proc.stderr, entry)
+            if proc.returncode != 0:
+                found.insert(
+                    0, f"{name}: OpenROAD exited with status {proc.returncode}"
+                )
             errors += found
             print(
                 ("PASS" if not found else "FAIL")
