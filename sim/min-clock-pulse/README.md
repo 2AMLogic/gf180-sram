@@ -56,6 +56,15 @@ corner only if all 7 sampled words match and no bit is undefined. A corner
 `klt sim` did not measure (errored/failed, missing values) is **OPEN**, never
 FAIL — bench evidence, not a macro failure.
 
+A report must carry each `corner_id` on exactly **one** row. A repeated id —
+conflicting rows or identical ones, e.g. a merge of partial collections that
+added a row instead of replacing one — is refused by both `check-klt` and
+`grade-set` as the report is read: one `ERROR: <variant>: corner <id> appears
+N times in one report` line per repeated id on stderr, exit 1, and nothing
+graded (no `RESULT:` or `MIN:` line). Which row would win is an accident of
+row order, so no verdict is taken from either. A report with *fewer* corners,
+such as the single-corner debug probe below, is valid.
+
 `grade-set <reports...>` folds the per-variant verdicts into the per-corner
 minimum on each axis: the smallest grid width that passes **and** has no
 failing or unmeasured width above it. Pass each variant's report exactly
@@ -64,9 +73,9 @@ corner set is confirmed, each axis's variant tags are validated against its
 grid **once** — the set of tags must equal the grid exactly, so an off-grid
 tag is as much an error as a missing one — before any minimum prints. A
 structural error (a variant off the grid or repeated on an axis, an axis
-short of the full variant set, or reports disagreeing on the corner-id
-set) is an `ERROR:` line on stderr and exit 1, with **no** minimums
-reported. A pass island below the reported
+short of the full variant set, reports disagreeing on the corner-id
+set, or one report repeating a corner id) is an `ERROR:` line on stderr and
+exit 1, with **no** minimums reported. A pass island below the reported
 minimum is recorded in a NOTE, not smoothed. Sentinels per AC2, never
 dropped: `>= <max grid>` (smallest passing width is the largest grid point —
 the grid does not bracket the minimum) and `OPEN` (nothing passes, or a
