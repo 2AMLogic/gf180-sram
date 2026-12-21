@@ -133,6 +133,12 @@ and a change to either fails CI with "the route is stale, re-run
 views/route/run.sh". A route of an abstract that no longer exists is not
 evidence about the one that does.
 
+The LEF is read through `views/lef_syntax.py`, the one reader
+`views/check_lef.py` uses too (issue #875): a statement wrapped across
+lines reads the same in both checks. Its coordinates are kept as `Decimal`
+of the written text, since the grid test is exact and a `float` of a
+coordinate such as `32.7600` falls off the DEF's 1/1000 um grid.
+
 `scripts/ci/test_check_route.py` holds the check to its job: a copy of the
 committed DEF with one pin's net removed fails naming the pin, as do a net
 with its wiring removed, a macro moved one row, and a strap whose grid vias
