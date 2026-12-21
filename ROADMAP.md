@@ -25,7 +25,7 @@ views → shuttle seat → measured silicon):
 |---|---|---|
 | Bitcell question, spec | Done | `spec/bitcell-decision.md`, `spec/sram.md` |
 | Bitcell characterized, 27 corners | Done, overall PASS | `sim/signoff-summary.md` |
-| Array assembled, DRC/LVS-clean | Done for the 256 x 32 core and the 64 x 128 halves | `layout/reports/drc-array.json`, `lvs-array.json`, `drc-array-64x128.json`, `lvs-array-64x128.json` (`clean` / `match`) |
+| Array assembled, DRC/LVS-clean | Done for the 256 x 32 core and the standalone 64 x 128 array | `layout/reports/drc-array.json`, `lvs-array.json`, `drc-array-64x128.json`, `lvs-array-64x128.json` (`clean` / `match`) |
 | T1 checklist | 11/11 met, graded by `klt signoff` under klt 0.8.0 | `signoff/signoff-report.json`; grant record `spec/t1-grant-2026-10-02.md` |
 | Macro interface and periphery architecture | Ratified | `spec/macro-interface-decision.md` (#198), `spec/periphery-architecture.md` (#202) |
 | Periphery schematics, layouts and macro top netlist | Done, each block DRC-clean and LVS `match` | `design/netlist/sram_256x32.spice` (#203); row path (#204), column path (#205), `sram_ctrl` and `col_decode` (#246) |
@@ -49,7 +49,8 @@ Known soft spots, all disclosed in the repo:
   (`layout/README.md`, "The macro").
 - The T1 signoff still binds the 256 x 32 array files, not the macro: items 2,
   3, 4 and 11 cite the array GDS or its reports, and the macro instantiates
-  the 64 x 128 halves instead (`layout/README.md`).
+  two 64 x 64 array halves (`sram_64x64_half`) instead (`layout/README.md`,
+  "The macro").
 - The pex write-margin deck-mode parity receipt covers one corner on both legs
   (`sim/deck-parity/20261221-pex-write-margin.md`); the other 26 corners of
   either leg have no deck-path receipt.
@@ -62,10 +63,39 @@ views tooling closed between 2026-12-14 and 2026-12-21 (#667 to #831).
 
 ## Now
 
-Nothing is startable. No open issue carries `loom:issue`, and the tracker
-holds three open issues: one blocked (#285), one in flight behind a held pull
-request (#262), and one automated digest that is not a work item (#323).
+The open work verifies and characterizes the delivered macro. Queue state
+changes within the hour: twelve of the issues cited in this file were opened
+between 15:52 and 16:21 UTC on 2026-12-21. This section therefore names the
+work and leaves each item's state to the live tracker:
+[open issues](https://github.com/2AMLogic/gf180-sram/issues),
+[ready queue](https://github.com/2AMLogic/gf180-sram/issues?q=is%3Aissue+is%3Aopen+label%3Aloom%3Aissue),
+[open pull requests](https://github.com/2AMLogic/gf180-sram/pulls).
 
+- **Macro LVS on a released klt** (#835). Qualify the macro LVS on the klt
+  0.10.1 package before `layout/macro/lvs.sh` leaves the development
+  revision: a match on the committed macro GDS and a mismatch on the existing
+  100 nm CLK cut. This is separate from #285, which concerns the array core
+  under the 0.8.0 grader pin.
+- **Native-deck DRC on the assembled macro** (#849). The committed macro DRC
+  report used the curated `gf180mcu` deck: 51 rules checked, 97 unmodeled
+  (`layout/reports/README.md`). The issue asks for a run of the PDK's native
+  deck on `layout/macro/sram_256x32.gds`, as the column path already has.
+- **Timing the Liberty views do not carry yet** (#838, #840). The views have
+  no `Q` transition tables because the timing record measures no `Q` slew
+  (`views/gen_liberty.py`). The `D` bus has a setup constraint for rising
+  data and a hold constraint for falling data only; falling-data setup and
+  rising-data hold are unmeasured.
+- **Graders that can report a pass on incomplete evidence** (#836, #839,
+  #841, #842). As filed: the Liberty OpenSTA check does not read the OpenROAD
+  exit status, the minimum clock-pulse grader keeps the last of two rows for
+  one corner, the shared corner key truncates a fractional temperature onto a
+  ratified one, and the macro smoke grader counts returned rows without
+  matching them to the 27 requested corners. Each issue reproduces its gap on
+  a test double or a modified copy of a committed report; none claims a
+  committed result is wrong.
+- **Macro smoke record correction** (#843). The record says eight sampled
+  words matched at each corner; the issue counts seven in the committed probe
+  data and asks for an append-only superseding record.
 - **Artifact store for new sim evidence** (#262, PR #264). New run output goes
   to the common artifact store; git keeps a manifest and a Markdown summary
   per run. Manifest-forward only, with no history rewrite. The pull request
@@ -80,6 +110,13 @@ request (#262), and one automated digest that is not a work item (#323).
   The route still needs validation on the array if #285 adopts that version.
   [klt release](https://github.com/2AMLogic/klayout-tools/releases/tag/v0.10.1) ·
   [Revision comparison](https://github.com/2AMLogic/klayout-tools/compare/2a47560fb31dd492f0821b326f25a843449c508e...v0.10.1)
+- **Decision record for the macro cell name** (#847). An addendum to
+  `spec/macro-interface-decision.md` recording the shipped name,
+  `sram_256x32`; see direction question 4.
+- **Far-cell write margin on the centre-fed wordline** (#848). All 27 corners
+  at the PDK's high-end Poly2 sheet resistance, the pass criterion in
+  `spec/wordline-rc-decision.md`. That record says running it needs separate
+  authorization; the existing write-margin PASS used an ideal wordline.
 
 ## Later
 
@@ -98,6 +135,8 @@ request (#262), and one automated digest that is not a work item (#323).
 | #285 array LVS freshness | The inline LVS of the 49,152-device array exceeded 60 minutes on one core. Completing it under the required klt 0.8.0 needs a longer run. Using v0.10.1 instead requires approval to change #285's version criterion and a matching LVS report for the array. |
 | #262 / PR #264 artifact store | the pull request conflicts with `main` and carries a critical-file hold (`package.json`, `.github/workflows/ci.yml`); it needs its conflicts fixed and a fresh review before the hold can lift (#323) |
 | PR #827 Repo Skills bump | approved, held for touching protected files (#323) |
+| #837 one renderer for the macro bench deck body | an operator decision: it would reverse the #394 clause that keeps `sim/macro-smoke/smoke.py` unedited |
+| #848 far-cell write margin | the separate authorization `spec/wordline-rc-decision.md` requires before that collection runs |
 
 ## Not planned
 
@@ -119,12 +158,14 @@ request (#262), and one automated digest that is not a work item (#323).
    bound to the 256 x 32 array core that `layout/README.md` keeps for that
    purpose? The same answer settles whether #285's one-time evidence re-read
    grades the macro or the core.
-3. With GDS, LEF and Liberty delivered and no startable issue, what is the next
-   goal: a shuttle seat, one of the `spec/sram.md` stretch goals (parameterized
-   generator, 1RW1R), or holding the block at T1 as a maintained canary?
+3. With GDS, LEF and Liberty delivered, what is the goal after the macro
+   verification and characterization work in "Now": a shuttle seat, one of the
+   `spec/sram.md` stretch goals (parameterized generator, 1RW1R), or holding
+   the block at T1 as a maintained canary?
 4. The LEF shipped as `sram_256x32` while `spec/macro-interface-decision.md`
    still says the macro cell name is not decided, and #197, which recorded a
    consumer using a prefixed name, was closed as not planned on 2026-12-08. Is
    `sram_256x32` the decided name, to be written into that decision record?
+   #847 proposes that addendum.
 5. Should the pex write-margin deck-mode parity receipt be extended from one
    corner to all 27, or is the one-corner receipt sufficient?
