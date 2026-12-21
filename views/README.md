@@ -14,21 +14,35 @@ one of the three deliverables -- see "The behavioural Verilog model" below.
 
 ## Status (2026-12-21): one macro instance placed and routed against the abstract
 
-`route/` holds the first place-and-route run against `sram_256x32.lef`
-(issue #855): one `sram_256x32` instance with one standard cell on each of
-its 107 signal pins, through `klt place-and-route` (released klt 0.10.9,
-OpenROAD 26Q3-1510) to the `route` stage.
+`route/` holds the place-and-route run against `sram_256x32.lef` (issue #855,
+re-run for issue #867): one `sram_256x32` instance with one standard cell on
+each of its 107 signal pins, through `klt place-and-route` (released klt
+0.10.9, OpenROAD 26Q3-1510) to the `route` stage, the stock flow with its row
+end caps on.
 
 | | |
 |---|---|
 | Route | **`status: ok`, 0 detailed-routing violations, 0 unrouted nets** |
 | Pins | **107 of 107** signal pins on a routed net that reaches the pin; the power grid lands on both supply straps (VDD 15 vias, VSS 15) |
-| `klt drc --deck gf180mcu` on the merged GDS | **`violations`: 112**, all N-well, all at the macro's left and right edges, where the flow's row end caps put their well onto the macro's (issue #867); clean without end caps. No metal rule is violated |
+| `klt drc --deck gf180mcu` on the merged GDS | **`clean`, 0 violations** (issue #867). The macro keeps its N-well and diffusion 3.6 um inside its left and right edges; the end caps' well still comes 0.69 um (left) and 0.74 um (right) past the outline, and stops 2.91 um and 2.86 um short of the macro's own |
 | Timing | none: no Liberty view was linked (`macros[].lib` crashes OpenROAD on a view with no `Q` slew, issue #838) |
 
 The record, with what it does not prove, is `route/README.md`.
 `route/check_route.py` holds the committed DEF and reports to it in CI
 (`npm run test:route`) and in `./views/verify.sh` (step 8).
+
+**Lateral keep-away for an integrator.** Measure the neighbour's N-well
+overhang from its own boundary toward the macro. The minimum gap between
+the boundaries is `max(0, overhang + required well spacing - 3.6 um)`.
+For the GF180 low-voltage rules, use `max(0, overhang - 3.0 um)` for wells
+at the same potential (NW.2a, 0.6 um spacing), and
+`max(0, overhang - 2.2 um)` for wells at different potentials (NW.2b,
+1.4 um spacing). The `gf180mcu_fd_sc_mcu9t5v0` end cap has a 2.93 um
+overhang. It can abut the macro at the same well potential and needs a
+0.73 um boundary gap at a different potential. The LEF `SIZE` includes the
+3.6 um margin. Apply the keep-away when placing neighbours because the LEF
+has no `Nwell` obstruction. See [DRC of the merged GDS](route/README.md#drc-of-the-merged-gds)
+for the measured clearances.
 
 ## Status (2026-12-21): Liberty timing views of the full 1RW macro
 
@@ -67,7 +81,7 @@ and the behavioural model.
 |---|---|
 | Socket descriptor | `sram_256x32.socket.json` -- the 109 pins of `design/check_macro_pins.py`'s `expected()` (`A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]`, `VDD`, `VSS`), placed where the GDS labels them, by `gen_socket.py`; each `direction` is the behavioural model's own port declaration |
 | `klt socket-check` | **`status: pass`** -- outline pass, all 109 pins matched, both supply ports edge-accessible (`reports/sram_256x32.socket-check.json`) |
-| LEF abstract | `sram_256x32.lef` -- `MACRO sram_256x32`, `CLASS BLOCK`, `SIZE 669.3300 BY 611.6250` (the GDS bounding box), 109 `PIN` blocks, 42,246 `OBS` shapes across Metal1/Metal2/Metal3 |
+| LEF abstract | `sram_256x32.lef` -- `MACRO sram_256x32`, `CLASS BLOCK`, `SIZE 676.5300 BY 611.6250` (the GDS bounding box, 3.6 um of empty margin inside the left and right edges included since issue #867), 109 `PIN` blocks, 42,246 `OBS` shapes across Metal1/Metal2/Metal3 |
 | `klt lef-abstract` | **109 drawn, 0 synthesized, 0 none -- `unroutable_pins[]` and `warnings[]` are empty**, `self_check: pass`, `power_pins: pass` (`reports/sram_256x32.lef-abstract.json`) |
 | `views/check_lef.py` | **pass** -- `FOREIGN` matches the GDS lower-left, the pin set is exactly the 109 with no duplicate, every `DIRECTION` is the model's, and every `PIN` + `OBS` coordinate is the drawn metal with the GDS origin subtracted |
 
@@ -391,7 +405,7 @@ hand-edited:
 | `A[7:0]`, `CEN`, `GWEN`, `CLK` (11) | `INPUT` / `SIGNAL` | Metal2 rectangle at the bottom edge, 0.35 um wide, 16.3 um deep |
 | `D[31:0]`, `WEN[31:0]` (64) | `INPUT` / `SIGNAL` | Metal2 rectangle at the bottom edge, 0.35 um wide, 195.025 um deep |
 | `Q[31:0]` (32) | `OUTPUT` / `SIGNAL` | as `D`/`WEN` |
-| `VDD` | `INOUT` / `POWER` | Metal3 strap across the full 669.33 um width at the top, touching the top edge |
+| `VDD` | `INOUT` / `POWER` | Metal3 strap across the full 676.53 um width at the top, touching the top edge |
 | `VSS` | `INOUT` / `GROUND` | Metal3 strap under `VDD`'s, its top 2.5 um short of the edge |
 
 The slice pins' stubs are far longer than the foundry's 5 um because the
@@ -408,11 +422,11 @@ edge-accessible ports: `VDD` on the left, right and top edges, `VSS` on the
 left and right (its top corridor is `VDD`'s strap).
 
 **Coordinates: the GDS is not drawn at the origin.** The GDS top cell
-spans (0, -252.525) to (669.330, 359.100) um, and `klt lef-abstract` moves
+spans (0, -252.525) to (676.530, 359.100) um, and `klt lef-abstract` moves
 every coordinate into the macro's own frame: a LEF `x` is the GDS `x`, a
 LEF `y` is the GDS `y` + 252.525, the lower-left corner is (0, 0), and
-`SIZE` is the bounding box's 669.3300 BY 611.6250. `D[0]`, labelled at
-(15.095, -251.875) in the GDS, is `RECT 14.9200 0.0000 15.2700 195.0250`
+`SIZE` is the bounding box's 676.5300 BY 611.6250. `D[0]`, labelled at
+(18.695, -251.875) in the GDS, is `RECT 18.5200 0.0000 18.8700 195.0250`
 in the LEF. `views/check_lef.py` is the check on this. It reads the LEF
 back and requires every `PIN` + `OBS` shape (42,355 of them) to equal the
 drawn Metal1/Metal2/Metal3 once that origin is subtracted, each `PORT` to
@@ -451,13 +465,14 @@ change with it. The size is under the 8 MiB tracked-blob cap of
 
 **What it does not prove:**
 
-* **A DRC-clean placed macro.** `klt place-and-route` has now been run
-  against this abstract: one instance routes with every signal pin reached,
-  both supply straps landed and 0 routing violations ("Status (2026-12-21)"
-  above, `route/README.md`). The merged GDS of that run is not DRC clean --
-  112 N-well violations where the flow's row end caps meet the macro's left
-  and right edges (issue #867) -- and one placement, one orientation and one
-  seed were tried. The array core's abstract has not been placed or routed.
+* **A DRC-clean placed macro, beyond the one placement.** `klt
+  place-and-route` has been run against this abstract with the flow's row
+  end caps on: the instance routes with every signal pin reached, both
+  supply straps landed and 0 routing violations, and `klt drc` on the merged
+  GDS is clean since the macro's left and right margins (issue #867;
+  "Status (2026-12-21)" above, `route/README.md`). One placement, one
+  orientation and one seed were tried. The array core's abstract has not
+  been placed or routed.
 * **Timing.** None in the LEF or in the model; the Liberty timing views
   are "The Liberty timing views" below.
 
@@ -764,7 +779,7 @@ Liberty; the same applies here. Read directly from the PDK's shipped
 |---|---|---|---|
 | Scope | Full 1RW macro (`A[7:0]`, `CEN`, `CLK`, `D[7:0]`, `GWEN`, `Q[7:0]`, `WEN[7:0]`, `VDD`, `VSS` -- 37 pins) with periphery | Storage-array core only (`WL0..WL255`, `BL0..BL31`, `BLB0..BLB31`, `VDD`, `VSS` -- 322 pins), no periphery -- **not the same interface**, see "Scope" above | Full 1RW macro (`A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]`, `VDD`, `VSS` -- 109 pins) with periphery: the same interface at 32 bits, the 72 extra pins being the wider `D`/`Q` and the per-bit `WEN` (`spec/macro-interface-decision.md`) |
 | `CLASS` | `BLOCK` | `BLOCK` (same) | `BLOCK` (same) |
-| `SIZE` | 431.860 BY 340.880 um (0.1472 mm²) | 143.1500 BY 1382.4000 um (0.1979 mm²) -- exactly the GDS bbox (`layout/README.md`); 142.72 um of tiled cells plus the 0.43 um wordline landing-pad strip issue #121 added | 669.3300 BY 611.6250 um (0.4094 mm²) -- exactly the GDS bbox |
+| `SIZE` | 431.860 BY 340.880 um (0.1472 mm²) | 143.1500 BY 1382.4000 um (0.1979 mm²) -- exactly the GDS bbox (`layout/README.md`); 142.72 um of tiled cells plus the 0.43 um wordline landing-pad strip issue #121 added | 676.5300 BY 611.6250 um (0.4138 mm²) -- exactly the GDS bbox, 3.6 um of margin inside the left and right edges included (issue #867) |
 | `SYMMETRY` | `X Y R90` | **none declared.** The foundry macro's rows/columns are built to be mirror-safe by construction; this array's cells are tiled by plain translation only (`layout/README.md` "Area" #1: "No mirroring"), and mirrored placement of this abstract has never been checked, so this repo does not claim a symmetry it has not verified -- consistent with "no claim without a testbench" | **none declared**, for the same reason: the macro's two array halves are mirror images of one drawn half (`layout/macro/generate.py`), which is a statement about how it was assembled, and mirrored placement of the whole macro has not been checked |
 | Pin `USE`/`DIRECTION` | Standard LEF vocabulary: `INPUT`/`OUTPUT`/`INOUT`, `SIGNAL`/`POWER`/`GROUND` | Same vocabulary, this repo's own name-based heuristic (issue #120 Scope item 1): `WL*` `INPUT`/`SIGNAL`, `BL*`/`BLB*` `INOUT`/`SIGNAL`, `VDD` `INOUT`/`POWER`, `VSS` `INOUT`/`GROUND` | Same vocabulary, from two stated sources: `DIRECTION` is the behavioural model's port declaration, `USE` is `SIGNAL` or, for `VDD`/`VSS`, `POWER`/`GROUND` |
 | Pin `geometry_source` | 100% real drawn geometry (a hand/tool-authored macro LEF, not `klt`-generated) | 100% (322/322) drawn, 0% synthesized, 0% none (klt 0.10.1) -- see "Pin geometry" above | 100% (109/109) drawn, 0% synthesized, 0% none (klt 0.10.1) |
@@ -775,7 +790,7 @@ Liberty; the same applies here. Read directly from the PDK's shipped
 Macro-level area comparison is not meaningful for the array core, for the
 same reason `layout/README.md` "Area" already gives for the bitcell/array:
 the foundry macro is periphery-dominated and the core has no periphery. The
-full macro's own area is now on record in its LEF (`SIZE`, 0.4094 mm²);
+full macro's own area is now on record in its LEF (`SIZE`, 0.4138 mm²);
 `spec/area-clock-pulse-power-decision.md`'s "Macro area" row still reads
 "not yet measured" because it is a dated record -- updating it is a `spec/`
 change, not this directory's.
@@ -873,8 +888,9 @@ change, not this directory's.
   macro LEF, every arc used at its stated number and every absent arc
   absent (`views/check_liberty_sta.py`).
 * One instance of the full macro places and routes against its abstract in
-  a stock OpenROAD flow: all 107 signal pins reached, both supply straps
-  landed, 0 routing violations (`route/README.md`). `./views/verify.sh`
+  a stock OpenROAD flow with its row end caps on: all 107 signal pins
+  reached, both supply straps landed, 0 routing violations, and `klt drc`
+  clean on the merged GDS (`route/README.md`; issue #867). `./views/verify.sh`
   re-checks the committed DEF and reports (step 8) but does not re-route;
   `views/route/run.sh` does.
 
@@ -882,8 +898,8 @@ change, not this directory's.
 
 * **A routable array core, or a wiring cross-check.** The full macro's
   abstract has been placed and routed once (`route/README.md`: 107 of 107
-  signal pins reached, 0 routing violations, and 112 N-well DRC violations at
-  the macro's left and right edges in the merged GDS). Place-and-route
+  signal pins reached, 0 routing violations, and `klt drc` clean on the
+  merged GDS with the flow's row end caps on). Place-and-route
   remains untested for the array core's abstract, and a LEF-vs-netlist
   wiring cross-check remains untested for both abstracts.
 * **Timing of the shipped layout.** The Liberty views time the schematic
