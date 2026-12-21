@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -825,6 +826,8 @@ def grade_slew(corner, dk) -> dict:
     `ambiguous` edge (`ambiguities` lists each with its crossings); a
     fully covered window without a crossing of some level proves a
     `missing` one; other incomplete series leave the edge `unmeasured`.
+    A series with a missing or incorrect resolved voltage cannot establish
+    crossings at the requested threshold and is treated as unmeasured.
     Proven failures, including bad functional samples, take precedence over
     unmeasured evidence.
     """
@@ -842,8 +845,27 @@ def grade_slew(corner, dk) -> dict:
         "missing": 0,
         "ambiguities": [],
     }
+    # KLT reports the resolved threshold in volts. A matching measurement
+    # name alone cannot establish that the crossings are at the requested
+    # fraction of this corner's supply (including the CLK window's 50 %).
+    thresholds = {q_series(b, f): f for b in range(32) for f in dk.levels}
+    thresholds["clk_x"] = 0.5
+    invalid = []
+    for name, fraction in thresholds.items():
+        xs = vals.get(name, {}).get("crossings")
+        if not xs:
+            continue
+        expected = fraction * corner["supply_v"]["vvdd"]
+        level = xs.get("level")
+        if type(level) not in (int, float) or not math.isclose(level, expected):
+            actual = f"{level:g} V" if type(level) in (int, float) else "missing or nonnumeric"
+            invalid.append(f"{name} level {actual} (expected {expected:g} V)")
+            del vals[name]
     tstop = transient_stop_ns(dk) * _NS
     windows = _read_windows(vals, corner, dk, out)
+    if invalid:
+        note = "invalid crossing levels: " + ", ".join(invalid)
+        out["note"] = "; ".join(filter(None, (out.get("note"), note)))
     q_levels = [[_crossing_series(vals.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
 
     def ambiguous(k, b, t0, per_level):
@@ -1122,6 +1144,8 @@ def check_klt(reports) -> int:
                         f" rise[min {min(g['rise']):.3f} .. max {max(g['rise']):.3f}]"
                         f" fall[min {min(g['fall']):.3f} .. max {max(g['fall']):.3f}] ns"
                     )
+                    if g.get("note"):
+                        extra += " " + g["note"]
                 print(
                     f"RESULT: {cid} {name} {st} (paired={g['arcs']}/{g['arcs_expected']}"
                     f" ambiguous={g['ambiguous']} missing={g['missing']}"

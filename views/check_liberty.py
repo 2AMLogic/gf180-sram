@@ -370,6 +370,7 @@ def spec_corners() -> dict[str, tuple[str, str]]:
 _HEADING = re.compile(r"^ {0,3}(#{1,4})([ \t].*|$)")
 _BRACKET = re.compile(r"^([+-]?\d+\.\d{2}) < T_(su|h) <= ([+-]?\d+\.\d{2}) ns$")
 _CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+))?$")
+_SLEW_SPAN = re.compile(r"(\d+\.\d+)\.\.(\d+\.\d+)")
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 
 
@@ -405,9 +406,15 @@ def record_tables(path: Path) -> RecordTables:
     return out
 
 
-def conservative(record: str) -> Decimal:
+def conservative(record: str, *, transition: bool = False) -> Decimal:
     """The number a view may write for a record cell: the closed end of a
-    bracket, the last crossing's maximum, the width the pulse table states."""
+    bracket, the last crossing's maximum, the width the pulse table states.
+    A transition is the maximum of one ordered span of paired edges."""
+    if transition:
+        maximum = transition_max(record)
+        if maximum is None:
+            raise LibertyError(f"not an ordered transition span: {record!r}")
+        return maximum
     for pattern, keep in (
         (_BRACKET, lambda m: m.group(3)),
         (_CROSSING, lambda m: m.group(4) or m.group(2)),
@@ -417,6 +424,13 @@ def conservative(record: str) -> Decimal:
         if m:
             return Decimal(keep(m))
     raise LibertyError(f"not a record cell this checker can read: {record!r}")
+
+
+def transition_max(cell: str) -> Decimal | None:
+    m = _SLEW_SPAN.fullmatch(cell)
+    if m and Decimal(m.group(1)) <= Decimal(m.group(2)):
+        return Decimal(m.group(2))
+    return None
 
 
 def clean_bracket(kind: str, cell: str) -> bool:
@@ -452,8 +466,8 @@ def row_is_clean(table: dict, row: list[str]) -> bool:
             and words.startswith("PASS (")
             and ambiguous == missing == unmeasured == "0"
             and paired == "160/160"  # Five timed reads of all 32 Q bits.
-            and _CROSSING.fullmatch(rise)
-            and _CROSSING.fullmatch(fall)
+            and transition_max(rise) is not None
+            and transition_max(fall) is not None
         )
     return (
         len(row) == 4
@@ -964,9 +978,10 @@ def check_traced(
                 )
                 continue
             try:
-                if conservative(record) != Decimal(value):
+                expected = conservative(record, transition=t["table"] in SLEW_COLUMNS)
+                if expected != Decimal(value):
                     errors.append(
-                        f"{cid}: {t['pin']} {t['table']} writes {value}, but the conservative end of {record!r} is {conservative(record)}"
+                        f"{cid}: {t['pin']} {t['table']} writes {value}, but the conservative end of {record!r} is {expected}"
                     )
             except (LibertyError, InvalidOperation) as exc:
                 errors.append(f"{cid}: {t['pin']} {t['table']}: {exc}")

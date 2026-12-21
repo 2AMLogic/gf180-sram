@@ -441,6 +441,7 @@ def has_values(cell: str) -> bool:
 _CROSSING = re.compile(
     r"^(?P<f_lo>\d+\.\d+)\.\.(?P<f_hi>\d+\.\d+)(?: / (?P<l_lo>\d+\.\d+)\.\.(?P<l_hi>\d+\.\d+))?$"
 )
+_SLEW_SPAN = re.compile(r"(\d+\.\d+)\.\.(\d+\.\d+)")
 _BRACKET = re.compile(
     r"^(?P<open>[+-]?\d+\.\d{2}) < T_(?P<kind>su|h) <= (?P<closed>[+-]?\d+\.\d{2}) ns(?: \[(?P<note>[^\]]*)\])?$"
 )
@@ -506,9 +507,9 @@ def slew_result(row: list[str]) -> dict:
         ("rise", SLEW_HEAD[2], rise),
         ("fall", SLEW_HEAD[3], fall),
     ):
-        m = _CROSSING.match(text)
-        if m:
-            parsed[edge] = {"ns": f"{Decimal(m.group(4) or m.group(2)):.3f}", "record": text}
+        m = _SLEW_SPAN.fullmatch(text)
+        if m and Decimal(m.group(1)) <= Decimal(m.group(2)):
+            parsed[edge] = {"ns": f"{Decimal(m.group(2)):.3f}", "record": text}
         elif not reasons:
             reasons.append(f"{title} {text}")
     return {"reasons": reasons} if reasons else parsed

@@ -657,6 +657,25 @@ class GeneratorTest(Scratch):
                 errors = diagnostics(ROOT / "views", TIMING, PULSE, slew=mutated)
                 self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
+    def test_malformed_transition_spans_omit_the_corner(self):
+        cid = "tt_25c_3.30v"
+        for deck in gl.SLEW_DECKS:
+            row = cl.record_tables(SLEW)[deck]["rows"][cid]
+            text = "| " + " | ".join(row) + " |"
+            for column in (2, 3):
+                for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
+                    with self.subTest(deck=deck, column=column, malformed=malformed):
+                        cells = row.copy()
+                        cells[column] = malformed
+                        mutated = self.rewritten(SLEW, [(text, "| " + " | ".join(cells) + " |")])
+                        out = self.gen(slew=mutated)
+                        report = coverage(out)
+                        self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                        omitted, = report["omitted"]
+                        self.assertEqual(omitted["corner_id"], cid)
+                        self.assertEqual(omitted["missing"], {deck: f"{gl.SLEW_HEAD[column]} {malformed}"})
+                        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+
     def test_a_transition_record_of_another_circuit_fails_the_run(self):
         """The transitions are written onto the delay arc only because they
         were measured on the delay record's circuit: a transition record that
@@ -1694,6 +1713,28 @@ class CheckerTest(Scratch):
         self.assertTrue(all(e.startswith(f"{cid}: Q {table} is written from a row that is not a clean PASS: ") for e, table in zip(errors, ["rise_transition", "fall_transition"])), errors)
         self.assertTrue(any(f"{cid}: shipped although its clkq_slew_c20 row is not a clean PASS" in e for e in cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)))
         self.assertEqual(cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, self.slew), [])
+
+    def test_malformed_transition_spans_cannot_be_traced(self):
+        cid = self.entry["corner_id"]
+        for table, column in cl.SLEW_COLUMNS.items():
+            for i, deck in enumerate(gl.SLEW_DECKS):
+                for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
+                    with self.subTest(table=table, deck=deck, malformed=malformed):
+                        entry = copy.deepcopy(self.entry)
+                        t = next(t for t in entry["tables"] if t["table"] == table)
+                        old_values = ", ".join(t["values"])
+                        t["record"][i], t["values"][i] = malformed, "0.277"
+                        # The coverage and Liberty agree with the bogus record,
+                        # including the endpoint the old delay parser selected.
+                        start = self.text.index(f"{table} (clk_to_q)")
+                        text = self.text[:start] + self.text[start:].replace(old_values, ", ".join(t["values"]), 1)
+                        self.assertEqual(self.errors_for(text, entry), [])
+                        tables = cl.record_tables(SLEW)
+                        tables[deck]["rows"][cid][column] = malformed
+                        errors = cl.check_traced(entry, self.timing, self.pulse, tables, self.d_zero)
+                        self.assertIn(f"{cid}: Q {table}: not an ordered transition span: {malformed!r}", errors)
+                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)
+                        self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
     def test_transition_record_decks_must_match_the_load_axis(self):
         for table in ("rise_transition", "fall_transition"):

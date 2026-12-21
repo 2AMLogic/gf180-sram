@@ -582,7 +582,17 @@ class GradeTest(unittest.TestCase):
                 t0, edge = clk[k][0], "rise" if up else "fall"
                 for fraction, offset in ((0.1 if up else 0.9, -width / 2), (0.5, 0.0), (0.9 if up else 0.1, width / 2)):
                     x.setdefault(mt.q_series(b, fraction), []).append((t0 + (delay + offset) * 1e-9, edge))
-        return dk, stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))])
+        rep = stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))])
+        # The resolved crossing levels in the report are voltages, distinct
+        # at each supply in the ratified matrix. Give each row its own series.
+        fractions = {mt.q_series(b, f): f for b in range(32) for f in dk.levels}
+        fractions["clk_x"] = 0.5
+        for corner in rep["corners"]:
+            corner["measurements"] = copy.deepcopy(corner["measurements"])
+            for m in corner["measurements"]:
+                if "crossings" in m:
+                    m["crossings"]["level"] = fractions[m["name"]] * corner["supply_v"]["vvdd"]
+        return dk, rep
 
     def test_slew_pairs_each_edges_own_crossings(self):
         for load_ff in (20, 100):
@@ -603,6 +613,33 @@ class GradeTest(unittest.TestCase):
                     " rise[min 0.500 .. max 0.900] fall[min 0.800 .. max 0.800] ns)",
                     stdout.getvalue(),
                 )
+
+    def test_slew_report_requires_resolved_crossing_levels(self):
+        # Correctly named but wrong-voltage series cannot support 10-90 %
+        # durations, nor can a CLK series at the wrong voltage bound reads.
+        for load_ff in (20, 100):
+            for name, fraction in (("q3_x10", 0.2), ("q3_x", 0.4), ("q3_x90", 0.8), ("clk_x", 0.4), ("q3_x10", None)):
+                with self.subTest(load_ff=load_ff, name=name, fraction=fraction):
+                    dk, rep = self.slew_corner(load_ff=load_ff)
+                    corner = next(c for c in rep["corners"] if c["supply_v"]["vvdd"] == 2.97)
+                    cid = "ff_-40c_2.97v"
+                    series = next(m["crossings"] for m in corner["measurements"] if m["name"] == name)
+                    if fraction is None:
+                        del series["level"]
+                    else:
+                        series["level"] = fraction * corner["supply_v"]["vvdd"]
+                    with tempfile.TemporaryDirectory() as td:
+                        report = Path(td) / "report.json"
+                        report.write_text(json.dumps(rep))
+                        with redirect_stdout(io.StringIO()) as stdout:
+                            self.assertEqual(mt.check_klt(report), 2)
+                        rows = mt.record_markdown([report])
+                    paired = 0 if name == "clk_x" else 155
+                    self.assertIn(f"RESULT: {cid} {dk.name} OPEN (paired={paired}/160", stdout.getvalue())
+                    self.assertIn(f"invalid crossing levels: {name} level", stdout.getvalue())
+                    row = next(line for line in rows.splitlines() if line.startswith(f"| `{cid}` | PASS ("))
+                    self.assertIn(f"| {paired}/160 | 0 | 0 | {160 - paired} | OPEN (", row)
+                    self.assertIn(f"invalid crossing levels: {name} level", row)
 
     def test_slew_missing_crossing_fails(self):
         """A level a bit never reaches in a fully covered read is a proven
