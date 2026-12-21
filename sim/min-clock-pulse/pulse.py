@@ -56,7 +56,10 @@ SETUP 6), and the generated body is line-for-line its
 VDD (a bit is defined if within 20% of a rail); a variant passes a corner only
 if every sampled word matches and no bit is undefined. A corner `klt sim` did
 not measure (errored/failed run, missing values) is OPEN, never FAIL: an
-unmeasured corner is bench evidence, not a macro failure. `grade-set` folds
+unmeasured corner is bench evidence, not a macro failure. A report that
+repeats a corner_id is not graded at all, by either command (#839): which row
+would win is an accident of row order, so it is an ERROR and exit 1 rather
+than a verdict. `grade-set` folds
 the per-variant verdicts into the per-corner minimum on each axis: the
 smallest grid width that passes AND has no failing or unmeasured point above
 it. `>= <max grid>` / `OPEN` are reported as sentinels, never dropped, per
@@ -70,6 +73,7 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
@@ -264,19 +268,54 @@ def grade_corner(corner) -> dict:
     return v
 
 
+class DuplicateCornerError(ValueError):
+    """One variant report carries the same corner_id on more than one row
+    (#839). `repeated` maps each such id to its row count."""
+
+    def __init__(self, tag: str, repeated: dict):
+        self.tag, self.repeated = tag, repeated
+        super().__init__(f"{tag}: corner_id on more than one row: {sorted(repeated)}")
+
+    def print_errors(self) -> int:
+        """Print one ERROR line per repeated id to stderr; return exit code 1."""
+        for cid, n in sorted(self.repeated.items()):
+            print(
+                f"ERROR: {self.tag}: corner {cid} appears {n} times in one report"
+                " (one row per corner)",
+                file=sys.stderr,
+            )
+        return 1
+
+
 def grade_report(report) -> tuple[str, dict]:
-    """Grade a whole report; return (variant_tag, {corner_id: verdict})."""
+    """Grade a whole report; return (variant_tag, {corner_id: verdict}).
+
+    A report must carry each corner_id on exactly one row. The verdict map is
+    keyed by corner_id, so a repeat would silently keep its LAST row and the
+    grade would follow row order -- e.g. a merge of partial collections that
+    added a row instead of replacing one. This is where the raw rows are
+    first read, so the repeat is refused here (DuplicateCornerError), whether
+    the rows conflict or are identical: nothing downstream can see it (#839).
+    A report with fewer corners -- a one-corner debug probe -- is valid."""
     rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
     m = re.search(r"tb_min_clk_(h\d+_l\d+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a min-clock-pulse variant: {rep.get('netlist')}")
+    rows = Counter(c["corner_id"] for c in rep["corners"])
+    if repeated := {cid: n for cid, n in rows.items() if n > 1}:
+        raise DuplicateCornerError(m.group(1), repeated)
     return m.group(1), {c["corner_id"]: grade_corner(c) for c in rep["corners"]}
 
 
 def check_klt(report) -> int:
     """Grade one variant's report; print RESULT lines in the repo convention.
-    Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
-    tag, verdicts = grade_report(report)
+    Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed.
+    A report repeating a corner_id is not graded: ERROR on stderr, no RESULT
+    line, exit 1 (#839)."""
+    try:
+        tag, verdicts = grade_report(report)
+    except DuplicateCornerError as e:
+        return e.print_errors()
     fail = open_ = 0
     for cid, v in verdicts.items():
         fail += v["status"] == FAIL
@@ -338,13 +377,15 @@ def grade_set(reports) -> int:
     Exit 0 if every corner is bracketed on both axes; 2 if any corner carries
     a sentinel (OPEN / >= max) -- recorded evidence, not a crash; 1 on a
     structural problem (a variant off the grid, an axis missing or repeating
-    a variant, a corner short of the full variant set, or reports disagreeing
-    on the corner-id set). Every report must carry the same corner-id set, so
-    the supplied variant tags are the same under every corner: completeness
-    is therefore a SET test against grid_tags(axis) ONCE per axis -- never a
-    count, never per corner -- so an on-axis off-grid tag cannot substitute
-    for an omitted grid point (#365, #382); both tag lists are validated
-    before anything folds, so no MIN line precedes an ERROR."""
+    a variant, a corner short of the full variant set, reports disagreeing
+    on the corner-id set, or one report repeating a corner id -- refused as
+    that report is read, #839, since the repeat would collapse to one row
+    before the corner sets are compared). Every report must carry the same
+    corner-id set, so the supplied variant tags are the same under every
+    corner: completeness is therefore a SET test against grid_tags(axis) ONCE
+    per axis -- never a count, never per corner -- so an on-axis off-grid tag
+    cannot substitute for an omitted grid point (#365, #382); both tag lists
+    are validated before anything folds, so no MIN line precedes an ERROR."""
     by_axis = {}  # corner_id -> {"high": {width: status}, "low": {...}}
     seen_axes = {"high": [], "low": []}  # axis -> [tags], one append per
     # report-axis visit (the 10/10 baseline lands on both).
@@ -352,7 +393,10 @@ def grade_set(reports) -> int:
     first_tag = None  # the report corner_ids was seeded from (#403)
     sentinels = 0
     for path in reports:
-        tag, verdicts = grade_report(path)
+        try:
+            tag, verdicts = grade_report(path)
+        except DuplicateCornerError as e:
+            return e.print_errors()  # nothing has printed yet: no MIN line (#839)
         ids = set(verdicts)
         if corner_ids is None:
             corner_ids = ids
