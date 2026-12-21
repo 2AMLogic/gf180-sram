@@ -54,6 +54,13 @@ measured -- and beside the real row, the pair read as a duplicate. An
 integer-valued temperature is one value however it is typed (25, 25.0, the
 matrix's `'25'`); any other is its own key and its own label, off the grid.
 
+The words behind a verdict are handed out too (#843). `grade_ops_corner`
+returned only counts, so a record that wanted to show the words it graded --
+or even say how many there were -- retyped them by hand, and the 27-corner
+macro-smoke record says "8 sampled words" where its report holds seven.
+`ops_words` is the per-word loop that verdict is the sum of; a grader prints
+its rows (`smoke.py check-klt --words`) instead of a count of its own.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
@@ -61,6 +68,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     q_probes(samples)                               # the FIND v(Q[b]) emitter
     read_word(bit_values, vdd)                      # one 32-bit word + counts
     grade_ops_corner(corner, ops)                   # one corner's OPS verdict
+    ops_words(corner, ops)                          # that verdict's per-word rows
     corner_key(corner)                              # a report corner's identity
     matrix_keys()                                   # every ratified corner's
     index_corners(corners)                          # a report's corners, grouped
@@ -172,6 +180,45 @@ def read_word(bit_values, vdd: float) -> tuple:
 _OP_PROBE = re.compile(r"q(\d+)_op(\d+)")
 
 
+def ops_words(corner, ops) -> list[dict]:
+    """The per-word rows `grade_ops_corner` is the rollup of (#843): one per
+    sampled OPS row (`ops[i][6]` not None), in OPS order, each read against
+    that corner's own VDD.
+
+    A row is `op` (the OPS row index), `expected`, `got` (the word `read_word`
+    rebuilds from the row's 32 probes), `undefined_bits`, `unmeasured_bits`
+    and `bad` -- the last the very condition the corner verdict counts, so a
+    grader that prints the words behind a verdict (smoke.py `check-klt
+    --words`) prints rows that cannot disagree with it. An unmeasured bit is
+    never held against the word: that is the corner's OPEN, not this word's
+    FAIL. A corner with no measurements still yields a row per sampled OPS
+    row, every bit unmeasured."""
+    vdd = corner["supply_v"]["vvdd"]
+    vals = {}
+    for m in corner.get("measurements") or []:
+        r = _OP_PROBE.fullmatch(m["name"])
+        if r and m.get("value") is not None:
+            vals[(int(r.group(2)), int(r.group(1)))] = float(m["value"])
+    words = []
+    for i, o in enumerate(ops):
+        if o[6] is None:
+            continue
+        probes = [vals.get((i, b)) for b in range(_WORD_BITS)]
+        got, undefined, unmeasured = read_word(probes, vdd)
+        unknown_bits = sum(1 << b for b, value in enumerate(probes) if value is None)
+        words.append(
+            {
+                "op": i,
+                "expected": o[6],
+                "got": got,
+                "undefined_bits": undefined,
+                "unmeasured_bits": unmeasured,
+                "bad": bool(undefined or (got ^ o[6]) & ~unknown_bits),
+            }
+        )
+    return words
+
+
 def grade_ops_corner(corner, ops) -> dict:
     """Grade one report corner against a bench's OPS table: the per-corner
     loop around `read_word` (#521). `ops` is smoke.py's row shape --
@@ -183,24 +230,11 @@ def grade_ops_corner(corner, ops) -> dict:
     A word is bad if any measured bit is undefined or differs from the
     expected bit. The status is OPEN if any sampled bit is unmeasured, else
     FAIL if any word is bad, else PASS. A corner with no measurements is
-    OPEN."""
-    vdd = corner["supply_v"]["vvdd"]
-    vals = {}
-    for m in corner.get("measurements") or []:
-        r = _OP_PROBE.fullmatch(m["name"])
-        if r and m.get("value") is not None:
-            vals[(int(r.group(2)), int(r.group(1)))] = float(m["value"])
-    bad = missing = und_total = 0
-    for i, o in enumerate(ops):
-        if o[6] is None:
-            continue
-        probes = [vals.get((i, b)) for b in range(_WORD_BITS)]
-        got, und, unmeasured = read_word(probes, vdd)
-        missing += unmeasured
-        und_total += und
-        unknown_bits = sum(1 << b for b, value in enumerate(probes) if value is None)
-        if und or ((got ^ o[6]) & ~unknown_bits):
-            bad += 1
+    OPEN. The verdict is the sum of `ops_words`' rows over this corner."""
+    words = ops_words(corner, ops)
+    bad = sum(w["bad"] for w in words)
+    missing = sum(w["unmeasured_bits"] for w in words)
+    und_total = sum(w["undefined_bits"] for w in words)
     return {
         "status": "OPEN" if missing else "FAIL" if bad else "PASS",
         "words_bad": bad,

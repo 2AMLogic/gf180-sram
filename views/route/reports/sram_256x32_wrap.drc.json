@@ -1,0 +1,9053 @@
+{
+  "schema_version": 3,
+  "file": {
+    "path": null,
+    "scope": "external"
+  },
+  "deck": "gf180mcu",
+  "dbu_um": 0.0005,
+  "status": "violations",
+  "violation_count": 112,
+  "rule_counts": {
+    "nwell.enclosing.comp.1": 94,
+    "nwell.space.1": 18
+  },
+  "metrics": {
+    "drc__error__count": 112
+  },
+  "violations": [
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131360,
+        "bottom": 730110,
+        "right": 139640,
+        "top": 730870
+      },
+      "polygon": [
+        [
+          131360,
+          730110
+        ],
+        [
+          131360,
+          730290
+        ],
+        [
+          132420,
+          730290
+        ],
+        [
+          132420,
+          730590
+        ],
+        [
+          133080,
+          730590
+        ],
+        [
+          133080,
+          730870
+        ],
+        [
+          133840,
+          730870
+        ],
+        [
+          133840,
+          730830
+        ],
+        [
+          134800,
+          730830
+        ],
+        [
+          134800,
+          730870
+        ],
+        [
+          136200,
+          730870
+        ],
+        [
+          136200,
+          730830
+        ],
+        [
+          137160,
+          730830
+        ],
+        [
+          137160,
+          730870
+        ],
+        [
+          137920,
+          730870
+        ],
+        [
+          137920,
+          730590
+        ],
+        [
+          138880,
+          730590
+        ],
+        [
+          138880,
+          730870
+        ],
+        [
+          139640,
+          730870
+        ],
+        [
+          139640,
+          730110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131360,
+        "bottom": 741390,
+        "right": 132120,
+        "top": 741670
+      },
+      "polygon": [
+        [
+          131360,
+          741390
+        ],
+        [
+          131360,
+          741670
+        ],
+        [
+          132120,
+          741670
+        ],
+        [
+          132120,
+          741390
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131360,
+        "bottom": 1032510,
+        "right": 139640,
+        "top": 1033270
+      },
+      "polygon": [
+        [
+          131360,
+          1032510
+        ],
+        [
+          131360,
+          1032690
+        ],
+        [
+          132420,
+          1032690
+        ],
+        [
+          132420,
+          1032990
+        ],
+        [
+          133080,
+          1032990
+        ],
+        [
+          133080,
+          1033270
+        ],
+        [
+          133840,
+          1033270
+        ],
+        [
+          133840,
+          1033230
+        ],
+        [
+          134800,
+          1033230
+        ],
+        [
+          134800,
+          1033270
+        ],
+        [
+          136200,
+          1033270
+        ],
+        [
+          136200,
+          1033230
+        ],
+        [
+          137160,
+          1033230
+        ],
+        [
+          137160,
+          1033270
+        ],
+        [
+          137920,
+          1033270
+        ],
+        [
+          137920,
+          1032990
+        ],
+        [
+          138880,
+          1032990
+        ],
+        [
+          138880,
+          1033270
+        ],
+        [
+          139640,
+          1033270
+        ],
+        [
+          139640,
+          1032510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131360,
+        "bottom": 1043790,
+        "right": 132120,
+        "top": 1044070
+      },
+      "polygon": [
+        [
+          131360,
+          1043790
+        ],
+        [
+          131360,
+          1044070
+        ],
+        [
+          132120,
+          1044070
+        ],
+        [
+          132120,
+          1043790
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131360,
+        "bottom": 1334910,
+        "right": 139640,
+        "top": 1335670
+      },
+      "polygon": [
+        [
+          131360,
+          1334910
+        ],
+        [
+          131360,
+          1335090
+        ],
+        [
+          132420,
+          1335090
+        ],
+        [
+          132420,
+          1335390
+        ],
+        [
+          133080,
+          1335390
+        ],
+        [
+          133080,
+          1335670
+        ],
+        [
+          133840,
+          1335670
+        ],
+        [
+          133840,
+          1335630
+        ],
+        [
+          134800,
+          1335630
+        ],
+        [
+          134800,
+          1335670
+        ],
+        [
+          136200,
+          1335670
+        ],
+        [
+          136200,
+          1335630
+        ],
+        [
+          137160,
+          1335630
+        ],
+        [
+          137160,
+          1335670
+        ],
+        [
+          137920,
+          1335670
+        ],
+        [
+          137920,
+          1335390
+        ],
+        [
+          138880,
+          1335390
+        ],
+        [
+          138880,
+          1335670
+        ],
+        [
+          139640,
+          1335670
+        ],
+        [
+          139640,
+          1334910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131360,
+        "bottom": 1346190,
+        "right": 132120,
+        "top": 1346470
+      },
+      "polygon": [
+        [
+          131360,
+          1346190
+        ],
+        [
+          131360,
+          1346470
+        ],
+        [
+          132120,
+          1346470
+        ],
+        [
+          132120,
+          1346190
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131880,
+        "bottom": 741390,
+        "right": 132660,
+        "top": 741390
+      },
+      "polygon": [
+        [
+          131880,
+          741390
+        ],
+        [
+          132660,
+          741390
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131880,
+        "bottom": 1043790,
+        "right": 132660,
+        "top": 1043790
+      },
+      "polygon": [
+        [
+          131880,
+          1043790
+        ],
+        [
+          132660,
+          1043790
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 131880,
+        "bottom": 1346190,
+        "right": 132660,
+        "top": 1346190
+      },
+      "polygon": [
+        [
+          131880,
+          1346190
+        ],
+        [
+          132660,
+          1346190
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "io_slice",
+      "source_path": [
+        "sram_256x32",
+        "io_slice"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 610730,
+        "right": 165490,
+        "top": 611490
+      },
+      "polygon": [
+        [
+          132420,
+          610730
+        ],
+        [
+          132420,
+          611490
+        ],
+        [
+          165490,
+          611490
+        ],
+        [
+          165490,
+          610730
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "io_slice",
+      "source_path": [
+        "sram_256x32",
+        "io_slice"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 613330,
+        "right": 140790,
+        "top": 614330
+      },
+      "polygon": [
+        [
+          132420,
+          613330
+        ],
+        [
+          132420,
+          614330
+        ],
+        [
+          140790,
+          614330
+        ],
+        [
+          140790,
+          613330
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "io_slice",
+      "source_path": [
+        "sram_256x32",
+        "io_slice"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 676790,
+        "right": 140790,
+        "top": 677790
+      },
+      "polygon": [
+        [
+          132420,
+          676790
+        ],
+        [
+          132420,
+          677790
+        ],
+        [
+          140790,
+          677790
+        ],
+        [
+          140790,
+          676790
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "io_slice",
+      "source_path": [
+        "sram_256x32",
+        "io_slice"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 679630,
+        "right": 165490,
+        "top": 680390
+      },
+      "polygon": [
+        [
+          132420,
+          679630
+        ],
+        [
+          132420,
+          680390
+        ],
+        [
+          165490,
+          680390
+        ],
+        [
+          165490,
+          679630
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 740910,
+        "right": 139640,
+        "top": 741670
+      },
+      "polygon": [
+        [
+          132420,
+          740910
+        ],
+        [
+          132420,
+          741390
+        ],
+        [
+          133080,
+          741390
+        ],
+        [
+          133080,
+          741670
+        ],
+        [
+          133840,
+          741670
+        ],
+        [
+          133840,
+          741630
+        ],
+        [
+          134800,
+          741630
+        ],
+        [
+          134800,
+          741670
+        ],
+        [
+          136200,
+          741670
+        ],
+        [
+          136200,
+          741630
+        ],
+        [
+          137160,
+          741630
+        ],
+        [
+          137160,
+          741670
+        ],
+        [
+          137920,
+          741670
+        ],
+        [
+          137920,
+          741390
+        ],
+        [
+          138880,
+          741390
+        ],
+        [
+          138880,
+          741670
+        ],
+        [
+          139640,
+          741670
+        ],
+        [
+          139640,
+          740910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 751710,
+        "right": 139640,
+        "top": 752470
+      },
+      "polygon": [
+        [
+          132420,
+          751710
+        ],
+        [
+          132420,
+          752190
+        ],
+        [
+          133080,
+          752190
+        ],
+        [
+          133080,
+          752470
+        ],
+        [
+          133840,
+          752470
+        ],
+        [
+          133840,
+          752430
+        ],
+        [
+          134800,
+          752430
+        ],
+        [
+          134800,
+          752470
+        ],
+        [
+          136200,
+          752470
+        ],
+        [
+          136200,
+          752430
+        ],
+        [
+          137160,
+          752430
+        ],
+        [
+          137160,
+          752470
+        ],
+        [
+          137920,
+          752470
+        ],
+        [
+          137920,
+          752190
+        ],
+        [
+          138880,
+          752190
+        ],
+        [
+          138880,
+          752470
+        ],
+        [
+          139640,
+          752470
+        ],
+        [
+          139640,
+          751710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 773310,
+        "right": 139640,
+        "top": 774070
+      },
+      "polygon": [
+        [
+          132420,
+          773310
+        ],
+        [
+          132420,
+          773790
+        ],
+        [
+          133080,
+          773790
+        ],
+        [
+          133080,
+          774070
+        ],
+        [
+          133840,
+          774070
+        ],
+        [
+          133840,
+          774030
+        ],
+        [
+          134800,
+          774030
+        ],
+        [
+          134800,
+          774070
+        ],
+        [
+          136200,
+          774070
+        ],
+        [
+          136200,
+          774030
+        ],
+        [
+          137160,
+          774030
+        ],
+        [
+          137160,
+          774070
+        ],
+        [
+          137920,
+          774070
+        ],
+        [
+          137920,
+          773790
+        ],
+        [
+          138880,
+          773790
+        ],
+        [
+          138880,
+          774070
+        ],
+        [
+          139640,
+          774070
+        ],
+        [
+          139640,
+          773310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 794910,
+        "right": 139640,
+        "top": 795670
+      },
+      "polygon": [
+        [
+          132420,
+          794910
+        ],
+        [
+          132420,
+          795390
+        ],
+        [
+          133080,
+          795390
+        ],
+        [
+          133080,
+          795670
+        ],
+        [
+          133840,
+          795670
+        ],
+        [
+          133840,
+          795630
+        ],
+        [
+          134800,
+          795630
+        ],
+        [
+          134800,
+          795670
+        ],
+        [
+          136200,
+          795670
+        ],
+        [
+          136200,
+          795630
+        ],
+        [
+          137160,
+          795630
+        ],
+        [
+          137160,
+          795670
+        ],
+        [
+          137920,
+          795670
+        ],
+        [
+          137920,
+          795390
+        ],
+        [
+          138880,
+          795390
+        ],
+        [
+          138880,
+          795670
+        ],
+        [
+          139640,
+          795670
+        ],
+        [
+          139640,
+          794910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 816510,
+        "right": 139640,
+        "top": 817270
+      },
+      "polygon": [
+        [
+          132420,
+          816510
+        ],
+        [
+          132420,
+          816990
+        ],
+        [
+          133080,
+          816990
+        ],
+        [
+          133080,
+          817270
+        ],
+        [
+          133840,
+          817270
+        ],
+        [
+          133840,
+          817230
+        ],
+        [
+          134800,
+          817230
+        ],
+        [
+          134800,
+          817270
+        ],
+        [
+          136200,
+          817270
+        ],
+        [
+          136200,
+          817230
+        ],
+        [
+          137160,
+          817230
+        ],
+        [
+          137160,
+          817270
+        ],
+        [
+          137920,
+          817270
+        ],
+        [
+          137920,
+          816990
+        ],
+        [
+          138880,
+          816990
+        ],
+        [
+          138880,
+          817270
+        ],
+        [
+          139640,
+          817270
+        ],
+        [
+          139640,
+          816510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 838110,
+        "right": 139640,
+        "top": 838870
+      },
+      "polygon": [
+        [
+          132420,
+          838110
+        ],
+        [
+          132420,
+          838590
+        ],
+        [
+          133080,
+          838590
+        ],
+        [
+          133080,
+          838870
+        ],
+        [
+          133840,
+          838870
+        ],
+        [
+          133840,
+          838830
+        ],
+        [
+          134800,
+          838830
+        ],
+        [
+          134800,
+          838870
+        ],
+        [
+          136200,
+          838870
+        ],
+        [
+          136200,
+          838830
+        ],
+        [
+          137160,
+          838830
+        ],
+        [
+          137160,
+          838870
+        ],
+        [
+          137920,
+          838870
+        ],
+        [
+          137920,
+          838590
+        ],
+        [
+          138880,
+          838590
+        ],
+        [
+          138880,
+          838870
+        ],
+        [
+          139640,
+          838870
+        ],
+        [
+          139640,
+          838110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 859710,
+        "right": 139640,
+        "top": 860470
+      },
+      "polygon": [
+        [
+          132420,
+          859710
+        ],
+        [
+          132420,
+          860190
+        ],
+        [
+          133080,
+          860190
+        ],
+        [
+          133080,
+          860470
+        ],
+        [
+          133840,
+          860470
+        ],
+        [
+          133840,
+          860430
+        ],
+        [
+          134800,
+          860430
+        ],
+        [
+          134800,
+          860470
+        ],
+        [
+          136200,
+          860470
+        ],
+        [
+          136200,
+          860430
+        ],
+        [
+          137160,
+          860430
+        ],
+        [
+          137160,
+          860470
+        ],
+        [
+          137920,
+          860470
+        ],
+        [
+          137920,
+          860190
+        ],
+        [
+          138880,
+          860190
+        ],
+        [
+          138880,
+          860470
+        ],
+        [
+          139640,
+          860470
+        ],
+        [
+          139640,
+          859710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 881310,
+        "right": 139640,
+        "top": 882070
+      },
+      "polygon": [
+        [
+          132420,
+          881310
+        ],
+        [
+          132420,
+          881790
+        ],
+        [
+          133080,
+          881790
+        ],
+        [
+          133080,
+          882070
+        ],
+        [
+          133840,
+          882070
+        ],
+        [
+          133840,
+          882030
+        ],
+        [
+          134800,
+          882030
+        ],
+        [
+          134800,
+          882070
+        ],
+        [
+          136200,
+          882070
+        ],
+        [
+          136200,
+          882030
+        ],
+        [
+          137160,
+          882030
+        ],
+        [
+          137160,
+          882070
+        ],
+        [
+          137920,
+          882070
+        ],
+        [
+          137920,
+          881790
+        ],
+        [
+          138880,
+          881790
+        ],
+        [
+          138880,
+          882070
+        ],
+        [
+          139640,
+          882070
+        ],
+        [
+          139640,
+          881310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 892110,
+        "right": 139640,
+        "top": 892870
+      },
+      "polygon": [
+        [
+          132420,
+          892110
+        ],
+        [
+          132420,
+          892590
+        ],
+        [
+          133080,
+          892590
+        ],
+        [
+          133080,
+          892870
+        ],
+        [
+          133840,
+          892870
+        ],
+        [
+          133840,
+          892830
+        ],
+        [
+          134800,
+          892830
+        ],
+        [
+          134800,
+          892870
+        ],
+        [
+          136200,
+          892870
+        ],
+        [
+          136200,
+          892830
+        ],
+        [
+          137160,
+          892830
+        ],
+        [
+          137160,
+          892870
+        ],
+        [
+          137920,
+          892870
+        ],
+        [
+          137920,
+          892590
+        ],
+        [
+          138880,
+          892590
+        ],
+        [
+          138880,
+          892870
+        ],
+        [
+          139640,
+          892870
+        ],
+        [
+          139640,
+          892110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 913710,
+        "right": 139640,
+        "top": 914470
+      },
+      "polygon": [
+        [
+          132420,
+          913710
+        ],
+        [
+          132420,
+          914190
+        ],
+        [
+          133080,
+          914190
+        ],
+        [
+          133080,
+          914470
+        ],
+        [
+          133840,
+          914470
+        ],
+        [
+          133840,
+          914430
+        ],
+        [
+          134800,
+          914430
+        ],
+        [
+          134800,
+          914470
+        ],
+        [
+          136200,
+          914470
+        ],
+        [
+          136200,
+          914430
+        ],
+        [
+          137160,
+          914430
+        ],
+        [
+          137160,
+          914470
+        ],
+        [
+          137920,
+          914470
+        ],
+        [
+          137920,
+          914190
+        ],
+        [
+          138880,
+          914190
+        ],
+        [
+          138880,
+          914470
+        ],
+        [
+          139640,
+          914470
+        ],
+        [
+          139640,
+          913710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 935310,
+        "right": 139640,
+        "top": 936070
+      },
+      "polygon": [
+        [
+          132420,
+          935310
+        ],
+        [
+          132420,
+          935790
+        ],
+        [
+          133080,
+          935790
+        ],
+        [
+          133080,
+          936070
+        ],
+        [
+          133840,
+          936070
+        ],
+        [
+          133840,
+          936030
+        ],
+        [
+          134800,
+          936030
+        ],
+        [
+          134800,
+          936070
+        ],
+        [
+          136200,
+          936070
+        ],
+        [
+          136200,
+          936030
+        ],
+        [
+          137160,
+          936030
+        ],
+        [
+          137160,
+          936070
+        ],
+        [
+          137920,
+          936070
+        ],
+        [
+          137920,
+          935790
+        ],
+        [
+          138880,
+          935790
+        ],
+        [
+          138880,
+          936070
+        ],
+        [
+          139640,
+          936070
+        ],
+        [
+          139640,
+          935310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 956910,
+        "right": 139640,
+        "top": 957670
+      },
+      "polygon": [
+        [
+          132420,
+          956910
+        ],
+        [
+          132420,
+          957390
+        ],
+        [
+          133080,
+          957390
+        ],
+        [
+          133080,
+          957670
+        ],
+        [
+          133840,
+          957670
+        ],
+        [
+          133840,
+          957630
+        ],
+        [
+          134800,
+          957630
+        ],
+        [
+          134800,
+          957670
+        ],
+        [
+          136200,
+          957670
+        ],
+        [
+          136200,
+          957630
+        ],
+        [
+          137160,
+          957630
+        ],
+        [
+          137160,
+          957670
+        ],
+        [
+          137920,
+          957670
+        ],
+        [
+          137920,
+          957390
+        ],
+        [
+          138880,
+          957390
+        ],
+        [
+          138880,
+          957670
+        ],
+        [
+          139640,
+          957670
+        ],
+        [
+          139640,
+          956910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 978510,
+        "right": 139640,
+        "top": 979270
+      },
+      "polygon": [
+        [
+          132420,
+          978510
+        ],
+        [
+          132420,
+          978990
+        ],
+        [
+          133080,
+          978990
+        ],
+        [
+          133080,
+          979270
+        ],
+        [
+          133840,
+          979270
+        ],
+        [
+          133840,
+          979230
+        ],
+        [
+          134800,
+          979230
+        ],
+        [
+          134800,
+          979270
+        ],
+        [
+          136200,
+          979270
+        ],
+        [
+          136200,
+          979230
+        ],
+        [
+          137160,
+          979230
+        ],
+        [
+          137160,
+          979270
+        ],
+        [
+          137920,
+          979270
+        ],
+        [
+          137920,
+          978990
+        ],
+        [
+          138880,
+          978990
+        ],
+        [
+          138880,
+          979270
+        ],
+        [
+          139640,
+          979270
+        ],
+        [
+          139640,
+          978510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1000110,
+        "right": 139640,
+        "top": 1000870
+      },
+      "polygon": [
+        [
+          132420,
+          1000110
+        ],
+        [
+          132420,
+          1000590
+        ],
+        [
+          133080,
+          1000590
+        ],
+        [
+          133080,
+          1000870
+        ],
+        [
+          133840,
+          1000870
+        ],
+        [
+          133840,
+          1000830
+        ],
+        [
+          134800,
+          1000830
+        ],
+        [
+          134800,
+          1000870
+        ],
+        [
+          136200,
+          1000870
+        ],
+        [
+          136200,
+          1000830
+        ],
+        [
+          137160,
+          1000830
+        ],
+        [
+          137160,
+          1000870
+        ],
+        [
+          137920,
+          1000870
+        ],
+        [
+          137920,
+          1000590
+        ],
+        [
+          138880,
+          1000590
+        ],
+        [
+          138880,
+          1000870
+        ],
+        [
+          139640,
+          1000870
+        ],
+        [
+          139640,
+          1000110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1021710,
+        "right": 139640,
+        "top": 1022470
+      },
+      "polygon": [
+        [
+          132420,
+          1021710
+        ],
+        [
+          132420,
+          1022190
+        ],
+        [
+          133080,
+          1022190
+        ],
+        [
+          133080,
+          1022470
+        ],
+        [
+          133840,
+          1022470
+        ],
+        [
+          133840,
+          1022430
+        ],
+        [
+          134800,
+          1022430
+        ],
+        [
+          134800,
+          1022470
+        ],
+        [
+          136200,
+          1022470
+        ],
+        [
+          136200,
+          1022430
+        ],
+        [
+          137160,
+          1022430
+        ],
+        [
+          137160,
+          1022470
+        ],
+        [
+          137920,
+          1022470
+        ],
+        [
+          137920,
+          1022190
+        ],
+        [
+          138880,
+          1022190
+        ],
+        [
+          138880,
+          1022470
+        ],
+        [
+          139640,
+          1022470
+        ],
+        [
+          139640,
+          1021710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1043310,
+        "right": 139640,
+        "top": 1044070
+      },
+      "polygon": [
+        [
+          132420,
+          1043310
+        ],
+        [
+          132420,
+          1043790
+        ],
+        [
+          133080,
+          1043790
+        ],
+        [
+          133080,
+          1044070
+        ],
+        [
+          133840,
+          1044070
+        ],
+        [
+          133840,
+          1044030
+        ],
+        [
+          134800,
+          1044030
+        ],
+        [
+          134800,
+          1044070
+        ],
+        [
+          136200,
+          1044070
+        ],
+        [
+          136200,
+          1044030
+        ],
+        [
+          137160,
+          1044030
+        ],
+        [
+          137160,
+          1044070
+        ],
+        [
+          137920,
+          1044070
+        ],
+        [
+          137920,
+          1043790
+        ],
+        [
+          138880,
+          1043790
+        ],
+        [
+          138880,
+          1044070
+        ],
+        [
+          139640,
+          1044070
+        ],
+        [
+          139640,
+          1043310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1054110,
+        "right": 139640,
+        "top": 1054870
+      },
+      "polygon": [
+        [
+          132420,
+          1054110
+        ],
+        [
+          132420,
+          1054590
+        ],
+        [
+          133080,
+          1054590
+        ],
+        [
+          133080,
+          1054870
+        ],
+        [
+          133840,
+          1054870
+        ],
+        [
+          133840,
+          1054830
+        ],
+        [
+          134800,
+          1054830
+        ],
+        [
+          134800,
+          1054870
+        ],
+        [
+          136200,
+          1054870
+        ],
+        [
+          136200,
+          1054830
+        ],
+        [
+          137160,
+          1054830
+        ],
+        [
+          137160,
+          1054870
+        ],
+        [
+          137920,
+          1054870
+        ],
+        [
+          137920,
+          1054590
+        ],
+        [
+          138880,
+          1054590
+        ],
+        [
+          138880,
+          1054870
+        ],
+        [
+          139640,
+          1054870
+        ],
+        [
+          139640,
+          1054110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1075710,
+        "right": 139640,
+        "top": 1076470
+      },
+      "polygon": [
+        [
+          132420,
+          1075710
+        ],
+        [
+          132420,
+          1076190
+        ],
+        [
+          133080,
+          1076190
+        ],
+        [
+          133080,
+          1076470
+        ],
+        [
+          133840,
+          1076470
+        ],
+        [
+          133840,
+          1076430
+        ],
+        [
+          134800,
+          1076430
+        ],
+        [
+          134800,
+          1076470
+        ],
+        [
+          136200,
+          1076470
+        ],
+        [
+          136200,
+          1076430
+        ],
+        [
+          137160,
+          1076430
+        ],
+        [
+          137160,
+          1076470
+        ],
+        [
+          137920,
+          1076470
+        ],
+        [
+          137920,
+          1076190
+        ],
+        [
+          138880,
+          1076190
+        ],
+        [
+          138880,
+          1076470
+        ],
+        [
+          139640,
+          1076470
+        ],
+        [
+          139640,
+          1075710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1097310,
+        "right": 139640,
+        "top": 1098070
+      },
+      "polygon": [
+        [
+          132420,
+          1097310
+        ],
+        [
+          132420,
+          1097790
+        ],
+        [
+          133080,
+          1097790
+        ],
+        [
+          133080,
+          1098070
+        ],
+        [
+          133840,
+          1098070
+        ],
+        [
+          133840,
+          1098030
+        ],
+        [
+          134800,
+          1098030
+        ],
+        [
+          134800,
+          1098070
+        ],
+        [
+          136200,
+          1098070
+        ],
+        [
+          136200,
+          1098030
+        ],
+        [
+          137160,
+          1098030
+        ],
+        [
+          137160,
+          1098070
+        ],
+        [
+          137920,
+          1098070
+        ],
+        [
+          137920,
+          1097790
+        ],
+        [
+          138880,
+          1097790
+        ],
+        [
+          138880,
+          1098070
+        ],
+        [
+          139640,
+          1098070
+        ],
+        [
+          139640,
+          1097310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1118910,
+        "right": 139640,
+        "top": 1119670
+      },
+      "polygon": [
+        [
+          132420,
+          1118910
+        ],
+        [
+          132420,
+          1119390
+        ],
+        [
+          133080,
+          1119390
+        ],
+        [
+          133080,
+          1119670
+        ],
+        [
+          133840,
+          1119670
+        ],
+        [
+          133840,
+          1119630
+        ],
+        [
+          134800,
+          1119630
+        ],
+        [
+          134800,
+          1119670
+        ],
+        [
+          136200,
+          1119670
+        ],
+        [
+          136200,
+          1119630
+        ],
+        [
+          137160,
+          1119630
+        ],
+        [
+          137160,
+          1119670
+        ],
+        [
+          137920,
+          1119670
+        ],
+        [
+          137920,
+          1119390
+        ],
+        [
+          138880,
+          1119390
+        ],
+        [
+          138880,
+          1119670
+        ],
+        [
+          139640,
+          1119670
+        ],
+        [
+          139640,
+          1118910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1140510,
+        "right": 139640,
+        "top": 1141270
+      },
+      "polygon": [
+        [
+          132420,
+          1140510
+        ],
+        [
+          132420,
+          1140990
+        ],
+        [
+          133080,
+          1140990
+        ],
+        [
+          133080,
+          1141270
+        ],
+        [
+          133840,
+          1141270
+        ],
+        [
+          133840,
+          1141230
+        ],
+        [
+          134800,
+          1141230
+        ],
+        [
+          134800,
+          1141270
+        ],
+        [
+          136200,
+          1141270
+        ],
+        [
+          136200,
+          1141230
+        ],
+        [
+          137160,
+          1141230
+        ],
+        [
+          137160,
+          1141270
+        ],
+        [
+          137920,
+          1141270
+        ],
+        [
+          137920,
+          1140990
+        ],
+        [
+          138880,
+          1140990
+        ],
+        [
+          138880,
+          1141270
+        ],
+        [
+          139640,
+          1141270
+        ],
+        [
+          139640,
+          1140510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1162110,
+        "right": 139640,
+        "top": 1162870
+      },
+      "polygon": [
+        [
+          132420,
+          1162110
+        ],
+        [
+          132420,
+          1162590
+        ],
+        [
+          133080,
+          1162590
+        ],
+        [
+          133080,
+          1162870
+        ],
+        [
+          133840,
+          1162870
+        ],
+        [
+          133840,
+          1162830
+        ],
+        [
+          134800,
+          1162830
+        ],
+        [
+          134800,
+          1162870
+        ],
+        [
+          136200,
+          1162870
+        ],
+        [
+          136200,
+          1162830
+        ],
+        [
+          137160,
+          1162830
+        ],
+        [
+          137160,
+          1162870
+        ],
+        [
+          137920,
+          1162870
+        ],
+        [
+          137920,
+          1162590
+        ],
+        [
+          138880,
+          1162590
+        ],
+        [
+          138880,
+          1162870
+        ],
+        [
+          139640,
+          1162870
+        ],
+        [
+          139640,
+          1162110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1183710,
+        "right": 139640,
+        "top": 1184470
+      },
+      "polygon": [
+        [
+          132420,
+          1183710
+        ],
+        [
+          132420,
+          1184190
+        ],
+        [
+          133080,
+          1184190
+        ],
+        [
+          133080,
+          1184470
+        ],
+        [
+          133840,
+          1184470
+        ],
+        [
+          133840,
+          1184430
+        ],
+        [
+          134800,
+          1184430
+        ],
+        [
+          134800,
+          1184470
+        ],
+        [
+          136200,
+          1184470
+        ],
+        [
+          136200,
+          1184430
+        ],
+        [
+          137160,
+          1184430
+        ],
+        [
+          137160,
+          1184470
+        ],
+        [
+          137920,
+          1184470
+        ],
+        [
+          137920,
+          1184190
+        ],
+        [
+          138880,
+          1184190
+        ],
+        [
+          138880,
+          1184470
+        ],
+        [
+          139640,
+          1184470
+        ],
+        [
+          139640,
+          1183710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1194510,
+        "right": 139640,
+        "top": 1195270
+      },
+      "polygon": [
+        [
+          132420,
+          1194510
+        ],
+        [
+          132420,
+          1194990
+        ],
+        [
+          133080,
+          1194990
+        ],
+        [
+          133080,
+          1195270
+        ],
+        [
+          133840,
+          1195270
+        ],
+        [
+          133840,
+          1195230
+        ],
+        [
+          134800,
+          1195230
+        ],
+        [
+          134800,
+          1195270
+        ],
+        [
+          136200,
+          1195270
+        ],
+        [
+          136200,
+          1195230
+        ],
+        [
+          137160,
+          1195230
+        ],
+        [
+          137160,
+          1195270
+        ],
+        [
+          137920,
+          1195270
+        ],
+        [
+          137920,
+          1194990
+        ],
+        [
+          138880,
+          1194990
+        ],
+        [
+          138880,
+          1195270
+        ],
+        [
+          139640,
+          1195270
+        ],
+        [
+          139640,
+          1194510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1216110,
+        "right": 139640,
+        "top": 1216870
+      },
+      "polygon": [
+        [
+          132420,
+          1216110
+        ],
+        [
+          132420,
+          1216590
+        ],
+        [
+          133080,
+          1216590
+        ],
+        [
+          133080,
+          1216870
+        ],
+        [
+          133840,
+          1216870
+        ],
+        [
+          133840,
+          1216830
+        ],
+        [
+          134800,
+          1216830
+        ],
+        [
+          134800,
+          1216870
+        ],
+        [
+          136200,
+          1216870
+        ],
+        [
+          136200,
+          1216830
+        ],
+        [
+          137160,
+          1216830
+        ],
+        [
+          137160,
+          1216870
+        ],
+        [
+          137920,
+          1216870
+        ],
+        [
+          137920,
+          1216590
+        ],
+        [
+          138880,
+          1216590
+        ],
+        [
+          138880,
+          1216870
+        ],
+        [
+          139640,
+          1216870
+        ],
+        [
+          139640,
+          1216110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1237710,
+        "right": 139640,
+        "top": 1238470
+      },
+      "polygon": [
+        [
+          132420,
+          1237710
+        ],
+        [
+          132420,
+          1238190
+        ],
+        [
+          133080,
+          1238190
+        ],
+        [
+          133080,
+          1238470
+        ],
+        [
+          133840,
+          1238470
+        ],
+        [
+          133840,
+          1238430
+        ],
+        [
+          134800,
+          1238430
+        ],
+        [
+          134800,
+          1238470
+        ],
+        [
+          136200,
+          1238470
+        ],
+        [
+          136200,
+          1238430
+        ],
+        [
+          137160,
+          1238430
+        ],
+        [
+          137160,
+          1238470
+        ],
+        [
+          137920,
+          1238470
+        ],
+        [
+          137920,
+          1238190
+        ],
+        [
+          138880,
+          1238190
+        ],
+        [
+          138880,
+          1238470
+        ],
+        [
+          139640,
+          1238470
+        ],
+        [
+          139640,
+          1237710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1259310,
+        "right": 139640,
+        "top": 1260070
+      },
+      "polygon": [
+        [
+          132420,
+          1259310
+        ],
+        [
+          132420,
+          1259790
+        ],
+        [
+          133080,
+          1259790
+        ],
+        [
+          133080,
+          1260070
+        ],
+        [
+          133840,
+          1260070
+        ],
+        [
+          133840,
+          1260030
+        ],
+        [
+          134800,
+          1260030
+        ],
+        [
+          134800,
+          1260070
+        ],
+        [
+          136200,
+          1260070
+        ],
+        [
+          136200,
+          1260030
+        ],
+        [
+          137160,
+          1260030
+        ],
+        [
+          137160,
+          1260070
+        ],
+        [
+          137920,
+          1260070
+        ],
+        [
+          137920,
+          1259790
+        ],
+        [
+          138880,
+          1259790
+        ],
+        [
+          138880,
+          1260070
+        ],
+        [
+          139640,
+          1260070
+        ],
+        [
+          139640,
+          1259310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1280910,
+        "right": 139640,
+        "top": 1281670
+      },
+      "polygon": [
+        [
+          132420,
+          1280910
+        ],
+        [
+          132420,
+          1281390
+        ],
+        [
+          133080,
+          1281390
+        ],
+        [
+          133080,
+          1281670
+        ],
+        [
+          133840,
+          1281670
+        ],
+        [
+          133840,
+          1281630
+        ],
+        [
+          134800,
+          1281630
+        ],
+        [
+          134800,
+          1281670
+        ],
+        [
+          136200,
+          1281670
+        ],
+        [
+          136200,
+          1281630
+        ],
+        [
+          137160,
+          1281630
+        ],
+        [
+          137160,
+          1281670
+        ],
+        [
+          137920,
+          1281670
+        ],
+        [
+          137920,
+          1281390
+        ],
+        [
+          138880,
+          1281390
+        ],
+        [
+          138880,
+          1281670
+        ],
+        [
+          139640,
+          1281670
+        ],
+        [
+          139640,
+          1280910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1302510,
+        "right": 139640,
+        "top": 1303270
+      },
+      "polygon": [
+        [
+          132420,
+          1302510
+        ],
+        [
+          132420,
+          1302990
+        ],
+        [
+          133080,
+          1302990
+        ],
+        [
+          133080,
+          1303270
+        ],
+        [
+          133840,
+          1303270
+        ],
+        [
+          133840,
+          1303230
+        ],
+        [
+          134800,
+          1303230
+        ],
+        [
+          134800,
+          1303270
+        ],
+        [
+          136200,
+          1303270
+        ],
+        [
+          136200,
+          1303230
+        ],
+        [
+          137160,
+          1303230
+        ],
+        [
+          137160,
+          1303270
+        ],
+        [
+          137920,
+          1303270
+        ],
+        [
+          137920,
+          1302990
+        ],
+        [
+          138880,
+          1302990
+        ],
+        [
+          138880,
+          1303270
+        ],
+        [
+          139640,
+          1303270
+        ],
+        [
+          139640,
+          1302510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1324110,
+        "right": 139640,
+        "top": 1324870
+      },
+      "polygon": [
+        [
+          132420,
+          1324110
+        ],
+        [
+          132420,
+          1324590
+        ],
+        [
+          133080,
+          1324590
+        ],
+        [
+          133080,
+          1324870
+        ],
+        [
+          133840,
+          1324870
+        ],
+        [
+          133840,
+          1324830
+        ],
+        [
+          134800,
+          1324830
+        ],
+        [
+          134800,
+          1324870
+        ],
+        [
+          136200,
+          1324870
+        ],
+        [
+          136200,
+          1324830
+        ],
+        [
+          137160,
+          1324830
+        ],
+        [
+          137160,
+          1324870
+        ],
+        [
+          137920,
+          1324870
+        ],
+        [
+          137920,
+          1324590
+        ],
+        [
+          138880,
+          1324590
+        ],
+        [
+          138880,
+          1324870
+        ],
+        [
+          139640,
+          1324870
+        ],
+        [
+          139640,
+          1324110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1345710,
+        "right": 139640,
+        "top": 1346470
+      },
+      "polygon": [
+        [
+          132420,
+          1345710
+        ],
+        [
+          132420,
+          1346190
+        ],
+        [
+          133080,
+          1346190
+        ],
+        [
+          133080,
+          1346470
+        ],
+        [
+          133840,
+          1346470
+        ],
+        [
+          133840,
+          1346430
+        ],
+        [
+          134800,
+          1346430
+        ],
+        [
+          134800,
+          1346470
+        ],
+        [
+          136200,
+          1346470
+        ],
+        [
+          136200,
+          1346430
+        ],
+        [
+          137160,
+          1346430
+        ],
+        [
+          137160,
+          1346470
+        ],
+        [
+          137920,
+          1346470
+        ],
+        [
+          137920,
+          1346190
+        ],
+        [
+          138880,
+          1346190
+        ],
+        [
+          138880,
+          1346470
+        ],
+        [
+          139640,
+          1346470
+        ],
+        [
+          139640,
+          1345710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1356510,
+        "right": 139640,
+        "top": 1357270
+      },
+      "polygon": [
+        [
+          132420,
+          1356510
+        ],
+        [
+          132420,
+          1356990
+        ],
+        [
+          133080,
+          1356990
+        ],
+        [
+          133080,
+          1357270
+        ],
+        [
+          133840,
+          1357270
+        ],
+        [
+          133840,
+          1357230
+        ],
+        [
+          134800,
+          1357230
+        ],
+        [
+          134800,
+          1357270
+        ],
+        [
+          136200,
+          1357270
+        ],
+        [
+          136200,
+          1357230
+        ],
+        [
+          137160,
+          1357230
+        ],
+        [
+          137160,
+          1357270
+        ],
+        [
+          137920,
+          1357270
+        ],
+        [
+          137920,
+          1356990
+        ],
+        [
+          138880,
+          1356990
+        ],
+        [
+          138880,
+          1357270
+        ],
+        [
+          139640,
+          1357270
+        ],
+        [
+          139640,
+          1356510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1378110,
+        "right": 139640,
+        "top": 1378870
+      },
+      "polygon": [
+        [
+          132420,
+          1378110
+        ],
+        [
+          132420,
+          1378590
+        ],
+        [
+          133080,
+          1378590
+        ],
+        [
+          133080,
+          1378870
+        ],
+        [
+          133840,
+          1378870
+        ],
+        [
+          133840,
+          1378830
+        ],
+        [
+          134800,
+          1378830
+        ],
+        [
+          134800,
+          1378870
+        ],
+        [
+          136200,
+          1378870
+        ],
+        [
+          136200,
+          1378830
+        ],
+        [
+          137160,
+          1378830
+        ],
+        [
+          137160,
+          1378870
+        ],
+        [
+          137920,
+          1378870
+        ],
+        [
+          137920,
+          1378590
+        ],
+        [
+          138880,
+          1378590
+        ],
+        [
+          138880,
+          1378870
+        ],
+        [
+          139640,
+          1378870
+        ],
+        [
+          139640,
+          1378110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 132420,
+        "bottom": 1399710,
+        "right": 139640,
+        "top": 1400470
+      },
+      "polygon": [
+        [
+          132420,
+          1399710
+        ],
+        [
+          132420,
+          1400190
+        ],
+        [
+          133080,
+          1400190
+        ],
+        [
+          133080,
+          1400470
+        ],
+        [
+          133840,
+          1400470
+        ],
+        [
+          133840,
+          1400430
+        ],
+        [
+          134800,
+          1400430
+        ],
+        [
+          134800,
+          1400470
+        ],
+        [
+          136200,
+          1400470
+        ],
+        [
+          136200,
+          1400430
+        ],
+        [
+          137160,
+          1400430
+        ],
+        [
+          137160,
+          1400470
+        ],
+        [
+          137920,
+          1400470
+        ],
+        [
+          137920,
+          1400190
+        ],
+        [
+          138880,
+          1400190
+        ],
+        [
+          138880,
+          1400470
+        ],
+        [
+          139640,
+          1400470
+        ],
+        [
+          139640,
+          1399710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "io_slice",
+      "source_path": [
+        "sram_256x32",
+        "io_slice"
+      ],
+      "bbox": {
+        "left": 1435250,
+        "bottom": 610730,
+        "right": 1468060,
+        "top": 611490
+      },
+      "polygon": [
+        [
+          1435250,
+          610730
+        ],
+        [
+          1435250,
+          611490
+        ],
+        [
+          1468060,
+          611490
+        ],
+        [
+          1468060,
+          610730
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "io_slice",
+      "source_path": [
+        "sram_256x32",
+        "io_slice"
+      ],
+      "bbox": {
+        "left": 1435250,
+        "bottom": 679630,
+        "right": 1468060,
+        "top": 680390
+      },
+      "polygon": [
+        [
+          1435250,
+          679630
+        ],
+        [
+          1435250,
+          680390
+        ],
+        [
+          1468060,
+          680390
+        ],
+        [
+          1468060,
+          679630
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "io_slice",
+      "source_path": [
+        "sram_256x32",
+        "io_slice"
+      ],
+      "bbox": {
+        "left": 1459950,
+        "bottom": 613330,
+        "right": 1468060,
+        "top": 614330
+      },
+      "polygon": [
+        [
+          1459950,
+          613330
+        ],
+        [
+          1459950,
+          614330
+        ],
+        [
+          1468060,
+          614330
+        ],
+        [
+          1468060,
+          613330
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "io_slice",
+      "source_path": [
+        "sram_256x32",
+        "io_slice"
+      ],
+      "bbox": {
+        "left": 1459950,
+        "bottom": 676790,
+        "right": 1468060,
+        "top": 677790
+      },
+      "polygon": [
+        [
+          1459950,
+          676790
+        ],
+        [
+          1459950,
+          677790
+        ],
+        [
+          1468060,
+          677790
+        ],
+        [
+          1468060,
+          676790
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 730110,
+        "right": 1469380,
+        "top": 730870
+      },
+      "polygon": [
+        [
+          1461100,
+          730110
+        ],
+        [
+          1461100,
+          730870
+        ],
+        [
+          1461860,
+          730870
+        ],
+        [
+          1461860,
+          730590
+        ],
+        [
+          1462820,
+          730590
+        ],
+        [
+          1462820,
+          730870
+        ],
+        [
+          1463580,
+          730870
+        ],
+        [
+          1463580,
+          730830
+        ],
+        [
+          1464540,
+          730830
+        ],
+        [
+          1464540,
+          730870
+        ],
+        [
+          1465940,
+          730870
+        ],
+        [
+          1465940,
+          730830
+        ],
+        [
+          1466900,
+          730830
+        ],
+        [
+          1466900,
+          730870
+        ],
+        [
+          1467660,
+          730870
+        ],
+        [
+          1467660,
+          730590
+        ],
+        [
+          1468060,
+          730590
+        ],
+        [
+          1468060,
+          730290
+        ],
+        [
+          1469380,
+          730290
+        ],
+        [
+          1469380,
+          730110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 740910,
+        "right": 1468060,
+        "top": 741670
+      },
+      "polygon": [
+        [
+          1461100,
+          740910
+        ],
+        [
+          1461100,
+          741670
+        ],
+        [
+          1461860,
+          741670
+        ],
+        [
+          1461860,
+          741390
+        ],
+        [
+          1462820,
+          741390
+        ],
+        [
+          1462820,
+          741670
+        ],
+        [
+          1463580,
+          741670
+        ],
+        [
+          1463580,
+          741630
+        ],
+        [
+          1464540,
+          741630
+        ],
+        [
+          1464540,
+          741670
+        ],
+        [
+          1465940,
+          741670
+        ],
+        [
+          1465940,
+          741630
+        ],
+        [
+          1466900,
+          741630
+        ],
+        [
+          1466900,
+          741670
+        ],
+        [
+          1467660,
+          741670
+        ],
+        [
+          1467660,
+          741390
+        ],
+        [
+          1468060,
+          741390
+        ],
+        [
+          1468060,
+          740910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 751710,
+        "right": 1468060,
+        "top": 752470
+      },
+      "polygon": [
+        [
+          1461100,
+          751710
+        ],
+        [
+          1461100,
+          752470
+        ],
+        [
+          1461860,
+          752470
+        ],
+        [
+          1461860,
+          752190
+        ],
+        [
+          1462820,
+          752190
+        ],
+        [
+          1462820,
+          752470
+        ],
+        [
+          1463580,
+          752470
+        ],
+        [
+          1463580,
+          752430
+        ],
+        [
+          1464540,
+          752430
+        ],
+        [
+          1464540,
+          752470
+        ],
+        [
+          1465940,
+          752470
+        ],
+        [
+          1465940,
+          752430
+        ],
+        [
+          1466900,
+          752430
+        ],
+        [
+          1466900,
+          752470
+        ],
+        [
+          1467660,
+          752470
+        ],
+        [
+          1467660,
+          752190
+        ],
+        [
+          1468060,
+          752190
+        ],
+        [
+          1468060,
+          751710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 773310,
+        "right": 1468060,
+        "top": 774070
+      },
+      "polygon": [
+        [
+          1461100,
+          773310
+        ],
+        [
+          1461100,
+          774070
+        ],
+        [
+          1461860,
+          774070
+        ],
+        [
+          1461860,
+          773790
+        ],
+        [
+          1462820,
+          773790
+        ],
+        [
+          1462820,
+          774070
+        ],
+        [
+          1463580,
+          774070
+        ],
+        [
+          1463580,
+          774030
+        ],
+        [
+          1464540,
+          774030
+        ],
+        [
+          1464540,
+          774070
+        ],
+        [
+          1465940,
+          774070
+        ],
+        [
+          1465940,
+          774030
+        ],
+        [
+          1466900,
+          774030
+        ],
+        [
+          1466900,
+          774070
+        ],
+        [
+          1467660,
+          774070
+        ],
+        [
+          1467660,
+          773790
+        ],
+        [
+          1468060,
+          773790
+        ],
+        [
+          1468060,
+          773310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 794910,
+        "right": 1468060,
+        "top": 795670
+      },
+      "polygon": [
+        [
+          1461100,
+          794910
+        ],
+        [
+          1461100,
+          795670
+        ],
+        [
+          1461860,
+          795670
+        ],
+        [
+          1461860,
+          795390
+        ],
+        [
+          1462820,
+          795390
+        ],
+        [
+          1462820,
+          795670
+        ],
+        [
+          1463580,
+          795670
+        ],
+        [
+          1463580,
+          795630
+        ],
+        [
+          1464540,
+          795630
+        ],
+        [
+          1464540,
+          795670
+        ],
+        [
+          1465940,
+          795670
+        ],
+        [
+          1465940,
+          795630
+        ],
+        [
+          1466900,
+          795630
+        ],
+        [
+          1466900,
+          795670
+        ],
+        [
+          1467660,
+          795670
+        ],
+        [
+          1467660,
+          795390
+        ],
+        [
+          1468060,
+          795390
+        ],
+        [
+          1468060,
+          794910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 816510,
+        "right": 1468060,
+        "top": 817270
+      },
+      "polygon": [
+        [
+          1461100,
+          816510
+        ],
+        [
+          1461100,
+          817270
+        ],
+        [
+          1461860,
+          817270
+        ],
+        [
+          1461860,
+          816990
+        ],
+        [
+          1462820,
+          816990
+        ],
+        [
+          1462820,
+          817270
+        ],
+        [
+          1463580,
+          817270
+        ],
+        [
+          1463580,
+          817230
+        ],
+        [
+          1464540,
+          817230
+        ],
+        [
+          1464540,
+          817270
+        ],
+        [
+          1465940,
+          817270
+        ],
+        [
+          1465940,
+          817230
+        ],
+        [
+          1466900,
+          817230
+        ],
+        [
+          1466900,
+          817270
+        ],
+        [
+          1467660,
+          817270
+        ],
+        [
+          1467660,
+          816990
+        ],
+        [
+          1468060,
+          816990
+        ],
+        [
+          1468060,
+          816510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 838110,
+        "right": 1468060,
+        "top": 838870
+      },
+      "polygon": [
+        [
+          1461100,
+          838110
+        ],
+        [
+          1461100,
+          838870
+        ],
+        [
+          1461860,
+          838870
+        ],
+        [
+          1461860,
+          838590
+        ],
+        [
+          1462820,
+          838590
+        ],
+        [
+          1462820,
+          838870
+        ],
+        [
+          1463580,
+          838870
+        ],
+        [
+          1463580,
+          838830
+        ],
+        [
+          1464540,
+          838830
+        ],
+        [
+          1464540,
+          838870
+        ],
+        [
+          1465940,
+          838870
+        ],
+        [
+          1465940,
+          838830
+        ],
+        [
+          1466900,
+          838830
+        ],
+        [
+          1466900,
+          838870
+        ],
+        [
+          1467660,
+          838870
+        ],
+        [
+          1467660,
+          838590
+        ],
+        [
+          1468060,
+          838590
+        ],
+        [
+          1468060,
+          838110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 859710,
+        "right": 1468060,
+        "top": 860470
+      },
+      "polygon": [
+        [
+          1461100,
+          859710
+        ],
+        [
+          1461100,
+          860470
+        ],
+        [
+          1461860,
+          860470
+        ],
+        [
+          1461860,
+          860190
+        ],
+        [
+          1462820,
+          860190
+        ],
+        [
+          1462820,
+          860470
+        ],
+        [
+          1463580,
+          860470
+        ],
+        [
+          1463580,
+          860430
+        ],
+        [
+          1464540,
+          860430
+        ],
+        [
+          1464540,
+          860470
+        ],
+        [
+          1465940,
+          860470
+        ],
+        [
+          1465940,
+          860430
+        ],
+        [
+          1466900,
+          860430
+        ],
+        [
+          1466900,
+          860470
+        ],
+        [
+          1467660,
+          860470
+        ],
+        [
+          1467660,
+          860190
+        ],
+        [
+          1468060,
+          860190
+        ],
+        [
+          1468060,
+          859710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 881310,
+        "right": 1468060,
+        "top": 882070
+      },
+      "polygon": [
+        [
+          1461100,
+          881310
+        ],
+        [
+          1461100,
+          882070
+        ],
+        [
+          1461860,
+          882070
+        ],
+        [
+          1461860,
+          881790
+        ],
+        [
+          1462820,
+          881790
+        ],
+        [
+          1462820,
+          882070
+        ],
+        [
+          1463580,
+          882070
+        ],
+        [
+          1463580,
+          882030
+        ],
+        [
+          1464540,
+          882030
+        ],
+        [
+          1464540,
+          882070
+        ],
+        [
+          1465940,
+          882070
+        ],
+        [
+          1465940,
+          882030
+        ],
+        [
+          1466900,
+          882030
+        ],
+        [
+          1466900,
+          882070
+        ],
+        [
+          1467660,
+          882070
+        ],
+        [
+          1467660,
+          881790
+        ],
+        [
+          1468060,
+          881790
+        ],
+        [
+          1468060,
+          881310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 892110,
+        "right": 1468060,
+        "top": 892870
+      },
+      "polygon": [
+        [
+          1461100,
+          892110
+        ],
+        [
+          1461100,
+          892870
+        ],
+        [
+          1461860,
+          892870
+        ],
+        [
+          1461860,
+          892590
+        ],
+        [
+          1462820,
+          892590
+        ],
+        [
+          1462820,
+          892870
+        ],
+        [
+          1463580,
+          892870
+        ],
+        [
+          1463580,
+          892830
+        ],
+        [
+          1464540,
+          892830
+        ],
+        [
+          1464540,
+          892870
+        ],
+        [
+          1465940,
+          892870
+        ],
+        [
+          1465940,
+          892830
+        ],
+        [
+          1466900,
+          892830
+        ],
+        [
+          1466900,
+          892870
+        ],
+        [
+          1467660,
+          892870
+        ],
+        [
+          1467660,
+          892590
+        ],
+        [
+          1468060,
+          892590
+        ],
+        [
+          1468060,
+          892110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 913710,
+        "right": 1468060,
+        "top": 914470
+      },
+      "polygon": [
+        [
+          1461100,
+          913710
+        ],
+        [
+          1461100,
+          914470
+        ],
+        [
+          1461860,
+          914470
+        ],
+        [
+          1461860,
+          914190
+        ],
+        [
+          1462820,
+          914190
+        ],
+        [
+          1462820,
+          914470
+        ],
+        [
+          1463580,
+          914470
+        ],
+        [
+          1463580,
+          914430
+        ],
+        [
+          1464540,
+          914430
+        ],
+        [
+          1464540,
+          914470
+        ],
+        [
+          1465940,
+          914470
+        ],
+        [
+          1465940,
+          914430
+        ],
+        [
+          1466900,
+          914430
+        ],
+        [
+          1466900,
+          914470
+        ],
+        [
+          1467660,
+          914470
+        ],
+        [
+          1467660,
+          914190
+        ],
+        [
+          1468060,
+          914190
+        ],
+        [
+          1468060,
+          913710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 935310,
+        "right": 1468060,
+        "top": 936070
+      },
+      "polygon": [
+        [
+          1461100,
+          935310
+        ],
+        [
+          1461100,
+          936070
+        ],
+        [
+          1461860,
+          936070
+        ],
+        [
+          1461860,
+          935790
+        ],
+        [
+          1462820,
+          935790
+        ],
+        [
+          1462820,
+          936070
+        ],
+        [
+          1463580,
+          936070
+        ],
+        [
+          1463580,
+          936030
+        ],
+        [
+          1464540,
+          936030
+        ],
+        [
+          1464540,
+          936070
+        ],
+        [
+          1465940,
+          936070
+        ],
+        [
+          1465940,
+          936030
+        ],
+        [
+          1466900,
+          936030
+        ],
+        [
+          1466900,
+          936070
+        ],
+        [
+          1467660,
+          936070
+        ],
+        [
+          1467660,
+          935790
+        ],
+        [
+          1468060,
+          935790
+        ],
+        [
+          1468060,
+          935310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 956910,
+        "right": 1468060,
+        "top": 957670
+      },
+      "polygon": [
+        [
+          1461100,
+          956910
+        ],
+        [
+          1461100,
+          957670
+        ],
+        [
+          1461860,
+          957670
+        ],
+        [
+          1461860,
+          957390
+        ],
+        [
+          1462820,
+          957390
+        ],
+        [
+          1462820,
+          957670
+        ],
+        [
+          1463580,
+          957670
+        ],
+        [
+          1463580,
+          957630
+        ],
+        [
+          1464540,
+          957630
+        ],
+        [
+          1464540,
+          957670
+        ],
+        [
+          1465940,
+          957670
+        ],
+        [
+          1465940,
+          957630
+        ],
+        [
+          1466900,
+          957630
+        ],
+        [
+          1466900,
+          957670
+        ],
+        [
+          1467660,
+          957670
+        ],
+        [
+          1467660,
+          957390
+        ],
+        [
+          1468060,
+          957390
+        ],
+        [
+          1468060,
+          956910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 978510,
+        "right": 1468060,
+        "top": 979270
+      },
+      "polygon": [
+        [
+          1461100,
+          978510
+        ],
+        [
+          1461100,
+          979270
+        ],
+        [
+          1461860,
+          979270
+        ],
+        [
+          1461860,
+          978990
+        ],
+        [
+          1462820,
+          978990
+        ],
+        [
+          1462820,
+          979270
+        ],
+        [
+          1463580,
+          979270
+        ],
+        [
+          1463580,
+          979230
+        ],
+        [
+          1464540,
+          979230
+        ],
+        [
+          1464540,
+          979270
+        ],
+        [
+          1465940,
+          979270
+        ],
+        [
+          1465940,
+          979230
+        ],
+        [
+          1466900,
+          979230
+        ],
+        [
+          1466900,
+          979270
+        ],
+        [
+          1467660,
+          979270
+        ],
+        [
+          1467660,
+          978990
+        ],
+        [
+          1468060,
+          978990
+        ],
+        [
+          1468060,
+          978510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1000110,
+        "right": 1468060,
+        "top": 1000870
+      },
+      "polygon": [
+        [
+          1461100,
+          1000110
+        ],
+        [
+          1461100,
+          1000870
+        ],
+        [
+          1461860,
+          1000870
+        ],
+        [
+          1461860,
+          1000590
+        ],
+        [
+          1462820,
+          1000590
+        ],
+        [
+          1462820,
+          1000870
+        ],
+        [
+          1463580,
+          1000870
+        ],
+        [
+          1463580,
+          1000830
+        ],
+        [
+          1464540,
+          1000830
+        ],
+        [
+          1464540,
+          1000870
+        ],
+        [
+          1465940,
+          1000870
+        ],
+        [
+          1465940,
+          1000830
+        ],
+        [
+          1466900,
+          1000830
+        ],
+        [
+          1466900,
+          1000870
+        ],
+        [
+          1467660,
+          1000870
+        ],
+        [
+          1467660,
+          1000590
+        ],
+        [
+          1468060,
+          1000590
+        ],
+        [
+          1468060,
+          1000110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1021710,
+        "right": 1468060,
+        "top": 1022470
+      },
+      "polygon": [
+        [
+          1461100,
+          1021710
+        ],
+        [
+          1461100,
+          1022470
+        ],
+        [
+          1461860,
+          1022470
+        ],
+        [
+          1461860,
+          1022190
+        ],
+        [
+          1462820,
+          1022190
+        ],
+        [
+          1462820,
+          1022470
+        ],
+        [
+          1463580,
+          1022470
+        ],
+        [
+          1463580,
+          1022430
+        ],
+        [
+          1464540,
+          1022430
+        ],
+        [
+          1464540,
+          1022470
+        ],
+        [
+          1465940,
+          1022470
+        ],
+        [
+          1465940,
+          1022430
+        ],
+        [
+          1466900,
+          1022430
+        ],
+        [
+          1466900,
+          1022470
+        ],
+        [
+          1467660,
+          1022470
+        ],
+        [
+          1467660,
+          1022190
+        ],
+        [
+          1468060,
+          1022190
+        ],
+        [
+          1468060,
+          1021710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1032510,
+        "right": 1469380,
+        "top": 1033270
+      },
+      "polygon": [
+        [
+          1461100,
+          1032510
+        ],
+        [
+          1461100,
+          1033270
+        ],
+        [
+          1461860,
+          1033270
+        ],
+        [
+          1461860,
+          1032990
+        ],
+        [
+          1462820,
+          1032990
+        ],
+        [
+          1462820,
+          1033270
+        ],
+        [
+          1463580,
+          1033270
+        ],
+        [
+          1463580,
+          1033230
+        ],
+        [
+          1464540,
+          1033230
+        ],
+        [
+          1464540,
+          1033270
+        ],
+        [
+          1465940,
+          1033270
+        ],
+        [
+          1465940,
+          1033230
+        ],
+        [
+          1466900,
+          1033230
+        ],
+        [
+          1466900,
+          1033270
+        ],
+        [
+          1467660,
+          1033270
+        ],
+        [
+          1467660,
+          1032990
+        ],
+        [
+          1468060,
+          1032990
+        ],
+        [
+          1468060,
+          1032690
+        ],
+        [
+          1469380,
+          1032690
+        ],
+        [
+          1469380,
+          1032510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1043310,
+        "right": 1468060,
+        "top": 1044070
+      },
+      "polygon": [
+        [
+          1461100,
+          1043310
+        ],
+        [
+          1461100,
+          1044070
+        ],
+        [
+          1461860,
+          1044070
+        ],
+        [
+          1461860,
+          1043790
+        ],
+        [
+          1462820,
+          1043790
+        ],
+        [
+          1462820,
+          1044070
+        ],
+        [
+          1463580,
+          1044070
+        ],
+        [
+          1463580,
+          1044030
+        ],
+        [
+          1464540,
+          1044030
+        ],
+        [
+          1464540,
+          1044070
+        ],
+        [
+          1465940,
+          1044070
+        ],
+        [
+          1465940,
+          1044030
+        ],
+        [
+          1466900,
+          1044030
+        ],
+        [
+          1466900,
+          1044070
+        ],
+        [
+          1467660,
+          1044070
+        ],
+        [
+          1467660,
+          1043790
+        ],
+        [
+          1468060,
+          1043790
+        ],
+        [
+          1468060,
+          1043310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1054110,
+        "right": 1468060,
+        "top": 1054870
+      },
+      "polygon": [
+        [
+          1461100,
+          1054110
+        ],
+        [
+          1461100,
+          1054870
+        ],
+        [
+          1461860,
+          1054870
+        ],
+        [
+          1461860,
+          1054590
+        ],
+        [
+          1462820,
+          1054590
+        ],
+        [
+          1462820,
+          1054870
+        ],
+        [
+          1463580,
+          1054870
+        ],
+        [
+          1463580,
+          1054830
+        ],
+        [
+          1464540,
+          1054830
+        ],
+        [
+          1464540,
+          1054870
+        ],
+        [
+          1465940,
+          1054870
+        ],
+        [
+          1465940,
+          1054830
+        ],
+        [
+          1466900,
+          1054830
+        ],
+        [
+          1466900,
+          1054870
+        ],
+        [
+          1467660,
+          1054870
+        ],
+        [
+          1467660,
+          1054590
+        ],
+        [
+          1468060,
+          1054590
+        ],
+        [
+          1468060,
+          1054110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1075710,
+        "right": 1468060,
+        "top": 1076470
+      },
+      "polygon": [
+        [
+          1461100,
+          1075710
+        ],
+        [
+          1461100,
+          1076470
+        ],
+        [
+          1461860,
+          1076470
+        ],
+        [
+          1461860,
+          1076190
+        ],
+        [
+          1462820,
+          1076190
+        ],
+        [
+          1462820,
+          1076470
+        ],
+        [
+          1463580,
+          1076470
+        ],
+        [
+          1463580,
+          1076430
+        ],
+        [
+          1464540,
+          1076430
+        ],
+        [
+          1464540,
+          1076470
+        ],
+        [
+          1465940,
+          1076470
+        ],
+        [
+          1465940,
+          1076430
+        ],
+        [
+          1466900,
+          1076430
+        ],
+        [
+          1466900,
+          1076470
+        ],
+        [
+          1467660,
+          1076470
+        ],
+        [
+          1467660,
+          1076190
+        ],
+        [
+          1468060,
+          1076190
+        ],
+        [
+          1468060,
+          1075710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1097310,
+        "right": 1468060,
+        "top": 1098070
+      },
+      "polygon": [
+        [
+          1461100,
+          1097310
+        ],
+        [
+          1461100,
+          1098070
+        ],
+        [
+          1461860,
+          1098070
+        ],
+        [
+          1461860,
+          1097790
+        ],
+        [
+          1462820,
+          1097790
+        ],
+        [
+          1462820,
+          1098070
+        ],
+        [
+          1463580,
+          1098070
+        ],
+        [
+          1463580,
+          1098030
+        ],
+        [
+          1464540,
+          1098030
+        ],
+        [
+          1464540,
+          1098070
+        ],
+        [
+          1465940,
+          1098070
+        ],
+        [
+          1465940,
+          1098030
+        ],
+        [
+          1466900,
+          1098030
+        ],
+        [
+          1466900,
+          1098070
+        ],
+        [
+          1467660,
+          1098070
+        ],
+        [
+          1467660,
+          1097790
+        ],
+        [
+          1468060,
+          1097790
+        ],
+        [
+          1468060,
+          1097310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1118910,
+        "right": 1468060,
+        "top": 1119670
+      },
+      "polygon": [
+        [
+          1461100,
+          1118910
+        ],
+        [
+          1461100,
+          1119670
+        ],
+        [
+          1461860,
+          1119670
+        ],
+        [
+          1461860,
+          1119390
+        ],
+        [
+          1462820,
+          1119390
+        ],
+        [
+          1462820,
+          1119670
+        ],
+        [
+          1463580,
+          1119670
+        ],
+        [
+          1463580,
+          1119630
+        ],
+        [
+          1464540,
+          1119630
+        ],
+        [
+          1464540,
+          1119670
+        ],
+        [
+          1465940,
+          1119670
+        ],
+        [
+          1465940,
+          1119630
+        ],
+        [
+          1466900,
+          1119630
+        ],
+        [
+          1466900,
+          1119670
+        ],
+        [
+          1467660,
+          1119670
+        ],
+        [
+          1467660,
+          1119390
+        ],
+        [
+          1468060,
+          1119390
+        ],
+        [
+          1468060,
+          1118910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1140510,
+        "right": 1468060,
+        "top": 1141270
+      },
+      "polygon": [
+        [
+          1461100,
+          1140510
+        ],
+        [
+          1461100,
+          1141270
+        ],
+        [
+          1461860,
+          1141270
+        ],
+        [
+          1461860,
+          1140990
+        ],
+        [
+          1462820,
+          1140990
+        ],
+        [
+          1462820,
+          1141270
+        ],
+        [
+          1463580,
+          1141270
+        ],
+        [
+          1463580,
+          1141230
+        ],
+        [
+          1464540,
+          1141230
+        ],
+        [
+          1464540,
+          1141270
+        ],
+        [
+          1465940,
+          1141270
+        ],
+        [
+          1465940,
+          1141230
+        ],
+        [
+          1466900,
+          1141230
+        ],
+        [
+          1466900,
+          1141270
+        ],
+        [
+          1467660,
+          1141270
+        ],
+        [
+          1467660,
+          1140990
+        ],
+        [
+          1468060,
+          1140990
+        ],
+        [
+          1468060,
+          1140510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1162110,
+        "right": 1468060,
+        "top": 1162870
+      },
+      "polygon": [
+        [
+          1461100,
+          1162110
+        ],
+        [
+          1461100,
+          1162870
+        ],
+        [
+          1461860,
+          1162870
+        ],
+        [
+          1461860,
+          1162590
+        ],
+        [
+          1462820,
+          1162590
+        ],
+        [
+          1462820,
+          1162870
+        ],
+        [
+          1463580,
+          1162870
+        ],
+        [
+          1463580,
+          1162830
+        ],
+        [
+          1464540,
+          1162830
+        ],
+        [
+          1464540,
+          1162870
+        ],
+        [
+          1465940,
+          1162870
+        ],
+        [
+          1465940,
+          1162830
+        ],
+        [
+          1466900,
+          1162830
+        ],
+        [
+          1466900,
+          1162870
+        ],
+        [
+          1467660,
+          1162870
+        ],
+        [
+          1467660,
+          1162590
+        ],
+        [
+          1468060,
+          1162590
+        ],
+        [
+          1468060,
+          1162110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1183710,
+        "right": 1468060,
+        "top": 1184470
+      },
+      "polygon": [
+        [
+          1461100,
+          1183710
+        ],
+        [
+          1461100,
+          1184470
+        ],
+        [
+          1461860,
+          1184470
+        ],
+        [
+          1461860,
+          1184190
+        ],
+        [
+          1462820,
+          1184190
+        ],
+        [
+          1462820,
+          1184470
+        ],
+        [
+          1463580,
+          1184470
+        ],
+        [
+          1463580,
+          1184430
+        ],
+        [
+          1464540,
+          1184430
+        ],
+        [
+          1464540,
+          1184470
+        ],
+        [
+          1465940,
+          1184470
+        ],
+        [
+          1465940,
+          1184430
+        ],
+        [
+          1466900,
+          1184430
+        ],
+        [
+          1466900,
+          1184470
+        ],
+        [
+          1467660,
+          1184470
+        ],
+        [
+          1467660,
+          1184190
+        ],
+        [
+          1468060,
+          1184190
+        ],
+        [
+          1468060,
+          1183710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1194510,
+        "right": 1468060,
+        "top": 1195270
+      },
+      "polygon": [
+        [
+          1461100,
+          1194510
+        ],
+        [
+          1461100,
+          1195270
+        ],
+        [
+          1461860,
+          1195270
+        ],
+        [
+          1461860,
+          1194990
+        ],
+        [
+          1462820,
+          1194990
+        ],
+        [
+          1462820,
+          1195270
+        ],
+        [
+          1463580,
+          1195270
+        ],
+        [
+          1463580,
+          1195230
+        ],
+        [
+          1464540,
+          1195230
+        ],
+        [
+          1464540,
+          1195270
+        ],
+        [
+          1465940,
+          1195270
+        ],
+        [
+          1465940,
+          1195230
+        ],
+        [
+          1466900,
+          1195230
+        ],
+        [
+          1466900,
+          1195270
+        ],
+        [
+          1467660,
+          1195270
+        ],
+        [
+          1467660,
+          1194990
+        ],
+        [
+          1468060,
+          1194990
+        ],
+        [
+          1468060,
+          1194510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1216110,
+        "right": 1468060,
+        "top": 1216870
+      },
+      "polygon": [
+        [
+          1461100,
+          1216110
+        ],
+        [
+          1461100,
+          1216870
+        ],
+        [
+          1461860,
+          1216870
+        ],
+        [
+          1461860,
+          1216590
+        ],
+        [
+          1462820,
+          1216590
+        ],
+        [
+          1462820,
+          1216870
+        ],
+        [
+          1463580,
+          1216870
+        ],
+        [
+          1463580,
+          1216830
+        ],
+        [
+          1464540,
+          1216830
+        ],
+        [
+          1464540,
+          1216870
+        ],
+        [
+          1465940,
+          1216870
+        ],
+        [
+          1465940,
+          1216830
+        ],
+        [
+          1466900,
+          1216830
+        ],
+        [
+          1466900,
+          1216870
+        ],
+        [
+          1467660,
+          1216870
+        ],
+        [
+          1467660,
+          1216590
+        ],
+        [
+          1468060,
+          1216590
+        ],
+        [
+          1468060,
+          1216110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1237710,
+        "right": 1468060,
+        "top": 1238470
+      },
+      "polygon": [
+        [
+          1461100,
+          1237710
+        ],
+        [
+          1461100,
+          1238470
+        ],
+        [
+          1461860,
+          1238470
+        ],
+        [
+          1461860,
+          1238190
+        ],
+        [
+          1462820,
+          1238190
+        ],
+        [
+          1462820,
+          1238470
+        ],
+        [
+          1463580,
+          1238470
+        ],
+        [
+          1463580,
+          1238430
+        ],
+        [
+          1464540,
+          1238430
+        ],
+        [
+          1464540,
+          1238470
+        ],
+        [
+          1465940,
+          1238470
+        ],
+        [
+          1465940,
+          1238430
+        ],
+        [
+          1466900,
+          1238430
+        ],
+        [
+          1466900,
+          1238470
+        ],
+        [
+          1467660,
+          1238470
+        ],
+        [
+          1467660,
+          1238190
+        ],
+        [
+          1468060,
+          1238190
+        ],
+        [
+          1468060,
+          1237710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1259310,
+        "right": 1468060,
+        "top": 1260070
+      },
+      "polygon": [
+        [
+          1461100,
+          1259310
+        ],
+        [
+          1461100,
+          1260070
+        ],
+        [
+          1461860,
+          1260070
+        ],
+        [
+          1461860,
+          1259790
+        ],
+        [
+          1462820,
+          1259790
+        ],
+        [
+          1462820,
+          1260070
+        ],
+        [
+          1463580,
+          1260070
+        ],
+        [
+          1463580,
+          1260030
+        ],
+        [
+          1464540,
+          1260030
+        ],
+        [
+          1464540,
+          1260070
+        ],
+        [
+          1465940,
+          1260070
+        ],
+        [
+          1465940,
+          1260030
+        ],
+        [
+          1466900,
+          1260030
+        ],
+        [
+          1466900,
+          1260070
+        ],
+        [
+          1467660,
+          1260070
+        ],
+        [
+          1467660,
+          1259790
+        ],
+        [
+          1468060,
+          1259790
+        ],
+        [
+          1468060,
+          1259310
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1280910,
+        "right": 1468060,
+        "top": 1281670
+      },
+      "polygon": [
+        [
+          1461100,
+          1280910
+        ],
+        [
+          1461100,
+          1281670
+        ],
+        [
+          1461860,
+          1281670
+        ],
+        [
+          1461860,
+          1281390
+        ],
+        [
+          1462820,
+          1281390
+        ],
+        [
+          1462820,
+          1281670
+        ],
+        [
+          1463580,
+          1281670
+        ],
+        [
+          1463580,
+          1281630
+        ],
+        [
+          1464540,
+          1281630
+        ],
+        [
+          1464540,
+          1281670
+        ],
+        [
+          1465940,
+          1281670
+        ],
+        [
+          1465940,
+          1281630
+        ],
+        [
+          1466900,
+          1281630
+        ],
+        [
+          1466900,
+          1281670
+        ],
+        [
+          1467660,
+          1281670
+        ],
+        [
+          1467660,
+          1281390
+        ],
+        [
+          1468060,
+          1281390
+        ],
+        [
+          1468060,
+          1280910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1302510,
+        "right": 1468060,
+        "top": 1303270
+      },
+      "polygon": [
+        [
+          1461100,
+          1302510
+        ],
+        [
+          1461100,
+          1303270
+        ],
+        [
+          1461860,
+          1303270
+        ],
+        [
+          1461860,
+          1302990
+        ],
+        [
+          1462820,
+          1302990
+        ],
+        [
+          1462820,
+          1303270
+        ],
+        [
+          1463580,
+          1303270
+        ],
+        [
+          1463580,
+          1303230
+        ],
+        [
+          1464540,
+          1303230
+        ],
+        [
+          1464540,
+          1303270
+        ],
+        [
+          1465940,
+          1303270
+        ],
+        [
+          1465940,
+          1303230
+        ],
+        [
+          1466900,
+          1303230
+        ],
+        [
+          1466900,
+          1303270
+        ],
+        [
+          1467660,
+          1303270
+        ],
+        [
+          1467660,
+          1302990
+        ],
+        [
+          1468060,
+          1302990
+        ],
+        [
+          1468060,
+          1302510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1324110,
+        "right": 1468060,
+        "top": 1324870
+      },
+      "polygon": [
+        [
+          1461100,
+          1324110
+        ],
+        [
+          1461100,
+          1324870
+        ],
+        [
+          1461860,
+          1324870
+        ],
+        [
+          1461860,
+          1324590
+        ],
+        [
+          1462820,
+          1324590
+        ],
+        [
+          1462820,
+          1324870
+        ],
+        [
+          1463580,
+          1324870
+        ],
+        [
+          1463580,
+          1324830
+        ],
+        [
+          1464540,
+          1324830
+        ],
+        [
+          1464540,
+          1324870
+        ],
+        [
+          1465940,
+          1324870
+        ],
+        [
+          1465940,
+          1324830
+        ],
+        [
+          1466900,
+          1324830
+        ],
+        [
+          1466900,
+          1324870
+        ],
+        [
+          1467660,
+          1324870
+        ],
+        [
+          1467660,
+          1324590
+        ],
+        [
+          1468060,
+          1324590
+        ],
+        [
+          1468060,
+          1324110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1334910,
+        "right": 1469380,
+        "top": 1335670
+      },
+      "polygon": [
+        [
+          1461100,
+          1334910
+        ],
+        [
+          1461100,
+          1335670
+        ],
+        [
+          1461860,
+          1335670
+        ],
+        [
+          1461860,
+          1335390
+        ],
+        [
+          1462820,
+          1335390
+        ],
+        [
+          1462820,
+          1335670
+        ],
+        [
+          1463580,
+          1335670
+        ],
+        [
+          1463580,
+          1335630
+        ],
+        [
+          1464540,
+          1335630
+        ],
+        [
+          1464540,
+          1335670
+        ],
+        [
+          1465940,
+          1335670
+        ],
+        [
+          1465940,
+          1335630
+        ],
+        [
+          1466900,
+          1335630
+        ],
+        [
+          1466900,
+          1335670
+        ],
+        [
+          1467660,
+          1335670
+        ],
+        [
+          1467660,
+          1335390
+        ],
+        [
+          1468060,
+          1335390
+        ],
+        [
+          1468060,
+          1335090
+        ],
+        [
+          1469380,
+          1335090
+        ],
+        [
+          1469380,
+          1334910
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1345710,
+        "right": 1468060,
+        "top": 1346470
+      },
+      "polygon": [
+        [
+          1461100,
+          1345710
+        ],
+        [
+          1461100,
+          1346470
+        ],
+        [
+          1461860,
+          1346470
+        ],
+        [
+          1461860,
+          1346190
+        ],
+        [
+          1462820,
+          1346190
+        ],
+        [
+          1462820,
+          1346470
+        ],
+        [
+          1463580,
+          1346470
+        ],
+        [
+          1463580,
+          1346430
+        ],
+        [
+          1464540,
+          1346430
+        ],
+        [
+          1464540,
+          1346470
+        ],
+        [
+          1465940,
+          1346470
+        ],
+        [
+          1465940,
+          1346430
+        ],
+        [
+          1466900,
+          1346430
+        ],
+        [
+          1466900,
+          1346470
+        ],
+        [
+          1467660,
+          1346470
+        ],
+        [
+          1467660,
+          1346190
+        ],
+        [
+          1468060,
+          1346190
+        ],
+        [
+          1468060,
+          1345710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1356510,
+        "right": 1468060,
+        "top": 1357270
+      },
+      "polygon": [
+        [
+          1461100,
+          1356510
+        ],
+        [
+          1461100,
+          1357270
+        ],
+        [
+          1461860,
+          1357270
+        ],
+        [
+          1461860,
+          1356990
+        ],
+        [
+          1462820,
+          1356990
+        ],
+        [
+          1462820,
+          1357270
+        ],
+        [
+          1463580,
+          1357270
+        ],
+        [
+          1463580,
+          1357230
+        ],
+        [
+          1464540,
+          1357230
+        ],
+        [
+          1464540,
+          1357270
+        ],
+        [
+          1465940,
+          1357270
+        ],
+        [
+          1465940,
+          1357230
+        ],
+        [
+          1466900,
+          1357230
+        ],
+        [
+          1466900,
+          1357270
+        ],
+        [
+          1467660,
+          1357270
+        ],
+        [
+          1467660,
+          1356990
+        ],
+        [
+          1468060,
+          1356990
+        ],
+        [
+          1468060,
+          1356510
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1378110,
+        "right": 1468060,
+        "top": 1378870
+      },
+      "polygon": [
+        [
+          1461100,
+          1378110
+        ],
+        [
+          1461100,
+          1378870
+        ],
+        [
+          1461860,
+          1378870
+        ],
+        [
+          1461860,
+          1378590
+        ],
+        [
+          1462820,
+          1378590
+        ],
+        [
+          1462820,
+          1378870
+        ],
+        [
+          1463580,
+          1378870
+        ],
+        [
+          1463580,
+          1378830
+        ],
+        [
+          1464540,
+          1378830
+        ],
+        [
+          1464540,
+          1378870
+        ],
+        [
+          1465940,
+          1378870
+        ],
+        [
+          1465940,
+          1378830
+        ],
+        [
+          1466900,
+          1378830
+        ],
+        [
+          1466900,
+          1378870
+        ],
+        [
+          1467660,
+          1378870
+        ],
+        [
+          1467660,
+          1378590
+        ],
+        [
+          1468060,
+          1378590
+        ],
+        [
+          1468060,
+          1378110
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1461100,
+        "bottom": 1399710,
+        "right": 1468060,
+        "top": 1400470
+      },
+      "polygon": [
+        [
+          1461100,
+          1399710
+        ],
+        [
+          1461100,
+          1400470
+        ],
+        [
+          1461860,
+          1400470
+        ],
+        [
+          1461860,
+          1400190
+        ],
+        [
+          1462820,
+          1400190
+        ],
+        [
+          1462820,
+          1400470
+        ],
+        [
+          1463580,
+          1400470
+        ],
+        [
+          1463580,
+          1400430
+        ],
+        [
+          1464540,
+          1400430
+        ],
+        [
+          1464540,
+          1400470
+        ],
+        [
+          1465940,
+          1400470
+        ],
+        [
+          1465940,
+          1400430
+        ],
+        [
+          1466900,
+          1400430
+        ],
+        [
+          1466900,
+          1400470
+        ],
+        [
+          1467660,
+          1400470
+        ],
+        [
+          1467660,
+          1400190
+        ],
+        [
+          1468060,
+          1400190
+        ],
+        [
+          1468060,
+          1399710
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1467820,
+        "bottom": 741390,
+        "right": 1468860,
+        "top": 741390
+      },
+      "polygon": [
+        [
+          1467820,
+          741390
+        ],
+        [
+          1468860,
+          741390
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1467820,
+        "bottom": 1043790,
+        "right": 1468860,
+        "top": 1043790
+      },
+      "polygon": [
+        [
+          1467820,
+          1043790
+        ],
+        [
+          1468860,
+          1043790
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1467820,
+        "bottom": 1346190,
+        "right": 1468860,
+        "top": 1346190
+      },
+      "polygon": [
+        [
+          1467820,
+          1346190
+        ],
+        [
+          1468860,
+          1346190
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1468620,
+        "bottom": 741390,
+        "right": 1469380,
+        "top": 741670
+      },
+      "polygon": [
+        [
+          1468620,
+          741390
+        ],
+        [
+          1468620,
+          741670
+        ],
+        [
+          1469380,
+          741670
+        ],
+        [
+          1469380,
+          741390
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1468620,
+        "bottom": 1043790,
+        "right": 1469380,
+        "top": 1044070
+      },
+      "polygon": [
+        [
+          1468620,
+          1043790
+        ],
+        [
+          1468620,
+          1044070
+        ],
+        [
+          1469380,
+          1044070
+        ],
+        [
+          1469380,
+          1043790
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.enclosing.comp.1",
+      "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+      "check": "enclosing",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": "sram_bitcell_6t",
+      "source_path": [
+        "sram_256x32",
+        "sram_64x64_half",
+        "sram_bitcell_6t"
+      ],
+      "bbox": {
+        "left": 1468620,
+        "bottom": 1346190,
+        "right": 1469380,
+        "top": 1346470
+      },
+      "polygon": [
+        [
+          1468620,
+          1346190
+        ],
+        [
+          1468620,
+          1346470
+        ],
+        [
+          1469380,
+          1346470
+        ],
+        [
+          1469380,
+          1346190
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 129902,
+        "bottom": 862350,
+        "right": 133558,
+        "top": 862730
+      },
+      "polygon": [
+        [
+          129902,
+          862350
+        ],
+        [
+          131040,
+          862730
+        ],
+        [
+          133558,
+          862730
+        ],
+        [
+          132420,
+          862350
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 129902,
+        "bottom": 1164750,
+        "right": 133558,
+        "top": 1165130
+      },
+      "polygon": [
+        [
+          129902,
+          1164750
+        ],
+        [
+          131040,
+          1165130
+        ],
+        [
+          133558,
+          1165130
+        ],
+        [
+          132420,
+          1164750
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 129909,
+        "bottom": 931490,
+        "right": 133551,
+        "top": 931890
+      },
+      "polygon": [
+        [
+          131040,
+          931490
+        ],
+        [
+          129909,
+          931890
+        ],
+        [
+          132420,
+          931890
+        ],
+        [
+          133551,
+          931490
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 129909,
+        "bottom": 1233890,
+        "right": 133551,
+        "top": 1234290
+      },
+      "polygon": [
+        [
+          131040,
+          1233890
+        ],
+        [
+          129909,
+          1234290
+        ],
+        [
+          132420,
+          1234290
+        ],
+        [
+          133551,
+          1233890
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 130560,
+        "bottom": 1023630,
+        "right": 132900,
+        "top": 1024730
+      },
+      "polygon": [
+        [
+          130560,
+          1023630
+        ],
+        [
+          131040,
+          1024730
+        ],
+        [
+          132900,
+          1024730
+        ],
+        [
+          132420,
+          1023630
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 130560,
+        "bottom": 1326030,
+        "right": 132900,
+        "top": 1327130
+      },
+      "polygon": [
+        [
+          130560,
+          1326030
+        ],
+        [
+          131040,
+          1327130
+        ],
+        [
+          132900,
+          1327130
+        ],
+        [
+          132420,
+          1326030
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 130609,
+        "bottom": 769490,
+        "right": 132851,
+        "top": 770610
+      },
+      "polygon": [
+        [
+          131040,
+          769490
+        ],
+        [
+          130609,
+          770610
+        ],
+        [
+          132420,
+          770610
+        ],
+        [
+          132851,
+          769490
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 130609,
+        "bottom": 1071890,
+        "right": 132851,
+        "top": 1073010
+      },
+      "polygon": [
+        [
+          131040,
+          1071890
+        ],
+        [
+          130609,
+          1073010
+        ],
+        [
+          132420,
+          1073010
+        ],
+        [
+          132851,
+          1071890
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 130609,
+        "bottom": 1374290,
+        "right": 132851,
+        "top": 1375410
+      },
+      "polygon": [
+        [
+          131040,
+          1374290
+        ],
+        [
+          130609,
+          1375410
+        ],
+        [
+          132420,
+          1375410
+        ],
+        [
+          132851,
+          1374290
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1466922,
+        "bottom": 862350,
+        "right": 1470838,
+        "top": 862730
+      },
+      "polygon": [
+        [
+          1468060,
+          862350
+        ],
+        [
+          1466922,
+          862730
+        ],
+        [
+          1469700,
+          862730
+        ],
+        [
+          1470838,
+          862350
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1466922,
+        "bottom": 1164750,
+        "right": 1470838,
+        "top": 1165130
+      },
+      "polygon": [
+        [
+          1468060,
+          1164750
+        ],
+        [
+          1466922,
+          1165130
+        ],
+        [
+          1469700,
+          1165130
+        ],
+        [
+          1470838,
+          1164750
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1466929,
+        "bottom": 931490,
+        "right": 1470831,
+        "top": 931890
+      },
+      "polygon": [
+        [
+          1466929,
+          931490
+        ],
+        [
+          1468060,
+          931890
+        ],
+        [
+          1470831,
+          931890
+        ],
+        [
+          1469700,
+          931490
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1466929,
+        "bottom": 1233890,
+        "right": 1470831,
+        "top": 1234290
+      },
+      "polygon": [
+        [
+          1466929,
+          1233890
+        ],
+        [
+          1468060,
+          1234290
+        ],
+        [
+          1470831,
+          1234290
+        ],
+        [
+          1469700,
+          1233890
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1467580,
+        "bottom": 1023630,
+        "right": 1470180,
+        "top": 1024730
+      },
+      "polygon": [
+        [
+          1468060,
+          1023630
+        ],
+        [
+          1467580,
+          1024730
+        ],
+        [
+          1469700,
+          1024730
+        ],
+        [
+          1470180,
+          1023630
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1467580,
+        "bottom": 1326030,
+        "right": 1470180,
+        "top": 1327130
+      },
+      "polygon": [
+        [
+          1468060,
+          1326030
+        ],
+        [
+          1467580,
+          1327130
+        ],
+        [
+          1469700,
+          1327130
+        ],
+        [
+          1470180,
+          1326030
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1467629,
+        "bottom": 769490,
+        "right": 1470131,
+        "top": 770610
+      },
+      "polygon": [
+        [
+          1467629,
+          769490
+        ],
+        [
+          1468060,
+          770610
+        ],
+        [
+          1470131,
+          770610
+        ],
+        [
+          1469700,
+          769490
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1467629,
+        "bottom": 1071890,
+        "right": 1470131,
+        "top": 1073010
+      },
+      "polygon": [
+        [
+          1467629,
+          1071890
+        ],
+        [
+          1468060,
+          1073010
+        ],
+        [
+          1470131,
+          1073010
+        ],
+        [
+          1469700,
+          1071890
+        ]
+      ]
+    },
+    {
+      "rule": "nwell.space.1",
+      "description": "minimum Nwell spacing (equipotential, 3.3V)",
+      "check": "space",
+      "layer": "Nwell",
+      "cell": "sram_256x32_wrap",
+      "source_cell": null,
+      "source_path": null,
+      "bbox": {
+        "left": 1467629,
+        "bottom": 1374290,
+        "right": 1470131,
+        "top": 1375410
+      },
+      "polygon": [
+        [
+          1467629,
+          1374290
+        ],
+        [
+          1468060,
+          1375410
+        ],
+        [
+          1470131,
+          1375410
+        ],
+        [
+          1469700,
+          1374290
+        ]
+      ]
+    }
+  ],
+  "coverage": {
+    "deck_layers": [
+      "11/39",
+      "12/0",
+      "21/0",
+      "22/0",
+      "24/0",
+      "30/0",
+      "31/0",
+      "32/0",
+      "33/0",
+      "34/0",
+      "35/0",
+      "36/0",
+      "37/0",
+      "38/0",
+      "40/0",
+      "41/0",
+      "42/0",
+      "46/0",
+      "49/0",
+      "53/0",
+      "55/0",
+      "62/0",
+      "75/0",
+      "80/5",
+      "81/0",
+      "100/8",
+      "108/5",
+      "110/5",
+      "112/1",
+      "115/5",
+      "117/5",
+      "117/10",
+      "125/5",
+      "127/5",
+      "166/5",
+      "167/5",
+      "204/0",
+      "210/0",
+      "226/0",
+      "241/0"
+    ],
+    "layers_checked": [
+      "21/0",
+      "22/0",
+      "30/0",
+      "31/0",
+      "32/0",
+      "33/0",
+      "34/0",
+      "35/0",
+      "36/0",
+      "38/0",
+      "40/0",
+      "41/0",
+      "42/0",
+      "46/0",
+      "55/0",
+      "81/0",
+      "112/1",
+      "115/5",
+      "204/0"
+    ],
+    "layers_in_stream_without_rules": [
+      "0/0",
+      "21/10",
+      "34/10",
+      "36/10",
+      "42/10",
+      "63/63",
+      "81/10",
+      "204/10"
+    ],
+    "rules_checked": [
+      "comp.coverage.1",
+      "comp.enclosing.contact.1",
+      "comp.ongrid.1",
+      "comp.space.1",
+      "comp.space.mv.1",
+      "comp.tap_distance.nwell.lv.1",
+      "comp.tap_distance.nwell.mv.1",
+      "comp.tap_distance.psub.lv.1",
+      "comp.tap_distance.psub.mv.1",
+      "comp.width.1",
+      "comp.width.mv.1",
+      "contact.ongrid.1",
+      "contact.space.1",
+      "contact.width.1",
+      "diode_mk.ongrid.1",
+      "dualgate.ongrid.1",
+      "dualgate.space.1",
+      "dualgate.width.1",
+      "metal1.enclosing.contact.1",
+      "metal1.enclosing.via1.1",
+      "metal1.ongrid.1",
+      "metal1.space.1",
+      "metal1.width.1",
+      "metal2.enclosing.via1.1",
+      "metal2.enclosing.via2.1",
+      "metal2.ongrid.1",
+      "metal2.space.1",
+      "metal2.width.1",
+      "metal3.enclosing.via2.1",
+      "metal3.enclosing.via3.1",
+      "metal3.ongrid.1",
+      "metal3.space.1",
+      "metal3.width.1",
+      "metal4.enclosing.via3.1",
+      "metal4.enclosing.via4.1",
+      "metal4.ongrid.1",
+      "metal4.space.1",
+      "metal4.width.1",
+      "metal5.enclosing.via4.1",
+      "metal5.ongrid.1",
+      "metal5.space.1",
+      "metal5.width.1",
+      "nplus.enclosing.comp.1",
+      "nplus.enclosing.poly2.1",
+      "nplus.ongrid.1",
+      "nplus.space.1",
+      "nplus.space.pcomp.1",
+      "nplus.space.pcomp.far.1",
+      "nplus.width.1",
+      "nwell.enclosing.comp.1",
+      "nwell.ongrid.1",
+      "nwell.space.1",
+      "poly2.enclosing.contact.1",
+      "poly2.ongrid.1",
+      "poly2.space.1",
+      "poly2.width.1",
+      "pplus.enclosing.comp.1",
+      "pplus.enclosing.comp.far.1",
+      "pplus.enclosing.poly2.1",
+      "pplus.ongrid.1",
+      "pplus.space.1",
+      "pplus.space.ncomp.1",
+      "pplus.width.1",
+      "via1.ongrid.1",
+      "via1.space.1",
+      "via1.width.1",
+      "via2.ongrid.1",
+      "via2.space.1",
+      "via2.width.1",
+      "via3.ongrid.1",
+      "via3.space.1",
+      "via3.width.1",
+      "via4.ongrid.1",
+      "via4.space.1",
+      "via4.width.1"
+    ],
+    "rules_skipped": [
+      "bjt.separation.comp.1",
+      "cap_mk.ongrid.1",
+      "comp.separation.guard_ring_mk.1",
+      "comp.width.moscap.1",
+      "dnwell.ongrid.1",
+      "drc_bjt.ongrid.1",
+      "efuse_mk.enclosing.lvs_source.1",
+      "efuse_mk.ongrid.1",
+      "efuse_mk.space.1",
+      "esd.area.1",
+      "esd.holes_area.1",
+      "esd.overlap.comp.1",
+      "esd.separation.nplus.1",
+      "esd.separation.pplus.1",
+      "esd.space.1",
+      "esd.width.1",
+      "fusetop.ongrid.1",
+      "ldmos_xtor.enclosing.mvpsd.1",
+      "metal1.separation.guard_ring_mk.1",
+      "metal2.separation.guard_ring_mk.1",
+      "metal3.separation.guard_ring_mk.1",
+      "metal4.separation.guard_ring_mk.1",
+      "metal5.separation.guard_ring_mk.1",
+      "metaltop.ongrid.1",
+      "metaltop.separation.guard_ring_mk.1",
+      "metaltop.space.1",
+      "metaltop.width.1",
+      "mim.enclosing.fusetop.1",
+      "mim.enclosing.via4.1",
+      "mim.space.1",
+      "mim_l_mk.ongrid.1",
+      "mvpsd.ongrid.1",
+      "mvsd.ongrid.1",
+      "mvsd.separation.dnwell.1",
+      "mvsd.width.1",
+      "nwell.separation.guard_ring_mk.1",
+      "pad.enclosing.metal5.1",
+      "pad.ongrid.1",
+      "plfuse.ongrid.1",
+      "plfuse.separation.comp.1",
+      "plfuse.separation.esd.1",
+      "plfuse.separation.nplus.1",
+      "plfuse.separation.resistor.1",
+      "plfuse.separation.sab.1",
+      "poly2.enclosing.sab.1",
+      "poly2.separation.guard_ring_mk.1",
+      "res_mk.ongrid.1",
+      "resistor.ongrid.1",
+      "sab.area.1",
+      "sab.ongrid.1",
+      "sab.separation.contact.1",
+      "sab.space.1",
+      "sab.width.1"
+    ],
+    "voltage_domain_warnings": [
+      {
+        "marker": "55/0",
+        "description": "Dualgate (55/0) marks gf180mcu's 5V/6V thick-oxide voltage domain. This curated deck models it for the DF.1a/DF.3a COMP width/space rules, the Dualgate DV.2/DV.5 width/space rules (issue #3791), (issue #1111) MOS device recognition/model binding (nfet_06v0/pfet_06v0 under --pdk) and (issue #8351) the ppolyf_u_{1k,2k,3k}_6p0 poly-resistor selection; the other Dualgate DV rules and _MV columns are listed in coverage.unmodeled_rules, and every other DRC rule still applies the 3.3V/_LV thresholds regardless of Dualgate's presence (e.g. DF.6 COMP extend beyond gate 0.24 vs. 0.40, PL.5a/PL.5b field poly to COMP 0.10 vs. 0.30 -- all in um, and neither transcribed in this deck yet). The DF.13/DF.14 tap-distance rules read it as the MV (15 um) selector (comp.tap_distance.{nwell,psub}.mv.1)."
+      }
+    ],
+    "unchecked_rules": [],
+    "marker_blind_layers_in_stream": [],
+    "deck_scope": [
+      "10.4.2 MIM Option B",
+      "10.7 DRC_BJT Mark Layer",
+      "7.12 Contact",
+      "7.13 Metaln",
+      "7.14 Vian",
+      "7.15 MetalTop",
+      "7.4 Nwell",
+      "7.5 Comp",
+      "7.7 Poly2",
+      "7.8 Nplus",
+      "7.9 Pplus",
+      "9.1 Bond Pad",
+      "EF",
+      "ESD",
+      "GR",
+      "MDN",
+      "MDP",
+      "OFFGRID",
+      "SB"
+    ],
+    "unmodeled_rules": [
+      "CO.6a",
+      "CO.6b",
+      "DF.15a_MV",
+      "DF.15b_MV",
+      "DF.16_MV",
+      "DF.17_MV",
+      "DF.19_MV",
+      "DF.1b_MV",
+      "DF.2a_MV",
+      "DF.3c_MV",
+      "DF.4a_MV",
+      "DF.4b_MV",
+      "DF.4c_MV",
+      "DF.4d_MV",
+      "DF.4e_MV",
+      "DF.5_MV",
+      "DF.6_MV",
+      "DF.7_MV",
+      "DF.8_MV",
+      "DV.1",
+      "DV.3",
+      "DV.6",
+      "DV.7",
+      "DV.8",
+      "DV.9",
+      "EF.01",
+      "EF.02",
+      "EF.03",
+      "EF.04a",
+      "EF.04b",
+      "EF.04c",
+      "EF.04d",
+      "EF.05",
+      "EF.06",
+      "EF.07",
+      "EF.08",
+      "EF.09",
+      "EF.10",
+      "EF.11",
+      "EF.12",
+      "EF.13",
+      "EF.15",
+      "EF.16a",
+      "EF.16b",
+      "EF.18",
+      "EF.19",
+      "EF.21",
+      "EF.22a",
+      "EF.22b",
+      "ESD.10",
+      "ESD.3a",
+      "ESD.3b",
+      "ESD.4a",
+      "ESD.6",
+      "ESD.7",
+      "ESD.9",
+      "ESD.pl",
+      "GR.1",
+      "GR.11",
+      "GR.3",
+      "GR.4",
+      "GR.6",
+      "LPW.1_MV",
+      "LPW.2a_MV",
+      "LPW.2b_MV",
+      "M1.2b",
+      "M2.2b",
+      "M3.2b",
+      "M4.2b",
+      "M5.2b",
+      "MDN.10a",
+      "MDN.10b",
+      "MDN.10c",
+      "MDN.10d",
+      "MDN.10ei",
+      "MDN.10eii",
+      "MDN.10f",
+      "MDN.11",
+      "MDN.12",
+      "MDN.13a",
+      "MDN.13b",
+      "MDN.13c",
+      "MDN.13d",
+      "MDN.15a",
+      "MDN.15b",
+      "MDN.17",
+      "MDN.2a",
+      "MDN.2b",
+      "MDN.3a",
+      "MDN.3b",
+      "MDN.4a",
+      "MDN.4b",
+      "MDN.5ai",
+      "MDN.5aii",
+      "MDN.5b",
+      "MDN.5c",
+      "MDN.6",
+      "MDN.6a",
+      "MDN.7",
+      "MDN.7a",
+      "MDN.8a",
+      "MDN.8b",
+      "MDN.9",
+      "MDP.1",
+      "MDP.10",
+      "MDP.10a",
+      "MDP.10b",
+      "MDP.11",
+      "MDP.12",
+      "MDP.13a",
+      "MDP.13b",
+      "MDP.13c",
+      "MDP.15",
+      "MDP.16a",
+      "MDP.16b",
+      "MDP.17a",
+      "MDP.17c",
+      "MDP.1a",
+      "MDP.2",
+      "MDP.3",
+      "MDP.3ai",
+      "MDP.3aii",
+      "MDP.3b",
+      "MDP.3c",
+      "MDP.3d",
+      "MDP.4",
+      "MDP.4a",
+      "MDP.4b",
+      "MDP.5",
+      "MDP.5a",
+      "MDP.6a",
+      "MDP.7",
+      "MDP.8",
+      "MDP.9a",
+      "MDP.9b",
+      "MDP.9c",
+      "MDP.9d",
+      "MDP.9ei",
+      "MDP.9eii",
+      "MDP.9f",
+      "MSLOT.1",
+      "MSLOT.2",
+      "MSLOT.3",
+      "MSLOT.4",
+      "MSLOT.5",
+      "MSLOT.6",
+      "MSLOT.7",
+      "MSLOT.8",
+      "MT.2b",
+      "MT.3",
+      "MT.4",
+      "MT30.1a",
+      "MT30.1b",
+      "MT30.2",
+      "MT30.3",
+      "MT30.4",
+      "MT30.5",
+      "MT30.6",
+      "MT30.7",
+      "MT30.8",
+      "NW.1a_MV",
+      "NW.1b_MV",
+      "NW.2a_MV",
+      "NW.2b_MV",
+      "NW.5_MV",
+      "NW.6_MV",
+      "NW.7_MV",
+      "PAD.1",
+      "PAD.10",
+      "PAD.11",
+      "PAD.12",
+      "PAD.13",
+      "PAD.14",
+      "PAD.15",
+      "PAD.16",
+      "PAD.17",
+      "PAD.18",
+      "PAD.19a",
+      "PAD.19b",
+      "PAD.2",
+      "PAD.20",
+      "PAD.5",
+      "PAD.6",
+      "PAD.7",
+      "PAD.8",
+      "PAD.9",
+      "PL.1_MV",
+      "PL.1a_MV",
+      "PL.2_MV",
+      "PL.3b_MV",
+      "PL.4_MV",
+      "PL.5a_MV",
+      "PL.5b_MV",
+      "PL.7_MV",
+      "V1.3c",
+      "V1.3d",
+      "V1.4b",
+      "V1.4c",
+      "V2.3c",
+      "V2.3d",
+      "V2.4b",
+      "V2.4c",
+      "V3.3c",
+      "V3.3d",
+      "V3.4b",
+      "V3.4c",
+      "V4.3c",
+      "V4.3d",
+      "V4.4b",
+      "V4.4c"
+    ],
+    "schema_version": 1,
+    "known": true,
+    "checked": [
+      "comp.coverage.1",
+      "comp.enclosing.contact.1",
+      "comp.ongrid.1",
+      "comp.space.1",
+      "comp.space.mv.1",
+      "comp.tap_distance.nwell.lv.1",
+      "comp.tap_distance.nwell.mv.1",
+      "comp.tap_distance.psub.lv.1",
+      "comp.tap_distance.psub.mv.1",
+      "comp.width.1",
+      "comp.width.mv.1",
+      "contact.ongrid.1",
+      "contact.space.1",
+      "contact.width.1",
+      "diode_mk.ongrid.1",
+      "dualgate.ongrid.1",
+      "dualgate.space.1",
+      "dualgate.width.1",
+      "metal1.enclosing.contact.1",
+      "metal1.enclosing.via1.1",
+      "metal1.ongrid.1",
+      "metal1.space.1",
+      "metal1.width.1",
+      "metal2.enclosing.via1.1",
+      "metal2.enclosing.via2.1",
+      "metal2.ongrid.1",
+      "metal2.space.1",
+      "metal2.width.1",
+      "metal3.enclosing.via2.1",
+      "metal3.enclosing.via3.1",
+      "metal3.ongrid.1",
+      "metal3.space.1",
+      "metal3.width.1",
+      "metal4.enclosing.via3.1",
+      "metal4.enclosing.via4.1",
+      "metal4.ongrid.1",
+      "metal4.space.1",
+      "metal4.width.1",
+      "metal5.enclosing.via4.1",
+      "metal5.ongrid.1",
+      "metal5.space.1",
+      "metal5.width.1",
+      "nplus.enclosing.comp.1",
+      "nplus.enclosing.poly2.1",
+      "nplus.ongrid.1",
+      "nplus.space.1",
+      "nplus.space.pcomp.1",
+      "nplus.space.pcomp.far.1",
+      "nplus.width.1",
+      "nwell.enclosing.comp.1",
+      "nwell.ongrid.1",
+      "nwell.space.1",
+      "poly2.enclosing.contact.1",
+      "poly2.ongrid.1",
+      "poly2.space.1",
+      "poly2.width.1",
+      "pplus.enclosing.comp.1",
+      "pplus.enclosing.comp.far.1",
+      "pplus.enclosing.poly2.1",
+      "pplus.ongrid.1",
+      "pplus.space.1",
+      "pplus.space.ncomp.1",
+      "pplus.width.1",
+      "via1.ongrid.1",
+      "via1.space.1",
+      "via1.width.1",
+      "via2.ongrid.1",
+      "via2.space.1",
+      "via2.width.1",
+      "via3.ongrid.1",
+      "via3.space.1",
+      "via3.width.1",
+      "via4.ongrid.1",
+      "via4.space.1",
+      "via4.width.1"
+    ],
+    "skipped": [],
+    "inapplicable": [
+      {
+        "id": "bjt.separation.comp.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "cap_mk.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "comp.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "comp.width.moscap.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "dnwell.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "drc_bjt.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "efuse_mk.enclosing.lvs_source.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "efuse_mk.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "efuse_mk.space.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "esd.area.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "esd.holes_area.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "esd.overlap.comp.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "esd.separation.nplus.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "esd.separation.pplus.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "esd.space.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "esd.width.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "fusetop.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "ldmos_xtor.enclosing.mvpsd.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metal1.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metal2.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metal3.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metal4.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metal5.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metaltop.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metaltop.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metaltop.space.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "metaltop.width.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "mim.enclosing.fusetop.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "mim.enclosing.via4.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "mim.space.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "mim_l_mk.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "mvpsd.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "mvsd.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "mvsd.separation.dnwell.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "mvsd.width.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "nwell.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "pad.enclosing.metal5.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "pad.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "plfuse.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "plfuse.separation.comp.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "plfuse.separation.esd.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "plfuse.separation.nplus.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "plfuse.separation.resistor.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "plfuse.separation.sab.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "poly2.enclosing.sab.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "poly2.separation.guard_ring_mk.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "res_mk.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "resistor.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "sab.area.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "sab.ongrid.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "sab.separation.contact.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "sab.space.1",
+        "reason": "no_applicable_geometry"
+      },
+      {
+        "id": "sab.width.1",
+        "reason": "no_applicable_geometry"
+      }
+    ],
+    "unknown": [],
+    "nothing_checked": false,
+    "nothing_checked_reasons": [],
+    "approximated_rules": [
+      {
+        "rule": "comp.tap_distance.nwell.lv.1",
+        "class": "whole_polygon_selection",
+        "description": "D1: selection is of whole active polygons that do not interact with the tap reach region, so a long active with one end near a tap is legal; the check under-reports monotonically and a violation count of 0 does not establish the DRM DF.13/DF.14 every-point-within-distance form"
+      },
+      {
+        "rule": "comp.tap_distance.nwell.lv.1",
+        "class": "non_complement_voltage_selection",
+        "description": "D3: the lv (touching neither v5_xtor nor dualgate) and mv (overlapping dualgate) selections are not complements; active touching v5_xtor without dualgate is evaluated by neither voltage column"
+      },
+      {
+        "rule": "comp.tap_distance.nwell.mv.1",
+        "class": "whole_polygon_selection",
+        "description": "D1: selection is of whole active polygons that do not interact with the tap reach region, so a long active with one end near a tap is legal; the check under-reports monotonically and a violation count of 0 does not establish the DRM DF.13/DF.14 every-point-within-distance form"
+      },
+      {
+        "rule": "comp.tap_distance.nwell.mv.1",
+        "class": "non_complement_voltage_selection",
+        "description": "D3: the lv (touching neither v5_xtor nor dualgate) and mv (overlapping dualgate) selections are not complements; active touching v5_xtor without dualgate is evaluated by neither voltage column"
+      },
+      {
+        "rule": "comp.tap_distance.psub.lv.1",
+        "class": "whole_polygon_selection",
+        "description": "D1: selection is of whole active polygons that do not interact with the tap reach region, so a long active with one end near a tap is legal; the check under-reports monotonically and a violation count of 0 does not establish the DRM DF.13/DF.14 every-point-within-distance form"
+      },
+      {
+        "rule": "comp.tap_distance.psub.lv.1",
+        "class": "non_complement_voltage_selection",
+        "description": "D3: the lv (touching neither v5_xtor nor dualgate) and mv (overlapping dualgate) selections are not complements; active touching v5_xtor without dualgate is evaluated by neither voltage column"
+      },
+      {
+        "rule": "comp.tap_distance.psub.mv.1",
+        "class": "whole_polygon_selection",
+        "description": "D1: selection is of whole active polygons that do not interact with the tap reach region, so a long active with one end near a tap is legal; the check under-reports monotonically and a violation count of 0 does not establish the DRM DF.13/DF.14 every-point-within-distance form"
+      },
+      {
+        "rule": "comp.tap_distance.psub.mv.1",
+        "class": "non_complement_voltage_selection",
+        "description": "D3: the lv (touching neither v5_xtor nor dualgate) and mv (overlapping dualgate) selections are not complements; active touching v5_xtor without dualgate is evaluated by neither voltage column"
+      }
+    ]
+  },
+  "source_cell_rollup": [
+    {
+      "source_cell": "io_slice",
+      "rule": "nwell.enclosing.comp.1",
+      "count": 8,
+      "waived_count": 0
+    },
+    {
+      "source_cell": "sram_bitcell_6t",
+      "rule": "nwell.enclosing.comp.1",
+      "count": 86,
+      "waived_count": 0
+    },
+    {
+      "source_cell": null,
+      "rule": "nwell.space.1",
+      "count": 18,
+      "waived_count": 0
+    }
+  ],
+  "provenance": {
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": {
+      "name": "gf180mcu",
+      "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+      "released": true
+    },
+    "input": {
+      "content_hash": "sha256:c66e5b1146ab8d44af781e9ae4bdb1f54f963a2e988f3b42c9b79137f2660b70",
+      "role": "layout"
+    },
+    "klayout_version_mismatch": false
+  },
+  "portable_paths": true
+}
