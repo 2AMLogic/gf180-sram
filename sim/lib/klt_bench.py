@@ -61,6 +61,15 @@ macro-smoke record says "8 sampled words" where its report holds seven.
 `ops_words` is the per-word loop that verdict is the sum of; a grader prints
 its rows (`smoke.py check-klt --words`) instead of a count of its own.
 
+That sum is a function of the rows on their own (#890). The grader held the
+rows for its `--words` lines and coverage counts, then called
+`grade_ops_corner` for the verdict printed beside them -- a second walk of
+every probe (6,048 bit reads per 27-corner report) for rows it already had.
+`grade_ops_words` is the four-field rollup by itself: `grade_ops_corner` is
+`ops_words` then that, the entry point for a grader with no use for the rows
+(`pulse.py`, `timing.py`), and a grader that holds them calls it directly, so
+what it prints and what it grades are one reading of the corner.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
@@ -69,6 +78,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     read_word(bit_values, vdd)                      # one 32-bit word + counts
     grade_ops_corner(corner, ops)                   # one corner's OPS verdict
     ops_words(corner, ops)                          # that verdict's per-word rows
+    grade_ops_words(words)                          # those rows, rolled up
     corner_key(corner)                              # a report corner's identity
     matrix_keys()                                   # every ratified corner's
     index_corners(corners)                          # a report's corners, grouped
@@ -219,6 +229,30 @@ def ops_words(corner, ops) -> list[dict]:
     return words
 
 
+def grade_ops_words(words) -> dict:
+    """One corner's verdict as the rollup of `ops_words`' rows (#890).
+
+    Takes the rows, not the corner, so it reads no probe of its own: a
+    grader that already holds them -- smoke.py `check-klt`, which prints
+    them under `--words` and counts its coverage from them -- rolls them up
+    where they stand instead of walking the corner a second time for the
+    verdict printed beside them.
+
+    Returns `status`, `words_bad`, `unmeasured_bits` and `undefined_bits`,
+    each count a sum over the rows. The status is OPEN if any sampled bit is
+    unmeasured, else FAIL if any word is bad, else PASS; no rows at all
+    (an OPS table with nothing sampled) sum to PASS with nothing counted."""
+    bad = sum(w["bad"] for w in words)
+    missing = sum(w["unmeasured_bits"] for w in words)
+    und_total = sum(w["undefined_bits"] for w in words)
+    return {
+        "status": "OPEN" if missing else "FAIL" if bad else "PASS",
+        "words_bad": bad,
+        "unmeasured_bits": missing,
+        "undefined_bits": und_total,
+    }
+
+
 def grade_ops_corner(corner, ops) -> dict:
     """Grade one report corner against a bench's OPS table: the per-corner
     loop around `read_word` (#521). `ops` is smoke.py's row shape --
@@ -230,17 +264,9 @@ def grade_ops_corner(corner, ops) -> dict:
     A word is bad if any measured bit is undefined or differs from the
     expected bit. The status is OPEN if any sampled bit is unmeasured, else
     FAIL if any word is bad, else PASS. A corner with no measurements is
-    OPEN. The verdict is the sum of `ops_words`' rows over this corner."""
-    words = ops_words(corner, ops)
-    bad = sum(w["bad"] for w in words)
-    missing = sum(w["unmeasured_bits"] for w in words)
-    und_total = sum(w["undefined_bits"] for w in words)
-    return {
-        "status": "OPEN" if missing else "FAIL" if bad else "PASS",
-        "words_bad": bad,
-        "unmeasured_bits": missing,
-        "undefined_bits": und_total,
-    }
+    OPEN. `ops_words` over this corner once, rolled up by `grade_ops_words`;
+    the entry point for a grader that has no use for the rows themselves."""
+    return grade_ops_words(ops_words(corner, ops))
 
 
 # The decimals of the supply axis: the matrix's own resolution (`3.30`), so a
