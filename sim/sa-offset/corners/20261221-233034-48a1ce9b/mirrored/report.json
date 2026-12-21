@@ -1,0 +1,796 @@
+{
+  "schema_version": 3,
+  "mode": "decks",
+  "backend": "local-parallel",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 43,
+  "passed": 43,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s00",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.135,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s00/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s00/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s01",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.075,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s01/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s01/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s02",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.173,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s02/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s02/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s03",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 3.316,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s03/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s03/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s04",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.844,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s04/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s04/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s05",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.758,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s05/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s05/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s06",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.395,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s06/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s06/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s07",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.545,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s07/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s07/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s08",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.436,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s08/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s08/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s09",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.543,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s09/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s09/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s10",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.863,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s10/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s10/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s11",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.993,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s11/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s11/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s12",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.111,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s12/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s12/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s13",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.267,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s13/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s13/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s14",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.149,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s14/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s14/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s15",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.016,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s15/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s15/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s16",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.116,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s16/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s16/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s17",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.476,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s17/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s17/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s18",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.988,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s18/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s18/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s19",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.143,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s19/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s19/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s20",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.988,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s20/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s20/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s21",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.182,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s21/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s21/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s22",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.11,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s22/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s22/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s23",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.112,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s23/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s23/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s24",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.261,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s24/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s24/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s25",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.823,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s25/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s25/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s26",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.798,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s26/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s26/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s27",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.307,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s27/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s27/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s28",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.347,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s28/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s28/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s29",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.362,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s29/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s29/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s30",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.072,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s30/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s30/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s31",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.206,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s31/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s31/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s32",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.498,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s32/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s32/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s33",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.172,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s33/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s33/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s34",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.163,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s34/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s34/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s35",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.502,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s35/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s35/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s36",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.274,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s36/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s36/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s37",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.178,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s37/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s37/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s38",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.216,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s38/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s38/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s39",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.382,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s39/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s39/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s40",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.49,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s40/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s40/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s41",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.375,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s41/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s41/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "mc.tt_25c_3.30v.ctrl.00000.s42",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 2.124,
+      "engine_version": "47",
+      "deck": "tb_sa_offset.spice",
+      "deck_sha256": "1edb9c4bd8478391bbe1c1ad106e1e7ebae0216b722ae0f7954ba7383fc26161",
+      "stdout": "mc.tt_25c_3.30v.ctrl.00000.s42/stdout.bin",
+      "stderr": "mc.tt_25c_3.30v.ctrl.00000.s42/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    }
+  ],
+  "outdir": "/workspace/cache/sa-load-876.IyVGaxsE/tt-out/mirrored",
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.9.2.dev111+g978f7464fae1",
+    "max_workers": 2,
+    "engine_host": "local"
+  }
+}

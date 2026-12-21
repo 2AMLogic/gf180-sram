@@ -6,10 +6,12 @@ import csv
 import hashlib
 import json
 import math
+import shutil
 import sys
 from functools import partial
 from itertools import groupby
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 SIM = Path(__file__).resolve().parents[2]
@@ -115,9 +117,12 @@ def build(stage, nominal):
 
 
 def read_arm(stage, output, arm, nominal):
-    """Verify the executed unit identities before interpreting any differential."""
     request = json.loads((stage / arm / f"{arm}.json").read_text())
-    base = output / arm
+    return reduce_arm(request, output / arm, arm, nominal)
+
+
+def reduce_arm(request, base, arm, nominal):
+    """Verify the executed unit identities before interpreting any differential."""
     report = json.loads((base / "report.json").read_text())
     meta = request["x_gf180_sram_adapter"]
     template = (
@@ -161,6 +166,52 @@ def read_arm(stage, output, arm, nominal):
         )
 
 
+def replay_nominal(evidence):
+    """Recreate the reader's inputs from the recorded hashes and ngspice lines."""
+    inputs = json.loads((evidence / "inputs.json").read_text())
+    with TemporaryDirectory() as scratch:
+        stage = Path(scratch)
+        build(stage, nominal=True)
+        for arm in ARMS:
+            folder = stage / arm
+            base = folder / "units"
+            request = json.loads((folder / f"{arm}.json").read_text())
+            meta = request["x_gf180_sram_adapter"]
+            pins = {item["path"]: item["sha256"] for item in meta["staged_inputs"]}
+            pins[da.SPICEINIT_NAME] = meta["spiceinit_sha256"]
+            if inputs["sha256"] != pins:
+                raise ValueError(f"{arm}: staged inputs differ from the recorded run")
+
+            # The log follows request order. Bind each result to the executed
+            # corner.inc, including the worker's versioned model path.
+            with (evidence / arm / f"{NOMINAL}.log").open() as stream:
+                for m, line in zip(meta["units"], stream, strict=True):
+                    row = json.loads(line)
+                    if (row["id"], row["corner"], row["imposed_V"]) != (
+                        m["id"],
+                        m["corner_id"],
+                        m["stimulus_text"],
+                    ):
+                        raise ValueError(f"{arm}: expected log row for {m['id']}")
+                    if row["deck_sha256"] != meta["composed_deck_sha256"]:
+                        raise ValueError(
+                            f"{arm} {m['id']}: log belongs to a different deck"
+                        )
+                    unit = base / m["id"]
+                    inc = unit / "corner.inc"
+                    executed = inc.read_bytes().replace(
+                        b"$PDK_ROOT", inputs["pdk_root"].encode()
+                    )
+                    if hashlib.sha256(executed).hexdigest() != row["corner_inc_sha256"]:
+                        raise ValueError(
+                            f"{arm} {m['id']}: executed corner.inc differs"
+                        )
+                    inc.write_bytes(executed)
+                    (unit / "stdout.bin").write_text("\n".join(row["results"]) + "\n")
+            shutil.copyfile(evidence / arm / "report.json", base / "report.json")
+            yield from reduce_arm(request, base, arm, nominal=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -183,35 +234,39 @@ def main():
                 type=Path,
                 help="contains <arm>/report.json and run directories",
             )
+    replay = sub.add_parser("replay", help="read the compact nominal-corner evidence")
+    replay.add_argument("evidence", type=Path)
+    replay.add_argument("--bounds", action="store_true", help="show bounds per arm")
     args = parser.parse_args()
     if args.action == "build":
         build(args.stage, args.nominal)
+        return
+    if args.action == "replay":
+        rows = list(replay_nominal(args.evidence))
     else:
         rows = [
             row
             for arm in ARMS
             for row in read_arm(args.stage, args.output, arm, args.nominal)
         ]
-        writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
-        if args.bounds:
-            writer.writerow(
-                (
-                    "corner",
-                    "arm",
-                    "last_low_V",
-                    "first_high_V",
-                    "balance_lo_V",
-                    "balance_hi_V",
-                    "unresolved",
-                )
+    writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
+    if args.bounds:
+        writer.writerow(
+            (
+                "corner",
+                "arm",
+                "last_low_V",
+                "first_high_V",
+                "balance_lo_V",
+                "balance_hi_V",
+                "unresolved",
             )
-            for key, group in groupby(rows, key=lambda r: (r.corner, r.arm)):
-                writer.writerow((*key, *bounds(list(group))))
-        else:
-            writer.writerow(
-                ("corner", "arm", "imposed_V", "diff_at_1.95ns_V", "decision")
-            )
-            writer.writerows(rows)
+        )
+        for key, group in groupby(rows, key=lambda r: (r.corner, r.arm)):
+            writer.writerow((*key, *bounds(list(group))))
+    else:
+        writer.writerow(("corner", "arm", "imposed_V", "diff_at_1.95ns_V", "decision"))
+        writer.writerows(rows)
 
 
 if __name__ == "__main__":

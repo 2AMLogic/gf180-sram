@@ -17,7 +17,8 @@ nothing here adds one.
 | `mc/yield-reports/<record-id>*.{json,txt}` | `klt yield-threshold` on each, verbatim |
 | `mc/raw-logs/<record-id>/` | one line per draw: level, sample index, seed, outcome |
 | `testbench/load_sweep.py` | four mismatch-off arms comparing the Q-flop load with and without the selected bit line |
-| `records/`, `corners/` | deterministic load-sweep records, per-level samples and raw engine logs |
+| `records/` | deterministic load-sweep measurements and replay commands |
+| `corners/<record-id>/` | per-level samples, klt reports, executed input hashes and per-corner logs of ngspice result lines for each arm and the pilot |
 
 ## Mismatch-off load comparison (#876)
 

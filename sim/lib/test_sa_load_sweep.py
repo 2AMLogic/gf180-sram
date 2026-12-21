@@ -1,8 +1,11 @@
 """Circuit and readout contracts for the mismatch-off load sweep."""
 
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 BENCH = Path(__file__).resolve().parents[1] / "sa-offset/testbench"
 sys.path.insert(0, str(BENCH))
@@ -36,6 +39,22 @@ class LoadSweepTest(unittest.TestCase):
                         layout,
                     )
                 self.assertEqual(generated.count(" m=64\n"), 2 if layout else 0)
+
+    def test_nominal_evidence_replays_and_binds_the_log_to_its_arm(self):
+        evidence = BENCH.parent / "corners/20261221-233034-48a1ce9b"
+        result = subprocess.check_output(
+            [sys.executable, str(BENCH / "load_sweep.py"), "replay", str(evidence)]
+        )
+        self.assertEqual(result, (evidence / "samples.tsv").read_bytes())
+
+        # The two logs have the same unit IDs and imposed levels.
+        with TemporaryDirectory() as scratch:
+            swapped = Path(scratch) / "evidence"
+            shutil.copytree(evidence, swapped)
+            log = f"{sweep.NOMINAL}.log"
+            shutil.copyfile(swapped / "mirrored" / log, swapped / "shipped" / log)
+            with self.assertRaisesRegex(ValueError, "different deck"):
+                list(sweep.replay_nominal(swapped))
 
     def test_unresolved_samples_only_constrain_analog_balance(self):
         rows = [
