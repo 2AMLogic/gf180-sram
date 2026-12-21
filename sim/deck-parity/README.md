@@ -23,6 +23,8 @@ sim/deck-parity/
   <date>-<corner-id|full-grid>.md    # the receipt: what ran, job ids, executor
                                      # identity, the comparison table, the limits
   <date>-mc-<n>corner.md             # MC receipts name their corner count
+  <date>-pex-write-margin.md         # the #437 pex write-margin port receipt
+                                      # (both by-hand legs, one corner)
   <date>-<corner-id|full-grid>/
     batch-set-envelope.json      # klt sim --batch-set aggregate envelope
     set-manifest.json            # per-member request -> job id mapping
@@ -154,7 +156,12 @@ pinned `.spiceinit` (#338) reaches the fleet worker and reproduces the
 committed values. The `mc-9corner` receipt completes the MC half of the
 transport question and records a new finding about that environment: the
 committed *MC* records were taken unpinned, so the pin moves the SNM
-negative-control values off them (fully attributed in the receipt).
+negative-control values off them (fully attributed in the receipt). The
+`pex-write-margin` receipt answers the same generator question for a later
+port: #437 moved the by-hand pex write-margin legs
+(`sim/pex/write-margin/`) onto the deck path after the cutover, and the
+receipt shows that path reproduces the launcher-era pex records at
+`tt_25c_3.30v` on both legs.
 
 | Receipt | Corner(s) | Families | Result |
 |---|---|---|---|
@@ -163,6 +170,15 @@ negative-control values off them (fully attributed in the receipt).
 | [`20261115-mc-2corner.md`](20261115-mc-2corner.md) | `tt_25c_3.30v`, `ff_125c_2.97v` | the 3 MC families (`read-snm`, `hold-snm`, `write-margin`) | first live Monte Carlo run (3,040 units, one batch-set): every mm sample of the committed arrays reproduced -- `write-margin` exact, the SNM families exact under the pre-#213 `--pair` extractor (max delta 0.0 V) -- every ctrl anchor pinned, every nc errored count and surviving value matched; 5 `OPEN` nc units reported (committed record excluded the same draws) |
 | [`20261116-mc-9corner.md`](20261116-mc-9corner.md) | all 9 (full committed MC matrix) | the 3 MC families | 13,680 units in two phases (first submit crashed mid-upload at `klayout-tools#5880`; its 16 collected shards were reused after a byte-identical re-staging provenance check, 5 missing shards re-submitted): all 5,400 mm samples within gate (`write-margin` exact, worst SNM delta 6 uV), 108/108 ctrl anchors exact under the #346 pin, nc errored sets exact everywhere; nc surviving values diverge only for the known-bad draws and are attributed by a committed local A/B to the pin (the committed MC campaign ran unpinned) |
 | [`20261114-tt_25c_3.30v-spiceinit-pin.md`](20261114-tt_25c_3.30v-spiceinit-pin.md) | `tt_25c_3.30v` | all 5 characterization families | parity holds with the `.spiceinit` pin staged (#338): all 7 committed record metrics across the 5 families reproduce exactly -- the 3 `RESULT:`-emitting families exact, the 2 SNM families exact under the pre-#213 extractor crosscheck |
+| [`20261221-pex-write-margin.md`](20261221-pex-write-margin.md) | `tt_25c_3.30v` | the 2 by-hand pex write-margin legs (`pex-write-margin-schematic`, `pex-write-margin-extracted`) | parity holds on both legs: 4/4 record metrics exact (`write_trip_voltage_v` 1.91003 schematic, 1.8778 extracted), each leg running its own staged DUT (attested by the committed `unit.json`); the first live exercise of `generate.sh`'s step-2 path, bounded to one corner -- not an end-to-end `generate.sh` run |
+
+**The pex write-margin receipt adds one file to the committed set**: each
+unit's `unit.json`, beside the five core files. A pex leg's DUT rides the
+deck's include closure (a relative `.include` resolving next to the deck),
+not `decks[].inputs[]`, so neither `report.json` nor the request attests
+which DUT bytes the worker staged; `unit.json`'s `key.includes` does. That
+is what makes "the extracted leg ran the committed extracted netlist"
+re-derivable from committed bytes -- the gap #437 closed.
 
 ## Reproducing one
 

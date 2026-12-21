@@ -99,9 +99,11 @@ and waiting".
   (`sim/deck-parity/20261116-mc-9corner.md`), the environment decision is
   `spec/environment-pin-decision.md`, and `run_corner_sweep.sh` and the
   Monte Carlo pool are removed (`run_mc_campaign.py` reduced to the
-  identity library the adapter imports). Residue: the pex write-margin
-  by-hand workflow's sweep step lost its launcher and is tracked for a
-  deck-mode port (#437).
+  identity library the adapter imports). The pex write-margin by-hand
+  workflow's sweep step, which lost its launcher at the cutover, was ported
+  to deck mode (#437, PR #442), and its one-corner parity receipt landed
+  2026-12-21 (`sim/deck-parity/20261221-pex-write-margin.md`); the other 26
+  corners of either leg have no deck-path receipt.
 - **Re-qualify reference records under `f6eeac7`** (#272). Landed on `main`
   2026-11-17 (PR #446; #272 closed the same day): the five claims and three
   Monte Carlo families each carry a new record with a **Supersedes** line
