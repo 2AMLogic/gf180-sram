@@ -933,18 +933,10 @@ def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
         if row is None:
             errors.append(f"{cid}: omitted for {deck}, which has no row for it")
             continue
-        head = table["head"]
-        for part in parts:
-            titles = [t for t in head if part.startswith(t + " ")]
-            title = max(titles, key=len) if titles else None
-            if (
-                title is None
-                or len(row) != len(head)
-                or row[head.index(title)] != part[len(title) + 1 :]
-            ):
-                errors.append(
-                    f"{cid}: omitted for {deck} with {part!r}, which is not a cell of its own row {row}"
-                )
+        for part in row_cells_quoted(parts, table, row):
+            errors.append(
+                f"{cid}: omitted for {deck} with {part!r}, which is not a cell of its own row {row}"
+            )
         if not parts:
             errors.append(f"{cid}: omitted for {deck} without a reason")
         elif timing.is_clean(table, cid):
@@ -954,10 +946,11 @@ def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
     return errors
 
 
-def row_cells_quoted(reason: object, table: dict, row: list[str]) -> list[str]:
-    """The parts of `reason` (cells joined by `` | ``, each behind its column
-    title) that are not a cell of `row`; `["<no reason>"]` for an empty one."""
-    parts = reason.split(" | ") if isinstance(reason, str) and reason else []
+def row_cells_quoted(parts: list[str], table: dict, row: list[str]) -> list[str]:
+    """The parts of a reason (cells joined by `` | ``, each behind its column
+    title, the longest one it starts with) that are not a cell of `row`. Both
+    reason checks, an omitted corner and an unmeasured table, match here;
+    each splits its own reason and names an empty one its own way (#885)."""
     head, bad = table["head"], []
     for part in parts:
         titles = [t for t in head if part.startswith(t + " ")]
@@ -968,7 +961,7 @@ def row_cells_quoted(reason: object, table: dict, row: list[str]) -> list[str]:
             or row[head.index(title)] != part[len(title) + 1 :]
         ):
             bad.append(part)
-    return bad if parts else ["<no reason>"]
+    return bad
 
 
 def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
@@ -1034,7 +1027,9 @@ def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
             f"{cid}: {D_ZERO_DECK} is listed as unmeasured although its row is a clean PASS: {row[1:]}"
         )
     for key, item in stated.items():
-        bad = row_cells_quoted(item.get("reason"), table, row)
+        reason = item.get("reason")
+        parts = reason.split(" | ") if isinstance(reason, str) and reason else []
+        bad = row_cells_quoted(parts, table, row) if parts else ["<no reason>"]
         if bad:
             errors.append(
                 f"{cid}: `unmeasured` {key[3]} of {key[0]} {key[1]} gives {bad}, which is not a cell of its own row {row[1:]}"
