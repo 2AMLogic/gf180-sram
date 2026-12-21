@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""The exec-capable fixture directory shared by the Python tool-stub suites.
+
+A suite that replaces a tool its script calls (``klt``, ``uv``, ``python3``)
+with a stub put first on PATH must keep that stub somewhere the kernel will
+execute it from: the default tmp dir may be a noexec mount, and a PATH
+lookup silently skips a non-executable stub and falls through to the REAL
+tool of the same name (issue #621). So each candidate directory is probed
+by executing a script in it before the suite runs anything, and the suite
+aborts when no candidate passes.
+
+``exec_capable_dir(suite, prefix, guarded)`` returns a new temporary
+directory that passed the probe; the caller removes it. ``prefix`` is its
+mkdtemp prefix, and the RuntimeError raised when no candidate is executable
+names ``suite`` and ``guarded``, the script that was NOT run.
+
+The shell dispatch-contract suites keep their own copy of the same search
+and probe: scripts/ci/tests/fixture-dir.sh (issue #755). This file is a
+helper, not a suite, so its name must stay outside the ``test_*.py`` glob of
+scripts/ci/run_python_tests.py.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def exec_capable_dir(suite: str, prefix: str, guarded: str) -> Path:
+    """A new temporary directory where an executable file really runs: the
+    default temp dir may be mounted noexec."""
+    bases = filter(None, (os.environ.get("TMPDIR"), "/tmp", "/dev/shm",
+                          os.environ.get("XDG_RUNTIME_DIR"),
+                          str(Path.home() / ".cache")))
+    for base in dict.fromkeys(bases):
+        try:
+            tmp = Path(tempfile.mkdtemp(prefix=prefix, dir=os.path.abspath(base)))
+        except OSError:
+            continue
+
+        try:
+            probe = tmp / "probe.sh"
+            probe.write_text("#!/bin/sh\nexit 0\n")
+            probe.chmod(0o755)
+            subprocess.run([str(probe)], capture_output=True, check=True)
+            probe.unlink()
+        except (OSError, subprocess.CalledProcessError):
+            shutil.rmtree(tmp, ignore_errors=True)
+            continue
+        return tmp
+    raise RuntimeError(
+        f"{suite}: no exec-capable directory for the tool stubs "
+        f"(tried TMPDIR, /tmp, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); {guarded} was NOT run")
