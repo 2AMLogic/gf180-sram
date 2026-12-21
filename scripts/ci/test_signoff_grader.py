@@ -20,9 +20,12 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fixture_dir import exec_capable_dir  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 VERSION = (REPO / "signoff" / "klt-version").read_text().strip()
@@ -51,7 +54,7 @@ def release(**over):
 
 class Scratch(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = exec_capable_dir("test_signoff_grader", "signoff-grader.", "the signoff grader")
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = self.tmp / "tree"
         (self.root / "scripts" / "ci").mkdir(parents=True)

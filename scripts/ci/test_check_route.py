@@ -13,6 +13,12 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
   without wiring, and wiring that no longer reaches the pin once the macro is
   moved one track;
 * a missing, misclassified or unlanded supply strap fails and is named;
+* the LEF reader is a projection of the one grammar ``views/check_lef.py``
+  reads too (issue #875): a statement wrapped across lines reads the same,
+  a coordinate is the written text as ``Decimal`` (six committed pin edges
+  leave the DEF grid once rounded through ``float``), the ``OBS`` is not
+  read, and a duplicate ``PIN``, a missing ``SIZE``, malformed nesting, a
+  ``PORT`` that is not ``RECT``s and an off-grid coordinate each fail;
 * the DEF reader on a block small enough to read: ``*`` coordinates, a taper
   rule, a patch rectangle, a ``VIRTUAL`` jump, a via array, special wiring;
 * the measurement of signal routing inside the macro outline: a wire is
@@ -42,6 +48,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -101,6 +108,15 @@ def net_entry(text: str, terminal: str) -> re.Match:
     match = re.search(r"^    - \S+(?: \( [^)]* \))*? " + re.escape(terminal) + r".*?;\n", text, re.S | re.M)
     assert match, terminal
     return match
+
+
+def rewritten(text: str, *pairs: tuple[str, str]) -> str:
+    """``text`` with each ``(old, new)`` applied; an ``old`` that is not there
+    cannot pass as a passing control."""
+    for old, new in pairs:
+        assert old in text, old
+        text = text.replace(old, new)
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -334,6 +350,88 @@ class TinyBlock(unittest.TestCase):
             tiny(TINY_DEF.replace("( 12000 21000 ) ( 16200 * )", "( 12000 21000 ) ( 16200 22000 )"))
 
 
+class LefReader(unittest.TestCase):
+    """``read_lef_pins``: the route check's projection of the one LEF reader
+    ``views/check_lef.py`` reads with too (issue #875)."""
+
+    PIN_A = ("  PIN A\n    DIRECTION INPUT ;\n    USE SIGNAL ;\n    PORT\n      LAYER Metal2 ;\n"
+             "        RECT 2.000 0.000 2.400 3.000 ;\n    END\n  END A\n")
+
+    def test_a_statement_wrapped_across_lines_reads_the_same(self):
+        # the geometry check always read this; the route check's own line reader did not
+        wrapped = rewritten(TINY_LEF, ("SIZE 10.000 BY 10.000 ;", "SIZE 10.000\n    BY 10.000 ;"),
+                            ("RECT 2.000 0.000 2.400 3.000 ;", "RECT 2.000 0.000\n          2.400 3.000 ;"))
+        self.assertEqual(check_route.read_lef_pins(wrapped), check_route.read_lef_pins(TINY_LEF))
+        errors, summary = tiny(TINY_DEF, wrapped)
+        self.assertEqual((errors, summary["signal_pins_on_a_routed_net"]), ([], 2))
+
+    def test_coordinates_are_the_written_text_as_decimals(self):
+        macro = check_route.read_lef_pins(TINY_LEF)
+        self.assertEqual([str(v) for v in macro["size"]], ["10.000", "10.000"])
+        self.assertEqual([str(v) for v in macro["pins"]["A"]["rects"][0]],
+                         ["Metal2", "2.000", "0.000", "2.400", "3.000"])
+        self.assertEqual({type(v) for pin in macro["pins"].values() for rect in pin["rects"] for v in rect[1:]},
+                         {Decimal})
+
+    def test_an_off_grid_coordinate_fails_the_grid_check(self):
+        lef = rewritten(TINY_LEF, ("RECT 2.000 0.000 2.400 3.000 ;", "RECT 2.000 0.000 2.4005 3.000 ;"))
+        with self.assertRaisesRegex(check_route.RouteCheckError,
+                                    "A = 2.4005 um is not on the DEF's 1/1000 um grid"):
+            tiny(TINY_DEF, lef)
+
+    def test_a_pin_declared_twice_fails(self):
+        with self.assertRaisesRegex(check_route.RouteCheckError, "PIN A is declared twice"):
+            check_route.read_lef_pins(rewritten(TINY_LEF, ("  PIN Q\n", self.PIN_A + "  PIN Q\n")))
+
+    def test_a_macro_without_a_size_fails(self):
+        with self.assertRaisesRegex(check_route.RouteCheckError, "MACRO tiny has no SIZE"):
+            check_route.read_lef_pins(rewritten(TINY_LEF, ("  SIZE 10.000 BY 10.000 ;\n", "")))
+
+    def test_no_macro_fails(self):
+        with self.assertRaisesRegex(check_route.RouteCheckError, "expected one MACRO in the LEF, found 0"):
+            check_route.read_lef_pins("VERSION 5.7 ;\nEND LIBRARY\n")
+
+    def test_malformed_nesting_is_a_named_error(self):
+        # the reader's own words, in this check's error class
+        rect_before_layer = ("      LAYER Metal2 ;\n        RECT 2.000 0.000 2.400 3.000 ;\n    END\n  END A",
+                             "      RECT 2.000 0.000 2.400 3.000 ;\n      LAYER Metal2 ;\n    END\n  END A")
+        for lef, message in (
+            (rewritten(TINY_LEF, ("END tiny\n", "")), "unclosed block at the end of the file"),
+            (rewritten(TINY_LEF, ("  END A\n", "  END A\n  END A\n")), "END A closes nothing that is open"),
+            (rewritten(TINY_LEF, rect_before_layer), "RECT outside a LAYER of a PORT or OBS"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(check_route.RouteCheckError, message):
+                check_route.read_lef_pins(lef)
+
+    def test_a_malformed_lef_is_a_named_error_from_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.lef"
+            path.write_text(rewritten(LEF.read_text(), ("END sram_256x32\n", "")))
+            result = run_check("--lef", str(path), "--record", "")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "FAIL: LEF: unclosed block at the end of the file\n")
+        self.assertEqual(result.stderr, "")
+
+    def test_a_port_polygon_is_not_read(self):
+        lef = rewritten(TINY_LEF, ("RECT 2.000 0.000 2.400 3.000 ;",
+                                   "POLYGON 2.000 0.000 2.400 0.000 2.400 3.000 ;"))
+        with self.assertRaisesRegex(check_route.RouteCheckError, "LEF: a PORT POLYGON is not read by this check"):
+            check_route.read_lef_pins(lef)
+
+    def test_a_port_path_or_via_is_not_read(self):
+        for shape in ("PATH 2.000 0.000 2.400 3.000 ;", "VIA via1 ;"):
+            with self.subTest(shape=shape), self.assertRaisesRegex(
+                    check_route.RouteCheckError,
+                    "LEF: " + shape.split()[0] + ": not read, only RECT and POLYGON geometry is"):
+                check_route.read_lef_pins(rewritten(TINY_LEF, ("RECT 2.000 0.000 2.400 3.000 ;", shape)))
+
+    def test_the_obstructions_are_not_read_whatever_they_hold(self):
+        # a POLYGON a PORT refuses is fine in an OBS: this check never reads one
+        obs_polygon = rewritten(TINY_LEF, ("RECT 1.000 4.000 9.000 8.000 ;",
+                                           "POLYGON 1.000 4.000 9.000 4.000 9.000 8.000 ;"))
+        self.assertEqual(check_route.read_lef_pins(obs_polygon), check_route.read_lef_pins(TINY_LEF))
+
+
 class CommittedRoute(unittest.TestCase):
     """The evidence under views/route/, and copies of it with one thing wrong."""
 
@@ -397,6 +495,33 @@ class CommittedRoute(unittest.TestCase):
         result = run_check()
         self.assertIn("klt drc of the merged GDS: {'status': 'clean', 'violation_count': 0, 'rule_counts': {}}",
                       result.stdout)
+
+    def test_a_lef_whose_statements_are_wrapped_passes(self):
+        # the committed abstract with SIZE and one PORT RECT broken across two lines:
+        # the record is left out only because its hash binds the original bytes
+        path = self.dir / "wrapped.lef"
+        path.write_text(rewritten(
+            LEF.read_text(),
+            ("  SIZE 676.5300 BY 611.6250 ;", "  SIZE 676.5300\n    BY 611.6250 ;"),
+            ("        RECT 307.3400 0.0000 307.6900 16.3000 ;\n",
+             "        RECT 307.3400 0.0000\n          307.6900 16.3000 ;\n")))
+        self.assertEqual(check_route.read_lef_pins(path.read_text()), self.macro)
+        for lef in (LEF, path):
+            result = run_check("--lef", str(lef), "--record", "")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("PASS: views/route/sram_256x32_wrap.def routes all 107 signal pins", result.stdout)
+        self.assertEqual(run_check("--lef", str(path), "--record", "", "--json").stdout,
+                         run_check("--lef", str(LEF), "--record", "", "--json").stdout)
+
+    def test_pin_coordinates_are_decimals_of_the_written_text(self):
+        # Q[14]'s left edge is one of five committed pin coordinates that leave the
+        # DEF's 1/1000 um grid once rounded through float: 256.58 um * 1000 is
+        # 256579.99999999997 there, and 256580 as the text's own Decimal
+        rect = self.macro["pins"]["Q[14]"]["rects"][0]
+        self.assertEqual([str(v) for v in rect], ['Metal2', '256.5800', '0.0000', '256.9300', '195.0250'])
+        self.assertNotEqual(float("256.5800") * 1000, int(float("256.5800") * 1000))
+        self.assertEqual(check_route._dbu(rect[1], 1000, "Q[14]"), 256580)
+        self.assertEqual([str(v) for v in self.macro["size"]], ["676.5300", "611.6250"])
 
     # -- one thing wrong in a copy of the DEF --------------------------------
 

@@ -39,7 +39,9 @@ prints, again without grading it, the record's ``lateral_clearance``: what
 check cannot read back (no klayout here) -- how far the neighbours' N-well
 reaches past the macro's outline and how far the macro's own stays inside it.
 
-Pure Python: no PDK, no klt, no klayout, no OpenROAD.
+Pure Python: no PDK, no klt, no klayout, no OpenROAD. The LEF text is read
+by ``views/lef_syntax.py``, the one reader ``views/check_lef.py`` uses as
+well (issue #875): :func:`read_lef_pins` is this check's projection of it.
 
     python3 views/route/check_route.py [--def PATH] [--lef PATH] [--report PATH]
                                        [--drc PATH] [--record PATH] [--json]
@@ -53,13 +55,15 @@ import os
 import re
 import sys
 from collections import Counter
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 
 from design import check_macro_pins  # noqa: E402
+from lef_syntax import LefError, parse_lef  # noqa: E402
 
 INSTANCE = "u_sram"
 LEF = "views/sram_256x32.lef"
@@ -87,62 +91,36 @@ class RouteCheckError(ValueError):
 # ---------------------------------------------------------------------------
 def read_lef_pins(text: str) -> dict:
     """``{"name", "size": (w, h), "pins": {name: {"use", "rects"}}}`` of the
-    one ``MACRO`` in ``text``, micrometres as :class:`~decimal.Decimal`; a
-    rect is ``(layer, x0, y0, x1, y1)``. Reads ``klt lef-abstract``'s output:
-    one statement a line, a ``PORT`` of ``RECT``s."""
-    macros: list[dict] = []
-    macro = pin = layer = None
-    in_port = in_obs = False
-    for number, raw in enumerate(text.splitlines(), 1):
-        words = raw.split("#", 1)[0].split()
-        if not words:
-            continue
-        key = words[0].upper()
-        if in_obs:
-            in_obs = not (key == "END" and len(words) == 1)
-            continue
-        try:
-            if key == "MACRO":
-                macro = {"name": words[1], "size": None, "pins": {}}
-                macros.append(macro)
-            elif macro is None:
-                continue
-            elif key == "SIZE" and pin is None:
-                macro["size"] = (Decimal(words[1]), Decimal(words[3]))
-            elif key == "OBS" and pin is None:
-                in_obs = True
-            elif key == "PIN":
-                if words[1] in macro["pins"]:
-                    raise RouteCheckError(f"LEF line {number}: PIN {words[1]} is declared twice")
-                pin = {"use": "SIGNAL", "rects": []}
-                macro["pins"][words[1]] = pin
-            elif pin is not None and key == "USE":
-                pin["use"] = words[1].upper()
-            elif pin is not None and key == "PORT":
-                in_port, layer = True, None
-            elif in_port and key == "LAYER":
-                layer = words[1]
-            elif in_port and key == "RECT":
-                if layer is None:
-                    raise RouteCheckError(f"LEF line {number}: RECT before any LAYER")
-                x0, y0, x1, y1 = (Decimal(w) for w in words[1:5])
-                pin["rects"].append((layer, min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
-            elif in_port and key in ("POLYGON", "PATH", "VIA"):
-                raise RouteCheckError(f"LEF line {number}: a PORT {key} is not read by this check")
-            elif key == "END":
-                if in_port and len(words) == 1:
-                    in_port = False
-                elif pin is not None and len(words) == 2 and macro["pins"].get(words[1]) is pin:
-                    pin = None
-                elif pin is None and len(words) == 2 and words[1] == macro["name"]:
-                    macro = None
-        except (IndexError, InvalidOperation) as exc:
-            raise RouteCheckError(f"LEF line {number}: cannot read '{raw.strip()}'") from exc
+    one ``MACRO`` in ``text``, micrometres as :class:`~decimal.Decimal` of
+    the written text; a rect is ``(layer, x0, y0, x1, y1)``. A projection of
+    :func:`lef_syntax.parse_lef`, the one reader of the delivered LEF (issue
+    #875), that keeps what this check grades: the ``OBS`` is not read, a
+    ``PORT`` may hold only ``RECT`` shapes, and a pin without ``USE`` is
+    ``SIGNAL``. Raises :class:`RouteCheckError` on a LEF the reader refuses."""
+    try:
+        macros = parse_lef(text, number=Decimal, skip_obs=True)
+    except LefError as exc:
+        raise RouteCheckError(f"LEF: {exc}") from exc
     if len(macros) != 1:
         raise RouteCheckError(f"expected one MACRO in the LEF, found {len(macros)}")
-    if macros[0]["size"] is None:
-        raise RouteCheckError(f"MACRO {macros[0]['name']} has no SIZE")
-    return macros[0]
+    macro = macros[0]
+    if macro["size"] is None:
+        raise RouteCheckError(f"MACRO {macro['name']} has no SIZE")
+    pins: dict = {}
+    for pin in macro["pins"]:
+        name = pin["name"]
+        if name in pins:
+            raise RouteCheckError(f"LEF: PIN {name} is declared twice")
+        rects = []
+        for port in pin["ports"]:
+            for layer, shapes in port["layers"]:
+                unread = sorted(kind for kind, _ in shapes if kind != "RECT")
+                if unread:
+                    raise RouteCheckError(f"LEF: a PORT {'/'.join(unread)} is not read by this check")
+                rects += [(layer, min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+                          for _, (x0, y0, x1, y1) in shapes]
+        pins[name] = {"use": pin["use"] or "SIGNAL", "rects": rects}
+    return {"name": macro["name"], "size": macro["size"], "pins": pins}
 
 
 # ---------------------------------------------------------------------------

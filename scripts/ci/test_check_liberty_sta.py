@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620),
 report boundaries (issue #689), shared setup/hold declaration (issue #712), one
-Tcl script for every corner (issue #726) and the session exit status (issue
-#836).
+Tcl script for every corner (issue #726), the session exit status (issue
+#836) and the two write-data checks a corner carries only where they were
+measured (issue #840).
 
 OpenROAD is not needed: ``check_corner`` is fed a synthetic OpenSTA transcript
 built from the committed coverage report, one block per check, so the tests
@@ -28,7 +29,11 @@ session was handed and prints the transcript of the corner it was pointed at.
 * a missing Liberty view fails its corner, and with it the verification;
 * a session that prints its whole passing transcript and then exits 7 fails
   its corner on that status alone, the other 26 corners are still collected,
-  and the verification fails.
+  and the verification fails;
+* the falling-``D`` setup and rising-``D`` hold checks are value checks where
+  the corner's coverage carries the table and must-be-absent checks where it
+  lists the table as unmeasured; a table in neither place or in both fails,
+  and neither check may be reported in read mode.
 """
 
 from __future__ import annotations
@@ -94,9 +99,12 @@ def q_delays(entry):
     }
 
 
-def block(check, value: Decimal) -> str:
+def block(check, value: Decimal | None) -> str:
+    """One report of the synthetic transcript; a check with no value in the
+    coverage entry (an absent one, or an optional one the corner does not
+    carry) is OpenSTA finding no path."""
     kind = check.kind[0]
-    if kind == "absent":
+    if kind == "absent" or value is None:
         return "No paths found"
     if kind == "arrival":
         return f"Startpoint\n   {value}   data arrival time"
@@ -149,8 +157,8 @@ class QLoadSelection(unittest.TestCase):
                 sta.check_corner(entry["liberty_corner"], transcript(entry), entry), []
             )
 
-    def test_35_checks_per_corner(self):
-        self.assertEqual(sum(len(c[2]) for c in sta.SCENES), 35)
+    def test_37_checks_per_corner(self):
+        self.assertEqual(sum(len(c[2]) for c in sta.SCENES), 37)
 
     def test_label_rename_does_not_change_the_load(self):
         entry = COVERAGE["shipped"][0]
@@ -203,6 +211,157 @@ class ReportBoundaries(unittest.TestCase):
             sta.check_corner("c", output, entry),
             ["c: read: A setup fall: no report"],
         )
+
+
+class WhereMeasured(unittest.TestCase):
+    """The two `arc_d_zero` checks follow each corner's own coverage entry."""
+
+    KEYS = {
+        "D setup fall, where measured": (
+            "D",
+            "setup_rising",
+            sta.WRITE,
+            "fall_constraint",
+        ),
+        "D hold rise, where measured": ("D", "hold_rising", sta.WRITE, "rise_constraint"),
+    }
+
+    def setUp(self):
+        self.entry = next(
+            e
+            for e in COVERAGE["shipped"]
+            if all(key in first_values(e) for key in self.KEYS.values())
+        )
+        self.write = next(checks for scene, _, checks in sta.SCENES if scene == "write")
+
+    def without(self, listed: bool) -> dict:
+        """The entry with the two tables taken out and, when `listed`, named
+        in `unmeasured` instead."""
+        keys = set(self.KEYS.values())
+        return {
+            **self.entry,
+            "tables": [
+                t
+                for t in self.entry["tables"]
+                if (t["pin"], t["timing_type"], t["when"], t["table"]) not in keys
+            ],
+            "unmeasured": [
+                dict(zip(("pin", "timing_type", "when", "table"), key))
+                for key in self.KEYS.values()
+            ]
+            if listed
+            else [],
+        }
+
+    def test_the_declared_checks_are_the_two_optional_ones(self):
+        self.assertEqual(
+            {c.label: c.key for c in self.write if c.optional}, self.KEYS
+        )
+        self.assertEqual(
+            [c.label for s, _, cs in sta.SCENES if s != "write" for c in cs if c.optional],
+            [],
+        )
+
+    def test_a_carried_table_is_a_value_check(self):
+        values = first_values(self.entry)
+        for label, key in self.KEYS.items():
+            with self.subTest(label):
+                index = next(i for i, c in enumerate(self.write) if c.label == label)
+                moved = values[key] + Decimal("0.1")
+                output = transcript(self.entry).replace(
+                    f"LIBSTA: BEGIN write|{index}\n"
+                    + block(self.write[index], values[key]),
+                    f"LIBSTA: BEGIN write|{index}\n" + block(self.write[index], moved),
+                )
+                self.assertEqual(
+                    sta.check_corner("c", output, self.entry),
+                    [
+                        f"c: write: {label}: OpenSTA used {moved.quantize(Decimal('0.0001'))}, "
+                        f"the view states {values[key]}"
+                    ],
+                )
+                absent = transcript(self.entry).replace(
+                    f"LIBSTA: BEGIN write|{index}\n"
+                    + block(self.write[index], values[key]),
+                    f"LIBSTA: BEGIN write|{index}\nNo paths found",
+                )
+                self.assertEqual(
+                    sta.check_corner("c", absent, self.entry),
+                    [
+                        f"c: write: {label}: no library {key[1].partition('_')[0]} line in the report: "
+                        "No paths found"
+                    ],
+                )
+
+    def test_a_table_listed_as_unmeasured_must_be_absent(self):
+        entry = self.without(listed=True)
+        self.assertEqual(sta.check_corner("c", transcript(entry), entry), [])
+        # OpenSTA still reporting the check -- a view that kept the table the
+        # coverage calls unmeasured -- is caught for each of the two.
+        self.assertEqual(
+            sta.check_corner("c", transcript(self.entry), entry),
+            [
+                f"c: write: {label}: a check was reported: "
+                + block(
+                    next(c for c in self.write if c.label == label),
+                    first_values(self.entry)[key],
+                )[:160]
+                for label, key in self.KEYS.items()
+            ],
+        )
+
+    def test_a_table_neither_carried_nor_listed_fails(self):
+        entry = self.without(listed=False)
+        self.assertEqual(
+            sta.check_corner("c", transcript(entry), entry),
+            [
+                f"c: write: {label}: the coverage entry neither carries {key[3]} of D {key[1]} "
+                "nor lists it as unmeasured"
+                for label, key in self.KEYS.items()
+            ],
+        )
+        del entry["unmeasured"]
+        self.assertEqual(len(sta.check_corner("c", transcript(entry), entry)), 2)
+
+    def test_a_table_both_carried_and_listed_fails(self):
+        entry = {**self.entry, "unmeasured": self.without(listed=True)["unmeasured"]}
+        self.assertEqual(
+            sta.check_corner("c", transcript(entry), entry),
+            [
+                f"c: write: {label}: {key[3]} of D {key[1]} is both written and listed as unmeasured"
+                for label, key in self.KEYS.items()
+            ],
+        )
+
+    def test_neither_check_is_reported_in_read_mode(self):
+        read = next(checks for scene, _, checks in sta.SCENES if scene == "read")
+        for label, command in (
+            ("a falling D has no setup check in read mode", sta.setup("D[0]", "fall")),
+            ("a rising D has no hold check in read mode", sta.hold("D[5]", "rise")),
+        ):
+            with self.subTest(label):
+                index = next(i for i, c in enumerate(read) if c.label == label)
+                self.assertEqual(
+                    (read[index].commands, read[index].kind, read[index].key),
+                    ([command], sta.ABSENT, None),
+                )
+                tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"))
+                self.assertIn(
+                    f'puts "LIBSTA: BEGIN read|{index}"\n{command} -digits 4 -format full_clock_expanded\n'
+                    f'puts "LIBSTA: END read|{index}"\n',
+                    tcl,
+                )
+                reported = block(
+                    next(c for c in self.write if c.optional), Decimal("0.5")
+                )
+                output = transcript(self.entry).replace(
+                    f"LIBSTA: BEGIN read|{index}\nNo paths found",
+                    f"LIBSTA: BEGIN read|{index}\n{reported}",
+                )
+                self.assertEqual(
+                    sta.check_corner("c", output, self.entry),
+                    [f"c: read: {label}: a check was reported: {reported[:160]}"],
+                )
 
 
 class SharedDeclaration(unittest.TestCase):
@@ -368,7 +527,7 @@ class OneScriptForEveryCorner(unittest.TestCase):
     def test_each_session_is_handed_its_views_absolute_path(self):
         rc, said = self.run_main()
         self.assertEqual(rc, 0, said)
-        self.assertIn("used the views' numbers in 945 timing checks", said)
+        self.assertIn("used the views' numbers in 999 timing checks", said)
         sessions = self.sessions()
         self.assertEqual([(s["lib"], s["view"]) for s in sessions], self.views())
 
@@ -416,7 +575,7 @@ class OneScriptForEveryCorner(unittest.TestCase):
             "FAIL: 1 OpenSTA check(s) failed over 27 corner(s)",
             said,
         )
-        self.assertNotIn("945 timing checks", said)
+        self.assertNotIn("999 timing checks", said)
 
 
 if __name__ == "__main__":

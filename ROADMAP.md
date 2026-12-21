@@ -109,9 +109,10 @@ work and leaves each item's state to the live tracker:
   The route still needs validation on the array if #285 adopts that version.
   [klt release](https://github.com/2AMLogic/klayout-tools/releases/tag/v0.10.1) ·
   [Revision comparison](https://github.com/2AMLogic/klayout-tools/compare/2a47560fb31dd492f0821b326f25a843449c508e...v0.10.1)
-- **Decision record for the macro cell name** (#847). An addendum to
-  `spec/macro-interface-decision.md` recording the shipped name,
-  `sram_256x32`; see direction question 4.
+- **Macro cell name** (#847). Recorded as `sram_256x32` by the 2026-12-21
+  addendum to `spec/macro-interface-decision.md`: the GDS top cell, the LEF
+  `MACRO`, the Verilog module and every Liberty `cell (...)`. No prefixed
+  alias ships.
 - **Far-cell write margin on the centre-fed wordline** (#848). All 27 corners
   at the PDK's high-end Poly2 sheet resistance, the pass criterion in
   `spec/wordline-rc-decision.md`. That record says running it needs separate
@@ -161,10 +162,5 @@ work and leaves each item's state to the live tracker:
    verification and characterization work in "Now": a shuttle seat, one of the
    `spec/sram.md` stretch goals (parameterized generator, 1RW1R), or holding
    the block at T1 as a maintained canary?
-4. The LEF shipped as `sram_256x32` while `spec/macro-interface-decision.md`
-   still says the macro cell name is not decided, and #197, which recorded a
-   consumer using a prefixed name, was closed as not planned on 2026-12-08. Is
-   `sram_256x32` the decided name, to be written into that decision record?
-   #847 proposes that addendum.
-5. Should the pex write-margin deck-mode parity receipt be extended from one
+4. Should the pex write-margin deck-mode parity receipt be extended from one
    corner to all 27, or is the one-corner receipt sufficient?
