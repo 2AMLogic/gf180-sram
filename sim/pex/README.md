@@ -19,7 +19,7 @@ artifacts -- none of the ratified #24 testbench sources were modified:
 | --- | --- | --- |
 | Write access time | `klt pex`-native (`access-time/`) | **Closed** -- genuine 27-corner schematic-vs-extracted delta, `status: pass`, `delta` non-empty, `reference_netlist` names the real DUT. |
 | Read access time | `klt pex`-native (`access-time/`) | **Closed** -- same, 27/27 corners. |
-| Write margin (write trip voltage) | By-hand extraction workflow (`write-margin/`) | **Closed** -- `klt pex` itself cannot run this testbench's bisection search (no `.meas`-only equivalent), so this replicated its intent by hand: `klt extract --parasitics` + the since-retired `sim/lib/run_corner_sweep.sh` run twice (schematic SUBCKT vs extracted netlist), diffed per corner. 27/27 corners, genuine non-vacuous delta. (Regeneration now runs through the deck-mode path since #437 -- see the regeneration note below; the parity receipt against the launcher-era records is still pending an operator-authorized fleet run.) |
+| Write margin (write trip voltage) | By-hand extraction workflow (`write-margin/`) | **Closed** -- `klt pex` itself cannot run this testbench's bisection search (no `.meas`-only equivalent), so this replicated its intent by hand: `klt extract --parasitics` + the since-retired `sim/lib/run_corner_sweep.sh` run twice (schematic SUBCKT vs extracted netlist), diffed per corner. 27/27 corners, genuine non-vacuous delta. (Regeneration now runs through the deck-mode path since #437 -- see the regeneration note below; that path reproduced both launcher-era records exactly at `tt_25c_3.30v`, [`sim/deck-parity/20261221-pex-write-margin.md`](../deck-parity/20261221-pex-write-margin.md).) |
 | Read SNM / hold SNM | N/A | **No PEX-compatible path exists** -- structural, not a tooling gap; see "read-snm/hold-snm: no PEX-compatible path" below. |
 
 Issue #106 re-ran every measurement above against the post-issue-#103
@@ -218,12 +218,17 @@ staged into every unit at its repo-relative path (the testbench's
 reduce` → `sim/lib/mint_corner_records.py` reproduces the launcher's
 scratch directory, grid, grading and append-only record format. A leg
 mints only when its full-grid grading is `recorded` (an OPEN grid refuses
-rather than minting partially-open evidence). The **parity receipt** that
-would let the deck path claim equivalence with the launcher-era records
-(one bounded live run per leg against a committed record value, under
-`sim/deck-parity/`) still requires its own operator-authorized fleet run
-(#437 criterion 4); until it lands, this is the regeneration mechanism,
-not yet a parity-verified equivalence claim.
+rather than minting partially-open evidence). The **parity receipt** is
+[`sim/deck-parity/20261221-pex-write-margin.md`](../deck-parity/20261221-pex-write-margin.md)
+(#437 criterion 4, operator-authorized 2026-12-20): one bounded live run per
+leg at `tt_25c_3.30v` through `generate.sh`'s own step-2 command line, and
+both legs reproduce the launcher-era record exactly -- `write_trip_voltage_v`
+`1.91003` schematic / `1.8778` extracted, 4/4 record metrics, zero delta,
+each leg running its own staged DUT. The equivalence claim is bounded to
+that corner: it is not a full-grid receipt, `generate.sh` has still not been
+run end to end (its 27-corner grid and mint are unexercised), and the
+extracted leg ran the committed klt-0.2.0-era `dut/extracted-netlist.spice`,
+not a re-extraction -- see the receipt's Limits.
 
 **Known cosmetic limitation (launcher-era records)**: the retired
 `run_corner_sweep.sh` (reused unmodified,
