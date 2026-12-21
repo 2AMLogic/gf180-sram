@@ -8,7 +8,9 @@ under test is the minting CONTRACT: record format (including the PDK/Run
 lines folded in from the retired mint_records.py corner path at the #452
 consolidation), append-only refusals, fail-closed coverage rules, PDK
 identity resolution fail-closed on a drifted tree (#454), canonical
-Claim ownership (FAMILY_CLAIMS), SNM-family support, report-declared
+Claim ownership (FAMILY_CLAIMS) built from the signoff selector's own
+fragments so the reader always finds what the writer minted (#831),
+SNM-family support, report-declared
 stream-path resolution (#444), newline-preserving composition of the
 snapshot from the validated source bytes (#682), and that
 `compare_records.py` consumes the minted output unchanged.
@@ -25,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import deck_adapter as da  # noqa: E402
 import mint_corner_records as mcr  # noqa: E402
+import render_signoff_table as signoff  # noqa: E402
 
 REPO = da.REPO_ROOT
 FAILURES = []
@@ -495,6 +498,15 @@ def test_mint_claimed_families():
                 text = md.read_text()
                 check(f"claimed family {family} mints with its canonical claim",
                       f"- **Claim**: {claim}" in text, text[:400])
+                # The real signoff selector must find what the real minter
+                # wrote: the reader matches its RECORD_CLAIMS fragment against
+                # the Claim line, so a minted record it cannot select would be
+                # evidence no rollup ever sees (#831).
+                _records_rel, fragment, _metric, _unit = signoff.RECORD_CLAIMS[family]
+                selected = signoff.latest_record_for_claim(exp / "records", fragment)
+                check(f"claimed family {family} minted record is selected by the signoff selector",
+                      selected.path == md and selected.data == md.read_bytes(),
+                      f"selector chose {selected.path}, minter wrote {md}")
                 check(f"claimed family {family} has 27 corner rows",
                       sum(1 for ln in text.splitlines()
                           if ln.startswith("  - **") and "Overall" not in ln) == 27)
@@ -514,6 +526,33 @@ def test_mint_claimed_families():
                           [ln for ln in text.splitlines() if ln.startswith("  - **tt_25c_3.30v**:")])
     finally:
         restore_pdk(saved)
+
+
+def test_claims_built_from_signoff_selector():
+    """FAMILY_CLAIMS is built from the signoff selector's own fragments
+    (#831), so the writer and the reader cannot drift into a coordinated
+    edit: the minter's phrase is whatever RECORD_CLAIMS selects on. The
+    derived strings must stay byte-identical to the Claim lines the
+    committed records carry -- a reworded fragment is a reworded claim,
+    and the append-only records keep the old text."""
+    derived = {
+        family: mcr.CLAIM_PREFIX + fragment + mcr.CLAIM_SUFFIXES.get(family, "")
+        for family, (_records_rel, fragment, _metric, _unit) in signoff.RECORD_CLAIMS.items()
+    }
+    check("FAMILY_CLAIMS is the selector fragment, wrapped in the prefix and suffix",
+          mcr.FAMILY_CLAIMS == derived, f"{mcr.FAMILY_CLAIMS} != {derived}")
+    committed = {
+        "read-snm": "spec/sram.md Characterization -- read SNM",
+        "hold-snm": "spec/sram.md Characterization -- hold SNM",
+        "write-margin": "spec/sram.md Characterization -- write margin (write trip voltage)",
+        "read-access": "spec/sram.md Characterization -- read access time (bit-line differential proxy)",
+        "write-access": "spec/sram.md Characterization -- write access time",
+    }
+    check("canonical claims are byte-identical to the committed records' Claim lines",
+          mcr.FAMILY_CLAIMS == committed, f"{mcr.FAMILY_CLAIMS} != {committed}")
+    for family, (_records_rel, fragment, _metric, _unit) in signoff.RECORD_CLAIMS.items():
+        check(f"selector fragment {fragment!r} is inside {family}'s canonical claim",
+              fragment in mcr.FAMILY_CLAIMS[family], mcr.FAMILY_CLAIMS[family])
 
 
 def test_mint_open_and_append_only():
@@ -761,6 +800,7 @@ def main() -> int:
     test_mint_refusals()
     test_pdk_identity_fail_closed()
     test_claim_ownership()
+    test_claims_built_from_signoff_selector()
     test_mint_claimed_families()
     test_mint_open_and_append_only()
     test_compare_records_consumes_minted()
