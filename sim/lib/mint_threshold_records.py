@@ -294,8 +294,8 @@ def mint(
     record_id,
     timestamp,
     git_sha,
-    klt_ver,
     author,
+    expected_klt_ver=None,
     klt="klt",
     submit_note="",
 ):
@@ -313,6 +313,14 @@ def mint(
         or pdk["version"] not in (None, tc.PDK_PIN)
     ):
         raise SystemExit("missing or unexpected executed PDK identity; reduce the original run again")
+    # the record attributes the fits to the executable that makes them; a
+    # recipe's version is an expectation to check, never the value recorded
+    klt_ver = klt_version(klt)
+    if expected_klt_ver is not None and expected_klt_ver != klt_ver:
+        raise SystemExit(
+            f"klt version mismatch: expected {expected_klt_ver!r}, but {klt!r} reports {klt_ver!r}; "
+            "nothing written (select that version with --klt, or drop --klt-version to record this one)"
+        )
     pdk_revision = f"open_pdks `{pdk['version']}`" if pdk["version"] else "open_pdks revision unverified"
     family = reduced["family"]
     fam = tc.THRESHOLD_FAMILIES[family]
@@ -413,6 +421,9 @@ def mint(
         else:
             nc_rows.append(f"| `{cid}` | {nc_n} | {nc_err} | - | - | - | - | no fit ({fit_status(nc_fit)}) |")
 
+    # the table shows the planned matrix; the recorded request and replay
+    # commands name only the corners that ran
+    run_cids = [cid for cid in cids if cid in collected_by_id]
     levels_txt = ", ".join(f"{lv['stimulus']:g}" for lv in reduced["levels"])
     n_collected = len(collected_by_id)
     notes = "".join(f"\n\n{note}" for note in gof_notes(reports["mm"]))
@@ -442,7 +453,7 @@ def mint(
             "n_negative_control": counts[2],
             "negative_control_description": f"known-bad variant: sw_stat_mismatch={nc_scale:g} "
             f"({nc_scale:g}x the PDK's per-instance Vt/current-factor mismatch sigma)",
-            "corners": cids,
+            "corners": run_cids,
             "spec_limits": "none: no ratified offset threshold exists; recorded, not graded",
             "mismatch": {
                 "switch": "sw_stat_mismatch",
@@ -457,7 +468,7 @@ def mint(
             "spiceinit_sha256": meta["spiceinit_sha256"],
         },
         "request_meta": {
-            "corners": cids,
+            "corners": run_cids,
             "levels": [lv["stimulus"] for lv in reduced["levels"]],
             "nc_mismatch_scale": nc_scale,
         },
@@ -467,7 +478,7 @@ def mint(
     (raw_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
     tb_rel = meta["testbench"]
-    reproduce = reproduce_commands(family, cids, reduced["levels"], meta, klt_ver)
+    reproduce = reproduce_commands(family, run_cids, reduced["levels"], meta, klt_ver)
     mc_rel = f"{exp_dir}/mc"
     yts = summary["yield_threshold_status"]
     record = (
@@ -587,7 +598,7 @@ def main(argv=None):
     ap.add_argument("--record-id")
     ap.add_argument("--timestamp")
     ap.add_argument("--git-sha")
-    ap.add_argument("--klt-version")
+    ap.add_argument("--klt-version", help="require --klt to report this version; refuse to mint otherwise")
     ap.add_argument("--author", default="agent-builder")
     ap.add_argument("--klt", default="klt")
     ap.add_argument(
@@ -602,7 +613,6 @@ def main(argv=None):
     git_sha = args.git_sha or short_git_sha()
     record_id, now = (args.record_id, now) if args.record_id else (*new_record_id(now, git_sha),)
     timestamp = args.timestamp or f"{now:%Y-%m-%dT%H:%M:%SZ}"
-    klt_ver = args.klt_version or klt_version(args.klt)
     family = reduced["family"]
     exp_rel = tc.THRESHOLD_FAMILIES[family]["exp_dir"]
     exp_dir = REPO_ROOT / exp_rel
@@ -616,8 +626,8 @@ def main(argv=None):
         record_id=record_id,
         timestamp=timestamp,
         git_sha=git_sha,
-        klt_ver=klt_ver,
         author=args.author,
+        expected_klt_ver=args.klt_version,
         klt=args.klt,
         submit_note=args.submit_note,
     )

@@ -59,6 +59,9 @@ def _stub_klt(dirpath, *, open_control=False):
         """#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
+if args == ["--version"]:
+    print("klt 0.0.0-stub")
+    sys.exit(0)
 assert args[0] == "yield-threshold", args
 path, fmt = args[1], ("json" if "--format" in args and args[args.index("--format") + 1] == "json" else "text")
 assert path.startswith("../samples/"), path
@@ -184,7 +187,7 @@ def test_mint():
             record_id="20261221-000000-abc1234",
             timestamp="2026-12-21T00:00:00Z",
             git_sha="abc1234",
-            klt_ver="klt 0.0.0-stub",
+            expected_klt_ver="klt 0.0.0-stub",
             author="agent-builder",
             klt=str(klt),
         )
@@ -225,9 +228,9 @@ def test_mint():
             "| `tt_25c_3.30v` | 2 levels | 2/2 | `01` | PINNED |",
             "| `ss_125c_3.63v` | 10 | 0 | 0.25 | [0.24, 0.26] | 0.09 | [0.072, 0.12] | detected (sigma x3.00) |",
             "--corner tt:25:3.30",
-            "klt sim --batch-set <scratch>/ff/ff.request.json",
+            "klt sim --batch-set <scratch>/tt/tt.request.json <scratch>/ss/ss.request.json",
             "--backend batch --max-workers 2 --wait-for-capacity 600",
-            "threshold_campaign.py merge <receipt>/ff.json",
+            "threshold_campaign.py merge <receipt>/tt.json <receipt>/ss.json",
             "--level 0.20 --level 0.35",
             "--nc-mismatch-scale 3",
             "klt 0.0.0-stub",
@@ -284,7 +287,6 @@ def test_mint():
                 record_id="20261221-000000-abc1234",
                 timestamp="t",
                 git_sha="g",
-                klt_ver="v",
                 author="a",
                 klt=str(klt),
             )
@@ -309,7 +311,6 @@ def test_mint():
                     record_id="x",
                     timestamp="t",
                     git_sha="g",
-                    klt_ver="v",
                     author="a",
                     klt=str(klt),
                 )
@@ -328,7 +329,6 @@ def test_mint():
                 record_id="x",
                 timestamp="t",
                 git_sha="g",
-                klt_ver="v",
                 author="a",
                 klt=str(klt),
             )
@@ -365,7 +365,6 @@ def test_mint_errored_draw():
             record_id="r",
             timestamp="t",
             git_sha="g",
-            klt_ver="v",
             author="a",
             klt=str(klt),
         )
@@ -395,7 +394,6 @@ def test_mint_absent_corner_and_undetected_control():
             record_id="r",
             timestamp="t",
             git_sha="g",
-            klt_ver="v",
             author="a",
             klt=str(klt),
         )
@@ -408,6 +406,73 @@ def test_mint_absent_corner_and_undetected_control():
         check("collected count", "1 of 9 planned corner points collected" in record)
         check("undetected control is written", "not detected (sigma x1.00)" in record)
         check("open control interval is written", "[0.24, -]" in record)
+        del os.environ["KLT_CALLS"]
+
+
+def test_mint_replays_only_the_corners_that_ran():
+    with tempfile.TemporaryDirectory() as td:
+        reduced, request = _reduced_and_request(td)
+        os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
+        reduced["corners"] = reduced["corners"][:1]
+        exp = Path(td) / "sim" / "sa-offset"
+        _rid, summary = mt.mint(
+            reduced,
+            "sim/sa-offset",
+            exp / "mc" / "yield-reports",
+            exp / "mc" / "raw-logs" / "r",
+            exp / "mc" / "records",
+            exp / "mc" / "samples",
+            record_id="r",
+            timestamp="t",
+            git_sha="g",
+            author="a",
+            klt=str(_stub_klt(td)),
+        )
+        ran = ["tt_25c_3.30v"]
+        check("provenance corners", summary["provenance"]["corners"] == ran, summary["provenance"]["corners"])
+        check("request corners", summary["request_meta"]["corners"] == ran)
+        record = (exp / "mc/records/r.md").read_text()
+        script = record.split("## Reproduce", 1)[1].split("```bash\n", 1)[1].split("```", 1)[0]
+        commands = script.replace("\\\n", " ").splitlines()
+        builds = [c.split()[2:] for c in commands if " build " in c]
+        rebuilt = []
+        for i, argv in enumerate(builds):
+            argv = [a.replace("<scratch>", str(Path(td) / f"replay{i}")) for a in argv]
+            tc.main(argv)
+            out = Path(argv[argv.index("--request-out") + 1])
+            rebuilt += [u["id"] for u in json.loads(out.read_text())["x_gf180_sram_adapter"]["units"]]
+        original = [u["id"] for u in request["x_gf180_sram_adapter"]["units"] if u["id"].startswith("mc.tt_")]
+        check("replay builds the decks that ran", sorted(rebuilt) == sorted(original), rebuilt)
+        del os.environ["KLT_CALLS"]
+
+
+def test_mint_refuses_another_klt_version():
+    with tempfile.TemporaryDirectory() as td:
+        reduced, _request = _reduced_and_request(td)
+        os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
+        dest = Path(td) / "dest"
+        try:
+            mt.mint(
+                reduced,
+                "sim/sa-offset",
+                dest / "reports",
+                dest / "raw",
+                dest / "records",
+                dest / "samples",
+                record_id="r",
+                timestamp="t",
+                git_sha="g",
+                author="a",
+                expected_klt_ver="klt 9.9.9-historical",
+                klt=str(_stub_klt(td)),
+            )
+            check("refuse another klt version", False, "accepted")
+        except SystemExit as e:
+            check(
+                "version mismatch names both, writes nothing",
+                "9.9.9-historical" in str(e) and "0.0.0-stub" in str(e) and not dest.exists(),
+                str(e),
+            )
         del os.environ["KLT_CALLS"]
 
 
@@ -433,6 +498,8 @@ def main():
         test_mint,
         test_mint_errored_draw,
         test_mint_absent_corner_and_undetected_control,
+        test_mint_replays_only_the_corners_that_ran,
+        test_mint_refuses_another_klt_version,
         test_gof_notes,
     ):
         t()
