@@ -45,7 +45,11 @@ and the same 20 fF per-bit-line stand-in as `sim/macro-smoke` (imported from
                 `arc_<sig>_<m>` (`m`: `r` read, `w` write) run one offset per
                 trial for the single pins A, CEN, GWEN; `arc_d`, `arc_wen`
                 use the 32 per-bit pins as 32 parallel trials (bit `i`
-                transitions at grid point `i`).
+                transitions at grid point `i`). `arc_d_zero` is `arc_d`'s
+                opposite data polarity (issue #840): the target word is set
+                to all ones and read back first, the edge must capture zeros
+                (setup: `D` falls; hold: `D` rises), and a captured bit reads
+                back 0.
 
 Offset convention: `off` is the input's 50 % crossing relative to the `CLK`
 50 % crossing of the cycle's rising edge, in ns (negative = before the edge).
@@ -146,7 +150,10 @@ class Deck:
     `trial()` registers one swept offset: the Q sample of cycle `result` is
     the verdict (its OPS word for a single-pin arc, bit `i` at offset
     `bit_offs[i]` for a per-bit arc) and every cycle in `pre` must have
-    returned its own OPS word first (the trial's precondition).
+    returned its own OPS word first (the trial's precondition). `reads` is
+    the level a captured bit of a per-bit arc reads back at: 1 where the
+    trial writes ones over a word of zeros, 0 where it writes zeros over a
+    word of ones.
     """
 
     def __init__(self, name: str):
@@ -162,11 +169,22 @@ class Deck:
             self.late[k] = list(late)
         return k
 
-    def trial(self, sig, mode, kind, cycle, result, off=None, pre=(), bit_offs=None) -> None:
+    def trial(self, sig, mode, kind, cycle, result, off=None, pre=(), bit_offs=None, reads=1) -> None:
         """`cycle` carries the swept transition(s), `result` the Q sample."""
         assert (off is None) != (bit_offs is None), "one offset or a per-bit grid"
+        assert reads in (0, 1) and (reads == 1 or bit_offs is not None), "only a per-bit arc reads a captured bit back as 0"
         self.trials.append(
-            {"sig": sig, "mode": mode, "kind": kind, "off": off, "cycle": cycle, "result": result, "pre": list(pre), "bit_offs": bit_offs}
+            {
+                "sig": sig,
+                "mode": mode,
+                "kind": kind,
+                "off": off,
+                "cycle": cycle,
+                "result": result,
+                "pre": list(pre),
+                "bit_offs": bit_offs,
+                "reads": reads,
+            }
         )
 
     def init_words(self, p_data=DATA_P, t_data=DATA_T) -> None:
@@ -334,6 +352,39 @@ def deck_arc_d() -> Deck:
     return dk
 
 
+WRITE_ZERO = "write-zero"  # the mode of `arc_d_zero`'s sweeps: D in write mode, the edge captures 0
+
+
+def deck_arc_d_zero() -> Deck:
+    """`arc_d`'s opposite data polarity (issue #840), on the same 32-point
+    grid: the setup sweep moves a FALLING `D` across the edge, the hold sweep
+    a RISING one, and the edge must capture 0 in both.
+
+    Before each sweep T_ADDR is written all ones and read back: that read is
+    the trial's precondition, so a word that did not hold ones makes the
+    sweep OPEN instead of being read as 32 missed captures, and it leaves
+    every `Q` bit at 1, the miss outcome. `D` stays at ones and `WEN` at 0
+    through that read (`GWEN` alone makes it a read), so the `D` flops hold 1
+    going into the trial. Setup: `D[i]` falls `1 -> 0` at grid point `i`;
+    hold: `D` is at 0 from `edge - SETUP` and `D[i]` rises `0 -> 1` at grid
+    point `i`. The read after the trial returns 0 on exactly the bits the
+    edge captured: a missed capture rewrote the 1 the bit already held, so it
+    cannot be mistaken for a successful write of 0.
+    """
+    dk = Deck("arc_d_zero")
+    dk.init_words()
+    for kind in ("setup", "hold"):
+        _write(dk, "restore T (ones)", T_ADDR, DATA_T)
+        pre = _read(dk, "read T (ones)", T_ADDR, DATA_T, d=DATA_T, wen=0)
+        if kind == "setup":
+            c = _write(dk, "D setup, falling (per-bit)", T_ADDR, DATA_T, late=[(f"D{i}", off, 0) for i, off in enumerate(BIT_OFFSETS)])
+        else:
+            c = _write(dk, "D hold, rising (per-bit)", T_ADDR, DATA_P, late=[(f"D{i}", off, 1) for i, off in enumerate(BIT_OFFSETS)])
+        k = _read(dk, "verify T", T_ADDR, DATA_P)
+        dk.trial("D", WRITE_ZERO, kind, c, k, bit_offs=BIT_OFFSETS, pre=[pre], reads=0)
+    return dk
+
+
 def deck_arc_wen() -> Deck:
     """WEN in write mode, 32 parallel trials per sweep (bit i, grid point i).
 
@@ -369,11 +420,15 @@ DECKS = {
     "clkq_c100": lambda: deck_clkq(100),
     "clkq_slew_c20": lambda: deck_clkq(20, slew=True),
     "clkq_slew_c100": lambda: deck_clkq(100, slew=True),
+    "arc_d_zero": deck_arc_d_zero,
 }
 DECK_HEADER = {
     "clkq": "Rising-edge CLK-to-Q of the 256x32 macro (issue #559)",
     "arc": "Setup / hold of a registered macro input (issue #559)",
 }
+# A deck added after #559 names its own issue in its body's first line; every
+# other deck keeps the family header its committed body was generated with.
+DECK_ISSUE = {"arc_d_zero": "issue #840"}
 
 
 # --- body and request ---------------------------------------------------------
@@ -435,7 +490,10 @@ def gen_klt(dk: Deck) -> str:
     out = []
     w = out.append
     kind = "clkq" if dk.name.startswith("clkq") else "arc"
-    w(f"* {DECK_HEADER[kind]}, deck {dk.name} -- klt sim circuit BODY.")
+    header = DECK_HEADER[kind]
+    if dk.name in DECK_ISSUE:
+        header = header.replace("issue #559", DECK_ISSUE[dk.name])
+    w(f"* {header}, deck {dk.name} -- klt sim circuit BODY.")
     w("* GENERATED by sim/macro-timing/timing.py gen-klt -- do not hand-edit.")
     w("*")
     if kind == "clkq":
@@ -836,9 +894,11 @@ def grade_arc(corner, dk) -> dict:
     PASS makes the trial OPEN (the miss outcome it must be told apart from
     was not established), never FAIL. An unmeasured sample is OPEN. A per-bit
     trial grades bit `i` as the trial of offset `bit_offs[i]` from that bit's
-    own sample: PASS iff it reads 1 and is defined, i.e. strictly above
-    0.8 x VDD (a sample strictly below 0.2 x VDD reads 0, one in the band
-    0.2..0.8 x VDD is undefined) -- never from the deck-wide undefined count.
+    own sample: PASS iff it reads the level a captured bit reads back at
+    (the trial's `reads`) and is defined -- strictly above 0.8 x VDD for a
+    trial that writes ones, strictly below 0.2 x VDD for one that writes
+    zeros (a sample in the band 0.2..0.8 x VDD is undefined and fails either)
+    -- never from the deck-wide undefined count.
     """
     vdd = corner["supply_v"]["vvdd"]
     vals = _vals(corner)
@@ -858,7 +918,8 @@ def grade_arc(corner, dk) -> dict:
             else:
                 # this bit's own sample: defined only strictly outside 0.2..0.8 VDD
                 v = raw[b]
-                cells[off] = PASS if v > 0.8 * vdd else FAIL
+                captured = v > 0.8 * vdd if t["reads"] else v < 0.2 * vdd
+                cells[off] = PASS if captured else FAIL
     return {"maps": maps, "pre_bad": pre_bad}
 
 
@@ -1110,6 +1171,7 @@ ARC_TITLE = {
     ("GWEN", "write"): "GWEN (write)",
     ("D", "write"): "D (write)",
     ("WEN", "write"): "WEN (write, per-bit)",
+    ("D", WRITE_ZERO): "D (write, capturing 0)",
 }
 
 
@@ -1124,18 +1186,45 @@ def _cell(first, last) -> str:
     return span if f == span else f"{f} / {span}"
 
 
-COVERAGE = [
+COVERAGE_HEAD = [
     "Each bracket below is a measurement of the pin transitions listed here and nothing wider; a",
     "bound is not a bus-wide or polarity-wide guarantee unless the row says it was measured.",
     "",
     "| Arc | Exercised transition | Not exercised (no measurement) |",
     "|---|---|---|",
-    "| `A` (read, write) | the whole address moves `0xA7 <-> 0x3C` as a group; XOR `0x9B`, so only `A[0]`, `A[1]`, `A[3]`, `A[4]`, `A[7]` transition | `A[2]`, `A[5]`, `A[6]` never transition in these trials; single-bit address changes; other address pairs |",
-    "| `CEN`, `GWEN` | setup: arrives at the capturing level (`CEN` falls, `GWEN` read rises / write falls); hold: leaves it | the opposite polarity of each |",
-    "| `D` (write) | setup: `D[i]` rises `0 -> 1` at grid offset `i`; hold: `D[i]` falls `1 -> 0` at grid offset `i`; one offset per bit | `D` setup of a falling input, `D` hold of a rising input; one offset per bit, so a bit's offset and its bit position are confounded and bit-to-bit equivalence is not shown |",
-    "| `WEN` (write) | setup: `WEN[i]` falls `1 -> 0` (enables the write) at grid offset `i`; hold: `WEN[i]` rises `0 -> 1` at grid offset `i`; one offset per bit | the opposite polarity of each; bit-to-bit equivalence as for `D` |",
-    "",
 ]
+# One row per arc family with the decks that measure it. A record prints the
+# rows of the decks it grades, in this order: the two #559 collections grade
+# every #559 family, so re-rendering their reports prints the four rows
+# their records carry, and a record that adds a deck states that deck's row.
+COVERAGE_ROWS = [
+    (
+        ("arc_a_r", "arc_a_w"),
+        "| `A` (read, write) | the whole address moves `0xA7 <-> 0x3C` as a group; XOR `0x9B`, so only `A[0]`, `A[1]`, `A[3]`, `A[4]`, `A[7]` transition | `A[2]`, `A[5]`, `A[6]` never transition in these trials; single-bit address changes; other address pairs |",
+    ),
+    (
+        ("arc_cen_r", "arc_cen_w", "arc_gwen_r", "arc_gwen_w"),
+        "| `CEN`, `GWEN` | setup: arrives at the capturing level (`CEN` falls, `GWEN` read rises / write falls); hold: leaves it | the opposite polarity of each |",
+    ),
+    (
+        ("arc_d",),
+        "| `D` (write) | setup: `D[i]` rises `0 -> 1` at grid offset `i`; hold: `D[i]` falls `1 -> 0` at grid offset `i`; one offset per bit | `D` setup of a falling input, `D` hold of a rising input; one offset per bit, so a bit's offset and its bit position are confounded and bit-to-bit equivalence is not shown |",
+    ),
+    (
+        ("arc_wen",),
+        "| `WEN` (write) | setup: `WEN[i]` falls `1 -> 0` (enables the write) at grid offset `i`; hold: `WEN[i]` rises `0 -> 1` at grid offset `i`; one offset per bit | the opposite polarity of each; bit-to-bit equivalence as for `D` |",
+    ),
+    (
+        ("arc_d_zero",),
+        "| `D` (write, capturing 0) | setup: `D[i]` falls `1 -> 0` at grid offset `i`; hold: `D[i]` rises `0 -> 1` at grid offset `i`; the word holds all ones before each sweep (read back, the sweep's precondition) and a captured bit reads back 0; one offset per bit | `D` setup of a rising input and `D` hold of a falling input (the `D` (write) arc of `arc_d`); one offset per bit, so a bit's offset and its bit position are confounded and bit-to-bit equivalence is not shown |",
+    ),
+]
+
+
+def coverage_lines(names) -> list[str]:
+    """The exercised-patterns table of a record that grades the decks
+    `names`: the header and the row of every arc family one of them measures."""
+    return COVERAGE_HEAD + [row for decks, row in COVERAGE_ROWS if any(d in names for d in decks)] + [""]
 
 
 def graded_arc(corner, dk) -> dict:
@@ -1255,14 +1344,16 @@ def slew_table(dk: Deck, rows: dict, errs: dict, order: dict) -> list[str]:
     return out + [""]
 
 
-def record_markdown(paths) -> str:
+def record_markdown(paths, pulse_widths: bool = True) -> str:
     """The result tables of the graded reports, in record order (the 27-corner
     matrix order). The source of every corner, one CLK-to-Q table per load,
     one transition table per transition deck, one setup/hold table per arc
     deck, then every sweep's raw pass/fail map so nothing is smoothed. An arc
     corner's sweep status and folded brackets are derived once with its grade
     (`graded_arc`): the envelope and the per-corner table read those, the
-    raw-map table the grade's own maps."""
+    raw-map table the grade's own maps.
+    `pulse_widths=False` leaves out the reused `CLK` width table, for a
+    record that adds arcs to an earlier one and does not restate it."""
     order = {c: i for i, c in enumerate(corner_ids())}
     decks = merged(paths)
     out, graded = [], []
@@ -1305,7 +1396,7 @@ def record_markdown(paths) -> str:
         # reused pulse widths; its record is its sources and its tables.
         return "\n".join(out)
     out.append("#### Exercised patterns (what each setup / hold bracket covers)\n")
-    out += COVERAGE
+    out += coverage_lines(decks)
     out.append("#### Measured envelope over the corners (derived from the graded rows below)\n")
     out.append("Closed end: `-pass` for setup (`T_su <=`), `pass` for hold (`T_h <=`); open end: the first failing grid point, same sign. Only complete corners (every trial measured) with a clean bracket are ranged.\n")
     out += envelope_lines(graded)
@@ -1348,9 +1439,10 @@ def record_markdown(paths) -> str:
             for key, cells in rows[cid]["maps"].items():
                 out.append(f"| `{cid}` | {'/'.join(key)} | `{map_text(cells)}` |")
         out.append("")
-    out.append("#### External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)\n")
-    out += pulse_width_table()
-    out.append("")
+    if pulse_widths:
+        out.append("#### External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)\n")
+        out += pulse_width_table()
+        out.append("")
     return "\n".join(out)
 
 
@@ -1412,8 +1504,8 @@ def pulse_width_table(path: str | Path = PULSE_RECORD) -> list[str]:
     ] + body
 
 
-def record(paths) -> int:
-    print(record_markdown(paths))
+def record(paths, pulse_widths: bool = True) -> int:
+    print(record_markdown(paths, pulse_widths))
     return 0
 
 
@@ -1427,6 +1519,11 @@ if __name__ == "__main__":
     ck.add_argument("reports", nargs="+")
     rc = sub.add_parser("record", help="corner-indexed markdown tables from graded reports")
     rc.add_argument("reports", nargs="+")
+    rc.add_argument(
+        "--no-pulse-widths",
+        action="store_true",
+        help="leave out the reused CLK high / low width table (a record that adds arcs to an earlier one does not restate it)",
+    )
     fu = sub.add_parser("followup", help="write a request per deck holding only the corners its report did not collect")
     fu.add_argument("reports", nargs="+")
     fu.add_argument("-o", "--out-dir", default=str(FOLLOWUP_DIR), help=f"where the requests go (default: {FOLLOWUP_DIR})")
@@ -1439,4 +1536,4 @@ if __name__ == "__main__":
     elif a.cmd == "followup":
         write_followups(a.reports, Path(a.out_dir))
     else:
-        sys.exit(record(a.reports))
+        sys.exit(record(a.reports, not a.no_pulse_widths))

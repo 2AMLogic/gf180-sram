@@ -41,16 +41,16 @@ end of a cell in a clean PASS row of the record it cites, and
 
 | | |
 |---|---|
-| Records | `sim/macro-timing/records/20261207-161405-0f6deee1.md` (#559, the merged 27-corner view of both collections) for CLK-to-Q and the setup / hold brackets; `sim/macro-timing/records/20261221-161745-b8267667.md` (#838) for the `Q` transitions, measured on the CLK-to-Q decks' own circuit, stimulus and load; `sim/min-clock-pulse/records/20261115-010427-185a422.md` (#328) for the external `CLK` widths |
+| Records | `sim/macro-timing/records/20261207-161405-0f6deee1.md` (#559, the merged 27-corner view of both collections) for CLK-to-Q and the setup / hold brackets; `sim/macro-timing/records/20261221-161745-b8267667.md` (#838) for the `Q` transitions, measured on the CLK-to-Q decks' own circuit, stimulus and load; `sim/min-clock-pulse/records/20261115-010427-185a422.md` (#328) for the external `CLK` widths; `sim/macro-timing/records/20261221-162319-8bb55827.md` (#840) for `D` setup of a falling input and `D` hold of a rising one |
 | Corners | **27 shipped, 0 omitted.** Every deck the #200 acceptance criteria list carries a clean PASS row at every corner; any other corner would be in the coverage report as omitted with the cells of its own row |
 | Names | `spec/macro-interface-decision.md`'s rule `<macro>__<process>_<temp>_<volt>` (`sram_256x32__tt_025C_3v30`); `library (...)` equals the file stem; the cell is `sram_256x32`, the LEF `MACRO` and the model's module |
 | Interface | `A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]` as `pin` / `bus` groups and `VDD` / `VSS` as `pg_pin` -- the 109 pins of `design/check_macro_pins.py`'s `expected()`, the list the LEF is held to |
 | Clock-to-Q | one input slew (0.08 ns) by two `Q` loads (20 fF, 100 fF per bit): rise 2.485 .. 5.845 ns and fall 2.466 .. 5.795 ns at 20 fF, 2.888 .. 6.691 ns and 2.843 .. 6.544 ns at 100 fF over the 27 corners -- the last 50 % crossing of the slowest bit and read |
 | `Q` transition | one input slew (0.08 ns) by the same two `Q` loads, 10-90 % of VDD, each edge its own bit's 90 % crossing minus its 10 % crossing: rise 0.272 .. 0.567 ns and fall 0.236 .. 0.487 ns at 20 fF, 1.136 .. 2.366 ns rise and 0.947 .. 1.923 ns fall at 100 fF over the 27 corners -- the largest paired transition of all 32 bits and timed reads (#838); OpenSTA now propagates these on `Q` instead of a zero slew |
-| Setup / hold | the closed end of each bracket: `A`, `CEN` and `GWEN` 0.00 ns setup and 0.75 ns hold in read and in write mode; `D` setup -0.60 .. -0.30 ns and hold 0.30 .. 0.70 ns; `WEN` setup -0.60 .. -0.20 ns and hold 0.40 .. 0.70 ns. The `D` and `WEN` setup values are negative by measurement: the capture edge is the macro's buffered clock |
+| Setup / hold | the closed end of each bracket: `A`, `CEN` and `GWEN` 0.00 ns setup and 0.75 ns hold in read and in write mode; `D` setup -0.60 .. -0.30 ns for a rising input and -0.60 .. -0.20 ns for a falling one, hold 0.30 .. 0.70 ns for a falling input and 0.40 .. 0.80 ns for a rising one (the falling-setup and rising-hold tables at all 27 corners); `WEN` setup -0.60 .. -0.20 ns and hold 0.40 .. 0.70 ns. The `D` and `WEN` setup values are negative by measurement: the capture edge is the macro's buffered clock |
 | Min `CLK` width | high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` |
-| `views/check_liberty.py --fresh` | **pass** -- regenerates the views twice (byte-identical to each other and to the committed files) and reads every file back with its own Liberty parser: the 109-pin interface, each corner's own operating conditions, every timing check the acceptance criteria list, and every value traced to a clean PASS row of the record it cites. Runs in CI (`npm run test:liberty`); its tests are `scripts/ci/test_gen_liberty.py` (`npm run test`) |
-| `views/check_liberty_sta.py` | **pass** -- OpenROAD's OpenSTA reads all 27 views beside the macro LEF (no pin in one and not the other, no error, no warning -- the `STA-1210` a view without `Q` transitions raised is gone) and uses the views' own numbers in 39 checks per corner: setup / hold, CLK-to-Q, the `Q` slew OpenSTA propagates to the output port for a rise and a fall at both loads, and the pulse widths. Not in CI: it needs `openroad` and the PDK |
+| `views/check_liberty.py --fresh` | **pass** -- regenerates the views twice (byte-identical to each other and to the committed files) and reads every file back with its own Liberty parser: the 109-pin interface, each corner's own operating conditions, every timing check the acceptance criteria list, every value traced to a clean PASS row of the record it cites, and each shipped corner's two `arc_d_zero` tables either written or listed as unmeasured with the cells of its own row. Runs in CI (`npm run test:liberty`); its tests are `scripts/ci/test_gen_liberty.py` (`npm run test`) |
+| `views/check_liberty_sta.py` | **pass** -- OpenROAD's OpenSTA reads all 27 views beside the macro LEF (no pin in one and not the other, no error, no warning -- the `STA-1210` a view without `Q` transitions raised is gone) and uses the views' own numbers in 41 checks per corner: setup / hold, CLK-to-Q, the `Q` slew OpenSTA propagates to the output port for a rise and a fall at both loads, and the pulse widths, the falling-`D` setup and rising-`D` hold among them wherever the corner carries the table. Not in CI: it needs `openroad` and the PDK |
 
 Everything above is reproduced end-to-end by `./views/verify.sh` (step 7,
 and the PDK-free half of it in CI). What the views do and do not state is in
@@ -125,6 +125,11 @@ views/
   liberty/                              committed Liberty timing views of the full
                                          macro, sram_256x32__<corner>.lib x 27 (#200)
   set_lef_foreign.py                    copies the socket origin into the klt LEF
+  lef_syntax.py                         the one reader of the LEF subset klt lef-abstract
+                                         emits (statements across line breaks, the
+                                         MACRO/PIN/PORT/OBS nesting, RECT and POLYGON
+                                         numbers), read by check_lef.py and
+                                         route/check_route.py alike (issue #875)
   check_lef.py                          checks sram_256x32.lef against the macro
                                          GDS, the #198 pin list and the model
   compare_reports.py                    compares this run's klt socket-check and
@@ -165,7 +170,9 @@ lef-abstract` under the released `klayout-tools==0.8.0`:
   (`A[7:0] CEN GWEN CLK D[31:0] WEN[31:0] Q[31:0] VDD VSS`). The LEF macro,
   the GDS top cell and the behavioural model are all named `sram_256x32`;
   a consumer that instantiates the block under another name maps that name
-  to this master. See "The full-macro abstract" below.
+  to this master. The name is decided by the 2026-12-21 addendum to
+  `spec/macro-interface-decision.md` (#847), which also fixes the Liberty
+  `cell (...)`. See "The full-macro abstract" below.
 * **`sram_256x32_array.lef` -- the storage-array core only, kept and
   labelled core-only.** Generated from
   `layout/sram_256x32/sram_256x32_array.gds`, it exposes the array's raw
@@ -485,6 +492,25 @@ committed records none is. Run against the first record alone the generator
 ships nothing and names, for every corner, the decks it lacks
 (`scripts/ci/test_gen_liberty.py` pins both outcomes).
 
+The two `D` transitions those collections did not exercise -- setup of a
+falling input and hold of a rising one -- come from a third record,
+`sim/macro-timing/records/20261221-162319-8bb55827.md`
+(issue #840, the `arc_d_zero` deck: the target word is written all ones and
+read back, the edge must capture zeros, and a read tells a missed write from
+a captured one). It was measured on the same DUT revision, reduced array,
+`Q` load, input slew and 32-point offset grid as `arc_d`; the generator
+refuses a record that states another DUT revision or reduced array, a
+different exercised transition, a summary that miscounts its table, or a
+missing or duplicated corner. This deck is **not** a condition for shipping
+a corner: the views predate it. A shipped corner whose `arc_d_zero` row is a
+clean PASS carries the deck's two tables; any other shipped corner carries
+neither, and its coverage entry lists both under `unmeasured` with the cells
+of its own row, so a bracket that was not measured is stated, never
+back-filled and never silently absent. Against the committed record the
+two tables are written at all 27 corners. The rising-setup and
+falling-hold values are `arc_d`'s as before; the new record changes none
+of them.
+
 The record is read defensively, the pulse table included (#585: that table
 was imported elsewhere by a rounded label, so a wrong-voltage or duplicated
 row could slip in). Its 27 rows must be the ratified matrix, each once,
@@ -539,16 +565,21 @@ write and idle cycles:
 | `CEN` | `setup_rising` / `hold_rising` | `GWEN` (read), `!GWEN` (write) | `fall_constraint` / `rise_constraint` | `arc_cen_r`, `arc_cen_w` |
 | `GWEN` | `setup_rising` | `!CEN` | `rise_constraint` (a rise reads: the read bracket), `fall_constraint` (a fall writes: the write bracket) | `arc_gwen_r`, `arc_gwen_w` |
 | `GWEN` | `hold_rising` | `!CEN` | `fall_constraint` (read), `rise_constraint` (write) | `arc_gwen_r`, `arc_gwen_w` |
-| `D` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `rise_constraint` / `fall_constraint` | `arc_d` |
+| `D` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `rise_constraint` / `fall_constraint` (the edge captures 1) | `arc_d` |
+| `D` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `fall_constraint` / `rise_constraint` (the edge captures 0), only at a corner whose row is a clean PASS | `arc_d_zero` |
 | `WEN` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `fall_constraint` / `rise_constraint` | `arc_wen` |
 | `CLK` | `min_pulse_width` | -- | `rise_constraint` (the high width), `fall_constraint` (the low width) | `sim/min-clock-pulse` |
 
 `A` carries both rise and fall because its deck moved the address
 `0xA7 <-> 0x3C` as a group, bits `A[0]`, `A[1]`, `A[7]` falling while
-`A[3]`, `A[4]` rose. `CEN`, `GWEN`, `D` and `WEN` carry only the polarity
-their deck exercised -- `CEN` falls into a capture and rises out of it, `D`
-rises for setup and falls for hold, `WEN` the reverse -- because the record
-lists the opposite polarity as not exercised and #200 forbids claiming it.
+`A[3]`, `A[4]` rose. `CEN`, `GWEN` and `WEN` carry only the polarity
+their deck exercised -- `CEN` falls into a capture and rises out of it,
+`WEN` falls for setup and rises for hold -- because the record lists the
+opposite polarity as not exercised and #200 forbids claiming it. `D` has a
+deck for each polarity: `arc_d` moved a rising `D` into the edge and a
+falling one out of it, `arc_d_zero` the reverse, and each table is the
+bracket of its own deck. The two are separate measurements with separate
+values; neither is inferred from the other.
 
 **Using a view.** `CEN` and `GWEN` select the arc. `set_case_analysis 0 CEN`
 with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
@@ -559,11 +590,20 @@ with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
   data required time is 0.40 ns *after* the clock edge.
 * A `when` that case analysis leaves unknown does not drop the check: with
   no case analysis at all every check of every mode is reported.
-* An unexercised polarity has no check -- a falling `D` gets no setup
-  check, a rising `D` no hold check, likewise `WEN` and `CEN` -- and a pin
-  held by `set_case_analysis` has none either. A consumer whose data changes
-  in the other polarity gets no report on it; that is the honest content of
-  the evidence, not an oversight.
+* `D` is checked in both polarities in write mode, each against its own
+  deck's bracket, and in neither in read mode. The two polarities are not
+  interchangeable: at `ss_125C_2v97` a falling `D` must stay until 0.70 ns
+  and a rising one until 0.80 ns (both setup tables read -0.60 ns there);
+  at `tt_025C_3v30` both setup tables read -0.40 ns and both hold tables
+  0.50 ns; the two polarities differ in setup or in hold at 19 of the 27
+  corners. A corner whose coverage entry lists the
+  falling-setup and rising-hold tables as `unmeasured` has no check for
+  those two edges; read the entry before relying on them.
+* An unexercised polarity has no check -- a rising `WEN` gets no setup
+  check, a falling `WEN` no hold check, likewise `CEN` -- and a pin held by
+  `set_case_analysis` has none either. A consumer whose `WEN` or `CEN`
+  changes in the other polarity gets no report on it; that is the honest
+  content of the evidence, not an oversight.
 * `rise_constraint` is the minimum high pulse and `fall_constraint` the
   minimum low pulse; the 1 x 2 tables interpolate linearly between the two
   measured loads (3.80 ns at 0.06 pF between 3.622 and 4.185 ns) and a
@@ -582,7 +622,9 @@ with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
 capacitance or `max_capacitance`; `min_period`
 and any cycle time (`spec/macro-interface-decision.md` ratifies none; the
 two pulse widths bound it instead); any power; dependence on slew; the
-opposite polarity of each single-polarity arc; and bit-to-bit equivalence
+opposite polarity of each single-polarity arc (`CEN`, `WEN`), and the
+falling-setup and rising-hold `D` tables at any corner the coverage report
+lists them as unmeasured for; and bit-to-bit equivalence
 of `D` and `WEN` (each bit supplied one grid offset per sweep) or of `A`
 (`A[2]`, `A[5]`, `A[6]` never moved, and only as a group). The numbers are
 schematic-level and nominal: the macro top netlist
@@ -613,7 +655,11 @@ which this guide links to rather than repeats.
    number in the file to the conservative end of that cell, re-read
    independently. The coverage report itself must be the ratified matrix,
    each corner once, shipped with a file or omitted for cells its own row
-   carries. `scripts/ci/test_gen_liberty.py` (`npm run test`) pins each of
+   carries, and every shipped corner must account for the two `arc_d_zero`
+   tables exactly once each: written and traced to a clean PASS row of that
+   record, or listed as `unmeasured` with cells of its own row there (a
+   table in neither place, in both, or listed although its row is a clean
+   PASS fails). `scripts/ci/test_gen_liberty.py` (`npm run test`) pins each of
    these on a fault that changes one thing.
 2. `views/check_liberty_sta.py` (`views/verify.sh` step 7) is the second,
    independent read #200's acceptance criteria name, "a parser such as
@@ -621,12 +667,15 @@ which this guide links to rather than repeats.
    macro LEF and fails on a session that exits unsuccessfully, on a pin in
    one and not the other, on any error and on any warning (the `STA-1210`
    that a view without `Q` transitions raised is no longer expected); it
-   then must use the view's own numbers in 39 checks per corner -- `A`,
+   then must use the view's own numbers in 41 checks per corner -- `A`,
    `CEN`, `GWEN`, `D` and `WEN` setup and hold in the mode each was
    measured, `Q` rise and fall at both loads, the `Q` slew OpenSTA
    propagates to the output port for a rise and for a fall at both loads,
    the high and low pulse widths -- and must report none where the record
-   has no arc.
+   has no arc. The falling-`D` setup and rising-`D` hold checks follow each
+   corner's own coverage entry: OpenSTA must use the table's number in write
+   mode where the corner carries it, must report no check where the corner
+   lists it as `unmeasured`, and must report neither in read mode.
 3. `views/verify.sh` runs both after regenerating everything else in this
    directory.
 
@@ -835,7 +884,8 @@ change, not this directory's.
   netlist with a reduced array and no wire RC, not the committed layout:
   nothing was extracted for them. They also state only what was measured --
   no pin capacitance, no cycle time, no power, and no
-  constraint for the polarity a deck did not exercise ("The Liberty timing
+  constraint for a polarity no deck exercised or a bracket the coverage
+  report lists as unmeasured ("The Liberty timing
   views" above). The behavioural model is **not** a substitute for them
   either: it has no timing at all, no `specify` block, no delays.
 * **Model-vs-SPICE equivalence.** The `OPS` replay is agreement on one
@@ -873,9 +923,10 @@ change, not this directory's.
 - [gf180-sram#121](https://github.com/2AMLogic/gf180-sram/issues/121) --
   added the Metal1 wordline landing pads that closed the
   `unroutable_pins[]` gap (all 256 `WL<row>` pins).
-- `sim/macro-timing/records/20261207-161405-0f6deee1.md` and
-  `sim/min-clock-pulse/records/20261115-010427-185a422.md` -- the records
-  every Liberty number is read from (issues #559 and #328);
+- `sim/macro-timing/records/20261207-161405-0f6deee1.md`,
+  `sim/min-clock-pulse/records/20261115-010427-185a422.md` and
+  `sim/macro-timing/records/20261221-162319-8bb55827.md` -- the records
+  every Liberty number is read from (issues #559, #328 and #840);
   `reports/sram_256x32.liberty-coverage.json` names the row behind each.
 - [gf180-sram#200](https://github.com/2AMLogic/gf180-sram/issues/200) --
   the Liberty timing views; [gf180-sram#585](https://github.com/2AMLogic/gf180-sram/issues/585) --

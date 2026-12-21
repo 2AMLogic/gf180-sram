@@ -1,11 +1,12 @@
 {
-  "schema": "gf180-sram/liberty-coverage/1",
+  "schema": "gf180-sram/liberty-coverage/2",
   "macro": "sram_256x32",
   "generator": "views/gen_liberty.py",
   "sources": {
     "timing_record": "sim/macro-timing/records/20261207-161405-0f6deee1.md",
     "slew_record": "sim/macro-timing/records/20261221-161745-b8267667.md",
     "pulse_record": "sim/min-clock-pulse/records/20261115-010427-185a422.md",
+    "d_zero_record": "sim/macro-timing/records/20261221-162319-8bb55827.md",
     "interface_decision": "spec/macro-interface-decision.md",
     "lef": "views/sram_256x32.lef"
   },
@@ -507,6 +508,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -514,6 +535,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.40"
+          ],
+          "record": [
+            "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -617,7 +658,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ff_-40c_3.30v",
@@ -1086,6 +1128,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.20"
+          ],
+          "record": [
+            "-0.30 < T_su <= -0.20 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -1093,6 +1155,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.40"
+          ],
+          "record": [
+            "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -1196,7 +1278,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ff_-40c_3.63v",
@@ -1665,6 +1748,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.20"
+          ],
+          "record": [
+            "-0.30 < T_su <= -0.20 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -1681,6 +1784,26 @@
           ],
           "record": [
             "+0.20 < T_h <= +0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.40"
+          ],
+          "record": [
+            "+0.30 < T_h <= +0.40 ns"
           ]
         },
         {
@@ -1775,7 +1898,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ff_25c_2.97v",
@@ -2244,6 +2368,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -2260,6 +2404,26 @@
           ],
           "record": [
             "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
           ]
         },
         {
@@ -2354,7 +2518,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ff_25c_3.30v",
@@ -2823,6 +2988,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -2830,6 +3015,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.40"
+          ],
+          "record": [
+            "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -2933,7 +3138,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ff_25c_3.63v",
@@ -3402,6 +3608,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -3409,6 +3635,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.40"
+          ],
+          "record": [
+            "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -3512,7 +3758,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ff_125c_2.97v",
@@ -3981,6 +4228,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -3988,6 +4255,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -4091,7 +4378,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ff_125c_3.30v",
@@ -4560,6 +4848,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -4567,6 +4875,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -4670,7 +4998,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ff_125c_3.63v",
@@ -5139,6 +5468,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -5155,6 +5504,26 @@
           ],
           "record": [
             "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
           ]
         },
         {
@@ -5249,7 +5618,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_-40c_2.97v",
@@ -5718,6 +6088,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -5734,6 +6124,26 @@
           ],
           "record": [
             "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
           ]
         },
         {
@@ -5828,7 +6238,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_-40c_3.30v",
@@ -6297,6 +6708,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -6313,6 +6744,26 @@
           ],
           "record": [
             "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
           ]
         },
         {
@@ -6407,7 +6858,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_-40c_3.63v",
@@ -6876,6 +7328,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -6883,6 +7355,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.40"
+          ],
+          "record": [
+            "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -6986,7 +7478,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_25c_2.97v",
@@ -7455,6 +7948,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -7462,6 +7975,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -7565,7 +8098,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_25c_3.30v",
@@ -8034,6 +8568,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -8041,6 +8595,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -8144,7 +8718,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_25c_3.63v",
@@ -8613,6 +9188,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.30"
+          ],
+          "record": [
+            "-0.40 < T_su <= -0.30 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -8629,6 +9224,26 @@
           ],
           "record": [
             "+0.30 < T_h <= +0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
           ]
         },
         {
@@ -8723,7 +9338,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_125c_2.97v",
@@ -9192,6 +9808,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -9199,6 +9835,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.60"
+          ],
+          "record": [
+            "+0.50 < T_h <= +0.60 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -9302,7 +9958,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_125c_3.30v",
@@ -9771,6 +10428,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -9787,6 +10464,26 @@
           ],
           "record": [
             "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.60"
+          ],
+          "record": [
+            "+0.50 < T_h <= +0.60 ns"
           ]
         },
         {
@@ -9881,7 +10578,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "tt_125c_3.63v",
@@ -10350,6 +11048,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -10366,6 +11084,26 @@
           ],
           "record": [
             "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.60"
+          ],
+          "record": [
+            "+0.50 < T_h <= +0.60 ns"
           ]
         },
         {
@@ -10460,7 +11198,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_-40c_2.97v",
@@ -10929,6 +11668,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -10945,6 +11704,26 @@
           ],
           "record": [
             "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.60"
+          ],
+          "record": [
+            "+0.50 < T_h <= +0.60 ns"
           ]
         },
         {
@@ -11039,7 +11818,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_-40c_3.30v",
@@ -11508,6 +12288,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -11524,6 +12324,26 @@
           ],
           "record": [
             "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.60"
+          ],
+          "record": [
+            "+0.50 < T_h <= +0.60 ns"
           ]
         },
         {
@@ -11618,7 +12438,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_-40c_3.63v",
@@ -12087,6 +12908,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -12094,6 +12935,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.50"
+          ],
+          "record": [
+            "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -12197,7 +13058,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_25c_2.97v",
@@ -12666,6 +13528,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.50"
+          ],
+          "record": [
+            "-0.60 < T_su <= -0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -12682,6 +13564,26 @@
           ],
           "record": [
             "+0.50 < T_h <= +0.60 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.70"
+          ],
+          "record": [
+            "+0.60 < T_h <= +0.70 ns"
           ]
         },
         {
@@ -12776,7 +13678,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_25c_3.30v",
@@ -13245,6 +14148,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -13252,6 +14175,26 @@
           "record_file": "timing_record",
           "deck": [
             "arc_d"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.60"
+          ],
+          "record": [
+            "+0.50 < T_h <= +0.60 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
           ],
           "sweep": [
             "hold"
@@ -13355,7 +14298,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_25c_3.63v",
@@ -13824,6 +14768,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.40"
+          ],
+          "record": [
+            "-0.50 < T_su <= -0.40 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -13840,6 +14804,26 @@
           ],
           "record": [
             "+0.40 < T_h <= +0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.60"
+          ],
+          "record": [
+            "+0.50 < T_h <= +0.60 ns"
           ]
         },
         {
@@ -13934,7 +14918,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_125c_2.97v",
@@ -14403,6 +15388,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.60"
+          ],
+          "record": [
+            "-0.70 < T_su <= -0.60 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -14419,6 +15424,26 @@
           ],
           "record": [
             "+0.60 < T_h <= +0.70 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.80"
+          ],
+          "record": [
+            "+0.70 < T_h <= +0.80 ns"
           ]
         },
         {
@@ -14513,7 +15538,8 @@
             "6 ns"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_125c_3.30v",
@@ -14982,6 +16008,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.50"
+          ],
+          "record": [
+            "-0.60 < T_su <= -0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -14998,6 +16044,26 @@
           ],
           "record": [
             "+0.50 < T_h <= +0.60 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.70"
+          ],
+          "record": [
+            "+0.60 < T_h <= +0.70 ns"
           ]
         },
         {
@@ -15092,7 +16158,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     },
     {
       "corner_id": "ss_125c_3.63v",
@@ -15561,6 +16628,26 @@
         },
         {
           "pin": "D",
+          "timing_type": "setup_rising",
+          "when": "!CEN & !GWEN",
+          "table": "fall_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "setup"
+          ],
+          "values": [
+            "-0.50"
+          ],
+          "record": [
+            "-0.60 < T_su <= -0.50 ns"
+          ]
+        },
+        {
+          "pin": "D",
           "timing_type": "hold_rising",
           "when": "!CEN & !GWEN",
           "table": "fall_constraint",
@@ -15577,6 +16664,26 @@
           ],
           "record": [
             "+0.50 < T_h <= +0.60 ns"
+          ]
+        },
+        {
+          "pin": "D",
+          "timing_type": "hold_rising",
+          "when": "!CEN & !GWEN",
+          "table": "rise_constraint",
+          "template": "scalar",
+          "record_file": "d_zero_record",
+          "deck": [
+            "arc_d_zero"
+          ],
+          "sweep": [
+            "hold"
+          ],
+          "values": [
+            "0.70"
+          ],
+          "record": [
+            "+0.60 < T_h <= +0.70 ns"
           ]
         },
         {
@@ -15671,7 +16778,8 @@
             "4 ns (grid floor)"
           ]
         }
-      ]
+      ],
+      "unmeasured": []
     }
   ],
   "omitted": []

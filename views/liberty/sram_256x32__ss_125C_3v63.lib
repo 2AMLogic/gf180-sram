@@ -11,8 +11,11 @@
  * with nominal devices); sim/macro-timing/records/20261221-161745-b8267667.md
  * (issue #838: the Q transition times, on that netlist, array and read
  * stimulus); sim/min-clock-pulse/records/20261115-010427-185a422.md (issue
- * #328: the external CLK high/low widths); spec/macro-interface-decision.md
- * (pin widths, polarity, corner name);
+ * #328: the external CLK high/low widths);
+ * sim/macro-timing/records/20261221-162319-8bb55827.md (issue #840: D setup of
+ * a falling input and D hold of a rising input, on the same netlist, reduced
+ * array, load, slew and offset grid); spec/macro-interface-decision.md (pin
+ * widths, polarity, corner name);
  * views/reports/sram_256x32.liberty-coverage.json (the record row behind each
  * value).
  *
@@ -42,11 +45,13 @@
  * equivalence is not shown.
  *
  * Use: CEN and GWEN select the arc by `when`; set_case_analysis 0 CEN and
- * set_case_analysis 1 GWEN (read) or 0 GWEN (write) resolves them. Only the
- * polarity each deck exercised carries a constraint, so a reader reports no
- * check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise
- * (hold), or a WEN rise (setup) or fall (hold); a GWEN rise is checked against
- * the read bracket and a GWEN fall against the write bracket.
+ * set_case_analysis 1 GWEN (read) or 0 GWEN (write) resolves them. D carries
+ * both polarities: its setup is checked for a rise and for a fall into the
+ * edge, its hold for a fall and for a rise out of it. Only the polarity a deck
+ * exercised carries a constraint elsewhere, so a reader reports no check for a
+ * CEN rise (setup) or fall (hold) or a WEN rise (setup) or fall (hold); a GWEN
+ * rise is checked against the read bracket and a GWEN fall against the write
+ * bracket.
  */
 library (sram_256x32__ss_125C_3v63) {
   delay_model : table_lookup;
@@ -229,6 +234,9 @@ library (sram_256x32__ss_125C_3v63) {
         rise_constraint (scalar) {
           values ("-0.50");
         }
+        fall_constraint (scalar) {
+          values ("-0.50");
+        }
       }
       timing () {
         related_pin : "CLK";
@@ -236,6 +244,9 @@ library (sram_256x32__ss_125C_3v63) {
         when : "!CEN & !GWEN";
         fall_constraint (scalar) {
           values ("0.60");
+        }
+        rise_constraint (scalar) {
+          values ("0.70");
         }
       }
     }
