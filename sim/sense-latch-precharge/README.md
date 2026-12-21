@@ -117,6 +117,9 @@ python3 sim/sense-latch-precharge/polarity.py check-klt <dir>/baseline/klt-sim-r
 Before committing a run, `polarity.py retain <report>...` (on reports written
 under `corners/<record-id>/<leg>/`) moves each engine log beside its report and
 replaces the host paths in it (`sim/README.md`, "Provenance hygiene").
+Run it on fresh reports whose scratch corner directory is beside the report.
+It refuses mismatched artifact paths or an existing retained log before
+changing any files. The original superseded run is kept as committed.
 
 The requests pin the repo's ngspice environment through
 `options.ngspice_init`, taking the `set` lines of

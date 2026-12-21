@@ -76,6 +76,7 @@ import argparse
 import json
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -495,6 +496,11 @@ def grade_leg(leg, report):
         for b in DIFF_BITS
     }
 
+    # The sense-triggered gate probe uses the same A7 crossing as its latch
+    # inputs. Withhold it before both the polarity check and the display.
+    if f"sen_{tag}" not in res["time"]:
+        vals[f"eqn_sen_{tag}"] = None
+
     for name, when in GATE_MEAS:
         v = vals.get(name)
         if v is not None and level(v, vdd) != GATE_EXPECT[leg][when]:
@@ -636,25 +642,61 @@ def retain(report_path):
     hygiene): move the kept engine log beside the report under the repo's
     corner-id name, point `artifacts.log` at it repo-relatively, drop the deck
     link (the deck is not retained) and record the engine by name. Only those
-    strings change; version and hashes stay."""
-    report_path = Path(report_path).resolve()
-    text = report_path.read_text()
-    report = json.loads(text)
-    (corner,) = report["corners"]
-    log, deck = (corner["artifacts"][k] for k in ("log", "deck"))
+    fields change; version and hashes stay."""
+    report_path = Path(report_path)
+    if report_path.is_symlink():
+        raise ValueError("retention report must not be a symlink")
+    report_path = report_path.resolve()
+    run_dir = report_path.parent
     process, vdd, temp = NOMINAL
-    kept = report_path.parent / f"{process}_{temp}c_{vdd:.2f}v.log"
-    Path(log).rename(kept)
-    for old, new in (
-        (log, kept.relative_to(REPO_ROOT).as_posix()),
-        (deck, None),
-        (report["environment"]["ngspice_binary"], "ngspice"),
-    ):
-        text = text.replace(json.dumps(old), json.dumps(new))
-    report_path.write_text(text)
-    Path(deck).unlink(missing_ok=True)
-    Path(deck).with_name(".spiceinit").unlink(missing_ok=True)  # recorded in the report
-    Path(log).parent.rmdir()
+    kept = run_dir / f"{process}_{temp}c_{vdd:.2f}v.log"
+    kept_rel = kept.relative_to(REPO_ROOT).as_posix()
+    if kept.exists() or kept.is_symlink():
+        raise FileExistsError(f"retained log already exists: {kept}")
+
+    # klt puts the nominal corner's scratch files in this directory under -o.
+    # Never let paths echoed in a report select files from another run.
+    artifact_dir = run_dir / f"{process}_{vdd:.3f}V_{temp}C".replace(".", "p")
+    log = artifact_dir / "ngspice.log"
+    deck = artifact_dir / "corner.cir"
+    init = artifact_dir / ".spiceinit"
+    if artifact_dir.is_symlink() or not artifact_dir.is_dir():
+        raise ValueError(f"expected a local corner directory: {artifact_dir}")
+
+    report = json.loads(report_path.read_text())
+    (corner,) = report["corners"]
+    artifacts = corner["artifacts"]
+    for name, path in (("log", log), ("deck", deck)):
+        recorded = artifacts[name]
+        if not isinstance(recorded, str) or Path(recorded).resolve() != path:
+            raise ValueError(f"{name} must belong to the selected run: {path}")
+    if not log.is_file():
+        raise ValueError(f"missing engine log: {log}")
+    for path in (log, deck, init):
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError(f"expected a regular file: {path}")
+    if set(artifact_dir.iterdir()) - {log, deck, init}:
+        raise ValueError(f"unexpected files in corner directory: {artifact_dir}")
+
+    artifacts.update(log=kept_rel, deck=None)
+    report["environment"]["ngspice_binary"] = "ngspice"
+    text = json.dumps(report, indent=2) + "\n"
+
+    # Publish the log without clobbering an existing destination, even if one
+    # appeared after preflight. Replace the report atomically before cleanup.
+    with tempfile.TemporaryDirectory(dir=run_dir) as staging:
+        staged_report = Path(staging) / report_path.name
+        staged_report.write_text(text)
+        kept.hardlink_to(log)
+        try:
+            staged_report.replace(report_path)
+        except OSError:
+            kept.unlink()
+            raise
+    log.unlink()
+    deck.unlink(missing_ok=True)
+    init.unlink(missing_ok=True)  # recorded in the report
+    artifact_dir.rmdir()
 
 
 def main(argv=None):

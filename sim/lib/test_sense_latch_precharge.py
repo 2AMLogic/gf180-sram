@@ -32,6 +32,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -426,6 +427,31 @@ class TestGraderPass(unittest.TestCase):
 
 
 class TestSampleBinding(unittest.TestCase):
+    def test_invalid_a7_crossing_withholds_the_gate_before_grading(self):
+        for leg in pol.LEGS:
+            for crossing in (50e-9, 85e-9, None):
+                for gate in (0.0, VDD):
+                    with self.subTest(leg=leg, crossing=crossing, gate=gate):
+                        reports = {name: leg_report(name) for name in pol.LEGS}
+                        reports[leg] = leg_report(
+                            leg, t_sen_rdA7=crossing, eqn_sen_rdA7=gate
+                        )
+                        code, lines = grade(reports["baseline"], reports["inverted"])
+                        self.assertEqual(code, 2, lines)
+                        self.assertIn("unmeasured: ", line(lines, leg, LABEL))
+                        self.assertIn("eqn_sen_rdA7", line(lines, leg, LABEL))
+                        self.assertIn("sen_rdA7=unmeasured", line(lines, leg, "eqn_v"))
+                        self.assertIn("b0_rdA7=unmeasured", line(lines, leg, "d_sen_v"))
+                        self.assertIn("b0_rd3C=-0.2000", line(lines, leg, "d_sen_v"))
+                        self.assertNotIn("eqn_polarity:", line(lines, leg, LABEL))
+
+    def test_invalid_a7_crossing_does_not_hide_an_independent_gate_failure(self):
+        base = leg_report("baseline", t_sen_rdA7=50e-9, eqn_idle_40n=0.0)
+        code, lines = grade(base, leg_report("inverted"))
+        self.assertEqual(code, 1, lines)
+        self.assertIn("eqn_polarity: idle_40n=0.0000 is not high", lines[0])
+        self.assertIn("sen_rdA7=unmeasured", line(lines, "baseline", "eqn_v"))
+
     def test_read_3c_crossing_outside_its_cycle_withholds_its_differentials(self):
         for bad in (71.5e-9, 105.0e-9, None):
             code, lines = grade(leg_report("baseline", **{"t_sen_rd3C": bad}), leg_report("inverted"))
@@ -457,8 +483,24 @@ class TestSampleBinding(unittest.TestCase):
 
 
 class TestRetainedEvidence(unittest.TestCase):
+    # The first committed run predates the retention convention. Its original
+    # bytes (including the old host paths) are append-only evidence.
+    LEGACY_RUN = "20261221-191732-0606f37"
+
+    def test_superseded_evidence_is_still_available(self):
+        for leg in pol.LEGS:
+            run_dir = BENCH / "corners" / self.LEGACY_RUN / leg
+            for name in ("klt-sim-report.json", "tt_25c_3.30v.log"):
+                self.assertTrue((run_dir / name).is_file())
+            snapshot = BENCH / "netlist-snapshots" / f"{self.LEGACY_RUN}.{leg}.spice"
+            self.assertTrue(snapshot.is_file())
+        self.assertTrue((BENCH / "records" / f"{self.LEGACY_RUN}.md").is_file())
+
     def test_committed_reports_link_their_logs_without_host_paths(self):
-        reports = sorted(BENCH.glob("corners/*/*/klt-sim-report.json"))
+        reports = sorted(
+            p for p in BENCH.glob("corners/*/*/klt-sim-report.json")
+            if p.parent.parent.name != self.LEGACY_RUN
+        )
         self.assertTrue(reports)
         for path in reports:
             report = json.loads(path.read_text())
@@ -467,6 +509,110 @@ class TestRetainedEvidence(unittest.TestCase):
                 self.assertIsNone(corner["artifacts"]["deck"], path)
                 self.assertTrue((REPO_ROOT / corner["artifacts"]["log"]).is_file(), path)
                 self.assertFalse(Path(corner["artifacts"]["log"]).is_absolute(), path)
+
+
+class TestRetain(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        repo_patch = patch.object(pol, "REPO_ROOT", self.repo)
+        repo_patch.start()
+        self.addCleanup(repo_patch.stop)
+
+    def fresh_run(self, directory):
+        corner = directory / "tt_3p300V_25C"
+        corner.mkdir(parents=True)
+        log = corner / "ngspice.log"
+        deck = corner / "corner.cir"
+        log.write_bytes(b"engine output\n")
+        deck.write_text("generated deck\n")
+        (corner / ".spiceinit").write_text("set ngbehavior=hsa\n")
+        report = directory / "klt-sim-report.json"
+        report.write_text(json.dumps({
+            "corners": [{"artifacts": {"log": str(log), "deck": str(deck)}}],
+            "environment": {
+                "ngspice_binary": "/host/bin/ngspice",
+                "engine_version": "47",
+                "engine_build": {"binary_sha256": "abc"},
+            },
+        }))
+        return report
+
+    def tree(self):
+        return {
+            p.relative_to(self.root): (
+                p.readlink() if p.is_symlink() else p.read_bytes() if p.is_file() else None
+            )
+            for p in self.root.rglob("*")
+        }
+
+    def assert_refuses_without_changes(self, report):
+        before = self.tree()
+        with self.assertRaises((ValueError, OSError)):
+            pol.retain(report)
+        self.assertEqual(self.tree(), before)
+
+    def test_retains_only_the_log_and_updates_three_fields(self):
+        report = self.fresh_run(self.repo / "baseline")
+        expected = json.loads(report.read_text())
+        pol.retain(report)
+        expected["corners"][0]["artifacts"].update(log="baseline/tt_25c_3.30v.log", deck=None)
+        expected["environment"]["ngspice_binary"] = "ngspice"
+        self.assertEqual(json.loads(report.read_text()), expected)
+        self.assertEqual((report.parent / "tt_25c_3.30v.log").read_bytes(), b"engine output\n")
+        self.assertFalse((report.parent / "tt_3p300V_25C").exists())
+        self.assert_refuses_without_changes(report)
+
+    def test_copied_report_cannot_move_another_runs_log(self):
+        source = self.fresh_run(self.repo / "source")
+        copy = self.fresh_run(self.repo / "copy")
+        copy.write_bytes(source.read_bytes())
+        self.assert_refuses_without_changes(copy)
+
+    def test_report_outside_repository_is_refused(self):
+        report = self.fresh_run(self.root / "outside")
+        self.assert_refuses_without_changes(report)
+
+    def test_foreign_deck_cannot_be_removed_even_with_an_owned_log(self):
+        report = self.fresh_run(self.repo / "baseline")
+        other = self.fresh_run(self.repo / "other")
+        payload = json.loads(report.read_text())
+        other_artifacts = json.loads(other.read_text())["corners"][0]["artifacts"]
+        payload["corners"][0]["artifacts"]["deck"] = other_artifacts["deck"]
+        report.write_text(json.dumps(payload))
+        self.assert_refuses_without_changes(report)
+
+    def test_existing_retained_log_is_not_overwritten(self):
+        report = self.fresh_run(self.repo / "baseline")
+        (report.parent / "tt_25c_3.30v.log").write_text("retained evidence")
+        self.assert_refuses_without_changes(report)
+
+    def test_dangling_retained_log_symlink_is_not_overwritten(self):
+        report = self.fresh_run(self.repo / "baseline")
+        (report.parent / "tt_25c_3.30v.log").symlink_to(self.repo / "absent.log")
+        self.assert_refuses_without_changes(report)
+
+    def test_unexpected_artifact_directory_contents_are_refused(self):
+        report = self.fresh_run(self.repo / "baseline")
+        (report.parent / "tt_3p300V_25C" / "keep.txt").write_text("other evidence")
+        self.assert_refuses_without_changes(report)
+
+    def test_symlinked_artifact_directory_is_refused(self):
+        source = self.fresh_run(self.repo / "source")
+        directory = self.repo / "copy"
+        directory.mkdir()
+        corner = directory / "tt_3p300V_25C"
+        corner.symlink_to(source.parent / corner.name, target_is_directory=True)
+        report = directory / source.name
+        payload = json.loads(source.read_text())
+        payload["corners"][0]["artifacts"].update(
+            log=str(corner / "ngspice.log"), deck=str(corner / "corner.cir")
+        )
+        report.write_text(json.dumps(payload))
+        self.assert_refuses_without_changes(report)
 
 
 class TestGraderFailsClosed(unittest.TestCase):

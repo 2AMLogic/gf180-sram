@@ -1,0 +1,7697 @@
+{
+  "schema_version": 4,
+  "netlist": {
+    "path": "sim/sense-latch-precharge/testbench/tb_sa_polarity_inverted.klt.spice",
+    "scope": "repo"
+  },
+  "status": "pass",
+  "corner_count": 1,
+  "passed": 1,
+  "failed": 0,
+  "errored": 0,
+  "inconclusive": 0,
+  "diagnostic_counts": {
+    "by_code": {},
+    "by_severity": {},
+    "corners_with_diagnostics": 0
+  },
+  "metrics": {
+    "sim__corner__count": 1,
+    "sim__corner__passed_count": 1,
+    "sim__corner__failed_count": 0,
+    "sim__corner__errored_count": 0,
+    "sim__corner__inconclusive_count": 0
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/home/ubuntu/.local/bin/ngspice",
+    "engine_build": {
+      "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******",
+      "binary_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
+      "probe": "ok",
+      "reason": null
+    },
+    "ngspice_init": {
+      "source": "request",
+      "lines": [
+        "set ngbehavior=hsa",
+        "set num_threads=1",
+        "set wnflag=1"
+      ],
+      "sha256": "sha256:d39468cf73a8ae70c6de299cd194663a1712cfdf14d965dd7390982a6c4b120f"
+    },
+    "models_lib": {
+      "path": null,
+      "scope": "external"
+    },
+    "models_lib_sha256": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "models_lib_sha256_scope": "local",
+    "netlist_sha256": "4b4788938d0c0304b5d5c428e685d8fbe39f5ab1374ebcafb420d16674979be0",
+    "netlist_sha256_scope": "staged",
+    "netlist_closure": [
+      {
+        "path": "sim/sense-latch-precharge/testbench/tb_sa_polarity_inverted.klt.spice",
+        "scope": "repo",
+        "sha256": "4b4788938d0c0304b5d5c428e685d8fbe39f5ab1374ebcafb420d16674979be0"
+      },
+      {
+        "path": "sim/sense-latch-precharge/testbench/sram_256x32.noarray.eqn_wl_en.spice",
+        "scope": "repo",
+        "sha256": "9e6439edc295f3c36c5ad1dfb88f3d922e92681f20e22e150f10497c12ddb2d1"
+      }
+    ],
+    "max_workers": 1,
+    "netlist_identity": "sha256:98e1707059106d346a8f68fe64bb2075cba20a40e455570f4de097157e0e659e",
+    "netlist_source": "schematic",
+    "engine_host": "local",
+    "backend": {
+      "resolved": "local",
+      "source": "flag",
+      "requested": "local"
+    }
+  },
+  "coverage": {
+    "corners_simulated": 1,
+    "measurements_declared": 244,
+    "measurements_with_limits": 0,
+    "unrecognized_limit_keys": [],
+    "schema_version": 1,
+    "known": true,
+    "checked": [
+      "measurement:[0,\"tt/3.300V/25C\",\"bl_b0_sample_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"bl_b0_sen_rd3C\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"bl_b0_sen_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"bl_b4_sample_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"bl_b4_sen_rd3C\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"bl_b4_sen_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"blb_b0_sample_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"blb_b0_sen_rd3C\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"blb_b0_sen_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"blb_b4_sample_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"blb_b4_sen_rd3C\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"blb_b4_sen_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"eqn_idle_174n\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"eqn_idle_40n\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"eqn_sen_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q0_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q0_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q0_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q0_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q0_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q0_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q0_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q10_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q10_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q10_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q10_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q10_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q10_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q10_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q11_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q11_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q11_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q11_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q11_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q11_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q11_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q12_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q12_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q12_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q12_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q12_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q12_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q12_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q13_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q13_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q13_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q13_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q13_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q13_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q13_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q14_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q14_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q14_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q14_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q14_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q14_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q14_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q15_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q15_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q15_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q15_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q15_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q15_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q15_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q16_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q16_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q16_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q16_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q16_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q16_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q16_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q17_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q17_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q17_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q17_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q17_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q17_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q17_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q18_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q18_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q18_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q18_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q18_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q18_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q18_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q19_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q19_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q19_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q19_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q19_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q19_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q19_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q1_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q1_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q1_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q1_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q1_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q1_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q1_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q20_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q20_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q20_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q20_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q20_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q20_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q20_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q21_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q21_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q21_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q21_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q21_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q21_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q21_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q22_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q22_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q22_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q22_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q22_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q22_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q22_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q23_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q23_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q23_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q23_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q23_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q23_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q23_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q24_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q24_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q24_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q24_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q24_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q24_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q24_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q25_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q25_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q25_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q25_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q25_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q25_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q25_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q26_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q26_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q26_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q26_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q26_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q26_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q26_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q27_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q27_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q27_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q27_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q27_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q27_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q27_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q28_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q28_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q28_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q28_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q28_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q28_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q28_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q29_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q29_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q29_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q29_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q29_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q29_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q29_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q2_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q2_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q2_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q2_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q2_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q2_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q2_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q30_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q30_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q30_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q30_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q30_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q30_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q30_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q31_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q31_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q31_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q31_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q31_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q31_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q31_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q3_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q3_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q3_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q3_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q3_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q3_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q3_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q4_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q4_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q4_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q4_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q4_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q4_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q4_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q5_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q5_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q5_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q5_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q5_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q5_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q5_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q6_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q6_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q6_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q6_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q6_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q6_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q6_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q7_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q7_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q7_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q7_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q7_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q7_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q7_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q8_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q8_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q8_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q8_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q8_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q8_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q8_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q9_op3\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q9_op4\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q9_op5\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q9_op6\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q9_op7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q9_op8\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q9_op9\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q_read\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"q_write\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"t_qclk_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"t_sen_rdA7\"]/observation",
+      "measurement:[0,\"tt/3.300V/25C\",\"t_wlen_rdA7\"]/observation"
+    ],
+    "skipped": [],
+    "inapplicable": [
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"bl_b0_sample_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"bl_b0_sen_rd3C\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"bl_b0_sen_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"bl_b4_sample_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"bl_b4_sen_rd3C\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"bl_b4_sen_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"blb_b0_sample_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"blb_b0_sen_rd3C\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"blb_b0_sen_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"blb_b4_sample_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"blb_b4_sen_rd3C\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"blb_b4_sen_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"eqn_idle_174n\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"eqn_idle_40n\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"eqn_sen_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q0_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q0_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q0_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q0_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q0_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q0_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q0_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q10_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q10_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q10_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q10_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q10_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q10_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q10_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q11_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q11_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q11_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q11_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q11_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q11_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q11_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q12_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q12_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q12_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q12_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q12_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q12_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q12_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q13_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q13_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q13_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q13_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q13_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q13_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q13_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q14_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q14_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q14_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q14_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q14_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q14_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q14_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q15_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q15_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q15_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q15_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q15_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q15_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q15_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q16_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q16_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q16_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q16_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q16_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q16_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q16_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q17_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q17_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q17_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q17_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q17_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q17_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q17_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q18_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q18_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q18_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q18_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q18_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q18_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q18_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q19_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q19_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q19_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q19_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q19_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q19_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q19_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q1_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q1_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q1_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q1_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q1_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q1_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q1_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q20_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q20_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q20_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q20_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q20_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q20_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q20_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q21_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q21_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q21_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q21_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q21_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q21_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q21_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q22_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q22_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q22_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q22_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q22_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q22_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q22_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q23_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q23_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q23_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q23_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q23_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q23_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q23_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q24_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q24_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q24_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q24_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q24_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q24_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q24_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q25_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q25_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q25_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q25_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q25_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q25_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q25_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q26_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q26_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q26_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q26_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q26_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q26_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q26_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q27_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q27_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q27_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q27_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q27_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q27_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q27_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q28_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q28_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q28_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q28_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q28_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q28_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q28_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q29_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q29_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q29_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q29_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q29_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q29_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q29_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q2_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q2_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q2_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q2_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q2_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q2_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q2_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q30_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q30_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q30_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q30_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q30_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q30_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q30_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q31_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q31_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q31_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q31_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q31_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q31_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q31_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q3_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q3_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q3_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q3_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q3_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q3_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q3_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q4_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q4_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q4_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q4_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q4_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q4_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q4_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q5_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q5_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q5_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q5_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q5_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q5_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q5_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q6_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q6_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q6_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q6_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q6_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q6_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q6_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q7_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q7_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q7_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q7_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q7_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q7_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q7_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q8_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q8_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q8_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q8_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q8_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q8_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q8_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q9_op3\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q9_op4\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q9_op5\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q9_op6\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q9_op7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q9_op8\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q9_op9\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q_read\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"q_write\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"t_qclk_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"t_sen_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      },
+      {
+        "id": "measurement:[0,\"tt/3.300V/25C\",\"t_wlen_rdA7\"]/limits",
+        "reason": "characterization_without_limits"
+      }
+    ],
+    "unknown": [],
+    "nothing_checked": false,
+    "nothing_checked_reasons": []
+  },
+  "provenance": {
+    "klt_version": "0.10.10.dev246+gee6e74a21e78",
+    "klt_git_commit": "ee6e74a21e78c4a4903c4823cc376e0f5fd8fba7",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@ee6e74a21e78c4a4903c4823cc376e0f5fd8fba7",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": {
+      "name": "sm141064.ngspice",
+      "content_hash": "sha256:f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+      "released": false
+    },
+    "input": {
+      "content_hash": "sha256:4b4788938d0c0304b5d5c428e685d8fbe39f5ab1374ebcafb420d16674979be0",
+      "role": "netlist"
+    }
+  },
+  "measurements": [
+    {
+      "name": "q_write",
+      "unit": "C",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": -6.49121e-11,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": -6.49121e-11
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": -6.49121e-11
+      }
+    },
+    {
+      "name": "q_read",
+      "unit": "C",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": -6.45017e-11,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": -6.45017e-11
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": -6.45017e-11
+      }
+    },
+    {
+      "name": "q0_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q1_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q2_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q3_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q4_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q5_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q6_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q7_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q8_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q9_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q10_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q11_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q12_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q13_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q14_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q15_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q16_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q17_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q18_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q19_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q20_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q21_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q22_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q23_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q24_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q25_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q26_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q27_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q28_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q29_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q30_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q31_op3",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q0_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q1_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01695e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01695e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01695e-08
+      }
+    },
+    {
+      "name": "q2_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q3_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q4_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q5_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q6_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q7_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q8_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q9_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q10_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q11_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q12_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q13_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q14_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q15_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q16_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q17_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q18_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q19_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q20_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q21_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q22_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q23_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q24_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q25_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q26_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q27_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q28_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q29_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q30_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q31_op4",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q0_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      }
+    },
+    {
+      "name": "q1_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      }
+    },
+    {
+      "name": "q2_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01658e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01658e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01658e-08
+      }
+    },
+    {
+      "name": "q3_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q4_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q5_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q6_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q7_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      }
+    },
+    {
+      "name": "q8_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01672e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01672e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01672e-08
+      }
+    },
+    {
+      "name": "q9_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q10_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q11_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      }
+    },
+    {
+      "name": "q12_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q13_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      }
+    },
+    {
+      "name": "q14_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q15_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01659e-08
+      }
+    },
+    {
+      "name": "q16_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      }
+    },
+    {
+      "name": "q17_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      }
+    },
+    {
+      "name": "q18_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q19_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      }
+    },
+    {
+      "name": "q20_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q21_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q22_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      }
+    },
+    {
+      "name": "q23_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      }
+    },
+    {
+      "name": "q24_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      }
+    },
+    {
+      "name": "q25_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q26_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      }
+    },
+    {
+      "name": "q27_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      }
+    },
+    {
+      "name": "q28_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q29_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      }
+    },
+    {
+      "name": "q30_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01666e-08
+      }
+    },
+    {
+      "name": "q31_op5",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01665e-08
+      }
+    },
+    {
+      "name": "q0_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q1_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q2_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q3_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q4_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q5_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q6_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q7_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q8_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q9_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q10_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q11_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q12_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q13_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q14_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q15_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q16_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q17_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q18_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q19_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q20_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q21_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q22_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q23_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q24_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q25_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q26_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q27_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q28_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q29_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q30_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q31_op6",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q0_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q1_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q2_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01695e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01695e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01695e-08
+      }
+    },
+    {
+      "name": "q3_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q4_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q5_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q6_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q7_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q8_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q9_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q10_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q11_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q12_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q13_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q14_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q15_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q16_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q17_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q18_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q19_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q20_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q21_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q22_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q23_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q24_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q25_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q26_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q27_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q28_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q29_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q30_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q31_op7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q0_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q1_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q2_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q3_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q4_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q5_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q6_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q7_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q8_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q9_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q10_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q11_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q12_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q13_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q14_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q15_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08
+      }
+    },
+    {
+      "name": "q16_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q17_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q18_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q19_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q20_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q21_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q22_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q23_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08
+      }
+    },
+    {
+      "name": "q24_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08
+      }
+    },
+    {
+      "name": "q25_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q26_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01583e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01583e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01583e-08
+      }
+    },
+    {
+      "name": "q27_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01585e-08
+      }
+    },
+    {
+      "name": "q28_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q29_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q30_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q31_op8",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01584e-08
+      }
+    },
+    {
+      "name": "q0_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q1_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q2_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q3_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q4_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01694e-08
+      }
+    },
+    {
+      "name": "q5_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q6_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q7_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q8_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01692e-08
+      }
+    },
+    {
+      "name": "q9_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q10_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q11_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q12_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q13_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q14_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 1.01693e-08
+      }
+    },
+    {
+      "name": "q15_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q16_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q17_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q18_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q19_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q20_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q21_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q22_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q23_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q24_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q25_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q26_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q27_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q28_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q29_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q30_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "q31_op9",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.3
+      }
+    },
+    {
+      "name": "eqn_idle_40n",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 4.00997e-07,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 4.00997e-07
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 4.00997e-07
+      }
+    },
+    {
+      "name": "eqn_idle_174n",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 7.28631e-07,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 7.28631e-07
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 7.28631e-07
+      }
+    },
+    {
+      "name": "eqn_sen_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.28293,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.28293
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.28293
+      }
+    },
+    {
+      "name": "bl_b0_sen_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.13995,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.13995
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.13995
+      }
+    },
+    {
+      "name": "blb_b0_sen_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.01967,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.01967
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.01967
+      }
+    },
+    {
+      "name": "bl_b4_sen_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.1751,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.1751
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.1751
+      }
+    },
+    {
+      "name": "blb_b4_sen_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.10933,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.10933
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.10933
+      }
+    },
+    {
+      "name": "bl_b0_sen_rd3C",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.17452,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.17452
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.17452
+      }
+    },
+    {
+      "name": "blb_b0_sen_rd3C",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.10939,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.10939
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.10939
+      }
+    },
+    {
+      "name": "bl_b4_sen_rd3C",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.14001,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.14001
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.14001
+      }
+    },
+    {
+      "name": "blb_b4_sen_rd3C",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.01905,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.01905
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 2.01905
+      }
+    },
+    {
+      "name": "bl_b0_sample_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991
+      }
+    },
+    {
+      "name": "blb_b0_sample_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991
+      }
+    },
+    {
+      "name": "bl_b4_sample_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991
+      }
+    },
+    {
+      "name": "blb_b4_sample_rdA7",
+      "unit": "V",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 3.29991
+      }
+    },
+    {
+      "name": "t_wlen_rdA7",
+      "unit": "s",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.66491e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.66491e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.66491e-08
+      }
+    },
+    {
+      "name": "t_sen_rdA7",
+      "unit": "s",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.76642e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.76642e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.76642e-08
+      }
+    },
+    {
+      "name": "t_qclk_rdA7",
+      "unit": "s",
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.83992e-08,
+        "margin": null
+      },
+      "min": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.83992e-08
+      },
+      "max": {
+        "corner_id": "tt/3.300V/25C",
+        "value": 6.83992e-08
+      }
+    }
+  ],
+  "corners": [
+    {
+      "corner_id": "tt/3.300V/25C",
+      "process": "tt",
+      "supply_v": {
+        "vvdd": 3.3
+      },
+      "temperature_c": 25,
+      "status": "pass",
+      "runtime_s": 829.573,
+      "peak_rss_bytes": 380440576,
+      "engine_exit_code": 0,
+      "engine_killed_by_signal": null,
+      "measurements": [
+        {
+          "name": "q_write",
+          "value": -6.49121e-11,
+          "unit": "C",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q_read",
+          "value": -6.45017e-11,
+          "unit": "C",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q0_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q1_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q2_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q3_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q4_op3",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q5_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q6_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q7_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q8_op3",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q9_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q10_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q11_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q12_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q13_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q14_op3",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q15_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q16_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q17_op3",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q18_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q19_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q20_op3",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q21_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q22_op3",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q23_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q24_op3",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q25_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q26_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q27_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q28_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q29_op3",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q30_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q31_op3",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q0_op4",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q1_op4",
+          "value": 1.01695e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q2_op4",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q3_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q4_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q5_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q6_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q7_op4",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q8_op4",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q9_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q10_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q11_op4",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q12_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q13_op4",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q14_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q15_op4",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q16_op4",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q17_op4",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q18_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q19_op4",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q20_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q21_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q22_op4",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q23_op4",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q24_op4",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q25_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q26_op4",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q27_op4",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q28_op4",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q29_op4",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q30_op4",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q31_op4",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q0_op5",
+          "value": 1.01659e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q1_op5",
+          "value": 1.01659e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q2_op5",
+          "value": 1.01658e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q3_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q4_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q5_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q6_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q7_op5",
+          "value": 1.01659e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q8_op5",
+          "value": 1.01672e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q9_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q10_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q11_op5",
+          "value": 1.01659e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q12_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q13_op5",
+          "value": 1.01659e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q14_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q15_op5",
+          "value": 1.01659e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q16_op5",
+          "value": 1.01665e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q17_op5",
+          "value": 1.01666e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q18_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q19_op5",
+          "value": 1.01665e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q20_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q21_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q22_op5",
+          "value": 1.01665e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q23_op5",
+          "value": 1.01666e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q24_op5",
+          "value": 1.01666e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q25_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q26_op5",
+          "value": 1.01665e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q27_op5",
+          "value": 1.01665e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q28_op5",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q29_op5",
+          "value": 1.01666e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q30_op5",
+          "value": 1.01666e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q31_op5",
+          "value": 1.01665e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q0_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q1_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q2_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q3_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q4_op6",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q5_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q6_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q7_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q8_op6",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q9_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q10_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q11_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q12_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q13_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q14_op6",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q15_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q16_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q17_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q18_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q19_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q20_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q21_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q22_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q23_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q24_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q25_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q26_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q27_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q28_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q29_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q30_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q31_op6",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q0_op7",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q1_op7",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q2_op7",
+          "value": 1.01695e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q3_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q4_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q5_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q6_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q7_op7",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q8_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q9_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q10_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q11_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q12_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q13_op7",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q14_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q15_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q16_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q17_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q18_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q19_op7",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q20_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q21_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q22_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q23_op7",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q24_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q25_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q26_op7",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q27_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q28_op7",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q29_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q30_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q31_op7",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q0_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q1_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q2_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q3_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q4_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q5_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q6_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q7_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q8_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q9_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q10_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q11_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q12_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q13_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q14_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q15_op8",
+          "value": 1.01585e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q16_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q17_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q18_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q19_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q20_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q21_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q22_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q23_op8",
+          "value": 1.01585e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q24_op8",
+          "value": 1.01585e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q25_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q26_op8",
+          "value": 1.01583e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q27_op8",
+          "value": 1.01585e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q28_op8",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q29_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q30_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q31_op8",
+          "value": 1.01584e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q0_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q1_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q2_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q3_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q4_op9",
+          "value": 1.01694e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q5_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q6_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q7_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q8_op9",
+          "value": 1.01692e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q9_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q10_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q11_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q12_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q13_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q14_op9",
+          "value": 1.01693e-08,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q15_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q16_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q17_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q18_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q19_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q20_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q21_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q22_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q23_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q24_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q25_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q26_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q27_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q28_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q29_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q30_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "q31_op9",
+          "value": 3.3,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "eqn_idle_40n",
+          "value": 4.00997e-07,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "eqn_idle_174n",
+          "value": 7.28631e-07,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "eqn_sen_rdA7",
+          "value": 3.28293,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "bl_b0_sen_rdA7",
+          "value": 3.13995,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "blb_b0_sen_rdA7",
+          "value": 2.01967,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "bl_b4_sen_rdA7",
+          "value": 2.1751,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "blb_b4_sen_rdA7",
+          "value": 3.10933,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "bl_b0_sen_rd3C",
+          "value": 2.17452,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "blb_b0_sen_rd3C",
+          "value": 3.10939,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "bl_b4_sen_rd3C",
+          "value": 3.14001,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "blb_b4_sen_rd3C",
+          "value": 2.01905,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "bl_b0_sample_rdA7",
+          "value": 3.29991,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "blb_b0_sample_rdA7",
+          "value": 3.29991,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "bl_b4_sample_rdA7",
+          "value": 3.29991,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "blb_b4_sample_rdA7",
+          "value": 3.29991,
+          "unit": "V",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "t_wlen_rdA7",
+          "value": 6.66491e-08,
+          "unit": "s",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "t_sen_rdA7",
+          "value": 6.76642e-08,
+          "unit": "s",
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "t_qclk_rdA7",
+          "value": 6.83992e-08,
+          "unit": "s",
+          "status": "pass",
+          "margin": null
+        }
+      ],
+      "diagnostics": [],
+      "artifacts": {
+        "log": "/home/ubuntu/GitHub/gf180-sram/.loom/worktrees/issue-854/sim/sense-latch-precharge/corners/20261221-191732-0606f37/inverted/tt_3p300V_25C/ngspice.log",
+        "raw": null,
+        "waveform": null,
+        "deck": "/home/ubuntu/GitHub/gf180-sram/.loom/worktrees/issue-854/sim/sense-latch-precharge/corners/20261221-191732-0606f37/inverted/tt_3p300V_25C/corner.cir"
+      },
+      "monte_carlo": null
+    }
+  ]
+}
