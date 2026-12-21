@@ -336,7 +336,7 @@ def spec_corners() -> dict[str, tuple[str, str]]:
         raise LibertyError(str(exc)) from exc
 
 
-_HEADING = re.compile(r"^#{3,4} (.*)$")
+_HEADING = re.compile(r"^(#{1,4}) (.*)$")
 _BRACKET = re.compile(r"^([+-]?\d+\.\d{2}) < T_(su|h) <= ([+-]?\d+\.\d{2}) ns$")
 _CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+))?$")
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
@@ -346,26 +346,31 @@ def record_tables(path: Path) -> RecordTables:
     """``{section heading: {"head": columns, "rows": {label: cells}}}`` over the
     first markdown table of every ``###``/``####`` section of a record (the
     per-corner table; the raw pass/fail maps that follow an arc table are not
-    read)."""
+    read). One table is active at a time: every heading ends it -- a ``###`` /
+    ``####`` heading opens the next, a ``#`` / ``##`` heading opens none, so
+    the lines after it belong to no section -- and a line that is not a
+    table row ends it once its header is read."""
     out = RecordTables()
-    name = None
+    table = None
     for line in path.read_text().splitlines():
         m = _HEADING.match(line)
         if m:
-            quoted = re.match(r"`([^`]+)`", m.group(1).strip())
-            name = quoted.group(1) if quoted else m.group(1).strip()
-            out[name] = {"head": None, "rows": {}, "closed": False}
-        elif name is None or out[name]["closed"]:
+            table = None
+            if len(m.group(1)) < 3:
+                continue
+            quoted = re.match(r"`([^`]+)`", m.group(2).strip())
+            name = quoted.group(1) if quoted else m.group(2).strip()
+            table = out[name] = {"head": None, "rows": {}}
+        elif table is None:
             continue
         elif line.startswith("|"):
             cells = [c.strip() for c in line.strip()[1:-1].split("|")]
-            table = out[name]
             if table["head"] is None:
                 table["head"] = cells
             elif not all(re.fullmatch(r":?-+:?", c) for c in cells):
                 table["rows"][cells[0].strip("`")] = cells
-        elif out[name]["head"] is not None:
-            out[name]["closed"] = True
+        elif table["head"] is not None:
+            table = None
     return out
 
 
