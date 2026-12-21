@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for the layout-derived bit-line load bench (issue #851):
+"""Offline tests for the layout-derived bit-line load bench (issues #851, #869):
 `sim/macro-smoke/bl_load.py` and `sim/pex/bitline-load/derive.py`.
 
 No PDK, no ngspice, no klt, no batch fleet -- synthetic `klt sim` and
@@ -15,7 +15,12 @@ No PDK, no ngspice, no klt, no batch fleet -- synthetic `klt sim` and
 * the grader's fail-closed contract: an absent or repeated corner, a missing
   probe and an `s_en` crossing outside its own cycle are written as
   uncollected, a wrong word is FAIL, and the differential -- signed towards
-  the data -- never changes a word verdict.
+  the data -- never changes a word verdict;
+* the read-path probes of #869 (the latch input nodes of every I/O slice at
+  `q_clk`, and the half-VDD crossings): a crossing the cycle never reaches is
+  recorded as `never` (klt `not_reached`), any other probe without a value is
+  uncollected, and each probed bit-read is classified on time / late / never
+  / wrong from the crossings alone, never from the sampled word.
 
 Run: python3 sim/lib/test_bitline_load.py   (or via `npm run test`)
 """
@@ -57,13 +62,53 @@ def sha256(path: Path) -> str:
 
 # -- synthetic klt sim reports ------------------------------------------------
 
+T_WLEN = 5.2e-9  # wl_en rising crossing after the cycle's CLK edge
 T_SEN = 6.2e-9  # s_en crossing after the cycle's CLK edge
+T_QCLK = 6.9e-9  # q_clk rising crossing after the cycle's CLK edge
+T_WLENF = 8.5e-9  # wl_en falling crossing after the cycle's CLK edge (s_en falls with it)
+T_HALF = 0.4e-9  # the low-going latch node's half-VDD crossing after s_en
 DIFF = 0.25  # |BL - BLB| at that crossing
+LATCH_DIFF = 0.20  # |mbl - mblb| at that crossing: the pair behind the column mux
+
+
+def unreached(name, unit="s"):
+    """A probe whose target the cycle never reached, as klt reports it under
+    `on_unreached: "null"`: no value, status `not_reached`."""
+    return {"name": name, "value": None, "unit": unit, "status": "not_reached", "margin": None}
+
+
+def path_probes(i, word, vdd, t_sen=T_SEN):
+    """One read's read-path probes for `word`: the controller crossings in
+    their committed order, every slice's stored-bit side at `q_clk` low, and
+    (bits 0 and 4) the other side high there, the nodes at `s_en` and at the
+    sample instant, the low-going side's half-VDD crossing `T_HALF` after
+    `s_en` and the other side's crossing never reached."""
+    edge = smoke.edge(i) * 1e-9
+    meas = []
+    for key, t in (("t_wlen", T_WLEN), ("t_wlenf", T_WLENF), ("t_qclk", T_QCLK)):
+        meas.append({"name": f"{key}_op{i}", "value": edge + t})
+    for b in range(32):
+        data = word >> b & 1
+        low = "mblb" if data else "mbl"
+        meas.append({"name": f"low{b}_qclk_op{i}", "value": 0.1 * vdd})
+        if b not in bl.LATCH_BITS:
+            continue
+        meas.append({"name": f"high{b}_qclk_op{i}", "value": 0.9 * vdd})
+        for side in ("mbl", "mblb"):
+            at_sen = vdd - (DIFF if side == low else DIFF - LATCH_DIFF)
+            meas.append({"name": f"{side}{b}_sen_op{i}", "value": at_sen})
+            meas.append({"name": f"{side}{b}_end_op{i}", "value": 0.02 * vdd if side == low else vdd})
+            if side == low:
+                meas.append({"name": f"thalf{side}{b}_op{i}", "value": edge + t_sen + T_HALF})
+            else:
+                meas.append(unreached(f"thalf{side}{b}_op{i}"))
+    return meas
 
 
 def corner(process, vdd, temp, words=None, diff=DIFF, t_sen=T_SEN):
     """One well-formed corner: every Q probe on its rail, every differential
-    `diff` volts towards the data, `s_en` crossing `t_sen` into each read."""
+    `diff` volts towards the data, `s_en` crossing `t_sen` into each read, and
+    every read-path probe resolving the stored bit on time."""
     meas = []
     for i, o in enumerate(smoke.OPS):
         if o[6] is None:
@@ -75,6 +120,7 @@ def corner(process, vdd, temp, words=None, diff=DIFF, t_sen=T_SEN):
         meas.append({"name": f"t_sen_op{i}", "value": smoke.edge(i) * 1e-9 + t_sen})
         for b in range(32):
             meas.append({"name": f"dbl{b}_op{i}", "value": diff if o[6] >> b & 1 else -diff})
+        meas += path_probes(i, o[6], vdd, t_sen)
     return {
         "corner_id": bl.report_label(process, vdd, temp),
         "process": process,
@@ -108,8 +154,10 @@ def grade(report, subset=False):
     return code, [ln for ln in buf.getvalue().splitlines() if ln.startswith("RESULT:")]
 
 
-def line_for(lines, label):
-    hits = [ln for ln in lines if f" {label} " in ln]
+def line_for(lines, label, readpath=False):
+    """The one RESULT line of `label`'s word verdict (default) or of its
+    read path (`readpath`): each corner gets one of each."""
+    hits = [ln for ln in lines if f" {label} " in ln and ("readpath " in ln) == readpath]
     assert len(hits) == 1, f"expected exactly one line for {label}, got {hits}"
     return hits[0]
 
@@ -138,6 +186,18 @@ class CommittedDecksTest(unittest.TestCase):
         self.assertEqual(
             (SMOKE_DIR / bl.REQUEST).read_text(), json.dumps(bl.klt_request(), indent=2) + "\n"
         )
+
+    def test_committed_control_body_and_request_match_the_generator(self):
+        """The 20 fF control of the read-path sweep (#869) is committed too."""
+        self.assertEqual((SMOKE_DIR / bl.CONTROL_BODY).read_text(), bl.gen_klt("20ff"))
+        request = json.loads((SMOKE_DIR / bl.CONTROL_REQUEST).read_text())
+        self.assertEqual((SMOKE_DIR / bl.CONTROL_REQUEST).read_text(), json.dumps(request, indent=2) + "\n")
+        self.assertEqual(request["netlist"], "../" + bl.CONTROL_BODY)
+        for key in ("engine", "models", "corners", "analysis", "measurements", "netlist_source", "options", "remote"):
+            self.assertEqual(request[key], bl.klt_request()[key], key)
+        ctl = cards((SMOKE_DIR / bl.CONTROL_BODY).read_text())
+        self.assertIn("Cbl0 BL0 VSS 20f", ctl)
+        self.assertFalse(any(ln.startswith("XJ") for ln in ctl))
 
     def test_staged_layout_and_control_requests_select_their_own_decks(self):
         with tempfile.TemporaryDirectory() as d:
@@ -176,7 +236,7 @@ class CommittedDecksTest(unittest.TestCase):
         theirs, ctl = cards(smoke.gen_klt()), cards(bl.gen_klt("20ff"))
         self.assertEqual(ctl[: len(theirs)], theirs)
         added = ctl[len(theirs) :]
-        self.assertEqual(len(added), 1 + len(bl.probed_columns()))
+        self.assertEqual(len(added), 1 + len(bl.probed_columns()) + len(bl.path_sources()))
         self.assertTrue(all(PROBE.match(ln) for ln in added))
 
     def test_probes_only_read(self):
@@ -278,6 +338,86 @@ class RequestTest(unittest.TestCase):
 
     def test_request_is_sharded(self):
         self.assertEqual(bl.klt_request()["remote"], {"hosts": bl.REMOTE_HOSTS})
+
+    def test_read_path_probes_name_the_committed_slices_and_control_nets(self):
+        """#869: every I/O slice's latch inputs (`mbl` / `mblb`, the nets
+        `sa_latch`'s `bl` / `blb` pins resolve to) at `q_clk`, the controller
+        crossings in their own cycle, and -- on bits 0 and 4 only -- the
+        nodes at `s_en`, at the sample instant and their half-VDD crossings."""
+        extra = bl.path_probes()
+        by_name = {m["name"]: m for m in extra}
+        self.assertEqual(len(by_name), len(extra))
+        reads = [i for i, _ in bl.read_ops()]
+        # 3 crossings + 32 stored-bit sides at q_clk + 2 bits x (1 + 2 + 2 + 2) probes, per read
+        self.assertEqual(len(extra), len(reads) * (3 + 32 + 2 * 7))
+        win = "FROM=65n TO=85n"
+        self.assertEqual(by_name["t_wlen_op3"]["spice"], f".meas tran t_wlen_op3 WHEN v(p_wlen)=0 RISE=1 {win}")
+        self.assertEqual(by_name["t_wlenf_op3"]["spice"], f".meas tran t_wlenf_op3 WHEN v(p_wlen)=0 FALL=1 {win}")
+        self.assertEqual(by_name["t_qclk_op3"]["spice"], f".meas tran t_qclk_op3 WHEN v(p_qclk)=0 RISE=1 {win}")
+        # read A7 = 0xDEADBEEF: bit 5 is stored 1 (its low side is mblb), bit 8 is stored 0
+        self.assertEqual(
+            by_name["low5_qclk_op3"]["spice"],
+            f".meas tran low5_qclk_op3 FIND v(XDUT.XXio5.mblb) WHEN v(p_qclk)=0 RISE=1 {win}",
+        )
+        self.assertEqual(
+            by_name["low8_qclk_op3"]["spice"],
+            f".meas tran low8_qclk_op3 FIND v(XDUT.XXio8.mbl) WHEN v(p_qclk)=0 RISE=1 {win}",
+        )
+        self.assertEqual(
+            by_name["low31_qclk_op9"]["spice"],
+            ".meas tran low31_qclk_op9 FIND v(XDUT.XXio31.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+        )
+        self.assertEqual(
+            by_name["high4_qclk_op3"]["spice"],
+            f".meas tran high4_qclk_op3 FIND v(XDUT.XXio4.mblb) WHEN v(p_qclk)=0 RISE=1 {win}",
+        )
+        self.assertEqual(
+            by_name["high0_qclk_op3"]["spice"],
+            f".meas tran high0_qclk_op3 FIND v(XDUT.XXio0.mbl) WHEN v(p_qclk)=0 RISE=1 {win}",
+        )
+        self.assertEqual(
+            by_name["mbl0_sen_op3"]["spice"],
+            f".meas tran mbl0_sen_op3 FIND v(XDUT.XXio0.mbl) WHEN v(p_sen)=0 RISE=1 {win}",
+        )
+        self.assertEqual(by_name["mblb4_end_op3"]["spice"], ".meas tran mblb4_end_op3 FIND v(XDUT.XXio4.mblb) AT=74n")
+        self.assertEqual(
+            by_name["thalfmbl4_op3"],
+            {
+                "name": "thalfmbl4_op3",
+                "spice": f".meas tran thalfmbl4_op3 WHEN v(p_mbl4_h)=0 FALL=1 {win}",
+                "unit": "s",
+                "on_unreached": "null",
+            },
+        )
+        self.assertEqual(by_name["thalfmblb0_op4"]["spice"], ".meas tran thalfmblb0_op4 WHEN v(p_mblb0_h)=0 FALL=1 FROM=85n TO=105n")
+        for b in (1, 5, 31):
+            for stem in ("high{b}_qclk", "mbl{b}_sen", "mblb{b}_end", "thalfmbl{b}", "thalfmblb{b}"):
+                self.assertNotIn(stem.format(b=b) + "_op3", by_name)
+        for b in range(32):
+            for side in ("mbl", "mblb"):
+                self.assertNotIn(f"{side}{b}_qclk_op3", by_name)
+        self.assertEqual(bl.LATCH_BITS, (0, 4))  # read A7: bit 0 = 1, bit 4 = 0; read 3C: the reverse
+
+    def test_only_the_half_vdd_crossings_tolerate_an_unreached_target(self):
+        extra = bl.klt_request()["measurements"]
+        opted = {m["name"] for m in extra if m.get("on_unreached")}
+        self.assertEqual(opted, {f"thalf{side}{b}_op{i}" for i, _ in bl.read_ops() for b in bl.LATCH_BITS for side in ("mbl", "mblb")})
+        self.assertTrue(all(m["on_unreached"] == "null" for m in extra if m.get("on_unreached")))
+
+    def test_every_read_path_source_has_its_probes_and_no_other(self):
+        """Each half-VDD-referenced latch node is one B-source, read only by
+        that node's crossing; the control crossings read the two control
+        sources."""
+        body = bl.gen_klt()
+        found = {
+            m.group("node"): m.group("expr")
+            for m in re.finditer(r"^Bp_\w+ (?P<node>p_\w+_h) 0 V='v\(XDUT\.(?P<expr>[\w.]+)\)-v\(VDD\)/2'$", body, re.M)
+        }
+        self.assertEqual(found, {f"p_{side}{b}_h": f"XXio{b}.{side}" for b in bl.LATCH_BITS for side in ("mbl", "mblb")})
+        measured = {m.group(1) for m in bl.path_probes() for m in re.finditer(r"v\((p_\w+)\)", m["spice"])}
+        self.assertEqual(measured, {"p_wlen", "p_qclk", "p_sen"} | set(found))
+        self.assertIn("Bp_wlen p_wlen 0 V='v(XDUT.wl_en)-v(VDD)/2'", body)
+        self.assertIn("Bp_qclk p_qclk 0 V='v(XDUT.q_clk)-v(VDD)/2'", body)
 
 
 class LoadFileTest(unittest.TestCase):
@@ -583,7 +723,7 @@ class GradeTest(unittest.TestCase):
         code, lines = grade(rep, subset=True)
         self.assertEqual(code, 2)
         self.assertIn("OPEN (words_bad=0 unmeasured_bits=1 undefined_bits=0)", lines[0])
-        self.assertIn("sampled bits = 223: a 1 read as 0 in 0, a 0 read as 1 in 0", lines[1])
+        self.assertIn("sampled bits = 223: a 1 read as 0 in 0, a 0 read as 1 in 0", lines[2])
         row, = bl.grade_report(rep, subset=True)
         self.assertIn("op3 (1 unmeasured, 0 undefined)", bl._word_summary(row["read"]["words"]))
 
@@ -601,7 +741,7 @@ class GradeTest(unittest.TestCase):
         code, lines = grade(rep, subset=True)
         self.assertEqual(code, 1)
         self.assertIn("FAIL (words_bad=1 unmeasured_bits=0 undefined_bits=0)", lines[0])
-        self.assertIn("sampled bits = 224: a 1 read as 0 in 1, a 0 read as 1 in 0", lines[1])
+        self.assertIn("sampled bits = 224: a 1 read as 0 in 1, a 0 read as 1 in 0", lines[2])
         row, = bl.grade_report(rep, subset=True)
         self.assertEqual(row["read"]["words"][0].value, 0xDEADBEEE)
 
@@ -625,7 +765,8 @@ class GradeTest(unittest.TestCase):
         set_meas(rep["corners"][7], "dbl4_op6", 0.123 if smoke.OPS[6][6] >> 4 & 1 else -0.123)
         code, lines = grade(rep)
         self.assertEqual(code, 0)
-        self.assertEqual(len(lines), 27 + 3)
+        # per corner: its word line and its read-path line; then the three rollups
+        self.assertEqual(len(lines), 27 * 2 + 3)
         self.assertEqual(lines[-1], "RESULT: smoke = PASS over 27 corners")
         sampled = 27 * 32 * sum(o[6] is not None for o in smoke.OPS)
         self.assertEqual(lines[-3], f"RESULT: sampled bits = {sampled}: a 1 read as 0 in 0, a 0 read as 1 in 0")
@@ -768,6 +909,204 @@ class GradeTest(unittest.TestCase):
                 self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 0 corners")
 
 
+class GradePathTest(unittest.TestCase):
+    """#869: the read path from the latch inputs to the `Q` flop's strobe."""
+
+    def half(self, c, op, bit, side, after_sen=T_HALF):
+        """Set one half-VDD crossing `after_sen` after the read's `s_en`."""
+        set_meas(c, f"thalf{side}{bit}_op{op}", smoke.edge(op) * 1e-9 + T_SEN + after_sen)
+
+    def never(self, c, op, bit, side):
+        set_meas(c, f"thalf{side}{bit}_op{op}", None)
+        for m in c["measurements"]:
+            if m["name"] == f"thalf{side}{bit}_op{op}":
+                m["status"] = "not_reached"
+
+    def test_well_formed_corner_has_every_probed_bit_read_on_time(self):
+        p = bl.grade_path(corner("tt", 3.3, 25))
+        self.assertTrue(p["collected"])
+        self.assertEqual(p["missing"], 0)
+        self.assertEqual(sorted(p["reads"]), [3, 4, 6, 7, 9])
+        for r in p["reads"].values():
+            self.assertAlmostEqual(r["t"]["t_qclk"] - r["t"]["t_sen"], T_QCLK - T_SEN)
+            self.assertAlmostEqual(r["t"]["t_sen"] - r["t"]["t_wlen"], T_SEN - T_WLEN)
+            self.assertAlmostEqual(r["t"]["t_wlenf"] - r["t"]["t_sen"], T_WLENF - T_SEN)
+            self.assertEqual(len(r["bits"]), 32)
+        # bits 0 and 4: five bit-reads of each polarity over the five reads
+        self.assertEqual(p["counts"], {0: {"on_time": 5, "late": 0, "never": 0, "wrong": 0}, 1: {"on_time": 5, "late": 0, "never": 0, "wrong": 0}})
+        # all 32 bits: the low-going side is below half of VDD at q_clk in every one of the
+        # 160 bit-reads (108 of a stored 1, 52 of a stored 0, per the five read words)
+        self.assertEqual(p["above_half"], {0: 0, 1: 0})
+        self.assertEqual(p["below_half"], {0: 52, 1: 108})
+
+    def test_the_low_going_side_follows_the_stored_bit(self):
+        p = bl.grade_path(corner("tt", 3.3, 25))
+        op3, op4 = p["reads"][3]["bits"], p["reads"][4]["bits"]
+        self.assertEqual((op3[0]["low"], op3[4]["low"], op4[0]["low"], op4[4]["low"]), ("mblb", "mbl", "mbl", "mblb"))
+        self.assertLess(op3[0]["at"]["mblb"], 0.5 * 3.3)
+        self.assertGreater(op3[0]["at"]["mbl"], 0.5 * 3.3)
+        # a bit outside LATCH_BITS has its q_clk values and no crossing or class
+        self.assertEqual(op3[5]["half"], None)
+        self.assertIsNone(op3[5]["cls"])
+        self.assertAlmostEqual(op3[4]["half"]["mbl"], T_HALF)
+        self.assertIsNone(op3[4]["half"]["mblb"])  # the other side never fell: recorded, not missing
+        self.assertEqual(op3[4]["cls"], "on_time")
+
+    def test_latch_differential_at_s_en_is_signed_towards_the_data_and_beside_the_bit_line(self):
+        c = corner("tt", 3.3, 25)
+        p = bl.grade_path(c)
+        self.assertEqual(sorted(p["latch_sen"]), [3, 4, 6, 7, 9])
+        for where, expected in (("latch_sen", LATCH_DIFF), ("latch_end", 3.3 - 0.02 * 3.3)):
+            for op, rows in p[where].items():
+                self.assertEqual(sorted(rows), [0, 4])
+                for bit, (signed, mbl, mblb) in rows.items():
+                    self.assertAlmostEqual(signed, expected)
+                    self.assertEqual((mbl > mblb), bool(smoke.OPS[op][6] >> bit & 1))
+        d = bl.grade_diff(c)
+        self.assertAlmostEqual(d["read1"][0], DIFF)
+
+    def test_a_crossing_the_cycle_never_reaches_is_recorded_not_uncollected(self):
+        c = corner("ss", 2.97, -40, words={i: 0xFFFFFFFF for i, o in enumerate(smoke.OPS) if o[6] is not None})
+        for i, o in bl.read_ops():
+            for b in bl.LATCH_BITS:
+                if not o[6] >> b & 1:
+                    self.never(c, i, b, "mbl")
+        p = bl.grade_path(c)
+        self.assertTrue(p["collected"])
+        self.assertEqual(p["counts"][0], {"on_time": 0, "late": 0, "never": 5, "wrong": 0})
+        self.assertEqual(p["counts"][1], {"on_time": 5, "late": 0, "never": 0, "wrong": 0})
+        self.assertEqual(p["above_half"], {0: 0, 1: 0})  # the q_clk values are the synthetic corner's own
+        code, lines = grade({"corners": [c]}, subset=True)
+        self.assertEqual(code, 1)  # the words are all ones: FAIL; the read path is recorded, not graded
+        self.assertIn("readpath ", lines[1])
+
+    def test_a_low_side_crossing_after_q_clk_is_late(self):
+        c = corner("tt", 3.3, 25)
+        self.half(c, 3, 4, "mbl", after_sen=T_QCLK - T_SEN + 0.3e-9)
+        p = bl.grade_path(c)
+        self.assertEqual(p["reads"][3]["bits"][4]["cls"], "late")
+        self.assertEqual(p["counts"][0], {"on_time": 4, "late": 1, "never": 0, "wrong": 0})
+
+    def test_a_crossing_exactly_at_q_clk_is_on_time(self):
+        c = corner("tt", 3.3, 25)
+        self.half(c, 3, 4, "mbl", after_sen=T_QCLK - T_SEN)
+        self.assertEqual(bl.grade_path(c)["reads"][3]["bits"][4]["cls"], "on_time")
+
+    def test_the_other_side_falling_first_is_wrong(self):
+        for low_after in (None, 0.8e-9):
+            with self.subTest(low_after=low_after):
+                c = corner("tt", 3.3, 25)
+                if low_after is None:
+                    self.never(c, 3, 4, "mbl")
+                else:
+                    self.half(c, 3, 4, "mbl", after_sen=low_after)
+                self.half(c, 3, 4, "mblb", after_sen=0.2e-9)
+                p = bl.grade_path(c)
+                self.assertEqual(p["reads"][3]["bits"][4]["cls"], "wrong")
+                self.assertEqual(p["counts"][0]["wrong"], 1)
+
+    def test_the_low_side_first_stays_on_time_however_the_other_side_ends(self):
+        c = corner("tt", 3.3, 25)
+        self.half(c, 3, 4, "mblb", after_sen=1.0e-9)  # the other side falls after q_clk, later than mbl
+        self.assertEqual(bl.grade_path(c)["reads"][3]["bits"][4]["cls"], "on_time")
+
+    def test_a_half_crossing_before_s_en_is_uncollected(self):
+        c = corner("tt", 3.3, 25)
+        self.half(c, 3, 4, "mbl", after_sen=-0.1e-9)
+        p = bl.grade_path(c)
+        self.assertFalse(p["collected"])
+        self.assertEqual(p["missing"], 1)
+        self.assertIsNone(p["reads"][3]["bits"][4]["cls"])
+        self.assertEqual(grade({"corners": [c]}, subset=True)[0], 2)
+
+    def test_a_half_crossing_outside_its_cycle_is_uncollected(self):
+        c = corner("tt", 3.3, 25)
+        set_meas(c, "thalfmbl4_op3", smoke.edge(4) * 1e-9 + T_SEN + T_HALF)
+        self.assertFalse(bl.grade_path(c)["collected"])
+
+    def test_an_errored_half_crossing_is_not_never(self):
+        c = corner("tt", 3.3, 25)
+        set_meas(c, "thalfmbl4_op3", None)
+        for m in c["measurements"]:
+            if m["name"] == "thalfmbl4_op3":
+                m["status"] = "error"
+        p = bl.grade_path(c)
+        self.assertFalse(p["collected"])
+        self.assertEqual(p["counts"][0]["never"], 0)
+
+    def test_a_repeated_half_crossing_is_uncollected_in_either_order(self):
+        for first, second in ((unreached("thalfmblb4_op3"), {"name": "thalfmblb4_op3", "value": 1.0}), ({"name": "thalfmblb4_op3", "value": 1.0}, unreached("thalfmblb4_op3"))):
+            with self.subTest(first=first):
+                c = corner("tt", 3.3, 25)
+                c["measurements"] = [m for m in c["measurements"] if m["name"] != "thalfmblb4_op3"]
+                c["measurements"] += [first, second]
+                self.assertFalse(bl.grade_path(c)["collected"])
+
+    def test_a_missing_probe_is_uncollected_and_never_a_class(self):
+        c = corner("tt", 3.3, 25)
+        c["measurements"] = [m for m in c["measurements"] if m["name"] != "thalfmbl4_op3"]
+        p = bl.grade_path(c)
+        self.assertFalse(p["collected"])
+        self.assertEqual(p["missing"], 1)
+        self.assertEqual(p["counts"][0], {"on_time": 4, "late": 0, "never": 0, "wrong": 0})
+
+    def test_a_missing_latch_node_value_is_uncollected(self):
+        for name in ("low5_qclk_op3", "high4_qclk_op3", "mbl0_sen_op4", "mblb4_end_op7"):
+            with self.subTest(name=name):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, name, None)
+                p = bl.grade_path(c)
+                self.assertFalse(p["collected"])
+                self.assertEqual(p["missing"], 1)
+                self.assertEqual(grade({"corners": [c]}, subset=True)[0], 2)
+
+    def test_a_control_crossing_out_of_order_or_out_of_cycle_drops_its_read(self):
+        for name, value in (
+            ("t_qclk_op3", smoke.edge(3) * 1e-9 + T_SEN - 0.1e-9),  # q_clk before s_en
+            ("t_wlen_op3", smoke.edge(3) * 1e-9 + T_SEN + 0.1e-9),  # s_en before wl_en
+            ("t_wlenf_op3", smoke.edge(3) * 1e-9 + T_QCLK - 0.1e-9),  # wl_en falls before q_clk
+            ("t_qclk_op4", smoke.edge(5) * 1e-9 + T_QCLK),  # the next cycle's crossing
+            ("t_qclk_op4", None),
+        ):
+            with self.subTest(name=name, value=value):
+                c = corner("tt", 3.3, 25)
+                set_meas(c, name, value)
+                p = bl.grade_path(c)
+                self.assertFalse(p["collected"])
+                self.assertNotIn(3 if name.endswith("op3") else 4, p["reads"])
+                # the read's whole set: 3 crossings + 32 stored-bit sides + 2 bits x 7 probes
+                self.assertEqual(p["missing"], 3 + 32 + 14)
+                self.assertEqual(grade({"corners": [c]}, subset=True)[0], 2)
+
+    def test_read_path_line_sums_a_corner_without_grading_it(self):
+        c = corner("ss", 2.97, -40)
+        self.half(c, 3, 4, "mbl", after_sen=1.5e-9)
+        self.never(c, 4, 0, "mbl")
+        set_meas(c, "low8_qclk_op3", 0.6 * 2.97)  # a stored 0 whose side is still above half of VDD
+        row, = bl.grade_report({"corners": [c]}, subset=True)
+        line = bl.path_line(row["label"], row["path"])
+        self.assertTrue(line.startswith(f"RESULT: {row['label']} readpath "), line)
+        self.assertIn("sen_qclk=0.700..0.700ns", line)
+        self.assertIn("wlen_sen=1.000..1.000ns", line)
+        self.assertIn("sen_width=2.300..2.300ns", line)
+        self.assertIn("read0: on_time=3 late=1 never=1 wrong=0", line)
+        self.assertIn("read1: on_time=5 late=0 never=0 wrong=0", line)
+        self.assertIn("low side at q_clk above half: read0 1 of 52, read1 0 of 108", line)
+        self.assertIn("half-VDD after s_en (bits 0, 4): read0 0.400..1.500ns never=1, read1 0.400..0.400ns never=0", line)
+        self.assertIn("recorded, not graded", line)
+        self.assertNotIn(" FAIL", line)
+
+    def test_uncollected_read_path_is_said_so(self):
+        c = corner("tt", 3.3, 25)
+        set_meas(c, "t_qclk_op3", None)
+        row, = bl.grade_report({"corners": [c]}, subset=True)
+        self.assertEqual(bl.path_line(row["label"], row["path"]), f"RESULT: {row['label']} readpath uncollected (49 probes without a value)")
+
+    def test_path_without_a_corner_is_uncollected(self):
+        rows = bl.grade_report({"corners": []}, subset=True)
+        self.assertEqual(rows, [])
+
+
 class TableTest(unittest.TestCase):
     def render(self, rep):
         with tempfile.TemporaryDirectory() as d:
@@ -792,6 +1131,38 @@ class TableTest(unittest.TestCase):
         rows = self.render(rep)
         self.assertTrue(rows[2].endswith(f"| DEBDFEFF FFFFFFFF x{len(every) - 1} |"), rows[2])
         self.assertIn("| FAIL (words_bad=", rows[2])
+
+    def render_path(self, rep):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "r.json"
+            path.write_text(json.dumps(rep))
+            return bl.path_table(str(path)).splitlines()
+
+    def test_path_table_27_rows_in_matrix_order(self):
+        rows = self.render_path(full_report())
+        self.assertEqual(rows[0], "| " + " | ".join(bl.PATH_TABLE_HEAD) + " |")
+        self.assertEqual(len(rows), 2 + 27)
+        self.assertTrue(all(r.count("|") == len(bl.PATH_TABLE_HEAD) + 1 for r in rows))
+        label = bl.report_label("tt", 3.3, 25)
+        row, = [r for r in rows if r.startswith(f"| `{label}` |")]
+        self.assertTrue(row.startswith(f"| `{label}` | PASS | 1.000..1.000ns | 0.700..0.700ns | 2.300..2.300ns | "), row)
+        self.assertIn(" | 0.330..0.330 | 0.330..0.330 | 0 of 52, 0 of 108 | ", row)
+        self.assertIn("stored 0 200.0 (op3 bit 4) / stored 1 200.0 (op3 bit 0) | ", row)
+        self.assertIn("stored 0: 0.400..0.400ns never=0, stored 1: 0.400..0.400ns never=0 | ", row)
+        self.assertIn("stored 0: on_time=5 late=0 never=0 wrong=0; stored 1: on_time=5 late=0 never=0 wrong=0 | ", row)
+        self.assertTrue(row.endswith("stored 0: data=5 other=0 neither=0 both=0; stored 1: data=5 other=0 neither=0 both=0 |"), row)
+
+    def test_path_table_writes_an_uncollected_path_in_every_cell(self):
+        rep = full_report()
+        set_meas(rep["corners"][4], "high4_qclk_op7", None)
+        rows = self.render_path(rep)
+        row, = [r for r in rows if r.startswith(f"| `{rep['corners'][4]['corner_id']}` |")]
+        cells = [c.strip() for c in row.split("|")[1:-1]]
+        self.assertEqual(len(cells), len(bl.PATH_TABLE_HEAD))
+        self.assertEqual(cells[2:], ["uncollected (1 probes without a value)"] * (len(bl.PATH_TABLE_HEAD) - 2))
+        gone = rep["corners"].pop(11)["corner_id"]
+        row, = [r for r in self.render_path(rep) if r.startswith(f"| `{gone}` |")]
+        self.assertEqual([c.strip() for c in row.split("|")[1:-1]][2:], ["uncollected"] * (len(bl.PATH_TABLE_HEAD) - 2))
 
     def test_missing_and_undefined_bits_identify_the_affected_word(self):
         for probe, value, status, counts in (

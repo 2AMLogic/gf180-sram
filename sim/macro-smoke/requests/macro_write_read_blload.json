@@ -1987,6 +1987,1251 @@
       "name": "dbl31_op9",
       "spice": ".meas tran dbl31_op9 FIND v(p_d127) WHEN v(p_sen)=0 RISE=1 FROM=185n TO=205n",
       "unit": "V"
+    },
+    {
+      "name": "t_wlen_op3",
+      "spice": ".meas tran t_wlen_op3 WHEN v(p_wlen)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "s"
+    },
+    {
+      "name": "t_wlenf_op3",
+      "spice": ".meas tran t_wlenf_op3 WHEN v(p_wlen)=0 FALL=1 FROM=65n TO=85n",
+      "unit": "s"
+    },
+    {
+      "name": "t_qclk_op3",
+      "spice": ".meas tran t_qclk_op3 WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "s"
+    },
+    {
+      "name": "low0_qclk_op3",
+      "spice": ".meas tran low0_qclk_op3 FIND v(XDUT.XXio0.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "high0_qclk_op3",
+      "spice": ".meas tran high0_qclk_op3 FIND v(XDUT.XXio0.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_sen_op3",
+      "spice": ".meas tran mbl0_sen_op3 FIND v(XDUT.XXio0.mbl) WHEN v(p_sen)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_end_op3",
+      "spice": ".meas tran mbl0_end_op3 FIND v(XDUT.XXio0.mbl) AT=74n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl0_op3",
+      "spice": ".meas tran thalfmbl0_op3 WHEN v(p_mbl0_h)=0 FALL=1 FROM=65n TO=85n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb0_sen_op3",
+      "spice": ".meas tran mblb0_sen_op3 FIND v(XDUT.XXio0.mblb) WHEN v(p_sen)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb0_end_op3",
+      "spice": ".meas tran mblb0_end_op3 FIND v(XDUT.XXio0.mblb) AT=74n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb0_op3",
+      "spice": ".meas tran thalfmblb0_op3 WHEN v(p_mblb0_h)=0 FALL=1 FROM=65n TO=85n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low1_qclk_op3",
+      "spice": ".meas tran low1_qclk_op3 FIND v(XDUT.XXio1.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low2_qclk_op3",
+      "spice": ".meas tran low2_qclk_op3 FIND v(XDUT.XXio2.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low3_qclk_op3",
+      "spice": ".meas tran low3_qclk_op3 FIND v(XDUT.XXio3.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low4_qclk_op3",
+      "spice": ".meas tran low4_qclk_op3 FIND v(XDUT.XXio4.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "high4_qclk_op3",
+      "spice": ".meas tran high4_qclk_op3 FIND v(XDUT.XXio4.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_sen_op3",
+      "spice": ".meas tran mbl4_sen_op3 FIND v(XDUT.XXio4.mbl) WHEN v(p_sen)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_end_op3",
+      "spice": ".meas tran mbl4_end_op3 FIND v(XDUT.XXio4.mbl) AT=74n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl4_op3",
+      "spice": ".meas tran thalfmbl4_op3 WHEN v(p_mbl4_h)=0 FALL=1 FROM=65n TO=85n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb4_sen_op3",
+      "spice": ".meas tran mblb4_sen_op3 FIND v(XDUT.XXio4.mblb) WHEN v(p_sen)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb4_end_op3",
+      "spice": ".meas tran mblb4_end_op3 FIND v(XDUT.XXio4.mblb) AT=74n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb4_op3",
+      "spice": ".meas tran thalfmblb4_op3 WHEN v(p_mblb4_h)=0 FALL=1 FROM=65n TO=85n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low5_qclk_op3",
+      "spice": ".meas tran low5_qclk_op3 FIND v(XDUT.XXio5.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low6_qclk_op3",
+      "spice": ".meas tran low6_qclk_op3 FIND v(XDUT.XXio6.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low7_qclk_op3",
+      "spice": ".meas tran low7_qclk_op3 FIND v(XDUT.XXio7.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low8_qclk_op3",
+      "spice": ".meas tran low8_qclk_op3 FIND v(XDUT.XXio8.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low9_qclk_op3",
+      "spice": ".meas tran low9_qclk_op3 FIND v(XDUT.XXio9.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low10_qclk_op3",
+      "spice": ".meas tran low10_qclk_op3 FIND v(XDUT.XXio10.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low11_qclk_op3",
+      "spice": ".meas tran low11_qclk_op3 FIND v(XDUT.XXio11.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low12_qclk_op3",
+      "spice": ".meas tran low12_qclk_op3 FIND v(XDUT.XXio12.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low13_qclk_op3",
+      "spice": ".meas tran low13_qclk_op3 FIND v(XDUT.XXio13.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low14_qclk_op3",
+      "spice": ".meas tran low14_qclk_op3 FIND v(XDUT.XXio14.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low15_qclk_op3",
+      "spice": ".meas tran low15_qclk_op3 FIND v(XDUT.XXio15.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low16_qclk_op3",
+      "spice": ".meas tran low16_qclk_op3 FIND v(XDUT.XXio16.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low17_qclk_op3",
+      "spice": ".meas tran low17_qclk_op3 FIND v(XDUT.XXio17.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low18_qclk_op3",
+      "spice": ".meas tran low18_qclk_op3 FIND v(XDUT.XXio18.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low19_qclk_op3",
+      "spice": ".meas tran low19_qclk_op3 FIND v(XDUT.XXio19.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low20_qclk_op3",
+      "spice": ".meas tran low20_qclk_op3 FIND v(XDUT.XXio20.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low21_qclk_op3",
+      "spice": ".meas tran low21_qclk_op3 FIND v(XDUT.XXio21.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low22_qclk_op3",
+      "spice": ".meas tran low22_qclk_op3 FIND v(XDUT.XXio22.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low23_qclk_op3",
+      "spice": ".meas tran low23_qclk_op3 FIND v(XDUT.XXio23.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low24_qclk_op3",
+      "spice": ".meas tran low24_qclk_op3 FIND v(XDUT.XXio24.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low25_qclk_op3",
+      "spice": ".meas tran low25_qclk_op3 FIND v(XDUT.XXio25.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low26_qclk_op3",
+      "spice": ".meas tran low26_qclk_op3 FIND v(XDUT.XXio26.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low27_qclk_op3",
+      "spice": ".meas tran low27_qclk_op3 FIND v(XDUT.XXio27.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low28_qclk_op3",
+      "spice": ".meas tran low28_qclk_op3 FIND v(XDUT.XXio28.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low29_qclk_op3",
+      "spice": ".meas tran low29_qclk_op3 FIND v(XDUT.XXio29.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low30_qclk_op3",
+      "spice": ".meas tran low30_qclk_op3 FIND v(XDUT.XXio30.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "low31_qclk_op3",
+      "spice": ".meas tran low31_qclk_op3 FIND v(XDUT.XXio31.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=65n TO=85n",
+      "unit": "V"
+    },
+    {
+      "name": "t_wlen_op4",
+      "spice": ".meas tran t_wlen_op4 WHEN v(p_wlen)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "s"
+    },
+    {
+      "name": "t_wlenf_op4",
+      "spice": ".meas tran t_wlenf_op4 WHEN v(p_wlen)=0 FALL=1 FROM=85n TO=105n",
+      "unit": "s"
+    },
+    {
+      "name": "t_qclk_op4",
+      "spice": ".meas tran t_qclk_op4 WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "s"
+    },
+    {
+      "name": "low0_qclk_op4",
+      "spice": ".meas tran low0_qclk_op4 FIND v(XDUT.XXio0.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "high0_qclk_op4",
+      "spice": ".meas tran high0_qclk_op4 FIND v(XDUT.XXio0.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_sen_op4",
+      "spice": ".meas tran mbl0_sen_op4 FIND v(XDUT.XXio0.mbl) WHEN v(p_sen)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_end_op4",
+      "spice": ".meas tran mbl0_end_op4 FIND v(XDUT.XXio0.mbl) AT=94n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl0_op4",
+      "spice": ".meas tran thalfmbl0_op4 WHEN v(p_mbl0_h)=0 FALL=1 FROM=85n TO=105n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb0_sen_op4",
+      "spice": ".meas tran mblb0_sen_op4 FIND v(XDUT.XXio0.mblb) WHEN v(p_sen)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb0_end_op4",
+      "spice": ".meas tran mblb0_end_op4 FIND v(XDUT.XXio0.mblb) AT=94n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb0_op4",
+      "spice": ".meas tran thalfmblb0_op4 WHEN v(p_mblb0_h)=0 FALL=1 FROM=85n TO=105n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low1_qclk_op4",
+      "spice": ".meas tran low1_qclk_op4 FIND v(XDUT.XXio1.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low2_qclk_op4",
+      "spice": ".meas tran low2_qclk_op4 FIND v(XDUT.XXio2.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low3_qclk_op4",
+      "spice": ".meas tran low3_qclk_op4 FIND v(XDUT.XXio3.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low4_qclk_op4",
+      "spice": ".meas tran low4_qclk_op4 FIND v(XDUT.XXio4.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "high4_qclk_op4",
+      "spice": ".meas tran high4_qclk_op4 FIND v(XDUT.XXio4.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_sen_op4",
+      "spice": ".meas tran mbl4_sen_op4 FIND v(XDUT.XXio4.mbl) WHEN v(p_sen)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_end_op4",
+      "spice": ".meas tran mbl4_end_op4 FIND v(XDUT.XXio4.mbl) AT=94n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl4_op4",
+      "spice": ".meas tran thalfmbl4_op4 WHEN v(p_mbl4_h)=0 FALL=1 FROM=85n TO=105n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb4_sen_op4",
+      "spice": ".meas tran mblb4_sen_op4 FIND v(XDUT.XXio4.mblb) WHEN v(p_sen)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb4_end_op4",
+      "spice": ".meas tran mblb4_end_op4 FIND v(XDUT.XXio4.mblb) AT=94n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb4_op4",
+      "spice": ".meas tran thalfmblb4_op4 WHEN v(p_mblb4_h)=0 FALL=1 FROM=85n TO=105n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low5_qclk_op4",
+      "spice": ".meas tran low5_qclk_op4 FIND v(XDUT.XXio5.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low6_qclk_op4",
+      "spice": ".meas tran low6_qclk_op4 FIND v(XDUT.XXio6.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low7_qclk_op4",
+      "spice": ".meas tran low7_qclk_op4 FIND v(XDUT.XXio7.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low8_qclk_op4",
+      "spice": ".meas tran low8_qclk_op4 FIND v(XDUT.XXio8.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low9_qclk_op4",
+      "spice": ".meas tran low9_qclk_op4 FIND v(XDUT.XXio9.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low10_qclk_op4",
+      "spice": ".meas tran low10_qclk_op4 FIND v(XDUT.XXio10.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low11_qclk_op4",
+      "spice": ".meas tran low11_qclk_op4 FIND v(XDUT.XXio11.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low12_qclk_op4",
+      "spice": ".meas tran low12_qclk_op4 FIND v(XDUT.XXio12.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low13_qclk_op4",
+      "spice": ".meas tran low13_qclk_op4 FIND v(XDUT.XXio13.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low14_qclk_op4",
+      "spice": ".meas tran low14_qclk_op4 FIND v(XDUT.XXio14.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low15_qclk_op4",
+      "spice": ".meas tran low15_qclk_op4 FIND v(XDUT.XXio15.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low16_qclk_op4",
+      "spice": ".meas tran low16_qclk_op4 FIND v(XDUT.XXio16.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low17_qclk_op4",
+      "spice": ".meas tran low17_qclk_op4 FIND v(XDUT.XXio17.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low18_qclk_op4",
+      "spice": ".meas tran low18_qclk_op4 FIND v(XDUT.XXio18.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low19_qclk_op4",
+      "spice": ".meas tran low19_qclk_op4 FIND v(XDUT.XXio19.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low20_qclk_op4",
+      "spice": ".meas tran low20_qclk_op4 FIND v(XDUT.XXio20.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low21_qclk_op4",
+      "spice": ".meas tran low21_qclk_op4 FIND v(XDUT.XXio21.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low22_qclk_op4",
+      "spice": ".meas tran low22_qclk_op4 FIND v(XDUT.XXio22.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low23_qclk_op4",
+      "spice": ".meas tran low23_qclk_op4 FIND v(XDUT.XXio23.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low24_qclk_op4",
+      "spice": ".meas tran low24_qclk_op4 FIND v(XDUT.XXio24.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low25_qclk_op4",
+      "spice": ".meas tran low25_qclk_op4 FIND v(XDUT.XXio25.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low26_qclk_op4",
+      "spice": ".meas tran low26_qclk_op4 FIND v(XDUT.XXio26.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low27_qclk_op4",
+      "spice": ".meas tran low27_qclk_op4 FIND v(XDUT.XXio27.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low28_qclk_op4",
+      "spice": ".meas tran low28_qclk_op4 FIND v(XDUT.XXio28.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low29_qclk_op4",
+      "spice": ".meas tran low29_qclk_op4 FIND v(XDUT.XXio29.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low30_qclk_op4",
+      "spice": ".meas tran low30_qclk_op4 FIND v(XDUT.XXio30.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "low31_qclk_op4",
+      "spice": ".meas tran low31_qclk_op4 FIND v(XDUT.XXio31.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=85n TO=105n",
+      "unit": "V"
+    },
+    {
+      "name": "t_wlen_op6",
+      "spice": ".meas tran t_wlen_op6 WHEN v(p_wlen)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "s"
+    },
+    {
+      "name": "t_wlenf_op6",
+      "spice": ".meas tran t_wlenf_op6 WHEN v(p_wlen)=0 FALL=1 FROM=125n TO=145n",
+      "unit": "s"
+    },
+    {
+      "name": "t_qclk_op6",
+      "spice": ".meas tran t_qclk_op6 WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "s"
+    },
+    {
+      "name": "low0_qclk_op6",
+      "spice": ".meas tran low0_qclk_op6 FIND v(XDUT.XXio0.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "high0_qclk_op6",
+      "spice": ".meas tran high0_qclk_op6 FIND v(XDUT.XXio0.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_sen_op6",
+      "spice": ".meas tran mbl0_sen_op6 FIND v(XDUT.XXio0.mbl) WHEN v(p_sen)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_end_op6",
+      "spice": ".meas tran mbl0_end_op6 FIND v(XDUT.XXio0.mbl) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl0_op6",
+      "spice": ".meas tran thalfmbl0_op6 WHEN v(p_mbl0_h)=0 FALL=1 FROM=125n TO=145n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb0_sen_op6",
+      "spice": ".meas tran mblb0_sen_op6 FIND v(XDUT.XXio0.mblb) WHEN v(p_sen)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb0_end_op6",
+      "spice": ".meas tran mblb0_end_op6 FIND v(XDUT.XXio0.mblb) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb0_op6",
+      "spice": ".meas tran thalfmblb0_op6 WHEN v(p_mblb0_h)=0 FALL=1 FROM=125n TO=145n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low1_qclk_op6",
+      "spice": ".meas tran low1_qclk_op6 FIND v(XDUT.XXio1.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low2_qclk_op6",
+      "spice": ".meas tran low2_qclk_op6 FIND v(XDUT.XXio2.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low3_qclk_op6",
+      "spice": ".meas tran low3_qclk_op6 FIND v(XDUT.XXio3.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low4_qclk_op6",
+      "spice": ".meas tran low4_qclk_op6 FIND v(XDUT.XXio4.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "high4_qclk_op6",
+      "spice": ".meas tran high4_qclk_op6 FIND v(XDUT.XXio4.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_sen_op6",
+      "spice": ".meas tran mbl4_sen_op6 FIND v(XDUT.XXio4.mbl) WHEN v(p_sen)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_end_op6",
+      "spice": ".meas tran mbl4_end_op6 FIND v(XDUT.XXio4.mbl) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl4_op6",
+      "spice": ".meas tran thalfmbl4_op6 WHEN v(p_mbl4_h)=0 FALL=1 FROM=125n TO=145n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb4_sen_op6",
+      "spice": ".meas tran mblb4_sen_op6 FIND v(XDUT.XXio4.mblb) WHEN v(p_sen)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb4_end_op6",
+      "spice": ".meas tran mblb4_end_op6 FIND v(XDUT.XXio4.mblb) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb4_op6",
+      "spice": ".meas tran thalfmblb4_op6 WHEN v(p_mblb4_h)=0 FALL=1 FROM=125n TO=145n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low5_qclk_op6",
+      "spice": ".meas tran low5_qclk_op6 FIND v(XDUT.XXio5.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low6_qclk_op6",
+      "spice": ".meas tran low6_qclk_op6 FIND v(XDUT.XXio6.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low7_qclk_op6",
+      "spice": ".meas tran low7_qclk_op6 FIND v(XDUT.XXio7.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low8_qclk_op6",
+      "spice": ".meas tran low8_qclk_op6 FIND v(XDUT.XXio8.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low9_qclk_op6",
+      "spice": ".meas tran low9_qclk_op6 FIND v(XDUT.XXio9.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low10_qclk_op6",
+      "spice": ".meas tran low10_qclk_op6 FIND v(XDUT.XXio10.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low11_qclk_op6",
+      "spice": ".meas tran low11_qclk_op6 FIND v(XDUT.XXio11.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low12_qclk_op6",
+      "spice": ".meas tran low12_qclk_op6 FIND v(XDUT.XXio12.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low13_qclk_op6",
+      "spice": ".meas tran low13_qclk_op6 FIND v(XDUT.XXio13.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low14_qclk_op6",
+      "spice": ".meas tran low14_qclk_op6 FIND v(XDUT.XXio14.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low15_qclk_op6",
+      "spice": ".meas tran low15_qclk_op6 FIND v(XDUT.XXio15.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low16_qclk_op6",
+      "spice": ".meas tran low16_qclk_op6 FIND v(XDUT.XXio16.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low17_qclk_op6",
+      "spice": ".meas tran low17_qclk_op6 FIND v(XDUT.XXio17.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low18_qclk_op6",
+      "spice": ".meas tran low18_qclk_op6 FIND v(XDUT.XXio18.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low19_qclk_op6",
+      "spice": ".meas tran low19_qclk_op6 FIND v(XDUT.XXio19.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low20_qclk_op6",
+      "spice": ".meas tran low20_qclk_op6 FIND v(XDUT.XXio20.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low21_qclk_op6",
+      "spice": ".meas tran low21_qclk_op6 FIND v(XDUT.XXio21.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low22_qclk_op6",
+      "spice": ".meas tran low22_qclk_op6 FIND v(XDUT.XXio22.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low23_qclk_op6",
+      "spice": ".meas tran low23_qclk_op6 FIND v(XDUT.XXio23.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low24_qclk_op6",
+      "spice": ".meas tran low24_qclk_op6 FIND v(XDUT.XXio24.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low25_qclk_op6",
+      "spice": ".meas tran low25_qclk_op6 FIND v(XDUT.XXio25.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low26_qclk_op6",
+      "spice": ".meas tran low26_qclk_op6 FIND v(XDUT.XXio26.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low27_qclk_op6",
+      "spice": ".meas tran low27_qclk_op6 FIND v(XDUT.XXio27.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low28_qclk_op6",
+      "spice": ".meas tran low28_qclk_op6 FIND v(XDUT.XXio28.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low29_qclk_op6",
+      "spice": ".meas tran low29_qclk_op6 FIND v(XDUT.XXio29.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low30_qclk_op6",
+      "spice": ".meas tran low30_qclk_op6 FIND v(XDUT.XXio30.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "low31_qclk_op6",
+      "spice": ".meas tran low31_qclk_op6 FIND v(XDUT.XXio31.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=125n TO=145n",
+      "unit": "V"
+    },
+    {
+      "name": "t_wlen_op7",
+      "spice": ".meas tran t_wlen_op7 WHEN v(p_wlen)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "s"
+    },
+    {
+      "name": "t_wlenf_op7",
+      "spice": ".meas tran t_wlenf_op7 WHEN v(p_wlen)=0 FALL=1 FROM=145n TO=165n",
+      "unit": "s"
+    },
+    {
+      "name": "t_qclk_op7",
+      "spice": ".meas tran t_qclk_op7 WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "s"
+    },
+    {
+      "name": "low0_qclk_op7",
+      "spice": ".meas tran low0_qclk_op7 FIND v(XDUT.XXio0.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "high0_qclk_op7",
+      "spice": ".meas tran high0_qclk_op7 FIND v(XDUT.XXio0.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_sen_op7",
+      "spice": ".meas tran mbl0_sen_op7 FIND v(XDUT.XXio0.mbl) WHEN v(p_sen)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_end_op7",
+      "spice": ".meas tran mbl0_end_op7 FIND v(XDUT.XXio0.mbl) AT=154n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl0_op7",
+      "spice": ".meas tran thalfmbl0_op7 WHEN v(p_mbl0_h)=0 FALL=1 FROM=145n TO=165n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb0_sen_op7",
+      "spice": ".meas tran mblb0_sen_op7 FIND v(XDUT.XXio0.mblb) WHEN v(p_sen)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb0_end_op7",
+      "spice": ".meas tran mblb0_end_op7 FIND v(XDUT.XXio0.mblb) AT=154n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb0_op7",
+      "spice": ".meas tran thalfmblb0_op7 WHEN v(p_mblb0_h)=0 FALL=1 FROM=145n TO=165n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low1_qclk_op7",
+      "spice": ".meas tran low1_qclk_op7 FIND v(XDUT.XXio1.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low2_qclk_op7",
+      "spice": ".meas tran low2_qclk_op7 FIND v(XDUT.XXio2.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low3_qclk_op7",
+      "spice": ".meas tran low3_qclk_op7 FIND v(XDUT.XXio3.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low4_qclk_op7",
+      "spice": ".meas tran low4_qclk_op7 FIND v(XDUT.XXio4.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "high4_qclk_op7",
+      "spice": ".meas tran high4_qclk_op7 FIND v(XDUT.XXio4.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_sen_op7",
+      "spice": ".meas tran mbl4_sen_op7 FIND v(XDUT.XXio4.mbl) WHEN v(p_sen)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_end_op7",
+      "spice": ".meas tran mbl4_end_op7 FIND v(XDUT.XXio4.mbl) AT=154n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl4_op7",
+      "spice": ".meas tran thalfmbl4_op7 WHEN v(p_mbl4_h)=0 FALL=1 FROM=145n TO=165n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb4_sen_op7",
+      "spice": ".meas tran mblb4_sen_op7 FIND v(XDUT.XXio4.mblb) WHEN v(p_sen)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb4_end_op7",
+      "spice": ".meas tran mblb4_end_op7 FIND v(XDUT.XXio4.mblb) AT=154n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb4_op7",
+      "spice": ".meas tran thalfmblb4_op7 WHEN v(p_mblb4_h)=0 FALL=1 FROM=145n TO=165n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low5_qclk_op7",
+      "spice": ".meas tran low5_qclk_op7 FIND v(XDUT.XXio5.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low6_qclk_op7",
+      "spice": ".meas tran low6_qclk_op7 FIND v(XDUT.XXio6.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low7_qclk_op7",
+      "spice": ".meas tran low7_qclk_op7 FIND v(XDUT.XXio7.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low8_qclk_op7",
+      "spice": ".meas tran low8_qclk_op7 FIND v(XDUT.XXio8.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low9_qclk_op7",
+      "spice": ".meas tran low9_qclk_op7 FIND v(XDUT.XXio9.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low10_qclk_op7",
+      "spice": ".meas tran low10_qclk_op7 FIND v(XDUT.XXio10.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low11_qclk_op7",
+      "spice": ".meas tran low11_qclk_op7 FIND v(XDUT.XXio11.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low12_qclk_op7",
+      "spice": ".meas tran low12_qclk_op7 FIND v(XDUT.XXio12.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low13_qclk_op7",
+      "spice": ".meas tran low13_qclk_op7 FIND v(XDUT.XXio13.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low14_qclk_op7",
+      "spice": ".meas tran low14_qclk_op7 FIND v(XDUT.XXio14.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low15_qclk_op7",
+      "spice": ".meas tran low15_qclk_op7 FIND v(XDUT.XXio15.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low16_qclk_op7",
+      "spice": ".meas tran low16_qclk_op7 FIND v(XDUT.XXio16.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low17_qclk_op7",
+      "spice": ".meas tran low17_qclk_op7 FIND v(XDUT.XXio17.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low18_qclk_op7",
+      "spice": ".meas tran low18_qclk_op7 FIND v(XDUT.XXio18.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low19_qclk_op7",
+      "spice": ".meas tran low19_qclk_op7 FIND v(XDUT.XXio19.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low20_qclk_op7",
+      "spice": ".meas tran low20_qclk_op7 FIND v(XDUT.XXio20.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low21_qclk_op7",
+      "spice": ".meas tran low21_qclk_op7 FIND v(XDUT.XXio21.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low22_qclk_op7",
+      "spice": ".meas tran low22_qclk_op7 FIND v(XDUT.XXio22.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low23_qclk_op7",
+      "spice": ".meas tran low23_qclk_op7 FIND v(XDUT.XXio23.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low24_qclk_op7",
+      "spice": ".meas tran low24_qclk_op7 FIND v(XDUT.XXio24.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low25_qclk_op7",
+      "spice": ".meas tran low25_qclk_op7 FIND v(XDUT.XXio25.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low26_qclk_op7",
+      "spice": ".meas tran low26_qclk_op7 FIND v(XDUT.XXio26.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low27_qclk_op7",
+      "spice": ".meas tran low27_qclk_op7 FIND v(XDUT.XXio27.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low28_qclk_op7",
+      "spice": ".meas tran low28_qclk_op7 FIND v(XDUT.XXio28.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low29_qclk_op7",
+      "spice": ".meas tran low29_qclk_op7 FIND v(XDUT.XXio29.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low30_qclk_op7",
+      "spice": ".meas tran low30_qclk_op7 FIND v(XDUT.XXio30.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "low31_qclk_op7",
+      "spice": ".meas tran low31_qclk_op7 FIND v(XDUT.XXio31.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=145n TO=165n",
+      "unit": "V"
+    },
+    {
+      "name": "t_wlen_op9",
+      "spice": ".meas tran t_wlen_op9 WHEN v(p_wlen)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "s"
+    },
+    {
+      "name": "t_wlenf_op9",
+      "spice": ".meas tran t_wlenf_op9 WHEN v(p_wlen)=0 FALL=1 FROM=185n TO=205n",
+      "unit": "s"
+    },
+    {
+      "name": "t_qclk_op9",
+      "spice": ".meas tran t_qclk_op9 WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "s"
+    },
+    {
+      "name": "low0_qclk_op9",
+      "spice": ".meas tran low0_qclk_op9 FIND v(XDUT.XXio0.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "high0_qclk_op9",
+      "spice": ".meas tran high0_qclk_op9 FIND v(XDUT.XXio0.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_sen_op9",
+      "spice": ".meas tran mbl0_sen_op9 FIND v(XDUT.XXio0.mbl) WHEN v(p_sen)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl0_end_op9",
+      "spice": ".meas tran mbl0_end_op9 FIND v(XDUT.XXio0.mbl) AT=194n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl0_op9",
+      "spice": ".meas tran thalfmbl0_op9 WHEN v(p_mbl0_h)=0 FALL=1 FROM=185n TO=205n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb0_sen_op9",
+      "spice": ".meas tran mblb0_sen_op9 FIND v(XDUT.XXio0.mblb) WHEN v(p_sen)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb0_end_op9",
+      "spice": ".meas tran mblb0_end_op9 FIND v(XDUT.XXio0.mblb) AT=194n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb0_op9",
+      "spice": ".meas tran thalfmblb0_op9 WHEN v(p_mblb0_h)=0 FALL=1 FROM=185n TO=205n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low1_qclk_op9",
+      "spice": ".meas tran low1_qclk_op9 FIND v(XDUT.XXio1.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low2_qclk_op9",
+      "spice": ".meas tran low2_qclk_op9 FIND v(XDUT.XXio2.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low3_qclk_op9",
+      "spice": ".meas tran low3_qclk_op9 FIND v(XDUT.XXio3.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low4_qclk_op9",
+      "spice": ".meas tran low4_qclk_op9 FIND v(XDUT.XXio4.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "high4_qclk_op9",
+      "spice": ".meas tran high4_qclk_op9 FIND v(XDUT.XXio4.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_sen_op9",
+      "spice": ".meas tran mbl4_sen_op9 FIND v(XDUT.XXio4.mbl) WHEN v(p_sen)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "mbl4_end_op9",
+      "spice": ".meas tran mbl4_end_op9 FIND v(XDUT.XXio4.mbl) AT=194n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmbl4_op9",
+      "spice": ".meas tran thalfmbl4_op9 WHEN v(p_mbl4_h)=0 FALL=1 FROM=185n TO=205n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "mblb4_sen_op9",
+      "spice": ".meas tran mblb4_sen_op9 FIND v(XDUT.XXio4.mblb) WHEN v(p_sen)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "mblb4_end_op9",
+      "spice": ".meas tran mblb4_end_op9 FIND v(XDUT.XXio4.mblb) AT=194n",
+      "unit": "V"
+    },
+    {
+      "name": "thalfmblb4_op9",
+      "spice": ".meas tran thalfmblb4_op9 WHEN v(p_mblb4_h)=0 FALL=1 FROM=185n TO=205n",
+      "unit": "s",
+      "on_unreached": "null"
+    },
+    {
+      "name": "low5_qclk_op9",
+      "spice": ".meas tran low5_qclk_op9 FIND v(XDUT.XXio5.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low6_qclk_op9",
+      "spice": ".meas tran low6_qclk_op9 FIND v(XDUT.XXio6.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low7_qclk_op9",
+      "spice": ".meas tran low7_qclk_op9 FIND v(XDUT.XXio7.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low8_qclk_op9",
+      "spice": ".meas tran low8_qclk_op9 FIND v(XDUT.XXio8.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low9_qclk_op9",
+      "spice": ".meas tran low9_qclk_op9 FIND v(XDUT.XXio9.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low10_qclk_op9",
+      "spice": ".meas tran low10_qclk_op9 FIND v(XDUT.XXio10.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low11_qclk_op9",
+      "spice": ".meas tran low11_qclk_op9 FIND v(XDUT.XXio11.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low12_qclk_op9",
+      "spice": ".meas tran low12_qclk_op9 FIND v(XDUT.XXio12.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low13_qclk_op9",
+      "spice": ".meas tran low13_qclk_op9 FIND v(XDUT.XXio13.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low14_qclk_op9",
+      "spice": ".meas tran low14_qclk_op9 FIND v(XDUT.XXio14.mbl) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low15_qclk_op9",
+      "spice": ".meas tran low15_qclk_op9 FIND v(XDUT.XXio15.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low16_qclk_op9",
+      "spice": ".meas tran low16_qclk_op9 FIND v(XDUT.XXio16.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low17_qclk_op9",
+      "spice": ".meas tran low17_qclk_op9 FIND v(XDUT.XXio17.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low18_qclk_op9",
+      "spice": ".meas tran low18_qclk_op9 FIND v(XDUT.XXio18.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low19_qclk_op9",
+      "spice": ".meas tran low19_qclk_op9 FIND v(XDUT.XXio19.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low20_qclk_op9",
+      "spice": ".meas tran low20_qclk_op9 FIND v(XDUT.XXio20.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low21_qclk_op9",
+      "spice": ".meas tran low21_qclk_op9 FIND v(XDUT.XXio21.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low22_qclk_op9",
+      "spice": ".meas tran low22_qclk_op9 FIND v(XDUT.XXio22.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low23_qclk_op9",
+      "spice": ".meas tran low23_qclk_op9 FIND v(XDUT.XXio23.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low24_qclk_op9",
+      "spice": ".meas tran low24_qclk_op9 FIND v(XDUT.XXio24.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low25_qclk_op9",
+      "spice": ".meas tran low25_qclk_op9 FIND v(XDUT.XXio25.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low26_qclk_op9",
+      "spice": ".meas tran low26_qclk_op9 FIND v(XDUT.XXio26.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low27_qclk_op9",
+      "spice": ".meas tran low27_qclk_op9 FIND v(XDUT.XXio27.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low28_qclk_op9",
+      "spice": ".meas tran low28_qclk_op9 FIND v(XDUT.XXio28.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low29_qclk_op9",
+      "spice": ".meas tran low29_qclk_op9 FIND v(XDUT.XXio29.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low30_qclk_op9",
+      "spice": ".meas tran low30_qclk_op9 FIND v(XDUT.XXio30.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
+    },
+    {
+      "name": "low31_qclk_op9",
+      "spice": ".meas tran low31_qclk_op9 FIND v(XDUT.XXio31.mblb) WHEN v(p_qclk)=0 RISE=1 FROM=185n TO=205n",
+      "unit": "V"
     }
   ],
   "netlist_source": "schematic",
