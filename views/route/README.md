@@ -108,15 +108,19 @@ and the run record, and fails unless:
   terminal and routed wiring, and a routed point or via on the pin's layer
   lies on the pin's `PORT` rectangle as placed (106 pins are reached by a
   wire end, one by a via);
-* each supply strap has at least one via of its special net, defined on the
-  strap's layer, centred on the strap's `PORT` rectangle;
+* VDD is present with `USE POWER` and VSS with `USE GROUND`. Each supply
+  strap has at least one via of its special net, defined on the strap's
+  layer, centred on the strap's `PORT` rectangle;
 * the place-and-route report says `ok`, `route`, 0 routing violations, and
   no unrouted, partially routed or open net, for the committed wrapper;
 * the DRC reports say what "DRC of the merged GDS" below says: the control is
   clean, and every violation of the run of record is an N-well rule at the
   macro's left or right edge. A violation anywhere else, or in any other
   rule, fails;
-* every sha256 in the run record equals the committed file.
+* the run record contains all required input and output hashes, which match
+  the committed files. When an alternate DEF, LEF or report path is passed
+  on the command line, its hash must match the corresponding record entry
+  as well.
 
 The last one is a staleness gate. The run record pins
 
@@ -132,7 +136,8 @@ evidence about the one that does.
 `scripts/ci/test_check_route.py` holds the check to its job: a copy of the
 committed DEF with one pin's net removed fails naming the pin, as do a net
 with its wiring removed, a macro moved one row, and a strap whose grid vias
-are gone.
+are gone. Missing or misclassified supply pins fail by name. Incomplete
+records and alternate artifact files with different hashes fail provenance.
 
 ## Routing inside the macro outline
 

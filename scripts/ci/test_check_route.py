@@ -12,7 +12,7 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
   the failure names the pin (issue #855, "How to verify"); so does a net left
   without wiring, and wiring that no longer reaches the pin once the macro is
   moved one track;
-* a supply strap whose grid vias are gone fails and is named;
+* a missing, misclassified or unlanded supply strap fails and is named;
 * the DEF reader on a block small enough to read: ``*`` coordinates, a taper
   rule, a patch rectangle, a ``VIRTUAL`` jump, a via array, special wiring;
 * the measurement of signal routing inside the macro outline: a wire is
@@ -21,7 +21,8 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
 * the report, the two DRC reports and the run record are each held to the
   record: a routing violation, an unrouted net, a dirty control run, a DRC
   violation away from the macro's left and right edges, an edge violation in
-  a rule that is not an N-well rule, and a changed input each fail;
+  a rule that is not an N-well rule, a changed input, missing record hashes
+  and alternate artifacts whose hashes disagree with the record each fail;
 * the two requests differ in the end caps and the output directory only, and
   the wrapper is what its generator writes: one cell on every signal pin.
 
@@ -99,6 +100,14 @@ MACRO tiny
         RECT 0.000 9.000 10.000 10.000 ;
     END
   END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER Metal3 ;
+        RECT 0.000 8.000 10.000 9.000 ;
+    END
+  END VSS
   OBS
       LAYER Metal1 ;
         RECT 1.000 4.000 9.000 8.000 ;
@@ -123,11 +132,14 @@ COMPONENTS 3 ;
     - u_a buf + PLACED ( 12000 10000 ) N ;
     - u_q buf + SOURCE TIMING + PLACED ( 16000 10000 ) FS ;
 END COMPONENTS
-SPECIALNETS 1 ;
+SPECIALNETS 2 ;
     - VDD ( PIN VDD ) ( * VDD ) + USE POWER
       + ROUTED Metal4 2000 + SHAPE STRIPE ( 15000 0 ) ( 15000 40000 )
       NEW Metal3 0 + SHAPE STRIPE ( 15000 29500 ) pdn_via
       NEW Metal3 0 + SHAPE STRIPE ( 12000 5000 ) pdn_via DO 2 BY 1 STEP 3000 0 ;
+    - VSS ( PIN VSS ) ( * VSS ) + USE GROUND
+      + ROUTED Metal4 2000 + SHAPE STRIPE ( 17000 0 ) ( 17000 40000 )
+      NEW Metal3 0 + SHAPE STRIPE ( 17000 28500 ) pdn_via ;
 END SPECIALNETS
 NETS 2 ;
     - a_m ( u_macro A ) ( u_a Z ) + USE SIGNAL
@@ -160,7 +172,7 @@ class TinyBlock(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(summary["signal_pins_on_a_routed_net"], 2)
         self.assertEqual(summary["signal_pin_access"], {"via": 1, "wire": 1})
-        self.assertEqual(summary["supply_strap_landings"], {"VDD": 1})
+        self.assertEqual(summary["supply_strap_landings"], {"VDD": 1, "VSS": 1})
         self.assertEqual(summary["placement_um"], [10.0, 20.0])
         self.assertEqual(summary["outline_um"], [10.0, 20.0, 20.0, 30.0])
 
@@ -168,7 +180,7 @@ class TinyBlock(unittest.TestCase):
         macro = check_route.read_lef_pins(TINY_LEF)
         self.assertEqual(macro["name"], "tiny")
         self.assertEqual([str(v) for v in macro["size"]], ["10.000", "10.000"])
-        self.assertEqual(sorted(macro["pins"]), ["A", "Q", "VDD"])
+        self.assertEqual(sorted(macro["pins"]), ["A", "Q", "VDD", "VSS"])
         self.assertEqual(macro["pins"]["VDD"]["use"], "POWER")
         self.assertEqual(len(macro["pins"]["A"]["rects"]), 1)
 
@@ -244,12 +256,15 @@ class TinyBlock(unittest.TestCase):
     def test_a_supply_strap_without_a_landing_fails(self):
         errors, summary = tiny(TINY_DEF.replace("( 15000 29500 ) pdn_via", "( 15000 28500 ) pdn_via"))
         self.assert_one_error(errors, "VDD: no via of special net VDD lands on the strap's PORT rectangle")
-        self.assertEqual(summary["supply_strap_landings"], {"VDD": 0})
+        self.assertEqual(summary["supply_strap_landings"], {"VDD": 0, "VSS": 1})
 
     def test_a_landing_needs_a_via_on_the_straps_layer(self):
         text = TINY_DEF.replace("+ LAYERS Metal3 Via3 Metal4", "+ LAYERS Metal4 Via4 Metal5")
         errors, _ = tiny(text)
-        self.assert_one_error(errors, "VDD: no via of special net VDD lands")
+        self.assertEqual(errors, [
+            "VDD: no via of special net VDD lands on the strap's PORT rectangle",
+            "VSS: no via of special net VSS lands on the strap's PORT rectangle",
+        ])
 
     def test_a_missing_instance(self):
         errors, _ = tiny(TINY_DEF.replace("- u_macro tiny", "- u_other tiny"))
@@ -402,6 +417,27 @@ class CommittedRoute(unittest.TestCase):
         self.assertEqual(summary["supply_strap_landings"]["VDD"], 0)
         self.assertGreaterEqual(summary["supply_strap_landings"]["VSS"], 1)
 
+    def test_a_missing_supply_pin_fails_without_the_record(self):
+        lef = LEF.read_text()
+        path = self.dir / "copy.lef"
+        for pin in ("VDD", "VSS"):
+            with self.subTest(pin=pin):
+                changed, count = re.subn(rf"^  PIN {pin}\n.*?^  END {pin}\n", "", lef, flags=re.S | re.M)
+                self.assertEqual(count, 1)
+                path.write_text(changed)
+                result = run_check("--lef", str(path), "--record", "")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"FAIL: {pin}: the LEF has no such PIN", result.stdout)
+
+    def test_a_misclassified_supply_pin_fails(self):
+        for pin, expected, wrong in (("VDD", "POWER", "GROUND"), ("VSS", "GROUND", "SIGNAL")):
+            with self.subTest(pin=pin):
+                macro = copy.deepcopy(self.macro)
+                macro["pins"][pin]["use"] = wrong
+                errors, summary = check_route.check(self.design, macro, instance="u_sram", signal_pins=SIGNALS)
+                self.assertEqual(errors, [f"{pin}: the LEF PIN has USE {wrong}, expected {expected}"])
+                self.assertEqual(summary["supply_strap_landings"][pin], 0)
+
     # -- the klt place-and-route report --------------------------------------
 
     def report_errors(self, report: dict) -> list:
@@ -502,6 +538,56 @@ class CommittedRoute(unittest.TestCase):
         self.assertIn("record: views/sram_256x32.lef is sha256", errors[0])
         self.assertIn("the route is stale, re-run views/route/run.sh", errors[0])
 
+    def test_a_disconnected_def_copy_fails_provenance(self):
+        segment = "NEW Metal3 ( 339360 175840 ) ( 535360 * )"
+        entry = net_entry(self.def_text, "( u_sram D[5] )")
+        self.assertIn(segment, entry.group(0))
+        path = self.dir / "copy.def"
+        path.write_text(self.def_text[:entry.start()] + entry.group(0).replace(segment, "")
+                        + self.def_text[entry.end():])
+        result = run_check("--def", str(path))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"record: {check_route.DEF} being graded from {path} is sha256", result.stdout)
+        self.assertNotIn("PASS", result.stdout)
+
+    def test_overridden_artifact_paths_must_match_the_record(self):
+        for option, rel in (
+            ("--def", check_route.DEF), ("--lef", check_route.LEF), ("--report", check_route.REPORT),
+            ("--drc", check_route.DRC), ("--drc-control", check_route.DRC_CONTROL),
+        ):
+            with self.subTest(option=option):
+                path = self.dir / Path(rel).name
+                path.write_bytes((ROOT / rel).read_bytes())
+                result = run_check(option, str(path))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                # Trailing whitespace leaves the parsed artifact intact but changes its hash.
+                with path.open("ab") as handle:
+                    handle.write(b"\n")
+                result = run_check(option, str(path))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"record: {rel} being graded from {path} is sha256", result.stdout)
+
+    def test_each_recorded_artifact_is_required(self):
+        for section in ("inputs", "outputs"):
+            for rel in self.record[section]:
+                with self.subTest(section=section, rel=rel):
+                    record = copy.deepcopy(self.record)
+                    del record[section][rel]
+                    errors = check_route.check_record(record, str(ROOT))
+                    self.assertEqual(errors, [f"record: missing required {section} entry for {rel}"])
+
+    def test_missing_lef_and_gds_record_entries_fail_from_cli(self):
+        record = copy.deepcopy(self.record)
+        del record["inputs"][check_route.LEF]
+        del record["inputs"]["layout/macro/sram_256x32.gds"]
+        path = self.dir / "copy.json"
+        path.write_text(json.dumps(record))
+        result = run_check("--record", str(path))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        for rel in (check_route.LEF, "layout/macro/sram_256x32.gds"):
+            self.assertIn(f"record: missing required inputs entry for {rel}", result.stdout)
+        self.assertNotIn("PASS", result.stdout)
+
     def test_a_drc_report_of_another_gds_fails(self):
         record = copy.deepcopy(self.record)
         record["merged_gds_sha256"]["control"] = "0" * 64
@@ -511,12 +597,13 @@ class CommittedRoute(unittest.TestCase):
 
     def test_an_empty_record_fails_and_keeps_the_other_findings(self):
         errors = check_route.check_record({}, str(ROOT), {"control": self.control})
-        self.assertEqual(len(errors), 2, errors)
-        self.assertIn("record: the control DRC report graded sha256:", errors[0])
-        self.assertEqual(errors[1], "record: no inputs or outputs are recorded")
+        self.assertTrue(any("record: the control DRC report graded sha256:" in error for error in errors), errors)
+        self.assertIn(f"record: missing required inputs entry for {check_route.LEF}", errors)
+        self.assertIn(f"record: missing required outputs entry for {check_route.DEF}", errors)
 
     def test_a_recorded_file_missing_from_the_checkout(self):
-        record = {"inputs": {"views/route/absent.def": "0" * 64}}
+        record = copy.deepcopy(self.record)
+        record["inputs"]["views/route/absent.def"] = "0" * 64
         self.assertEqual(check_route.check_record(record, str(ROOT)),
                          ["record: views/route/absent.def is recorded but not in the checkout"])
 

@@ -13,9 +13,9 @@ place-and-route`` against the committed ``views/sram_256x32.lef``
   ``design/check_macro_pins.py``'s ``expected()`` is on exactly one net, that
   net has another terminal and routed wiring, and a routed point or via on
   the pin's own layer lies on the pin's ``PORT`` rectangle as placed;
-* **each supply strap has a grid landing**: at least one via of the special
-  net that carries the pin, defined on the strap's layer, is centred on the
-  strap's ``PORT`` rectangle as placed;
+* **both supply straps have a grid landing**: VDD has USE POWER and VSS has
+  USE GROUND, and at least one via of each pin's special net, defined on
+  the strap's layer, is centred on its ``PORT`` rectangle as placed;
 * the report says what the record claims: ``status: ok``, ``stage_reached:
   route``, ``route_drc_violation_count: 0``, no unrouted, partially routed or
   open net, the same placement as the DEF, and the wrapper netlist it hashed
@@ -25,9 +25,9 @@ place-and-route`` against the committed ``views/sram_256x32.lef``
   of record is an N-well rule at the macro's left or right edge, where the
   flow's row end caps stand (``views/route/README.md``, "DRC of the merged
   GDS") -- a violation anywhere else, or in any other rule, fails;
-* the run record's sha256 of every input (the LEF, the macro GDS, the
-  wrapper, the requests) and of the DEF and the reports equals the committed
-  file -- a regenerated abstract makes the route stale, and says so here.
+* the run record includes every required input and output hash, and each
+  matches the committed file and any alternate path actually checked --
+  a regenerated abstract makes the route stale, and says so here.
 
 It also measures, without grading it, the signal routing that lies inside the
 macro outline: wire centreline length per layer and via count. The LEF
@@ -58,11 +58,20 @@ from design import check_macro_pins  # noqa: E402
 
 INSTANCE = "u_sram"
 LEF = "views/sram_256x32.lef"
+GDS = "layout/macro/sram_256x32.gds"
+WRAPPER = "views/route/sram_256x32_wrap.v"
 DEF = "views/route/sram_256x32_wrap.def"
 REPORT = "views/route/reports/sram_256x32_wrap.place-and-route.json"
+REPORT_CONTROL = "views/route/reports/sram_256x32_wrap.no-endcap.place-and-route.json"
 DRC = "views/route/reports/sram_256x32_wrap.drc.json"
 DRC_CONTROL = "views/route/reports/sram_256x32_wrap.no-endcap.drc.json"
 RECORD = "views/route/reports/sram_256x32_wrap.run.json"
+# Required artifacts are the inputs and outputs written by run.sh.
+RECORD_FILES = {
+    "inputs": (LEF, GDS, WRAPPER, "views/route/par_sram_256x32_wrap.json",
+               "views/route/par_sram_256x32_wrap.no-endcap.json"),
+    "outputs": (DEF, REPORT, DRC, REPORT_CONTROL, DRC_CONTROL),
+}
 # A violation the run of record may carry: an N-well rule whose marker comes
 # within this of the macro's left or right edge. gf180mcu_fd_sc_mcu9t5v0's
 # end cap draws its N-well 2.93 um past its own boundary and the flow ends a
@@ -70,7 +79,7 @@ RECORD = "views/route/reports/sram_256x32_wrap.run.json"
 # 0.69 um and 0.82 um inside the outline.
 DRC_EDGE_BAND_UM = 1.0
 DRC_EDGE_RULE_PREFIX = "nwell."
-SUPPLY_USES = ("POWER", "GROUND")
+SUPPLY_PINS = {"VDD": "POWER", "VSS": "GROUND"}
 ORIENTATIONS = ("N", "S", "E", "W", "FN", "FS", "FE", "FW")
 
 
@@ -434,7 +443,7 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         if pin is None:
             errors.append(f"{name}: the LEF has no such PIN")
             continue
-        if pin["use"] in SUPPLY_USES or not pin["rects"]:
+        if pin["use"] in SUPPLY_PINS.values() or not pin["rects"]:
             errors.append(f"{name}: the LEF PIN is {pin['use']} with {len(pin['rects'])} PORT rectangle(s), not a routable signal pin")
             continue
         names = by_term.get((instance, name), [])
@@ -468,15 +477,20 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         summary["signal_pins_on_a_routed_net"] += 1
     summary["signal_pin_access"] = dict(sorted(access.items()))
 
-    # -- each supply strap reached by the grid -----------------------------
-    for name, pin in macro["pins"].items():
-        if pin["use"] not in SUPPLY_USES:
+    # -- both required supply straps reached by the grid -------------------
+    for name, use in SUPPLY_PINS.items():
+        summary["supply_strap_landings"][name] = 0
+        pin = macro["pins"].get(name)
+        if pin is None:
+            errors.append(f"{name}: the LEF has no such PIN")
+            continue
+        if pin["use"] != use:
+            errors.append(f"{name}: the LEF PIN has USE {pin['use']}, expected {use}")
             continue
         carriers = [net for net in design["specialnets"].values()
                     if (instance, name) in net["terms"] or ("*", name) in net["terms"]]
         if len(carriers) != 1:
             errors.append(f"{name}: carried by {len(carriers)} special nets of the DEF, expected exactly one")
-            summary["supply_strap_landings"][name] = 0
             continue
         landings = 0
         for layer, rect in placed_rects(name):
@@ -603,28 +617,49 @@ def sha256(path: str) -> str:
     return digest.hexdigest()
 
 
-def check_record(record: dict, root: str, graded: dict | None = None) -> list[str]:
-    """Every file the run record hashes must still be the committed one, and
-    each ``klt drc`` report in ``graded`` (``{"place_and_route": report,
-    "control": report}``) must have graded the merged GDS the record names."""
+def check_record(record: dict, root: str, graded: dict | None = None,
+                 artifacts: dict[str, tuple[str, str]] | None = None) -> list[str]:
+    """Require the run's artifact hashes and match them to the checkout and
+    to the (path, sha256) of the bytes actually read in ``artifacts``. Each
+    DRC report in ``graded`` must have graded the merged GDS the record names."""
+    if not isinstance(record, dict):
+        return ["record: expected a JSON object"]
     errors = []
+    merged = record.get("merged_gds_sha256", {})
+    if not isinstance(merged, dict):
+        errors.append("record: merged_gds_sha256 must be an object")
+        merged = {}
+    for key in ("place_and_route", "control"):
+        digest = merged.get(key)
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            errors.append(f"record: missing or invalid merged GDS sha256 for {key}")
     for key, report in sorted((graded or {}).items()):
-        want = (record.get("merged_gds_sha256") or {}).get(key)
+        want = merged.get(key)
         got = ((report.get("provenance") or {}).get("input") or {}).get("content_hash")
-        if want is None or got != "sha256:" + want:
+        if not isinstance(want, str) or got != "sha256:" + want:
             errors.append(f"record: the {key} DRC report graded {got}, the run recorded merged GDS sha256 {want}")
-    files = {**(record.get("inputs") or {}), **(record.get("outputs") or {})}
-    if not files:
-        return errors + ["record: no inputs or outputs are recorded"]
-    for rel, expected in sorted(files.items()):
-        path = os.path.join(root, rel)
-        if not os.path.isfile(path):
-            errors.append(f"record: {rel} is recorded but not in the checkout")
+    for section, required in RECORD_FILES.items():
+        files = record.get(section, {})
+        if not isinstance(files, dict):
+            errors.append(f"record: {section} must be an object")
             continue
-        got = sha256(path)
-        if got != expected:
-            errors.append(f"record: {rel} is sha256 {got}, the run recorded {expected} -- the route is stale, "
-                          f"re-run views/route/run.sh")
+        for rel in required:
+            if rel not in files:
+                errors.append(f"record: missing required {section} entry for {rel}")
+        for rel, expected in sorted(files.items()):
+            path = os.path.join(root, rel)
+            if not os.path.isfile(path):
+                errors.append(f"record: {rel} is recorded but not in the checkout")
+                continue
+            got = sha256(path)
+            if got != expected:
+                errors.append(f"record: {rel} is sha256 {got}, the run recorded {expected} -- the route is stale, "
+                              f"re-run views/route/run.sh")
+            if artifacts is not None and rel in artifacts:
+                actual, actual_hash = artifacts[rel]
+                if actual_hash != expected and (actual != path or actual_hash != got):
+                    errors.append(f"record: {rel} being graded from {actual} is sha256 {actual_hash}, "
+                                  f"the run recorded {expected}")
     return errors
 
 
@@ -643,32 +678,37 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="print the summary as JSON instead of text")
     args = parser.parse_args()
 
-    signal_pins = [name for name in check_macro_pins.expected() if name not in ("VDD", "VSS")]
+    artifacts: dict[str, tuple[str, str]] = {}
+
+    def read_artifact(rel: str, path: str) -> str:
+        with open(path, "rb") as handle:
+            data = handle.read()
+        artifacts[rel] = (path, hashlib.sha256(data).hexdigest())
+        return data.decode("utf-8")
+
+    signal_pins = [name for name in check_macro_pins.expected() if name not in SUPPLY_PINS]
     try:
-        with open(args.lef, encoding="utf-8") as handle:
-            macro = read_lef_pins(handle.read())
-        with open(args.def_path, encoding="utf-8") as handle:
-            design = parse_def(handle.read())
+        macro = read_lef_pins(read_artifact(LEF, args.lef))
+        design = parse_def(read_artifact(DEF, args.def_path))
         errors, summary = check(design, macro, instance=args.instance, signal_pins=signal_pins)
         graded = {}
         if args.drc:
-            with open(args.drc, encoding="utf-8") as handle:
-                graded["place_and_route"] = json.load(handle)
-            with open(args.drc_control, encoding="utf-8") as handle:
-                graded["control"] = json.load(handle)
+            graded["place_and_route"] = json.loads(read_artifact(DRC, args.drc))
+            graded["control"] = json.loads(read_artifact(DRC_CONTROL, args.drc_control))
             errors += check_drc(graded["place_and_route"], graded["control"], summary)
-        record_inputs = {}
+        if args.report:
+            report = json.loads(read_artifact(REPORT, args.report))
+        netlist_sha256 = None
         if args.record:
             with open(args.record, encoding="utf-8") as handle:
                 record = json.load(handle)
-            record_inputs = record.get("inputs") or {}
-            errors += check_record(record, ROOT, graded)
+            errors += check_record(record, ROOT, graded, artifacts)
+            inputs = record.get("inputs") if isinstance(record, dict) else None
+            if isinstance(inputs, dict) and isinstance(inputs.get(WRAPPER), str):
+                netlist_sha256 = inputs[WRAPPER]
         if args.report:
-            with open(args.report, encoding="utf-8") as handle:
-                report = json.load(handle)
-            netlist = (report.get("netlist") or {}).get("path") if isinstance(report.get("netlist"), dict) else None
             errors += check_report(report, design, summary, instance=args.instance,
-                                   netlist_sha256=record_inputs.get(netlist))
+                                   netlist_sha256=netlist_sha256)
             summary["report"] = {
                 "status": report.get("status"),
                 "stage_reached": report.get("stage_reached"),
@@ -676,7 +716,7 @@ def main() -> int:
                 "antenna_violation_count": report.get("antenna_violation_count"),
                 "unrouted_net_count": ((report.get("congestion") or {}).get("completeness") or {}).get("unrouted_net_count"),
             }
-    except (OSError, RouteCheckError, json.JSONDecodeError) as exc:
+    except (OSError, RouteCheckError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         print(f"FAIL: {exc}")
         return 1
 
