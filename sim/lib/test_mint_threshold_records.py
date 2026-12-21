@@ -51,22 +51,25 @@ def _fit(mu, sigma, status="ok"):
     }
 
 
-def _stub_klt(dirpath):
+def _stub_klt(dirpath, *, open_control=False):
     """A `klt` stand-in: records its argv and cwd, and answers with a canned
     report whose fit scales with the records document's name."""
     klt = Path(dirpath) / "klt"
-    klt.write_text("""#!/usr/bin/env python3
+    klt.write_text(
+        """#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
 assert args[0] == "yield-threshold", args
 path, fmt = args[1], ("json" if "--format" in args and args[args.index("--format") + 1] == "json" else "text")
 assert path.startswith("../samples/"), path
-scale = 3.0 if "negative-control" in path else 1.0
+control = "negative-control" in path
+open_control = OPEN_CONTROL and control
+scale = 3.0 if control and not open_control else 1.0
 corners = []
 for name in ("tt_25c_3.30v", "ss_125c_3.63v"):
     corners.append({"name": name, "n_samples": 10, "excluded": {"errored": 0, "inconclusive": 0},
                     "fit": {"status": "ok", "reason": None, "mu": 0.25, "sigma": 0.03 * scale,
-                            "mu_ci": {"lower": 0.24, "upper": 0.26},
+                            "mu_ci": {"lower": 0.24, "upper": None if open_control else 0.26},
                             "sigma_ci": {"lower": 0.024 * scale, "upper": 0.04 * scale},
                             "goodness_of_fit": None},
                     "goodness_of_fit": {"p_value": 0.5, "reliable": True}})
@@ -76,7 +79,8 @@ json.dump({"schema_version": 1, "status": "reported", "corners": corners}, sys.s
     else print("text report for", path)
 with open(os.environ["KLT_CALLS"], "a") as fh:
     fh.write(os.getcwd() + " " + " ".join(args) + "\\n")
-""")
+""".replace("OPEN_CONTROL", repr(open_control))
+    )
     klt.chmod(klt.stat().st_mode | stat.S_IEXEC)
     return klt
 
@@ -154,6 +158,12 @@ def test_helpers():
     check("control no fit", verdict == "no fit" and ratio is None, verdict)
     verdict, _ = mt.control_verdict(None, _fit(0.25, 0.03))
     check("control not collected", verdict == "no fit", verdict)
+    left, right = _fit(0.25, 0.03), _fit(0.60, 0.03)
+    left["mu_ci"]["lower"] = right["mu_ci"]["upper"] = None
+    for nom, control in ((left, right), (right, left)):
+        check("mean shift with open outer bounds", mt.control_verdict(nom, control)[0] == "detected (mean)")
+    check("smaller disjoint sigma", mt.control_verdict(_fit(0.25, 0.09), _fit(0.25, 0.03))[0] == "detected (sigma)")
+    check("touching intervals", not mt.intervals_disjoint({"upper": 0.25}, {"lower": 0.25}))
 
 
 def test_mint():
@@ -342,9 +352,7 @@ def test_mint_errored_draw():
 def test_mint_absent_corner_and_undetected_control():
     with tempfile.TemporaryDirectory() as td:
         reduced, _request = _reduced_and_request(td)
-        klt = _stub_klt(td)
-        # a control that shows nothing: same fit as the nominal
-        klt.write_text(klt.read_text().replace("scale = 3.0 if", "scale = 1.0 if"))
+        klt = _stub_klt(td, open_control=True)
         os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
         exp = Path(td) / "sim" / "sa-offset"
         reduced["corners"] = reduced["corners"][:1]  # the other member never arrived
@@ -371,6 +379,7 @@ def test_mint_absent_corner_and_undetected_control():
         )
         check("collected count", "1 of 9 planned corner points collected" in record)
         check("undetected control is written", "not detected (sigma x1.00)" in record)
+        check("open control interval is written", "[0.24, -]" in record)
         del os.environ["KLT_CALLS"]
 
 

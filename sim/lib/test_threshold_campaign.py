@@ -504,6 +504,61 @@ def test_report_bound_to_request():
         check("no corner.inc => OPEN", res["overall"] == "OPEN")
 
 
+def test_worker_spiceinit():
+    with tempfile.TemporaryDirectory() as td:
+        req = _build(td, n=1, n_control=0, n_nc=0)
+        out = Path(td) / "out"
+        rep = _stub(req, out)
+        prefix = b"set num_threads=1\n"
+        worker = {
+            "threads_per_worker": 1,
+            "ngspice_init": {
+                "source": "thread_pin",
+                "lines": ["set num_threads=1"],
+                "sha256": "sha256:" + hashlib.sha256(prefix).hexdigest(),
+            },
+        }
+        rep["environment"] = worker
+        paths = [out / unit["id"] / ".spiceinit" for unit in rep["units"]]
+        staged = paths[0].read_bytes()
+        for path in paths:
+            path.write_bytes(prefix + staged)
+
+        def reduce():
+            return tc.reduce_report("sa-offset", req, rep, outdir=out)
+
+        check("worker pin plus staged init", reduce()["overall"] == "recorded")
+        for name, data in (
+            ("missing worker pin", staged),
+            ("changed worker pin", b"set num_threads=2\n" + staged),
+            ("changed staged init", prefix + staged.replace(b"wnflag=1", b"wnflag=0")),
+        ):
+            paths[0].write_bytes(data)
+            result = reduce()
+            draw = _level(result, 0, "mm", 0)["samples"][0]
+            check(name, result["overall"] == "OPEN" and draw["outcome"] is None and ".spiceinit" in draw["error"])
+
+        # A split batch can have both a lone worker and workers with a thread pin.
+        paths[0].write_bytes(staged)
+        ids = [unit["id"] for unit in rep["units"]]
+        shards = [{"unit_ids": ids[:1], "ngspice_init": None}, {"unit_ids": ids[1:], **worker}]
+        rep["environment"] = {"remote": {"split": True, "shards": shards}}
+        check("init pinned by the worker of each unit", reduce()["overall"] == "recorded")
+        paths[0].write_bytes(prefix + staged)
+        check("prefix on serial unit", reduce()["overall"] == "OPEN")
+
+        rep["environment"] = worker
+        worker["ngspice_init"]["lines"] = ["set wnflag=0"]
+        check("unrelated reported prefix", reduce()["overall"] == "OPEN")
+        worker["ngspice_init"]["lines"] = ["set num_threads=1"]
+        del req["x_gf180_sram_adapter"]["spiceinit_sha256"]
+        result = reduce()
+        check(
+            "staged digest required",
+            result["overall"] == "OPEN" and _level(result, 0, "mm", 0)["samples"][0]["outcome"] is None,
+        )
+
+
 def test_merge_refuses_other_provenance():
     with tempfile.TemporaryDirectory() as td:
         req = _build(td)
@@ -575,6 +630,7 @@ def main():
         test_reduce_recorded,
         test_reduce_fails_closed,
         test_report_bound_to_request,
+        test_worker_spiceinit,
         test_merge_refuses_other_provenance,
         test_merge_reductions,
     ):

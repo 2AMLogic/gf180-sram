@@ -138,6 +138,15 @@ def gof_p(report, corner_id):
     return None
 
 
+def intervals_disjoint(first, second):
+    """An open end cannot establish separation, but the opposite pair still can."""
+    for left, right in ((first, second), (second, first)):
+        upper, lower = left.get("upper"), right.get("lower")
+        if upper is not None and lower is not None and math.isfinite(upper) and math.isfinite(lower) and upper < lower:
+            return True
+    return False
+
+
 def control_verdict(nom_fit, nc_fit):
     """How the negative control compares with the nominal fit at one corner.
 
@@ -151,13 +160,9 @@ def control_verdict(nom_fit, nc_fit):
     ratio = (nc_fit["sigma"] / nom_fit["sigma"]) if nom_fit.get("sigma") else None
     ns, cs = nom_fit.get("sigma_ci") or {}, nc_fit.get("sigma_ci") or {}
     nm, cm = nom_fit.get("mu_ci") or {}, nc_fit.get("mu_ci") or {}
-    if cs.get("lower") is not None and ns.get("upper") is not None and cs["lower"] > ns["upper"]:
+    if intervals_disjoint(ns, cs):
         return "detected (sigma)", ratio
-    if (
-        cm.get("lower") is not None
-        and nm.get("upper") is not None
-        and (cm["lower"] > nm["upper"] or nm["lower"] > cm["upper"])
-    ):
+    if intervals_disjoint(nm, cm):
         return "detected (mean)", ratio
     return "not detected", ratio
 

@@ -279,7 +279,27 @@ def _as_requested(data):
     return re.sub(rb"'/[^'\n]*/(?=gf180mcu[A-D]/libs\.tech/)", rb"'$PDK_ROOT/", data)
 
 
-def input_errors(run_dir, meta, m):
+def _worker_init_prefix(environment, requested_threads):
+    """Bytes klt prepended to the staged init, or None for an inconsistent launch record."""
+    init = environment.get("ngspice_init")
+    threads = environment.get("threads_per_worker")
+    if init is None and threads is None and requested_threads is None:
+        return b""
+    expected_threads = 1 if requested_threads is None else requested_threads
+    if not isinstance(init, dict) or type(threads) is not int or threads < 1 or threads != expected_threads:
+        return None
+    line = f"set num_threads={threads}"
+    prefix = (line + "\n").encode()
+    if (
+        init.get("source") == "thread_pin"
+        and init.get("lines") == [line]
+        and init.get("sha256") == "sha256:" + _sha256(prefix)
+    ):
+        return prefix
+    return None
+
+
+def input_errors(run_dir, meta, m, init_prefix):
     """Why the files a unit actually ran with are not this request's unit `m`.
 
     The deck is identical across units and the unit ids do not encode the seed
@@ -297,10 +317,14 @@ def input_errors(run_dir, meta, m):
         path = run_dir / name
         if not path.is_file():
             errors.append(f"{name} missing from the run directory")
-        elif want not in (
-            _sha256(path.read_bytes()),
-            _sha256(_as_requested(path.read_bytes())) if name == "corner.inc" else None,
-        ):
+            continue
+        data = path.read_bytes()
+        if name == da.SPICEINIT_NAME:
+            if init_prefix is None or not data.startswith(init_prefix):
+                errors.append(f"{name} differs from the worker launch configuration")
+                continue
+            data = data[len(init_prefix) :]
+        if _sha256(data) != want and not (name == "corner.inc" and _sha256(_as_requested(data)) == want):
             errors.append(f"{name} differs from the request")
     if not errors:
         lines = (run_dir / "corner.inc").read_text(encoding="utf-8").splitlines()
@@ -334,12 +358,28 @@ def reduce_report(family, request, report, *, outdir=None):
         coverage_errors.append(f"request is not a {CAMPAIGN} request for family {family!r}")
     if composed is None:
         coverage_errors.append("request has no x_gf180_sram_adapter.composed_deck_sha256")
+    if not meta.get("spiceinit_sha256"):
+        coverage_errors.append("request has no x_gf180_sram_adapter.spiceinit_sha256")
     for m in manifest:
         if m["seed"] != mc.derive_seed(meta.get("base_seed"), m["corner_id"], seed_key(m), m["index"]):
             coverage_errors.append(f"seed drift for {m['id']}")
     expected = [m["id"] for m in manifest]
     deck_errors, by_id = da._check_deck_coverage(report, expected, composed, missing_label="units")
     coverage_errors += deck_errors
+
+    # klt retains the executing environment on single-member reports. A split
+    # batch reports it per shard, since the workers may use different pins.
+    environment = report.get("environment") or {}
+    threads = (request.get("options") or {}).get("threads_per_worker")
+    init_prefix = _worker_init_prefix(environment, threads)
+    remote = environment.get("remote") or {}
+    shard_prefixes = {}
+    if remote.get("split"):
+        init_prefix = None
+        for shard in remote.get("shards") or []:
+            prefix = _worker_init_prefix(shard, threads)
+            for uid in shard.get("unit_ids") or []:
+                shard_prefixes[uid] = None if uid in shard_prefixes else prefix
 
     infra = []
     unbound = []
@@ -349,7 +389,9 @@ def reduce_report(family, request, report, *, outdir=None):
         draw = {"index": m["index"], "seed": m["seed"], "outcome": None, "error": None}
         if unit is None:
             draw["error"] = "no unit in report"
-        elif mismatched := input_errors(da._unit_stream_paths(base, unit, m["id"])[0].parent, meta, m):
+        elif mismatched := input_errors(
+            da._unit_stream_paths(base, unit, m["id"])[0].parent, meta, m, shard_prefixes.get(m["id"], init_prefix)
+        ):
             # Not this request's run: its decision is never attributed to it.
             draw["error"] = "; ".join(mismatched)
             unbound.append(f"{m['id']} ({draw['error']})")
