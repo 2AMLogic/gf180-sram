@@ -460,6 +460,52 @@ def test_reduce_fails_closed():
         )
 
 
+def test_failed_unit_preserves_diagnostic():
+    with tempfile.TemporaryDirectory() as td:
+        req = _build(td, n=1, n_control=0, n_nc=0)
+        out = Path(td) / "out"
+        report = _stub(req, out)
+        report["status"] = "error"
+        check("job-level error => OPEN", tc.reduce_report("sa-offset", req, report, outdir=out)["overall"] == "OPEN")
+        diagnostic = {"severity": "error", "code": "pdk_stamp_not_comparable", "message": "no comparable worker stamp"}
+        for unit in report["units"]:
+            unit.update(status="error", diagnostics=[diagnostic])
+        res = tc.reduce_report("sa-offset", req, report, outdir=out)
+        check("collector failure => OPEN", res["overall"] == "OPEN")
+        check(
+            "every failed unit identified",
+            {f["id"] for f in res["infra_failures"]} == {u["id"] for u in report["units"]},
+        )
+        for corner in res["corners"]:
+            for level in corner["kinds"]["mm"]["levels"]:
+                (draw,) = level["samples"]
+                check("collector overrides successful stdout", draw["outcome"] is None)
+                check(
+                    "collector diagnostic retained",
+                    all(s in (draw["error"] or "") for s in (diagnostic["code"], diagnostic["message"])),
+                )
+
+
+def test_executed_pdk():
+    with tempfile.TemporaryDirectory() as td:
+        for variant, revision, expected in (
+            ("gf180mcuA", tc.PDK_PIN, "OPEN"),
+            ("gf180mcuD", "0" * 40, "OPEN"),
+            ("gf180mcuD", tc.PDK_PIN, "recorded"),
+        ):
+            stage = Path(td) / variant / revision
+            req = _build(stage, n=1, n_control=0, n_nc=0, pdk_dir=stage / "versions" / revision / variant)
+            out = stage / "out"
+            res = tc.reduce_report("sa-offset", req, _stub(req, out), outdir=out)
+            check("executed PDK eligibility", res["overall"] == expected, str(res["coverage_errors"]))
+            if expected == "recorded":
+                check("executed PDK provenance", res["provenance"]["pdk"] == {"variant": variant, "version": revision})
+            else:
+                check(
+                    "PDK failure identifies input", any(variant in e and revision in e for e in res["coverage_errors"])
+                )
+
+
 def test_report_bound_to_request():
     """A report is refused against a request with another seed or stimulus,
     although unit ids and deck bytes are identical."""
@@ -567,6 +613,7 @@ def test_merge_refuses_other_provenance():
             ("base_seed", 2),
             ("n_mismatch", 2),
             ("staged_inputs", []),
+            ("pdk", {"variant": "gf180mcuA", "version": None}),
         ):
             a, b = json.loads(json.dumps(res)), json.loads(json.dumps(res))
             a["corners"], b["corners"] = a["corners"][:1], b["corners"][1:]
@@ -629,6 +676,8 @@ def main():
         test_outcome_from_log,
         test_reduce_recorded,
         test_reduce_fails_closed,
+        test_failed_unit_preserves_diagnostic,
+        test_executed_pdk,
         test_report_bound_to_request,
         test_worker_spiceinit,
         test_merge_refuses_other_provenance,

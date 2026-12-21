@@ -48,6 +48,7 @@ import run_mc_campaign as mc  # noqa: E402
 from corner_matrix import corner_id  # noqa: E402
 
 CAMPAIGN = "monte-carlo-threshold"
+PDK_PIN = Path(__file__).with_name("pdk_pin.txt").read_text().strip()
 
 # The threshold families. The testbench must read its stimulus from the
 # `.param` named here and print `RESULT: <key> = 0|1`.
@@ -299,8 +300,27 @@ def _worker_init_prefix(environment, requested_threads):
     return None
 
 
-def input_errors(run_dir, meta, m, init_prefix):
-    """Why the files a unit actually ran with are not this request's unit `m`.
+def executed_pdk(lines):
+    """Identify the model selected by the executed include. Only versioned
+    install paths name a revision; a portable worker path may name just the variant.
+    """
+    models = [match[1] for line in lines if (match := re.fullmatch(r"\.lib '([^']+)' \S+", line))]
+    if len(models) != 1:
+        raise ValueError("expected one model .lib in corner.inc")
+    path = Path(models[0])
+    if not path.match(da.MODEL_REL):
+        raise ValueError(f"unexpected PDK model in corner.inc: {path} (expected {da.MODEL_REL})")
+    variant_dir = path.parents[2]
+    revision = None
+    if variant_dir.parent.parent.name == "versions":
+        revision = variant_dir.parent.name
+        if revision != PDK_PIN:
+            raise ValueError(f"unexpected PDK revision in corner.inc: {path} (expected {PDK_PIN})")
+    return variant_dir.name, revision
+
+
+def check_unit_inputs(run_dir, meta, m, init_prefix):
+    """Return input errors and the PDK identity from the verified corner.inc.
 
     The deck is identical across units and the unit ids do not encode the seed
     or the stimulus, so neither binds a report to a request. The unit's run
@@ -313,6 +333,7 @@ def input_errors(run_dir, meta, m, init_prefix):
     ]
     pinned += [(s["path"], s["sha256"]) for s in meta.get("staged_inputs", [])]
     errors = []
+    corner_bytes = b""
     for name, want in pinned:
         path = run_dir / name
         if not path.is_file():
@@ -326,14 +347,36 @@ def input_errors(run_dir, meta, m, init_prefix):
             data = data[len(init_prefix) :]
         if _sha256(data) != want and not (name == "corner.inc" and _sha256(_as_requested(data)) == want):
             errors.append(f"{name} differs from the request")
+        elif name == "corner.inc":
+            corner_bytes = data
     if not errors:
-        lines = (run_dir / "corner.inc").read_text(encoding="utf-8").splitlines()
+        lines = corner_bytes.decode("utf-8").splitlines()
         param = f".param {meta.get('stimulus_param')}={m['stimulus_text']}"
         if param not in lines or float(m["stimulus_text"]) != m["stimulus"]:
             errors.append("corner.inc does not carry the request's stimulus")
         if not any(re.search(rf"\bseed={m['seed']}\b", line) for line in lines):
             errors.append("corner.inc does not carry the request's seed")
-    return errors
+        try:
+            pdk = executed_pdk(lines)
+        except ValueError as exc:
+            errors.append(str(exc))
+        else:
+            return errors, pdk
+    return errors, None
+
+
+def unit_failure_reasons(unit):
+    reasons = da._unit_infra_reasons(unit)
+    if unit.get("status") != "pass":
+        diagnostics = [
+            f"{d.get('code')}: {d.get('message')}" for d in unit.get("diagnostics", []) if d.get("severity") == "error"
+        ]
+        reasons.extend(diagnostics)
+        if not reasons:
+            reasons.append(f"klt unit status {unit.get('status')!r}")
+    if unit.get("exit_code") not in (None, 0):
+        reasons.append(f"engine exit code {unit['exit_code']}")
+    return reasons
 
 
 def reduce_report(family, request, report, *, outdir=None):
@@ -366,6 +409,8 @@ def reduce_report(family, request, report, *, outdir=None):
     expected = [m["id"] for m in manifest]
     deck_errors, by_id = da._check_deck_coverage(report, expected, composed, missing_label="units")
     coverage_errors += deck_errors
+    if report.get("status") != "pass":
+        coverage_errors.append(f"klt deck report status {report.get('status')!r}")
 
     # klt retains the executing environment on single-member reports. A split
     # batch reports it per shard, since the workers may use different pins.
@@ -383,31 +428,27 @@ def reduce_report(family, request, report, *, outdir=None):
 
     infra = []
     unbound = []
+    pdks = set()
     levels_by_key = {}
     for m in manifest:
         unit = by_id.get(m["id"])
         draw = {"index": m["index"], "seed": m["seed"], "outcome": None, "error": None}
         if unit is None:
             draw["error"] = "no unit in report"
-        elif mismatched := input_errors(
-            da._unit_stream_paths(base, unit, m["id"])[0].parent, meta, m, shard_prefixes.get(m["id"], init_prefix)
-        ):
-            # Not this request's run: its decision is never attributed to it.
-            draw["error"] = "; ".join(mismatched)
-            unbound.append(f"{m['id']} ({draw['error']})")
+        elif reasons := unit_failure_reasons(unit):
+            draw["error"] = "; ".join(reasons)
+            infra.extend({"id": m["id"], "reason": reason} for reason in reasons)
         else:
-            reasons = da._unit_infra_reasons(unit)
-            outcome, error = outcome_from_log(da._read_log(base, unit, m["id"]), key)
-            if reasons:
-                draw["error"] = "; ".join(reasons)
-            elif error:
-                draw["error"] = error
-                if error.startswith("expected one RESULT"):
-                    reasons = [error]
+            run_dir = da._unit_stream_paths(base, unit, m["id"])[0].parent
+            errors, pdk = check_unit_inputs(run_dir, meta, m, shard_prefixes.get(m["id"], init_prefix))
+            if errors:
+                draw["error"] = "; ".join(errors)
+                unbound.append(f"{m['id']} ({draw['error']})")
             else:
-                draw["outcome"] = outcome
-            for r in reasons:
-                infra.append({"id": m["id"], "reason": r})
+                pdks.add(pdk)
+                draw["outcome"], draw["error"] = outcome_from_log(da._read_log(base, unit, m["id"]), key)
+                if draw["error"] and draw["error"].startswith("expected one RESULT"):
+                    infra.append({"id": m["id"], "reason": draw["error"]})
         lk = (m["corner_id"], m["kind"], m["level_index"])
         levels_by_key.setdefault(
             lk,
@@ -416,7 +457,7 @@ def reduce_report(family, request, report, *, outdir=None):
 
     if unbound:
         coverage_errors.append(
-            f"executed inputs do not match the request for {len(unbound)} units: {'; '.join(unbound[:5])}"
+            f"executed inputs do not match the request or campaign requirements for {len(unbound)} units: {'; '.join(unbound[:5])}"
         )
 
     corners = []
@@ -430,6 +471,14 @@ def reduce_report(family, request, report, *, outdir=None):
             kinds[kind]["levels"].sort(key=lambda lv: lv["level_index"])
         corners.append({"corner_id": cid, "kinds": kinds})
 
+    provenance = {field: meta.get(field) for field in PROVENANCE_FIELDS}
+    if len(pdks) == 1:
+        variant, revision = pdks.pop()
+        provenance["pdk"] = {"variant": variant, "version": revision}
+    elif len(pdks) > 1:
+        coverage_errors.append("units carry different PDK identities")
+    elif not coverage_errors and not infra:
+        coverage_errors.append("no executed PDK identity")
     ok = not coverage_errors and not infra
     return {
         "family": family,
@@ -438,7 +487,7 @@ def reduce_report(family, request, report, *, outdir=None):
         "unit": fam["unit"],
         "levels": meta.get("levels", []),
         "nc_mismatch_scale": meta.get("nc_mismatch_scale"),
-        "provenance": {field: meta.get(field) for field in PROVENANCE_FIELDS},
+        "provenance": provenance,
         "expected_units": len(expected),
         "expected_deck_sha256": composed,
         "coverage_errors": coverage_errors,
@@ -477,6 +526,11 @@ def merge_reductions(results):
             a, b = first["provenance"][field], r["provenance"][field]
             if a != b:
                 raise ValueError(f"cannot merge: {field} differs ({a!r} vs {b!r})")
+    pdks = [r["provenance"]["pdk"] for r in results if "pdk" in r["provenance"]]
+    if any(pdk != pdks[0] for pdk in pdks):
+        raise ValueError("cannot merge: executed PDK identities differ")
+    if any(r["overall"] == "recorded" and "pdk" not in r["provenance"] for r in results):
+        raise ValueError("missing executed PDK identity; reduce the original run again")
     seen, corners = set(), []
     for r in results:
         for c in r["corners"]:
@@ -487,6 +541,8 @@ def merge_reductions(results):
     coverage = [e for r in results for e in r["coverage_errors"]]
     infra = [f for r in results for f in r["infra_failures"]]
     merged = dict(first)
+    if pdks:
+        merged["provenance"] = dict(first["provenance"], pdk=pdks[0])
     merged.update(
         {
             "corners": corners,

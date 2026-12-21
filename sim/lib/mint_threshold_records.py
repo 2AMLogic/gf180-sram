@@ -37,7 +37,6 @@ import deck_adapter as da  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
 
 REPO_ROOT = da.REPO_ROOT
-PDK_PIN = (Path(__file__).resolve().parent / "pdk_pin.txt").read_text().strip()
 
 KIND_DOCS = (("mm", ""), ("nc", ".negative-control"), ("ctrl", ".determinism-control"))
 KIND_LABEL = {"mm": "mismatch", "nc": "negative control", "ctrl": "determinism control"}
@@ -306,6 +305,15 @@ def mint(
             "resolve the coverage errors / infra failures first"
         )
     meta = reduced["provenance"]
+    pdk = meta.get("pdk")
+    if (
+        not pdk
+        or pdk.get("variant") != da.PDK_VARIANT
+        or "version" not in pdk
+        or pdk["version"] not in (None, tc.PDK_PIN)
+    ):
+        raise SystemExit("missing or unexpected executed PDK identity; reduce the original run again")
+    pdk_revision = f"open_pdks `{pdk['version']}`" if pdk["version"] else "open_pdks revision unverified"
     family = reduced["family"]
     fam = tc.THRESHOLD_FAMILIES[family]
     for d in (yield_dir, raw_dir, records_dir, samples_dir):
@@ -442,11 +450,7 @@ def mint(
                 "mechanism": "delvto='mis_vth*sw_stat_mismatch' / mulu0='1-mis_k*sw_stat_mismatch' per nfet_03v3/pfet_03v3 instance",
                 "seeding": ".options seed=<derived>, one independent ngspice invocation per draw",
             },
-            "pdk": {
-                "variant": da.PDK_VARIANT,
-                "version": PDK_PIN,
-                "source": "sim/lib/pdk_pin.txt (issue #173 pin)",
-            },
+            "pdk": {**pdk, "source": "executed corner.inc model path", "project_pin": tc.PDK_PIN},
             "klt_version": klt_ver,
             "git_sha": git_sha,
             "engine_environment": "pinned run-directory .spiceinit staged per deck unit (issue #338; spec/environment-pin-decision.md)",
@@ -480,7 +484,7 @@ def mint(
 - **Seed**: `{meta["base_seed"]}` (base). Per-draw seed = sha256(base_seed:corner_id:kind-level:sample_index), truncated to a positive 31-bit integer; delivered to ngspice as `.options seed=<derived>`, one independent ngspice invocation per draw
 - **Sample count**: {counts[0]} mismatch draws per corner and level, {counts[1]} determinism-control draws per corner and level, {counts[2]} negative-control draws per corner and level
 - **Spec limits**: none. `spec/sram.md` ratifies no sense-amp offset row; `klt yield-threshold` is run without `--target-error-rate` or `limits`, so it fits and reports, never grades
-- **PDK**: `{da.PDK_VARIANT}`, open_pdks `{PDK_PIN}` (issue #173 pin, `sim/lib/pdk_pin.txt`) -- **`klt`**: `{klt_ver}` -- **git**: `{git_sha}`
+- **PDK**: `{pdk["variant"]}`, {pdk_revision} (executed model path; project pin `{tc.PDK_PIN}`) -- **`klt`**: `{klt_ver}` -- **git**: `{git_sha}`
 - **Engine environment**: pinned run-directory .spiceinit staged per deck unit (issue #338; spec/environment-pin-decision.md); `.spiceinit` sha256 `{meta["spiceinit_sha256"]}`
 - **`klt yield-threshold` status**: mismatch `{yts["mm"]}`, negative control `{yts["nc"]}`, determinism control `{yts["ctrl"]}`
 - **Timestamp / author**: {timestamp} / {author}

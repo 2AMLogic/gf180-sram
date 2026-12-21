@@ -72,7 +72,14 @@ python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json
 unit's `corner.inc` and seeds from `run_mc_campaign.derive_seed`; `reduce`
 fails closed on missing units, deck drift, seed drift, run directories whose
 inputs (`corner.inc`, staged DUT) are not the request's and units without a
-decision. `merge` refuses members whose seed, draw counts or DUT differ, and
+decision. A klt unit failure keeps the reduction open even when its stdout
+contains a decision. A successful unit with an unresolved latch contributes
+an excluded draw. The reducer checks the model path in each executed
+`corner.inc` against the ratified `gf180mcuD` variant. A versioned install
+path must match the project pin. For an unversioned path the record marks the
+open_pdks revision unverified. Older reductions without this provenance must
+be regenerated from the run before minting.
+`merge` refuses members whose PDK identity, seed, draw counts or DUT differ, and
 the record shows every corner of the 9-corner matrix, collected or not.
 `sim/lib/test_threshold_campaign.py` and `sim/lib/test_mint_threshold_records.py`
 cover both offline with stub reports.

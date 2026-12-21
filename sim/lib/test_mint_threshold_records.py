@@ -263,7 +263,10 @@ def test_mint():
         )
         check(
             "summary pdk",
-            s["provenance"]["pdk"]["version"] == mt.PDK_PIN and s["provenance"]["seed"] == 20261221,
+            s["provenance"]["pdk"]["variant"] == "gf180mcuD"
+            and s["provenance"]["pdk"]["version"] is None
+            and "revision unverified" in record
+            and s["provenance"]["seed"] == 20261221,
         )
         check("summary levels", s["provenance"]["levels"] == [0.20, 0.35])
         check(
@@ -288,6 +291,31 @@ def test_mint():
             check("refuse to re-mint an id", False, "accepted")
         except SystemExit:
             pass
+        for pdk in (None, {"variant": "gf180mcuA", "version": tc.PDK_PIN}):
+            older = dict(reduced, provenance=dict(reduced["provenance"]))
+            if pdk is None:
+                del older["provenance"]["pdk"]
+            else:
+                older["provenance"]["pdk"] = pdk
+            dest = exp / "invalid-pdk"
+            try:
+                mt.mint(
+                    older,
+                    "sim/sa-offset",
+                    dest / "reports",
+                    dest / "raw",
+                    dest / "records",
+                    dest / "samples",
+                    record_id="x",
+                    timestamp="t",
+                    git_sha="g",
+                    klt_ver="v",
+                    author="a",
+                    klt=str(klt),
+                )
+                check("unverified reduction cannot mint", False)
+            except SystemExit as e:
+                check("missing or wrong PDK refused before writing", "PDK" in str(e) and not dest.exists())
         reduced["overall"] = "OPEN"
         try:
             mt.mint(
