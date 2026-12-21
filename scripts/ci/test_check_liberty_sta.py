@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620),
-report boundaries (issue #689), shared setup/hold declaration (issue #712) and
-one Tcl script for every corner (issue #726).
+report boundaries (issue #689), shared setup/hold declaration (issue #712), one
+Tcl script for every corner (issue #726) and the session exit status (issue
+#836).
 
 OpenROAD is not needed: ``check_corner`` is fed a synthetic OpenSTA transcript
 built from the committed coverage report, one block per check, so the tests
@@ -24,7 +25,10 @@ session was handed and prints the transcript of the corner it was pointed at.
   the bench and script. Each session is handed its view's absolute path.
   A relative ``--lib-dir`` with spaces, brackets and an unmatched brace stays
   relative to the caller and the view arrives byte for byte;
-* a missing Liberty view fails its corner, and with it the verification.
+* a missing Liberty view fails its corner, and with it the verification;
+* a session that prints its whole passing transcript and then exits 7 fails
+  its corner on that status alone, the other 26 corners are still collected,
+  and the verification fails.
 """
 
 from __future__ import annotations
@@ -268,12 +272,16 @@ class LibertyByVariable(unittest.TestCase):
         self.assertNotIn("env(", tcl.replace(f"$env({LIBERTY_VAR})", ""))
 
 
-def stand_in(log: Path, transcripts: Path) -> str:
+def stand_in(log: Path, transcripts: Path, exit_after: str | None = None) -> str:
     """A program standing in for ``openroad -exit -no_init SCRIPT``: it reads
     the Liberty path the session was handed, logs it with the bytes it names,
     the script's digest and the scratch listing, then prints the transcript of
     that corner. A view it cannot read ends the session the way OpenROAD
-    does, with no transcript."""
+    does, with no transcript; a view named ``exit_after`` prints its whole
+    transcript and then exits 7, as a session failing after its last report."""
+    exit_tail = (
+        f"\nif Path(lib).name == {exit_after!r}:\n    sys.exit(7)" if exit_after else ""
+    )
     return f"""import hashlib, json, os, sys
 from pathlib import Path
 
@@ -293,7 +301,7 @@ record = {{
 }}
 with open({str(log)!r}, "a") as sessions:
     sessions.write(json.dumps(record) + "\\n")
-print(Path({str(transcripts)!r}, Path(lib).name).read_text(), end="")
+print(Path({str(transcripts)!r}, Path(lib).name).read_text(), end=""){exit_tail}
 """
 
 
@@ -307,16 +315,16 @@ class OneScriptForEveryCorner(unittest.TestCase):
         home = Path(tempfile.mkdtemp(prefix="libsta-test-"))
         self.addCleanup(shutil.rmtree, home, ignore_errors=True)
         self.addCleanup(os.chdir, os.getcwd())
-        self.libs, transcripts = home / self.LIB_DIR, home / "transcripts"
+        self.libs, self.transcripts = home / self.LIB_DIR, home / "transcripts"
         self.libs.mkdir()
-        transcripts.mkdir()
+        self.transcripts.mkdir()
         for entry in COVERAGE["shipped"]:
             name = Path(entry["file"]).name
             shutil.copyfile(sta.HERE / sta.LIB_SUBDIR / name, self.libs / name)
-            (transcripts / name).write_text(transcript(entry))
+            (self.transcripts / name).write_text(transcript(entry))
         self.log = home / "sessions.jsonl"
         self.openroad = home / "openroad.py"
-        self.openroad.write_text(stand_in(self.log, transcripts))
+        self.openroad.write_text(stand_in(self.log, self.transcripts))
         os.chdir(home)
 
     def run_main(self) -> tuple[int, str]:
@@ -386,10 +394,29 @@ class OneScriptForEveryCorner(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertEqual(said.count("PASS: "), 26)
         self.assertIn(
+            f"FAIL: {gone['liberty_corner']}: OpenROAD exited with status 1\n"
             f"FAIL: {gone['liberty_corner']}: OpenSTA did not finish the script\n"
+            "FAIL: 2 OpenSTA check(s) failed over 27 corner(s)",
+            said,
+        )
+
+    def test_a_session_exiting_unsuccessfully_fails_its_corner(self):
+        broken = next(
+            e for e in COVERAGE["shipped"] if e["liberty_corner"] == "ff_n40C_2v97"
+        )
+        self.openroad.write_text(
+            stand_in(self.log, self.transcripts, exit_after=Path(broken["file"]).name)
+        )
+        rc, said = self.run_main()
+        self.assertEqual(rc, 1)
+        self.assertEqual(said.count("PASS: "), 26)
+        self.assertEqual(len(self.sessions()), 27)
+        self.assertIn(
+            f"FAIL: {broken['liberty_corner']}: OpenROAD exited with status 7\n"
             "FAIL: 1 OpenSTA check(s) failed over 27 corner(s)",
             said,
         )
+        self.assertNotIn("945 timing checks", said)
 
 
 if __name__ == "__main__":
