@@ -46,6 +46,21 @@ looks a reused record's rows up by it, and each hand-built it from the axes
 they agreed only while the text temperatures were integer strings.
 `report_label` is the one spelling, for either type of axis.
 
+The temperature axis is joined on the number a report carries (#841). The
+key used to take `int(temperature_c)`, which drops a fraction toward zero:
+a row measured at 25.75 C keyed as the 25 C corner and one at -40.5 C as
+the -40 C corner, so each graded as a ratified corner that had not been
+measured -- and beside the real row, the pair read as a duplicate. An
+integer-valued temperature is one value however it is typed (25, 25.0, the
+matrix's `'25'`); any other is its own key and its own label, off the grid.
+
+The words behind a verdict are handed out too (#843). `grade_ops_corner`
+returned only counts, so a record that wanted to show the words it graded --
+or even say how many there were -- retyped them by hand, and the 27-corner
+macro-smoke record says "8 sampled words" where its report holds seven.
+`ops_words` is the per-word loop that verdict is the sum of; a grader prints
+its rows (`smoke.py check-klt --words`) instead of a count of its own.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
@@ -53,6 +68,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     q_probes(samples)                               # the FIND v(Q[b]) emitter
     read_word(bit_values, vdd)                      # one 32-bit word + counts
     grade_ops_corner(corner, ops)                   # one corner's OPS verdict
+    ops_words(corner, ops)                          # that verdict's per-word rows
     corner_key(corner)                              # a report corner's identity
     matrix_keys()                                   # every ratified corner's
     index_corners(corners)                          # a report's corners, grouped
@@ -164,6 +180,45 @@ def read_word(bit_values, vdd: float) -> tuple:
 _OP_PROBE = re.compile(r"q(\d+)_op(\d+)")
 
 
+def ops_words(corner, ops) -> list[dict]:
+    """The per-word rows `grade_ops_corner` is the rollup of (#843): one per
+    sampled OPS row (`ops[i][6]` not None), in OPS order, each read against
+    that corner's own VDD.
+
+    A row is `op` (the OPS row index), `expected`, `got` (the word `read_word`
+    rebuilds from the row's 32 probes), `undefined_bits`, `unmeasured_bits`
+    and `bad` -- the last the very condition the corner verdict counts, so a
+    grader that prints the words behind a verdict (smoke.py `check-klt
+    --words`) prints rows that cannot disagree with it. An unmeasured bit is
+    never held against the word: that is the corner's OPEN, not this word's
+    FAIL. A corner with no measurements still yields a row per sampled OPS
+    row, every bit unmeasured."""
+    vdd = corner["supply_v"]["vvdd"]
+    vals = {}
+    for m in corner.get("measurements") or []:
+        r = _OP_PROBE.fullmatch(m["name"])
+        if r and m.get("value") is not None:
+            vals[(int(r.group(2)), int(r.group(1)))] = float(m["value"])
+    words = []
+    for i, o in enumerate(ops):
+        if o[6] is None:
+            continue
+        probes = [vals.get((i, b)) for b in range(_WORD_BITS)]
+        got, undefined, unmeasured = read_word(probes, vdd)
+        unknown_bits = sum(1 << b for b, value in enumerate(probes) if value is None)
+        words.append(
+            {
+                "op": i,
+                "expected": o[6],
+                "got": got,
+                "undefined_bits": undefined,
+                "unmeasured_bits": unmeasured,
+                "bad": bool(undefined or (got ^ o[6]) & ~unknown_bits),
+            }
+        )
+    return words
+
+
 def grade_ops_corner(corner, ops) -> dict:
     """Grade one report corner against a bench's OPS table: the per-corner
     loop around `read_word` (#521). `ops` is smoke.py's row shape --
@@ -175,24 +230,11 @@ def grade_ops_corner(corner, ops) -> dict:
     A word is bad if any measured bit is undefined or differs from the
     expected bit. The status is OPEN if any sampled bit is unmeasured, else
     FAIL if any word is bad, else PASS. A corner with no measurements is
-    OPEN."""
-    vdd = corner["supply_v"]["vvdd"]
-    vals = {}
-    for m in corner.get("measurements") or []:
-        r = _OP_PROBE.fullmatch(m["name"])
-        if r and m.get("value") is not None:
-            vals[(int(r.group(2)), int(r.group(1)))] = float(m["value"])
-    bad = missing = und_total = 0
-    for i, o in enumerate(ops):
-        if o[6] is None:
-            continue
-        probes = [vals.get((i, b)) for b in range(_WORD_BITS)]
-        got, und, unmeasured = read_word(probes, vdd)
-        missing += unmeasured
-        und_total += und
-        unknown_bits = sum(1 << b for b, value in enumerate(probes) if value is None)
-        if und or ((got ^ o[6]) & ~unknown_bits):
-            bad += 1
+    OPEN. The verdict is the sum of `ops_words`' rows over this corner."""
+    words = ops_words(corner, ops)
+    bad = sum(w["bad"] for w in words)
+    missing = sum(w["unmeasured_bits"] for w in words)
+    und_total = sum(w["undefined_bits"] for w in words)
     return {
         "status": "OPEN" if missing else "FAIL" if bad else "PASS",
         "words_bad": bad,
@@ -206,31 +248,47 @@ def grade_ops_corner(corner, ops) -> dict:
 _SUPPLY_DECIMALS = 3
 
 
+def _temperature(value):
+    """A temperature as the corner index holds it: the number itself, with an
+    integer-valued one as an `int`, so a report's 25 and 25.0 and the matrix's
+    `'25'` are one value that prints as `25`. Never rounded or truncated, and
+    with no tolerance band (unlike the supply): `int()` drops the fraction
+    toward zero, which keyed a 25.75 C row as the 25 C corner and a -40.5 C
+    row as the -40 C one, each filling a ratified corner nothing had measured
+    (#841)."""
+    t = float(value)
+    return int(t) if t.is_integer() else t
+
+
 def corner_key(corner) -> tuple:
     """A report corner's identity on the ratified axes, as `klt sim` reports
-    them: `(process, vvdd rounded to the millivolt, temperature_c)`. Only the
-    three axis fields take part -- not the `corner_id` label, which the
-    reports spell as `ff/2.970V/-40C` and the repo as `ff_-40c_2.97v`, and
-    not the measurements."""
-    return (corner["process"], round(float(corner["supply_v"]["vvdd"]), _SUPPLY_DECIMALS), int(corner["temperature_c"]))
+    them: `(process, vvdd rounded to the millivolt, temperature_c)`, the
+    temperature exactly as reported (`_temperature`). Only the three axis
+    fields take part -- not the `corner_id` label, which the reports spell as
+    `ff/2.970V/-40C` and the repo as `ff_-40c_2.97v`, and not the
+    measurements."""
+    return (corner["process"], round(float(corner["supply_v"]["vvdd"]), _SUPPLY_DECIMALS), _temperature(corner["temperature_c"]))
 
 
 def report_label(process, vdd, temp) -> str:
     """The label `klt sim` reports a corner's `corner_id` as: `ff/2.970V/-40C`
-    -- process, supply to the millivolt, integer temperature. `corner_key`'s
-    three fields spelled, for a grader that prints or matches a report row by
-    its label. Takes the axes as either caller holds them: a `corner_key`'s
+    -- process, supply to the millivolt, temperature. `corner_key`'s three
+    fields spelled, for a grader that prints or matches a report row by its
+    label. Takes the axes as either caller holds them: a `corner_key`'s
     numbers (`3.3`, `-40`) or the matrix's own text (`'3.30'`, `'-40'`).
+    The temperature is spelled as `klt sim` spells one -- an integer-valued
+    one without a fraction, any other in full (`tt/3.300V/25.75C`) -- so an
+    off-grid row's label is never a ratified corner's (#841).
     Not `corner_matrix.corner_id`, the repo's own and different id
     (`ff_-40c_2.97v`)."""
-    return f"{process}/{float(vdd):.3f}V/{int(temp)}C"
+    return f"{process}/{float(vdd):.3f}V/{_temperature(temp)}C"
 
 
 def matrix_keys() -> list:
     """`corner_key` of every ratified corner, in the matrix owner's own order
     (`corner_matrix.corners()`): the keys a complete report carries, one per
     entry of `corner_matrix.corner_ids()` in the same positions."""
-    return [(p, round(float(v), _SUPPLY_DECIMALS), int(t)) for p, t, v in ratified_corners()]
+    return [(p, round(float(v), _SUPPLY_DECIMALS), _temperature(t)) for p, t, v in ratified_corners()]
 
 
 def index_corners(corners) -> dict:
@@ -238,7 +296,8 @@ def index_corners(corners) -> dict:
     first-seen order. Every copy is kept, so a corner the report carries more
     than once is a key with two or more rows -- for the caller to fail closed
     on -- rather than one row that happens to be whichever copy came last.
-    A key outside `matrix_keys()` is a corner the report should not carry."""
+    A key outside `matrix_keys()` is a corner the report should not carry:
+    an off-grid supply or temperature is its own key, never a ratified row's."""
     index = {}
     for c in corners or []:
         index.setdefault(corner_key(c), []).append(c)

@@ -8,7 +8,8 @@ measured record depends on: 27/27 well-formed corners grade `PASS` and exit
 measurement, a repeated measurement name, a read cycle that
 returned the wrong word, or a corner outside the ratified matrix is reported
 `OPEN` (exit `2`) and never silently dropped; a non-physical charge is `FAIL`
-(exit `1`). Also pins the `E = Q x VDD` arithmetic and the sign convention,
+(exit `1`). A row at a fractional temperature is outside the matrix (#841): it
+does not fill the corner beside it, and is named by its own temperature. Also pins the `E = Q x VDD` arithmetic and the sign convention,
 since those are what the committed record's numbers mean.
 
 Run: python3 sim/access-power/test_access_power.py   (or via `npm run test`)
@@ -189,6 +190,72 @@ class TestFailsClosed(unittest.TestCase):
             any("not in the ratified 27-point matrix" in ln for ln in lines),
             lines,
         )
+
+    def test_fractional_temperature_does_not_fill_the_grid_row(self):
+        """#841: a 25.75 C row is not the 25 C corner, nor a -40.5 C row the
+        -40 C one. The ratified corner is absent and the row that replaced it
+        is off the grid under its own temperature -- two OPEN rows, where the
+        truncated key graded the replacement as the corner and exited 0."""
+        for process, vdd, temp, missing, off_grid in (
+            ("tt", 3.30, 25.75, "tt/3.300V/25C", "tt/3.300V/25.75C"),
+            ("ff", 2.97, -40.5, "ff/2.970V/-40C", "ff/2.970V/-40.5C"),
+        ):
+            with self.subTest(temp=temp):
+                rep = full_report()
+                at = [i for i, c in enumerate(rep["corners"]) if c["corner_id"] == missing]
+                self.assertEqual(len(at), 1)
+                rep["corners"][at[0]] = corner(process, vdd, temp)
+                code, lines = grade(rep)
+                self.assertEqual(code, 2)
+                self.assertIn(f"RESULT: {missing} OPEN (corner absent from report)", lines)
+                self.assertIn(f"RESULT: {off_grid} OPEN (corner not in the ratified 27-point matrix)", lines)
+                self.assertEqual(sum(" PASS " in ln for ln in lines), 26)
+                self.assertIn("access_power = OPEN over 28 corners (2 open, 0 fail)", lines[-1])
+
+    def test_off_grid_row_is_named_by_its_axes_not_its_label(self):
+        """The label a report gives a row is not evidence of its temperature.
+        A 25.75 C row still labelled as the 25 C corner is named by the axes
+        that put it off the grid, with the label it was reported under."""
+        rep = full_report()
+        row = next(c for c in rep["corners"] if c["corner_id"] == "tt/3.300V/25C")
+        row["temperature_c"] = 25.75
+        code, lines = grade(rep)
+        self.assertEqual(code, 2)
+        self.assertIn("RESULT: tt/3.300V/25C OPEN (corner absent from report)", lines)
+        self.assertIn(
+            "RESULT: tt/3.300V/25.75C OPEN (corner not in the ratified 27-point matrix; reported as tt/3.300V/25C)",
+            lines,
+        )
+
+    def test_grid_row_stays_gradable_beside_a_fractional_neighbour(self):
+        """With both temperatures in the report the ratified corner is graded
+        on its own row -- not OPEN as a duplicate of its neighbour -- and the
+        neighbour is still an off-grid OPEN row, in either order."""
+        for process, vdd, temp, grid, off_grid in (
+            ("tt", 3.30, 25.75, "tt/3.300V/25C", "tt/3.300V/25.75C"),
+            ("ff", 2.97, -40.5, "ff/2.970V/-40C", "ff/2.970V/-40.5C"),
+        ):
+            for first in (False, True):
+                with self.subTest(temp=temp, off_grid_first=first):
+                    rep = full_report()
+                    rep["corners"].insert(0 if first else len(rep["corners"]), corner(process, vdd, temp))
+                    code, lines = grade(rep)
+                    self.assertEqual(code, 2)
+                    line = line_for(lines, grid)
+                    self.assertIn(" PASS ", line)
+                    self.assertIn("e_write=", line)
+                    self.assertIn(f"RESULT: {off_grid} OPEN (corner not in the ratified 27-point matrix)", lines)
+                    self.assertIn("access_power = OPEN over 28 corners (1 open, 0 fail)", lines[-1])
+
+    def test_integer_valued_float_temperature_is_the_grid_corner(self):
+        """A report that types every temperature as a float (25.0) is the same
+        27 corners."""
+        rep = full_report()
+        for c in rep["corners"]:
+            c["temperature_c"] = float(c["temperature_c"])
+        code, lines = grade(rep)
+        self.assertEqual(code, 0)
+        self.assertIn("access_power = PASS over 27 corners (0 open, 0 fail)", lines[-1])
 
     def test_duplicate_corner_is_open_whichever_copy_is_last(self):
         rep = full_report()

@@ -170,7 +170,10 @@ report carries more than once is `OPEN` as `duplicate corner in report` in
 `check-klt` and in every `record` table: none of its copies is graded, so no
 verdict, recorded bound or envelope range depends on row order. A supply off
 the matrix grid (`3.301 V`, say) fills no row -- that corner is `not
-collected`.
+collected`. Nor does a temperature off the grid: the temperature is joined as
+the report carries it, so `-40` and `-40.0` are the same row and a row at
+`-40.5` or `25.75` leaves the `-40` or `25` corner `not collected`, for
+`followup` to request again.
 
 The reused `CLK` high / low width table is the pulse record's `Result`
 table under its pulse header, read by `sim/lib/record_markdown.py` -- the
