@@ -21,6 +21,7 @@ vacuously.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -589,6 +590,35 @@ class CommitTest(unittest.TestCase):
             (HERE / "drc-native-macro.json").read_text(encoding="utf-8")
         )
         self.assertEqual(templates[0].format(**committed), committed["_note"])
+
+    @unittest.skipUnless(importlib.util.find_spec("klayout"), "needs KLayout to read GDS")
+    def test_macro_native_sramcore_scope(self):
+        import klayout.db as kdb
+
+        top = "sram_256x32"
+        macro = HERE.parent / "macro" / f"{top}.gds"
+        checker = [sys.executable, str(HERE / "check_sramcore_scope.py")]
+
+        def check(gds):
+            return subprocess.run([*checker, gds, top], capture_output=True, text=True)
+
+        unmarked = check(macro)
+        self.assertEqual(unmarked.returncode, 0, unmarked.stderr)
+
+        layout = kdb.Layout()
+        layout.read(str(macro))
+        marker = layout.create_cell("marker")
+        marker.shapes(layout.layer(108, 5)).insert(kdb.Box(0, 0, 1000, 1000))
+        fixture = self.tmp / "macro.gds"
+        layout.write(str(fixture))
+        outside = check(fixture)
+        self.assertEqual(outside.returncode, 0, outside.stderr)
+
+        layout.cell("sram_64x64_half").insert(kdb.CellInstArray(marker.cell_index(), kdb.Trans()))
+        layout.write(str(fixture))
+        inside = check(fixture)
+        self.assertNotEqual(inside.returncode, 0)
+        self.assertIn("SramCore geometry on 108/5", inside.stderr)
 
     def test_generate_sh_never_calls_the_read_only_status_form(self):
         """Issue #661: generate.sh only ever runs `commit`; each summary is

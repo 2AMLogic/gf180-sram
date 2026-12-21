@@ -154,7 +154,10 @@ switches (`metal_top=11K`, `metal_level=5LM`, `mim_option=B`), `decks=all`,
   `SramCore` (108/5) marker, and the macro draws none (`klt layers` lists
   13 layers; the deck log reads `sramcore has 0 polygons`), so they check
   empty geometry and every rule applies at its generic threshold -- the
-  statement `sram-rule-survey.md` Part A makes for the bitcell.
+  statement `sram-rule-survey.md` Part A makes for the bitcell. Regeneration
+  checks the selected top cell and its descendants for geometry on 108/5.
+  If it finds a marker, it stops before writing the native report so the
+  SRAM rule scope can be reassessed.
 - **The input.** The deck takes its top cell from its own `topcell` switch
   rather than from klt's `--top`, so klt hashes the committed file:
   `provenance.input.content_hash` is `sha256:6f676f00...`, the

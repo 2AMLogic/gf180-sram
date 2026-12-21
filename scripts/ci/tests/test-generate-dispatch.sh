@@ -68,6 +68,7 @@ make_stubs() {
     cat > "$1/bin/stub" <<'STUB'
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$STUB_LOG"
+if [[ -n "${STUB_FAIL_CALL:-}" && "${0##*/} $*" == "$STUB_FAIL_CALL" ]]; then exit 1; fi
 exit "${STUB_EXIT:-1}"
 STUB
     chmod +x "$1/bin/stub"
@@ -343,6 +344,16 @@ elif [ "$WRITES" != 1 ] || ! grep -E 'commit_report\.py commit \S+ layout/report
     fail "--macro --native — drc-native-macro.json written $WRITES time(s) through commit_report with a --print; want 1"
 else
     pass "--macro --native — one klt drc at the T1 pin over the resolved PDK's deck, asserting the committed report's $WANT_N categories; one --print commit"
+fi
+: > "$CALL_LOG"
+rc=0
+SCOPE_CHECK="uv run --with klayout==0.30.12 python3 layout/reports/check_sramcore_scope.py layout/macro/sram_256x32.gds sram_256x32"
+STUB_FAIL_CALL="$SCOPE_CHECK" STUB_LOG="$CALL_LOG" STUB_EXIT=0 PATH="$FX/bin:$PATH" GF180_PDK_PATH="$FAKE_PDK" \
+    "$GEN" --macro --native >"$FX/out" 2>"$FX/err" || rc=$?
+if [ "$rc" -eq 1 ] && [ "$(tail -n 1 "$CALL_LOG")" = "$SCOPE_CHECK" ] && ! grep -qF 'layout/reports/drc-native-macro.json' "$CALL_LOG"; then
+    pass "a failed SramCore check stops regeneration before the native report write"
+else
+    fail "a failed SramCore check must stop regeneration before the native report write"
 fi
 : > "$CALL_LOG"
 rc=0

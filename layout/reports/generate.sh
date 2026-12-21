@@ -206,9 +206,11 @@ run_macro_native() {
     echo "resolved PDK install ($GF180_VARIANT_DIR) has no libs.tech/klayout/tech/drc/gf180mcu.drc -- the native deck needs a full gf180mcuD install (ciel enable --pdk-family gf180mcu -l gf180mcu_fd_pr $(tr -d '[:space:]' < sim/lib/pdk_pin.txt))" >&2
     exit 1
   }
+  local top=sram_256x32
+  uv run --with klayout==0.30.12 python3 "$OUT/check_sramcore_scope.py" "$MACRO_GDS" "$top"
   local klt_native=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" --with klayout==0.30.12 klt)
   "${klt_native[@]}" drc --engine klayout --deck-file "$deck" --min-klayout-version 0.30.12 \
-    --deck-var topcell=sram_256x32 \
+    --deck-var "topcell=$top" \
     --deck-var variant=gf180mcuD --deck-var metal_top=11K --deck-var metal_level=5LM \
     --deck-var mim_option=B --deck-var decks=all --deck-var run_mode=deep --deck-var threads=2 \
     --expect-rule-categories "$NATIVE_MACRO_RULE_CATEGORIES" \
