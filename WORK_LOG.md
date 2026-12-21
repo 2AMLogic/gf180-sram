@@ -13,6 +13,24 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-21
 
+- **PR #872**: feat(sim): macro smoke at the layout-extracted bit-line load; read fails at 27/27 corners
+- **PR #892**: refactor(sim): roll up macro smoke verdicts from rebuilt Q-word rows
+- **PR #877**: feat(sim): add sense-amp offset Monte Carlo bench and record
+- **PR #889**: refactor(views): mint LEF abstracts with klt 0.10.1, drop FOREIGN rewrite
+- **PR #888**: refactor(views): use one reason-to-row matcher in the Liberty checker
+- **PR #864**: feat(views): check Liberty timing views against the macro LEF with klt
+- **PR #874**: feat(sim): paired bench for sense-latch precharge polarity
+- **PR #883**: fix(views): end the Liberty checker's record table at any heading
+- **PR #880**: docs: record sram_256x32 as the decided macro cell name
+- **Issue #851** (closed): Measure macro read and write at a layout-derived bit-line load
+- **Issue #890** (closed): Roll up the macro smoke verdict from its already reconstructed Q-word rows
+- **Issue #856** (closed): Measure sense-amp input offset under device mismatch
+- **Issue #887** (closed): Drop views/set_lef_foreign.py by generating LEF with a klt release that writes FOREIGN correctly
+- **Issue #885** (closed): Reuse the Liberty checker's record-cell reason matcher for omitted corners
+- **Issue #857** (closed): Read the Liberty views with klt liberty check
+- **Issue #854** (closed): Measure how sense-latch precharge polarity affects SRAM reads and writes
+- **Issue #882** (closed): Close the independent Liberty record reader’s table at section boundaries
+- **Issue #847** (closed): Record a spec decision for the macro cell name (sram_256x32 vs consumer's gf180_sram_256x32)
 - **PR #879**: refactor(views): share the LEF syntax reader between both LEF checks
 - **PR #860**: feat(macro-timing): add arc_d_zero deck and write its D brackets into the Liberty views
 - **PR #878**: test(ci): share the exec-capable stub directory between Python suites
