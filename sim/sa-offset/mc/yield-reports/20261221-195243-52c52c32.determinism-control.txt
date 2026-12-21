@@ -1,0 +1,171 @@
+corner ff_-40c_2.97v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.3: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.35: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.25, 0.3]
+corner ff_25c_3.30v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.3: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.35: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.3, 0.35]
+corner ff_125c_2.97v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.3: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.35: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.25, 0.3]
+corner tt_-40c_3.63v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.3: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.35: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.35, 0.4]
+corner tt_25c_3.30v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.3: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.35: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.3, 0.35]
+corner tt_125c_2.97v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.3: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.35: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.2, 0.25]
+corner ss_-40c_3.63v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.3: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.35: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.35, 0.4]
+corner ss_25c_2.97v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.3: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.35: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.2, 0.25]
+corner ss_125c_3.63v: N=30 errored=0 inconclusive=0
+  stimulus -0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.1: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.15: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.2: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.25: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.3: 0/2 high (0.0000, CP 95% [0.0000, 0.8419])
+  stimulus 0.35: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.4: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.45: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.5: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.6: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.7: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 0.85: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  stimulus 1: 2/2 high (1.0000, CP 95% [0.1581, 1.0000])
+  fit: separated
+    the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known
+    transition interval: [0.3, 0.35]

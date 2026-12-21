@@ -1,0 +1,105 @@
+* Sense-amp input-referred offset bench (issue #856).
+*
+* DUT: the committed io_slice (design/netlist/io_slice.spice), instantiated
+* unmodified so the sense latch XXsa sees the loading it ships with on
+* mbl/mblb: four tg_mux gates per line, the wdrv output devices and the
+* Q-flop input. Column selects are off (csel = 0, cseln = VDDC), the state
+* of the three unselected columns during an access; the selected column's
+* bit-line capacitance (issue #851's quantity) is therefore absent. The
+* bl*/blb* pins sit at VDDC, where the per-column precharge holds them.
+*
+* Stimulus: at the operating point the muxed lines are held through ideal
+* switches at VDDC and VDDC - |SA_STIM|, the higher line at VDDC: a
+* precharged pair carrying an imposed differential
+*   s = V(mblb) - V(mbl) = SA_STIM (signed, from corner.inc),
+* common mode VDDC - |SA_STIM|/2. The switches open at t = 0.
+*
+* Control phase, as the committed control block gives it
+* (design/netlist/sram_ctrl.spice): s_en = wl_en & delay(wl_en) & read and
+* eqn = wl_en_n = ~wl_en, so the latch pull-ups XMPE1/XMPE2 are ON before
+* s_en rises and throughout the s_en window, and release as s_en falls.
+*   s_en: 0 -> VDDC at t = 0, back to 0 at 2 ns
+*   eqn:  0 from the operating point to 2 ns, then VDDC
+*   100 ps linear edges, ideal sources in place of the inv_x8 drivers.
+* The 2 ns strobe is the smallest rd_sen_width in the committed control
+* record sim/macro-smoke/records/20261018-082301-37ba562.md (2.04 ns).
+*
+* Outcome: sampled 50 ps before s_en falls. The latch decides high (RESULT:
+* sa_decided_high = 1) when mblb is the high side, low (0) when mbl is. A
+* pair closer than VDDC/4 at the sample has not resolved: RESULT-ERROR.
+*
+* Corner selection, seed and SA_STIM: ./corner.inc (sim/lib/deck_adapter.py).
+.include './corner.inc'
+.include '@@REPO_ROOT@@/design/netlist/io_slice.spice'
+
+VVDD VDD 0 DC VDDC
+
+XSLICE csel0 csel1 csel2 csel3 cseln0 cseln1 cseln2 cseln3 d_in wen_in clk q_clk
++ s_en wl_en_n wpn q_out bl0 bl1 bl2 bl3 blb0 blb1 blb2 blb3 VDD 0 io_slice
+
+VCS0 csel0 0 DC 0
+VCS1 csel1 0 DC 0
+VCS2 csel2 0 DC 0
+VCS3 csel3 0 DC 0
+VCSN0 cseln0 0 DC VDDC
+VCSN1 cseln1 0 DC VDDC
+VCSN2 cseln2 0 DC VDDC
+VCSN3 cseln3 0 DC VDDC
+VBL0 bl0 0 DC VDDC
+VBL1 bl1 0 DC VDDC
+VBL2 bl2 0 DC VDDC
+VBL3 bl3 0 DC VDDC
+VBLB0 blb0 0 DC VDDC
+VBLB1 blb1 0 DC VDDC
+VBLB2 blb2 0 DC VDDC
+VBLB3 blb3 0 DC VDDC
+VDIN d_in 0 DC 0
+VWEN wen_in 0 DC 0
+VCLK clk 0 DC 0
+VQCLK q_clk 0 DC 0
+VWP wpn 0 DC VDDC
+
+VSEN s_en 0 PWL(0 0 1p 0 101p VDDC 2n VDDC 2.1n 0 3n 0)
+VEQN wl_en_n 0 PWL(0 0 2n 0 2.1n VDDC 3n VDDC)
+
+VHBL hbl 0 DC { VDDC - (abs(SA_STIM) + SA_STIM)/2 }
+VHBLB hblb 0 DC { VDDC - (abs(SA_STIM) - SA_STIM)/2 }
+VCTL sa_ctl 0 PWL(0 VDDC 1p VDDC 2p 0 3n 0)
+.model SASW SW(RON=1 ROFF=1e9 VT={VDDC/2} VH=1m)
+SBL xslice.mbl hbl sa_ctl 0 SASW
+SBLB xslice.mblb hblb sa_ctl 0 SASW
+
+.control
+let vddc_ctl = @vvdd[dc]
+let vdec = vddc_ctl/4
+let t_smp = 1.95n
+let t_early = 1n
+let d = 0
+let d_early = 0
+let cm = 0
+
+tran 0.5p 3n
+
+meas tran v_bl FIND v(xslice.mbl) AT=$&t_smp
+meas tran v_blb FIND v(xslice.mblb) AT=$&t_smp
+meas tran v_bl_e FIND v(xslice.mbl) AT=$&t_early
+meas tran v_blb_e FIND v(xslice.mblb) AT=$&t_early
+let d = $&v_blb - $&v_bl
+let d_early = $&v_blb_e - $&v_bl_e
+let cm = ($&v_blb + $&v_bl)/2
+
+echo RESULT: sa_diff_v = $&d
+echo RESULT: sa_cm_v = $&cm
+echo RESULT: sa_diff_1ns_v = $&d_early
+echo RESULT: sa_vdd_v = $&vddc_ctl
+if d > vdec
+  echo RESULT: sa_decided_high = 1
+else
+  if d < -vdec
+    echo RESULT: sa_decided_high = 0
+  else
+    echo RESULT-ERROR: sa_offset -- the pair did not resolve to VDDC/4 before the sample at 1.95 ns
+  end
+end
+.endc
+.end
