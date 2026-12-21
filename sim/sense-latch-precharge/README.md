@@ -1,0 +1,121 @@
+# sim/sense-latch-precharge — sense-latch precharge polarity (issue #854)
+
+`sa_latch`'s MPE1 and MPE2 pull the muxed bit-line pair to VDD. Their common
+gate (`eqn`) is the I/O slice port `wl_en_n`, which the macro top ties to the
+controller's inverted access pulse, so the committed netlist enables both
+pull-ups during an access and disables them in idle. That is the opposite of
+the intent stated where the latch is defined ("keep the latch nodes at VDD
+whenever no access is in flight"). This directory measures what the committed
+wiring does to a read and a write, against a simulation-only copy of the
+netlist in which the latch gate follows `wl_en` instead.
+
+**A recorded quantity, with no pass threshold.** None is proposed, and no
+file under `design/`, `layout/`, `spec/`, `signoff/` or `views/` changes: the
+second leg exists only as a generated netlist. What the number does *not*
+cover is in the record's "Limits", and the first item is the one to read
+before quoting any of it: one corner.
+
+| File | What |
+|---|---|
+| `polarity.py` | `gen-klt`: writes both bodies, both requests and the inverted DUT copy from the committed macro netlist; `check-klt`: grades the paired reports and prints the inverted-minus-baseline deltas |
+| `testbench/tb_sa_polarity_baseline.klt.spice` | the macro-smoke circuit and stimulus, `.include`ing the committed array-stripped DUT (generated) |
+| `testbench/tb_sa_polarity_inverted.klt.spice` | the same circuit on the inverted DUT copy (generated) |
+| `testbench/sram_256x32.noarray.eqn_wl_en.spice` | the committed DUT with the 32 `XXio<n>` latch-gate pins tied to `wl_en` (generated; simulation only) |
+| `requests/sa_polarity_baseline.json`, `requests/sa_polarity_inverted.json` | one `klt sim` request per leg: the one corner `tt` / 3.30 V / 25 C, the same 245 measurements under the same names |
+| `corners/<record-id>/<leg>/` | the returned `klt-sim-report.json` and the engine log of each leg (append-only) |
+| `netlist-snapshots/<record-id>.<leg>.spice` | each body as actually run |
+| `records/<record-id>.md` | the append-only record (`sim/README.md` format) |
+| [`sim/lib/test_sense_latch_precharge.py`](../lib/test_sense_latch_precharge.py) | offline tests, no PDK and no ngspice: the DUT diff, byte-identical regeneration, the request shape and the grader's fail-closed contract — runs in `npm test` |
+
+## The one connection the second leg changes
+
+In the committed netlist the `eqn` input of every `sa_latch` is the `io_slice`
+port `wl_en_n`, tied at the macro top to the controller output
+`wl_en_n = inv_x8(wl_en)`. The `inverted` leg's DUT connects the same 32
+`XXio<n>` pins to `wl_en`: 32 tokens on 32 instance lines and no other byte,
+so the pull-ups are off during an access and on in idle. `gen-klt` derives
+the copy from the committed file by that substitution alone and refuses to
+write anything if the committed file no longer has the shape it relies on.
+
+Moving the 64 pull-up gates from `wl_en_n` to `wl_en` also changes what the
+timing-critical control net drives; the requests time `wl_en`, `s_en` and
+`q_clk` in the read cycle so the record can state the cost. ngspice merges a
+subcircuit port into the net wired to it, so the latch gate has no node of its
+own: the gate probe reads the controller net, `wl_en_n` in one leg and
+`wl_en` in the other. That is the only card that differs between the two
+measurement sets.
+
+## The circuit is macro-smoke's, deliberately
+
+Both bodies are emitted by `smoke.gen_klt()` (imported from
+[`sim/macro-smoke/smoke.py`](../macro-smoke/smoke.py), not forked): the same
+reduced two-row array, the same 20 fF bit-line stand-ins, the same 32 x 20 fF
+`Q[*]` load and the same ten-cycle PWL stimulus. The baseline leg therefore
+runs at the operating point `sim/macro-smoke` grades functionally and
+[`sim/access-power`](../access-power/README.md) integrates, and its report
+must reproduce the nominal smoke words. Its include-expanded netlist identity
+equals the access-power deck's, which the record cites.
+
+## What is measured, and the sign convention
+
+Per leg, at `tt` / 3.30 V / 25 C:
+
+- every sampled `Q` word of the smoke stimulus, including the masked write
+  and its readback, under the smoke probe names so the shared grader applies;
+- `q_write` and `q_read`, `INTEG i(vvdd)` over the same edge-to-edge windows
+  `sim/access-power` uses (imported from `access_power.py`, never re-typed):
+  `q = -INTEG(i(vvdd))`, `E = q x VDD`;
+- the latch gate voltage in idle and at sense enable;
+- the latch's two input nodes on bits 0 and 4 at sense enable, the `s_en`
+  rising VDD/2 crossing, in the two reads that put opposite data on those
+  bits, and at the first read's `Q` sample instant. The differential is
+  `V(mbl) - V(mblb)`, positive when the non-inverting side is higher, which
+  is the data-1 side because `XXfq` clocks `mbl`;
+- the `VDD/2` crossing times of `wl_en`, `s_en` and `q_clk` in the read cycle.
+
+Sense enable is a literal 1.65 V because ngspice refuses an expression as a
+`WHEN` target; the test pins that literal to the one corner the requests
+name. The `RISE=` ordinals are derived from the `OPS` table (an access cycle
+per `wl_en` edge, a read cycle per `s_en` edge), and the grader refuses a
+crossing that falls outside its own cycle window.
+
+## Grading contract
+
+`check-klt <baseline report> <inverted report>` prints one `RESULT:` block
+per leg, the inverted-minus-baseline deltas, and a rollup:
+
+| Condition | Leg status |
+|---|---|
+| every measurement present, every sampled word expected, both charges finite and positive, the gate at the rail the leg's name claims | `PASS` |
+| the nominal corner absent or carried more than once; any measurement missing; a crossing outside its cycle window | `OPEN` |
+| a sampled word wrong or undefined; a non-physical charge; a gate not at its claimed rail (the committed wiring passed off as `inverted` fails here) | `FAIL` |
+
+A corner outside the nominal point is reported `OPEN` on a `coverage` line.
+A differential whose sign disagrees with the stored bit is printed
+(`sign_ok=0`), not failed: the sampled words decide function. A leg with a
+wrong word still prints its energies, because a changed word is a result to
+record. Exit `1` on any `FAIL`, `2` if only `OPEN` remains, `0` otherwise.
+
+## Running it
+
+Each request names one corner, so `klt sim` runs it on the host; the record
+was taken with the two legs as two single-unit processes. Each takes about
+14 minutes.
+
+```bash
+PDK_ROOT=<pdk root> PDK=gf180mcuD klt sim sim/sense-latch-precharge/requests/sa_polarity_baseline.json \
+  -o <dir>/baseline --report-out <dir>/baseline/klt-sim-report.json --format json
+PDK_ROOT=<pdk root> PDK=gf180mcuD klt sim sim/sense-latch-precharge/requests/sa_polarity_inverted.json \
+  -o <dir>/inverted --report-out <dir>/inverted/klt-sim-report.json --format json
+python3 sim/sense-latch-precharge/polarity.py check-klt <dir>/baseline/klt-sim-report.json <dir>/inverted/klt-sim-report.json
+```
+
+The requests pin the repo's ngspice environment through
+`options.ngspice_init`, taking the `set` lines of
+`sim/lib/deck_adapter.py`'s `SPICEINIT_TEXT` rather than a copy, and keep the
+engine log (`options.keep_artifacts`). A multi-corner follow-up belongs on
+the batch fleet, never a local loop.
+
+`gen-klt` regenerates every file under `testbench/` and `requests/`
+byte-identically from the committed netlist; `gen-klt --check` exits `1` on
+drift.
