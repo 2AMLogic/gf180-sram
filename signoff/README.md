@@ -17,11 +17,12 @@ checklist state lives here and is re-derived, not re-read.
 
 One consumer deliberately does not read `klt-version`: the macro LVS
 (`layout/macro/lvs.sh`, run by `layout/verify.sh` step 12 and
-`layout/reports/generate.sh --macro`) pins a klayout-tools *commit* of its own
-in `layout/macro/klt-revision`, because its request needs the native net
-anchors and pin declarations of klayout-tools#9145/#9146/#9179/#9194, which no
-tagged release carries (klayout-tools#9927). That pin moves on its own -- to a
-release that carries them, when one exists -- and leaves the T1 pin alone;
+`layout/reports/generate.sh --macro`) pins a klayout-tools *release* of its own
+in `layout/macro/klt-version` (`0.10.1`), because its request needs the native
+net anchors and pin declarations of klayout-tools#9145/#9146/#9179/#9194, which
+the T1 pin's `0.8.0` does not carry. That pin moved on its own, in issue #835,
+and leaves the T1 pin alone; `layout/macro/klt-revision` keeps the commit it
+ran on before that release, to reproduce the earlier evidence.
 `layout/reports/README.md` "The macro LVS pair" has the details.
 
 A second one is the one-macro routing run (`views/route/run.sh`, issue #855):

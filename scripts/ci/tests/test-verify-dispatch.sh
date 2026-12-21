@@ -22,15 +22,16 @@
 #     --quick must stop after step 5f (the `skipped` banner, exit 0, the
 #     pin check its last call), the no-arg run must go through step 12,
 #     the macro LVS, which runs the real layout/macro/lvs.sh under the
-#     same stubs. lvs.sh invokes klt through uvx at the revision in
-#     layout/macro/klt-revision, and fails unless the cut negative control's
+#     same stubs. lvs.sh invokes klt through uvx at the released package in
+#     layout/macro/klt-version, and fails unless the cut negative control's
 #     compare exits 3 (`status: mismatch`), so the uvx stub (the klt stub
 #     under a second name) models exactly that one exit code; everything
 #     else follows STUB_EXIT. Section 4 also pins what the macro LVS must
 #     not do again (issue #665): a standalone `klt extract` of the macro, or
-#     a compare run twice -- and the format of layout/macro/klt-revision
-#     (issue #780): a full commit sha, since the trace is checked against
-#     whatever that file says.
+#     a compare run twice -- and the format of layout/macro/klt-version
+#     (issue #780): a bare release version, since the trace is checked against
+#     whatever that file says; klt-revision stays a full commit sha for the
+#     development-build evidence it reproduces (issue #835).
 #
 # The stubs live under an exec-capable fixture directory that
 # fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
@@ -194,19 +195,30 @@ NFULL=$((NFULL + 0))
 INTACT="$(line_of 'klt lvs WORK/lvs-macro-request.json')"
 CUT="$(line_of 'klt lvs WORK/lvs-macro-cut-request.json')"
 # What the macro LVS must look like in the trace (issue #665): two compares,
-# each a single `klt lvs` reached through uvx at the revision pinned in
-# layout/macro/klt-revision, and no standalone `klt extract` of the macro --
-# the layout is extracted once, inside each compare.
+# each a single `klt lvs` reached through uvx at the released package pinned
+# in layout/macro/klt-version (issue #835), and no standalone `klt extract`
+# of the macro -- the layout is extracted once, inside each compare.
+KLT_VERSION="$(cat "$REPO_ROOT/layout/macro/klt-version")"
+# The pin must be a bare release version (issue #780's rule for the commit
+# pin it replaced): the pin comparison below is against whatever this file
+# says, so a git URL, a branch name or an empty file would still reach the
+# stub verbatim and count as pinned.
+if [[ "$KLT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    pass "layout/macro/klt-version is a bare release version"
+else
+    fail "layout/macro/klt-version is '$KLT_VERSION', want MAJOR.MINOR.PATCH"
+fi
+# The development commit the entry point ran before that release is kept for
+# reproducing that evidence only (layout/reports/README.md, "The report before
+# issue #835"); the retained command splices it into a git+ URL, so it must
+# stay a full commit sha -- and must not be what lvs.sh selects.
 KLT_REVISION="$(cat "$REPO_ROOT/layout/macro/klt-revision")"
-# The pin must be a full commit sha (issue #780): the pin comparison below
-# is against whatever this file says, so a branch name, a short sha or an
-# empty file would still reach the stub verbatim and count as pinned.
 if [[ "$KLT_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
     pass "layout/macro/klt-revision is a full lowercase commit sha"
 else
     fail "layout/macro/klt-revision is '$KLT_REVISION', want 40 lowercase hex characters"
 fi
-MACRO_LVS_PIN="uvx --from git+https://github.com/2AMLogic/klayout-tools@$KLT_REVISION "
+MACRO_LVS_PIN="uvx --from klayout-tools==$KLT_VERSION "
 MACRO_COMPARES="$(grep -cE '^uvx .*klt lvs WORK/lvs-macro(-cut)?-request\.json' "$FX/trace" || true)"
 PINNED="$(grep -cF -- "$MACRO_LVS_PIN" "$FX/trace" || true)"
 STANDALONE="$(grep -cE '^klt extract .*(WORK/macro-|layout/macro/sram_256x32\.gds)' "$FX/trace" || true)"
@@ -220,13 +232,13 @@ elif [ "$NFULL" -le "$NQUICK" ] || [ "$(head -n "$NQUICK" "$FX/trace")" != "$(ca
 elif [ -z "$INTACT" ] || [ -z "$CUT" ] || [ "$INTACT" -ge "$CUT" ]; then
     fail "no args — macro LVS not played through: intact compare at line '${INTACT:-none}', cut compare at '${CUT:-none}', want both, intact first"
 elif [ "$MACRO_COMPARES" != 2 ] || [ "$PINNED" != 2 ]; then
-    fail "no args — $MACRO_COMPARES macro compare(s) through uvx, $PINNED at the pinned revision ($KLT_REVISION), want 2 and 2:"
+    fail "no args — $MACRO_COMPARES macro compare(s) through uvx, $PINNED at the pinned release ($KLT_VERSION), want 2 and 2:"
     grep -E 'lvs-macro' "$FX/trace" | sed 's/^/    /' >&2
 elif [ "$STANDALONE" != 0 ]; then
     fail "no args — $STANDALONE standalone klt extract call(s) on the macro, want none (one extraction a verdict):"
     grep -E '^klt extract .*(WORK/macro-|layout/macro/)' "$FX/trace" | sed 's/^/    /' >&2
 else
-    pass "no args — banners 1..12; the --quick trace is its strict prefix; macro LVS intact then cut compare ran, each once, through uvx at klt @$KLT_REVISION, no standalone extract"
+    pass "no args — banners 1..12; the --quick trace is its strict prefix; macro LVS intact then cut compare ran, each once, through uvx at klt ==$KLT_VERSION, no standalone extract"
 fi
 
 echo "=== 5. mutation self-check: '' taken as a full run (the pre-#742 defect) is caught ==="

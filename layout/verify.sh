@@ -177,6 +177,6 @@ hr "12. LVS: the macro vs design/netlist/sram_256x32.spice, then a cut CLK wire 
 # The bitcell is a black box on both sides -- step 5 compares it once -- and
 # klt itself pairs the nets of the schematic's top subcircuit inside each
 # compare, over the committed GDS: a flat compare of the ~53k-device macro
-# reaches no verdict. macro/lvs.sh owns the pipeline, at the macro-specific klt
-# revision in macro/klt-revision, and prints both verdicts.
+# reaches no verdict. macro/lvs.sh owns the pipeline, at the released klt in
+# macro/klt-version, and prints both verdicts.
 bash $MACRO_DIR/lvs.sh "$WORK" --cut

@@ -62,9 +62,11 @@ layout/
     sram_256x32.gds                     committed: top cell sram_256x32, 669.330 x 611.625 um
     lvs.sh                              macro LVS + its negative control: the one pipeline
                                         verify.sh and reports/generate.sh both run (issue #247),
-                                        at the klt revision in klt-revision (issue #665)
-    klt-revision                        the klayout-tools commit that pipeline runs: the
-                                        native net anchors, no release yet
+                                        at the released klt in klt-version (issues #665, #835)
+    klt-version                         the released klayout-tools that pipeline runs: 0.10.1,
+                                        the first release with the native net anchors
+    klt-revision                        the development commit it ran before that release,
+                                        kept to reproduce the earlier evidence
     lvs_inputs.py                       its inputs: the request over the committed GDS (bitcell
                                         pins declared) and the bitcell-stubbed netlist
     lvs_verdict.py                      what each report must show beyond its status
@@ -430,12 +432,13 @@ runs it.
 * **What binds weakly.** `lvs-macro.json`'s reference hash is its scratch
   stub's, not the committed netlist's (its `_note` says so and names the
   committed netlist's sha256); the layout hash is the committed GDS's own.
-  And the compare runs at a macro-specific klt revision, `macro/klt-revision`
-  (`0.10.1.dev779+g2a47560fb31d`, no tagged release yet), not at the T1 pin
-  `signoff/klt-version` names -- the native anchors and pin declarations it
-  needs are klayout-tools#9145, #9146, #9179 and #9194. Both points are
-  spelled out in `reports/README.md` "The macro LVS pair", with the recipe
-  for the pre-#665 report and its two extractions a compare.
+  And the compare runs at its own released klt, `macro/klt-version` (`0.10.1`),
+  not at the T1 pin `signoff/klt-version` names -- the native anchors and pin
+  declarations it needs are klayout-tools#9145, #9146, #9179 and #9194, which
+  0.10.1 is the first release to carry (issue #835; before that release it
+  ran on the development commit `macro/klt-revision` still names). Both points
+  are spelled out in `reports/README.md` "The macro LVS pair", with the
+  recipes for the pre-#665 and pre-#835 reports.
 * Not claimed: timing, parasitics, wordline RC, power, routability, or
   anything physical about the block-to-block wiring beyond its connectivity.
   The per-block LVS results above (`sram_ctrl`, `col_decode`, `row_path`, the
@@ -800,8 +803,8 @@ Filed generically against `2AMLogic/klayout-tools` per `CLAUDE.md` (1–4 predat
    (`pin.open`). The macro LVS adopted that route in issue #665: the committed
    GDS compared as it is, one request and one extraction a verdict, both
    compares in ~20 s each. Three things the adoption turned up are filed:
-   no tagged release carries those changes, so `macro/klt-revision` pins a
-   commit until one does
+   no tagged release carried those changes, so `macro/klt-revision` stayed on
+   a commit until v0.10.1 did (qualified in issue #835)
    ([klayout-tools#9927](https://github.com/2AMLogic/klayout-tools/issues/9927));
    with `anchor_top_level_pins` on, an open top-level pin is reported only
    as a refused pin anchor whose text blames a permuted bus and advises
@@ -885,10 +888,9 @@ uvx --from "klayout-tools==0.8.0" --with "klayout==0.30.12" \
 #    or the whole block -- DRC with the host klt, then extract and LVS (~5 min):
 ./layout/reports/generate.sh --macro
 #    macro LVS and its negative control (about a minute). lvs.sh runs klt itself,
-#    at the revision in macro/klt-revision -- the native net anchors and pin
-#    declarations, which no tagged release carries (klayout-tools#9927) -- so
-#    the committed lvs-macro.json was minted with the build its
-#    provenance.klt_reinstall_spec names, through:
+#    the released package in macro/klt-version -- the first with the native net
+#    anchors and pin declarations (issue #835) -- so the committed lvs-macro.json
+#    was minted with the package its provenance.klt_reinstall_spec names, through:
 ./layout/macro/lvs.sh "$(mktemp -d)" --cut
 
 # 4. inspection
