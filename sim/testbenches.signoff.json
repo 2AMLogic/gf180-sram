@@ -6,11 +6,11 @@
   "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI.",
   "provenance": {
     "input": {
-      "content_hash": "sha256:ba258df728bcb2a8d7ce782a84aaec4e177bd48c53808cafd34fd96182452d24",
+      "content_hash": "sha256:d131dcd4bf8f0ee0acce9d648fecc61c99884e3bb095c391718ac8123db79e2e",
       "paths": [
         {
           "path": "sim/README.md",
-          "content_hash": "sha256:8930b6e880b54501aa39982b7cf250f63d51f72b381e5e77d56761fc916d91ae"
+          "content_hash": "sha256:77c4c0acc9d2b2c63787864a25764ae904290efcf3e91674573637455aa6a642"
         },
         {
           "path": "sim/access-power/testbench/tb_access_power.klt.spice",
@@ -87,6 +87,14 @@
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_c20.klt.spice",
           "content_hash": "sha256:66b37085091a70054138bdfcb289342454e7dbcc899833c0515d89eb2feda0f2"
+        },
+        {
+          "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_slew_c100.klt.spice",
+          "content_hash": "sha256:2bb77f61ea53dc057c8b450e440825bd3247815698a1ccf1d24923de07f79e67"
+        },
+        {
+          "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_slew_c20.klt.spice",
+          "content_hash": "sha256:a5060341b1fbba88a141f85abed893420c757cdc2bd5ad40d5c40884c343ceb8"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h04_l10.klt.spice",
