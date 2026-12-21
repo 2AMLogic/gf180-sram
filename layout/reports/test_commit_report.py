@@ -28,7 +28,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -42,6 +41,10 @@ HAVE_KLT = shutil.which("klt") is not None
 sys.path.insert(0, str(HERE.parent.parent))
 
 import layout.common as common  # noqa: E402  (repo root put on sys.path above)
+
+exec_capable_dir = common.load_module(
+    "_fixture_dir_test", "scripts/ci/fixture_dir.py"
+).exec_capable_dir
 
 # The two bulk arrays every extraction call in generate.sh drops.
 DROPPED = ("devices", "nets")
@@ -111,15 +114,15 @@ def _strings_in(node):
 
 class CommitTest(unittest.TestCase):
     def setUp(self):
-        self._td = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._td.name)
+        self.tmp = exec_capable_dir(
+            "test_commit_report", "commit-report.", "commit_report.py")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = self.tmp / "checkout"
         self.work = self.tmp / "scratch"
         self.root.mkdir()
         self.work.mkdir()
         self.raw = self.tmp / "raw.json"
         self.out = self.tmp / "out.json"
-        self.addCleanup(self._td.cleanup)
 
     def commit(self, payload, *extra, check=True, env=None):
         self.raw.write_text(json.dumps(payload))

@@ -42,6 +42,13 @@ These tests pin the regular import, with no PDK and no klt:
   the correct path, including when invoked through a symlink to the export
   with a relative input path (needs klayout, skipped without it).
 
+The LEF reader has the same shape (issue #875). ``views/lef_syntax.py`` is
+the one reader of the delivered LEF -- ``views/check_lef.py`` and
+``views/route/check_route.py`` each read the abstract through it, where
+two line grammars used to disagree on one file. These tests hold it to the
+standard library alone, to one definition of the grammar under ``views/``,
+and carry it in the export the LEF checker is run from above.
+
 Run: python3 scripts/ci/test_view_pin_imports.py   (or via `npm run test`)
 """
 
@@ -71,13 +78,15 @@ HAS_KLAYOUT = importlib.util.find_spec("klayout") is not None
 if HAS_KLAYOUT:  # the standalone checkers import klayout.db at module level
     import klayout.db as kdb  # noqa: E402
 
-# The two standalone checkers, the pin checker they import, the layout helper
-# an export still carries, and the inputs the CLIs read by default.
+# The two standalone checkers, the pin checker they import, the LEF reader the
+# LEF checker imports, the layout helper an export still carries, and the
+# inputs the CLIs read by default.
 EXPORT_FILES = (
     "design/check_macro_pins.py",
     "layout/common.py",
     "layout/macro/check_pins.py",
     "layout/macro/sram_256x32.gds",
+    "views/lef_syntax.py",
     "views/check_lef.py",
     "views/sram_256x32.lef",
     "views/sram_256x32.v",
@@ -171,6 +180,45 @@ class NoPathLoadOfThePinChecker(unittest.TestCase):
             "a standalone pin checker derives ROOT from its own location; layout.common's "
             ".git assertion fails a source export",
         )
+
+
+class SharedLefReader(unittest.TestCase):
+    """``views/lef_syntax.py``: one grammar, read by both LEF checks (issue #875)."""
+
+    def test_the_grammar_is_defined_once_under_views(self):
+        defines = re.compile(r"^def (?:_statements|parse_lef)\(", re.MULTILINE)
+        definers = sorted(
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / "views").rglob("*.py")
+            if defines.search(path.read_text(encoding="utf-8"))
+        )
+        self.assertEqual(definers, ["views/lef_syntax.py"], "a second LEF grammar under views/")
+
+    def test_both_lef_checks_import_the_reader_by_name(self):
+        by_name = re.compile(r"^from lef_syntax import ", re.MULTILINE)
+        by_path = re.compile(r"load_module\([^)]*lef_syntax\.py")
+        for rel in ("views/check_lef.py", "views/route/check_route.py"):
+            with self.subTest(tool=rel):
+                source = (ROOT / rel).read_text(encoding="utf-8")
+                self.assertRegex(source, by_name)
+                self.assertIsNone(by_path.search(source))
+
+    def test_the_reader_imports_the_standard_library_only(self):
+        tree = ast.parse((ROOT / "views" / "lef_syntax.py").read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module.split(".")[0])
+        self.assertEqual(sorted(imported - set(sys.stdlib_module_names)), [])
+        self.assertTrue(imported)
+
+    def test_the_route_check_still_needs_no_klayout(self):
+        by_name = re.compile(r"^\s*(?:from|import)\s+klayout\b", re.MULTILINE)
+        for rel in ("views/route/check_route.py", "views/lef_syntax.py"):
+            with self.subTest(tool=rel):
+                self.assertIsNone(by_name.search((ROOT / rel).read_text(encoding="utf-8")))
 
 
 @unittest.skipUnless(

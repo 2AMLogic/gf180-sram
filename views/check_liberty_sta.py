@@ -20,7 +20,12 @@ it starts one OpenROAD session that
   minimum ``CLK`` high and low widths -- then requires every number OpenSTA
   used to be the coverage report's, to four digits;
 * requires the arcs that must be absent to be absent: no ``D`` / ``WEN`` / ``Q``
-  check outside its mode and no check for the polarity a deck did not exercise.
+  check outside its mode and no check for the polarity a deck did not exercise;
+* holds the two ``arc_d_zero`` checks (issue #840: setup of a falling ``D``,
+  hold of a rising ``D``, write mode) to each corner's own coverage: where the
+  corner carries the table OpenSTA must use its number, and where the corner
+  lists it as ``unmeasured`` OpenSTA must report no check -- a table that is
+  neither written nor listed fails. Neither check may appear in read mode.
 
 The sessions share one Tcl script, written to scratch once. Each is handed
 its Liberty view's absolute path in the ``OPENROAD_LIBSTA_LIBERTY`` environment
@@ -79,13 +84,16 @@ def hold(pin: str, edge: str) -> str:
 
 class Check(NamedTuple):
     """One report: its label, commands, how to read the report, the Liberty
-    table it must match, and which of that table's values (the load index)."""
+    table it must match, and which of that table's values (the load index).
+    `optional` marks a table a corner may list as `unmeasured` instead of
+    carrying: the check is then that OpenSTA reports none."""
 
     label: str
     commands: list[str]
     kind: tuple
     key: tuple | None
     value_index: int = 0
+    optional: bool = False
 
 
 def to_q(edge: str, load: str | None) -> list[str]:
@@ -94,7 +102,9 @@ def to_q(edge: str, load: str | None) -> list[str]:
     ]
 
 
-def timing_check(label: str, bit: str, edge: str, check: str, when: str) -> Check:
+def timing_check(
+    label: str, bit: str, edge: str, check: str, when: str, optional: bool = False
+) -> Check:
     """One setup or hold check of a bit pin, from a single declaration (issue
     #712): the Tcl names the bit pin and the coverage key its bus, so the two
     cannot drift apart; the report line type follows from the check type, the
@@ -107,6 +117,7 @@ def timing_check(label: str, bit: str, edge: str, check: str, when: str) -> Chec
         [(setup if check == "setup" else hold)(bit, edge)],
         ("library", check),
         (bit.partition("[")[0], f"{check}_rising", when, f"{edge}_constraint"),
+        optional=optional,
     )
 
 
@@ -160,6 +171,18 @@ SCENES = [
                 None,
             ),
             Check(
+                "a falling D has no setup check in read mode",
+                [setup("D[0]", "fall")],
+                ABSENT,
+                None,
+            ),
+            Check(
+                "a rising D has no hold check in read mode",
+                [hold("D[5]", "rise")],
+                ABSENT,
+                None,
+            ),
+            Check(
                 "WEN has no setup check in read mode",
                 [setup("WEN[0]", "fall")],
                 ABSENT,
@@ -190,17 +213,11 @@ SCENES = [
             timing_check("A hold fall", "A[7]", "fall", "hold", WRITE),
             timing_check("D setup rise", "D[0]", "rise", "setup", WRITE),
             timing_check("D hold fall", "D[5]", "fall", "hold", WRITE),
-            Check(
-                "a falling D has no setup check",
-                [setup("D[0]", "fall")],
-                ABSENT,
-                None,
+            timing_check(
+                "D setup fall, where measured", "D[0]", "fall", "setup", WRITE, True
             ),
-            Check(
-                "a rising D has no hold check",
-                [hold("D[5]", "rise")],
-                ABSENT,
-                None,
+            timing_check(
+                "D hold rise, where measured", "D[5]", "rise", "hold", WRITE, True
             ),
             timing_check("WEN setup fall", "WEN[0]", "fall", "setup", WRITE),
             timing_check("WEN hold rise", "WEN[9]", "rise", "hold", WRITE),
@@ -378,6 +395,11 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
         ]
         for t in entry["tables"]
     }
+    unmeasured = {
+        (u.get("pin"), u.get("timing_type"), u.get("when"), u.get("table"))
+        for u in entry.get("unmeasured") or []
+        if isinstance(u, dict)
+    }
     blocks = report_blocks(output)
     for scene, _analysis, checks in SCENES:
         for i, check in enumerate(checks):
@@ -386,6 +408,19 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
             if block is None:
                 errors.append(f"{name}: {scene}: {label}: no report")
                 continue
+            if check.optional and key not in want:
+                # The corner does not carry the table: it must say so, and
+                # OpenSTA must then find no check for that data edge.
+                if key not in unmeasured:
+                    errors.append(
+                        f"{name}: {scene}: {label}: the coverage entry neither carries {key[3]} of {key[0]} {key[1]} "
+                        "nor lists it as unmeasured"
+                    )
+                kind = ABSENT
+            elif check.optional and key in unmeasured:
+                errors.append(
+                    f"{name}: {scene}: {label}: {key[3]} of {key[0]} {key[1]} is both written and listed as unmeasured"
+                )
             if kind[0] == "absent":
                 if "No paths found" not in block:
                     errors.append(
