@@ -94,7 +94,13 @@ nets, with the bit lines as `critical_nets`:
   net, so without `critical_nets` the neighbour and supply terms would be
   absent;
 - an unscoped pass over the whole 53,628-device layout was tried and stopped
-  after more than ten minutes in the parasitic stage without finishing.
+  after more than ten minutes in the parasitic stage without finishing
+  (klayout-tools#9372 tracks the cost of that stage).
+
+Needing a first extraction just to learn the names of unlabelled nets is a
+tool gap, filed generically as klayout-tools#10207. `klt` does report per-net
+capacitance for these nets, so no fallback to the array-only layout was
+needed.
 
 ## What this does not measure
 
