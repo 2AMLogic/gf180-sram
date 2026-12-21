@@ -1190,5 +1190,114 @@ class TableTest(unittest.TestCase):
         self.assertIn("| PASS | uncollected (1 probes without a value) |", rows[3])
 
 
+
+class VariantTest(unittest.TestCase):
+    """#869: the simulation-only DUT copies that isolate one candidate cause each."""
+
+    def test_eqn_wl_en_moves_the_32_latch_gates_and_nothing_else(self):
+        theirs = bl.DUT.read_text().splitlines()
+        out = bl.variant_dut("eqn_wl_en")
+        self.assertTrue(out.startswith(bl.variant_header("eqn_wl_en")))
+        ours = out.splitlines()[len(bl.variant_header("eqn_wl_en").splitlines()):]
+        self.assertEqual(len(ours), len(theirs))
+        changed = [(a, b) for a, b in zip(theirs, ours) if a != b]
+        self.assertEqual(len(changed), 32)
+        for a, b in changed:
+            self.assertTrue(a.startswith("XXio"))
+            self.assertEqual(a.split().count("wl_en_n"), 1)
+            self.assertEqual(b, a.replace("wl_en_n", "wl_en"))
+        self.assertIn("XXfq mbl q_clk q_out qnc VDD VSS dff", ours)
+
+    def test_qclk_later_lengthens_the_sen_to_q_clk_chain_only(self):
+        theirs = bl.DUT.read_text().splitlines()
+        ours = bl.variant_dut("qclk_later").splitlines()[len(bl.variant_header("qclk_later").splitlines()):]
+        n = bl.QCLK_EXTRA_STAGES
+        self.assertEqual(len(ours), len(theirs) + n)
+        k = theirs.index("XXdq3 dq3 s_d VDD VSS inv_dly")
+        self.assertEqual(ours[:k], theirs[:k])
+        self.assertEqual(ours[k + 1 + n :], theirs[k + 1 :])
+        self.assertEqual(
+            ours[k : k + 1 + n],
+            ["XXdq3 dq3 s_d1 VDD VSS inv_dly"]
+            + [f"XXdq{4 + j} s_d{1 + j} s_d{2 + j} VDD VSS inv_dly" for j in range(n - 1)]
+            + [f"XXdq{3 + n} s_d{n} s_d VDD VSS inv_dly"],
+        )
+        # the NAND that makes q_clk still reads s_en and s_d: only the chain between them grew
+        self.assertIn("XXqn s_en s_d q_clk_i VDD VSS nand2", ours)
+        self.assertEqual(bl.QCLK_EXTRA_STAGES, 8)
+
+    def test_sym_load_puts_an_unloaded_flop_on_mblb(self):
+        theirs = bl.DUT.read_text().splitlines()
+        ours = bl.variant_dut("sym_load").splitlines()[len(bl.variant_header("sym_load").splitlines()):]
+        self.assertEqual(len(ours), len(theirs) + 1)
+        k = theirs.index("XXfq mbl q_clk q_out qnc VDD VSS dff")
+        self.assertEqual(ours[: k + 1], theirs[: k + 1])
+        self.assertEqual(ours[k + 1], "XXfsym mblb q_clk qsym qsyb VDD VSS dff")
+        self.assertEqual(ours[k + 2 :], theirs[k + 1 :])
+
+    def test_a_dut_that_changed_shape_is_refused_loudly(self):
+        text = bl.DUT.read_text()
+        io1 = "XXio1 csel0 csel1 csel2 csel3 cseln0 cseln1 cseln2 cseln3 D[1] WEN[1] clk_buf q_clk s_en wl_en_n wpn"
+        self.assertIn(io1, text.splitlines())
+        for variant, bad in (
+            ("eqn_wl_en", "\n".join(ln for ln in text.splitlines() if not ln.startswith("XXio1 ")) + "\n"),
+            ("eqn_wl_en", text.replace(io1, io1.replace(" wl_en_n", ""))),
+            ("eqn_wl_en", text.replace(io1, io1.replace(" wpn", " wl_en_n wpn"))),
+            ("qclk_later", text.replace("XXdq3 dq3 s_d VDD VSS inv_dly", "XXdq3 dq3 s_d VDD VSS inv")),
+            ("qclk_later", text + "XXdq3 dq3 s_d VDD VSS inv_dly\n"),
+            ("sym_load", text.replace("XXfq mbl q_clk q_out qnc VDD VSS dff", "XXfq mblb q_clk q_out qnc VDD VSS dff")),
+        ):
+            with self.subTest(variant=variant):
+                if bad == text:
+                    self.fail("the test's own substitution did not apply")
+                with self.assertRaises(SystemExit):
+                    bl.variant_dut(variant, bad)
+
+    def test_unknown_variant_is_refused(self):
+        with self.assertRaises(ValueError):
+            bl.variant_dut("faster")
+
+    def test_variant_deck_is_the_layout_deck_under_another_include_and_banner(self):
+        base, var = cards(bl.gen_klt()), cards(bl.variant_deck("eqn_wl_en"))
+        include = [ln for ln in var if ln.startswith(".include ")]
+        self.assertEqual(include, [".include './sram_256x32.noarray.eqn_wl_en.spice'"])
+        self.assertEqual([ln for ln in var if not ln.startswith(".include ")], [ln for ln in base if not ln.startswith(".include ")])
+        self.assertIn(f"Cbl0 BL0 VSS {bl.load_doc()['wire']['deck_ff']}f", var)
+    def test_variant_request_is_the_sweep_on_one_corner(self):
+        for corner in bl.VARIANT_CORNERS:
+            req = bl.variant_request("qclk_later", corner)
+            sweep = bl.klt_request()
+            self.assertNotIn("remote", req)
+            self.assertEqual(req["netlist"], "../tb_readpath_qclk_later.klt.spice")
+            for key in ("engine", "models", "analysis", "measurements", "netlist_source", "options"):
+                self.assertEqual(req[key], sweep[key], key)
+            p, vdd, temp = bl.VARIANT_CORNERS[corner]
+            self.assertEqual(req["corners"]["supply_v"], {"vvdd": [vdd]})
+            self.assertEqual(req["corners"]["temperature_c"], [temp])
+            self.assertEqual([x["name"] for x in req["corners"]["process"]], [p])
+            self.assertEqual(req["corners"]["process"][0]["sections"], [cm.LIB_SECTION[p]])
+        self.assertEqual(sorted(bl.VARIANT_CORNERS), ["nominal", "slow"])
+        self.assertEqual(bl.VARIANT_CORNERS["nominal"], ("tt", 3.30, 25))
+        self.assertEqual(bl.VARIANT_CORNERS["slow"], ("ss", 2.97, -40))
+
+    def test_committed_variant_files_match_the_generator(self):
+        for rel, text in bl.generated_variants().items():
+            with self.subTest(rel=rel):
+                self.assertEqual((SMOKE_DIR / rel).read_text(), text, "run: python3 sim/macro-smoke/bl_load.py gen-variant")
+        self.assertEqual(len(bl.generated_variants()), len(bl.VARIANTS) * (2 + len(bl.VARIANT_CORNERS)))
+
+    def test_gen_variant_check_and_write(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for rel, text in bl.generated_variants(root).items():
+                path = root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            self.assertEqual(bl.main(["gen-variant", "--check", "--out-dir", d]), 0)
+            next((root / bl.VARIANT_DIR / bl.VARIANTS[0]).glob("tb_*.klt.spice")).write_text("* drifted\n")
+            self.assertEqual(bl.main(["gen-variant", "--check", "--out-dir", d]), 1)
+            self.assertEqual(bl.main(["gen-variant", "--out-dir", d]), 0)
+            self.assertEqual(bl.main(["gen-variant", "--check", "--out-dir", d]), 0)
+
 if __name__ == "__main__":
     unittest.main()
