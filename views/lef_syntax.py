@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Single owner of the grammar ``klt lef-abstract`` writes: the one reader
+of the delivered LEF subset.
+
+``views/sram_256x32.lef`` feeds two checks, and both need its ``MACRO``,
+``SIZE``, ``PIN``, ``PORT``, ``LAYER`` and ``RECT`` statements: the geometry
+check (``views/check_lef.py``, issue #199), which holds every ``PIN`` and
+``OBS`` shape to the drawn metal, and the routed-net check
+(``views/route/check_route.py``, issue #855), which lands the DEF's wiring
+on each pin's ``PORT`` rectangle.
+
+Why this module exists (#875). The geometry check joined each statement
+across line breaks to its ``;``; the route check, added later, read one
+line at a time. One file therefore read two ways: with a line break
+between ``SIZE 669.3300`` and ``BY 611.6250 ;`` -- one formatting change
+in the generator -- the geometry check passed and the route check failed
+with ``cannot read 'SIZE 669.3300'``, which looks like a routing problem.
+A syntax adjustment needed matching work in two readers, and nothing held
+them together. :func:`parse_lef` is now the one read, and both commands
+import it from here.
+
+What each check still does on its own is unchanged; each sets the two
+knobs of the one read:
+
+* ``number`` turns a coordinate's text into a value. ``float`` (the
+  default) is what the geometry check compares to the GDS.
+  ``decimal.Decimal`` keeps what the file wrote, which the route check
+  needs: it tests exact membership of the DEF's grid, and a coordinate
+  such as ``32.7600`` leaves a 1/1000 um grid once rounded through
+  ``float`` (``32.76 * 1000`` is ``32759.999999999996`` there).
+* ``skip_obs`` leaves ``"obs"`` empty. The route check grades pins only,
+  and the committed abstract's obstructions are nothing it reads. An
+  ``OBS`` is a block still: it must close before its ``MACRO`` does.
+
+Geometry other than ``RECT`` and ``POLYGON`` is refused by name rather
+than skipped: it is outside what ``klt lef-abstract`` emits, and a reader
+that stepped over a ``PATH`` would grade an abstract against metal it
+never read.
+
+Standard library only, so the route check stays plain Python.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from decimal import Decimal
+from typing import TypeVar
+
+_BLOCKS = ("MACRO", "PIN", "PORT", "OBS", "END")
+_N = TypeVar("_N", float, Decimal)
+
+
+class LefError(ValueError):
+    """The text is not the LEF subset ``klt lef-abstract`` emits."""
+
+
+def _statements(text: str):
+    """Split LEF text into statements, each a list of words. A block keyword
+    (``MACRO n``, ``PIN n``, ``PORT``, ``OBS``, ``END [n]``) is a statement on
+    its own; any other statement runs to its ``;`` across line breaks. ``#``
+    starts a comment."""
+    pending = ""
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if not pending and line.split()[0].upper() in _BLOCKS:
+            yield line.split()
+            continue
+        pending = f"{pending} {line}".strip()
+        if pending.endswith(";"):
+            yield pending[:-1].split()
+            pending = ""
+    if pending:
+        raise LefError(f"unterminated statement '{pending}'")
+
+
+def _numbers(words: list[str], count: int, number: Callable[[str], _N]) -> list[_N]:
+    if len(words) != count:
+        raise LefError(f"{' '.join(words)}: expected {count} numbers, got {len(words)}")
+    try:
+        return [number(w) for w in words]
+    except (ValueError, ArithmeticError) as exc:
+        raise LefError(f"{' '.join(words)}: not numbers") from exc
+
+
+def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool = False) -> list[dict]:
+    """Parse the LEF subset ``klt lef-abstract`` emits into its ``MACRO``
+    blocks: ``{"name", "class", "foreign", "origin", "size", "pins", "obs"}``.
+    A pin is ``{"name", "direction", "use", "ports"}``, its ``"ports"`` a
+    list of ``{"layers": [(layer, shapes), ...]}``; each of a macro's
+    ``"obs"`` is the same kind of block. A shape is ``("RECT", [x0, y0, x1,
+    y1])`` or ``("POLYGON", [x, y, ...])`` in micrometres, each coordinate
+    made by ``number`` from its text. Statements that carry no geometry or
+    identity (``VERSION``, ``SYMMETRY``, antenna areas) are skipped. Raises
+    :class:`LefError` on text that does not nest: an unclosed block, an
+    ``END`` closing nothing that is open, a statement outside its block, or
+    a ``PATH`` or ``VIA`` where only a ``RECT`` or ``POLYGON`` is read. With
+    ``skip_obs`` the ``OBS`` statements are stepped over unread, and every
+    macro's ``"obs"`` stays empty."""
+    macros: list[dict] = []
+    macro = pin = section = None
+    skipping = False
+    for words in _statements(text):
+        kw = words[0].upper()
+        if skipping:
+            skipping = not (kw == "END" and len(words) == 1)
+            continue
+        if kw == "MACRO":
+            if macro is not None or len(words) != 2:
+                raise LefError(f"MACRO {' '.join(words[1:])}: inside another MACRO or without one name")
+            macro = {"name": words[1], "class": None, "foreign": None, "origin": None,
+                     "size": None, "pins": [], "obs": []}
+            macros.append(macro)
+        elif kw == "PIN":
+            if macro is None or pin is not None or section is not None or len(words) != 2:
+                raise LefError(f"PIN {' '.join(words[1:])}: outside a MACRO, nested, or without one name")
+            pin = {"name": words[1], "direction": None, "use": None, "ports": []}
+            macro["pins"].append(pin)
+        elif kw in ("PORT", "OBS"):
+            owner = pin if kw == "PORT" else macro
+            if owner is None or section is not None or (kw == "OBS" and pin is not None) or len(words) != 1:
+                raise LefError(f"{kw}: outside its block or nested")
+            if skip_obs and kw == "OBS":
+                skipping = True
+                continue
+            section = {"layers": []}
+            (pin["ports"] if kw == "PORT" else macro["obs"]).append(section)
+        elif kw == "END":
+            name = words[1] if len(words) > 1 else None
+            if name is None and section is not None:
+                section = None
+            elif name is None:
+                raise LefError("END closes nothing that is open")
+            elif section is None and pin is not None and name == pin["name"]:
+                pin = None
+            elif section is None and pin is None and macro is not None and name == macro["name"]:
+                macro = None
+            elif name == "LIBRARY":
+                pass
+            else:
+                raise LefError(f"END {name} closes nothing that is open")
+        elif kw == "LAYER":
+            if section is None or len(words) != 2:
+                raise LefError(f"LAYER {' '.join(words[1:])}: outside a PORT or OBS")
+            section["layers"].append((words[1], []))
+        elif kw == "RECT":
+            if section is None or not section["layers"]:
+                raise LefError("RECT outside a LAYER of a PORT or OBS")
+            section["layers"][-1][1].append(("RECT", _numbers(words[1:], 4, number)))
+        elif kw == "POLYGON":
+            if section is None or not section["layers"] or len(words) < 7 or len(words) % 2 != 1:
+                raise LefError("POLYGON outside a LAYER of a PORT or OBS, or with an odd number of coordinates")
+            section["layers"][-1][1].append(("POLYGON", _numbers(words[1:], len(words) - 1, number)))
+        elif kw in ("PATH", "VIA"):
+            raise LefError(f"{kw}: not read, only RECT and POLYGON geometry is")
+        elif kw in ("DIRECTION", "USE"):
+            if pin is None or section is not None or len(words) != 2:
+                raise LefError(f"{kw} outside a PIN")
+            pin[kw.lower()] = words[1].upper()
+        elif kw == "FOREIGN":
+            if macro is None or pin is not None or section is not None or len(words) != 4:
+                raise LefError("expected FOREIGN cell x y inside a MACRO")
+            if macro["foreign"] is not None:
+                raise LefError("duplicate FOREIGN in MACRO")
+            macro["foreign"] = (words[1], *_numbers(words[2:], 2, number))
+        elif kw == "CLASS":
+            if macro is None or len(words) < 2:
+                raise LefError(f"{kw} outside a MACRO or without a value")
+            macro[kw.lower()] = words[1]
+        elif kw == "ORIGIN":
+            if macro is None or section is not None:
+                raise LefError("ORIGIN outside a MACRO")
+            macro["origin"] = tuple(_numbers(words[1:], 2, number))
+        elif kw == "SIZE":
+            if macro is None or len(words) != 4 or words[2].upper() != "BY":
+                raise LefError("SIZE outside a MACRO or not 'SIZE w BY h'")
+            width, height = _numbers([words[1], words[3]], 2, number)
+            macro["size"] = (width, height)
+    if macro is not None or pin is not None or section is not None:
+        raise LefError("unclosed block at the end of the file")
+    return macros

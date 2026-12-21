@@ -123,6 +123,11 @@ views/
   liberty/                              committed Liberty timing views of the full
                                          macro, sram_256x32__<corner>.lib x 27 (#200)
   set_lef_foreign.py                    copies the socket origin into the klt LEF
+  lef_syntax.py                         the one reader of the LEF subset klt lef-abstract
+                                         emits (statements across line breaks, the
+                                         MACRO/PIN/PORT/OBS nesting, RECT and POLYGON
+                                         numbers), read by check_lef.py and
+                                         route/check_route.py alike (issue #875)
   check_lef.py                          checks sram_256x32.lef against the macro
                                          GDS, the #198 pin list and the model
   compare_reports.py                    compares this run's klt socket-check and

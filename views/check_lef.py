@@ -25,6 +25,10 @@ socket. This checker independently reads the delivered LEF and fails on
   LEF ``y`` is the GDS ``y`` + 252.525. Metal in neither a ``PIN`` nor an
   ``OBS``, and a ``PIN``/``OBS`` shape over no metal, both fail.
 
+``views/lef_syntax.py`` reads the LEF text -- the one grammar, which
+``views/route/check_route.py`` reads the same file through as well (issue
+#875). This checker owns what that text is held to.
+
 Needs the ``klayout`` module (``uv run --with klayout python3 ...``), no PDK.
 
     python3 views/check_lef.py [--lef PATH] [--gds PATH]
@@ -43,8 +47,10 @@ import klayout.db as kdb
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, HERE)
 
 from design import check_macro_pins  # noqa: E402
+from lef_syntax import LefError, parse_lef  # noqa: E402
 
 TOP = "sram_256x32"
 GDS = "layout/macro/sram_256x32.gds"
@@ -63,127 +69,6 @@ SIGNAL_LAYER, SUPPLY_LAYER = "Metal2", "Metal3"
 # like VDD, runs out to the left and right edges.
 TOP_EDGE_UM = 12.0
 SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
-
-_BLOCKS = ("MACRO", "PIN", "PORT", "OBS", "END")
-
-
-class LefError(ValueError):
-    """The text is not the LEF subset ``klt lef-abstract`` emits."""
-
-
-def _statements(text: str):
-    """Split LEF text into statements, each a list of words. A block keyword
-    (``MACRO n``, ``PIN n``, ``PORT``, ``OBS``, ``END [n]``) is a statement on
-    its own; any other statement runs to its ``;`` across line breaks. ``#``
-    starts a comment."""
-    pending = ""
-    for raw in text.splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if not line:
-            continue
-        if not pending and line.split()[0].upper() in _BLOCKS:
-            yield line.split()
-            continue
-        pending = f"{pending} {line}".strip()
-        if pending.endswith(";"):
-            yield pending[:-1].split()
-            pending = ""
-    if pending:
-        raise LefError(f"unterminated statement '{pending}'")
-
-
-def _numbers(words: list[str], count: int) -> list[float]:
-    if len(words) != count:
-        raise LefError(f"{' '.join(words)}: expected {count} numbers, got {len(words)}")
-    try:
-        return [float(w) for w in words]
-    except ValueError as exc:
-        raise LefError(f"{' '.join(words)}: not numbers") from exc
-
-
-def parse_lef(text: str) -> list[dict]:
-    """Parse the LEF subset ``klt lef-abstract`` emits into its ``MACRO``
-    blocks: ``{"name", "class", "foreign", "origin", "size", "pins", "obs"}``.
-    A pin is ``{"name", "direction", "use", "ports"}``; a PORT and an OBS are
-    lists of ``(layer, shapes)``, each shape ``("RECT", [x0, y0, x1, y1])`` or
-    ``("POLYGON", [x, y, ...])`` in micrometres. Statements that carry no
-    geometry or identity (``VERSION``, ``SYMMETRY``, antenna areas) are
-    skipped. Raises :class:`LefError` on text that does not nest: an unclosed
-    block, an ``END`` closing nothing that is open, a statement outside its
-    block."""
-    macros: list[dict] = []
-    macro = pin = section = None
-    for words in _statements(text):
-        kw = words[0].upper()
-        if kw == "MACRO":
-            if macro is not None or len(words) != 2:
-                raise LefError(f"MACRO {' '.join(words[1:])}: inside another MACRO or without one name")
-            macro = {"name": words[1], "class": None, "foreign": None, "origin": None,
-                     "size": None, "pins": [], "obs": []}
-            macros.append(macro)
-        elif kw == "PIN":
-            if macro is None or pin is not None or section is not None or len(words) != 2:
-                raise LefError(f"PIN {' '.join(words[1:])}: outside a MACRO, nested, or without one name")
-            pin = {"name": words[1], "direction": None, "use": None, "ports": []}
-            macro["pins"].append(pin)
-        elif kw in ("PORT", "OBS"):
-            owner = pin if kw == "PORT" else macro
-            if owner is None or section is not None or (kw == "OBS" and pin is not None) or len(words) != 1:
-                raise LefError(f"{kw}: outside its block or nested")
-            section = {"layers": []}
-            (pin["ports"] if kw == "PORT" else macro["obs"]).append(section)
-        elif kw == "END":
-            name = words[1] if len(words) > 1 else None
-            if name is None and section is not None:
-                section = None
-            elif name is None:
-                raise LefError("END closes nothing that is open")
-            elif section is None and pin is not None and name == pin["name"]:
-                pin = None
-            elif section is None and pin is None and macro is not None and name == macro["name"]:
-                macro = None
-            elif name == "LIBRARY":
-                pass
-            else:
-                raise LefError(f"END {name} closes nothing that is open")
-        elif kw == "LAYER":
-            if section is None or len(words) != 2:
-                raise LefError(f"LAYER {' '.join(words[1:])}: outside a PORT or OBS")
-            section["layers"].append((words[1], []))
-        elif kw == "RECT":
-            if section is None or not section["layers"]:
-                raise LefError("RECT outside a LAYER of a PORT or OBS")
-            section["layers"][-1][1].append(("RECT", _numbers(words[1:], 4)))
-        elif kw == "POLYGON":
-            if section is None or not section["layers"] or len(words) < 7 or len(words) % 2 != 1:
-                raise LefError("POLYGON outside a LAYER of a PORT or OBS, or with an odd number of coordinates")
-            section["layers"][-1][1].append(("POLYGON", _numbers(words[1:], len(words) - 1)))
-        elif kw in ("DIRECTION", "USE"):
-            if pin is None or section is not None or len(words) != 2:
-                raise LefError(f"{kw} outside a PIN")
-            pin[kw.lower()] = words[1].upper()
-        elif kw == "FOREIGN":
-            if macro is None or pin is not None or section is not None or len(words) != 4:
-                raise LefError("expected FOREIGN cell x y inside a MACRO")
-            if macro["foreign"] is not None:
-                raise LefError("duplicate FOREIGN in MACRO")
-            macro["foreign"] = (words[1], *_numbers(words[2:], 2))
-        elif kw == "CLASS":
-            if macro is None or len(words) < 2:
-                raise LefError(f"{kw} outside a MACRO or without a value")
-            macro[kw.lower()] = words[1]
-        elif kw == "ORIGIN":
-            if macro is None or section is not None:
-                raise LefError("ORIGIN outside a MACRO")
-            macro["origin"] = tuple(_numbers(words[1:], 2))
-        elif kw == "SIZE":
-            if macro is None or len(words) != 4 or words[2].upper() != "BY":
-                raise LefError("SIZE outside a MACRO or not 'SIZE w BY h'")
-            width, height = _numbers([words[1], words[3]], 2)
-            macro["size"] = (width, height)
-    if macro is not None or pin is not None or section is not None:
-        raise LefError("unclosed block at the end of the file")
-    return macros
 
 
 def _um(dbu: float, box: kdb.Box) -> str:
