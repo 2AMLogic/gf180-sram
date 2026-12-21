@@ -1,0 +1,1654 @@
+{
+  "schema_version": 1,
+  "input": {
+    "path": "../samples/20261221-195243-52c52c32.determinism-control.json",
+    "content_hash": "sha256:bab85664c9e2dfd5b88cbf154f30ba77ac3e4c7fd88130b5cbe9ce203e54772c"
+  },
+  "confidence": 0.95,
+  "target_error_rate": null,
+  "outcome": {
+    "derived_from": "outcome",
+    "threshold": null,
+    "high_when": null
+  },
+  "corners": [
+    {
+      "name": "ff_-40c_2.97v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.25,
+          0.3
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    },
+    {
+      "name": "ff_25c_3.30v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.3,
+          0.35
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    },
+    {
+      "name": "ff_125c_2.97v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.25,
+          0.3
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    },
+    {
+      "name": "tt_-40c_3.63v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.35,
+          0.4
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    },
+    {
+      "name": "tt_25c_3.30v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.3,
+          0.35
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    },
+    {
+      "name": "tt_125c_2.97v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.2,
+          0.25
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    },
+    {
+      "name": "ss_-40c_3.63v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.35,
+          0.4
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    },
+    {
+      "name": "ss_25c_2.97v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.2,
+          0.25
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    },
+    {
+      "name": "ss_125c_3.63v",
+      "n_samples": 30,
+      "excluded": {
+        "errored": 0,
+        "inconclusive": 0
+      },
+      "levels": [
+        {
+          "stimulus": -0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.0,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.1,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.15,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.2,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.25,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.3,
+          "n": 2,
+          "high": 0,
+          "proportion": 0.0,
+          "ci": [
+            0.0,
+            0.8418861169915808
+          ]
+        },
+        {
+          "stimulus": 0.35,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.4,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.45,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.5,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.6,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.7,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 0.85,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        },
+        {
+          "stimulus": 1.0,
+          "n": 2,
+          "high": 2,
+          "proportion": 1.0,
+          "ci": [
+            0.15811388300841905,
+            1.0
+          ]
+        }
+      ],
+      "fit": {
+        "status": "separated",
+        "reason": "the outcomes are separated by the stimulus (no overlapping levels): the likelihood is maximised as sigma -> 0, so only the transition interval is known",
+        "mu": null,
+        "sigma": null,
+        "mu_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "sigma_ci": {
+          "lower": null,
+          "upper": null
+        },
+        "log_likelihood": null,
+        "iterations": null,
+        "transition_interval": [
+          0.3,
+          0.35
+        ]
+      },
+      "goodness_of_fit": null,
+      "target": null
+    }
+  ]
+}
