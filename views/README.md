@@ -12,6 +12,24 @@ abstracts (the array core's with issue #120, the full macro's with issue
 model (issue #468) is a *functional* view for consumers' RTL simulation, not
 one of the three deliverables -- see "The behavioural Verilog model" below.
 
+## Status (2026-12-21): one macro instance placed and routed against the abstract
+
+`route/` holds the first place-and-route run against `sram_256x32.lef`
+(issue #855): one `sram_256x32` instance with one standard cell on each of
+its 107 signal pins, through `klt place-and-route` (released klt 0.10.9,
+OpenROAD 26Q3-1510) to the `route` stage.
+
+| | |
+|---|---|
+| Route | **`status: ok`, 0 detailed-routing violations, 0 unrouted nets** |
+| Pins | **107 of 107** signal pins on a routed net that reaches the pin; the power grid lands on both supply straps (VDD 15 vias, VSS 15) |
+| `klt drc --deck gf180mcu` on the merged GDS | **`violations`: 112**, all N-well, all at the macro's left and right edges, where the flow's row end caps put their well onto the macro's (issue #867); clean without end caps. No metal rule is violated |
+| Timing | none: no Liberty view was linked (`macros[].lib` crashes OpenROAD on a view with no `Q` slew, issue #838) |
+
+The record, with what it does not prove, is `route/README.md`.
+`route/check_route.py` holds the committed DEF and reports to it in CI
+(`npm run test:route`) and in `./views/verify.sh` (step 8).
+
 ## Status (2026-12-07): Liberty timing views of the full 1RW macro
 
 `liberty/sram_256x32__<corner>.lib` holds one NLDM Liberty view per ratified
@@ -118,6 +136,11 @@ views/
   fv_sram_256x32.json                   klt functional-verification request that
                                          runs the bench (engine: icarus)
   check_model.sh                        the one command: pin check + bench, no PDK
+  route/                                one macro instance placed and routed against
+                                         sram_256x32.lef (issue #855): the wrapper, the
+                                         klt place-and-route requests, the routed DEF,
+                                         the reports, check_route.py and the record
+                                         (route/README.md)
   reports/
     sram_256x32.socket-check.json       committed klt socket-check response
     sram_256x32.lef-abstract.json       committed klt lef-abstract response
@@ -264,6 +287,11 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
    LEF and requires OpenSTA to use the view's own numbers in its setup, hold,
    CLK-to-Q and pulse-width checks; it needs `openroad` on `PATH` and the
    PDK's tech LEF, and `SKIP_LIBERTY_STA=1` skips it.
+8. The routed wrapper: `views/route/check_route.py` reads the committed
+   routed DEF and reports of `route/` and requires them to describe the LEF
+   and GDS checked above (PDK-free; the same command runs in CI as `npm run
+   test:route`). It does not re-route: `views/route/run.sh` does, with its
+   own released klt.
 
 The commands individually, from the repo root (relative paths, so the
 reports carry no path but the one `tech_lef` field rewritten below):
@@ -400,8 +428,13 @@ the repo's klt pin moves. The size is under the 8 MiB tracked-blob cap of
 
 **What it does not prove:**
 
-* **A placed, routed macro.** `klt place-and-route` has not been run
-  against this abstract, any more than against the array core's.
+* **A DRC-clean placed macro.** `klt place-and-route` has now been run
+  against this abstract: one instance routes with every signal pin reached,
+  both supply straps landed and 0 routing violations ("Status (2026-12-21)"
+  above, `route/README.md`). The merged GDS of that run is not DRC clean --
+  112 N-well violations where the flow's row end caps meet the macro's left
+  and right edges (issue #867) -- and one placement, one orientation and one
+  seed were tried. The array core's abstract has not been placed or routed.
 * **Timing.** None in the LEF or in the model; the Liberty timing views
   are "The Liberty timing views" below.
 
@@ -762,11 +795,20 @@ change, not this directory's.
   record row (`views/check_liberty.py`, in CI), and by OpenSTA beside the
   macro LEF, every arc used at its stated number and every absent arc
   absent (`views/check_liberty_sta.py`).
+* One instance of the full macro places and routes against its abstract in
+  a stock OpenROAD flow: all 107 signal pins reached, both supply straps
+  landed, 0 routing violations (`route/README.md`). `./views/verify.sh`
+  re-checks the committed DEF and reports (step 8) but does not re-route;
+  `views/route/run.sh` does.
 
 **Does not prove**:
 
-* **A routable macro.** Place-and-route and a LEF-vs-netlist wiring
-  cross-check remain untested for both abstracts.
+* **A routable array core, or a wiring cross-check.** The full macro's
+  abstract has been placed and routed once (`route/README.md`: 107 of 107
+  signal pins reached, 0 routing violations, and 112 N-well DRC violations at
+  the macro's left and right edges in the merged GDS). Place-and-route
+  remains untested for the array core's abstract, and a LEF-vs-netlist
+  wiring cross-check remains untested for both abstracts.
 * **Timing of the shipped layout.** The Liberty views time the schematic
   netlist with a reduced array and no wire RC, not the committed layout:
   nothing was extracted for them. They also state only what was measured --

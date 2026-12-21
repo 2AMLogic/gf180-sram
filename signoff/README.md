@@ -17,12 +17,19 @@ checklist state lives here and is re-derived, not re-read.
 
 One consumer deliberately does not read `klt-version`: the macro LVS
 (`layout/macro/lvs.sh`, run by `layout/verify.sh` step 12 and
-`layout/reports/generate.sh --macro`) pins a klayout-tools *commit* of its own
-in `layout/macro/klt-revision`, because its request needs the native net
-anchors and pin declarations of klayout-tools#9145/#9146/#9179/#9194, which no
-tagged release carries (klayout-tools#9927). That pin moves on its own -- to a
-release that carries them, when one exists -- and leaves the T1 pin alone;
+`layout/reports/generate.sh --macro`) pins a klayout-tools *release* of its own
+in `layout/macro/klt-version` (`0.10.1`), because its request needs the native
+net anchors and pin declarations of klayout-tools#9145/#9146/#9179/#9194, which
+the T1 pin's `0.8.0` does not carry. That pin moved on its own, in issue #835,
+and leaves the T1 pin alone; `layout/macro/klt-revision` keeps the commit it
+ran on before that release, to reproduce the earlier evidence.
 `layout/reports/README.md` "The macro LVS pair" has the details.
+
+A second one is the one-macro routing run (`views/route/run.sh`, issue #855):
+it reads the release in `views/route/klt-release`, because the pinned 0.8.0
+writes no power grid for a macro and so cannot land one on the macro's supply
+straps (`views/route/README.md`, "Tool versions"). That evidence is not a T1
+item and no manifest citation grades it.
 | *(retired)* `design-evidence-tiers.md` | Formerly a vendored copy of `klayout-tools`' checklist definition, passed via `--tiers-doc` because no released `klt` before 0.6.0 bundled the eleventh item (item 11, "Power delivery (structural)", klayout-tools#2025). Retired by issue #158: the then-pinned `klayout-tools` 0.6.0 wheel (0.7.0, which bundles it too) bundles the eleven-item checklist itself (`t1_item_count: 11`, `build_t1_item_count: 11`), so grading passes no `--tiers-doc`. The report's `source_doc` is now the bundled `docs/design-evidence-tiers.md`, and `source_doc_content_hash` pins the bundled copy's content, so a checklist change inside the grading wheel shows up as report drift. |
 
 CI (the `signoff` job in `.github/workflows/ci.yml`) re-grades the manifest on

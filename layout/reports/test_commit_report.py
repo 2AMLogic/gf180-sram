@@ -21,6 +21,7 @@ vacuously.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -76,6 +77,10 @@ LEGACY_MACRO_SNAPSHOT_SHA256 = (
 DRC_WRITE_TEMPLATE = re.compile(
     r'^\s*commit_report \S+ "\$OUT/(drc-[^"]+\.json)"(.*)$', re.MULTILINE
 )
+# The native-deck macro report's `_note` (issue #849): one single-quoted
+# shell literal, handed to commit_report through --set-format so its
+# placeholders fill from the report's own counts.
+MACRO_NATIVE_NOTE_TEMPLATE = re.compile(r"^MACRO_NATIVE_NOTE='([^']*)'$", re.MULTILINE)
 # A read-only `status` invocation, wrapped in a shell function or not.
 STATUS_CALL = re.compile(
     r"^\s*(?:\w+\(\)\s*\{\s*)?python3 \S+ status\b", re.MULTILINE
@@ -560,11 +565,60 @@ class CommitTest(unittest.TestCase):
                 "drc-column-band.json",
                 "drc-column-abut.json",
                 "drc-native-column-$name.json",
+                "drc-native-macro.json",
             ],
         )
         for report, rest in writes:
             with self.subTest(report=report):
                 self.assertIn("--print", rest)
+
+    def test_generate_sh_macro_native_note_renders_the_committed_note(self):
+        """Issue #849: the native-deck macro report's `_note` is one template
+        in generate.sh (MACRO_NATIVE_NOTE), written through `--set-format`
+        so it cites the report's own counts. Rendered against the committed
+        report, the template must reproduce the committed `_note` byte for
+        byte: the note in the artifact is what the generator writes today,
+        not a hand edit."""
+        text = (HERE / "generate.sh").read_text().replace("\\\n", "")
+        templates = MACRO_NATIVE_NOTE_TEMPLATE.findall(text)
+        self.assertEqual(len(templates), 1, "generate.sh defines one macro-native note")
+        self.assertIn(
+            '--set-format "_note=$MACRO_NATIVE_NOTE"', text,
+            "the native macro write hands commit_report the template, not a literal",
+        )
+        committed = json.loads(
+            (HERE / "drc-native-macro.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(templates[0].format(**committed), committed["_note"])
+
+    @unittest.skipUnless(importlib.util.find_spec("klayout"), "needs KLayout to read GDS")
+    def test_macro_native_sramcore_scope(self):
+        import klayout.db as kdb
+
+        top = "sram_256x32"
+        macro = HERE.parent / "macro" / f"{top}.gds"
+        checker = [sys.executable, str(HERE / "check_sramcore_scope.py")]
+
+        def check(gds):
+            return subprocess.run([*checker, gds, top], capture_output=True, text=True)
+
+        unmarked = check(macro)
+        self.assertEqual(unmarked.returncode, 0, unmarked.stderr)
+
+        layout = kdb.Layout()
+        layout.read(str(macro))
+        marker = layout.create_cell("marker")
+        marker.shapes(layout.layer(108, 5)).insert(kdb.Box(0, 0, 1000, 1000))
+        fixture = self.tmp / "macro.gds"
+        layout.write(str(fixture))
+        outside = check(fixture)
+        self.assertEqual(outside.returncode, 0, outside.stderr)
+
+        layout.cell("sram_64x64_half").insert(kdb.CellInstArray(marker.cell_index(), kdb.Trans()))
+        layout.write(str(fixture))
+        inside = check(fixture)
+        self.assertNotEqual(inside.returncode, 0)
+        self.assertIn("SramCore geometry on 108/5", inside.stderr)
 
     def test_generate_sh_never_calls_the_read_only_status_form(self):
         """Issue #661: generate.sh only ever runs `commit`; each summary is
