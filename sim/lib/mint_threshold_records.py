@@ -507,7 +507,7 @@ def mint(
 |---|---|---|---|---|---|---|---|---|---|
 """
         + "\n".join(rows)
-        + """
+        + f"""
 
 `mu` and `sigma` are the maximum-likelihood probit fit of `P(decided high | s) = Phi((s - mu) / sigma)`; the intervals are profile-likelihood (the threshold is never observed directly, so no sample-standard-deviation interval applies). `errored` counts draws excluded from the fit (a draw whose pair had not resolved to VDD/4 at the sample); `N used` is what the fit saw. `gof p` is the Pearson chi-square goodness-of-fit p-value; `klt yield-threshold` flags it unreliable when an expected count falls below 5 (see the verbatim reports below). A small `gof p` says the counts disagree with the fitted probit, not why; corners below {GOF_FLAG:g} are examined below."""
         + notes
