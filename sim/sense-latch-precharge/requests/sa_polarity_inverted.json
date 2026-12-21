@@ -1213,6 +1213,11 @@
       "unit": "V"
     },
     {
+      "name": "t_sen_rd3C",
+      "spice": ".meas tran t_sen_rd3C WHEN v(xdut.s_en)=1.65 RISE=2",
+      "unit": "s"
+    },
+    {
       "name": "bl_b0_sample_rdA7",
       "spice": ".meas tran bl_b0_sample_rdA7 FIND v(xdut.xxio0.mbl) AT=74n",
       "unit": "V"

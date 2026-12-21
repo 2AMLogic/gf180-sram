@@ -233,6 +233,16 @@ def measurements(leg):
         for b in DIFF_BITS:
             for pin in ("bl", "blb"):
                 meas.append(_find(f"{pin}_b{b}_sen_{short}", f"{latch(b, pin)} WHEN {when}"))
+    # The second read's sense-enable instant, so its samples can be bound to
+    # that cycle's window (read A7's is in TIMING below).
+    other = READS[1][1]
+    meas.append(
+        {
+            "name": f"t_sen_{other}",
+            "spice": f".meas tran t_sen_{other} WHEN {_sense_when(op_index(READ_LABEL[other]))}",
+            "unit": "s",
+        }
+    )
     for b in DIFF_BITS:
         for pin in ("bl", "blb"):
             meas.append(_find(f"{pin}_b{b}_sample_{tag}", f"{latch(b, pin)} {at0}"))
