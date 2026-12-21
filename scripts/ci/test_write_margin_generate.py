@@ -36,9 +36,12 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fixture_dir import exec_capable_dir  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 RUNNER = "sim/pex/write-margin/generate.sh"
@@ -110,36 +113,9 @@ printf '{"tool": "dut/generate.sh", "argv": []}\\n' >> "$WM_LOG"
 '''
 
 
-def exec_capable_dir() -> Path:
-    """A new temporary directory where an executable file really runs: the
-    default temp dir may be mounted noexec."""
-    bases = filter(None, (os.environ.get("TMPDIR"), "/tmp", "/dev/shm",
-                          os.environ.get("XDG_RUNTIME_DIR"),
-                          str(Path.home() / ".cache")))
-    for base in dict.fromkeys(bases):
-        try:
-            tmp = Path(tempfile.mkdtemp(prefix="wm-generate.", dir=os.path.abspath(base)))
-        except OSError:
-            continue
-
-        try:
-            probe = tmp / "probe.sh"
-            probe.write_text("#!/bin/sh\nexit 0\n")
-            probe.chmod(0o755)
-            subprocess.run([str(probe)], capture_output=True, check=True)
-            probe.unlink()
-        except (OSError, subprocess.CalledProcessError):
-            shutil.rmtree(tmp, ignore_errors=True)
-            continue
-        return tmp
-    raise RuntimeError(
-        "test_write_margin_generate: no exec-capable directory for the tool stubs "
-        "(tried TMPDIR, /tmp, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); the runner was NOT run")
-
-
 class Scratch(unittest.TestCase):
     def setUp(self):
-        tmp = exec_capable_dir()
+        tmp = exec_capable_dir("test_write_margin_generate", "wm-generate.", "the runner")
         self.addCleanup(shutil.rmtree, tmp, True)
         self.tree = tmp / "tree"
         self.gen = self.tree / RUNNER

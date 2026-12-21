@@ -2,6 +2,7 @@
 """Generate the Liberty timing views of the 256 x 32 1RW SRAM macro (issue #200).
 
     python3 views/gen_liberty.py [--out-dir DIR] [--timing-record PATH]
+                                 [--pulse-record PATH] [--d-zero-record PATH]
 
 writes, under ``DIR`` (default: this repository's ``views/``),
 * ``liberty/sram_256x32__<corner>.lib`` -- one NLDM Liberty per shipped corner,
@@ -9,8 +10,9 @@ writes, under ``DIR`` (default: this repository's ``views/``),
   ``liberty_corner.py`` states it (``<macro>__<process>_<temp>_<volt>``,
   e.g. ``sram_256x32__ff_n40C_2v97``);
 * ``reports/sram_256x32.liberty-coverage.json`` -- every ratified corner as
-  shipped or omitted with the record's own reason, and the record row behind
-  every number written.
+  shipped or omitted with the record's own reason, the record row behind
+  every number written, and for each shipped corner the tables it does not
+  carry because their bracket was not measured there (``unmeasured``).
 
 and removes a ``liberty/sram_256x32__*.lib`` it did not write this run, so a
 corner that stops shipping never leaves a stale file behind. The output is
@@ -23,12 +25,17 @@ Every number comes from the append-only evidence record
 ``sim/macro-timing/records/20261207-161405-0f6deee1.md`` (issue #559), the
 graded form of the ``klt sim`` reports, and from the CLK pulse-width sweep
 ``sim/min-clock-pulse/records/20261115-010427-185a422.md`` (issue #328) that
-the timing record reuses. Re-grading the raw reports is
-``sim/macro-timing/timing.py``'s job, not a view generator's. The record is
-parsed defensively: a table whose shape is not the one relied on, a corner
-that appears twice or not at all, a summary line that disagrees with its own
-table, and a pulse table that is not exactly the ratified matrix (#585) all
-fail the run; nothing is dropped silently.
+the timing record reuses, and from the record of the ``arc_d_zero`` deck
+``sim/macro-timing/records/20261221-162319-8bb55827.md`` (issue #840: the
+``D`` polarities the first two collections did not exercise). Re-grading the
+raw reports is ``sim/macro-timing/timing.py``'s job, not a view generator's.
+Each record is parsed defensively: a table whose shape is not the one relied
+on, a corner that appears twice or not at all, a summary line that disagrees
+with its own table, and a pulse table that is not exactly the ratified matrix
+(#585) all fail the run; nothing is dropped silently. The ``arc_d_zero``
+record must also state the DUT revision and reduced array of the timing
+record, so a bracket measured on another circuit is never written beside the
+others.
 
 ## Which corners ship
 
@@ -39,6 +46,14 @@ it: a complete sweep whose bracket has no note, a CLK-to-Q row with every arc
 timed and no glitch. Every other ratified corner is written to the coverage
 report as omitted with the record's own text for each deck it lacks, so
 nothing is back-filled.
+
+The ``arc_d_zero`` deck is not one of those: it was measured after the views
+first shipped, and a corner does not stop shipping for lacking it. A shipped
+corner whose ``arc_d_zero`` row is a clean PASS carries that deck's two
+tables beside ``arc_d``'s; any other shipped corner carries neither, and its
+coverage entry lists both under ``unmeasured`` with the cells of its own row,
+so a reader of the coverage report sees which brackets a file lacks and why.
+The ``arc_d`` values are written from the timing record either way.
 
 ## Which end of a bracket is written
 
@@ -71,12 +86,14 @@ Each ``timing()`` group carries the state the deck measured it under as its
 ``when``: ``A`` and ``CEN`` were measured separately in read mode (``GWEN``
 high) and write mode (``GWEN`` low), ``D`` and ``WEN`` in write mode only,
 ``GWEN`` with ``CEN`` low. Only the transition a deck exercised gets a
-constraint table -- ``CEN`` setup for its fall and hold for its rise, ``D``
-setup for a rise and hold for a fall, ``WEN`` the reverse -- because the
-record lists the opposite polarity as not exercised; a reader then reports no
-check for that polarity. The record's "Exercised patterns" rows are pinned
-here, so a deck that changes what it exercises fails this generator instead
-of writing the wrong polarity.
+constraint table -- ``CEN`` setup for its fall and hold for its rise, ``WEN``
+setup for a fall and hold for a rise -- because the record lists the opposite
+polarity as not exercised; a reader then reports no check for that polarity.
+``D`` has two decks: ``arc_d`` gives setup for a rise and hold for a fall
+(the edge captures 1), ``arc_d_zero`` setup for a fall and hold for a rise
+(the edge captures 0), each table from its own deck's bracket. The records'
+"Exercised patterns" rows are pinned here, so a deck that changes what it
+exercises fails this generator instead of writing the wrong polarity.
 """
 
 from __future__ import annotations
@@ -118,7 +135,7 @@ INTERFACE_DECISION = "spec/macro-interface-decision.md"
 LEF = "views/sram_256x32.lef"
 LIB_SUBDIR = "liberty"
 COVERAGE_REPORT = "reports/sram_256x32.liberty-coverage.json"
-SCHEMA = "gf180-sram/liberty-coverage/1"
+SCHEMA = "gf180-sram/liberty-coverage/2"
 CLKQ_LOAD_PF = {"clkq_c20": "0.020", "clkq_c100": "0.100"}
 ARC_TITLE = {
     "arc_a_r": "A (read, GWEN=1)",
@@ -131,6 +148,22 @@ ARC_TITLE = {
     "arc_wen": "WEN (write, per-bit)",
 }
 REQUIRED_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
+# The opposite data polarity of `arc_d` (issue #840), measured after the views
+# first shipped and recorded on its own: `D` setup of a falling input and `D`
+# hold of a rising one. A corner ships without it; where its row is a clean
+# PASS its two brackets are written beside `arc_d`'s, and where it is not the
+# corner's coverage entry lists both tables as unmeasured with the row's own
+# cells.
+D_ZERO_RECORD = "sim/macro-timing/records/20261221-162319-8bb55827.md"
+D_ZERO_DECK = "arc_d_zero"
+D_ZERO_TITLE = "D (write, capturing 0)"
+D_ZERO_EXERCISED = {
+    "`D` (write, capturing 0)": (
+        "setup: `D[i]` falls `1 -> 0`",
+        "hold: `D[i]` rises `0 -> 1`",
+        "a captured bit reads back 0",
+    ),
+}
 CLKQ_HEAD = [
     "Corner",
     "words",
@@ -231,8 +264,24 @@ CONSTRAINT_ARCS = (
             ("rise_constraint", "arc_gwen_w", "hold"),
         ),
     ),
-    ("D", "setup_rising", "!CEN & !GWEN", (("rise_constraint", "arc_d", "setup"),)),
-    ("D", "hold_rising", "!CEN & !GWEN", (("fall_constraint", "arc_d", "hold"),)),
+    (
+        "D",
+        "setup_rising",
+        "!CEN & !GWEN",
+        (
+            ("rise_constraint", "arc_d", "setup"),
+            ("fall_constraint", D_ZERO_DECK, "setup"),
+        ),
+    ),
+    (
+        "D",
+        "hold_rising",
+        "!CEN & !GWEN",
+        (
+            ("fall_constraint", "arc_d", "hold"),
+            ("rise_constraint", D_ZERO_DECK, "hold"),
+        ),
+    ),
     ("WEN", "setup_rising", "!CEN & !GWEN", (("fall_constraint", "arc_wen", "setup"),)),
     ("WEN", "hold_rising", "!CEN & !GWEN", (("rise_constraint", "arc_wen", "hold"),)),
 )
@@ -390,6 +439,16 @@ def clkq_result(row: list[str]) -> dict:
     return {"reasons": reasons} if reasons else {**parsed, "multi": int(multi)}
 
 
+def arc_title(deck: str) -> str:
+    """The title a deck's two bracket columns carry in its record."""
+    return D_ZERO_TITLE if deck == D_ZERO_DECK else ARC_TITLE[deck]
+
+
+def arc_head(deck: str) -> list[str]:
+    """The header of a setup/hold deck's per-corner table."""
+    return ["Corner", "sweep", f"{arc_title(deck)}: T_su", f"{arc_title(deck)}: T_h"]
+
+
 def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]]:
     """`([], {setup: {ns, record}, hold: {...}})` for a clean PASS row -- a
     complete sweep with two clean brackets -- else the row's own cells, each
@@ -399,7 +458,7 @@ def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]
         return [f"sweep {sweep}"], {}
     reasons, values = [], {}
     for kind, text in (("setup", su), ("hold", hold)):
-        title = f"{ARC_TITLE[deck]}: T_{'su' if kind == 'setup' else 'h'}"
+        title = f"{arc_title(deck)}: T_{'su' if kind == 'setup' else 'h'}"
         m = _BRACKET.match(text)
         if (
             not m
@@ -414,24 +473,27 @@ def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]
     return reasons, values
 
 
-def check_exercised(section: str) -> None:
-    """The record must still state the transitions the arc table assumes."""
+def check_exercised(section: str, expected: dict[str, tuple] | None = None) -> None:
+    """The record must still state the transitions the arc table assumes:
+    exactly the rows of `expected` (the #559 record's four when none is
+    given), each stating its pinned text."""
+    expected = EXERCISED if expected is None else expected
     rows = table_rows(section, EXERCISED_SECTION)
     if rows[0] != ["Arc", "Exercised transition", "Not exercised (no measurement)"]:
         raise RecordError(f"{EXERCISED_SECTION}: header is {rows[0]}")
     seen = set()
     for arc, exercised, _not in rows[1:]:
-        if arc not in EXERCISED:
+        if arc not in expected:
             raise RecordError(f"{EXERCISED_SECTION}: unknown arc row {arc!r}")
-        for text in EXERCISED[arc]:
+        for text in expected[arc]:
             if text not in exercised:
                 raise RecordError(
                     f"{EXERCISED_SECTION}: {arc} no longer states {text!r}: {exercised}"
                 )
         seen.add(arc)
-    if seen != set(EXERCISED):
+    if seen != set(expected):
         raise RecordError(
-            f"{EXERCISED_SECTION}: rows for {', '.join(sorted(set(EXERCISED) - seen))} are missing"
+            f"{EXERCISED_SECTION}: rows for {', '.join(sorted(set(expected) - seen))} are missing"
         )
 
 
@@ -527,6 +589,71 @@ _CIRCUIT = re.compile(
 )
 
 
+def record_provenance(text: str, sections: dict[str, str], label: str) -> dict:
+    """``{dut, circuit}`` as a timing record states them: the DUT netlist with
+    the revision it was taken at, and the reduced-array circuit line."""
+    netlist, circuit = (
+        _NETLIST.search(text),
+        _CIRCUIT.search(sections[CONDITIONS_SECTION]),
+    )
+    if not netlist or not circuit:
+        raise RecordError(
+            f"{label}: the netlist provenance or the reduced-array circuit line is not in the shape relied on"
+        )
+    return {
+        "dut": f"{netlist.group(1)} at {netlist.group(2)}",
+        "circuit": f"{circuit.group(1)}, a {circuit.group(2)} stand-in per bit line for the other rows, no wire RC",
+    }
+
+
+def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
+    """``(values, unmeasured)`` of the `arc_d_zero` record over the ratified
+    matrix: `values[cid]` holds the two brackets of a corner whose row is a
+    clean PASS, `unmeasured[cid]` the row's own cells for any other corner.
+
+    Read as defensively as the #559 record: the summary line must count the
+    corners the table has values for, the conditions and the exercised
+    transitions must be the ones the arc table assumes, every ratified corner
+    must have exactly one row, and the record must state the DUT and reduced
+    array of `provenance` (the #559 record's) -- a bracket measured on
+    another circuit is refused, not written beside the others. A row that is
+    measured but not a clean PASS (an open or incomplete sweep, a sentinel
+    bracket) is a corner without the two tables, never a refused record:
+    the views it ships with predate this deck."""
+    text = record.read_text()
+    sections = read_sections(text, record.name)
+    for name in (SUMMARY_SECTION, CONDITIONS_SECTION, EXERCISED_SECTION):
+        if name not in sections:
+            raise RecordError(f"{record.name}: no {name!r} section")
+    summary = parse_summary(sections[SUMMARY_SECTION])
+    check_conditions(sections[CONDITIONS_SECTION])
+    check_exercised(sections[EXERCISED_SECTION], D_ZERO_EXERCISED)
+    stated = record_provenance(text, sections, record.name)
+    if stated != provenance:
+        raise RecordError(
+            f"{record.name}: measured on {stated}, not on the timing record's {provenance}"
+        )
+    heading = f"`{D_ZERO_DECK}`"
+    if heading not in sections:
+        raise RecordError(f"{record.name}: no {heading} section")
+    label = f"{record.name}: {D_ZERO_DECK}"
+    rows = index_rows(table_rows(sections[heading], label), arc_head(D_ZERO_DECK), label)
+    s = summary.get(D_ZERO_DECK)
+    measured = sum(has_values(r[1]) for r in rows.values())
+    if s is None or (s["total"], s["measured"]) != (len(rows), measured):
+        raise RecordError(
+            f"{record.name}: {SUMMARY_SECTION}: {D_ZERO_DECK} reads {s}; its table has {len(rows)} rows, {measured} with values"
+        )
+    values, unmeasured = {}, {}
+    for cid, row in rows.items():
+        reasons, cells = bracket_cells(row, D_ZERO_DECK)
+        if reasons:
+            unmeasured[cid] = " | ".join(reasons)
+        else:
+            values[cid] = cells
+    return values, unmeasured
+
+
 def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
     """``(provenance, values, missing)`` over the ratified matrix:
     `values[cid]` holds every number of a corner each required deck covers
@@ -557,18 +684,7 @@ def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
             raise RecordError(
                 f"{timing.name}: reused pulse row {cid} {got} differs from {PULSE_RECORD} {want}"
             )
-    netlist, circuit = (
-        _NETLIST.search(text),
-        _CIRCUIT.search(sections[CONDITIONS_SECTION]),
-    )
-    if not netlist or not circuit:
-        raise RecordError(
-            f"{timing.name}: the netlist provenance or the reduced-array circuit line is not in the shape relied on"
-        )
-    provenance = {
-        "dut": f"{netlist.group(1)} at {netlist.group(2)}",
-        "circuit": f"{circuit.group(1)}, a {circuit.group(2)} stand-in per bit line for the other rows, no wire RC",
-    }
+    provenance = record_provenance(text, sections, timing.name)
     tables = {}
     for heading, body in sections.items():
         m = _DECK_SECTION.match(heading)
@@ -581,16 +697,7 @@ def collect(timing: Path, pulse: Path) -> tuple[dict, dict, dict]:
             raise RecordError(
                 f"{timing.name}: section {heading!r} disagrees with its deck name"
             )
-        head = (
-            CLKQ_HEAD
-            if deck in CLKQ_LOAD_PF
-            else [
-                "Corner",
-                "sweep",
-                f"{ARC_TITLE[deck]}: T_su",
-                f"{ARC_TITLE[deck]}: T_h",
-            ]
-        )
+        head = CLKQ_HEAD if deck in CLKQ_LOAD_PF else arc_head(deck)
         tables[deck] = index_rows(
             table_rows(body, f"{timing.name}: {deck}"), head, f"{timing.name}: {deck}"
         )
@@ -675,6 +782,8 @@ def corner_tables(cid: str, entry: dict) -> list[dict]:
     ]
     for pin, timing_type, when, arcs in CONSTRAINT_ARCS:
         for table, deck, kind in arcs:
+            if deck == D_ZERO_DECK and deck not in entry:
+                continue  # listed by `unmeasured_tables`, never back-filled
             out.append(
                 {
                     "pin": pin,
@@ -682,7 +791,9 @@ def corner_tables(cid: str, entry: dict) -> list[dict]:
                     "when": when,
                     "table": table,
                     "template": "scalar",
-                    "record_file": "timing_record",
+                    "record_file": "d_zero_record"
+                    if deck == D_ZERO_DECK
+                    else "timing_record",
                     "deck": [deck],
                     "sweep": [kind],
                     "values": [entry[deck][kind]["ns"]],
@@ -709,10 +820,49 @@ def corner_tables(cid: str, entry: dict) -> list[dict]:
     return out
 
 
-def header_lines(cid: str, partner: str, provenance: dict) -> list[str]:
+def unmeasured_tables(reason: str | None) -> list[dict]:
+    """The `arc_d_zero` tables a corner does not carry, each with `reason`,
+    the cells of the corner's own row that keep it from a clean PASS; `[]`
+    for a corner whose row is one (`reason` is None)."""
+    if reason is None:
+        return []
+    return [
+        {
+            "pin": pin,
+            "timing_type": timing_type,
+            "when": when,
+            "table": table,
+            "record_file": "d_zero_record",
+            "deck": deck,
+            "sweep": kind,
+            "reason": reason,
+        }
+        for pin, timing_type, when, arcs in CONSTRAINT_ARCS
+        for table, deck, kind in arcs
+        if deck == D_ZERO_DECK
+    ]
+
+
+def header_lines(
+    cid: str, partner: str, provenance: dict, d_zero: bool = False
+) -> list[str]:
     """The leading comment block: where every number comes from, under what
-    conditions it was measured, what is and is not written, and how to use it."""
+    conditions it was measured, what is and is not written, and how to use it.
+    `d_zero` says whether this corner carries the `arc_d_zero` brackets: the
+    `D` polarities a reader gets a check for are stated as the file has them."""
     vdd = corner_parts(cid)[2]
+    d_use = (
+        "D carries both polarities: its setup is checked for a rise and for a fall into the edge, its hold "
+        "for a fall and for a rise out of it. Only the polarity a deck exercised carries a constraint "
+        "elsewhere, so a reader reports no check for a CEN rise (setup) or fall (hold) or a WEN rise (setup) "
+        "or fall (hold)"
+        if d_zero
+        else "Only the polarity each deck exercised carries a constraint, "
+        "so a reader reports no check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise (hold), "
+        "or a WEN rise (setup) or fall (hold) -- the D fall (setup) and rise (hold) brackets of "
+        f"{D_ZERO_RECORD} are not a clean measurement at this corner and are listed as unmeasured in the "
+        "coverage report"
+    )
     paragraphs = [
         f"Liberty timing view: {MACRO}, corner {liberty_corner(cid)} (gf180-sram issue #200). "
         f"sim/ corner id {cid}, supply {vdd} V. Logic-library partner: {partner}.",
@@ -720,6 +870,8 @@ def header_lines(cid: str, partner: str, provenance: dict) -> list[str]:
         f"{TIMING_RECORD} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
         f"{PULSE_RECORD} (issue #328: the external CLK high/low widths); "
+        f"{D_ZERO_RECORD} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
+        "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
         f"views/{COVERAGE_REPORT} (the record row behind each value).",
         "Characterization conditions (the record's own): CLK 10 ns high / 10 ns low, 0.1 ns linear input ramps "
@@ -738,10 +890,8 @@ def header_lines(cid: str, partner: str, provenance: dict) -> list[str]:
         "moved A[0], A[1], A[3], A[4], A[7] as a group and each D / WEN bit supplied one grid offset, so "
         "bit-to-bit equivalence is not shown.",
         "Use: CEN and GWEN select the arc by `when`; set_case_analysis 0 CEN and set_case_analysis 1 GWEN "
-        "(read) or 0 GWEN (write) resolves them. Only the polarity each deck exercised carries a constraint, "
-        "so a reader reports no check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise (hold), "
-        "or a WEN rise (setup) or fall (hold); a GWEN rise is checked against the read bracket and a GWEN "
-        "fall against the write bracket.",
+        f"(read) or 0 GWEN (write) resolves them. {d_use}; a GWEN rise is checked against the read bracket "
+        "and a GWEN fall against the write bracket.",
     ]
     out: list[str] = []
     for paragraph in paragraphs:
@@ -796,7 +946,12 @@ def render_liberty(
         ["/*"]
         + [
             f" * {line}" if line else " *"
-            for line in header_lines(cid, partner, provenance)
+            for line in header_lines(
+                cid,
+                partner,
+                provenance,
+                any(D_ZERO_DECK in t["deck"] for t in tables),
+            )
         ]
         + [" */"]
     )
@@ -885,11 +1040,16 @@ def coverage_report(
     missing: dict,
     interface: dict,
     area: str,
+    unmeasured: dict[str, str] | None = None,
 ) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
     with the tables its Liberty file is rendered from (`tables`, keyed by
     corner id) at the `file` path it is written to -- `generate_views` walks
-    these entries -- or omitted with the record's own `missing` text."""
+    these entries -- or omitted with the record's own `missing` text. Every
+    shipped corner states its `unmeasured` tables: the `arc_d_zero` brackets
+    it does not carry, each with the cells of its own row (`unmeasured`, by
+    corner id), and an empty list where both are written."""
+    unmeasured = unmeasured or {}
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
@@ -909,6 +1069,7 @@ def coverage_report(
                     **base,
                     "file": f"{LIB_SUBDIR}/{MACRO}__{liberty_corner(cid)}.lib",
                     "tables": tables[cid],
+                    "unmeasured": unmeasured_tables(unmeasured.get(cid)),
                 }
             )
     report = {
@@ -918,6 +1079,7 @@ def coverage_report(
         "sources": {
             "timing_record": TIMING_RECORD,
             "pulse_record": PULSE_RECORD,
+            "d_zero_record": D_ZERO_RECORD,
             "interface_decision": INTERFACE_DECISION,
             "lef": LEF,
         },
@@ -949,16 +1111,30 @@ def coverage_report(
 
 
 def generate_views(
-    out_dir: Path, timing: Path, pulse: Path, interface_path: Path, lef_path: Path
+    out_dir: Path,
+    timing: Path,
+    pulse: Path,
+    interface_path: Path,
+    lef_path: Path,
+    d_zero: Path | None = None,
 ) -> tuple[list[Path], str]:
     """Write `liberty/` and the coverage report under `out_dir`: the paths
     written and the summary line the CLI prints, whose counts are the report's
     own, never read back from the file. The coverage report is built first, in
     memory: each shipped corner's tables are built once into its entry, and
     that entry's own `file` path and `tables` are what its Liberty file is
-    written from, so the report never names a file the run did not write."""
+    written from, so the report never names a file the run did not write.
+    `d_zero` is the `arc_d_zero` record (the committed one when not given):
+    a shipped corner takes its two brackets from a clean PASS row there and
+    is listed as not carrying them otherwise."""
     interface = interface_mapping(interface_path)
     provenance, values, missing = collect(timing, pulse)
+    zero_values, zero_unmeasured = collect_d_zero(
+        ROOT / D_ZERO_RECORD if d_zero is None else d_zero, provenance
+    )
+    for cid, entry in values.items():
+        if cid in zero_values:
+            entry[D_ZERO_DECK] = zero_values[cid]
     widths = pin_widths()
     if widths != {"A": 8, "D": 32, "WEN": 32, "Q": 32}:
         raise RecordError(
@@ -966,7 +1142,9 @@ def generate_views(
         )
     area = lef_area(lef_path)
     per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
-    coverage = coverage_report(provenance, per_corner, missing, interface, area)
+    coverage = coverage_report(
+        provenance, per_corner, missing, interface, area, zero_unmeasured
+    )
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
@@ -1018,6 +1196,12 @@ def main(argv=None) -> int:
         help="the sim/min-clock-pulse record to read",
     )
     ap.add_argument(
+        "--d-zero-record",
+        type=Path,
+        default=ROOT / D_ZERO_RECORD,
+        help="the sim/macro-timing record of the arc_d_zero deck to read",
+    )
+    ap.add_argument(
         "--interface-decision",
         type=Path,
         default=ROOT / INTERFACE_DECISION,
@@ -1032,7 +1216,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         _written, summary = generate_views(
-            a.out_dir, a.timing_record, a.pulse_record, a.interface_decision, a.lef
+            a.out_dir,
+            a.timing_record,
+            a.pulse_record,
+            a.interface_decision,
+            a.lef,
+            a.d_zero_record,
         )
     except (RecordError, OSError, KeyError, ValueError) as exc:
         print(f"FAIL: {type(exc).__name__}: {exc}")
