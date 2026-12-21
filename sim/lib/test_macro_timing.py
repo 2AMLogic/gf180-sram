@@ -7,7 +7,8 @@ contract (where an input transition lands, what each trial samples) and the
 grader's contract (50 %-of-VDD crossing delays, PASS/FAIL/OPEN verdicts, the
 setup/hold bracket and its sentinels, and since #582 the fail-closed join of
 report rows to the matrix: a corner carried twice is OPEN by name in either
-row order and an off-grid supply fills no row), not physical evidence, and
+row order and an off-grid supply or temperature fills no row), not physical
+evidence, and
 nothing here may be quoted as a measurement.
 
 Run: python3 sim/lib/test_macro_timing.py   (or via `npm run test`)
@@ -829,6 +830,44 @@ class GradeTest(unittest.TestCase):
         self.assertIn("RESULT: tt_25c_3.30v clkq_c20 OPEN (not collected)", out)
         self.assertEqual(sum(" PASS " in ln for ln in out.splitlines()), 26)
 
+    # (matrix axes of the row, the fractional temperature beside it, the row's id)
+    FRACTIONAL = ((("tt", 25, 3.3), 25.75, "tt_25c_3.30v"), (("ff", -40, 2.97), -40.5, "ff_-40c_2.97v"))
+
+    def test_fractional_temperature_does_not_fill_the_nearest_matrix_row(self):
+        """#841: a 25.75 C row is not the 25 C corner, nor a -40.5 C row the
+        -40 C one (truncating the temperature toward zero joined each to the
+        grid point beside it): the row it would have filled is not collected."""
+        for axes, temp, cid in self.FRACTIONAL:
+            with self.subTest(temp=temp):
+                _, rep = self.clkq_corner()
+                off = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == axes)
+                off["temperature_c"] = temp
+                self.assertEqual(dict(mt.matrix_rows(rep))[cid], [])
+                with redirect_stdout(io.StringIO()) as stdout:
+                    self.assertEqual(mt.check_klt(rep), 2)
+                out = stdout.getvalue()
+                self.assertIn(f"RESULT: {cid} clkq_c20 OPEN (not collected)", out)
+                self.assertEqual(sum(" PASS " in ln for ln in out.splitlines()), 26)
+
+    def test_matrix_row_stays_collected_beside_a_fractional_neighbour(self):
+        """With both temperatures in the report the matrix row is its own one
+        row -- graded, not OPEN as a duplicate of its neighbour -- in either
+        row order."""
+        for axes, temp, cid in self.FRACTIONAL:
+            for first in (False, True):
+                with self.subTest(temp=temp, off_grid_first=first):
+                    _, rep = self.clkq_corner()
+                    on = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == axes)
+                    neighbour = dict(copy.deepcopy(on), temperature_c=temp, measurements=[])
+                    rep["corners"].insert(0 if first else len(rep["corners"]), neighbour)
+                    self.assertEqual(dict(mt.matrix_rows(rep))[cid], [on])
+                    with redirect_stdout(io.StringIO()) as stdout:
+                        self.assertEqual(mt.check_klt(rep), 0)
+                    lines = stdout.getvalue().splitlines()
+                    self.assertTrue(any(ln.startswith(f"RESULT: {cid} clkq_c20 PASS ") for ln in lines), lines)
+                    self.assertEqual(sum(" clkq_c20 PASS " in ln for ln in lines), 27)
+                    self.assertEqual(lines[-1], "RESULT: clkq_c20 = PASS over 27 corners from 1 report")
+
 
 def lost(corner, code="lost_shard"):
     """A report corner as the fleet returns an unrun unit: `error`, no values."""
@@ -887,6 +926,21 @@ class FollowupTest(unittest.TestCase):
         self.assertEqual(strip(req), strip(mt.klt_request(dk)))
         self.assertEqual(req["netlist"], "../../testbench/tb_macro_timing_arc_d.klt.spice")
         self.assertEqual(mt.uncollected(picked), ["tt_25c_2.97v", "tt_125c_2.97v", "ss_25c_3.30v"])
+
+    def test_followup_recollects_a_corner_measured_at_a_fractional_temperature(self):
+        """#841: a report whose -40 C row was measured at -40.5 C has no values
+        for the ratified corner, so the follow-up names that corner at its own
+        grid temperature."""
+        dk, rep = deck_stub("arc_d")
+        off = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == ("ff", -40, 2.97))
+        off["temperature_c"] = -40.5
+        with tempfile.TemporaryDirectory() as td:
+            picked = mt.merged(write_reps([rep], td))["arc_d"][3]
+        self.assertEqual(mt.uncollected(picked), ["ff_-40c_2.97v"])
+        self.assertEqual(
+            mt.followup_request(dk, picked, mt.FOLLOWUP_DIR)["corners"],
+            {"units": [{"process": {"name": "ff", "sections": ["ff"]}, "supply_v": {"vvdd": 2.97}, "temperature_c": -40}]},
+        )
 
     def test_followup_is_none_once_every_corner_has_values(self):
         # a measured failure is a result: kept, never re-run
