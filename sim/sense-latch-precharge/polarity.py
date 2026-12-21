@@ -29,8 +29,8 @@ Both bodies are `sim/macro-smoke/smoke.py`'s `gen_klt()` verbatim (imported,
 not forked), so the baseline leg runs at exactly the operating point the
 functional smoke grades. The measurement set, shared by both legs:
 
-- every sampled `Q` word of the smoke stimulus (`q{b}_op{i}`, the shared
-  names, so `klt_bench.grade_ops_corner` grades it), including the masked
+- every sampled `Q` word of the smoke stimulus (`q{b}_op{i}`, decoded by
+  `klt_bench.read_word` from the exact requested names), including the masked
   write and its readback;
 - `q_write` and `q_read`: `INTEG i(vvdd)` over the same edge-to-edge cycle
   windows `sim/access-power` integrates (imported from `access_power.py`);
@@ -89,7 +89,6 @@ from corner_matrix import LIB_SECTION  # noqa: E402
 from deck_adapter import SPICEINIT_TEXT  # noqa: E402
 from klt_bench import (  # noqa: E402
     base_request,
-    grade_ops_corner,
     index_corners,
     q_probes,
     read_word,
@@ -422,33 +421,37 @@ def grade_leg(leg, report):
     vals = res["vals"] = values(corner)
     tag = READS[0][1]
 
-    # Grade and display from `vals`, so both see the same samples.
-    graded = dict(corner, measurements=[{"name": n, "value": v} for n, v in vals.items()])
-    words = grade_ops_corner(graded, smoke.OPS)
+    # Grade and display the same 32 requested names for each sampled word.
+    # Missing samples and measured failures are independent findings.
     res["words"] = {}
     bad_bits = []
+    missing_bits = []
+    words_bad = 0
     for i, o in enumerate(smoke.OPS):
         if o[6] is None:
             continue
         probes = [vals.get(f"q{b}_op{i}") for b in range(32)]
         word, undefined, unmeasured = read_word(probes, vdd)
         unresolved = []
+        word_failures = []
         for b, v in enumerate(probes):
             if v is None:
-                bad_bits.append(f"op{i} b{b} unmeasured")
+                missing_bits.append(f"op{i} b{b} unmeasured")
                 unresolved.append(f"b{b}")
             elif level(v, vdd) == "mid":
-                bad_bits.append(f"op{i} b{b} undefined ({v:.4f} V)")
+                word_failures.append(f"op{i} b{b} undefined ({v:.4f} V)")
                 unresolved.append(f"b{b}")
-            elif (level(v, vdd) == "high") != bool((o[6] >> b) & 1):
-                bad_bits.append(f"op{i} b{b} wrong ({v:.4f} V)")
+            elif (word ^ o[6]) & (1 << b):
+                word_failures.append(f"op{i} b{b} wrong ({v:.4f} V)")
+        words_bad += bool(word_failures)
+        bad_bits.extend(word_failures)
         res["words"][f"op{i}"] = (
             f"unresolved({_some(unresolved)})" if undefined or unmeasured else f"0x{word:08X}"
         )
-    if words["status"] == "FAIL":
-        res["fail"].append(f"words_bad={words['words_bad']}: {_some(bad_bits)}")
-    elif words["status"] == "OPEN":
-        res["open"].append(f"unmeasured_q_bits={words['unmeasured_bits']}: {_some(bad_bits)}")
+    if bad_bits:
+        res["fail"].append(f"words_bad={words_bad}: {_some(bad_bits)}")
+    if missing_bits:
+        res["open"].append(f"unmeasured_q_bits={len(missing_bits)}: {_some(missing_bits)}")
     res["sample"] = {
         f"b{b}_{tag}": _diff(vals, f"bl_b{b}_sample_{tag}", f"blb_b{b}_sample_{tag}")
         for b in DIFF_BITS
@@ -522,7 +525,7 @@ def leg_lines(res):
     """The `RESULT:` lines of one graded leg."""
     leg = res["leg"]
     label = report_label(*nominal_key())
-    reasons = res["fail"] or res["open"]
+    reasons = res["fail"] + res["open"]
     detail = "; ".join(reasons) if reasons else "words_bad=0 unmeasured=0"
     out = [f"RESULT: {leg} {label} {res['status']} ({detail})"]
     for off in res["off_grid"]:

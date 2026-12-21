@@ -680,6 +680,45 @@ class TestGraderFailsClosed(unittest.TestCase):
         self.check(leg_report("baseline", **{"q0_op3": 1.7}), leg_report("inverted"), 1,
                    "words_bad=1")
 
+    def test_alternate_q_spelling_cannot_fill_a_missing_requested_probe(self):
+        for leg in pol.LEGS:
+            for alias in ("q00_op3", "q0_op03"):
+                with self.subTest(leg=leg, alias=alias):
+                    reports = {name: leg_report(name) for name in pol.LEGS}
+                    for m in reports[leg]["corners"][0]["measurements"]:
+                        if m["name"] == "q0_op3":
+                            m["name"] = alias
+                    lines = self.check(reports["baseline"], reports["inverted"], 2,
+                                       "unmeasured_q_bits=1: op3 b0 unmeasured")
+                    self.assertIn("op3=unresolved(b0)", line(lines, leg, "words"))
+
+    def test_alternate_q_spelling_cannot_override_a_wrong_requested_probe(self):
+        for leg in pol.LEGS:
+            for alias in ("q00_op3", "q0_op03"):
+                with self.subTest(leg=leg, alias=alias):
+                    reports = {name: leg_report(name) for name in pol.LEGS}
+                    reports[leg] = leg_report(leg, q0_op3=0.0)
+                    reports[leg]["corners"][0]["measurements"].append(
+                        {"name": alias, "value": VDD}
+                    )
+                    lines = self.check(reports["baseline"], reports["inverted"], 1,
+                                       "words_bad=1: op3 b0 wrong (0.0000 V)")
+                    self.assertIn("op3=0xDEADBEEE", line(lines, leg, "words"))
+
+    def test_missing_q_bit_does_not_hide_measured_word_failure(self):
+        for leg in pol.LEGS:
+            for value, problem, word in ((0.0, "wrong", "0xDEADBEEE"),
+                                         (1.7, "undefined", "unresolved(b0)")):
+                with self.subTest(leg=leg, problem=problem):
+                    reports = {name: leg_report(name) for name in pol.LEGS}
+                    reports[leg] = leg_report(leg, q0_op3=value, q7_op9=None)
+                    lines = self.check(reports["baseline"], reports["inverted"], 1,
+                                       f"words_bad=1: op3 b0 {problem}",
+                                       "unmeasured_q_bits=1: op9 b7 unmeasured",
+                                       "RESULT: sense_latch_precharge = FAIL over 2 legs (0 open, 1 fail)")
+                    self.assertIn(f"op3={word}", line(lines, leg, "words"))
+                    self.assertIn("op9=unresolved(b7)", line(lines, leg, "words"))
+
     def test_non_physical_charge_fails(self):
         self.check(leg_report("baseline", **{"q_write": 0.0}), leg_report("inverted"), 1,
                    "q_write=0 C non-physical")

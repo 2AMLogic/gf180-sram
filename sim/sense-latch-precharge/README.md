@@ -9,11 +9,12 @@ whenever no access is in flight"). This directory measures what the committed
 wiring does to a read and a write, against a simulation-only copy of the
 netlist in which the latch gate follows `wl_en` instead.
 
-**A recorded quantity, with no pass threshold.** None is proposed, and no
-file under `design/`, `layout/`, `spec/`, `signoff/` or `views/` changes: the
-second leg exists only as a generated netlist. What the number does *not*
-cover is in the record's "Limits", and the first item is the one to read
-before quoting any of it: one corner.
+**A recorded quantity, with no pass threshold.** The second leg exists only
+as a generated netlist. The testbench attestation and generated `signoff/`
+manifest and report were updated to include the new benches. This corrects
+the scope statement in the current measurement record,
+[`20261221-204412-771e5be`](records/20261221-204412-771e5be.md).
+Its "Limits" describe the scope of the measurement, starting with one corner.
 
 | File | What |
 |---|---|
@@ -61,7 +62,8 @@ equals the access-power deck's, which the record cites.
 Per leg, at `tt` / 3.30 V / 25 C:
 
 - every sampled `Q` word of the smoke stimulus, including the masked write
-  and its readback, under the smoke probe names so the shared grader applies;
+  and its readback, decoded using the shared `read_word` function and the
+  exact requested smoke probe names;
 - `q_write` and `q_read`, `INTEG i(vvdd)` over the same edge-to-edge windows
   `sim/access-power` uses (imported from `access_power.py`, never re-typed):
   `q = -INTEG(i(vvdd))`, `E = q x VDD`;
@@ -93,9 +95,13 @@ per leg, the inverted-minus-baseline deltas, and a rollup:
 | a sampled word wrong or undefined; a non-physical charge; a gate not at its claimed rail (the committed wiring passed off as `inverted` fails here) | `FAIL` |
 
 A corner outside the nominal point is reported `OPEN` on a `coverage` line.
-A zero differential is printed `sign_ok=no_sign`. A word with an unmeasured or
+A zero differential is printed `sign_ok=no_sign`. Word grading and display use
+the same 32 exact requested probe names per sampled operation. An alternate
+spelling cannot substitute for a requested probe. A word with an unmeasured or
 undefined bit prints as `unresolved(<bits>)`, and the leg's status line names
-the operation and bit. A differential whose sign disagrees with the stored bit is printed
+the operation and bit. A measured word failure takes precedence over missing
+samples, and the status line reports both findings when present. A differential
+whose sign disagrees with the stored bit is printed
 (`sign_ok=0`), not failed: the sampled words decide function. A leg with a
 wrong word still prints its energies, because a changed word is a result to
 record. Exit `1` on any `FAIL`, `2` if only `OPEN` remains, `0` otherwise.
