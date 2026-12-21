@@ -28,9 +28,10 @@ nothing but the two supply straps (issue #867). The array halves' N-well and
 diffusion reach their own edges, and a standard-cell row that ends at the macro
 puts its end cap's N-well, drawn 2.93 um past the end cap's boundary, past the
 outline: with no margin it landed on them (112 N-well violations in the routed
-wrapper of ``views/route/``). The margin keeps everything the macro draws
-2.93 + 0.6 um (NW.2a, N-well spacing) from a neighbour's well drawn right up to
-the outline.
+wrapper of ``views/route/``). With the margin, an abutting end cap leaves
+0.67 um between the wells, which meets NW.2a at the same potential under the
+GF180 low-voltage rules. At different potentials the end cap needs a
+0.73 um boundary gap to meet NW.2b.
 
 * Two 64-column halves of the array (``layout/sram_256x32/generate.py``, the
   generator that drew ``layout/sram_64x128/sram_64x128_array.gds``) around the
@@ -125,9 +126,10 @@ BOT_CH = 16.0                                 # control bottom channel
 # array halves' N-well and diffusion reach the macro's sides, and a
 # standard-cell row that ends at the outline puts its end cap's N-well on them:
 # gf180mcu_fd_sc_mcu9t5v0__endcap is 1.12 um wide and draws its N-well 2.93 um
-# past its own boundary. That reach, plus NW.2a's 0.6 um N-well spacing between
-# wells that do not merge, plus 0.07 um, so an end cap may abut the outline and
-# its well still stops clear of everything the macro draws.
+# past its own boundary. At abutment the 3.6 um margin leaves 0.67 um between
+# the wells, enough for NW.2a's 0.6 um at the same potential under the GF180
+# low-voltage rules. At different potentials a 0.73 um boundary gap is
+# needed to meet NW.2b's 1.4 um.
 SIDE_MARGIN = 3.6
 
 # Band control nets (macro net -> io_slice bus label); precharge buses carry csel only

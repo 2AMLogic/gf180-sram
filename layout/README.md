@@ -360,11 +360,13 @@ array halves' N-well reached the side edges and their diffusion came within
 0.16 um of them, and a stock place-and-route flow's row end caps — whose own
 N-well is drawn 2.93 um past the end cap's boundary — landed on them: 112
 N-well violations in the routed wrapper (`views/route/README.md`, "DRC of
-the merged GDS"). The margin is that reach plus NW.2a's 0.6 um between wells
-that do not merge, so an end cap may abut the outline. The GDS grew 7.2 um
-wide, every pin moved 3.6 um in the macro's frame, and the socket, the LEF
-and the layout reports were regenerated with it; no device, net or pin
-changed.
+the merged GDS"). Under the GF180 low-voltage rules, direct abutment of the
+stock end cap leaves 0.67 um between the wells and meets NW.2a's 0.6 um at
+the same potential. At different potentials NW.2b requires 1.4 um, so the end
+cap must stand at least 0.73 um from the outline. The GDS grew 7.2 um wide,
+every pin moved 3.6 um in the macro's frame, and the socket, LEF and layout
+reports were regenerated with it. The design preserves the devices, nets
+and pins.
 
 **Pins.** `macro/check_pins.py` checks the GDS labels against the 109-name list
 `design/check_macro_pins.py` derives from

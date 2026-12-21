@@ -33,15 +33,16 @@ is **DRC clean** under the curated deck at this placement: standard cells,
 row end caps and routing over the macro GDS, 75 rules checked, none
 violated.
 
-**Keep-away for an integrator: none, up to the margin.** A neighbour's
-N-well may reach 3.0 um past the macro's outline before it comes within
-NW.2a's 0.6 um of the macro's well (2.2 um if the two wells are at different
-potentials, NW.2b's 1.4 um). `gf180mcu_fd_sc_mcu9t5v0`'s end cap draws its
-N-well 2.93 um past its own boundary, so at the same potential a row of that
-library may be cut anywhere, at the outline included. A neighbour whose well
-reaches further needs that further reach minus 3.0 um of clearance from the
-outline, and nothing in the request can state it (klayout-tools#10203, below).
-"DRC of the merged GDS" has the measurement.
+**Lateral keep-away for an integrator.** Measure the neighbour's N-well
+overhang from its own boundary toward the macro. The minimum gap between
+the boundaries is `max(0, overhang + required well spacing - 3.6 um)`.
+For the GF180 low-voltage rules, use `max(0, overhang - 3.0 um)` for wells
+at the same potential (NW.2a, 0.6 um spacing), and
+`max(0, overhang - 2.2 um)` for wells at different potentials (NW.2b,
+1.4 um spacing). The `gf180mcu_fd_sc_mcu9t5v0` end cap has a 2.93 um
+overhang. It can abut the macro at the same well potential and needs a
+0.73 um boundary gap at a different potential. See [DRC of the merged GDS](#drc-of-the-merged-gds)
+for the measured clearances and the flow's row-cut limitation.
 
 ## What was run
 
@@ -229,9 +230,10 @@ edge.
 **What changed (issue #867).** `layout/macro/generate.py` places everything
 it draws `SIDE_MARGIN` = 3.6 um inside the left and right edges of the
 outline; only the two supply straps cross the margin, along the top edge.
-The margin is the end cap's 2.93 um reach, plus NW.2a's 0.6 um of N-well
-spacing between wells that do not merge, plus 0.07 um: an end cap may abut
-the outline and its well still stops clear of everything the macro draws.
+The margin leaves 0.67 um of N-well spacing when the stock end cap abuts
+the outline. Under the GF180 low-voltage rules, that meets NW.2a's 0.6 um
+for wells at the same potential. For different potentials, NW.2b requires
+1.4 um between the wells, so this end cap needs a 0.73 um boundary gap.
 The macro's bounding box grew from 669.330 to 676.530 um wide, every pin
 moved 3.6 um right in its own frame, and the GDS, the socket, the LEF, the
 Liberty views' `area` and the layout reports were regenerated together
@@ -296,9 +298,10 @@ crash instead of a named error is
 
 **Does not prove:**
 
-* **Other neighbours.** One whose N-well reaches more than 3.0 um past its
-  own boundary toward the macro (2.2 um at another potential) violates
-  NW.2a unless it is held off the outline; no such neighbour was placed.
+* **Other neighbours.** At direct abutment, a well overhang greater than
+  3.0 um at the same potential violates NW.2a. At a different potential,
+  an overhang greater than 2.2 um violates NW.2b. The integration guidance
+  above gives the required boundary gap for each case.
 * **Timing.** No Liberty view was linked.
 * **Antenna safety.** The LEF has no antenna properties.
 * **An LVS-clean block.** The wrapper was not extracted or compared.

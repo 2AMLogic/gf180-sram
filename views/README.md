@@ -31,16 +31,18 @@ The record, with what it does not prove, is `route/README.md`.
 `route/check_route.py` holds the committed DEF and reports to it in CI
 (`npm run test:route`) and in `./views/verify.sh` (step 8).
 
-**Keep-away for an integrator: none, up to the margin.** A neighbour's
-N-well may reach 3.0 um past the macro's outline before it comes within
-NW.2a's 0.6 um of the macro's well; 2.2 um if the two wells are at different
-potentials (NW.2b, 1.4 um). `gf180mcu_fd_sc_mcu9t5v0`'s end cap draws its
-well 2.93 um past its own boundary, so at the same potential a row of that
-library may be cut anywhere, at the outline included, and at another
-potential its end cap must stay 0.73 um from the outline
-(`route/README.md`, "DRC of the merged GDS"). The abstract carries this in
-its `SIZE` only: it has no `Nwell` obstruction a tool could enforce the
-distance with.
+**Lateral keep-away for an integrator.** Measure the neighbour's N-well
+overhang from its own boundary toward the macro. The minimum gap between
+the boundaries is `max(0, overhang + required well spacing - 3.6 um)`.
+For the GF180 low-voltage rules, use `max(0, overhang - 3.0 um)` for wells
+at the same potential (NW.2a, 0.6 um spacing), and
+`max(0, overhang - 2.2 um)` for wells at different potentials (NW.2b,
+1.4 um spacing). The `gf180mcu_fd_sc_mcu9t5v0` end cap has a 2.93 um
+overhang. It can abut the macro at the same well potential and needs a
+0.73 um boundary gap at a different potential. The LEF `SIZE` includes the
+3.6 um margin. Apply the keep-away when placing neighbours because the LEF
+has no `Nwell` obstruction. See [DRC of the merged GDS](route/README.md#drc-of-the-merged-gds)
+for the measured clearances.
 
 ## Status (2026-12-21): Liberty timing views of the full 1RW macro
 
