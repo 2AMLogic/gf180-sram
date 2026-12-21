@@ -3116,6 +3116,7 @@ bl_b0_sen_rd3c      =  2.17452e+00
 blb_b0_sen_rd3c     =  3.10939e+00
 bl_b4_sen_rd3c      =  3.14001e+00
 blb_b4_sen_rd3c     =  2.01905e+00
+t_sen_rd3c          =   8.76638e-08
 bl_b0_sample_rda7   =  3.29991e+00
 blb_b0_sample_rda7  =  3.29991e+00
 bl_b4_sample_rda7   =  3.29991e+00

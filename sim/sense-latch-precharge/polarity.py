@@ -4,6 +4,7 @@ nominal-corner measurement (issue #854).
 
     polarity.py gen-klt [--check]          # bodies, requests and the inverted DUT copy
     polarity.py check-klt <baseline.json> <inverted.json>
+    polarity.py retain <klt-sim-report.json>...            # host paths out of fresh evidence
 
 `sa_latch`'s MPE1 and MPE2 pull the muxed bit-line pair to VDD. Their common
 gate (`eqn`) is wired to the I/O slice port `wl_en_n`, which the macro top
@@ -45,11 +46,13 @@ functional smoke grades. The measurement set, shared by both legs:
   reads of opposite data on those bits ("read A7" = `0xDEADBEEF`, "read 3C" =
   `0x12345678`), and at the first read's `Q` sample instant;
 - the `VDD/2` crossing times of `wl_en`, `s_en` and `q_clk` in the "read A7"
-  cycle, which is where a change in control-net loading shows.
+  cycle, which is where a change in control-net loading shows, and of `s_en`
+  in the "read 3C" cycle, so that read's samples are bound to their cycle.
 
 Grading is fail-closed. A leg is OPEN if its report lacks the nominal corner,
-carries it more than once, or is missing any measurement, or if a crossing
-falls outside its own cycle window; FAIL if a sampled word is wrong or
+carries it more than once, or is missing any measurement (a repeated name
+counts as missing, `Q` probes included), or if a crossing falls outside its own
+cycle window (that read's differentials are then withheld); FAIL if a sampled word is wrong or
 undefined, a charge is non-physical, or the gate is not at the rail its leg's
 name claims (a report of the committed wiring passed off as `inverted` fails
 here). The sign convention lives in this file: the differential is
@@ -108,6 +111,9 @@ READS = (("read A7", "rdA7"), ("read 3C", "rd3C"))
 READ_LABEL = {tag: label for label, tag in READS}
 # measurement tag -> (control net, the pulse whose rising-edge ordinal it takes)
 TIMING = (("wlen", "wl_en", "wl_en"), ("sen", "s_en", "s_en"), ("qclk", "q_clk", "q_clk"))
+
+# Every recorded crossing as `<control>_<read tag>` (measurement `t_<key>`).
+CROSSINGS = tuple(f"{name}_{READS[0][1]}" for name, _, _ in TIMING) + (f"sen_{READS[1][1]}",)
 
 COMMITTED_DUT = "sim/macro-smoke/testbench/sram_256x32.noarray.spice"
 COMMITTED_DUT_TEXT = (REPO_ROOT / COMMITTED_DUT).read_text()
@@ -374,6 +380,11 @@ def level(v, vdd):
     return "low" if v < RAIL * vdd else "mid"
 
 
+def _some(items, limit=8):
+    more = [f"+{len(items) - limit} more"] if len(items) > limit else []
+    return ", ".join(items[:limit] + more)
+
+
 def _v(v):
     return "unmeasured" if v is None else f"{v:.4f}"
 
@@ -410,22 +421,33 @@ def grade_leg(leg, report):
     vals = res["vals"] = values(corner)
     tag = READS[0][1]
 
-    words = grade_ops_corner(corner, smoke.OPS)
+    # Grade and display from `vals`, so both see the same samples.
+    graded = dict(corner, measurements=[{"name": n, "value": v} for n, v in vals.items()])
+    words = grade_ops_corner(graded, smoke.OPS)
     res["words"] = {}
+    bad_bits = []
     for i, o in enumerate(smoke.OPS):
-        if o[6] is not None:
-            word, _, _ = read_word([vals.get(f"q{b}_op{i}") for b in range(32)], vdd)
-            res["words"][f"op{i}"] = word
+        if o[6] is None:
+            continue
+        probes = [vals.get(f"q{b}_op{i}") for b in range(32)]
+        word, undefined, unmeasured = read_word(probes, vdd)
+        unresolved = []
+        for b, v in enumerate(probes):
+            if v is None:
+                bad_bits.append(f"op{i} b{b} unmeasured")
+                unresolved.append(f"b{b}")
+            elif level(v, vdd) == "mid":
+                bad_bits.append(f"op{i} b{b} undefined ({v:.4f} V)")
+                unresolved.append(f"b{b}")
+            elif (level(v, vdd) == "high") != bool((o[6] >> b) & 1):
+                bad_bits.append(f"op{i} b{b} wrong ({v:.4f} V)")
+        res["words"][f"op{i}"] = (
+            f"unresolved({_some(unresolved)})" if undefined or unmeasured else f"0x{word:08X}"
+        )
     if words["status"] == "FAIL":
-        res["fail"].append(f"words_bad={words['words_bad']}")
+        res["fail"].append(f"words_bad={words['words_bad']}: {_some(bad_bits)}")
     elif words["status"] == "OPEN":
-        res["open"].append(f"unmeasured_q_bits={words['unmeasured_bits']}")
-
-    res["diff"] = {
-        f"b{b}_{short}": _diff(vals, f"bl_b{b}_sen_{short}", f"blb_b{b}_sen_{short}")
-        for _, short in READS
-        for b in DIFF_BITS
-    }
+        res["open"].append(f"unmeasured_q_bits={words['unmeasured_bits']}: {_some(bad_bits)}")
     res["sample"] = {
         f"b{b}_{tag}": _diff(vals, f"bl_b{b}_sample_{tag}", f"blb_b{b}_sample_{tag}")
         for b in DIFF_BITS
@@ -443,19 +465,35 @@ def grade_leg(leg, report):
         res["energy"][name] = q * vdd
 
     res["time"] = {}
-    t0 = smoke.edge(op_index(READ_LABEL[tag]))
-    t1 = t0 + smoke.PERIOD
-    for name, _, _ in TIMING:
-        t = vals.get(f"t_{name}_{tag}")
+    for key in CROSSINGS:
+        t = vals.get(f"t_{key}")
         if t is None:
             continue
         t_ns = t * 1e9
+        t0 = smoke.edge(op_index(READ_LABEL[key.rsplit("_", 1)[1]]))
+        t1 = t0 + smoke.PERIOD
         if not t0 <= t_ns < t1:
             res["open"].append(
-                f"t_{name}_{tag}={t_ns:.4f}ns outside its cycle window [{t0:g}ns, {t1:g}ns)"
+                f"t_{key}={t_ns:.4f}ns outside its cycle window [{t0:g}ns, {t1:g}ns)"
             )
             continue
-        res["time"][name] = t_ns
+        res["time"][key] = t_ns
+
+    # A sense-enable sample belongs to a read only if that read's own `s_en`
+    # crossing was recorded inside its cycle; otherwise it is withheld.
+    res["sen"] = {
+        f"{pin}_b{b}_{short}": vals.get(f"{pin}_b{b}_sen_{short}")
+        if f"sen_{short}" in res["time"]
+        else None
+        for _, short in READS
+        for b in DIFF_BITS
+        for pin in ("bl", "blb")
+    }
+    res["diff"] = {
+        f"b{b}_{short}": _diff(res["sen"], f"bl_b{b}_{short}", f"blb_b{b}_{short}")
+        for _, short in READS
+        for b in DIFF_BITS
+    }
 
     for name, when in GATE_MEAS:
         v = vals.get(name)
@@ -491,7 +529,7 @@ def leg_lines(res):
 
     out.append(
         f"RESULT: {leg} words "
-        + " ".join(f"{op}=0x{word:08X}" for op, word in res["words"].items())
+        + " ".join(f"{op}={word}" for op, word in res["words"].items())
     )
     out.append(
         f"RESULT: {leg} eqn_v "
@@ -504,10 +542,13 @@ def leg_lines(res):
         for b in DIFF_BITS:
             d = res["diff"][f"b{b}_{short}"]
             data = (smoke.OPS[i][6] >> b) & 1
-            sign_ok = "unmeasured" if d is None else str(int((d > 0) == bool(data)))
+            if d is None:
+                sign_ok = "unmeasured"
+            else:
+                sign_ok = "no_sign" if d == 0 else str(int((d > 0) == bool(data)))
             cells.append(
-                f"b{b}_{short}={_dv(d)} (bl={_v(vals.get(f'bl_b{b}_sen_{short}'))} "
-                f"blb={_v(vals.get(f'blb_b{b}_sen_{short}'))} data={data} sign_ok={sign_ok})"
+                f"b{b}_{short}={_dv(d)} (bl={_v(res['sen'][f'bl_b{b}_{short}'])} "
+                f"blb={_v(res['sen'][f'blb_b{b}_{short}'])} data={data} sign_ok={sign_ok})"
             )
     out.append(f"RESULT: {leg} d_sen_v bl-blb " + " ".join(cells))
     out.append(
@@ -525,8 +566,8 @@ def leg_lines(res):
     out.append(
         f"RESULT: {leg} t_ns "
         + " ".join(
-            f"{name}_{tag}=" + ("unmeasured" if name not in res["time"] else f"{res['time'][name]:.4f}")
-            for name, _, _ in TIMING
+            f"{key}=" + ("unmeasured" if key not in res["time"] else f"{res['time'][key]:.4f}")
+            for key in CROSSINGS
         )
     )
     return out
@@ -534,7 +575,6 @@ def leg_lines(res):
 
 def pair_lines(base, inv):
     """The inverted-minus-baseline deltas the record quotes."""
-    tag = READS[0][1]
     out = [
         "RESULT: pair d_sen_v inverted-baseline "
         + " ".join(
@@ -558,13 +598,13 @@ def pair_lines(base, inv):
     out.append(
         "RESULT: pair t_ns inverted-baseline "
         + " ".join(
-            f"{name}_{tag}="
+            f"{key}="
             + (
                 "unmeasured"
-                if name not in base["time"] or name not in inv["time"]
-                else f"{inv['time'][name] - base['time'][name]:+.4f}"
+                if key not in base["time"] or key not in inv["time"]
+                else f"{inv['time'][key] - base['time'][key]:+.4f}"
             )
-            for name, _, _ in TIMING
+            for key in CROSSINGS
         )
     )
     return out
@@ -591,6 +631,32 @@ def check_klt(baseline_report, inverted_report):
     return 1 if fail else 2 if open_ else 0
 
 
+def retain(report_path):
+    """Make a fresh `klt sim` report committable (`sim/README.md`, provenance
+    hygiene): move the kept engine log beside the report under the repo's
+    corner-id name, point `artifacts.log` at it repo-relatively, drop the deck
+    link (the deck is not retained) and record the engine by name. Only those
+    strings change; version and hashes stay."""
+    report_path = Path(report_path).resolve()
+    text = report_path.read_text()
+    report = json.loads(text)
+    (corner,) = report["corners"]
+    log, deck = (corner["artifacts"][k] for k in ("log", "deck"))
+    process, vdd, temp = NOMINAL
+    kept = report_path.parent / f"{process}_{temp}c_{vdd:.2f}v.log"
+    Path(log).rename(kept)
+    for old, new in (
+        (log, kept.relative_to(REPO_ROOT).as_posix()),
+        (deck, None),
+        (report["environment"]["ngspice_binary"], "ngspice"),
+    ):
+        text = text.replace(json.dumps(old), json.dumps(new))
+    report_path.write_text(text)
+    Path(deck).unlink(missing_ok=True)
+    Path(deck).with_name(".spiceinit").unlink(missing_ok=True)  # recorded in the report
+    Path(log).parent.rmdir()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -599,7 +665,13 @@ def main(argv=None):
     ck = sub.add_parser("check-klt", help="grade the paired reports")
     ck.add_argument("baseline_report")
     ck.add_argument("inverted_report")
+    rt = sub.add_parser("retain", help="strip host paths from fresh reports, keep their logs")
+    rt.add_argument("reports", nargs="+")
     args = parser.parse_args(argv)
+    if args.cmd == "retain":
+        for path in args.reports:
+            retain(path)
+        return 0
     if args.cmd == "check-klt":
         return check_klt(args.baseline_report, args.inverted_report)
     drift = False

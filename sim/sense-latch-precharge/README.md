@@ -71,13 +71,15 @@ Per leg, at `tt` / 3.30 V / 25 C:
   bits, and at the first read's `Q` sample instant. The differential is
   `V(mbl) - V(mblb)`, positive when the non-inverting side is higher, which
   is the data-1 side because `XXfq` clocks `mbl`;
-- the `VDD/2` crossing times of `wl_en`, `s_en` and `q_clk` in the read cycle.
+- the `VDD/2` crossing times of `wl_en`, `s_en` and `q_clk` in the read cycle,
+  and of `s_en` in the second read.
 
 Sense enable is a literal 1.65 V because ngspice refuses an expression as a
 `WHEN` target; the test pins that literal to the one corner the requests
 name. The `RISE=` ordinals are derived from the `OPS` table (an access cycle
 per `wl_en` edge, a read cycle per `s_en` edge), and the grader refuses a
-crossing that falls outside its own cycle window.
+crossing that falls outside its own cycle window. It then withholds that read's
+sense-enable samples, so no voltage is shown under a cycle it did not come from.
 
 ## Grading contract
 
@@ -91,7 +93,9 @@ per leg, the inverted-minus-baseline deltas, and a rollup:
 | a sampled word wrong or undefined; a non-physical charge; a gate not at its claimed rail (the committed wiring passed off as `inverted` fails here) | `FAIL` |
 
 A corner outside the nominal point is reported `OPEN` on a `coverage` line.
-A differential whose sign disagrees with the stored bit is printed
+A zero differential is printed `sign_ok=no_sign`. A word with an unmeasured or
+undefined bit prints as `unresolved(<bits>)`, and the leg's status line names
+the operation and bit. A differential whose sign disagrees with the stored bit is printed
 (`sign_ok=0`), not failed: the sampled words decide function. A leg with a
 wrong word still prints its energies, because a changed word is a result to
 record. Exit `1` on any `FAIL`, `2` if only `OPEN` remains, `0` otherwise.
@@ -100,7 +104,7 @@ record. Exit `1` on any `FAIL`, `2` if only `OPEN` remains, `0` otherwise.
 
 Each request names one corner, so `klt sim` runs it on the host; the record
 was taken with the two legs as two single-unit processes. Each takes about
-14 minutes.
+14 to 18 minutes.
 
 ```bash
 PDK_ROOT=<pdk root> PDK=gf180mcuD klt sim sim/sense-latch-precharge/requests/sa_polarity_baseline.json \
@@ -109,6 +113,10 @@ PDK_ROOT=<pdk root> PDK=gf180mcuD klt sim sim/sense-latch-precharge/requests/sa_
   -o <dir>/inverted --report-out <dir>/inverted/klt-sim-report.json --format json
 python3 sim/sense-latch-precharge/polarity.py check-klt <dir>/baseline/klt-sim-report.json <dir>/inverted/klt-sim-report.json
 ```
+
+Before committing a run, `polarity.py retain <report>...` (on reports written
+under `corners/<record-id>/<leg>/`) moves each engine log beside its report and
+replaces the host paths in it (`sim/README.md`, "Provenance hygiene").
 
 The requests pin the repo's ngspice environment through
 `options.ngspice_init`, taking the `set` lines of

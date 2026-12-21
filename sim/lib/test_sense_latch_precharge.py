@@ -214,7 +214,7 @@ class TestRequests(unittest.TestCase):
             "bl_b0_sen_rdA7", "blb_b0_sen_rdA7", "bl_b4_sen_rdA7", "blb_b4_sen_rdA7",
             "bl_b0_sen_rd3C", "blb_b0_sen_rd3C", "bl_b4_sen_rd3C", "blb_b4_sen_rd3C",
             "bl_b0_sample_rdA7", "blb_b0_sample_rdA7", "bl_b4_sample_rdA7", "blb_b4_sample_rdA7",
-            "t_wlen_rdA7", "t_sen_rdA7", "t_qclk_rdA7",
+            "t_wlen_rdA7", "t_sen_rdA7", "t_qclk_rdA7", "t_sen_rd3C",
         })
         # every sampled Q word of the smoke stimulus, under the smoke names
         sampled = {i for i, o in enumerate(smoke.OPS) if o[6] is not None}
@@ -271,6 +271,8 @@ class TestRequests(unittest.TestCase):
                          ".meas tran bl_b0_sample_rdA7 FIND v(xdut.xxio0.mbl) AT=74n")
         self.assertEqual(base["t_wlen_rdA7"],
                          ".meas tran t_wlen_rdA7 WHEN v(xdut.wl_en)=1.65 RISE=3")
+        self.assertEqual(base["t_sen_rd3C"],
+                         ".meas tran t_sen_rd3C WHEN v(xdut.s_en)=1.65 RISE=2")
 
 
 class TestGenerated(unittest.TestCase):
@@ -313,6 +315,7 @@ def leg_values(leg, **over):
         "bl_b0_sample_rdA7": 3.3, "blb_b0_sample_rdA7": 0.0,
         "bl_b4_sample_rdA7": 0.0, "blb_b4_sample_rdA7": 3.3,
         "t_wlen_rdA7": 68.1e-9, "t_sen_rdA7": 69.5e-9, "t_qclk_rdA7": 71.0e-9,
+        "t_sen_rd3C": 89.5e-9,
     }
     vals.update(over)
     return vals
@@ -403,7 +406,7 @@ class TestGraderPass(unittest.TestCase):
     def test_times_and_cycle_window(self):
         code, lines = grade(leg_report("baseline"), leg_report("inverted"))
         self.assertEqual(line(lines, "inverted", "t_ns"),
-                         "RESULT: inverted t_ns wlen_rdA7=68.1000 sen_rdA7=69.5000 qclk_rdA7=71.0000")
+                         "RESULT: inverted t_ns wlen_rdA7=68.1000 sen_rdA7=69.5000 qclk_rdA7=71.0000 sen_rd3C=89.5000")
 
     def test_pair_deltas_are_inverted_minus_baseline(self):
         inv = leg_report("inverted", **{
@@ -419,7 +422,51 @@ class TestGraderPass(unittest.TestCase):
         self.assertEqual(line(lines, "pair", "e_pj"),
                          "RESULT: pair e_pj inverted-baseline write=-28.19 (-10.0%) read=+27.25 (+10.0%)")
         self.assertEqual(line(lines, "pair", "t_ns"),
-                         "RESULT: pair t_ns inverted-baseline wlen_rdA7=+0.1000 sen_rdA7=+0.1000 qclk_rdA7=+0.0000")
+                         "RESULT: pair t_ns inverted-baseline wlen_rdA7=+0.1000 sen_rdA7=+0.1000 qclk_rdA7=+0.0000 sen_rd3C=+0.0000")
+
+
+class TestSampleBinding(unittest.TestCase):
+    def test_read_3c_crossing_outside_its_cycle_withholds_its_differentials(self):
+        for bad in (71.5e-9, 105.0e-9, None):
+            code, lines = grade(leg_report("baseline", **{"t_sen_rd3C": bad}), leg_report("inverted"))
+            self.assertEqual(code, 2, lines)
+            d = line(lines, "baseline", "d_sen_v")
+            self.assertIn("b0_rd3C=unmeasured (bl=unmeasured blb=unmeasured", d)
+            self.assertIn("b4_rd3C=unmeasured", d)
+            self.assertIn("b0_rdA7=+0.2000", d)
+
+    def test_zero_differential_has_no_sign(self):
+        base = leg_report("baseline", **{"bl_b4_sen_rdA7": 1.9})
+        _, lines = grade(base, leg_report("inverted"))
+        self.assertIn("b4_rdA7=+0.0000 (bl=1.9000 blb=1.9000 data=0 sign_ok=no_sign)",
+                      line(lines, "baseline", "d_sen_v"))
+
+    def test_duplicate_q_probe_is_not_graded_as_its_last_copy(self):
+        base = leg_report("baseline")
+        base["corners"][0]["measurements"].insert(0, {"name": "q0_op3", "value": 0.0})
+        code, lines = grade(base, leg_report("inverted"))
+        self.assertEqual(code, 2, lines)
+        self.assertIn("unmeasured_q_bits=1: op3 b0 unmeasured", lines[0])
+        self.assertIn("op3=unresolved(b0) ", line(lines, "baseline", "words"))
+
+    def test_undefined_q_bit_is_named_and_not_shown_as_a_word(self):
+        code, lines = grade(leg_report("baseline", **{"q0_op3": 1.7}), leg_report("inverted"))
+        self.assertEqual(code, 1, lines)
+        self.assertIn("op3 b0 undefined (1.7000 V)", lines[0])
+        self.assertIn("op3=unresolved(b0) ", line(lines, "baseline", "words"))
+
+
+class TestRetainedEvidence(unittest.TestCase):
+    def test_committed_reports_link_their_logs_without_host_paths(self):
+        reports = sorted(BENCH.glob("corners/*/*/klt-sim-report.json"))
+        self.assertTrue(reports)
+        for path in reports:
+            report = json.loads(path.read_text())
+            self.assertEqual(report["environment"]["ngspice_binary"], "ngspice", path)
+            for corner in report["corners"]:
+                self.assertIsNone(corner["artifacts"]["deck"], path)
+                self.assertTrue((REPO_ROOT / corner["artifacts"]["log"]).is_file(), path)
+                self.assertFalse(Path(corner["artifacts"]["log"]).is_absolute(), path)
 
 
 class TestGraderFailsClosed(unittest.TestCase):
@@ -479,7 +526,7 @@ class TestGraderFailsClosed(unittest.TestCase):
             if m["name"] == "q3_op6":
                 m["value"] = 0.0  # 0xFFFFBEEF -> 0xFFFFBEE7
         self.check(base, leg_report("inverted"), 1,
-                   "RESULT: baseline tt/3.300V/25C FAIL (words_bad=1)",
+                   "RESULT: baseline tt/3.300V/25C FAIL (words_bad=1: op6 b3 wrong (0.0000 V))",
                    "op6=0xFFFFBEE7",
                    "RESULT: baseline e_write=281.9 pJ")
 
