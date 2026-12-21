@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -32,6 +33,16 @@ CORNERS = ["tt:25:3.30", "ss:125:2.97"]
 def check(name, cond, detail=""):
     if not cond:
         FAILURES.append(f"{name}: {detail}")
+
+
+def _cli(*argv):
+    """threshold_campaign.py as a real process: (exit status, stdout, stderr)."""
+    p = subprocess.run(
+        [sys.executable, "-X", "utf8", str(REPO / "sim/lib/threshold_campaign.py"), *map(str, argv)],
+        capture_output=True,
+        text=True,
+    )
+    return p.returncode, p.stdout, p.stderr
 
 
 def _build(td, **kw):
@@ -550,6 +561,53 @@ def test_report_bound_to_request():
         check("no corner.inc => OPEN", res["overall"] == "OPEN")
 
 
+def test_redacted_outdir():
+    """klt redacts a run directory outside the checkout to `{"path": null,
+    "scope": "external"}` (issue #886). Without `--outdir` such a report
+    names no run directory: `reduce` must say so, name `--outdir DIR` and
+    exit nonzero without a traceback -- never resolve the units' relative
+    streams against the working directory, which is not the run's. An
+    explicit directory, or a report that still carries its string path,
+    reduces as before."""
+    with tempfile.TemporaryDirectory() as td:
+        req = _build(td)
+        out = Path(td) / "out"
+        rep = _stub(req, out)
+        redacted = dict(rep, outdir={"path": None, "scope": "external"})
+        request, report = Path(td) / "request.json", Path(td) / "report.json"
+        request.write_text(json.dumps(req))
+        report.write_text(json.dumps(redacted))
+
+        rc, so, se = _cli("reduce", request, report)
+        shown = so + se
+        check("redacted outdir => nonzero", rc == 2, f"rc={rc}")
+        check("redacted outdir => no traceback", "Traceback" not in shown, shown)
+        check(
+            "redacted outdir => diagnostic names --outdir DIR",
+            "--outdir DIR" in shown and str(report) in shown,
+            shown,
+        )
+        check("redacted outdir => nothing reduced", "overall:" not in shown, shown)
+
+        rc, so, se = _cli("reduce", request, report, "--outdir", out)
+        check("--outdir with redacted report => recorded", rc == 0 and "overall: recorded" in so, so + se)
+
+        report.write_text(json.dumps(rep))
+        rc, so, se = _cli("reduce", request, report)
+        check("string outdir without --outdir => recorded", rc == 0 and "overall: recorded" in so, so + se)
+
+        absent = {k: v for k, v in rep.items() if k != "outdir"}
+        for label, bad in (("redacted", redacted), ("absent", absent)):
+            try:
+                tc.reduce_report("sa-offset", req, bad)
+            except ValueError as exc:
+                check(f"{label} outdir => reduce_report names --outdir DIR", "--outdir DIR" in str(exc), str(exc))
+            else:
+                check(f"{label} outdir => reduce_report refuses", False, "accepted")
+        res = tc.reduce_report("sa-offset", req, rep)
+        check("reduce_report reads a string outdir", res["overall"] == "recorded", str(res["coverage_errors"]))
+
+
 def test_worker_spiceinit():
     with tempfile.TemporaryDirectory() as td:
         req = _build(td, n=1, n_control=0, n_nc=0)
@@ -679,6 +737,7 @@ def main():
         test_failed_unit_preserves_diagnostic,
         test_executed_pdk,
         test_report_bound_to_request,
+        test_redacted_outdir,
         test_worker_spiceinit,
         test_merge_refuses_other_provenance,
         test_merge_reductions,

@@ -1,21 +1,28 @@
 #!/usr/bin/env bash
-# The one-macro routing run of issue #855: place and route one sram_256x32
-# instance against the committed LEF abstract, DRC the merged GDS, and commit
-# what came out. Run from anywhere:
+# The one-macro routing run of issues #855 and #867: place and route one
+# sram_256x32 instance against the committed LEF abstract with the stock flow,
+# DRC the merged GDS, and commit what came out. Run from anywhere:
 #
 #     views/route/run.sh
 #
-# Two klt place-and-route runs, each followed by klt drc on its merged GDS:
+# One klt place-and-route run, followed by klt drc on its merged GDS:
 #
-#   1. par_sram_256x32_wrap.json            -- the run of record. Its routed
-#      DEF and its two reports are copied into this directory.
-#   2. par_sram_256x32_wrap.no-endcap.json  -- the DRC control: the same
-#      request with the row end caps switched off. Only its two reports are
-#      kept (README.md, "DRC of the merged GDS", says what it is for).
+#   1. par_sram_256x32_wrap.json  -- the run of record, row end caps on (the
+#      request sets no library.tapcell.endcap, so klt's own default stands).
+#      Its routed DEF and its two reports are copied into this directory.
 #
-# then reports/sram_256x32_wrap.run.json (tool versions, wall times and the
-# sha256 of every input and committed output) and views/route/check_route.py
-# on the result.
+# then reports/sram_256x32_wrap.run.json (tool versions, wall times, the
+# sha256 of every input and committed output, and the lateral clearance that
+# views/route/lateral_clearance.py measures on the merged GDS: how far the
+# end caps' N-well reaches past the macro's outline and how far the macro's own
+# N-well and diffusion stay inside it) and views/route/check_route.py on the
+# result, which requires the DRC report to be clean. It is: since issue #867
+# the macro keeps its N-well and diffusion 3.6 um inside its left and right
+# edges, and the end caps' wells, which reach 0.7 um past the macro's outline,
+# stop clear of them (README.md, "DRC of the merged GDS"). Before that the
+# same run reported 112 N-well violations, and a second run with the end caps
+# switched off isolated them as the cause; that control went with the
+# allowance for them.
 #
 # klt is the release named in views/route/klt-release, through uvx -- not the
 # repo's T1 pin (signoff/klt-version) and never the host's klt: the pinned
@@ -24,7 +31,7 @@
 # PDK; one OpenROAD process on two threads, about 40 s a route and a minute a
 # DRC.
 #
-# The run directories (views/route/.klt/, ignored by git) must not exist: a
+# The run directory (views/route/.klt/, ignored by git) must not exist: a
 # stale one would be read back as this run's output.
 set -euo pipefail
 
@@ -40,7 +47,6 @@ PDK_VARIANT=gf180mcuD
 KLT_RELEASE="$(cat "$D/klt-release")"
 KLT=(uvx --from "klayout-tools==$KLT_RELEASE" klt)
 RUN="$D/.klt/place-and-route"        # klt's default: .klt/ beside the request
-CONTROL="$D/.klt/no-endcap"          # the control request's outputs.dir
 
 hr() { printf '\n=== %s ===\n' "$1"; }
 now() { date +%s.%N; }
@@ -88,22 +94,17 @@ t2="$(now)"
 drc "$RUN/$TOP.gds" "$D/reports/$TOP.drc.json"
 t3="$(now)"
 
-hr "3. the control: the same request without row end caps"
-t4="$(now)"
-"${KLT[@]}" place-and-route "$D/par_$TOP.no-endcap.json" \
-  --pdk "$PDK_VARIANT" --backend local --format json > "$WORK/par-control.json"
-t5="$(now)"
-cp "$WORK/par-control.json" "$D/reports/$TOP.no-endcap.place-and-route.json"
-drc "$CONTROL/$TOP.gds" "$D/reports/$TOP.no-endcap.drc.json"
+hr "3. the lateral clearance between the macro and its neighbours, on the same GDS"
+uv run --with klayout python3 "$D/lateral_clearance.py" "$RUN/$TOP.gds" > "$WORK/lateral.json"
 
 hr "4. the run record"
-python3 - "$D" "$TOP" "$RUN" "$CONTROL" "$KLT_RELEASE" \
-  "$(elapsed "$t0" "$t1")" "$(elapsed "$t2" "$t3")" "$(elapsed "$t4" "$t5")" <<'EOF'
+python3 - "$D" "$TOP" "$RUN" "$KLT_RELEASE" "$WORK/lateral.json" \
+  "$(elapsed "$t0" "$t1")" "$(elapsed "$t2" "$t3")" <<'EOF'
 import hashlib
 import json
 import sys
 
-d, top, run, control, klt_release, route_s, drc_s, control_s = sys.argv[1:]
+d, top, run, klt_release, lateral, route_s, drc_s = sys.argv[1:]
 
 
 def sha256(path):
@@ -116,14 +117,11 @@ inputs = [
     "layout/macro/sram_256x32.gds",
     f"{d}/{top}.v",
     f"{d}/par_{top}.json",
-    f"{d}/par_{top}.no-endcap.json",
 ]
 outputs = [
     f"{d}/{top}.def",
     f"{d}/reports/{top}.place-and-route.json",
     f"{d}/reports/{top}.drc.json",
-    f"{d}/reports/{top}.no-endcap.place-and-route.json",
-    f"{d}/reports/{top}.no-endcap.drc.json",
 ]
 record = {
     "issue": 855,
@@ -136,15 +134,15 @@ record = {
     "wall_time_s": {
         "place_and_route": float(route_s),
         "drc": float(drc_s),
-        "control_place_and_route": float(control_s),
     },
     "inputs": {path: sha256(path) for path in inputs},
     "outputs": {path: sha256(path) for path in outputs},
-    # Not committed: the merged streams the two DRC reports grade.
-    "merged_gds_sha256": {
-        "place_and_route": sha256(f"{run}/{top}.gds"),
-        "control": sha256(f"{control}/{top}.gds"),
-    },
+    # Measured by lateral_clearance.py on the merged GDS the DRC report
+    # grades: how far the neighbours' N-well reaches past the macro's outline
+    # and how far the macro's own N-well and diffusion stay inside it.
+    "lateral_clearance": json.load(open(lateral)),
+    # Not committed: the merged stream the DRC report grades.
+    "merged_gds_sha256": {"place_and_route": sha256(f"{run}/{top}.gds")},
 }
 path = f"{d}/reports/{top}.run.json"
 with open(path, "w", encoding="utf-8") as handle:

@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 8,
   "file": {
     "path": "layout/macro/sram_256x32.gds",
     "scope": "repo"
@@ -7,9 +7,12 @@
   "deck": "gf180mcu",
   "top": "sram_256x32",
   "dbu_um": 0.001,
-  "netlist_path": "macro-flat.spice",
-  "netlist_sha256": "75e76931fc13e41694588763c92d859d796a9836a1c789dc1335eecc036e1d49",
-  "netlist_normalized_sha256": "cefb76a78d710705aec0038ebb8975b9f6febe1b205407ed68c21d46b279e478",
+  "netlist_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "netlist_sha256": "c73530a8d9e6f94763ca05764821176a39ef58af5e63cfa52d01b478fddb82a4",
+  "netlist_normalized_sha256": "c52815760ab6a15bee5198bb8ec82e3f7e738d9b5d04d5bd10db72b51b4ee277",
   "status": "extracted",
   "device_count": 53628,
   "net_count": 18247,
@@ -41,6 +44,8 @@
     "resistor",
     "diode_nd2ps_06v0",
     "diode_pd2nw_06v0",
+    "diode_nd2ps_03v3",
+    "diode_pd2nw_03v3",
     "sc_diode"
   ],
   "warnings": [],
@@ -52,6 +57,7 @@
   "voltage_domain_warnings": [],
   "missing_flavour_markers": [],
   "unsupported_devices": [],
+  "resistor_bend_approximations": [],
   "unbiased_pmos_body_nets": [],
   "single_terminal_nets": [],
   "dead_metal": [],
@@ -73,14 +79,14 @@
   "probes": [],
   "pdk": null,
   "provenance": {
-    "klt_version": "0.10.1.dev656+g7f7de7a5d7cb",
-    "klt_git_commit": "7f7de7a5d7cba7c00277988609d18544999344f9",
-    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7f7de7a5d7cba7c00277988609d18544999344f9",
-    "klayout_version": "0.30.13",
+    "klt_version": "0.10.11.dev33+gcaa7195755de",
+    "klt_git_commit": "caa7195755dec79ae1f237e8f565d805f382482b",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@caa7195755dec79ae1f237e8f565d805f382482b",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+      "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
       "released": false,
       "options": {
         "metal_top": "9K",
@@ -95,13 +101,15 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:6f676f00bea7d557c714a2cf58403ce512060a32fe4e0b88a5346166a3a9657c",
+      "content_hash": "sha256:3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260",
       "role": "layout"
     },
     "klayout_version_mismatch": false
   },
   "parasitics": null,
   "spef_path": null,
+  "spef_content_hash": null,
+  "spef_sha256": null,
   "subcircuit": null,
   "metrics": {
     "extract__device__count": 53628,
@@ -110,18 +118,21 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.019,
-      "l2n_extract_netlist": 81.524,
-      "device_extraction": 18.417,
+      "read_layout": 0.032,
+      "l2n_extract_netlist": 154.686,
+      "region_preparation": 25.004,
+      "netlist_postprocess": 15.32,
+      "device_extraction": 0.0,
       "diagnostics": 0.0,
-      "unsupported_devices": 1.426,
+      "unsupported_devices": 2.952,
       "unmodeled_marker_diagnostic": 0.0,
-      "netlist_write": 0.821,
-      "netlist_hash": 0.011,
-      "netlist_normalized_hash": 1.514
+      "netlist_spellings": 0.469,
+      "netlist_write": 1.957,
+      "netlist_hash": 0.023,
+      "netlist_normalized_hash": 4.024
     },
-    "total_seconds": 105.479,
-    "unattributed_seconds": 1.748
+    "total_seconds": 209.672,
+    "unattributed_seconds": 5.204
   },
-  "_note": "devices[]/nets[] omitted from this committed report (53628 devices / 18247 nets -- see device_count/device_counts/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --macro"
+  "_note": "devices[]/nets[] omitted from this committed report (53628 devices / 18247 nets -- see device_count/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --macro"
 }

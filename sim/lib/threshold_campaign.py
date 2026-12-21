@@ -25,7 +25,11 @@ sample_index)`, the unit id is `deck_adapter.mc_unit_id`, and `corner.inc` is
 stimulus. `reduce` keeps the reducers' fail-closed rules: the request's seeds
 must still hold, every unit's `deck_sha256` must equal the composed deck, and
 a unit that timed out, never ran, lacked a RESULT line or reported
-RESULT-ERROR is an errored draw -- never an outcome.
+RESULT-ERROR is an errored draw -- never an outcome. It reads each unit's
+streams below `--outdir DIR`, or the report's own `outdir`; a report whose
+`outdir` klt redacted (`{"path": null, "scope": "external"}`, a run directory
+outside the checkout) names none, and `reduce` refuses until `--outdir DIR` is
+passed rather than read the working directory in its place (#886).
 
 Kinds, as in the bitcell campaigns: `mm` (mismatch, the measurement), `ctrl`
 (mismatch off, the determinism control) and `nc` (mismatch scaled by
@@ -384,6 +388,25 @@ def unit_failure_reasons(unit):
     return reasons
 
 
+def resolve_run_dir(report, outdir=None):
+    """The directory a deck report's relative unit streams resolve against:
+    `outdir` when given, else the report's own `outdir` while klt kept it a
+    string. A run directory outside the checkout is redacted to
+    `{"path": null, "scope": "external"}`, and such a report names none --
+    the working directory is not a stand-in for the run's, so refuse (issue
+    #886) rather than grade against whatever the caller happens to be in.
+    """
+    if outdir:
+        return outdir
+    declared = report.get("outdir")
+    if isinstance(declared, str) and declared:
+        return declared
+    raise ValueError(
+        f"the report names no run directory (outdir: {json.dumps(declared)}); "
+        "pass the run directory with --outdir DIR"
+    )
+
+
 def reduce_report(family, request, report, *, outdir=None):
     """Regroup a deck report into per-level `(index, seed, outcome)` draws.
 
@@ -393,13 +416,15 @@ def reduce_report(family, request, report, *, outdir=None):
     (`coverage_errors`, `infra_failures`, `overall`); `overall` is `recorded`
     only if coverage is exact and no unit had an infrastructure failure. An
     errored draw (RESULT-ERROR) stays in its level with `outcome: null`.
+    Raises `ValueError` when neither `outdir` nor the report names the run
+    directory (`resolve_run_dir`).
     """
     fam = THRESHOLD_FAMILIES[family]
     key = fam["key"]
     meta = request.get("x_gf180_sram_adapter") or {}
     manifest = meta.get("units") or []
     composed = meta.get("composed_deck_sha256") or None
-    base = Path(outdir or report.get("outdir") or ".")
+    base = Path(resolve_run_dir(report, outdir))
 
     coverage_errors = []
     if meta.get("campaign") != CAMPAIGN or meta.get("family") != family:
@@ -614,7 +639,11 @@ def main(argv=None):
     r = sub.add_parser("reduce")
     r.add_argument("request")
     r.add_argument("report")
-    r.add_argument("--outdir")
+    r.add_argument(
+        "--outdir",
+        help="run directory the report's unit streams resolve against "
+        "(required when klt redacts the report's outdir)",
+    )
     r.add_argument("--json-out")
     m = sub.add_parser("merge", help="merge the reductions of a batch set into one")
     m.add_argument("reduced", nargs="+")
@@ -655,7 +684,12 @@ def main(argv=None):
     if meta.get("campaign") != CAMPAIGN:
         print(f"not a {CAMPAIGN} request: {args.request}", file=sys.stderr)
         return 2
-    result = reduce_report(meta["family"], request, report, outdir=args.outdir)
+    try:
+        outdir = resolve_run_dir(report, args.outdir)
+    except ValueError as exc:
+        print(f"{args.report}: {exc}", file=sys.stderr)
+        return 2
+    result = reduce_report(meta["family"], request, report, outdir=outdir)
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(result, indent=2) + "\n")
     for c in result["corners"]:

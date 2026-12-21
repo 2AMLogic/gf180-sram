@@ -31,7 +31,7 @@
   },
   "cell": {
     "name": "sram_256x32",
-    "area_um2": "409378.9612",
+    "area_um2": "413782.6612",
     "area_source": "views/sram_256x32.lef SIZE"
   },
   "ratified_corners": 27,
