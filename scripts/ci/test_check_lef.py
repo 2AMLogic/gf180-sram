@@ -19,9 +19,19 @@ on a four-pin block small enough to read, with no PDK, no klt and no netlist:
   USE is SIGNAL, POWER or GROUND;
 * the pin set is exactly the expected one: a missing, an extra and a
   duplicated PIN each fail, as does a second MACRO or an unclosed block;
+* geometry other than RECT and POLYGON is refused by name, in a PORT and in
+  an OBS alike: it is outside what ``klt lef-abstract`` emits, and ignoring
+  it would grade an abstract against metal it never read;
 * the PASS line the CLI prints is built from the same parse and GDS load as
   the checks, so each input is read once and no summary stands beside a
   diagnostic.
+
+The LEF text itself is read by ``views/lef_syntax.py``, the one reader the
+routed-net check uses as well (issue #875); ``views/check_lef.py`` imports
+``parse_lef`` and ``LefError`` from it, and keeps its own checks. ``LefSyntax``
+below reads that module alone, with no klayout: floats by default, the
+written text as ``Decimal`` on request, and the OBS left out for a reader
+that grades only the pins.
 
 Each failing case changes one thing and leaves the rest consistent, so the
 one error reported is the rule's own.
@@ -35,10 +45,14 @@ import os
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "views"))
+
+import lef_syntax  # noqa: E402  (standard library only: needs no klayout)
 
 HAS_KLAYOUT = importlib.util.find_spec("klayout") is not None
 
@@ -256,6 +270,28 @@ class CheckLef(unittest.TestCase):
     def test_end_closing_nothing_is_malformed(self):
         self.assert_one_error(self.check(LEF.replace("  END VSS\n", "  END VSS\n  END VSS\n")),
                               "END VSS closes nothing that is open")
+
+    def test_the_reader_is_the_shared_one(self):
+        # views/lef_syntax.py owns the grammar; this checker's names are its objects
+        self.assertIs(check_lef.parse_lef, lef_syntax.parse_lef)
+        self.assertIs(check_lef.LefError, lef_syntax.LefError)
+
+    def test_a_statement_wrapped_across_lines_reads_the_same(self):
+        # a statement runs to its ';' whatever lines it takes: the route check,
+        # which reads the same file through the same reader, agrees (issue #875)
+        text = mutated(("SIZE 20.0000 BY 30.0000 ;", "SIZE 20.0000\n    BY 30.0000 ;"),
+                       ("RECT 1.0000 0.0000 2.0000 3.0000 ;", "RECT 1.0000 0.0000\n          2.0000 3.0000 ;"))
+        self.assertEqual(self.validate(text), ([], PASS))
+
+    def test_geometry_other_than_rect_and_polygon_is_refused_by_name(self):
+        in_port = ("RECT 1.0000 0.0000 2.0000 3.0000 ;", "PATH 1.0000 0.0000 1.0000 3.0000 ;")
+        in_obs = ("RECT 14.0000 6.0000 18.0000 6.5000 ;", "VIA via1 ;")
+        for old, shape in (in_port, in_obs):
+            with self.subTest(shape=shape):
+                keyword = shape.split()[0]
+                self.assert_one_error(self.check(mutated((old, shape))),
+                                      f"not a readable LEF abstract ({keyword}: not read, only RECT and "
+                                      "POLYGON geometry is)")
 
     def test_class_must_be_block(self):
         self.assert_one_error(self.check(mutated(("CLASS BLOCK", "CLASS CORE"))),
@@ -505,6 +541,42 @@ END DESIGN
         instance, = layout.top_cell().each_inst()
         self.assertEqual(instance.cell.name, check_lef.TOP)
         self.assertEqual(instance.dbbox().p1, kdb.DPoint(40, 40))
+
+
+class LefSyntax(unittest.TestCase):
+    """``views/lef_syntax.py`` alone, with no klayout: the one reader of the
+    LEF subset, and the two knobs each check sets for itself (issue #875)."""
+
+    def test_floats_by_default(self):
+        macro, = lef_syntax.parse_lef(LEF)
+        self.assertEqual(macro["size"], (20.0, 30.0))
+        kind, values = macro["pins"][0]["ports"][0]["layers"][0][1][0]
+        self.assertEqual((kind, [type(v) for v in values]), ("RECT", [float] * 4))
+        self.assertEqual(len(macro["obs"][0]["layers"]), 2)
+
+    def test_decimals_keep_the_written_text(self):
+        # what the route check needs: the text's own Decimal lands exactly on a
+        # grid, where a float of the same text can round off it
+        macro, = lef_syntax.parse_lef(LEF, number=Decimal)
+        self.assertEqual(tuple(str(v) for v in macro["size"]), ("20.0000", "30.0000"))
+        self.assertEqual([str(v) for v in macro["pins"][0]["ports"][0]["layers"][0][1][0][1]],
+                         ["1.0000", "0.0000", "2.0000", "3.0000"])
+
+    def test_a_number_neither_conversion_reads_is_a_named_error(self):
+        text = mutated(("RECT 1.0000 0.0000 2.0000 3.0000 ;", "RECT 1 x 2 3 ;"))
+        for number in (float, Decimal):
+            with self.subTest(number=number.__name__), self.assertRaisesRegex(
+                    lef_syntax.LefError, "^1 x 2 3: not numbers$"):
+                lef_syntax.parse_lef(text, number=number)
+
+    def test_skipping_the_obstructions_leaves_the_pins_whole(self):
+        macro, = lef_syntax.parse_lef(LEF, number=Decimal, skip_obs=True)
+        self.assertEqual(macro["obs"], [])
+        self.assertEqual([p["name"] for p in macro["pins"]], NAMES)
+        self.assertEqual(len(macro["pins"][0]["ports"][0]["layers"][0][1]), 1)
+        # an OBS is a block still: it must close before its MACRO does
+        with self.assertRaisesRegex(lef_syntax.LefError, "unclosed block at the end of the file"):
+            lef_syntax.parse_lef(mutated(("  END\nEND tiny\n", "END tiny\n")), skip_obs=True)
 
 
 if __name__ == "__main__":
