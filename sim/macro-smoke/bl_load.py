@@ -55,20 +55,18 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
 sys.path.insert(0, str(HERE))
 from klt_bench import (  # noqa: E402
     base_request,
-    grade_ops_corner,
+    grade_ops_words,
     index_corners,
     matrix_keys,
     measurement_values,
-    ops_word_probes,
+    ops_words,
     q_probes,
-    read_word,
     report_label,
 )
 import smoke  # noqa: E402
@@ -255,40 +253,33 @@ def grade_diff(corner) -> dict:
     }
 
 
-class SampledWord(NamedTuple):
-    op: int
-    expected: int
-    value: int
-    undefined: int
-    unmeasured: int
+def words_read(words) -> dict:
+    """What `Q` returned in each sampled cycle, counted off the rows the
+    corner's verdict was rolled up from (`klt_bench.ops_words`: each word
+    digitised once, at half of the corner's own VDD).
 
-
-def words_read(corner) -> dict:
-    """What `Q` returned in each sampled cycle, by the shared rule
-    (`klt_bench.read_word`: digitised at half of the corner's own VDD).
-
-    `words` lists the sampled words and their bit counts in cycle order; the three
-    counts are over every sampled bit the report carries a value for. The
-    verdict stays `grade_ops_corner`'s: this is the detail behind it."""
-    vdd = corner["supply_v"]["vvdd"]
-    words = []
+    `words` is those rows, in cycle order; the three counts are over every
+    sampled bit the report carries a value for. A bit without a value is in
+    neither direction, by the verdict's own mask (`unknown_bits`); a bit with
+    a value is counted as it digitised, defined or not."""
     sampled = one_as_zero = zero_as_one = 0
-    for i, expected, probes in ops_word_probes(corner, smoke.OPS):
-        got, undefined, unmeasured = read_word(probes, vdd)
-        measured = sum(1 << b for b, v in enumerate(probes) if v is not None)
-        words.append(SampledWord(i, expected, got, undefined, unmeasured))
-        sampled += WORD_BITS - unmeasured
-        one_as_zero += bin(expected & ~got & measured).count("1")
-        zero_as_one += bin(~expected & got & measured).count("1")
+    for w in words:
+        measured = ~w["unknown_bits"] & ((1 << WORD_BITS) - 1)
+        sampled += WORD_BITS - w["unmeasured_bits"]
+        one_as_zero += bin(w["expected"] & ~w["got"] & measured).count("1")
+        zero_as_one += bin(~w["expected"] & w["got"] & measured).count("1")
     return {"words": words, "sampled": sampled, "one_as_zero": one_as_zero, "zero_as_one": zero_as_one}
 
 
 def grade_report(rep: dict, subset: bool = False) -> list:
     """Every ratified corner, in matrix order, as a row dict: `label`,
     `words` (PASS / FAIL / OPEN / the reason there is nothing to grade) and
-    the `grade_diff()` and `words_read()` fields. With `subset`, only the
-    corners the report carries (a single-corner control run); a corner
-    outside the matrix is a row either way."""
+    the `grade_diff()` and `words_read()` fields. Each carried corner's words
+    are rebuilt once (`ops_words`); the verdict rolls those rows up
+    (`grade_ops_words`) and `words_read()` counts off them, so the tally is
+    the detail behind the verdict and cannot disagree with it. With
+    `subset`, only the corners the report carries (a single-corner control
+    run); a corner outside the matrix is a row either way."""
     index = index_corners(rep.get("corners"))
     keys = matrix_keys()
     rows = []
@@ -307,13 +298,14 @@ def grade_report(rep: dict, subset: bool = False) -> list:
             row["words"] = "OPEN"
             row["detail"] = f"uncollected: corner carried {len(got)} times"
         else:
-            v = grade_ops_corner(got[0], smoke.OPS)
+            sampled = ops_words(got[0], smoke.OPS)
+            v = grade_ops_words(sampled)
             row["words"] = v["status"]
             row["detail"] = (
                 f"words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']} undefined_bits={v['undefined_bits']}"
             )
             row["diff"] = grade_diff(got[0])
-            row["read"] = words_read(got[0])
+            row["read"] = words_read(sampled)
         rows.append(row)
     return rows
 
@@ -341,14 +333,14 @@ def minimum(rows):
 
 def _word_summary(words) -> str:
     """List sampled words in order, marking incomplete words by cycle."""
-    if all(not w.unmeasured and not w.undefined and w.value == w.expected for w in words):
+    if all(not w["unmeasured_bits"] and not w["undefined_bits"] and w["got"] == w["expected"] for w in words):
         return "as expected"
     out = []
     for w in words:
-        if w.unmeasured or w.undefined:
-            label = f"op{w.op} ({w.unmeasured} unmeasured, {w.undefined} undefined)"
+        if w["unmeasured_bits"] or w["undefined_bits"]:
+            label = f"op{w['op']} ({w['unmeasured_bits']} unmeasured, {w['undefined_bits']} undefined)"
         else:
-            label = f"{w.value:08X}"
+            label = f"{w['got']:08X}"
         if out and out[-1][0] == label:
             out[-1][1] += 1
         else:

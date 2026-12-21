@@ -15,7 +15,13 @@ No PDK, no ngspice, no klt, no batch fleet -- synthetic `klt sim` and
 * the grader's fail-closed contract: an absent or repeated corner, a missing
   probe and an `s_en` crossing outside its own cycle are written as
   uncollected, a wrong word is FAIL, and the differential -- signed towards
-  the data -- never changes a word verdict.
+  the data -- never changes a word verdict;
+* since #895 one reading per corner: `grade_report` takes the shared
+  `ops_words` rows once, rolls them up with `grade_ops_words` and counts the
+  wrong bits by direction off those same rows, so each sampled word is
+  rebuilt once and a bit without a value is left out of the tally by the
+  verdict's own mask. The three committed reports of record
+  20261221-175221-518770e are regraded here too.
 
 Run: python3 sim/lib/test_bitline_load.py   (or via `npm run test`)
 """
@@ -31,6 +37,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "sim" / "lib"))
@@ -39,10 +46,20 @@ sys.path.insert(0, str(REPO / "sim" / "pex" / "bitline-load"))
 import bl_load as bl  # noqa: E402  (path-injected imports)
 import corner_matrix as cm  # noqa: E402
 import derive  # noqa: E402
+import klt_bench  # noqa: E402
 import smoke  # noqa: E402
 
 SMOKE_DIR = REPO / "sim" / "macro-smoke"
 PEX_DIR = REPO / "sim" / "pex" / "bitline-load"
+# The committed reports of record 20261221-175221-518770e: the 27-corner sweep
+# at the layout-derived bit-line load, and its two 20 fF controls (batch
+# fleet, local simulator). Committed evidence, read only.
+ARCHIVED = SMOKE_DIR / "corners" / "20261221-175221-518770e" / "klt-sim-report.json"
+CONTROLS = (
+    ARCHIVED.parent / "control-20ff" / "klt-sim-report.json",
+    ARCHIVED.parent / "control-20ff-local" / "klt-sim-report.json",
+)
+SAMPLED = [i for i, o in enumerate(smoke.OPS) if o[6] is not None]
 STANDIN = re.compile(r"^(Cblb?|XJblb?)\d+ ")
 PROBE = re.compile(r"^Bp_")
 
@@ -98,14 +115,38 @@ def set_meas(c, name, value):
 
 
 def grade(report, subset=False):
-    """check_klt(report) -> (exit code, RESULT: lines)."""
-    with tempfile.TemporaryDirectory() as d:
-        path = Path(d) / "klt-sim-report.json"
-        path.write_text(json.dumps(report))
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            code = bl.check_klt(str(path), subset)
+    """check_klt(report) -> (exit code, RESULT: lines). `report` is a report
+    dict, or the path of a committed one."""
+    if isinstance(report, dict):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "klt-sim-report.json"
+            path.write_text(json.dumps(report))
+            return grade(str(path), subset)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = bl.check_klt(str(report), subset)
     return code, [ln for ln in buf.getvalue().splitlines() if ln.startswith("RESULT:")]
+
+
+def archived(path=ARCHIVED) -> dict:
+    """A committed report of record 20261221-175221-518770e, parsed."""
+    return json.loads(Path(path).read_text())
+
+
+def read_word_calls(report, grader=bl.check_klt, **flags) -> int:
+    """How many Q words the grader rebuilds while grading `report` (a dict, or
+    the path of a committed one): the calls into `klt_bench.read_word`, the
+    one place a word is reconstructed, under either name a module bound it to."""
+    real = klt_bench.read_word
+    path = report if not isinstance(report, dict) else None
+    with tempfile.TemporaryDirectory() as d:
+        if path is None:
+            path = Path(d) / "klt-sim-report.json"
+            path.write_text(json.dumps(report))
+        with patch.object(klt_bench, "read_word", wraps=real) as shared, patch.object(bl, "read_word", wraps=real, create=True) as local:
+            with contextlib.redirect_stdout(io.StringIO()):
+                grader(str(path), **flags)
+    return shared.call_count + local.call_count
 
 
 def line_for(lines, label):
@@ -586,6 +627,8 @@ class GradeTest(unittest.TestCase):
         self.assertIn("sampled bits = 223: a 1 read as 0 in 0, a 0 read as 1 in 0", lines[1])
         row, = bl.grade_report(rep, subset=True)
         self.assertIn("op3 (1 unmeasured, 0 undefined)", bl._word_summary(row["read"]["words"]))
+        # the verdict's own mask names the bit the tally leaves out
+        self.assertEqual((row["read"]["words"][0]["unknown_bits"], row["read"]["words"][0]["unmeasured_bits"]), (1 << 0, 1))
 
     def test_only_the_requested_q_probe_name_supplies_a_bit(self):
         for alias in ("q00_op3", "q0_op03", None):
@@ -603,7 +646,7 @@ class GradeTest(unittest.TestCase):
         self.assertIn("FAIL (words_bad=1 unmeasured_bits=0 undefined_bits=0)", lines[0])
         self.assertIn("sampled bits = 224: a 1 read as 0 in 1, a 0 read as 1 in 0", lines[1])
         row, = bl.grade_report(rep, subset=True)
-        self.assertEqual(row["read"]["words"][0].value, 0xDEADBEEE)
+        self.assertEqual((row["read"]["words"][0]["got"], row["read"]["words"][0]["unknown_bits"]), (0xDEADBEEE, 0))
 
     def test_duplicate_q_probe_is_unmeasured_in_either_order(self):
         for first, second in ((0.0, 3.3), (3.3, 0.0), (3.3, 3.3), (None, 3.3), (3.3, None)):
@@ -665,15 +708,29 @@ class GradeTest(unittest.TestCase):
 
     def test_words_read_names_the_direction_of_every_wrong_bit(self):
         c = corner("ss", 2.97, -40, words={3: 0xFFFFFFFF, 4: 0x12345670})
-        got = bl.words_read(c)
-        self.assertEqual(got["words"][0], bl.SampledWord(3, 0xDEADBEEF, 0xFFFFFFFF, 0, 0))
-        self.assertEqual(got["sampled"], 32 * len(got["words"]))
+        rows = klt_bench.ops_words(c, smoke.OPS)
+        got = bl.words_read(rows)
+        self.assertIs(got["words"], rows)
+        first = rows[0]
+        self.assertEqual(
+            (first["op"], first["expected"], first["got"], first["undefined_bits"], first["unmeasured_bits"], first["unknown_bits"]),
+            (3, 0xDEADBEEF, 0xFFFFFFFF, 0, 0, 0),
+        )
+        self.assertEqual(got["sampled"], 32 * len(rows))
         self.assertEqual(got["zero_as_one"], 32 - bin(0xDEADBEEF).count("1"))
         self.assertEqual(got["one_as_zero"], 1)
         # a bit without a value is in neither count, and not in `sampled`
         set_meas(c, "q3_op4", None)
-        got = bl.words_read(c)
-        self.assertEqual((got["sampled"], got["one_as_zero"]), (32 * len(got["words"]) - 1, 0))
+        rows = klt_bench.ops_words(c, smoke.OPS)
+        self.assertEqual((rows[1]["unknown_bits"], rows[1]["unmeasured_bits"]), (1 << 3, 1))
+        got = bl.words_read(rows)
+        self.assertEqual((got["sampled"], got["one_as_zero"]), (32 * len(rows) - 1, 0))
+        # a measured bit is counted as it digitised, defined or not
+        set_meas(c, "q3_op4", 2.97 / 2)
+        rows = klt_bench.ops_words(c, smoke.OPS)
+        self.assertEqual((rows[1]["unknown_bits"], rows[1]["undefined_bits"]), (0, 1))
+        got = bl.words_read(rows)
+        self.assertEqual((got["sampled"], got["one_as_zero"]), (32 * len(rows), 1))
 
     def test_absent_corner_is_written_as_uncollected(self):
         rep = full_report()
@@ -766,6 +823,70 @@ class GradeTest(unittest.TestCase):
                 code, lines = grade(rep, subset=True)
                 self.assertEqual(code, 2)
                 self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 0 corners")
+
+
+class CommittedReportsTest(unittest.TestCase):
+    """The committed reports of record 20261221-175221-518770e, regraded: the
+    27-corner sweep at the layout-derived load fails with every wrong bit a 0
+    read as 1, and both 20 fF controls pass -- the reading #869 starts from."""
+
+    FAIL = " FAIL (words_bad=7 unmeasured_bits=0 undefined_bits=0) "
+
+    def test_the_sweep_fails_with_every_wrong_bit_a_zero_read_as_one(self):
+        code, lines = grade(ARCHIVED)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(lines), 27 + 3)
+        for line, (p, t, v) in zip(lines[:27], cm.corners()):
+            self.assertIn(bl.report_label(p, v, t) + self.FAIL, line)
+        self.assertEqual(lines[27], "RESULT: sampled bits = 6048: a 1 read as 0 in 0, a 0 read as 1 in 2400")
+        self.assertEqual(lines[28], "RESULT: differential minimum = 243.3 mV at ss/2.970V/-40C (read of a 1, op3 [read A7] bit 0); recorded, not graded")
+        self.assertEqual(lines[29], "RESULT: smoke = FAIL over 27 corners")
+
+    def test_both_controls_pass_as_subsets(self):
+        for control in CONTROLS:
+            with self.subTest(control=control.parent.name):
+                code, lines = grade(control, subset=True)
+                self.assertEqual(code, 0)
+                self.assertEqual(
+                    lines,
+                    [
+                        "RESULT: tt/3.300V/25C PASS (words_bad=0 unmeasured_bits=0 undefined_bits=0) diff_read1_min=519.7mV (op9 bit 0) diff_read0_min=563.8mV (op9 bit 4)",
+                        "RESULT: sampled bits = 224: a 1 read as 0 in 0, a 0 read as 1 in 0",
+                        "RESULT: differential minimum = 519.7 mV at tt/3.300V/25C (read of a 1, op9 [read A7 after idle] bit 0); recorded, not graded",
+                        "RESULT: smoke = PASS over 1 corners",
+                    ],
+                )
+
+
+class SingleReconstructionTest(unittest.TestCase):
+    """One reading per corner (#895): the verdict line, the directional tally
+    and the table's `Q` column are all taken from the one `ops_words` pass,
+    rolled up by `grade_ops_words`, where before the tally rebuilt every word
+    a second time in `words_read` beside a verdict from `grade_ops_corner`."""
+
+    ONCE = len(SAMPLED)  # one reconstruction per sampled word per corner
+
+    def test_each_sampled_word_is_rebuilt_once_whatever_the_corner(self):
+        rep = full_report()
+        rep["corners"][3]["measurements"] = []  # nothing measured: still its seven rows
+        set_meas(rep["corners"][4], "q0_op3", None)  # an OPEN corner
+        c = rep["corners"][5]  # a FAIL corner, on its own axes
+        rep["corners"][5] = corner(c["process"], c["supply_v"]["vvdd"], c["temperature_c"], words={3: 0xDEADBEEE})
+        self.assertEqual({r["words"] for r in bl.grade_report(rep)}, {"PASS", "OPEN", "FAIL"})
+        for subset in (False, True):
+            with self.subTest(subset=subset):
+                self.assertEqual(read_word_calls(rep, subset=subset), 27 * self.ONCE)
+        self.assertEqual(read_word_calls(rep, grader=bl.table), 27 * self.ONCE)
+
+    def test_the_committed_sweep_is_rebuilt_once_too(self):
+        for grader in (bl.check_klt, bl.table):
+            with self.subTest(grader=grader.__name__):
+                self.assertEqual(read_word_calls(ARCHIVED, grader=grader), 27 * self.ONCE)
+
+    def test_the_committed_controls_are_rebuilt_once_too(self):
+        for control in CONTROLS:
+            with self.subTest(control=control.parent.name):
+                self.assertEqual(read_word_calls(control, subset=True), self.ONCE)
 
 
 class TableTest(unittest.TestCase):
