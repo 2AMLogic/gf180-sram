@@ -40,6 +40,13 @@ actually read beside the expected one, and that `grade_ops_corner` is exactly
 their sum -- so a grader that prints the words behind a verdict (smoke.py
 `check-klt --words`) can never print a row that disagrees with it.
 
+Since #890 that sum is a function of the rows on their own (`grade_ops_words`),
+so the grader that prints them rolls them up where it stands instead of walking
+the corner's probes a second time through `grade_ops_corner`: `GradeOpsWordsTest`
+pins the OPEN > FAIL > PASS roll on literal rows and that it reads no probe of
+its own, and `GradeOpsCornerTest` that the corner entry point the pulse and
+timing graders call is one reconstruction rolled up by it.
+
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -47,6 +54,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -344,6 +352,23 @@ class GradeOpsCornerTest(unittest.TestCase):
             probes.append({**m, "value": VDD if (word >> b) & 1 else 0.0})
         self.assertEqual(self.verdict(probes), {"status": "PASS", "words_bad": 0, "unmeasured_bits": 0, "undefined_bits": 0})
 
+    def test_is_one_reconstruction_rolled_up_by_grade_ops_words(self):
+        """The `(corner, ops)` entry point the pulse and timing graders call
+        is `ops_words` once, then the shared rollup (#890): never a second
+        walk of the corner's probes for the verdict."""
+        cases = [
+            ("pass", both_words()),
+            ("fail", rail_probes(1, WORDS[0]) + rail_probes(2, WORDS[1] ^ 1)),
+            ("open", both_words()[:-1]),
+            ("unmeasured", None),
+        ]
+        for name, probes in cases:
+            with self.subTest(case=name):
+                with patch.object(klt_bench, "read_word", wraps=klt_bench.read_word) as read:
+                    v = klt_bench.grade_ops_corner(corner(probes), OPS)
+                self.assertEqual(read.call_count, len(WORDS))
+                self.assertEqual(v, klt_bench.grade_ops_words(klt_bench.ops_words(corner(probes), OPS)))
+
 
 class OpsWordsTest(unittest.TestCase):
     """The per-word rows `grade_ops_corner` rolls up (#843): what a grader
@@ -420,6 +445,79 @@ class OpsWordsTest(unittest.TestCase):
             },
         )
         self.assertEqual((v["words_bad"], v["unmeasured_bits"], v["undefined_bits"]), (2, 2, 1))
+
+
+def word_row(op: int, expected: int, **fields) -> dict:
+    """One `ops_words` row for `GradeOpsWordsTest`: the word read back as
+    expected and fully measured, except where a field says otherwise."""
+    row = {"op": op, "expected": expected, "got": expected, "undefined_bits": 0, "unmeasured_bits": 0, "bad": False}
+    return {**row, **fields}
+
+
+class GradeOpsWordsTest(unittest.TestCase):
+    """The rollup on its own (#890): `grade_ops_words` is the four-field
+    verdict as a function of `ops_words`' rows, so a grader that already
+    holds them (smoke.py `check-klt --words`) rolls them up where they stand
+    instead of reconstructing the corner a second time."""
+
+    CLEAN = {"status": "PASS", "words_bad": 0, "unmeasured_bits": 0, "undefined_bits": 0}
+
+    def test_good_rows_pass_with_nothing_counted(self):
+        rows = [word_row(1, WORDS[0]), word_row(2, WORDS[1])]
+        self.assertEqual(klt_bench.grade_ops_words(rows), self.CLEAN)
+
+    def test_no_rows_pass_with_nothing_counted(self):
+        """An OPS table with no sampled row sums to no evidence against it."""
+        self.assertEqual(klt_bench.grade_ops_words([]), self.CLEAN)
+
+    def test_bad_rows_are_counted_and_fail(self):
+        rows = [
+            word_row(1, WORDS[0]),
+            word_row(2, WORDS[1], got=WORDS[1] ^ 1, bad=True),
+            word_row(3, WORDS[0], undefined_bits=2, bad=True),
+        ]
+        self.assertEqual(
+            klt_bench.grade_ops_words(rows),
+            {"status": "FAIL", "words_bad": 2, "unmeasured_bits": 0, "undefined_bits": 2},
+        )
+
+    def test_an_unmeasured_bit_opens_the_corner_over_a_fail(self):
+        rows = [word_row(1, WORDS[0], unmeasured_bits=3), word_row(2, WORDS[1], got=WORDS[1] ^ 1, bad=True)]
+        self.assertEqual(
+            klt_bench.grade_ops_words(rows),
+            {"status": "OPEN", "words_bad": 1, "unmeasured_bits": 3, "undefined_bits": 0},
+        )
+
+    def test_every_count_is_a_sum_over_the_rows(self):
+        rows = [
+            word_row(1, WORDS[0], undefined_bits=1, bad=True),
+            word_row(2, WORDS[1], undefined_bits=2, unmeasured_bits=5, bad=True),
+            word_row(3, WORDS[0], unmeasured_bits=1),
+        ]
+        self.assertEqual(
+            klt_bench.grade_ops_words(rows),
+            {"status": "OPEN", "words_bad": 2, "unmeasured_bits": 6, "undefined_bits": 3},
+        )
+
+    def test_report_rows_roll_to_the_verdicts_the_corner_grader_gives(self):
+        """Through `ops_words`' real rows, to explicit verdicts: the counts
+        `GradeOpsCornerTest` pins for the same probes."""
+        flipped = rail_probes(1, WORDS[0]) + rail_probes(2, WORDS[1] ^ 1)
+        cases = [
+            ("pass", both_words(), self.CLEAN),
+            ("fail", flipped, {"status": "FAIL", "words_bad": 1, "unmeasured_bits": 0, "undefined_bits": 0}),
+            ("open", both_words()[:-1], {"status": "OPEN", "words_bad": 0, "unmeasured_bits": 1, "undefined_bits": 0}),
+        ]
+        for name, probes, expected in cases:
+            with self.subTest(case=name):
+                self.assertEqual(klt_bench.grade_ops_words(klt_bench.ops_words(corner(probes), OPS)), expected)
+
+    def test_reads_no_probe_of_its_own(self):
+        """The rows are the whole input: a grader that calls this on the rows
+        it already holds rebuilds no word a second time."""
+        rows = klt_bench.ops_words(corner(both_words()[:-1]), OPS)
+        with patch.object(klt_bench, "read_word", side_effect=AssertionError("grade_ops_words rebuilt a word")):
+            self.assertEqual(klt_bench.grade_ops_words(rows), {"status": "OPEN", "words_bad": 0, "unmeasured_bits": 1, "undefined_bits": 0})
 
 
 def axis_corner(process, vdd, temp, **extra) -> dict:
