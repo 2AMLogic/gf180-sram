@@ -34,7 +34,7 @@ unmodified macro netlist.
 | Deck | Measures | Cycles |
 |---|---|---|
 | `clkq_c<load>` | rising-edge CLK-to-Q, rise and fall, all 32 `Q` bits, at a per-bit `Q` load of `<load>` fF. `0xA7` is written `0x00000000` and `0x3C` `0xFFFFFFFF`, then read alternately 5 times | 9 |
-| `clkq_slew_c<load>` | the `Q` output transition times (issue #838): the same circuit, stimulus and load as `clkq_c<load>`, every `Q` bit's crossing series collected at 10 %, 50 % and 90 % of VDD; a transition is the 90 % crossing of one bit's own edge minus that edge's 10 % crossing | 9 |
+| `clkq_slew_c<load>` | the `Q` output transition times (issue #838): the same circuit, stimulus and load as `clkq_c<load>`, every `Q` bit's crossing series collected at 10 %, 50 % and 90 % of VDD; a transition is the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall) | 9 |
 | `arc_a_r`, `arc_a_w` | setup and hold of `A` in read mode (`GWEN`=1) and write mode (`GWEN`=0) | 11, 19 |
 | `arc_cen_r`, `arc_cen_w` | setup and hold of `CEN` in read and write mode | 14, 17 |
 | `arc_gwen_r`, `arc_gwen_w` | setup and hold of `GWEN` in read (`GWEN`=1) and write (`GWEN`=0) mode | 14, 17 |
@@ -130,8 +130,8 @@ graded rows; quote it, not hand-typed figures.
   `Q` bit's edge is one crossing of each level -- 10 %, 50 % and 90 % of the
   corner's own VDD -- all in the read's direction and in time order (10 %,
   50 %, 90 % for a rise, the reverse for a fall); the edge's transition is
-  its 90 % crossing minus its 10 % crossing and its delay the 50 % crossing
-  after the edge. Within a bounded read a wrong-way crossing, a second
+  `t90 - t10` for a rise and `t10 - t90` for a fall. Its delay is the 50 %
+  crossing after the CLK edge. Within a bounded read a wrong-way crossing, a second
   crossing of a level, or thresholds crossed out of order or at the same
   time make the edge *ambiguous*. The grader lists each such edge and its
   crossings. If one level covers the window and has no crossing, the edge
@@ -226,6 +226,13 @@ grader offline with stub reports; stub results are contract checks, not
 physical evidence.
 
 ## Records
+
+**Clarification to record [20261221-161745-b8267667](records/20261221-161745-b8267667.md).**
+The Transition condition gives the rising-edge subtraction. For a falling
+edge, the 90 % crossing precedes the 10 % crossing, so the measured duration
+is `t10 - t90`. The grader already uses that order, and the positive fall
+transition values in the record are correct. The original record is
+preserved as append-only evidence.
 
 | Record | Result |
 |---|---|

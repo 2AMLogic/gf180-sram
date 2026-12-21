@@ -30,7 +30,8 @@ and the same 20 fF per-bit-line stand-in as `sim/macro-smoke` (imported from
                  collected at 10 %, 50 % and 90 % of the corner's own VDD; in
                  a timed read's window a bit's edge is one crossing of each
                  level, all in the read's direction and in time order, and its
-                 transition is the 90 % crossing minus the 10 % one.
+                 transition is the elapsed time between the 10 % and 90 %
+                 crossings (t90 - t10 for a rise, t10 - t90 for a fall).
 
 `arc_<sig>`     setup / hold of one registered input, graded functionally.
                 The input's transition is moved across the sampling `CLK`
@@ -112,10 +113,10 @@ CLKQ_READS = 5
 # The Q transition decks (`clkq_slew_c<load>`, issue #838): the CLK-to-Q
 # deck's circuit, read stimulus, input slew and load as they are, with every
 # Q bit's crossing series collected at 10 %, 50 % and 90 % of the corner's own
-# VDD. A transition time is the 90 % crossing of one bit's own edge minus that
-# edge's 10 % crossing; the 50 % series is collected beside them so a pair is
-# one monotonic edge (10 %, 50 %, 90 % in time order) and the deck's own 50 %
-# delays can be held against the delay deck's.
+# VDD. A transition time is the elapsed time between one bit's own 10 % and
+# 90 % crossings; the 50 % series is collected beside them so a pair is one
+# monotonic edge (10 %, 50 %, 90 % in time order for a rise, reversed for a
+# fall) and the deck's own 50 % delays can be held against the delay deck's.
 SLEW_LEVELS = (0.1, 0.5, 0.9)
 
 # Setup/hold offset grid of the single-pin arcs (ns): 0 and +0.75. The
@@ -816,8 +817,8 @@ def grade_slew(corner, dk) -> dict:
     is one crossing of each level of `dk.levels` (10 %, 50 % and 90 % of the
     corner's own VDD), in the read's direction and in strict time order --
     10 %, 50 %, 90 % for a rise, the reverse for a fall. The edge's
-    transition is its 90 % crossing minus its 10 % crossing and its delay
-    the 50 % crossing after the CLK edge, both in ns. `rise` / `fall` hold
+    transition is t90 - t10 for a rise and t10 - t90 for a fall. Its delay
+    is the 50 % crossing after the CLK edge, both in ns. `rise` / `fall` hold
     the paired transitions and `rise_delay` / `fall_delay` their delays, one
     entry per bit and read. Within a bounded read a wrong-way crossing, a
     second crossing of a level or crossings out of order prove an
@@ -1330,8 +1331,8 @@ def _verdict(g: dict) -> str:
 
 def slew_table(dk: Deck, rows: dict, errs: dict, order: dict) -> list[str]:
     """One transition deck's per-corner table: the span of every paired
-    edge's transition (90 % crossing minus 10 %) and of the same edges' 50 %
-    delays, the edge counts that keep a corner from a clean PASS, and the
+    edge's transition (elapsed time between 10 % and 90 %) and of the same
+    edges' 50 % delays, the edge counts that keep a corner from a clean PASS, and the
     verdict. `min..max` runs over every paired bit and read; a corner with
     no paired edge prints `n/a` and its note."""
     n = (len(dk.ops) - TIMED_FIRST) * 32

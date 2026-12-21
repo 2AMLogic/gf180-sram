@@ -236,10 +236,12 @@ EXERCISED = {
     ),
 }
 CONDITIONS = ("`CLK` 10 ns high / 10 ns low", "0.1 ns linear ramps")
-# The transition record's conditions must still state the levels the
-# transition columns are read at and the pairing they come from.
-SLEW_CONDITIONS = (
-    "10 %, 50 % and 90 % of each corner's own VDD",
+# The transition record must state the levels and the same-bit pairing.
+# The second wording is retained for the append-only #838 record, whose
+# falling values were always computed in reverse threshold order.
+SLEW_THRESHOLDS = "10 %, 50 % and 90 % of each corner's own VDD"
+SLEW_PAIRINGS = (
+    "the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall)",
     "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
 )
 CONSTRAINT_ARCS = (
@@ -728,8 +730,10 @@ def collect_slew(slew: Path, want: dict) -> tuple[dict, dict]:
     """``(tables, absent)`` of the transition record: `tables[deck]` is the
     corner-indexed transition table of each transition deck the record
     holds (``{corner id: cells}``), `absent[deck]` the text that names a
-    deck it has no table for. The record's own summary must agree with each
-    table, its conditions must still state the thresholds the transition
+    deck it has no table for. The collection summary must agree with each
+    table's measured corner count. The edge-grade verdicts in the table
+    determine which corners ship independently of the collection status.
+    The conditions must still state the thresholds the transition
     columns are read at, and its circuit must be the timing record's `want`
     (`dut` and `circuit`): the transitions are written onto the delay arc
     only because they were measured on the circuit the delays were."""
@@ -738,9 +742,11 @@ def collect_slew(slew: Path, want: dict) -> tuple[dict, dict]:
     for name in (SUMMARY_SECTION, CONDITIONS_SECTION):
         if name not in sections:
             raise RecordError(f"{slew.name}: no {name!r} section")
-    for stated in SLEW_CONDITIONS:
-        if stated not in sections[CONDITIONS_SECTION]:
-            raise RecordError(f"{CONDITIONS_SECTION}: {slew.name} no longer states {stated!r}")
+    conditions = sections[CONDITIONS_SECTION]
+    if SLEW_THRESHOLDS not in conditions:
+        raise RecordError(f"{CONDITIONS_SECTION}: {slew.name} no longer states {SLEW_THRESHOLDS!r}")
+    if not any(pairing in conditions for pairing in SLEW_PAIRINGS):
+        raise RecordError(f"{CONDITIONS_SECTION}: {slew.name} no longer states the transition pairing: {SLEW_PAIRINGS}")
     got = record_provenance(text, sections, slew.name)
     if got != want:
         raise RecordError(
@@ -761,10 +767,11 @@ def collect_slew(slew: Path, want: dict) -> tuple[dict, dict]:
     for deck, rows in tables.items():
         s = summary.get(deck)
         measured = sum(has_values(r[1]) for r in rows.values())
-        passed = sum(r[10] == "PASS" for r in rows.values())
-        if s is None or (s["total"], s["measured"], s["pass"]) != (len(rows), measured, passed):
+        # The summary's PASS count grades klt sim collection. A collected
+        # series can still contain missing or ambiguous threshold crossings.
+        if s is None or (s["total"], s["measured"]) != (len(rows), measured):
             raise RecordError(
-                f"{SUMMARY_SECTION}: {deck} reads {s}; its table has {len(rows)} rows, {measured} with values, {passed} passing"
+                f"{SUMMARY_SECTION}: {deck} reads {s}; its table has {len(rows)} rows, {measured} with values"
             )
     absent = {
         d: f"no `{d}` table in the record ({summary[d]['status']})"
@@ -1028,8 +1035,9 @@ def header_lines(
         "What is written, and which end of each bracket: cell_rise / cell_fall -- CLK 50 % rising crossing to "
         "the LAST Q 50 % crossing, the slowest of all 32 bits and timed reads, at each measured load (index_2) "
         "and at the one input slew (index_1); rise_transition / fall_transition -- the LARGEST 10-90 % "
-        "transition time of Q, the slowest edge of all 32 bits and timed reads (each edge its own bit's 90 % "
-        "crossing minus its 10 % crossing), at each measured load and the one input slew; setup_rising -- the "
+        "transition time of Q, the slowest edge of all 32 bits and timed reads (the elapsed time between each "
+        "bit's own crossings: t90 - t10 for a rise, t10 - t90 for a fall), at each measured load and the one "
+        "input slew; setup_rising -- the "
         "closed end of T_su, the latest passing "
         "arrival (the capture edge is the macro's buffered clock, so these values are NEGATIVE); hold_rising -- "
         "the closed end of T_h, the earliest passing departure; min_pulse_width -- rise_constraint is the "

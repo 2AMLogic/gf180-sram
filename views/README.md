@@ -46,7 +46,7 @@ end of a cell in a clean PASS row of the record it cites, and
 | Names | `spec/macro-interface-decision.md`'s rule `<macro>__<process>_<temp>_<volt>` (`sram_256x32__tt_025C_3v30`); `library (...)` equals the file stem; the cell is `sram_256x32`, the LEF `MACRO` and the model's module |
 | Interface | `A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]` as `pin` / `bus` groups and `VDD` / `VSS` as `pg_pin` -- the 109 pins of `design/check_macro_pins.py`'s `expected()`, the list the LEF is held to |
 | Clock-to-Q | one input slew (0.08 ns) by two `Q` loads (20 fF, 100 fF per bit): rise 2.485 .. 5.845 ns and fall 2.466 .. 5.795 ns at 20 fF, 2.888 .. 6.691 ns and 2.843 .. 6.544 ns at 100 fF over the 27 corners -- the last 50 % crossing of the slowest bit and read |
-| `Q` transition | one input slew (0.08 ns) by the same two `Q` loads, 10-90 % of VDD, each edge its own bit's 90 % crossing minus its 10 % crossing: rise 0.272 .. 0.567 ns and fall 0.236 .. 0.487 ns at 20 fF, 1.136 .. 2.366 ns rise and 0.947 .. 1.923 ns fall at 100 fF over the 27 corners -- the largest paired transition of all 32 bits and timed reads (#838); OpenSTA now propagates these on `Q` instead of a zero slew |
+| `Q` transition | one input slew (0.08 ns) by the same two `Q` loads, 10-90 % of VDD, the elapsed time between each bit's own threshold crossings (t90 - t10 for a rise, t10 - t90 for a fall): rise 0.272 .. 0.567 ns and fall 0.236 .. 0.487 ns at 20 fF, 1.136 .. 2.366 ns rise and 0.947 .. 1.923 ns fall at 100 fF over the 27 corners -- the largest paired transition of all 32 bits and timed reads (#838); OpenSTA now propagates these on `Q` instead of a zero slew |
 | Setup / hold | the closed end of each bracket: `A`, `CEN` and `GWEN` 0.00 ns setup and 0.75 ns hold in read and in write mode; `D` setup -0.60 .. -0.30 ns for a rising input and -0.60 .. -0.20 ns for a falling one, hold 0.30 .. 0.70 ns for a falling input and 0.40 .. 0.80 ns for a rising one (the falling-setup and rising-hold tables at all 27 corners); `WEN` setup -0.60 .. -0.20 ns and hold 0.40 .. 0.70 ns. The `D` and `WEN` setup values are negative by measurement: the capture edge is the macro's buffered clock |
 | Min `CLK` width | high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` |
 | `views/check_liberty.py --fresh` | **pass** -- regenerates the views twice (byte-identical to each other and to the committed files) and reads every file back with its own Liberty parser: the 109-pin interface, each corner's own operating conditions, every timing check the acceptance criteria list, every value traced to a clean PASS row of the record it cites, and each shipped corner's two `arc_d_zero` tables either written or listed as unmeasured with the cells of its own row. Runs in CI (`npm run test:liberty`); its tests are `scripts/ci/test_gen_liberty.py` (`npm run test`) |
@@ -535,6 +535,11 @@ corner that appears twice or not at all, a renamed column, a bracket whose
 open end is not below its closed end, and an "Exercised patterns" row that
 no longer states the transition the arc table below assumes. A record whose
 shape changed fails the generator rather than feeding it a wrong number.
+
+For the transition decks, the collection summary counts corners with
+measurement values. The result table grades their paired edges. A passing
+collection can contain an ambiguous or missing crossing, and the generator
+omits that corner with its observed edge counts in coverage.
 
 **Which end of a bracket is written.** The record brackets each
 constraint: `-0.50 < T_su <= -0.40 ns` for a setup sweep, `+0.40 < T_h <=

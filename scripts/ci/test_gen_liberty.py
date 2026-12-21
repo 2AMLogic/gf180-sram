@@ -585,30 +585,30 @@ class GeneratorTest(Scratch):
         self.assertIn('fall_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.320, 1.273");', tt)
         self.assertNotIn("zero slew", tt)
 
-    def test_a_corner_with_an_ambiguous_edge_is_omitted_with_its_own_cells(self):
-        """A transition row that is not a clean PASS keeps its corner out: the
-        coverage report names the row's own cells under their column titles,
-        and the checker agrees that the corner may not ship."""
-        cid = "ss_25c_3.30v"
+    def test_a_corner_with_bad_edges_is_omitted_with_its_own_cells(self):
+        """Collection can pass even when the grader finds bad edges. Keep the
+        collection summary intact and require coverage of the actual grade."""
+        cid = "ff_-40c_2.97v"
         row = cl.record_tables(SLEW)["clkq_slew_c20"]["rows"][cid]
         text = "| " + " | ".join(row) + " |"
-        self.assertTrue(text.endswith("| 160/160 | 0 | 0 | 0 | PASS |"), text)
-        broken = text.replace("| 160/160 | 0 | 0 | 0 | PASS |", "| 157/160 | 3 | 0 | 0 | FAIL (3 ambiguous edges) |")
+        clean = "| 160/160 | 0 | 0 | 0 | PASS |"
+        self.assertTrue(text.endswith(clean), text)
         decks = ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")
-        mutated = self.rewritten(SLEW, [(text, broken)], decks)
-        summary = "| `clkq_slew_c20` | Q transition, Q load 20 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 182 |"
-        mutated = self.rewritten(mutated, [(summary, summary.replace("| pass 27 |", "| pass 26, fail 1 |"))])
-        out = self.gen(slew=mutated)
-        report = coverage(out)
-        self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
-        self.assertEqual(len(report["omitted"]), 1)
-        self.assertEqual(report["omitted"][0]["corner_id"], cid)
-        self.assertEqual(
-            report["omitted"][0]["missing"],
-            {"clkq_slew_c20": "verdict FAIL (3 ambiguous edges) | edges paired 157/160 | ambiguous edges 3"},
+        cases = (
+            ("| 159/160 | 1 | 0 | 0 | FAIL |", "edges paired 159/160 | ambiguous edges 1"),
+            ("| 158/160 | 0 | 2 | 0 | FAIL |", "edges paired 158/160 | missing crossings 2"),
         )
-        self.assertFalse((out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(cid)}.lib").exists())
-        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+        for broken, reason in cases:
+            with self.subTest(reason=reason):
+                mutated = self.rewritten(SLEW, [(text, text.replace(clean, broken))], decks)
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                omitted, = report["omitted"]
+                self.assertEqual(omitted["corner_id"], cid)
+                self.assertEqual(omitted["missing"], {"clkq_slew_c20": f"verdict FAIL | {reason}"})
+                self.assertFalse((out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(cid)}.lib").exists())
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
 
     def test_short_paired_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
         cid = "ss_25c_3.30v"
@@ -653,8 +653,8 @@ class GeneratorTest(Scratch):
             TIMING,
             PULSE,
             "clkq_slew_c20 reads",
-            "27 rows, 27 with values, 27 passing",
-            slew=self.rewritten(SLEW, [(summary, summary.replace("pass 27", "pass 26"))]),
+            "27 rows, 27 with values",
+            slew=self.rewritten(SLEW, [(summary, summary.replace("27 / 27 | pass 27", "26 / 27 | pass 26, not collected 1"))]),
         )
         head = "| " + " | ".join(cl.SLEW_HEAD) + " |"
         self.assert_fails(
@@ -663,6 +663,16 @@ class GeneratorTest(Scratch):
             "header is",
             slew=self.rewritten(SLEW, [(head, head.replace("Q rise transition (ns)", "Q rise slew (ns)"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")),
         )
+
+    def test_the_transition_record_can_state_both_polarities(self):
+        """Corrected wording is accepted alongside the append-only record."""
+        corrected = self.rewritten(SLEW, [(
+            "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
+            "the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall)",
+        )])
+        out = self.gen(slew=corrected)
+        self.assertEqual(coverage(out), coverage(self.gen(name="original")))
+        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=corrected), [])
 
     def test_a_transition_deck_without_a_table_omits_every_corner_and_says_so(self):
         """A transition record that ran one of its decks and not the other
@@ -676,14 +686,27 @@ class GeneratorTest(Scratch):
         cut = self.tmp / f"mutated-{self.n}-{SLEW.name}"
         cut.write_text(text[:a] + text[b:])
         summary = "| `clkq_slew_c100` | Q transition, Q load 100 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 187 |"
-        mutated = self.rewritten(cut, [(summary, summary.replace("27 / 27 | pass 27", "0 / 27 | not run"))])
-        out = self.gen(slew=mutated)
-        report = coverage(out)
-        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
-        self.assertEqual(len(list((out / gl.LIB_SUBDIR).glob("*.lib"))), 0)
-        for entry in report["omitted"]:
-            self.assertEqual(entry["missing"], {"clkq_slew_c100": "no `clkq_slew_c100` table in the record (not run)"})
-        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+        cases = (
+            (summary.replace("27 / 27 | pass 27 | 187", "0 / 27 | not run | 0"), "no `clkq_slew_c100` table in the record (not run)"),
+            ("", "`clkq_slew_c100` is not in the record"),
+        )
+        for summary_row, reason in cases:
+            with self.subTest(reason=reason):
+                mutated = self.rewritten(cut, [(summary + "\n", summary_row + "\n" if summary_row else "")])
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+                self.assertEqual(len(list((out / gl.LIB_SUBDIR).glob("*.lib"))), 0)
+                for entry in report["omitted"]:
+                    self.assertEqual(entry["missing"], {"clkq_slew_c100": reason})
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+                other_reason = next(r for _, r in cases if r != reason)
+                omitted = report["omitted"][0]
+                omitted["missing"]["clkq_slew_c100"] = other_reason
+                self.assertEqual(
+                    cl.check_omitted(omitted, cl.record_tables(TIMING), cl.record_tables(mutated)),
+                    [f"{omitted['corner_id']}: omitted for clkq_slew_c100 as absent, but the reason is {other_reason!r}"],
+                )
         self.assert_fails(TIMING, PULSE, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD", slew=TIMING)
 
     def test_only_the_exercised_polarity_carries_a_constraint(self):
@@ -2638,7 +2661,7 @@ class CheckerTest(Scratch):
         keys = list(cl.D_ZERO_TABLES)
 
         def omitted(reason: object) -> list[str]:
-            return cl.check_omitted({"corner_id": cid, "missing": {deck: reason}}, tables)
+            return cl.check_omitted({"corner_id": cid, "missing": {deck: reason}}, tables, cl.RecordTables())
 
         def unmeasured(reason: object) -> list[str]:
             return cl.check_unmeasured(

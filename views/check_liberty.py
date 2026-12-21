@@ -985,9 +985,23 @@ def check_omitted(entry: dict, timing: RecordTables, slew: RecordTables) -> list
         parts = reason.split(" | ") if isinstance(reason, str) else []
         table, row = deck_row(timing, deck, cid, slew)
         if table is None:
-            if row is not None or not reason.startswith(
-                f"no `{deck}` table in the record"
-            ):
+            records = (
+                slew if any(deck == name for _, name in SLEW_LOAD_DECKS) else timing
+            )
+            summary_row = (
+                records.get("Decks and collection", {}).get("rows", {}).get(deck)
+            )
+            expected = f"`{deck}` is not in the record"
+            if summary_row is not None:
+                status = next(
+                    (
+                        cell for cell in summary_row
+                        if cell.startswith("pass ") or cell == "not run"
+                    ),
+                    None,
+                )
+                expected = f"no `{deck}` table in the record ({status})" if status else None
+            if not isinstance(reason, str) or reason != expected:
                 errors.append(
                     f"{cid}: omitted for {deck} as absent, but the reason is {reason!r}"
                 )
