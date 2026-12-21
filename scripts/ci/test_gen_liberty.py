@@ -2312,9 +2312,10 @@ class CheckerTest(Scratch):
     def test_pulse_values_come_from_the_record_s_result_table(self):
         """The checker reads the pulse record's ``Result`` table -- the
         section the generator reads -- and only under the pulse header: the
-        same intact table under another heading, or a ``Result`` table
-        without the header, supplies no row, so every pulse citation of
-        every shipped view fails (#731)."""
+        same intact table under another heading, a ``Result`` table without
+        the header, or the table left past a ``#`` / ``##`` heading that ends
+        the ``Result`` section, supplies no row, so every pulse citation of
+        every shipped view fails (#731, #882)."""
         missing = [
             f"{s['corner_id']}: {t['pin']} {t['table']} cites the pulse row "
             f"{t['record_corner'][0]!r}, which the pulse record does not have"
@@ -2330,6 +2331,24 @@ class CheckerTest(Scratch):
         )
         for name, (old, new) in {
             "result table under another heading": ("### Result", "### Appendix"),
+            "level-one heading before the result table": (
+                head,
+                f"# Appendix\n\n{head}",
+            ),
+            "level-two heading before the result table": (
+                head,
+                f"## Appendix\n\n{head}",
+            ),
+            "indented heading before the result table": (
+                head,
+                f"  ## Appendix\n\n{head}",
+            ),
+            "three-space indent before the heading": (
+                head,
+                f"   ## Appendix\n\n{head}",
+            ),
+            "tab after the heading marker": (head, f"#\tAppendix\n\n{head}"),
+            "bare heading marker": (head, f"##\n\n{head}"),
             "result table without the pulse header": (
                 head,
                 head.replace("min CLK high (ns)", "minimum CLK high (ns)"),

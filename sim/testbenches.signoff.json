@@ -3,14 +3,14 @@
   "kind": "generic",
   "t1_item": 9,
   "status": "pass",
-  "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI.",
+  "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches, the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI.",
   "provenance": {
     "input": {
-      "content_hash": "sha256:def54ed604807520f02e324284351c5d28e4ac3289f47ab6639f71da4c3799b7",
+      "content_hash": "sha256:1d1a6d075a049af2255171947d8c38be87e2b8283eb618ba575d2fe8636ab27f",
       "paths": [
         {
           "path": "sim/README.md",
-          "content_hash": "sha256:09a1c80f5f3ae1ad2014d07576243f28a7ec73c839f2c31dbdf9d2169ee5e591"
+          "content_hash": "sha256:ef87ac3c0762c6fddf4d200ba396469f0acff945ee835cedae93f9a2bde04d45"
         },
         {
           "path": "sim/access-power/testbench/tb_access_power.klt.spice",
@@ -155,6 +155,14 @@
         {
           "path": "sim/read-snm/testbench/tb_read_snm.spice",
           "content_hash": "sha256:48a5909be69179051802f794b2ad7c5049506d197224295fb25d8e3f9bf2aebe"
+        },
+        {
+          "path": "sim/sense-latch-precharge/testbench/tb_sa_polarity_baseline.klt.spice",
+          "content_hash": "sha256:513246debd0a96f7ca931c01555acd117aa0e987e81f4062b0d32dd1af07cdb6"
+        },
+        {
+          "path": "sim/sense-latch-precharge/testbench/tb_sa_polarity_inverted.klt.spice",
+          "content_hash": "sha256:4b4788938d0c0304b5d5c428e685d8fbe39f5ab1374ebcafb420d16674979be0"
         },
         {
           "path": "sim/wordline-rc/testbench/tb_wl_rc_centre_x1.klt.spice",
