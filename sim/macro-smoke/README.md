@@ -59,9 +59,11 @@ both.
 `testbench/sram_256x32.noarray.spice` is `design/netlist/sram_256x32.spice`
 with the `sram_64x128_array` block removed (`awk '/^\.subckt sram_64x128_array /{skip=1} !skip{print} skip&&/^\.ends/{skip=0}'`), and
 `smoke.py check-klt <klt-sim-report.json>` grades a macro report per corner
-against that corner's own VDD. Each corner's line carries `words=`, the
-number of sampled words its verdict rests on, so a record quotes the count
-instead of typing it; `--words` adds one line per rebuilt word, which is
-how the regrade record's Result block was produced. Runs are about 40 s per
+against that corner's own VDD. Each corner's `words=` counts words with all
+32 probes measured. The sweep totals count those words and every probe with
+a value, including probes from partial words. The regrade record uses
+`--words` to print a line for each scheduled word. A measured mismatch or
+undefined bit gives the word a FAIL. Otherwise, a missing probe leaves the
+word OPEN and a fully measured match gives it a PASS. Runs are about 40 s per
 corner (control) and 5-6 min per corner (macro) on the workers; the
 committed records give the exact `klt sim` command lines.

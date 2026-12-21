@@ -49,7 +49,7 @@ SAMPLED = [(i, o) for i, o in enumerate(smoke.OPS) if o[6] is not None]
 SAMPLED_OPS = [i for i, _ in SAMPLED]
 EXPECTED_WORDS = [o[6] for _, o in SAMPLED]
 CORNER_LINE = re.compile(r"RESULT: \S+ (PASS|FAIL|OPEN) \(words=\d+ words_bad=\d+ unmeasured_bits=\d+ undefined_bits=\d+\)")
-WORD_LINE = re.compile(r"RESULT: (\S+) op(\d+) \[(.*)\] Q = 0x([0-9A-F]{8}) expected 0x([0-9A-F]{8}) undefined_bits=(\d+) unmeasured_bits=(\d+) (PASS|FAIL)$")
+WORD_LINE = re.compile(r"RESULT: (\S+) op(\d+) \[(.*)\] Q = 0x([0-9A-F]{8}) expected 0x([0-9A-F]{8}) undefined_bits=(\d+) unmeasured_bits=(\d+) (PASS|FAIL|OPEN)$")
 ROLLUP = "(7 sampled words per corner, 189 words, 6048 bit probes)"
 
 
@@ -168,15 +168,39 @@ class CheckKltLinesTest(unittest.TestCase):
         self.assertEqual(code, 1)  # a FAIL outranks the OPEN rows
         self.assertIn(f"RESULT: {bad['corner_id']} op3 [read A7] Q = 0xDEADBEEE expected 0xDEADBEEF undefined_bits=1 unmeasured_bits=0 FAIL", lines)
         self.assertIn(f"RESULT: {bad['corner_id']} FAIL (words=7 words_bad=1 unmeasured_bits=0 undefined_bits=1)", lines)
-        self.assertIn(f"RESULT: {open_['corner_id']} op9 [read A7 after idle] Q = 0x7FFFBEEF expected 0xFFFFBEEF undefined_bits=0 unmeasured_bits=1 PASS", lines)
-        self.assertIn(f"RESULT: {open_['corner_id']} OPEN (words=7 words_bad=0 unmeasured_bits=1 undefined_bits=0)", lines)
+        self.assertIn(f"RESULT: {open_['corner_id']} op9 [read A7 after idle] Q = 0x7FFFBEEF expected 0xFFFFBEEF undefined_bits=0 unmeasured_bits=1 OPEN", lines)
+        self.assertIn(f"RESULT: {open_['corner_id']} OPEN (words=6 words_bad=0 unmeasured_bits=1 undefined_bits=0)", lines)
+        self.assertEqual(lines[-1], "RESULT: smoke = FAIL over 27 corners (7 scheduled words per corner, 188 words, 6047 bit probes)")
 
-    def test_only_open_rows_exit_2(self):
+    def test_single_missing_bit_reduces_observed_coverage(self):
         rep = stub_report()
-        probe(rep["corners"][2], 4, 0)["value"] = None
+        c = rep["corners"][2]
+        probe(c, 4, 0)["value"] = None  # expected zero, still unmeasured
         code, lines = grade(rep)
         self.assertEqual(code, 2)
-        self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 27 corners " + ROLLUP)
+        self.assertIn(f"RESULT: {c['corner_id']} OPEN (words=6 words_bad=0 unmeasured_bits=1 undefined_bits=0)", lines)
+        self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 27 corners (7 scheduled words per corner, 188 words, 6047 bit probes)")
+
+    def test_corner_without_measurements_contributes_no_words_or_probes(self):
+        rep = stub_report()
+        c = rep["corners"][0]
+        c["measurements"] = []
+        code, lines = grade(rep, words=True)
+        self.assertEqual(code, 2)
+        for line in lines[:7]:
+            self.assertEqual(WORD_LINE.fullmatch(line).groups()[-2:], ("32", "OPEN"))
+        self.assertEqual(lines[7], f"RESULT: {c['corner_id']} OPEN (words=0 words_bad=0 unmeasured_bits=224 undefined_bits=0)")
+        self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 27 corners (7 scheduled words per corner, 182 words, 5824 bit probes)")
+
+    def test_partial_word_with_a_measured_mismatch_still_fails(self):
+        rep = stub_report()
+        c = rep["corners"][0]
+        probe(c, 3, 0)["value"] = None
+        probe(c, 3, 1)["value"] = 0.0  # expected one
+        code, lines = grade(rep, words=True)
+        self.assertEqual(code, 2)
+        self.assertIn(f"RESULT: {c['corner_id']} op3 [read A7] Q = 0xDEADBEEC expected 0xDEADBEEF undefined_bits=0 unmeasured_bits=1 FAIL", lines)
+        self.assertEqual(lines[7], f"RESULT: {c['corner_id']} OPEN (words=6 words_bad=1 unmeasured_bits=1 undefined_bits=0)")
 
 
 class CliTest(unittest.TestCase):

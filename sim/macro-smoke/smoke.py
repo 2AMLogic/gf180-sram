@@ -9,8 +9,8 @@ the OPS table below (explicit PWL sources, no environment content), so the
 committed files are reproducible. `check-klt` rebuilds every sampled `Q` word
 per corner from a `klt sim` report and compares it with the expected word,
 printing `RESULT:` lines in the repo's convention and exiting non-zero on any
-mismatch. Each corner's line carries `words=`, the number of sampled words its
-verdict rests on; `--words` also prints every rebuilt word beside the one OPS
+mismatch. Each corner's line carries `words=`, the number of words with all
+32 probes measured. `--words` also prints every rebuilt word beside the one OPS
 expects, so a record quotes the grader instead of retyping a count (#843).
 Functional only: no timing or margin is derived.
 """
@@ -175,34 +175,38 @@ def check_klt(report, words=False):
     Q word against that corner's own VDD (the shared OPS-walking grader,
     sim/lib/klt_bench.py). A corner with a missing/errored measurement is
     reported OPEN, never dropped. Exit 1 on any FAIL, 2 if only OPEN rows remain.
-    A corner's line carries `words=`, the number of sampled words its verdict
-    rests on; with `words=True` each rebuilt word is printed first, beside the
-    word OPS expects."""
+    Coverage counts complete words and individually measured probes. With
+    `words=True`, each scheduled word is printed beside the word OPS expects."""
     import json
 
     with open(report) as f:
         rep = json.load(f)
-    fail = open_ = total = 0
+    fail = open_ = 0
+    total_words = total_probes = 0
     for c in rep["corners"]:
         rows = ops_words(c, OPS)
         v = grade_ops_corner(c, OPS)
         fail += v["status"] == "FAIL"
         open_ += v["status"] == "OPEN"
-        total += len(rows)
+        complete_words = sum(w["unmeasured_bits"] == 0 for w in rows)
+        total_words += complete_words
+        total_probes += 32 * len(rows) - v["unmeasured_bits"]
         if words:
             for w in rows:
+                status = "FAIL" if w["bad"] else "OPEN" if w["unmeasured_bits"] else "PASS"
                 print(
                     f"RESULT: {c['corner_id']} op{w['op']} [{OPS[w['op']][0]}] Q = 0x{w['got']:08X} "
                     f"expected 0x{w['expected']:08X} undefined_bits={w['undefined_bits']} "
-                    f"unmeasured_bits={w['unmeasured_bits']} {'FAIL' if w['bad'] else 'PASS'}"
+                    f"unmeasured_bits={w['unmeasured_bits']} {status}"
                 )
         print(
-            f"RESULT: {c['corner_id']} {v['status']} (words={len(rows)} words_bad={v['words_bad']} "
+            f"RESULT: {c['corner_id']} {v['status']} (words={complete_words} words_bad={v['words_bad']} "
             f"unmeasured_bits={v['unmeasured_bits']} undefined_bits={v['undefined_bits']})"
         )
+    schedule = "scheduled" if open_ or not rep["corners"] else "sampled"
     print(
         f"RESULT: smoke = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(rep['corners'])} corners "
-        f"({sum(o[6] is not None for o in OPS)} sampled words per corner, {total} words, {32 * total} bit probes)"
+        f"({sum(o[6] is not None for o in OPS)} {schedule} words per corner, {total_words} words, {total_probes} bit probes)"
     )
     return 1 if fail else 2 if open_ else 0
 
