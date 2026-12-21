@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mint the threshold campaign's record tree under sim/<experiment>/mc/ (issue #856).
 
-    mint_threshold_records.py --reduced <reduced.json> --request <request.json>
+    mint_threshold_records.py --reduced <reduced.json>
                                  [--record-id ID] [--git-sha SHA] [--klt-version V]
                                  [--author agent-builder] [--timestamp ISO]
 
@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -44,7 +45,10 @@ KIND_LABEL = {"mm": "mismatch", "nc": "negative control", "ctrl": "determinism c
 
 def short_git_sha(repo_root=REPO_ROOT):
     return subprocess.run(
-        ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"], check=True, capture_output=True, text=True
+        ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout.strip()
 
 
@@ -71,7 +75,11 @@ def run_yield_threshold(records_path, report_stem, yield_dir, klt="klt"):
         text=True,
     )
     text_run = subprocess.run(
-        [klt, "yield-threshold", str(rel)], cwd=yield_dir, check=False, capture_output=True, text=True
+        [klt, "yield-threshold", str(rel)],
+        cwd=yield_dir,
+        check=False,
+        capture_output=True,
+        text=True,
     )
     if json_run.returncode != 0 or text_run.returncode != 0:
         raise RuntimeError(
@@ -110,7 +118,11 @@ def fit_cells(report, corner_id):
     JSON report, or three `None`s when the corner is absent."""
     for c in report.get("corners", []):
         if c["name"] == corner_id:
-            return c.get("fit") or {}, c.get("n_samples"), (c.get("excluded") or {}).get("errored")
+            return (
+                c.get("fit") or {},
+                c.get("n_samples"),
+                (c.get("excluded") or {}).get("errored"),
+            )
     return None, None, None
 
 
@@ -155,6 +167,8 @@ def control_text(verdict, ratio):
     x1.00)`, `not detected (sigma x1.00)` or `no fit`."""
     if verdict == "no fit":
         return "no fit"
+    if verdict == "not detected":
+        return verdict if ratio is None else f"{verdict} (sigma x{ratio:.2f})"
     decision, kind = verdict.split(" (")
     kind = kind.rstrip(")")
     return f"{decision} (sigma x{ratio:.2f}{'' if kind == 'sigma' else ', mean shift'})"
@@ -188,9 +202,85 @@ def fit_status_line(report):
     return f"no limits declared, {kinds} corners"
 
 
+GOF_FLAG = 0.01
+
+
+def gof_notes(report):
+    """One paragraph per corner with `gof p` below `GOF_FLAG`: which level
+    drives the Pearson statistic, and what the counts support without the
+    probit (the model-free fallback)."""
+    notes = []
+    for c in report.get("corners") or []:
+        gof, fit = c.get("goodness_of_fit") or {}, c.get("fit") or {}
+        p_value, levels = gof.get("p_value"), c.get("levels") or []
+        if p_value is None or p_value >= GOF_FLAG or fit.get("status") != "ok" or not levels:
+            continue
+        terms = []
+        for lv in levels:
+            p = 0.5 * math.erfc(-(lv["stimulus"] - fit["mu"]) / (fit["sigma"] * math.sqrt(2)))
+            var = lv["n"] * p * (1 - p)
+            if var > 0:
+                terms.append(((lv["high"] - lv["n"] * p) ** 2 / var, lv, lv["n"] * p))
+        term, worst, expected = max(terms, key=lambda t: t[0])
+        below = [lv["stimulus"] for lv in levels if lv["ci"][1] < 0.5]
+        above = [lv["stimulus"] for lv in levels if lv["ci"][0] > 0.5]
+        bracket = (
+            f"the 50 % point lies between {max(below):g} V and {min(above):g} V"
+            if below and above and max(below) < min(above)
+            else "the levels do not bracket the 50 % point"
+        )
+        mixed = ", ".join(f"{lv['stimulus']:g} V: {lv['high']}/{lv['n']}" for lv in levels if 0 < lv["high"] < lv["n"])
+        reliability = "" if gof.get("reliable", True) else " `klt` marks this p-value unreliable."
+        notes.append(
+            f"**`{c['name']}`** (`gof p` {fmt(p_value, 3)}).{reliability} The {worst['stimulus']:g} V level "
+            f"contributes {term:.2f} of the {gof['pearson_chi2']:.2f} Pearson statistic: {worst['high']}/{worst['n']} "
+            f"decided high where the fitted probit expects {expected:.3g}. Levels with mixed decisions: {mixed}. "
+            f"Without assuming a distribution (per-level Clopper-Pearson 95 % intervals), {bracket}. "
+            "That bracket is what this corner supports on its own; its `mu`, `sigma`, their intervals and its "
+            "negative-control ratio are properties of the probit model, which these counts do not confirm."
+        )
+    return notes
+
+
+def reproduce_commands(family, cids, levels, meta, klt_ver):
+    """The campaign's commands: one batch-set member per process corner (a
+    single request of the whole matrix does not fit the fleet's job ceiling
+    at the sizes this campaign runs), reduced per member, merged, minted."""
+    members = {}
+    for cid in cids:
+        members.setdefault(cid.split("_")[0], []).append(cid)
+    level_args = " ".join("--level " + lv["text"] for lv in levels)
+    lines = []
+    for name, group in members.items():
+        resubmit = " --resubmit-member" if len(group) == 1 else ""
+        lines.append(
+            f"python3 sim/lib/threshold_campaign.py build {family}{resubmit} \\\n"
+            f"  {' '.join('--corner ' + corner_spec(c) for c in group)} \\\n"
+            f"  {level_args} \\\n"
+            f"  --seed {meta['base_seed']} --n {meta['n_mismatch']} --n-control {meta['n_determinism_control']} "
+            f"--n-nc {meta['n_negative_control']} --nc-mismatch-scale {meta['nc_mismatch_scale']:g} \\\n"
+            f"  --stage-dir <scratch>/{name} --request-out <scratch>/{name}/{name}.request.json"
+        )
+    requests = " ".join(f"<scratch>/{n}/{n}.request.json" for n in members)
+    lines.append(
+        f"klt sim --batch-set {requests} \\\n"
+        "  --backend batch --max-workers 2 --wait-for-capacity 600 -o <out> --format json"
+    )
+    for name in members:
+        lines.append(
+            f"python3 sim/lib/threshold_campaign.py reduce <scratch>/{name}/{name}.request.json "
+            f"<out>/{name}/report.json \\\n  --outdir <out>/{name} --json-out <receipt>/{name}.json"
+        )
+    reductions = " ".join(f"<receipt>/{n}.json" for n in members)
+    lines.append(f"python3 sim/lib/threshold_campaign.py merge {reductions} --json-out <receipt>/reduced.json")
+    lines.append(
+        f'python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json --klt-version "{klt_ver}"'
+    )
+    return "\n".join(lines)
+
+
 def mint(
     reduced,
-    request,
     exp_dir,
     yield_dir,
     raw_dir,
@@ -210,7 +300,7 @@ def mint(
             f"refusing to mint from a reduction whose overall is {reduced.get('overall')!r}: "
             "resolve the coverage errors / infra failures first"
         )
-    meta = request["x_gf180_sram_adapter"]
+    meta = reduced["provenance"]
     family = reduced["family"]
     fam = tc.THRESHOLD_FAMILIES[family]
     for d in (yield_dir, raw_dir, records_dir, samples_dir):
@@ -248,8 +338,16 @@ def mint(
         (raw_dir / f"{c['corner_id']}.log").write_text("\n".join(lines) + "\n")
 
     corners_out, rows, det_rows, nc_rows = [], [], [], []
-    for c in reduced["corners"]:
-        cid = c["corner_id"]
+    collected_by_id = {c["corner_id"]: c for c in reduced["corners"]}
+    cids = list(fam["corners"]) + [cid for cid in collected_by_id if cid not in fam["corners"]]
+    for cid in cids:
+        c = collected_by_id.get(cid)
+        if c is None:
+            corners_out.append({"corner_id": cid, "collected": False})
+            rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - | - | - |")
+            det_rows.append(f"| `{cid}` | not collected | - | - | - |")
+            nc_rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - |")
+            continue
         mm_fit, mm_n, mm_err = fit_cells(reports["mm"], cid)
         nc_fit, nc_n, nc_err = fit_cells(reports["nc"], cid)
         verdict, ratio = control_verdict(mm_fit, nc_fit)
@@ -280,7 +378,7 @@ def mint(
         }
         corners_out.append(entry)
         if not collected:
-            rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - | - |")
+            rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - | - | - |")
         else:
             rows.append(
                 f"| `{cid}` | {mm_n} | {mm_err} | {fmt(mm_fit.get('mu'))} | {ci_of(mm_fit, 'mu_ci')} "
@@ -303,9 +401,14 @@ def mint(
             nc_rows.append(f"| `{cid}` | {nc_n} | {nc_err} | - | - | - | - | no fit ({fit_status(nc_fit)}) |")
 
     levels_txt = ", ".join(f"{lv['stimulus']:g}" for lv in reduced["levels"])
-    cids = [c["corner_id"] for c in reduced["corners"]]
+    n_collected = len(collected_by_id)
+    notes = "".join(f"\n\n{note}" for note in gof_notes(reports["mm"]))
     nc_scale = meta["nc_mismatch_scale"]
-    counts = (meta["n_mismatch"], meta["n_determinism_control"], meta["n_negative_control"])
+    counts = (
+        meta["n_mismatch"],
+        meta["n_determinism_control"],
+        meta["n_negative_control"],
+    )
     summary = {
         "record_id": record_id,
         "experiment": Path(exp_dir).name,
@@ -334,7 +437,11 @@ def mint(
                 "mechanism": "delvto='mis_vth*sw_stat_mismatch' / mulu0='1-mis_k*sw_stat_mismatch' per nfet_03v3/pfet_03v3 instance",
                 "seeding": ".options seed=<derived>, one independent ngspice invocation per draw",
             },
-            "pdk": {"variant": da.PDK_VARIANT, "version": PDK_PIN, "source": "sim/lib/pdk_pin.txt (issue #173 pin)"},
+            "pdk": {
+                "variant": da.PDK_VARIANT,
+                "version": PDK_PIN,
+                "source": "sim/lib/pdk_pin.txt (issue #173 pin)",
+            },
             "klt_version": klt_ver,
             "git_sha": git_sha,
             "engine_environment": "pinned run-directory .spiceinit staged per deck unit (issue #338; spec/environment-pin-decision.md)",
@@ -351,6 +458,7 @@ def mint(
     (raw_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
     tb_rel = meta["testbench"]
+    reproduce = reproduce_commands(family, cids, reduced["levels"], meta, klt_ver)
     mc_rel = f"{exp_dir}/mc"
     yts = summary["yield_threshold_status"]
     record = (
@@ -361,7 +469,7 @@ def mint(
 - **Claim**: {fam["quantity"]} (Monte Carlo device mismatch, combined with the ratified 9-corner PVT subset). Decision row 6 of `spec/periphery-architecture.md`; **recorded, not graded**: no ratified offset threshold exists and this record adds none
 - **Testbench**: `{tb_rel}`
 - **Netlist provenance**: schematic (the committed `design/netlist/io_slice.spice`, staged unmodified; no layout-extracted parasitics)
-- **Corner matrix run**: {len(cids)} corner points from `spec/sram.md`'s ratified process x temperature x voltage set ({", ".join(f"`{c}`" for c in cids)}) -- the same deliberate Monte Carlo subset the three bitcell campaigns use (`sim/README.md` "Which corners, and why not all of them"). MC results **combine with**, and never replace, the deterministic corner records
+- **Corner matrix run**: {n_collected} of {len(cids)} planned corner points collected, from `spec/sram.md`'s ratified process x temperature x voltage set ({", ".join(f"`{c}`" for c in cids)}) -- the same deliberate Monte Carlo subset the three bitcell campaigns use (`sim/README.md` "Which corners, and why not all of them"). MC results **combine with**, and never replace, the deterministic corner records
 - **Statistical convention**: Monte Carlo, per-instance device mismatch only (`sw_stat_mismatch=1`; `delvto='mis_vth*sw_stat_mismatch'` / `mulu0='1-mis_k*sw_stat_mismatch'` per nfet_03v3/pfet_03v3 instance). Global/process variation is carried by the corner axis, not resampled -- each corner is its own population and no estimate is pooled across corners
 - **Stimulus**: an imposed differential `s = V(mblb) - V(mbl)` at `s_en`, at {len(reduced["levels"])} levels ({levels_txt} V), the higher line at VDD and common mode `VDD - |s|/2`; the fitted threshold `mu` is the input-referred offset (the differential that flips the decision) and `sigma` its mismatch-driven spread
 - **Seed**: `{meta["base_seed"]}` (base). Per-draw seed = sha256(base_seed:corner_id:kind-level:sample_index), truncated to a positive 31-bit integer; delivered to ngspice as `.options seed=<derived>`, one independent ngspice invocation per draw
@@ -381,7 +489,9 @@ def mint(
         + "\n".join(rows)
         + """
 
-`mu` and `sigma` are the maximum-likelihood probit fit of `P(decided high | s) = Phi((s - mu) / sigma)`; the intervals are profile-likelihood (the threshold is never observed directly, so no sample-standard-deviation interval applies). `errored` counts draws excluded from the fit (a draw whose pair had not resolved to VDD/4 at the sample); `N used` is what the fit saw. `gof p` is the Pearson chi-square goodness-of-fit p-value; `klt yield-threshold` flags it unreliable when an expected count falls below 5 (see the verbatim reports below). A small `gof p` marks a corner whose response is not a normal CDF in the stimulus (here: a sharper step than a probit): its `mu` and `sigma` are then the best-fitting probit's location and spread, not quantiles of the decision distribution, and the per-level proportions in the verbatim report are the primary evidence.
+`mu` and `sigma` are the maximum-likelihood probit fit of `P(decided high | s) = Phi((s - mu) / sigma)`; the intervals are profile-likelihood (the threshold is never observed directly, so no sample-standard-deviation interval applies). `errored` counts draws excluded from the fit (a draw whose pair had not resolved to VDD/4 at the sample); `N used` is what the fit saw. `gof p` is the Pearson chi-square goodness-of-fit p-value; `klt yield-threshold` flags it unreliable when an expected count falls below 5 (see the verbatim reports below). A small `gof p` says the counts disagree with the fitted probit, not why; corners below {GOF_FLAG:g} are examined below."""
+        + notes
+        + """
 
 ## Determinism control (mismatch off)
 
@@ -429,17 +539,10 @@ Deliberate defect: **known-bad variant: sw_stat_mismatch={nc_scale:g} ({nc_scale
 
 ## Reproduce
 
+One `klt sim --batch-set` member per process, each reduced against its own request and then merged.
+
 ```bash
-# deck-mode path (#230 cutover): one deck per (corner, kind, level, draw)
-python3 sim/lib/threshold_campaign.py build {family} \\
-  {" ".join("--corner " + corner_spec(c) for c in cids)} \\
-  {" ".join("--level " + lv["text"] for lv in reduced["levels"])} \\
-  --seed {meta["base_seed"]} --n {counts[0]} --n-control {counts[1]} --n-nc {counts[2]} \\
-  --nc-mismatch-scale {nc_scale:g} \\
-  --stage-dir <scratch>/{family} --request-out <scratch>/{family}/request.json
-# then:  klt sim <scratch>/{family}/request.json --wait-for-capacity 600 -o <out> --report-out <out>/report.json --format json
-# and:    python3 sim/lib/threshold_campaign.py reduce <request> <out>/report.json --outdir <out> --json-out <receipt>/reduced.json
-# and:    python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json --request <request> --klt-version "{klt_ver}"
+{reproduce}
 ```
 
 {submit_note}
@@ -472,7 +575,6 @@ Minted by `sim/lib/mint_threshold_records.py`; grading by `threshold_campaign.py
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--reduced", required=True)
-    ap.add_argument("--request", required=True)
     ap.add_argument("--record-id")
     ap.add_argument("--timestamp")
     ap.add_argument("--git-sha")
@@ -487,7 +589,6 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     reduced = json.loads(Path(args.reduced).read_text())
-    request = json.loads(Path(args.request).read_text())
     now = dt.datetime.now(dt.UTC)
     git_sha = args.git_sha or short_git_sha()
     record_id, now = (args.record_id, now) if args.record_id else (*new_record_id(now, git_sha),)
@@ -498,7 +599,6 @@ def main(argv=None):
     exp_dir = REPO_ROOT / exp_rel
     rid, _summary = mint(
         reduced,
-        request,
         exp_rel,
         exp_dir / "mc" / "yield-reports",
         exp_dir / "mc" / "raw-logs" / record_id,

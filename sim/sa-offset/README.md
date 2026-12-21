@@ -49,19 +49,30 @@ per corner. No estimate is pooled across corners.
 
 ## Running a campaign
 
+A campaign is submitted as a batch set, one request per member (here one per
+process), so that each member fits the fleet's job ceiling. The record's
+Reproduce block carries the exact commands and parameters.
+
 ```bash
-python3 sim/lib/threshold_campaign.py build sa-offset --corner tt:25:3.30 --corner ff:125:2.97 \
-  --level <V> [--level ...] --n 200 --n-control 2 --n-nc 100 --nc-mismatch-scale 3 \
-  --seed <base> --stage-dir <scratch>/sa-offset --request-out <scratch>/sa-offset/request.json
-klt sim <scratch>/sa-offset/request.json --wait-for-capacity 600 \
-  -o <out> --report-out <out>/report.json --format json
-python3 sim/lib/threshold_campaign.py reduce <request> <out>/report.json --outdir <out> --json-out <receipt>/reduced.json
-python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json --request <request>
+python3 sim/lib/threshold_campaign.py build sa-offset \
+  --corner ff:-40:2.97 --corner ff:25:3.30 --corner ff:125:2.97 \
+  --level <V> [--level ...] --n 40 --n-control 2 --n-nc 40 --nc-mismatch-scale 3 \
+  --seed <base> --stage-dir <scratch>/ff --request-out <scratch>/ff/ff.request.json
+# likewise <scratch>/tt/tt.request.json and <scratch>/ss/ss.request.json
+klt sim --batch-set <scratch>/ff/ff.request.json <scratch>/tt/tt.request.json <scratch>/ss/ss.request.json \
+  --backend batch --max-workers 2 --wait-for-capacity 600 -o <out> --format json
+python3 sim/lib/threshold_campaign.py reduce <scratch>/ff/ff.request.json <out>/ff/report.json \
+  --outdir <out>/ff --json-out <receipt>/ff.json      # and tt, ss
+python3 sim/lib/threshold_campaign.py merge <receipt>/ff.json <receipt>/tt.json <receipt>/ss.json \
+  --json-out <receipt>/reduced.json
+python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json
 ```
 
 `build` stages one deck per (corner, kind, level, draw) with the level in the
 unit's `corner.inc` and seeds from `run_mc_campaign.derive_seed`; `reduce`
-fails closed on missing units, deck drift, seed drift and units without a
-decision. The record's Reproduce block carries the exact campaign parameters.
+fails closed on missing units, deck drift, seed drift, run directories whose
+inputs (`corner.inc`, staged DUT) are not the request's and units without a
+decision. `merge` refuses members whose seed, draw counts or DUT differ, and
+the record shows every corner of the 9-corner matrix, collected or not.
 `sim/lib/test_threshold_campaign.py` and `sim/lib/test_mint_threshold_records.py`
 cover both offline with stub reports.

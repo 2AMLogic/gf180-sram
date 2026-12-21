@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -53,6 +54,19 @@ CAMPAIGN = "monte-carlo-threshold"
 THRESHOLD_FAMILIES = {
     "sa-offset": {
         "exp_dir": "sim/sa-offset",
+        # The intended matrix (the bitcell campaigns' 9-corner MC subset): a
+        # record shows every one of these, collected or not.
+        "corners": (
+            "ff_-40c_2.97v",
+            "ff_25c_3.30v",
+            "ff_125c_2.97v",
+            "tt_-40c_3.63v",
+            "tt_25c_3.30v",
+            "tt_125c_2.97v",
+            "ss_-40c_3.63v",
+            "ss_25c_2.97v",
+            "ss_125c_3.63v",
+        ),
         "testbench": "tb_sa_offset.spice",
         "staged": ("design/netlist/io_slice.spice",),
         "stimulus_param": "SA_STIM",
@@ -62,6 +76,21 @@ THRESHOLD_FAMILIES = {
         "mblb-minus-mbl differential at s_en that flips its decision",
     },
 }
+
+# What every member of one campaign must share, carried from the request into
+# the reduction so that `merge` can compare it and the minter can quote it.
+PROVENANCE_FIELDS = (
+    "testbench",
+    "testbench_sha256",
+    "composed_deck_sha256",
+    "spiceinit_sha256",
+    "staged_inputs",
+    "base_seed",
+    "n_mismatch",
+    "n_determinism_control",
+    "n_negative_control",
+    "nc_mismatch_scale",
+)
 
 # (kind, sw_stat_mismatch); None = the caller's --nc-mismatch-scale.
 KINDS = (("mm", 1.0), ("ctrl", 0.0), ("nc", None))
@@ -132,7 +161,12 @@ def compose_unit_inc(model_file, m, stimulus_param):
     combined card -- see run_mc_campaign's "Known ngspice/PDK-file quirk")."""
     return (
         mc.build_corner_inc(
-            {"GF180_MODEL_FILE": model_file}, m["process"], m["temp"], m["vdd"], m["seed"], m["sw_stat_mismatch"]
+            {"GF180_MODEL_FILE": model_file},
+            m["process"],
+            m["temp"],
+            m["vdd"],
+            m["seed"],
+            m["sw_stat_mismatch"],
         )
         + f".param {stimulus_param}={m['stimulus_text']}\n"
     )
@@ -239,6 +273,45 @@ def outcome_from_log(log, key):
     return values[0] in ("1", "1.0"), None
 
 
+def _as_requested(data):
+    """A run directory's `corner.inc` with the one rewrite the engine makes
+    undone: `$PDK_ROOT` expanded to the executing host's PDK path."""
+    return re.sub(rb"'/[^'\n]*/(?=gf180mcu[A-D]/libs\.tech/)", rb"'$PDK_ROOT/", data)
+
+
+def input_errors(run_dir, meta, m):
+    """Why the files a unit actually ran with are not this request's unit `m`.
+
+    The deck is identical across units and the unit ids do not encode the seed
+    or the stimulus, so neither binds a report to a request. The unit's run
+    directory does: its `corner.inc` (which carries both) and staged inputs
+    must hash to what the request pinned.
+    """
+    pinned = [
+        ("corner.inc", m.get("corner_inc_sha256")),
+        (da.SPICEINIT_NAME, meta.get("spiceinit_sha256")),
+    ]
+    pinned += [(s["path"], s["sha256"]) for s in meta.get("staged_inputs", [])]
+    errors = []
+    for name, want in pinned:
+        path = run_dir / name
+        if not path.is_file():
+            errors.append(f"{name} missing from the run directory")
+        elif want not in (
+            _sha256(path.read_bytes()),
+            _sha256(_as_requested(path.read_bytes())) if name == "corner.inc" else None,
+        ):
+            errors.append(f"{name} differs from the request")
+    if not errors:
+        lines = (run_dir / "corner.inc").read_text(encoding="utf-8").splitlines()
+        param = f".param {meta.get('stimulus_param')}={m['stimulus_text']}"
+        if param not in lines or float(m["stimulus_text"]) != m["stimulus"]:
+            errors.append("corner.inc does not carry the request's stimulus")
+        if not any(re.search(rf"\bseed={m['seed']}\b", line) for line in lines):
+            errors.append("corner.inc does not carry the request's seed")
+    return errors
+
+
 def reduce_report(family, request, report, *, outdir=None):
     """Regroup a deck report into per-level `(index, seed, outcome)` draws.
 
@@ -269,12 +342,17 @@ def reduce_report(family, request, report, *, outdir=None):
     coverage_errors += deck_errors
 
     infra = []
+    unbound = []
     levels_by_key = {}
     for m in manifest:
         unit = by_id.get(m["id"])
         draw = {"index": m["index"], "seed": m["seed"], "outcome": None, "error": None}
         if unit is None:
             draw["error"] = "no unit in report"
+        elif mismatched := input_errors(da._unit_stream_paths(base, unit, m["id"])[0].parent, meta, m):
+            # Not this request's run: its decision is never attributed to it.
+            draw["error"] = "; ".join(mismatched)
+            unbound.append(f"{m['id']} ({draw['error']})")
         else:
             reasons = da._unit_infra_reasons(unit)
             outcome, error = outcome_from_log(da._read_log(base, unit, m["id"]), key)
@@ -289,9 +367,15 @@ def reduce_report(family, request, report, *, outdir=None):
             for r in reasons:
                 infra.append({"id": m["id"], "reason": r})
         lk = (m["corner_id"], m["kind"], m["level_index"])
-        levels_by_key.setdefault(lk, {"level_index": m["level_index"], "stimulus": m["stimulus"], "samples": []})[
-            "samples"
-        ].append(draw)
+        levels_by_key.setdefault(
+            lk,
+            {"level_index": m["level_index"], "stimulus": m["stimulus"], "samples": []},
+        )["samples"].append(draw)
+
+    if unbound:
+        coverage_errors.append(
+            f"executed inputs do not match the request for {len(unbound)} units: {'; '.join(unbound[:5])}"
+        )
 
     corners = []
     for cid in meta.get("corners", []):
@@ -312,6 +396,7 @@ def reduce_report(family, request, report, *, outdir=None):
         "unit": fam["unit"],
         "levels": meta.get("levels", []),
         "nc_mismatch_scale": meta.get("nc_mismatch_scale"),
+        "provenance": {field: meta.get(field) for field in PROVENANCE_FIELDS},
         "expected_units": len(expected),
         "expected_deck_sha256": composed,
         "coverage_errors": coverage_errors,
@@ -332,13 +417,24 @@ def merge_reductions(results):
     if not results:
         raise ValueError("no reductions to merge")
     first = results[0]
-    shared = ("family", "campaign", "key", "unit", "expected_deck_sha256", "nc_mismatch_scale")
+    shared = (
+        "family",
+        "campaign",
+        "key",
+        "unit",
+        "expected_deck_sha256",
+        "nc_mismatch_scale",
+    )
     for r in results[1:]:
         for field in shared:
             if r.get(field) != first.get(field):
                 raise ValueError(f"cannot merge: {field} differs ({first.get(field)!r} vs {r.get(field)!r})")
         if r.get("levels") != first.get("levels"):
             raise ValueError("cannot merge: stimulus levels differ")
+        for field in PROVENANCE_FIELDS:
+            a, b = first["provenance"][field], r["provenance"][field]
+            if a != b:
+                raise ValueError(f"cannot merge: {field} differs ({a!r} vs {b!r})")
     seen, corners = set(), []
     for r in results:
         for c in r["corners"]:
@@ -384,7 +480,13 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     b.add_argument("family", choices=sorted(THRESHOLD_FAMILIES))
-    b.add_argument("--corner", action="append", required=True, dest="corners", metavar="process:temp:vdd")
+    b.add_argument(
+        "--corner",
+        action="append",
+        required=True,
+        dest="corners",
+        metavar="process:temp:vdd",
+    )
     b.add_argument(
         "--level",
         action="append",

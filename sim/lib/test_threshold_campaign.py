@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -34,12 +35,28 @@ def check(name, cond, detail=""):
 
 
 def _build(td, **kw):
-    args = {"n": 3, "n_control": 2, "n_nc": 2, "nc_mismatch_scale": 3.0, "seed": 20261221}
+    args = {
+        "n": 3,
+        "n_control": 2,
+        "n_nc": 2,
+        "nc_mismatch_scale": 3.0,
+        "seed": 20261221,
+    }
     args.update(kw)
     return tc.build_request("sa-offset", Path(td) / "stage", CORNERS, LEVELS, **args)
 
 
-def _stub(request, outdir, *, drop=(), outcomes=None, errors=(), nostdout=(), timeouts=(), deck_sha256=None):
+def _stub(
+    request,
+    outdir,
+    *,
+    drop=(),
+    outcomes=None,
+    errors=(),
+    nostdout=(),
+    timeouts=(),
+    deck_sha256=None,
+):
     """Hand-built stub deck report. NOT a measurement.
 
     `outcomes` maps unit id -> "0"/"1" (default: decided high iff the
@@ -53,7 +70,9 @@ def _stub(request, outdir, *, drop=(), outcomes=None, errors=(), nostdout=(), ti
         if uid in drop:
             continue
         ud = Path(outdir) / uid
-        ud.mkdir(parents=True, exist_ok=True)
+        # the run directory holds the inputs the unit actually ran with
+        staged = Path(outdir).parent / "stage" / "units" / uid
+        shutil.copytree(staged, ud, dirs_exist_ok=True)
         if uid in errors:
             text = "RESULT-ERROR: sa_offset -- unresolved\n"
         elif uid in nostdout:
@@ -77,12 +96,21 @@ def _stub(request, outdir, *, drop=(), outcomes=None, errors=(), nostdout=(), ti
             request["x_gf180_sram_adapter"]["composed_deck_sha256"] if deck_sha256 is None else deck_sha256
         )
         units.append(unit)
-    return {"mode": "decks", "status": "pass", "unit_count": len(units), "units": units, "outdir": str(outdir)}
+    return {
+        "mode": "decks",
+        "status": "pass",
+        "unit_count": len(units),
+        "units": units,
+        "outdir": str(outdir),
+    }
 
 
 def test_levels_rule():
     texts = ["-0.10", "0.20", "0.35"]
-    check("levels parsed", tc.parse_levels(texts) == [("-0.10", -0.10), ("0.20", 0.20), ("0.35", 0.35)])
+    check(
+        "levels parsed",
+        tc.parse_levels(texts) == [("-0.10", -0.10), ("0.20", 0.20), ("0.35", 0.35)],
+    )
     for bad in (["0.20", "0.10"], ["0.10", "0.10"], ["0.10"]):
         try:
             tc.parse_levels(bad)
@@ -92,19 +120,36 @@ def test_levels_rule():
 
 
 def test_plan_identity():
-    cids, manifest = tc.plan("sa-offset", CORNERS, LEVELS, n=3, n_control=2, n_nc=2, seed=7, nc_mismatch_scale=3.0)
+    cids, manifest = tc.plan(
+        "sa-offset",
+        CORNERS,
+        LEVELS,
+        n=3,
+        n_control=2,
+        n_nc=2,
+        seed=7,
+        nc_mismatch_scale=3.0,
+    )
     check("plan corners", cids == ["tt_25c_3.30v", "ss_125c_2.97v"], str(cids))
     check("plan size", len(manifest) == 2 * 3 * (3 + 2 + 2), str(len(manifest)))
     check("plan ids unique", len({m["id"] for m in manifest}) == len(manifest))
     check("plan seeds unique", len({m["seed"] for m in manifest}) == len(manifest))
     for m in manifest:
-        want = mc.derive_seed(7, m["corner_id"], f"{m['kind']}-{tc.level_tag(m['level_index'])}", m["index"])
+        want = mc.derive_seed(
+            7,
+            m["corner_id"],
+            f"{m['kind']}-{tc.level_tag(m['level_index'])}",
+            m["index"],
+        )
         check(f"seed identity {m['id']}", m["seed"] == want)
         check(
             f"unit id {m['id']}",
             m["id"] == f"mc.{m['corner_id']}.{m['kind']}.{m['index']:05d}.{tc.level_tag(m['level_index'])}",
         )
-        check(f"sw {m['id']}", m["sw_stat_mismatch"] == {"mm": 1.0, "ctrl": 0.0, "nc": 3.0}[m["kind"]])
+        check(
+            f"sw {m['id']}",
+            m["sw_stat_mismatch"] == {"mm": 1.0, "ctrl": 0.0, "nc": 3.0}[m["kind"]],
+        )
         check(
             f"stimulus text {m['id']}",
             m["stimulus_text"] == LEVELS[m["level_index"]][0] and m["stimulus"] == LEVELS[m["level_index"]][1],
@@ -122,8 +167,14 @@ def test_build_stages_stimulus():
             sorted(k for k in req if k != "x_gf180_sram_adapter") == ["decks", "engine", "options"],
             str(sorted(req)),
         )
-        check("decks = manifest", [d["id"] for d in req["decks"]] == [m["id"] for m in meta["units"]])
-        check("levels recorded", [lv["stimulus"] for lv in meta["levels"]] == [-0.10, 0.20, 0.35])
+        check(
+            "decks = manifest",
+            [d["id"] for d in req["decks"]] == [m["id"] for m in meta["units"]],
+        )
+        check(
+            "levels recorded",
+            [lv["stimulus"] for lv in meta["levels"]] == [-0.10, 0.20, 0.35],
+        )
         check(
             "counts recorded",
             (
@@ -135,17 +186,35 @@ def test_build_stages_stimulus():
             )
             == (3, 2, 2, 3.0, 20261221),
         )
-        check("key recorded", meta["key"] == "sa_decided_high" and meta["stimulus_param"] == "SA_STIM")
+        check(
+            "key recorded",
+            meta["key"] == "sa_decided_high" and meta["stimulus_param"] == "SA_STIM",
+        )
         tb = (REPO / fam["exp_dir"] / "testbench" / fam["testbench"]).read_bytes()
         deck = da.compose_deck(tb.decode()).encode()
-        check("composed deck sha", meta["composed_deck_sha256"] == hashlib.sha256(deck).hexdigest())
+        check(
+            "composed deck sha",
+            meta["composed_deck_sha256"] == hashlib.sha256(deck).hexdigest(),
+        )
         check("testbench sha", meta["testbench_sha256"] == hashlib.sha256(tb).hexdigest())
-        check("spiceinit sha", meta["spiceinit_sha256"] == hashlib.sha256(da.SPICEINIT_TEXT.encode()).hexdigest())
-        check("staged_inputs", [s["path"] for s in meta["staged_inputs"]] == ["design/netlist/io_slice.spice"])
+        check(
+            "spiceinit sha",
+            meta["spiceinit_sha256"] == hashlib.sha256(da.SPICEINIT_TEXT.encode()).hexdigest(),
+        )
+        check(
+            "staged_inputs",
+            [s["path"] for s in meta["staged_inputs"]] == ["design/netlist/io_slice.spice"],
+        )
         for m, d in zip(meta["units"], req["decks"]):
             ud = Path(td) / "stage" / "units" / m["id"]
-            check(f"deck bytes {m['id']}", (Path(td) / "stage" / d["deck"]).read_bytes() == deck)
-            check(f"spiceinit {m['id']}", (ud / ".spiceinit").read_text() == da.SPICEINIT_TEXT)
+            check(
+                f"deck bytes {m['id']}",
+                (Path(td) / "stage" / d["deck"]).read_bytes() == deck,
+            )
+            check(
+                f"spiceinit {m['id']}",
+                (ud / ".spiceinit").read_text() == da.SPICEINIT_TEXT,
+            )
             check(
                 f"spiceinit declared {m['id']}",
                 [i["name"] for i in d["inputs"]] == [".spiceinit"] and "outputs" not in d,
@@ -169,11 +238,23 @@ def test_build_stages_stimulus():
                 inc == base + f".param SA_STIM={m['stimulus_text']}\n" and ".param VDDC=" in base,
                 inc,
             )
-            check(f"corner.inc sha {m['id']}", m["corner_inc_sha256"] == hashlib.sha256(inc.encode()).hexdigest())
+            check(
+                f"corner.inc sha {m['id']}",
+                m["corner_inc_sha256"] == hashlib.sha256(inc.encode()).hexdigest(),
+            )
         inc0 = (Path(td) / "stage/units" / meta["units"][0]["id"] / "corner.inc").read_text()
         check("stimulus text verbatim in deck", ".param SA_STIM=-0.10\n" in inc0, inc0)
         try:
-            tc.build_request("sa-offset", Path(td) / "one", ["tt:25:3.30"], LEVELS, n=1, n_control=1, n_nc=0, seed=1)
+            tc.build_request(
+                "sa-offset",
+                Path(td) / "one",
+                ["tt:25:3.30"],
+                LEVELS,
+                n=1,
+                n_control=1,
+                n_nc=0,
+                seed=1,
+            )
             check("refuse one corner", False, "accepted")
         except ValueError:
             pass
@@ -194,7 +275,14 @@ def test_build_stages_stimulus():
         )
         try:
             tc.build_request(
-                "sa-offset", Path(td) / "bad", ["tt:25:9.30", "ss:125:2.97"], LEVELS, n=1, n_control=1, n_nc=0, seed=1
+                "sa-offset",
+                Path(td) / "bad",
+                ["tt:25:9.30", "ss:125:2.97"],
+                LEVELS,
+                n=1,
+                n_control=1,
+                n_nc=0,
+                seed=1,
             )
             check("refuse unratified corner", False, "accepted")
         except ValueError:
@@ -203,15 +291,27 @@ def test_build_stages_stimulus():
 
 def test_outcome_from_log():
     key = "sa_decided_high"
-    check("high", tc.outcome_from_log("RESULT: sa_diff_v = -2.5\nRESULT: sa_decided_high = 1\n", key) == (True, None))
-    check("low", tc.outcome_from_log("RESULT: sa_decided_high = 0\n", key) == (False, None))
+    check(
+        "high",
+        tc.outcome_from_log("RESULT: sa_diff_v = -2.5\nRESULT: sa_decided_high = 1\n", key) == (True, None),
+    )
+    check(
+        "low",
+        tc.outcome_from_log("RESULT: sa_decided_high = 0\n", key) == (False, None),
+    )
     check(
         "error line",
         tc.outcome_from_log("RESULT-ERROR: sa_offset -- unresolved\n", key)
         == (None, "RESULT-ERROR: sa_offset -- unresolved"),
     )
-    check("no result", tc.outcome_from_log("blast\n", key)[1].startswith("expected one RESULT"))
-    check("malformed", tc.outcome_from_log("RESULT: sa_decided_high = 2\n", key)[1].startswith("expected one RESULT"))
+    check(
+        "no result",
+        tc.outcome_from_log("blast\n", key)[1].startswith("expected one RESULT"),
+    )
+    check(
+        "malformed",
+        tc.outcome_from_log("RESULT: sa_decided_high = 2\n", key)[1].startswith("expected one RESULT"),
+    )
     check(
         "duplicate",
         tc.outcome_from_log("RESULT: sa_decided_high = 1\nRESULT: sa_decided_high = 0\n", key)[1].startswith(
@@ -233,22 +333,44 @@ def test_reduce_recorded():
         req = _build(td)
         rep = _stub(req, Path(td) / "out")
         res = tc.reduce_report("sa-offset", req, rep, outdir=Path(td) / "out")
-        check("recorded", res["overall"] == "recorded", json.dumps(res["coverage_errors"]) + str(res["infra_failures"]))
-        check("corners", [c["corner_id"] for c in res["corners"]] == ["tt_25c_3.30v", "ss_125c_2.97v"])
+        check(
+            "recorded",
+            res["overall"] == "recorded",
+            json.dumps(res["coverage_errors"]) + str(res["infra_failures"]),
+        )
+        check(
+            "corners",
+            [c["corner_id"] for c in res["corners"]] == ["tt_25c_3.30v", "ss_125c_2.97v"],
+        )
         mm = _level(res, 0, "mm", 0)
-        check("level shape", mm["stimulus"] == -0.10 and [d["index"] for d in mm["samples"]] == [0, 1, 2])
+        check(
+            "level shape",
+            mm["stimulus"] == -0.10 and [d["index"] for d in mm["samples"]] == [0, 1, 2],
+        )
         check("outcomes", [d["outcome"] for d in mm["samples"]] == [False, False, False])
         check(
             "seeds carried",
             [d["seed"] for d in mm["samples"]] == [m["seed"] for m in req["x_gf180_sram_adapter"]["units"][:3]],
         )
-        check("high level", [d["outcome"] for d in _level(res, 0, "mm", 2)["samples"]] == [True, True, True])
+        check(
+            "high level",
+            [d["outcome"] for d in _level(res, 0, "mm", 2)["samples"]] == [True, True, True],
+        )
         check("kinds", sorted(res["corners"][1]["kinds"]) == ["ctrl", "mm", "nc"])
         doc = tc.records_document(res, "mm")
-        check("records doc corners", [c["name"] for c in doc["corners"]] == ["tt_25c_3.30v", "ss_125c_2.97v"])
+        check(
+            "records doc corners",
+            [c["name"] for c in doc["corners"]] == ["tt_25c_3.30v", "ss_125c_2.97v"],
+        )
         check("records doc size", [len(c["records"]) for c in doc["corners"]] == [9, 9])
-        check("records doc first", doc["corners"][0]["records"][0] == {"stimulus": -0.10, "outcome": False})
-        check("records doc last", doc["corners"][0]["records"][-1] == {"stimulus": 0.35, "outcome": True})
+        check(
+            "records doc first",
+            doc["corners"][0]["records"][0] == {"stimulus": -0.10, "outcome": False},
+        )
+        check(
+            "records doc last",
+            doc["corners"][0]["records"][-1] == {"stimulus": 0.35, "outcome": True},
+        )
         check("nc doc", len(tc.records_document(res, "nc")["corners"][0]["records"]) == 6)
 
 
@@ -290,11 +412,17 @@ def test_reduce_fails_closed():
         drifted["x_gf180_sram_adapter"]["units"][5]["seed"] += 1
         rep = _stub(req, Path(td) / "o4")
         res = tc.reduce_report("sa-offset", drifted, rep, outdir=Path(td) / "o4")
-        check("seed drift => OPEN", res["overall"] == "OPEN" and any("seed drift" in e for e in res["coverage_errors"]))
+        check(
+            "seed drift => OPEN",
+            res["overall"] == "OPEN" and any("seed drift" in e for e in res["coverage_errors"]),
+        )
 
         rep = _stub(req, Path(td) / "o5", nostdout=(first,))
         res = tc.reduce_report("sa-offset", req, rep, outdir=Path(td) / "o5")
-        check("no RESULT => OPEN", res["overall"] == "OPEN" and any(f["id"] == first for f in res["infra_failures"]))
+        check(
+            "no RESULT => OPEN",
+            res["overall"] == "OPEN" and any(f["id"] == first for f in res["infra_failures"]),
+        )
 
         rep = _stub(req, Path(td) / "o6", timeouts=(first,))
         res = tc.reduce_report("sa-offset", req, rep, outdir=Path(td) / "o6")
@@ -317,7 +445,10 @@ def test_reduce_fails_closed():
 
         rep = _stub(req, Path(td) / "o8", outcomes={first: "1"})
         res = tc.reduce_report("sa-offset", req, rep, outdir=Path(td) / "o8")
-        check("outcome read from the log, not assumed", _level(res, 0, "mm", 0)["samples"][0]["outcome"] is True)
+        check(
+            "outcome read from the log, not assumed",
+            _level(res, 0, "mm", 0)["samples"][0]["outcome"] is True,
+        )
 
         wrong = json.loads(json.dumps(req))
         wrong["x_gf180_sram_adapter"]["campaign"] = "monte-carlo"
@@ -329,6 +460,69 @@ def test_reduce_fails_closed():
         )
 
 
+def test_report_bound_to_request():
+    """A report is refused against a request with another seed or stimulus,
+    although unit ids and deck bytes are identical."""
+    with tempfile.TemporaryDirectory() as td:
+        req = _build(td)
+        out = Path(td) / "out"
+        rep = _stub(req, out)
+        other_seed = _build(Path(td) / "b", seed=2)
+        shifted = tc.build_request(
+            "sa-offset",
+            Path(td) / "c" / "stage",
+            CORNERS,
+            tc.parse_levels(["0.00", "0.30", "0.60"]),
+            n=3,
+            n_control=2,
+            n_nc=2,
+            nc_mismatch_scale=3.0,
+            seed=20261221,
+        )
+        for name, other in (("seed", other_seed), ("stimulus", shifted)):
+            res = tc.reduce_report("sa-offset", other, rep, outdir=out)
+            check(
+                f"other {name} => OPEN",
+                res["overall"] == "OPEN" and any("do not match the request" in e for e in res["coverage_errors"]),
+                str(res["coverage_errors"]),
+            )
+            check(
+                f"other {name} => no outcome",
+                _level(res, 0, "mm", 0)["samples"][0]["outcome"] is None,
+            )
+        first = req["x_gf180_sram_adapter"]["units"][0]["id"]
+        inc = out / first / "corner.inc"
+        inc.write_text(inc.read_text().replace("$PDK_ROOT", "/opt/pdk"))
+        res = tc.reduce_report("sa-offset", req, rep, outdir=out)
+        check(
+            "engine's PDK_ROOT expansion accepted",
+            res["overall"] == "recorded",
+            str(res["coverage_errors"]),
+        )
+        (out / first / "corner.inc").unlink()
+        res = tc.reduce_report("sa-offset", req, rep, outdir=out)
+        check("no corner.inc => OPEN", res["overall"] == "OPEN")
+
+
+def test_merge_refuses_other_provenance():
+    with tempfile.TemporaryDirectory() as td:
+        req = _build(td)
+        res = tc.reduce_report("sa-offset", req, _stub(req, Path(td) / "out"), outdir=Path(td) / "out")
+        for field, value in (
+            ("base_seed", 2),
+            ("n_mismatch", 2),
+            ("staged_inputs", []),
+        ):
+            a, b = json.loads(json.dumps(res)), json.loads(json.dumps(res))
+            a["corners"], b["corners"] = a["corners"][:1], b["corners"][1:]
+            b["provenance"][field] = value
+            try:
+                tc.merge_reductions([a, b])
+                check(f"merge refuses differing {field}", False, "accepted")
+            except ValueError:
+                pass
+
+
 def test_merge_reductions():
     with tempfile.TemporaryDirectory() as td:
         req = _build(td)
@@ -338,7 +532,10 @@ def test_merge_reductions():
         b["corners"] = b["corners"][1:]
         a["corners"] = a["corners"][:1]
         merged = tc.merge_reductions([a, b])
-        check("merge corners", [c["corner_id"] for c in merged["corners"]] == ["tt_25c_3.30v", "ss_125c_2.97v"])
+        check(
+            "merge corners",
+            [c["corner_id"] for c in merged["corners"]] == ["tt_25c_3.30v", "ss_125c_2.97v"],
+        )
         check("merge recorded", merged["overall"] == "recorded" and merged["members"] == 2)
         check("merge counts units", merged["expected_units"] == 2 * res["expected_units"])
         try:
@@ -377,6 +574,8 @@ def main():
         test_outcome_from_log,
         test_reduce_recorded,
         test_reduce_fails_closed,
+        test_report_bound_to_request,
+        test_merge_refuses_other_provenance,
         test_merge_reductions,
     ):
         t()

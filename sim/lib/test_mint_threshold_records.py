@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -31,7 +32,14 @@ def check(name, cond, detail=""):
 
 def _fit(mu, sigma, status="ok"):
     if status != "ok":
-        return {"status": status, "reason": "x", "mu": None, "sigma": None, "mu_ci": None, "sigma_ci": None}
+        return {
+            "status": status,
+            "reason": "x",
+            "mu": None,
+            "sigma": None,
+            "mu_ci": None,
+            "sigma_ci": None,
+        }
     return {
         "status": "ok",
         "reason": None,
@@ -55,7 +63,7 @@ path, fmt = args[1], ("json" if "--format" in args and args[args.index("--format
 assert path.startswith("../samples/"), path
 scale = 3.0 if "negative-control" in path else 1.0
 corners = []
-for name in ("tt_25c_3.30v", "ss_125c_2.97v"):
+for name in ("tt_25c_3.30v", "ss_125c_3.63v"):
     corners.append({"name": name, "n_samples": 10, "excluded": {"errored": 0, "inconclusive": 0},
                     "fit": {"status": "ok", "reason": None, "mu": 0.25, "sigma": 0.03 * scale,
                             "mu_ci": {"lower": 0.24, "upper": 0.26},
@@ -77,7 +85,7 @@ def _reduced_and_request(td):
     request = tc.build_request(
         "sa-offset",
         Path(td) / "stage",
-        ["tt:25:3.30", "ss:125:2.97"],
+        ["tt:25:3.30", "ss:125:3.63"],
         tc.parse_levels(["0.20", "0.35"]),
         n=2,
         n_control=2,
@@ -90,7 +98,7 @@ def _reduced_and_request(td):
     rep_units = []
     for m in units:
         ud = outdir / m["id"]
-        ud.mkdir(parents=True)
+        shutil.copytree(Path(td) / "stage" / "units" / m["id"], ud)
         text = (
             "RESULT-ERROR: unresolved\n"
             if m["id"].startswith("mc.ss_") and m["id"].endswith("s00") and m["index"] == 0 and m["kind"] == "ctrl"
@@ -110,7 +118,12 @@ def _reduced_and_request(td):
                 "deck_sha256": request["x_gf180_sram_adapter"]["composed_deck_sha256"],
             }
         )
-    report = {"mode": "decks", "status": "pass", "units": rep_units, "outdir": str(outdir)}
+    report = {
+        "mode": "decks",
+        "status": "pass",
+        "units": rep_units,
+        "outdir": str(outdir),
+    }
     reduced = tc.reduce_report("sa-offset", request, report, outdir=outdir)
     return reduced, request
 
@@ -124,7 +137,11 @@ def test_helpers():
     check("ci_of degenerate", mt.ci_of(_fit(0, 0, "separated"), "mu_ci") == "-")
     check("ci_of none", mt.ci_of(None, "mu_ci") == "-")
     verdict, ratio = mt.control_verdict(_fit(0.25, 0.03), _fit(0.25, 0.09))
-    check("control detected by sigma", verdict == "detected (sigma)" and abs(ratio - 3) < 1e-9, f"{verdict} {ratio}")
+    check(
+        "control detected by sigma",
+        verdict == "detected (sigma)" and abs(ratio - 3) < 1e-9,
+        f"{verdict} {ratio}",
+    )
     verdict, _ = mt.control_verdict(_fit(0.25, 0.03), _fit(0.25, 0.03))
     check("control not detected", verdict == "not detected", verdict)
     verdict, _ = mt.control_verdict(_fit(0.25, 0.03), _fit(0.60, 0.03))
@@ -149,7 +166,6 @@ def test_mint():
         exp = Path(td) / "sim" / "sa-offset"
         rid, _summary = mt.mint(
             reduced,
-            request,
             "sim/sa-offset",
             exp / "mc" / "yield-reports",
             exp / "mc" / "raw-logs" / "20261221-000000-abc1234",
@@ -179,7 +195,7 @@ def test_mint():
         doc = json.loads((mc / "samples/20261221-000000-abc1234.json").read_text())
         check(
             "samples doc is the records document",
-            [c["name"] for c in doc["corners"]] == ["tt_25c_3.30v", "ss_125c_2.97v"]
+            [c["name"] for c in doc["corners"]] == ["tt_25c_3.30v", "ss_125c_3.63v"]
             and len(doc["corners"][0]["records"]) == 4,
         )
         calls = Path(os.environ["KLT_CALLS"]).read_text().splitlines()
@@ -195,10 +211,13 @@ def test_mint():
             "recorded, not graded",
             "not graded",
             "| `tt_25c_3.30v` | 10 | 0 | 0.25 | [0.24, 0.26] | 0.03 | [0.024, 0.04] | ok | 0.5 | detected (sigma x3.00) |",
-            "| `ss_125c_2.97v` | 2 levels | 1/2 | `?1` | NOT DETERMINISTIC |",
+            "| `ss_125c_3.63v` | 2 levels | 1/2 | `?1` | NOT DETERMINISTIC |",
             "| `tt_25c_3.30v` | 2 levels | 2/2 | `01` | PINNED |",
-            "| `ss_125c_2.97v` | 10 | 0 | 0.25 | [0.24, 0.26] | 0.09 | [0.072, 0.12] | detected (sigma x3.00) |",
-            "--corner tt:25:3.30 --corner ss:125:2.97",
+            "| `ss_125c_3.63v` | 10 | 0 | 0.25 | [0.24, 0.26] | 0.09 | [0.072, 0.12] | detected (sigma x3.00) |",
+            "--corner tt:25:3.30",
+            "klt sim --batch-set <scratch>/ff/ff.request.json",
+            "--backend batch --max-workers 2 --wait-for-capacity 600",
+            "threshold_campaign.py merge <receipt>/ff.json",
             "--level 0.20 --level 0.35",
             "--nc-mismatch-scale 3",
             "klt 0.0.0-stub",
@@ -215,23 +234,35 @@ def test_mint():
             f"level 0 stimulus=0.2 V sample 0 seed={first['seed']}: RESULT: sa_decided_high = 0" in log,
             log[:400],
         )
-        ss_log = (mc / "raw-logs/20261221-000000-abc1234/ss_125c_2.97v.log").read_text()
-        check("raw log error line", "RESULT-ERROR: unresolved" in ss_log and "RESULT-ERROR" not in log)
+        ss_log = (mc / "raw-logs/20261221-000000-abc1234/ss_125c_3.63v.log").read_text()
+        check(
+            "raw log error line",
+            "RESULT-ERROR: unresolved" in ss_log and "RESULT-ERROR" not in log,
+        )
         check("raw log kinds", log.count("=== corner") == 3)
         s = json.loads((mc / "raw-logs/20261221-000000-abc1234/summary.json").read_text())
-        check("summary corners", [c["corner_id"] for c in s["corners"]] == ["tt_25c_3.30v", "ss_125c_2.97v"])
+        by_id = {c["corner_id"]: c for c in s["corners"]}
+        check(
+            "summary lists the intended matrix",
+            len(by_id) == 9 and by_id["ff_25c_3.30v"] == {"corner_id": "ff_25c_3.30v", "collected": False},
+        )
+        tt = by_id["tt_25c_3.30v"]
         check(
             "summary fit",
-            s["corners"][0]["fit"]["mu"] == 0.25
-            and s["corners"][0]["negative_control"]["verdict"] == "detected (sigma)",
+            tt["fit"]["mu"] == 0.25 and tt["negative_control"]["verdict"] == "detected (sigma)",
         )
-        check("summary pdk", s["provenance"]["pdk"]["version"] == mt.PDK_PIN and s["provenance"]["seed"] == 20261221)
+        check(
+            "summary pdk",
+            s["provenance"]["pdk"]["version"] == mt.PDK_PIN and s["provenance"]["seed"] == 20261221,
+        )
         check("summary levels", s["provenance"]["levels"] == [0.20, 0.35])
-        check("summary yield status", s["yield_threshold_status"]["mm"] == "no limits declared, ok at 2/2 corners")
+        check(
+            "summary yield status",
+            s["yield_threshold_status"]["mm"] == "no limits declared, ok at 2/2 corners",
+        )
         try:
             mt.mint(
                 reduced,
-                request,
                 "sim/sa-offset",
                 exp / "mc" / "yield-reports",
                 exp / "mc" / "raw-logs" / "20261221-000000-abc1234",
@@ -251,7 +282,6 @@ def test_mint():
         try:
             mt.mint(
                 reduced,
-                request,
                 "sim/sa-offset",
                 exp / "mc" / "yield-reports",
                 exp / "mc" / "raw-logs" / "x",
@@ -270,22 +300,25 @@ def test_mint():
         del os.environ["KLT_CALLS"]
 
 
-def test_mint_not_collected():
+def test_mint_errored_draw():
     with tempfile.TemporaryDirectory() as td:
-        reduced, request = _reduced_and_request(td)
+        reduced, _request = _reduced_and_request(td)
         klt = _stub_klt(td)
         os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
         Path(os.environ["KLT_CALLS"]).write_text("")
         exp = Path(td) / "sim" / "sa-offset"
-        cid = "ss_125c_2.97v"
+        cid = "ss_125c_3.63v"
         for c in reduced["corners"]:
             if c["corner_id"] == cid:
                 c["kinds"]["mm"]["levels"][0]["samples"].append(
-                    dict(c["kinds"]["mm"]["levels"][0]["samples"][0], outcome=None, error="engine timed out")
+                    dict(
+                        c["kinds"]["mm"]["levels"][0]["samples"][0],
+                        outcome=None,
+                        error="engine timed out",
+                    )
                 )
         mt.mint(
             reduced,
-            request,
             "sim/sa-offset",
             exp / "mc" / "yield-reports",
             exp / "mc" / "raw-logs" / "r",
@@ -306,8 +339,65 @@ def test_mint_not_collected():
         del os.environ["KLT_CALLS"]
 
 
+def test_mint_absent_corner_and_undetected_control():
+    with tempfile.TemporaryDirectory() as td:
+        reduced, _request = _reduced_and_request(td)
+        klt = _stub_klt(td)
+        # a control that shows nothing: same fit as the nominal
+        klt.write_text(klt.read_text().replace("scale = 3.0 if", "scale = 1.0 if"))
+        os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
+        exp = Path(td) / "sim" / "sa-offset"
+        reduced["corners"] = reduced["corners"][:1]  # the other member never arrived
+        merged = tc.merge_reductions([reduced])
+        mt.mint(
+            merged,
+            "sim/sa-offset",
+            exp / "mc" / "yield-reports",
+            exp / "mc" / "raw-logs" / "r",
+            exp / "mc" / "records",
+            exp / "mc" / "samples",
+            record_id="r",
+            timestamp="t",
+            git_sha="g",
+            klt_ver="v",
+            author="a",
+            klt=str(klt),
+        )
+        record = (exp / "mc/records/r.md").read_text()
+        check("absent corner row", "| `ss_125c_3.63v` | not collected |" in record)
+        check(
+            "never-planned-in-request corner row",
+            "| `ff_25c_3.30v` | not collected |" in record,
+        )
+        check("collected count", "1 of 9 planned corner points collected" in record)
+        check("undetected control is written", "not detected (sigma x1.00)" in record)
+        del os.environ["KLT_CALLS"]
+
+
+def test_gof_notes():
+    level = {"stimulus": 0.1, "n": 40, "high": 1, "ci": [0.0, 0.13]}
+    top = {"stimulus": 0.5, "n": 40, "high": 40, "ci": [0.91, 1.0]}
+    corner = {
+        "name": "tt_25c_3.30v",
+        "fit": _fit(0.38, 0.076),
+        "levels": [level, top],
+        "goodness_of_fit": {"p_value": 1e-50, "pearson_chi2": 272.0, "reliable": False},
+    }
+    (note,) = mt.gof_notes({"corners": [corner]})
+    for needle in ("The 0.1 V level", "1/40", "unreliable", "between 0.1 V and 0.5 V"):
+        check(f"gof note has {needle!r}", needle in note, note)
+    corner["goodness_of_fit"]["p_value"] = 0.5
+    check("good fit has no note", mt.gof_notes({"corners": [corner]}) == [])
+
+
 def main():
-    for t in (test_helpers, test_mint, test_mint_not_collected):
+    for t in (
+        test_helpers,
+        test_mint,
+        test_mint_errored_draw,
+        test_mint_absent_corner_and_undetected_control,
+        test_gof_notes,
+    ):
         t()
     if FAILURES:
         for f in FAILURES[:10]:
