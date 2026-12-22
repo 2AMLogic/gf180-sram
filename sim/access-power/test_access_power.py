@@ -369,6 +369,25 @@ class TestGeneratorContract(unittest.TestCase):
             by_name["q_read"], ".meas tran q_read INTEG i(vvdd) FROM=65n TO=85n"
         )
 
+    def test_charge_probes_are_the_two_complete_cards_and_fresh_each_call(self):
+        expect = [
+            {
+                "name": "q_write",
+                "spice": ".meas tran q_write INTEG i(vvdd) FROM=25n TO=45n",
+                "unit": "C",
+            },
+            {
+                "name": "q_read",
+                "spice": ".meas tran q_read INTEG i(vvdd) FROM=65n TO=85n",
+                "unit": "C",
+            },
+        ]
+        self.assertEqual(ap.charge_probes(), expect)
+        self.assertEqual(ap.klt_request()["measurements"][:2], expect)
+        held = ap.charge_probes()
+        held.append("extended in place by a caller")
+        self.assertEqual(ap.charge_probes(), expect)
+
     def test_body_is_the_macro_smoke_circuit_with_only_the_include_repointed(self):
         import smoke
 

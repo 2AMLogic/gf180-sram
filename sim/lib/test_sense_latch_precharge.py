@@ -237,8 +237,13 @@ class TestRequests(unittest.TestCase):
     def test_energy_windows_are_access_powers(self):
         import access_power as ap
 
+        charge = ("q_write", "q_read")
+        theirs = [m for m in ap.klt_request()["measurements"] if m["name"] in charge]
+        self.assertEqual([m["name"] for m in theirs], list(charge))
         for leg in pol.LEGS:
-            cards = {m["name"]: m["spice"] for m in pol.measurements(leg)}
+            meas = pol.measurements(leg)
+            self.assertEqual([m for m in meas if m["name"] in charge], theirs, leg)
+            cards = {m["name"]: m["spice"] for m in meas}
             for name, label in (("q_write", ap.WRITE_LABEL), ("q_read", ap.READ_LABEL)):
                 t0, t1 = ap.window(ap.op_index(label))
                 self.assertEqual(cards[name], f".meas tran {name} INTEG i(vvdd) FROM={t0:g}n TO={t1:g}n")
