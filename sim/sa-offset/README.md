@@ -1,4 +1,4 @@
-# sim/sa-offset — sense-amp input-referred offset (Monte Carlo, issue #856)
+# sim/sa-offset — sense-amp input-referred offset
 
 Decision row 6 of `spec/periphery-architecture.md` assigns the latch sense
 amp's offset tolerance a Monte Carlo evaluation, and `design/README.md` recorded
@@ -16,6 +16,51 @@ nothing here adds one.
 | `mc/samples/<record-id>*.json` | the `klt yield-threshold` records documents: every draw as `(stimulus, outcome)` |
 | `mc/yield-reports/<record-id>*.{json,txt}` | `klt yield-threshold` on each, verbatim |
 | `mc/raw-logs/<record-id>/` | one line per draw: level, sample index, seed, outcome |
+| `testbench/load_sweep.py` | four mismatch-off arms comparing the Q-flop load with and without the selected bit line |
+| `records/` | deterministic load-sweep measurements and replay commands |
+| `corners/<record-id>/` | per-level samples, klt reports, executed input hashes and per-corner logs of ngspice result lines for each arm and the pilot |
+
+## Mismatch-off load comparison (#876)
+
+The [nominal-corner record](records/20261221-233034-48a1ce9b.md)
+compares the shipped slice with a dummy `dff` on `mblb` and repeats that
+comparison with column 0 selected. The loaded arms use the wire capacitance
+and access-device geometries from [the extraction](../pex/bitline-load/bitline-load.json)
+for all 64 rows. All four arms inherit the strobe, precharge phase and sample
+time from the #856 bench. The sign of a small sampled voltage can help locate
+the balance point even when neither logic state has resolved.
+
+Using klt `0.9.2.dev111+g978f7464fae1`, submit one deck-list request per arm
+from the repository root on a batch-capable host. Set
+`KLT_BATCH_PROVISION_SCRIPT` to the fleet's `batch-fleet-provision.sh` if klt
+cannot locate it. To validate the requests without submitting jobs, add
+`--dry-run` to the klt command and stop after the loop. Each dry-run report
+should list 387 planned units.
+
+```bash
+set -e
+sweep=sim/sa-offset/testbench/load_sweep.py
+run=$(mktemp -d)
+python3 "$sweep" build "$run/stage"
+for arm in shipped mirrored shipped-layout mirrored-layout; do
+  mkdir -p "$run/out/$arm"
+  klt sim "$run/stage/$arm/$arm.json" --backend batch --max-workers 2 \
+    --wait-for-capacity 600 -o "$run/out/$arm" \
+    --report-out "$run/out/$arm/report.json" --format json > /dev/null
+done
+python3 "$sweep" read "$run/stage" "$run/out" > "$run/samples.tsv"
+python3 "$sweep" read "$run/stage" "$run/out" --bounds
+```
+
+The four requests contain 43 levels per corner from −1.00 to +1.00 V. The
+reader verifies the expected grid, circuit and executed inputs against the
+reports. It preserves each unresolved sample's differential. In `--bounds`
+output, `last_low_V` and `first_high_V` are the closest **resolved**
+decisions on either side. `balance_lo_V` and `balance_hi_V` are the imposed
+levels giving the last strictly negative and first strictly positive sampled
+differentials, including unresolved samples. An empty endpoint means that
+side was never observed. A gap wider than 0.05 V between the resolved endpoints
+must be reported at its measured width.
 
 ## What a draw measures
 

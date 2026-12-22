@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Offline contract tests for sim/min-clock-pulse/pulse.py (#328).
 
-No ngspice, no PDK, no fleet. The fixture reports under
-sim/min-clock-pulse/testdata/ are hand-built STUBS in the real klt-sim-report
-shape (their scenario table is in that directory's generator header): they
-exercise the grader's contract -- per-corner VDD bit definedness, OPEN vs
-FAIL, the fold rule (smallest passing width with no failing or unmeasured
-width above it), the >= max-grid and pass-island sentinels -- not physical
-evidence, and no fixture result may be quoted as a measurement.
+The offline fixtures use SCENARIOS below to build synthetic klt-sim reports.
+They exercise per-corner VDD bit definedness, OPEN vs FAIL, the fold rule
+(smallest passing width with no failing or unmeasured width above it), the
+>= max-grid sentinel and pass islands. No fixture result may be quoted as
+a measurement.
 
 Two pins beyond the grader:
 - the derived stimulus constants (PERIOD == high + low, SAMPLE < high,
@@ -47,11 +45,33 @@ import smoke  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
 REPO = find_repo_root(Path(__file__))
-FIXTURES = REPO / "sim/min-clock-pulse/testdata"
 MACRO_SMOKE_BODY = REPO / "sim/macro-smoke/testbench/tb_macro_write_read.klt.spice"
 
-# corner_id -> (high-axis display, low-axis display) the fold must report for
-# the committed fixture set (scenario table in testdata's generator header).
+# Each scenario reads left to right in this (process, temperature, VDD) order.
+FIXTURE_CORNERS = (
+    ("tt", "25", "3.30"),
+    ("ff", "-40", "2.97"),
+    ("ss", "125", "2.97"),
+    ("ff", "125", "3.63"),
+    ("ss", "-40", "3.63"),
+    ("tt", "125", "2.97"),
+    ("tt", "-40", "3.63"),
+)
+# P uses the expected rails. F and U drive q0_op3 to 0 V and 2.40 V,
+# respectively. E simulates an errored corner with no measurements.
+SCENARIOS = {
+    "h04_l10": "PFFFPUU",
+    "h06_l10": "PFFPEUU",
+    "h08_l10": "PPFFPUU",
+    "h10_l04": "PFFFPUU",
+    "h10_l06": "PFPFPUU",
+    "h10_l08": "PFFPPUU",
+    "h10_l10": "PPFPPUU",
+    "h12_l10": "PPFPPUU",
+    "h14_l10": "PPFPPUU",
+}
+
+# Expected (high-axis display, low-axis display) after folding the scenarios.
 EXPECTED_FOLD = {
     "tt_25c_3.30v": ("4 ns", "4 ns"),
     "ff_-40c_2.97v": ("8 ns", ">= 10 ns"),
@@ -63,8 +83,45 @@ EXPECTED_FOLD = {
 }
 
 
-def fixture(tag: str) -> dict:
-    return json.loads((FIXTURES / f"fixture_min_clk_{tag}.json").read_text())
+def stub_corner(process: str, temp: str, supply: str, case: str) -> dict:
+    vdd = float(supply)
+    measurements = []
+    diagnostics = []
+    if case == "E":
+        diagnostics.append({"severity": "error", "code": "sim_errored", "message": "fixture"})
+    else:
+        q0_op3_override = {"P": None, "F": 0.0, "U": 2.40}[case]
+        for i, op in enumerate(pulse.OPS):
+            word = op[6]
+            if word is None:
+                continue
+            for bit in range(32):
+                value = vdd if (word >> bit) & 1 else 0.0
+                if (i, bit) == (3, 0) and q0_op3_override is not None:
+                    value = q0_op3_override
+                measurements.append({"name": f"q{bit}_op{i}", "value": value, "unit": "V", "status": "pass"})
+    return {
+        "corner_id": cm.corner_id(process, temp, supply),
+        "process": process,
+        "supply_v": {"vvdd": vdd},
+        "temperature_c": int(temp),
+        "status": "error" if case == "E" else "pass",
+        "measurements": measurements,
+        "diagnostics": diagnostics,
+    }
+
+
+def fixture(tag: str, cases: str | None = None) -> dict:
+    if cases is None:
+        cases = SCENARIOS[tag]
+    corners = [stub_corner(*corner, case) for corner, case in zip(FIXTURE_CORNERS, cases, strict=True)]
+    return {
+        "schema_version": 3,
+        "netlist": {"path": f"sim/min-clock-pulse/testbench/tb_min_clk_{tag}.klt.spice", "scope": "repo"},
+        "status": "pass",
+        "corner_count": len(corners),
+        "corners": corners,
+    }
 
 
 def content_lines(path: Path) -> list[str]:
@@ -225,20 +282,18 @@ class FoldAxisTest(unittest.TestCase):
 
 
 class FixtureGradingTest(unittest.TestCase):
-    """The grader against the checked-in fixture reports."""
+    """The grader against synthetic reports built from the scenario table."""
 
     def test_fixtures_cover_the_grid(self):
-        for h, l in pulse.grid_points():
-            f = FIXTURES / f"fixture_min_clk_{pulse.variant_tag(h, l)}.json"
-            self.assertTrue(f.exists(), f.name)
-            rep = json.loads(f.read_text())
-            m = re.search(r"tb_min_clk_(h\d+_l\d+)\.klt\.spice", rep["netlist"]["path"])
-            self.assertEqual(m.group(1), pulse.variant_tag(h, l), f.name)
+        self.assertEqual(set(SCENARIOS), {pulse.variant_tag(h, l) for h, l in pulse.grid_points()})
+        for tag in SCENARIOS:
+            report_tag, _ = pulse.grade_report(fixture(tag))
+            self.assertEqual(report_tag, tag)
 
     def test_check_klt_exit_1_on_fail(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = pulse.check_klt(FIXTURES / "fixture_min_clk_h10_l10.json")
+            code = pulse.check_klt(fixture("h10_l10"))
         self.assertEqual(code, 1)
         lines = out.getvalue().splitlines()
         self.assertIn("RESULT: tt_25c_3.30v h10_l10 PASS", lines[0])
@@ -246,10 +301,7 @@ class FixtureGradingTest(unittest.TestCase):
         self.assertIn("RESULT: h10_l10 = FAIL over 7 corners", lines[-1])
 
     def test_check_klt_exit_2_when_only_open(self):
-        rep = fixture("h06_l10")
-        for c in rep["corners"]:  # strip every measurement: nothing was measured
-            c["measurements"] = []
-            c["status"] = "error"
+        rep = fixture("h06_l10", "E" * len(FIXTURE_CORNERS))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = pulse.check_klt(rep)
@@ -258,14 +310,7 @@ class FixtureGradingTest(unittest.TestCase):
         self.assertIn("= OPEN over 7 corners", out.getvalue())
 
     def test_check_klt_exit_0_all_pass(self):
-        rep = fixture("h10_l10")
-        for c in rep["corners"]:  # rail-clean expected words: everything passes
-            vdd = c["supply_v"]["vvdd"]
-            c["measurements"] = [
-                {"name": f"q{b}_op{i}", "value": vdd if (o[6] >> b) & 1 else 0.0, "unit": "V", "status": "pass"}
-                for i, o in enumerate(pulse.OPS) if o[6] is not None for b in range(32)
-            ]
-            c["status"] = "pass"
+        rep = fixture("h10_l10", "P" * len(FIXTURE_CORNERS))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = pulse.check_klt(rep)
@@ -274,7 +319,7 @@ class FixtureGradingTest(unittest.TestCase):
     def test_vdd_definedness_at_2_97_and_3_63(self):
         """The same 2.40 V '1'-bit voltage is defined (>0.8*VDD) at 2.97 V and
         undefined at 3.63 V: grading is against each corner's own VDD."""
-        _, verdicts = pulse.grade_report(FIXTURES / "fixture_min_clk_h04_l10.json")
+        _, verdicts = pulse.grade_report(fixture("h04_l10"))
         lo = verdicts["tt_125c_2.97v"]
         hi = verdicts["tt_-40c_3.63v"]
         self.assertEqual(lo["status"], "PASS")
@@ -286,14 +331,14 @@ class FixtureGradingTest(unittest.TestCase):
     def test_errored_corner_is_open_not_fail(self):
         """A corner klt sim did not measure (status error, no values) grades
         OPEN with the klt status named, never FAIL."""
-        _, verdicts = pulse.grade_report(FIXTURES / "fixture_min_clk_h06_l10.json")
+        _, verdicts = pulse.grade_report(fixture("h06_l10"))
         v = verdicts["ss_-40c_3.63v"]
         self.assertEqual(v["status"], "OPEN")
         self.assertEqual(v["klt_status"], "error")
         self.assertEqual(v["unmeasured_bits"], 224)
 
     def test_grade_set_folds_to_expected_minima(self):
-        reports = sorted(FIXTURES.glob("fixture_min_clk_*.json"))
+        reports = [fixture(tag) for tag in SCENARIOS]
         self.assertEqual(len(reports), 9)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -312,35 +357,26 @@ class FixtureGradingTest(unittest.TestCase):
         self.assertIn("sentinel axes", notes)
 
     def test_grade_set_missing_variant_is_structural_error(self):
-        reports = sorted(FIXTURES.glob("fixture_min_clk_*.json"))[:-1]  # drop one variant
+        reports = [fixture(tag) for tag in SCENARIOS if tag != "h14_l10"]
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = pulse.grade_set(reports)
         self.assertEqual(code, 1)
 
-    def grade_set_captured(self, paths):
+    def grade_set_captured(self, reports):
         """Run grade_set with stdout/stderr captured; return (code, out, err)."""
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = pulse.grade_set(paths)
+            code = pulse.grade_set(reports)
         return code, out.getvalue(), err.getvalue()
-
-    def fixture_reports_by_tag(self) -> dict:
-        """fixture file path for every variant tag, from the file names."""
-        prefix = len("fixture_min_clk_")
-        return {
-            p.stem[prefix:]: p for p in sorted(FIXTURES.glob("fixture_min_clk_*.json"))
-        }
 
     def test_grade_set_duplicate_plus_omission_is_structural_error(self):
         """A repeated variant plus an omitted one passes today's occurrence
         count (#365). Either ordering is caller error: exit 1, an ERROR whose
         missing list names the omitted tag, and no MIN line on stdout."""
-        by_tag = self.fixture_reports_by_tag()
-        self.assertEqual(len(by_tag), 9)
         for dup, omit in (("h06_l10", "h04_l10"), ("h04_l10", "h06_l10")):
-            argv = [by_tag[t] for t in sorted(by_tag) if t != omit]
-            argv.append(by_tag[dup])
+            argv = [fixture(tag) for tag in SCENARIOS if tag != omit]
+            argv.append(fixture(dup))
             self.assertEqual(len(argv), 9)
             code, out, err = self.grade_set_captured(argv)
             self.assertEqual(code, 1, f"{dup} twice, {omit} omitted")
@@ -352,8 +388,7 @@ class FixtureGradingTest(unittest.TestCase):
         """A complete grid plus one repeated report (10 args) must exit 1 with
         the repeated-tag error, never the occurrence-count '7 of 6 variants
         (missing: [])' nonsense (#365)."""
-        by_tag = self.fixture_reports_by_tag()
-        argv = [by_tag[t] for t in sorted(by_tag)] + [by_tag["h06_l10"]]
+        argv = [fixture(tag) for tag in SCENARIOS] + [fixture("h06_l10")]
         code, out, err = self.grade_set_captured(argv)
         self.assertEqual(code, 1)
         self.assertIn("h06_l10 more than once", err)
@@ -365,37 +400,16 @@ class FixtureGradingTest(unittest.TestCase):
     def test_grade_set_rejects_off_axis_variant(self):
         """A variant on neither 1-D axis (both widths off the held values) is
         a structural error, silently folded into no axis."""
-        rep = fixture("h10_l04")
-        rep["netlist"]["path"] = "sim/min-clock-pulse/testbench/tb_min_clk_h06_l06.klt.spice"
-        (tmp := tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)).write(
-            json.dumps(rep)
-        )
-        tmp.close()
+        rep = fixture("h06_l06", SCENARIOS["h10_l04"])
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            code = pulse.grade_set([tmp.name])
+            code = pulse.grade_set([rep])
         self.assertEqual(code, 1)
-        Path(tmp.name).unlink()
 
-    def fabricated(self, src_tag: str, dst_tag: str) -> str:
-        """A copy of a fixture report re-tagged as `dst_tag` via its
-        netlist.path (the substitution technique of the off-axis test)."""
-        rep = fixture(src_tag)
-        rep["netlist"]["path"] = f"sim/min-clock-pulse/testbench/tb_min_clk_{dst_tag}.klt.spice"
-        (tmp := tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)).write(
-            json.dumps(rep)
-        )
-        tmp.close()
-        return tmp.name
-
-    def short_report(self, src_tag: str, drop_cid: str) -> str:
-        """A copy of a fixture report minus one corners[] entry."""
+    def short_report(self, src_tag: str, drop_cid: str) -> dict:
+        """A fixture report minus one corners[] entry."""
         rep = fixture(src_tag)
         rep["corners"] = [c for c in rep["corners"] if c["corner_id"] != drop_cid]
-        (tmp := tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)).write(
-            json.dumps(rep)
-        )
-        tmp.close()
-        return tmp.name
+        return rep
 
     def test_grade_set_rejects_off_grid_substitution(self):
         """An on-axis, off-grid tag (h07_l10) substituting for an omitted grid
@@ -403,13 +417,9 @@ class FixtureGradingTest(unittest.TestCase):
         test must reject it: exit 1, no MIN line, and the error names BOTH
         halves (missing h04_l10, unexpected h07_l10), with no "N of M" count
         framing to read as a 6-of-6 contradiction (AC2)."""
-        by_tag = self.fixture_reports_by_tag()
-        fab = self.fabricated("h04_l10", "h07_l10")
-        argv = [p for t, p in by_tag.items() if t != "h04_l10"] + [fab]
-        try:
-            code, out, err = self.grade_set_captured(argv)
-        finally:
-            Path(fab).unlink()
+        argv = [fixture(tag) for tag in SCENARIOS if tag != "h04_l10"]
+        argv.append(fixture("h07_l10", SCENARIOS["h04_l10"]))
+        code, out, err = self.grade_set_captured(argv)
         self.assertEqual(code, 1)
         self.assertIn("missing: ['h04_l10']", err)
         self.assertIn("unexpected: ['h07_l10']", err)
@@ -422,14 +432,10 @@ class FixtureGradingTest(unittest.TestCase):
         minimum prints (#382 AC3): exit 1 and zero MIN lines, whichever end of
         sorted(corner_id) the dropped corner sits at. #365's AC3 held for the
         uniform-corner case only; this makes it unconditional."""
-        by_tag = self.fixture_reports_by_tag()
+        others = [fixture(tag) for tag in SCENARIOS if tag != "h14_l10"]
         for drop in ("tt_25c_3.30v", "tt_-40c_3.63v"):  # sorts 7th of 7 / 5th of 7
             short = self.short_report("h14_l10", drop)
-            argv = [p for t, p in by_tag.items() if t != "h14_l10"] + [short]
-            try:
-                code, out, err = self.grade_set_captured(argv)
-            finally:
-                Path(short).unlink()
+            code, out, err = self.grade_set_captured(others + [short])
             self.assertEqual(code, 1, f"dropped {drop}")
             self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [],
                              f"MIN printed before the error (dropped {drop})")
@@ -442,13 +448,9 @@ class FixtureGradingTest(unittest.TestCase):
         next (complete) report (#403). The message must name both reports --
         the current tag and the report the baseline came from -- and keep
         exit 1 with zero MIN lines."""
-        by_tag = self.fixture_reports_by_tag()
         short = self.short_report("h14_l10", "tt_25c_3.30v")
-        argv = [short] + [p for t, p in by_tag.items() if t != "h14_l10"]
-        try:
-            code, out, err = self.grade_set_captured(argv)
-        finally:
-            Path(short).unlink()
+        argv = [short] + [fixture(tag) for tag in SCENARIOS if tag != "h14_l10"]
+        code, out, err = self.grade_set_captured(argv)
         self.assertEqual(code, 1)
         self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
         self.assertIn("corner set differs from h14_l10", err)  # baseline named
@@ -462,65 +464,37 @@ class FixtureGradingTest(unittest.TestCase):
         to the baseline report (#403): a short baseline facing a report with
         an extra corner id prints only the unexpected half; a report with a
         corner id renamed past the baseline prints both halves."""
-        def variant(src_tag, mutate):
-            rep = fixture(src_tag)
-            mutate(rep)
-            (tmp := tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)).write(
-                json.dumps(rep)
-            )
-            tmp.close()
-            return tmp.name
-
-        def add_corner(rep):
-            extra = json.loads(json.dumps(rep["corners"][0]))
-            extra["corner_id"] = "tt_99c_9.99v"
-            rep["corners"].append(extra)
-
-        def rename_corner(rep):
-            for c in rep["corners"]:
-                if c["corner_id"] == "tt_25c_3.30v":
-                    c["corner_id"] = "tt_99c_9.99v"
-
         baseline = self.short_report("h14_l10", "tt_25c_3.30v")  # 6 of 7 corners
-        extra = variant("h04_l10", add_corner)  # 7 real + 1 bogus
-        try:
-            code, out, err = self.grade_set_captured([baseline, extra])
-            self.assertEqual(code, 1)
-            self.assertIn("corner set differs from h14_l10", err)
-            self.assertIn("unexpected: ['tt_25c_3.30v', 'tt_99c_9.99v']", err)
-            self.assertNotIn("missing:", err)
-            self.assertNotIn("Traceback", err)
-            self.assertNotIn("MIN:", out)
-        finally:
-            Path(baseline).unlink()
-            Path(extra).unlink()
+        extra = fixture("h04_l10")
+        extra["corners"].append(dict(extra["corners"][0], corner_id="tt_99c_9.99v"))
+        code, out, err = self.grade_set_captured([baseline, extra])
+        self.assertEqual(code, 1)
+        self.assertIn("corner set differs from h14_l10", err)
+        self.assertIn("unexpected: ['tt_25c_3.30v', 'tt_99c_9.99v']", err)
+        self.assertNotIn("missing:", err)
+        self.assertNotIn("Traceback", err)
+        self.assertNotIn("MIN:", out)
 
-        full = self.fixture_reports_by_tag()["h14_l10"]  # complete, untouched
-        renamed = variant("h04_l10", rename_corner)
-        try:
-            code, out, err = self.grade_set_captured([full, renamed])
-            self.assertEqual(code, 1)
-            self.assertIn("corner set differs from h14_l10", err)
-            self.assertIn("missing: ['tt_25c_3.30v']", err)
-            self.assertIn("unexpected: ['tt_99c_9.99v']", err)
-            self.assertIn("; ", err)  # both halves, joined as in the per-corner error
-            self.assertNotIn("Traceback", err)
-            self.assertNotIn("MIN:", out)
-        finally:
-            Path(renamed).unlink()
+        renamed = fixture("h04_l10")
+        corner = next(c for c in renamed["corners"] if c["corner_id"] == "tt_25c_3.30v")
+        corner["corner_id"] = "tt_99c_9.99v"
+        code, out, err = self.grade_set_captured([fixture("h14_l10"), renamed])
+        self.assertEqual(code, 1)
+        self.assertIn("corner set differs from h14_l10", err)
+        self.assertIn("missing: ['tt_25c_3.30v']", err)
+        self.assertIn("unexpected: ['tt_99c_9.99v']", err)
+        self.assertIn("; ", err)  # both halves, joined as in the per-corner error
+        self.assertNotIn("Traceback", err)
+        self.assertNotIn("MIN:", out)
 
     def test_grade_set_below_grid_substitution_is_structural_error(self):
         """A substitute below the grid floor (h03_l10 for an omitted h14_l10)
         used to reach fold_axis with the grid's top point missing and raise an
         uncaught KeyError: 14.0 (#382 AC4). The set test rejects it first:
         exit 1 with an ERROR, never a traceback."""
-        by_tag = self.fixture_reports_by_tag()
-        fab = self.fabricated("h14_l10", "h03_l10")
-        argv = [p for t, p in by_tag.items() if t != "h14_l10"] + [fab]
-        try:
-            code, out, err = self.grade_set_captured(argv)
-        finally:
-            Path(fab).unlink()
+        argv = [fixture(tag) for tag in SCENARIOS if tag != "h14_l10"]
+        argv.append(fixture("h03_l10", SCENARIOS["h14_l10"]))
+        code, out, err = self.grade_set_captured(argv)
         self.assertEqual(code, 1)
         self.assertIn("missing: ['h14_l10']", err)
         self.assertIn("unexpected: ['h03_l10']", err)
@@ -536,33 +510,28 @@ class FixtureGradingTest(unittest.TestCase):
         a low-axis-only defect (a complete high axis) reports exactly one
         low-axis line under that same corner id -- always exit 1, zero MIN
         lines."""
-        by_tag = self.fixture_reports_by_tag()
         first = min(EXPECTED_FOLD)  # the first sorted fixture corner: ff_-40c_2.97v
-        high_bad = self.fabricated("h04_l10", "h07_l10")
-        low_bad = self.fabricated("h10_l04", "h10_l03")
-        try:
-            both = [by_tag[t] for t in sorted(by_tag) if t not in ("h04_l10", "h10_l04")] + [high_bad, low_bad]
-            code, out, err = self.grade_set_captured(both)
-            self.assertEqual(code, 1)
-            self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
-            self.assertIn(
-                f"ERROR: {first}: high axis variant set does not match the grid"
-                " (missing: ['h04_l10']; unexpected: ['h07_l10'])",
-                err,
-            )
-            self.assertNotIn("low axis", err)  # the high axis is validated first
-            self.assertNotIn("Traceback", err)
-            low_only = [by_tag[t] for t in sorted(by_tag) if t != "h10_l08"]
-            code, out, err = self.grade_set_captured(low_only)
-            self.assertEqual(code, 1)
-            self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
-            self.assertEqual(
-                err.splitlines(),
-                [f"ERROR: {first}: low axis variant set does not match the grid (missing: ['h10_l08'])"],
-            )
-        finally:
-            Path(high_bad).unlink()
-            Path(low_bad).unlink()
+        both = [fixture(tag) for tag in SCENARIOS if tag not in ("h04_l10", "h10_l04")]
+        both.append(fixture("h07_l10", SCENARIOS["h04_l10"]))
+        both.append(fixture("h10_l03", SCENARIOS["h10_l04"]))
+        code, out, err = self.grade_set_captured(both)
+        self.assertEqual(code, 1)
+        self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
+        self.assertIn(
+            f"ERROR: {first}: high axis variant set does not match the grid"
+            " (missing: ['h04_l10']; unexpected: ['h07_l10'])",
+            err,
+        )
+        self.assertNotIn("low axis", err)  # the high axis is validated first
+        self.assertNotIn("Traceback", err)
+        low_only = [fixture(tag) for tag in SCENARIOS if tag != "h10_l08"]
+        code, out, err = self.grade_set_captured(low_only)
+        self.assertEqual(code, 1)
+        self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
+        self.assertEqual(
+            err.splitlines(),
+            [f"ERROR: {first}: low axis variant set does not match the grid (missing: ['h10_l08'])"],
+        )
 
 
 def captured(fn, arg):
@@ -597,19 +566,13 @@ class DuplicateCornerRowTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(err.splitlines(), want_err)
         self.assertEqual(out, "")  # no RESULT line for a report that was not graded
-        with tempfile.TemporaryDirectory() as tmp:
-            dup = Path(tmp) / "klt-sim-report.json"
-            dup.write_text(json.dumps(rep))
-            others = [
-                p for p in sorted(FIXTURES.glob("fixture_min_clk_*.json"))
-                if not p.name.endswith(f"{self.VARIANT}.json")
-            ]
-            self.assertEqual(len(others), 8)
-            for argv in (others + [dup], [dup] + others):  # last and first in argv
-                code, out, err = captured(pulse.grade_set, argv)
-                self.assertEqual(code, 1)
-                self.assertEqual(err.splitlines(), want_err)
-                self.assertEqual(out, "")  # zero MIN rows, no RESULT summary
+        others = [fixture(tag) for tag in SCENARIOS if tag != self.VARIANT]
+        self.assertEqual(len(others), 8)
+        for argv in (others + [rep], [rep] + others):  # last and first in argv
+            code, out, err = captured(pulse.grade_set, argv)
+            self.assertEqual(code, 1)
+            self.assertEqual(err.splitlines(), want_err)
+            self.assertEqual(out, "")  # zero MIN rows, no RESULT summary
 
     def test_rows_conflict(self):
         """The premise of the conflicting case: the two rows grade differently."""
@@ -631,7 +594,7 @@ class DuplicateCornerRowTest(unittest.TestCase):
         per corner: the grader cannot tell a harmless copy from a merge that
         added a row where it should have replaced one."""
         rep = fixture(self.VARIANT)
-        rep["corners"].append(json.loads(json.dumps(self.row(self.VARIANT, self.CID))))
+        rep["corners"].append(self.row(self.VARIANT, self.CID))
         self.assert_rejected(
             rep,
             [f"ERROR: {self.VARIANT}: corner {self.CID} appears 2 times in one report (one row per corner)"],
@@ -661,23 +624,16 @@ class DuplicateCornerRowTest(unittest.TestCase):
         is short, not repeated, and grades as before -- alone under check-klt,
         and as a one-corner sweep under grade-set."""
         cid = "tt_25c_3.30v"  # EXPECTED_FOLD: bracketed on both axes
-        rep = fixture("h10_l10")
-        rep["corners"] = [self.row("h10_l10", cid)]
-        code, out, err = captured(pulse.check_klt, rep)
+        reports = {tag: fixture(tag) for tag in SCENARIOS}
+        for one in reports.values():
+            one["corners"] = [c for c in one["corners"] if c["corner_id"] == cid]
+        code, out, err = captured(pulse.check_klt, reports["h10_l10"])
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(
             [l.split(" (")[0] for l in out.splitlines()],
             [f"RESULT: {cid} h10_l10 PASS", "RESULT: h10_l10 = PASS over 1 corners"],
         )
-        with tempfile.TemporaryDirectory() as tmp:
-            argv = []
-            for h, l in pulse.grid_points():
-                tag = pulse.variant_tag(h, l)
-                one = fixture(tag)
-                one["corners"] = [self.row(tag, cid)]
-                argv.append(Path(tmp) / f"{tag}.json")
-                argv[-1].write_text(json.dumps(one))
-            code, out, err = captured(pulse.grade_set, argv)
+        code, out, err = captured(pulse.grade_set, list(reports.values()))
         self.assertEqual((code, err), (0, ""))
         mins = [l for l in out.splitlines() if l.startswith("MIN:")]
         self.assertEqual(len(mins), 1)

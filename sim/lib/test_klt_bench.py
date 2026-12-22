@@ -47,6 +47,12 @@ pins the OPEN > FAIL > PASS roll on literal rows and that it reads no probe of
 its own, and `GradeOpsCornerTest` that the corner entry point the pulse and
 timing graders call is one reconstruction rolled up by it.
 
+Since #895 a row carries `unknown_bits` too, the mask of its unmeasured bits
+-- the mask `bad` is judged under, handed out with the row -- so a grader that
+counts wrong bits by direction off the rows (bl_load.py) leaves exactly the
+bits out of its counts that the verdict leaves out of `bad`, without rebuilding
+a word to find them; `OpsWordsTest` pins the mask beside `unmeasured_bits`.
+
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -382,10 +388,27 @@ class OpsWordsTest(unittest.TestCase):
         self.assertEqual(
             self.rows(both_words()),
             [
-                {"op": 1, "expected": WORDS[0], "got": WORDS[0], "undefined_bits": 0, "unmeasured_bits": 0, "bad": False},
-                {"op": 2, "expected": WORDS[1], "got": WORDS[1], "undefined_bits": 0, "unmeasured_bits": 0, "bad": False},
+                {"op": 1, "expected": WORDS[0], "got": WORDS[0], "undefined_bits": 0, "unmeasured_bits": 0, "unknown_bits": 0, "bad": False},
+                {"op": 2, "expected": WORDS[1], "got": WORDS[1], "undefined_bits": 0, "unmeasured_bits": 0, "unknown_bits": 0, "bad": False},
             ],
         )
+
+    def test_unknown_bits_is_the_mask_of_the_unmeasured_bits(self):
+        """The mask `bad` is judged under, on the row (#895): one bit per probe
+        without a value, absent or carried as None -- a probe with a value is
+        not unknown, defined or not -- and as many bits set as
+        `unmeasured_bits` counts."""
+        probes = both_words()
+        probes.pop(32 + 4)  # q4_op2 absent from the report
+        probes[9]["value"] = None  # q9_op1 carried without a value
+        probes[31]["value"] = VDD / 2  # q31_op1 measured but undefined
+        rows = self.rows(probes)
+        self.assertEqual([r["unknown_bits"] for r in rows], [1 << 9, 1 << 4])
+        self.assertEqual((rows[0]["undefined_bits"], rows[0]["unmeasured_bits"]), (1, 1))
+        for r in rows:
+            self.assertEqual(r["unknown_bits"].bit_count(), r["unmeasured_bits"])
+        for r in klt_bench.ops_words(corner(None), OPS):
+            self.assertEqual((r["unknown_bits"], r["unmeasured_bits"]), (0xFFFFFFFF, 32))
 
     def test_unsampled_row_yields_no_row(self):
         self.assertEqual(self.rows(rail_probes(0, 0xFFFFFFFF) + both_words()), self.rows(both_words()))
@@ -450,7 +473,7 @@ class OpsWordsTest(unittest.TestCase):
 def word_row(op: int, expected: int, **fields) -> dict:
     """One `ops_words` row for `GradeOpsWordsTest`: the word read back as
     expected and fully measured, except where a field says otherwise."""
-    row = {"op": op, "expected": expected, "got": expected, "undefined_bits": 0, "unmeasured_bits": 0, "bad": False}
+    row = {"op": op, "expected": expected, "got": expected, "undefined_bits": 0, "unmeasured_bits": 0, "unknown_bits": 0, "bad": False}
     return {**row, **fields}
 
 

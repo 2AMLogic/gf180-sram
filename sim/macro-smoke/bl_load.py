@@ -73,7 +73,9 @@ there, both nodes at the `s_en` crossing and at the `Q` sample instant, plus
 the time each node next falls through half of VDD inside the cycle. A
 node that never does is reported by `klt sim` as `not_reached`
 (`on_unreached: "null"`), which the grader records as `never`: any other
-probe without a value leaves the corner's read path uncollected.
+probe without a value leaves the corner's read path uncollected. A report of
+the request before these probes (the three of record `20261221-175221-518770e`)
+has no read path: none is printed and none is counted missing.
 
 `grade_path` classifies each probed bit-read from the crossings alone, never
 from the sampled word: the stored bit's side fell first at or before `q_clk`
@@ -97,7 +99,6 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
@@ -105,13 +106,12 @@ sys.path.insert(0, str(HERE))
 from corner_matrix import LIB_SECTION  # noqa: E402
 from klt_bench import (  # noqa: E402
     base_request,
-    grade_ops_corner,
+    grade_ops_words,
     index_corners,
     matrix_keys,
     measurement_values,
-    ops_word_probes,
+    ops_words,
     q_probes,
-    read_word,
     report_label,
 )
 import smoke  # noqa: E402
@@ -554,12 +554,23 @@ def grade_diff(corner) -> dict:
     }
 
 
-class SampledWord(NamedTuple):
-    op: int
-    expected: int
-    value: int
-    undefined: int
-    unmeasured: int
+def words_read(words) -> dict:
+    """What `Q` returned in each sampled cycle, counted off the rows the
+    corner's verdict was rolled up from (`klt_bench.ops_words`: each word
+    digitised once, at half of the corner's own VDD).
+
+    `words` is those rows, in cycle order; the three counts are over every
+    sampled bit the report carries a value for. A bit without a value is in
+    neither direction, by the verdict's own mask (`unknown_bits`); a bit with
+    a value is counted as it digitised, defined or not."""
+    sampled = one_as_zero = zero_as_one = 0
+    for w in words:
+        measured = ~w["unknown_bits"] & ((1 << WORD_BITS) - 1)
+        sampled += WORD_BITS - w["unmeasured_bits"]
+        one_as_zero += bin(w["expected"] & ~w["got"] & measured).count("1")
+        zero_as_one += bin(~w["expected"] & w["got"] & measured).count("1")
+    return {"words": words, "sampled": sampled, "one_as_zero": one_as_zero, "zero_as_one": zero_as_one}
+
 
 
 def _unreached(corner) -> set:
@@ -749,34 +760,34 @@ def path_line(label: str, path) -> str:
     )
 
 
-def words_read(corner) -> dict:
-    """What `Q` returned in each sampled cycle, by the shared rule
-    (`klt_bench.read_word`: digitised at half of the corner's own VDD).
+PATH_SENTINEL = "t_qclk_op3"  # the first read-path probe; a request has either all or none
 
-    `words` lists the sampled words and their bit counts in cycle order; the three
-    counts are over every sampled bit the report carries a value for. The
-    verdict stays `grade_ops_corner`'s: this is the detail behind it."""
-    vdd = corner["supply_v"]["vvdd"]
-    words = []
-    sampled = one_as_zero = zero_as_one = 0
-    for i, expected, probes in ops_word_probes(corner, smoke.OPS):
-        got, undefined, unmeasured = read_word(probes, vdd)
-        measured = sum(1 << b for b, v in enumerate(probes) if v is not None)
-        words.append(SampledWord(i, expected, got, undefined, unmeasured))
-        sampled += WORD_BITS - unmeasured
-        one_as_zero += bin(expected & ~got & measured).count("1")
-        zero_as_one += bin(~expected & got & measured).count("1")
-    return {"words": words, "sampled": sampled, "one_as_zero": one_as_zero, "zero_as_one": zero_as_one}
+
+def declares_path(rep: dict) -> bool:
+    """Whether the report answers a request that declared the read-path
+    probes (every request since #869): the sentinel is among the report's
+    declared measurements or among any corner's. A report of the earlier
+    request, such as the three committed ones of record
+    20261221-175221-518770e, has no read path to grade: `grade_report`
+    leaves `path` empty for it instead of counting every probe missing."""
+    declared = [m.get("name") for m in rep.get("measurements") or [] if isinstance(m, dict)]
+    carried = [m.get("name") for c in rep.get("corners") or [] for m in c.get("measurements") or [] if isinstance(m, dict)]
+    return PATH_SENTINEL in declared or PATH_SENTINEL in carried
 
 
 def grade_report(rep: dict, subset: bool = False) -> list:
     """Every ratified corner, in matrix order, as a row dict: `label`,
     `words` (PASS / FAIL / OPEN / the reason there is nothing to grade) and
-    the `grade_diff()`, `words_read()` and `grade_path()` fields. With
-    `subset`, only the corners the report carries (a single-corner control
-    run); a corner outside the matrix is a row either way."""
+    the `grade_diff()`, `words_read()` and `grade_path()` fields. Each carried
+    corner's words are rebuilt once (`ops_words`); the verdict rolls those rows
+    up (`grade_ops_words`) and `words_read()` counts off them, so the tally is
+    the detail behind the verdict and cannot disagree with it. With `subset`,
+    only the corners the report carries (a single-corner control run); a
+    corner outside the matrix is a row either way. `path` is the read path
+    only where the request declared its probes."""
     index = index_corners(rep.get("corners"))
     keys = matrix_keys()
+    wants_path = declares_path(rep)
     rows = []
     for key in keys + [k for k in index if k not in keys]:
         got = index.get(key, [])
@@ -793,14 +804,16 @@ def grade_report(rep: dict, subset: bool = False) -> list:
             row["words"] = "OPEN"
             row["detail"] = f"uncollected: corner carried {len(got)} times"
         else:
-            v = grade_ops_corner(got[0], smoke.OPS)
+            sampled = ops_words(got[0], smoke.OPS)
+            v = grade_ops_words(sampled)
             row["words"] = v["status"]
             row["detail"] = (
                 f"words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']} undefined_bits={v['undefined_bits']}"
             )
             row["diff"] = grade_diff(got[0])
-            row["read"] = words_read(got[0])
-            row["path"] = grade_path(got[0])
+            row["read"] = words_read(sampled)
+            if wants_path:
+                row["path"] = grade_path(got[0])
         rows.append(row)
     return rows
 
@@ -828,14 +841,14 @@ def minimum(rows):
 
 def _word_summary(words) -> str:
     """List sampled words in order, marking incomplete words by cycle."""
-    if all(not w.unmeasured and not w.undefined and w.value == w.expected for w in words):
+    if all(not w["unmeasured_bits"] and not w["undefined_bits"] and w["got"] == w["expected"] for w in words):
         return "as expected"
     out = []
     for w in words:
-        if w.unmeasured or w.undefined:
-            label = f"op{w.op} ({w.unmeasured} unmeasured, {w.undefined} undefined)"
+        if w["unmeasured_bits"] or w["undefined_bits"]:
+            label = f"op{w['op']} ({w['unmeasured_bits']} unmeasured, {w['undefined_bits']} undefined)"
         else:
-            label = f"{w.value:08X}"
+            label = f"{w['got']:08X}"
         if out and out[-1][0] == label:
             out[-1][1] += 1
         else:
@@ -846,10 +859,13 @@ def _word_summary(words) -> str:
 def check_klt(report, subset=False) -> int:
     """Print `RESULT:` lines for a report of klt_request(). Exit 1 if any
     corner's words FAIL, else 2 if any corner is OPEN or its differential or
-    read path is not fully collected, else 0. Neither the differential nor
+    read path is not fully collected, else 0; a report of the request before
+    the read-path probes has none to collect. Neither the differential nor
     the read path ever fails a corner."""
     with open(report) as f:
-        rows = grade_report(json.load(f), subset)
+        rep = json.load(f)
+    rows = grade_report(rep, subset)
+    wants_path = declares_path(rep)
     if not rows:
         print("RESULT: smoke = OPEN over 0 corners")
         return 2
@@ -857,7 +873,7 @@ def check_klt(report, subset=False) -> int:
     open_ = sum(
         r["words"] == "OPEN"
         or not (r["diff"] and r["diff"]["collected"])
-        or not (r["path"] and r["path"]["collected"])
+        or (wants_path and not (r["path"] and r["path"]["collected"]))
         for r in rows
     )
     for r in rows:
@@ -952,9 +968,11 @@ def path_cells(r) -> list:
     """One corner's read-path cells under `PATH_TABLE_HEAD`, after Corner and
     Words; an uncollected read path is written in each."""
     path = r["path"]
-    if not (path and path["collected"]):
-        n = path["missing"] if path else 0
-        return [f"uncollected ({n} probes without a value)" if path else "uncollected"] * (len(PATH_TABLE_HEAD) - 2)
+    if path is None:
+        empty = "not probed" if r["read"] is not None else "uncollected"
+        return [empty] * (len(PATH_TABLE_HEAD) - 2)
+    if not path["collected"]:
+        return [f"uncollected ({path['missing']} probes without a value)"] * (len(PATH_TABLE_HEAD) - 2)
     reads = list(path["reads"].values())
     bits = [(b["data"], b) for rd in reads for b in rd["bits"].values()]
     probed = [(d, b) for d, b in bits if b["half"] is not None]

@@ -598,6 +598,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -1198,6 +1218,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -1812,6 +1852,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -2412,6 +2472,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -3026,6 +3106,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -3626,6 +3726,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -4240,6 +4360,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -4840,6 +4980,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -5454,6 +5614,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -6054,6 +6234,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -6668,6 +6868,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -7268,6 +7488,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -7882,6 +8122,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -8482,6 +8742,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -9096,6 +9376,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -9696,6 +9996,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -10310,6 +10630,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -10910,6 +11250,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -11524,6 +11884,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -12124,6 +12504,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -12738,6 +13138,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -13338,6 +13758,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -13952,6 +14392,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -14552,6 +15012,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,
@@ -15166,6 +15646,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -15773,6 +16273,26 @@
                     1,
                     2
                   ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
                 }
               ]
             }
@@ -16373,6 +16893,26 @@
                 },
                 {
                   "name": "cell_fall(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "rise_transition(clk_to_q)",
+                  "template": "clk_to_q",
+                  "value_count": 2,
+                  "dimension": 2,
+                  "shape": [
+                    1,
+                    2
+                  ]
+                },
+                {
+                  "name": "fall_transition(clk_to_q)",
                   "template": "clk_to_q",
                   "value_count": 2,
                   "dimension": 2,

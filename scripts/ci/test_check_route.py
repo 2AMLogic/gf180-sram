@@ -24,27 +24,38 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
 * the measurement of signal routing inside the macro outline: a wire is
   clipped to the outline, a wire ending on the boundary is outside, a via
   strictly inside is counted;
-* the report, the two DRC reports and the run record are each held to the
-  record: a routing violation, an unrouted net, a dirty control run, a DRC
-  violation away from the macro's left and right edges, an edge violation in
-  a rule that is not an N-well rule, a changed input, missing record hashes
-  and alternate artifacts whose hashes disagree with the record each fail;
-* the two requests differ in the end caps and the output directory only, and
-  the wrapper is what its generator writes: one cell on every signal pin.
+* the report, the DRC report and the run record are each held to the
+  record: a routing violation, an unrouted net, **any** DRC violation --
+  an N-well marker at the macro's left or right edge, where the flow's row
+  end caps stand, like one anywhere else (issue #867) -- a ``clean`` status
+  that disagrees with its violation list or count, a changed input, missing
+  record hashes and alternate artifacts whose hashes disagree with the record
+  each fail; the record's measured lateral clearance is the generator's
+  side margin;
+* the request leaves the flow's row end caps on, no end-cap-less control is
+  left under views/route/, and the wrapper is what its generator writes: one
+  cell on every signal pin.
 
 Run: python3 scripts/ci/test_check_route.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import builtins
+import collections
 import copy
+import importlib.util
+import io
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -61,6 +72,36 @@ DEF = ROUTE / "sram_256x32_wrap.def"
 LEF = ROOT / "views" / "sram_256x32.lef"
 REPORTS = ROUTE / "reports"
 SIGNALS = [name for name in check_macro_pins.expected() if name not in ("VDD", "VSS")]
+
+# One N-well marker from the run of record before issue #867 (die frame,
+# 1/2000 um, as klt drc writes it): an end cap's N-well landing on the
+# diffusion of the macro's leftmost bitcells, 0.16 um inside the left edge
+# and within the macro's y-range. The check accepted exactly such markers
+# then; it accepts none now.
+EDGE_NWELL_VIOLATION = {
+    "rule": "nwell.enclosing.comp.1",
+    "description": "minimum Nwell enclosure of an Nwell tap (COMP), 3.3V",
+    "check": "enclosing",
+    "layer": "Nwell",
+    "cell": "sram_256x32_wrap",
+    "source_cell": "sram_bitcell_6t",
+    "source_path": ["sram_256x32", "sram_64x64_half", "sram_bitcell_6t"],
+    "bbox": {"left": 131360, "bottom": 730110, "right": 139640, "top": 730870},
+    "polygon": [[131360, 730110], [131360, 730290], [132420, 730290], [132420, 730590], [133080, 730590],
+                [133080, 730870], [133840, 730870], [133840, 730830], [134800, 730830], [134800, 730870],
+                [136200, 730870], [136200, 730830], [137160, 730830], [137160, 730870], [137920, 730870],
+                [137920, 730590], [138880, 730590], [138880, 730870], [139640, 730870], [139640, 730110]],
+}
+
+
+def generator_side_margin() -> float:
+    """``layout/macro/generate.py``'s ``SIDE_MARGIN``, read as text: the
+    generator itself imports ``klayout`` at module level, and this file
+    stays PDK- and klayout-free."""
+    text = (ROOT / "layout" / "macro" / "generate.py").read_text()
+    match = re.search(r"^SIDE_MARGIN = ([\d.]+)\s*$", text, re.M)
+    assert match, "layout/macro/generate.py no longer defines SIDE_MARGIN"
+    return float(match.group(1))
 
 
 def run_check(*args: str) -> subprocess.CompletedProcess:
@@ -407,7 +448,6 @@ class CommittedRoute(unittest.TestCase):
         cls.design = check_route.parse_def(cls.def_text)
         cls.report = json.loads((REPORTS / "sram_256x32_wrap.place-and-route.json").read_text())
         cls.drc = json.loads((REPORTS / "sram_256x32_wrap.drc.json").read_text())
-        cls.control = json.loads((REPORTS / "sram_256x32_wrap.no-endcap.drc.json").read_text())
         cls.record = json.loads((REPORTS / "sram_256x32_wrap.run.json").read_text())
 
     def setUp(self):
@@ -455,7 +495,12 @@ class CommittedRoute(unittest.TestCase):
         self.assertEqual(summary["signal_pins_on_a_routed_net"], 107)
         self.assertEqual(summary["report"]["route_drc_violation_count"], 0)
         self.assertEqual(summary["report"]["unrouted_net_count"], 0)
-        self.assertEqual(summary["drc"]["control_violation_count"], 0)
+        self.assertEqual(summary["drc"], {"status": "clean", "violation_count": 0, "rule_counts": {}})
+
+    def test_the_committed_route_is_drc_clean_with_the_end_caps_on(self):
+        result = run_check()
+        self.assertIn("klt drc of the merged GDS: {'status': 'clean', 'violation_count': 0, 'rule_counts': {}}",
+                      result.stdout)
 
     def test_a_lef_whose_statements_are_wrapped_passes(self):
         # the committed abstract with SIZE and one PORT RECT broken across two lines:
@@ -463,9 +508,9 @@ class CommittedRoute(unittest.TestCase):
         path = self.dir / "wrapped.lef"
         path.write_text(rewritten(
             LEF.read_text(),
-            ("  SIZE 669.3300 BY 611.6250 ;", "  SIZE 669.3300\n    BY 611.6250 ;"),
-            ("        RECT 303.7400 0.0000 304.0900 16.3000 ;\n",
-             "        RECT 303.7400 0.0000\n          304.0900 16.3000 ;\n")))
+            ("  SIZE 676.5300 BY 611.6250 ;", "  SIZE 676.5300\n    BY 611.6250 ;"),
+            ("        RECT 307.3400 0.0000 307.6900 16.3000 ;\n",
+             "        RECT 307.3400 0.0000\n          307.6900 16.3000 ;\n")))
         self.assertEqual(check_route.read_lef_pins(path.read_text()), self.macro)
         for lef in (LEF, path):
             result = run_check("--lef", str(lef), "--record", "")
@@ -475,14 +520,14 @@ class CommittedRoute(unittest.TestCase):
                          run_check("--lef", str(LEF), "--record", "", "--json").stdout)
 
     def test_pin_coordinates_are_decimals_of_the_written_text(self):
-        # D[1]'s left edge is one of six committed pin coordinates that leave the
-        # DEF's 1/1000 um grid once rounded through float: 32.76 um * 1000 is
-        # 32759.999999999996 there, and 32760 as the text's own Decimal
-        rect = self.macro["pins"]["D[1]"]["rects"][0]
-        self.assertEqual([str(v) for v in rect], ["Metal2", "32.7600", "0.0000", "33.1100", "195.0250"])
-        self.assertNotEqual(float("32.7600") * 1000, int(float("32.7600") * 1000))
-        self.assertEqual(check_route._dbu(rect[1], 1000, "D[1]"), 32760)
-        self.assertEqual([str(v) for v in self.macro["size"]], ["669.3300", "611.6250"])
+        # Q[14]'s left edge is one of five committed pin coordinates that leave the
+        # DEF's 1/1000 um grid once rounded through float: 256.58 um * 1000 is
+        # 256579.99999999997 there, and 256580 as the text's own Decimal
+        rect = self.macro["pins"]["Q[14]"]["rects"][0]
+        self.assertEqual([str(v) for v in rect], ['Metal2', '256.5800', '0.0000', '256.9300', '195.0250'])
+        self.assertNotEqual(float("256.5800") * 1000, int(float("256.5800") * 1000))
+        self.assertEqual(check_route._dbu(rect[1], 1000, "Q[14]"), 256580)
+        self.assertEqual([str(v) for v in self.macro["size"]], ["676.5300", "611.6250"])
 
     # -- one thing wrong in a copy of the DEF --------------------------------
 
@@ -602,58 +647,80 @@ class CommittedRoute(unittest.TestCase):
         self.assertIn("macros[u_sram] placement is [70.0, 110.88], expected [65.52, 110.88]", errors[0])
         self.assertIn("provenance.input.content_hash", errors[1])
 
-    # -- the two klt drc reports ---------------------------------------------
+    # -- the klt drc report of the merged GDS -------------------------------
 
-    def drc_errors(self, drc: dict, control: dict) -> list:
-        return check_route.check_drc(drc, control, self.summary())
+    def drc_errors(self, drc: dict) -> list:
+        return check_route.check_drc(drc, self.summary())
 
-    def test_the_committed_drc_reports_are_what_the_record_says(self):
-        self.assertEqual(self.drc_errors(self.drc, self.control), [])
-        self.assertEqual((self.control["status"], self.control["violation_count"]), ("clean", 0))
-        # every violation of the run of record is an N-well rule
-        self.assertTrue(self.drc["violations"])
-        self.assertEqual({v["rule"].split(".")[0] for v in self.drc["violations"]}, {"nwell"})
+    def test_the_committed_drc_report_is_clean(self):
+        # the N-well markers the end caps put at the macro's edges (issue #867) are gone
+        self.assertEqual(self.drc_errors(self.drc), [])
+        self.assertEqual((self.drc["status"], self.drc["violation_count"], self.drc["violations"]), ("clean", 0, []))
 
-    def test_a_control_run_with_violations_fails(self):
-        self.assertEqual(self.drc_errors(self.drc, self.drc),
-                         [f"drc control: status 'violations' with {self.drc['violation_count']} violations, "
-                          "expected a clean run"])
+    def test_an_edge_localized_nwell_violation_fails(self):
+        for name, box in (
+            ("left edge", EDGE_NWELL_VIOLATION["bbox"]),
+            ("right edge", dict(EDGE_NWELL_VIOLATION["bbox"], left=1475500, right=1483780)),
+        ):
+            with self.subTest(at=name):
+                drc = dict(self.drc, status="violations", violation_count=1,
+                           violations=[dict(EDGE_NWELL_VIOLATION, bbox=box)])
+                errors = self.drc_errors(drc)
+                self.assertEqual(errors[:2], ["drc: status 'violations', expected 'clean'", "drc: violation_count 1, expected 0"])
+                self.assertEqual(len(errors), 3, errors)
+                self.assertRegex(errors[2], r"^drc: 1 violation\(s\) listed, e\.g\. nwell\.enclosing\.comp\.1 at ")
 
     def test_a_violation_away_from_the_macro_edges_fails(self):
-        drc = copy.deepcopy(self.drc)
+        drc = dict(self.drc, status="violations", violation_count=1, violations=[copy.deepcopy(EDGE_NWELL_VIOLATION)])
         box = drc["violations"][0]["bbox"]
         shift = round(300 / drc["dbu_um"]) - box["left"]  # to x = 300 um: mid-macro
         box["left"] += shift
         box["right"] += shift
-        errors = self.drc_errors(drc, self.control)
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("drc: 1 violation(s) that are not N-well markers at the macro's left or right edge", errors[0])
+        errors = self.drc_errors(drc)
+        self.assertEqual(len(errors), 3, errors)
+        self.assertIn("e.g. nwell.enclosing.comp.1 at (300.000, 365.055) .. (304.140, 365.435) um", errors[2])
 
-    def test_an_edge_violation_in_another_rule_fails(self):
-        drc = copy.deepcopy(self.drc)
-        drc["violations"][0]["rule"] = "metal3.space.1"
-        errors = self.drc_errors(drc, self.control)
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("e.g. metal3.space.1 at", errors[0])
+    def test_a_violation_in_another_rule_fails(self):
+        for rule in ("nwell.space.1", "metal3.space.1", "comp.space.1"):
+            with self.subTest(rule=rule):
+                drc = dict(self.drc, status="violations", violation_count=1,
+                           violations=[dict(EDGE_NWELL_VIOLATION, rule=rule)])
+                self.assertIn(f"e.g. {rule} at (65.680, 365.055) .. (69.820, 365.435) um", self.drc_errors(drc)[2])
 
-    def test_a_violation_count_that_disagrees_with_the_list_fails(self):
-        drc = copy.deepcopy(self.drc)
-        drc["violation_count"] += 1
-        self.assertEqual(len(self.drc_errors(drc, self.control)), 1)
+    def test_a_clean_status_that_disagrees_with_its_violations_fails(self):
+        listed = self.drc_errors(dict(self.drc, violations=[EDGE_NWELL_VIOLATION]))
+        self.assertEqual(listed, ["drc: 1 violation(s) listed, e.g. nwell.enclosing.comp.1 at (65.680, 365.055) "
+                                  ".. (69.820, 365.435) um"])
+        counted = self.drc_errors(dict(self.drc, violation_count=2))
+        self.assertEqual(counted, ["drc: violation_count 2, expected 0"])
+        no_list = self.drc_errors(dict(self.drc, violations=None))
+        self.assertEqual(no_list, ["drc: violations is None, expected an empty list"])
+        unreadable = dict(EDGE_NWELL_VIOLATION)
+        del unreadable["bbox"]
+        self.assertEqual(self.drc_errors(dict(self.drc, violations=[unreadable])),
+                         ["drc: 1 violation(s) listed, e.g. nwell.enclosing.comp.1 with no readable bbox"])
+        drc = dict(self.drc)
+        del drc["violations"]
+        self.assertEqual(self.drc_errors(drc), ["drc: violations is None, expected an empty list"])
 
-    def test_a_clean_run_of_record_passes(self):
-        # what the reports will say once the row cut can be moved
-        self.assertEqual(self.drc_errors(self.control, self.control), [])
+    def test_a_report_that_is_not_a_verdict_fails(self):
+        for status in ("violations", None, "error"):
+            with self.subTest(status=status):
+                self.assertEqual(self.drc_errors(dict(self.drc, status=status)), [f"drc: status {status!r}, expected 'clean'"])
 
     # -- the run record ------------------------------------------------------
 
     def test_the_record_hashes_the_committed_files(self):
-        graded = {"place_and_route": self.drc, "control": self.control}
+        graded = {"place_and_route": self.drc}
         self.assertEqual(check_route.check_record(self.record, str(ROOT), graded), [])
         for path in ("views/sram_256x32.lef", "layout/macro/sram_256x32.gds", "views/route/sram_256x32_wrap.v",
                      "views/route/par_sram_256x32_wrap.json"):
             self.assertEqual(self.record["inputs"][path], check_route.sha256(str(ROOT / path)), path)
         self.assertIn("views/route/sram_256x32_wrap.def", self.record["outputs"])
+        self.assertEqual(sorted(self.record["outputs"]), sorted(check_route.RECORD_FILES["outputs"]))
+        # the no-end-cap control run went with its allowance (issue #867)
+        self.assertNotIn("control", self.record["merged_gds_sha256"])
+        self.assertNotIn("control_place_and_route", self.record["wall_time_s"])
 
     def test_a_regenerated_input_makes_the_route_stale(self):
         record = copy.deepcopy(self.record)
@@ -664,7 +731,7 @@ class CommittedRoute(unittest.TestCase):
         self.assertIn("the route is stale, re-run views/route/run.sh", errors[0])
 
     def test_a_disconnected_def_copy_fails_provenance(self):
-        segment = "NEW Metal3 ( 339360 175840 ) ( 535360 * )"
+        segment = "NEW Metal3 ( 348320 228480 ) ( 542080 * )"
         entry = net_entry(self.def_text, "( u_sram D[5] )")
         self.assertIn(segment, entry.group(0))
         path = self.dir / "copy.def"
@@ -678,7 +745,7 @@ class CommittedRoute(unittest.TestCase):
     def test_overridden_artifact_paths_must_match_the_record(self):
         for option, rel in (
             ("--def", check_route.DEF), ("--lef", check_route.LEF), ("--report", check_route.REPORT),
-            ("--drc", check_route.DRC), ("--drc-control", check_route.DRC_CONTROL),
+            ("--drc", check_route.DRC),
         ):
             with self.subTest(option=option):
                 path = self.dir / Path(rel).name
@@ -715,14 +782,15 @@ class CommittedRoute(unittest.TestCase):
 
     def test_a_drc_report_of_another_gds_fails(self):
         record = copy.deepcopy(self.record)
-        record["merged_gds_sha256"]["control"] = "0" * 64
-        errors = check_route.check_record(record, str(ROOT), {"control": self.control})
+        record["merged_gds_sha256"]["place_and_route"] = "0" * 64
+        errors = check_route.check_record(record, str(ROOT), {"place_and_route": self.drc})
         self.assertEqual(len(errors), 1, errors)
-        self.assertIn("record: the control DRC report graded sha256:", errors[0])
+        self.assertIn("record: the place_and_route DRC report graded sha256:", errors[0])
 
     def test_an_empty_record_fails_and_keeps_the_other_findings(self):
-        errors = check_route.check_record({}, str(ROOT), {"control": self.control})
-        self.assertTrue(any("record: the control DRC report graded sha256:" in error for error in errors), errors)
+        errors = check_route.check_record({}, str(ROOT), {"place_and_route": self.drc})
+        self.assertTrue(any("record: the place_and_route DRC report graded sha256:" in error for error in errors), errors)
+        self.assertIn("record: missing or invalid merged GDS sha256 for place_and_route", errors)
         self.assertIn(f"record: missing required inputs entry for {check_route.LEF}", errors)
         self.assertIn(f"record: missing required outputs entry for {check_route.DEF}", errors)
 
@@ -732,17 +800,146 @@ class CommittedRoute(unittest.TestCase):
         self.assertEqual(check_route.check_record(record, str(ROOT)),
                          ["record: views/route/absent.def is recorded but not in the checkout"])
 
+    def test_the_default_run_reads_each_graded_artifact_once(self):
+        opened = collections.Counter()
+        real_open = builtins.open
+
+        def counting_open(file, *args, **kwargs):
+            opened[os.fspath(file)] += 1
+            return real_open(file, *args, **kwargs)
+
+        out = io.StringIO()
+        with mock.patch.object(builtins, "open", counting_open), mock.patch.object(sys, "argv", [str(CHECK)]), \
+                redirect_stdout(out):
+            rc = check_route.main()
+        self.assertEqual(rc, 0, out.getvalue())
+        for rel in (check_route.LEF, check_route.DEF, check_route.REPORT, check_route.DRC):
+            self.assertEqual(opened[os.path.join(check_route.ROOT, rel)], 1, rel)
+
+    def test_the_checkout_comparison_uses_the_graded_snapshot(self):
+        rel = check_route.DEF
+        path = os.path.join(str(ROOT), rel)
+        errors = check_route.check_record(self.record, str(ROOT), None, {rel: (path, "0" * 64)})
+        expected = f"record: {rel} is sha256 {'0' * 64}, the run recorded {self.record['outputs'][rel]} -- the route is stale, re-run views/route/run.sh"
+        self.assertEqual(errors, [expected])
+
+    def test_an_override_with_matching_bytes_still_needs_the_checkout_copy(self):
+        rel = check_route.DEF
+        recorded = self.record["outputs"][rel]
+        override = self.dir / "copy.def"
+        override.write_bytes(DEF.read_bytes())
+        artifacts = {rel: (str(override), recorded)}
+
+        def stale_error(digest: str) -> str:
+            return f"record: {rel} is sha256 {digest}, the run recorded {recorded} -- the route is stale, re-run views/route/run.sh"
+
+        def def_errors() -> list[str]:
+            return [error for error in check_route.check_record(self.record, str(self.dir), None, artifacts)
+                    if error.startswith(f"record: {rel} ")]
+
+        self.assertEqual(def_errors(), [f"record: {rel} is recorded but not in the checkout"])
+        stale = self.dir / rel
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"stale\n")
+        self.assertEqual(def_errors(), [stale_error(check_route.sha256(str(stale)))])
+        stale.write_bytes(DEF.read_bytes())
+        self.assertEqual(def_errors(), [])
+
+    # -- the lateral clearance run.sh measured on the merged GDS ------------
+
+    def test_the_recorded_lateral_clearance_is_the_macro_side_margin(self):
+        # the merged GDS is not committed; the record carries what
+        # views/route/lateral_clearance.py measured on it (issue #867)
+        margin = generator_side_margin()
+        self.assertGreaterEqual(margin, 2.93 + 0.6)
+        for side in ("left", "right"):
+            with self.subTest(side=side):
+                measured = self.record["lateral_clearance"][side]
+                self.assertEqual(measured["macro_nwell_margin_um"], margin)
+                # the end caps' N-well still comes past the outline ...
+                self.assertGreater(measured["neighbour_nwell_reach_past_outline_um"], 0)
+                # ... and stops clear of the macro's wells and diffusion by NW.2a's 0.6 um
+                self.assertGreaterEqual(measured["nwell_to_nwell_um"], 0.6)
+                self.assertGreaterEqual(measured["macro_comp_to_neighbour_nwell_um"], 0.6)
+                self.assertGreaterEqual(measured["macro_comp_margin_um"], measured["neighbour_nwell_reach_past_outline_um"])
+        result = run_check()
+        self.assertIn("lateral clearance on the merged GDS (measured by lateral_clearance.py, recorded by run.sh; not graded)",
+                      result.stdout)
+
 
 class Requests(unittest.TestCase):
-    def test_the_control_differs_in_the_end_caps_and_the_output_directory_only(self):
+    def test_the_run_of_record_keeps_the_flows_row_end_caps(self):
+        # the DRC verdict is worth having only with the end caps on: they
+        # are what put an N-well past the macro's outline (issue #867)
         request = json.loads((ROUTE / "par_sram_256x32_wrap.json").read_text())
-        control = json.loads((ROUTE / "par_sram_256x32_wrap.no-endcap.json").read_text())
-        self.assertIsNone(control["library"]["tapcell"]["endcap"])
-        self.assertEqual(control["outputs"], {"dir": ".klt/no-endcap"})
-        for key in ("_comment", "library", "outputs"):
-            control.pop(key, None)
-            request.pop(key, None)
-        self.assertEqual(control, request)
+        self.assertNotIn("endcap", request.get("library", {}).get("tapcell", {}))
+        self.assertNotIn("outputs", request)
+
+    def test_no_end_cap_less_control_is_left(self):
+        self.assertEqual([p.name for p in ROUTE.glob("par_*.json")], ["par_sram_256x32_wrap.json"])
+        self.assertEqual([p.name for p in REPORTS.glob("*no-endcap*")], [])
+
+
+# ---------------------------------------------------------------------------
+# views/route/lateral_clearance.py on a block small enough to read: the macro
+# at (10, 20) um, 100 x 50 um, its N-well 3.6 um inside the left and right
+# edges and its diffusion 3.76; one end cap on each side, its N-well drawn
+# past its boundary toward the macro
+# ---------------------------------------------------------------------------
+HAS_KLAYOUT = importlib.util.find_spec("klayout") is not None
+
+if HAS_KLAYOUT:
+    lateral = load_module("_lateral_clearance_test", "views/route/lateral_clearance.py")
+
+
+@unittest.skipUnless(HAS_KLAYOUT, "klayout not installed (views/route/lateral_clearance.py imports it)")
+class LateralClearance(unittest.TestCase):
+    def build(self, left_reach=0.69, right_reach=0.74):
+        kdb = lateral.kdb
+        um = lambda v: round(v / 0.0005)
+        layout = kdb.Layout()
+        layout.dbu = 0.0005
+        top = layout.create_cell("wrap")
+        macro = layout.create_cell("sram_256x32")
+        nwell, comp = layout.layer(21, 0), layout.layer(22, 0)
+        macro.shapes(nwell).insert(kdb.Box(um(3.6), um(5), um(96.4), um(45)))
+        macro.shapes(comp).insert(kdb.Box(um(3.76), um(10), um(96.24), um(40)))
+        macro.shapes(layout.layer(42, 0)).insert(kdb.Box(0, um(46), um(100), um(50)))   # straps: the outline
+        macro.shapes(layout.layer(42, 0)).insert(kdb.Box(0, 0, um(100), um(2)))
+        instance = top.insert(kdb.CellInstArray(macro.cell_index(), kdb.Trans(um(10), um(20))))
+        for side, reach, well in (("left", left_reach, kdb.Box(0, um(1), um(1.12 + 2.93), um(4))),
+                                  ("right", right_reach, kdb.Box(um(-2.93), um(1), um(1.12), um(4)))):
+            cell = layout.create_cell(f"endcap_{side}")
+            cell.shapes(nwell).insert(well)
+            cell.shapes(comp).insert(kdb.Box(um(0.36), um(1), um(0.72), um(30)))
+            # its boundary ends 2.93 - reach short of the outline, so its well reaches ``reach`` past it
+            x = 10 - (2.93 - reach) - 1.12 if side == "left" else 110 + (2.93 - reach)
+            top.insert(kdb.CellInstArray(cell.cell_index(), kdb.Trans(um(x), um(30))))
+        return lateral.measure(layout, top, instance)
+
+    def test_the_committed_geometry_as_drawn(self):
+        measured = self.build()
+        self.assertEqual(measured["outline_um"], [10.0, 20.0, 110.0, 70.0])
+        self.assertEqual(measured["left"], {
+            "neighbour_nwell_reach_past_outline_um": 0.69, "macro_nwell_margin_um": 3.6, "macro_comp_margin_um": 3.76,
+            "nwell_to_nwell_um": 2.91, "macro_comp_to_neighbour_nwell_um": 3.07, "macro_nwell_to_neighbour_comp_um": 6.24})
+        self.assertEqual(measured["right"], {
+            "neighbour_nwell_reach_past_outline_um": 0.74, "macro_nwell_margin_um": 3.6, "macro_comp_margin_um": 3.76,
+            "nwell_to_nwell_um": 2.86, "macro_comp_to_neighbour_nwell_um": 3.02, "macro_nwell_to_neighbour_comp_um": 6.15})
+
+    def test_a_neighbour_that_stops_at_the_outline_reaches_nothing(self):
+        for side in ("left", "right"):
+            with self.subTest(side=side):
+                measured = self.build(**{f"{side}_reach": 0.0})
+                self.assertIsNone(measured[side]["neighbour_nwell_reach_past_outline_um"])
+                self.assertEqual(measured[side]["nwell_to_nwell_um"], 3.6)
+
+    def test_a_neighbour_well_on_the_macro_well_has_no_clearance(self):
+        # the macro's own polygons are taken out of the neighbours', so the
+        # intruding well reads as far as the macro's well and no farther
+        measured = self.build(left_reach=4.0)
+        self.assertEqual(measured["left"]["neighbour_nwell_reach_past_outline_um"], 3.6)
+        self.assertEqual(measured["left"]["nwell_to_nwell_um"], 0.0)
 
     def test_the_request_names_the_committed_views(self):
         request = json.loads((ROUTE / "par_sram_256x32_wrap.json").read_text())

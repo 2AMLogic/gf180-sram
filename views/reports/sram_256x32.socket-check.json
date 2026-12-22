@@ -53,7 +53,7 @@
     "outline_um": {
       "x0": 0.0,
       "y0": -252.525,
-      "x1": 669.33,
+      "x1": 676.53,
       "y1": 359.1
     },
     "ports": [
@@ -63,7 +63,7 @@
         "use_source": "declared",
         "layer": "42/10",
         "metal_layer": "42/0",
-        "x_um": 334.665,
+        "x_um": 338.265,
         "y_um": 358.35,
         "label_found": true,
         "label_reason": null,
@@ -71,7 +71,7 @@
         "bbox_um": {
           "x0": 0.0,
           "y0": 357.6,
-          "x1": 669.33,
+          "x1": 676.53,
           "y1": 359.1
         },
         "edge_distance_um": {
@@ -93,7 +93,7 @@
         "use_source": "declared",
         "layer": "42/10",
         "metal_layer": "42/0",
-        "x_um": 334.665,
+        "x_um": 338.265,
         "y_um": 355.85,
         "label_found": true,
         "label_reason": null,
@@ -101,7 +101,7 @@
         "bbox_um": {
           "x0": 0.0,
           "y0": 355.1,
-          "x1": 669.33,
+          "x1": 676.53,
           "y1": 356.6
         },
         "edge_distance_um": {
