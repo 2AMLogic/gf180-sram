@@ -81,6 +81,14 @@ from the sampled word: the stored bit's side fell first at or before `q_clk`
 neither side fell within the cycle (`never`). What the latch had settled on
 at the sample instant is recorded beside it. All of it is **recorded, not
 graded**: the sampled words decide a corner.
+
+To separate the candidate causes, `gen-variant` writes simulation-only
+copies of the array-stripped DUT under `variants/<name>/`, each with one
+named edit (`eqn_wl_en`, `qclk_later`, `sym_load`), a deck per copy at the
+layout-derived load with the same probes, and requests for one corner each
+plus, for the two edits that recover the read, the whole matrix. Each edit
+is checked against the committed netlist's shape; nothing under `design/`
+or `layout/` changes.
 """
 from __future__ import annotations
 
@@ -263,7 +271,12 @@ def path_sources() -> list:
     ] + [f"Bp_{side}{b}h {half_node(b, side)} 0 V='{latch(b, side)}-v(VDD)/2'" for b in LATCH_BITS for side in SIDES]
 
 
-def gen_klt(standin: str = "layout", load: dict | None = None, dut_include: str = smoke.DUT_INCLUDE, head: list | None = None) -> str:
+def gen_klt(
+    standin: str = "layout",
+    load: dict | None = None,
+    dut_include: str = smoke.DUT_INCLUDE,
+    head: list | None = None,
+) -> str:
     """The body: smoke.gen_klt() under this bench's banner and stand-in, then the probes.
     `dut_include` and `head` name another DUT include and banner for a
     simulation-only variant (`variant_deck`)."""
@@ -271,7 +284,9 @@ def gen_klt(standin: str = "layout", load: dict | None = None, dut_include: str 
         raise ValueError(f"unknown stand-in {standin!r}")
     load = load_doc() if load is None else load
     cards = standin_layout(load) if standin == "layout" else smoke.standin_20ff
-    out = [smoke.gen_klt(banner=banner(standin, load) if head is None else head, dut_include=dut_include, standin=cards).rstrip("\n")]
+    out = [
+        smoke.gen_klt(banner=banner(standin, load) if head is None else head, dut_include=dut_include, standin=cards).rstrip("\n")
+    ]
     w = out.append
     w("* probes (issue #851): s_en against half of the corner's own VDD, and BL - BLB of every")
     w("* column a read selects. B-sources take no current from the nodes they read.")
@@ -638,7 +653,15 @@ def grade_path(corner) -> dict:
             data = o[6] >> b & 1
             low = _low_side(data)
             other = SIDES[1 - SIDES.index(low)]
-            row = {"data": data, "low": low, "at": {low: vals.get(f"low{b}_qclk_op{i}")}, "half": None, "end": None, "cls": None, "end_cls": None}
+            row = {
+                "data": data,
+                "low": low,
+                "at": {low: vals.get(f"low{b}_qclk_op{i}")},
+                "half": None,
+                "end": None,
+                "cls": None,
+                "end_cls": None,
+            }
             bits[b] = row
             if row["at"][low] is None:
                 missing += 1
@@ -718,7 +741,8 @@ def path_line(label: str, path) -> str:
         f"wlen_sen={_span(r['t']['t_sen'] - r['t']['t_wlen'] for r in reads)} "
         f"sen_qclk={_span(r['t']['t_qclk'] - r['t']['t_sen'] for r in reads)} "
         f"sen_width={_span(r['t']['t_wlenf'] - r['t']['t_sen'] for r in reads)}; "
-        f"low side at q_clk above half: read0 {path['above_half'][0]} of {total[0]}, read1 {path['above_half'][1]} of {total[1]}; "
+        f"low side at q_clk above half: read0 {path['above_half'][0]} of {total[0]}, "
+        f"read1 {path['above_half'][1]} of {total[1]}; "
         f"half-VDD after s_en (bits 0, 4): {', '.join(half)}; "
         f"class (bits 0, 4): {', '.join(cls)}; "
         f"settled at the sample instant toward: {', '.join(end)}; recorded, not graded"

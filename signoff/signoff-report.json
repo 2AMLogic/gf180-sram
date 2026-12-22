@@ -327,18 +327,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:2c8bf6846cd49d73c4cf0cd22d84996ebf407c2c573ad1e5b45cca057b1c455c",
+        "content_hash": "sha256:d595f7621d865b29b7a4b9b69c7400f592de4ebab25dfe7e38d21ad3893ec136",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:2c8bf6846cd49d73c4cf0cd22d84996ebf407c2c573ad1e5b45cca057b1c455c",
+          "content_hash": "sha256:d595f7621d865b29b7a4b9b69c7400f592de4ebab25dfe7e38d21ad3893ec136",
           "input_verified": true,
           "members": [
             {
               "path": "sim/README.md",
-              "content_hash": "sha256:9d0ed493d8b8d33573bd6b243a81dfdd50ef2aff4a3640d0662b9e2ebbd13b63",
+              "content_hash": "sha256:26ad1dab4ab00c7df10f4066e6af068a0f8b385fd195a3e681eb8082cd805e49",
               "status": "verified"
             },
             {
@@ -388,7 +388,27 @@
             },
             {
               "path": "sim/macro-smoke/testbench/tb_macro_write_read_blload.klt.spice",
-              "content_hash": "sha256:2e3d65eb966cea57e5a6fea6eff405c90341d2945f0cddb2d96b8793b8f08a6d",
+              "content_hash": "sha256:e6b569821f96480608ab6c4c1a513e3698a50a17274ad418c0ba4fb3c97b8117",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-smoke/testbench/tb_macro_write_read_blload_control.klt.spice",
+              "content_hash": "sha256:df3c8560169890b9e2fe6ec48d21d90e86a7e7cbd4e43b4ce463df4fe897eb7e",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-smoke/variants/eqn_wl_en/tb_readpath_eqn_wl_en.klt.spice",
+              "content_hash": "sha256:6eddc2e8703e114bffc634de2c4771fccb7bb94bda004d963a0c3bd0abe2b562",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-smoke/variants/qclk_later/tb_readpath_qclk_later.klt.spice",
+              "content_hash": "sha256:2846d9840a82b2289a284ec2be760833e021cf8af65f10f4961155753b6668d9",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-smoke/variants/sym_load/tb_readpath_sym_load.klt.spice",
+              "content_hash": "sha256:12da89f08d96da7460ede0251255588bc5f07d5a3fe13e383821c860baa920ec",
               "status": "verified"
             },
             {
@@ -567,7 +587,7 @@
               "status": "verified"
             }
           ],
-          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches (the macro smoke also at the layout-derived bit-line load, issue #851), the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
+          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches (the macro smoke also at the layout-derived bit-line load, issue #851), the wordline-RC benches, the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), the same layout-derived-load bench's 20 fF control body (the read-path sweep at the committed stand-in, issue #869) and its three simulation-only read-path variant bodies (one generated body per candidate cause, issue #869), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
         }
       }
     },

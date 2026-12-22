@@ -933,7 +933,8 @@ class GradePathTest(unittest.TestCase):
             self.assertAlmostEqual(r["t"]["t_wlenf"] - r["t"]["t_sen"], T_WLENF - T_SEN)
             self.assertEqual(len(r["bits"]), 32)
         # bits 0 and 4: five bit-reads of each polarity over the five reads
-        self.assertEqual(p["counts"], {0: {"on_time": 5, "late": 0, "never": 0, "wrong": 0}, 1: {"on_time": 5, "late": 0, "never": 0, "wrong": 0}})
+        on_time = {"on_time": 5, "late": 0, "never": 0, "wrong": 0}
+        self.assertEqual(p["counts"], {0: on_time, 1: on_time})
         # all 32 bits: the low-going side is below half of VDD at q_clk in every one of the
         # 160 bit-reads (108 of a stored 1, 52 of a stored 0, per the five read words)
         self.assertEqual(p["above_half"], {0: 0, 1: 0})
@@ -1035,7 +1036,8 @@ class GradePathTest(unittest.TestCase):
         self.assertEqual(p["counts"][0]["never"], 0)
 
     def test_a_repeated_half_crossing_is_uncollected_in_either_order(self):
-        for first, second in ((unreached("thalfmblb4_op3"), {"name": "thalfmblb4_op3", "value": 1.0}), ({"name": "thalfmblb4_op3", "value": 1.0}, unreached("thalfmblb4_op3"))):
+        later = {"name": "thalfmblb4_op3", "value": 1.0}
+        for first, second in ((unreached("thalfmblb4_op3"), later), (later, unreached("thalfmblb4_op3"))):
             with self.subTest(first=first):
                 c = corner("tt", 3.3, 25)
                 c["measurements"] = [m for m in c["measurements"] if m["name"] != "thalfmblb4_op3"]
@@ -1270,7 +1272,10 @@ class VariantTest(unittest.TestCase):
             self.assertNotIn("remote", req)
             self.assertEqual(req["netlist"], "tb_readpath_qclk_later.klt.spice")
             deck = SMOKE_DIR / bl.VARIANT_DIR / "qclk_later" / req["netlist"]
-            self.assertEqual((SMOKE_DIR / bl.VARIANT_DIR / "qclk_later" / json.loads((SMOKE_DIR / bl.VARIANT_DIR / "qclk_later" / "qclk_later_nominal.json").read_text())["netlist"]).is_file(), True)
+            deck_dir = SMOKE_DIR / bl.VARIANT_DIR / "qclk_later"
+            committed = json.loads((deck_dir / "qclk_later_nominal.json").read_text())
+            self.assertEqual(committed["netlist"], "tb_readpath_qclk_later.klt.spice")
+            self.assertTrue((deck_dir / committed["netlist"]).is_file())
             self.assertIn(".include './sram_256x32.noarray.qclk_later.spice'", deck.read_text().splitlines())
             self.assertTrue((deck.parent / "sram_256x32.noarray.qclk_later.spice").is_file())
             for key in ("engine", "models", "analysis", "measurements", "netlist_source", "options"):
