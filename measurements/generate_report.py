@@ -391,7 +391,7 @@ def main() -> int:
         " with -- not instead of -- the deterministic corner evidence"
         " above, per klayout-tools `docs/design-evidence-tiers.md` item 6."
         " Each campaign draws 200 mismatch samples, 4 determinism-control"
-        " samples (must reproduce the deterministic corner record exactly),"
+        " samples (must reproduce the deterministic record for that campaign's fixture),"
         " and 100 negative-control samples (a deliberately degraded"
         " variant, which must show a detectably lower yield) per corner."
         " The [ratified yield decision](../spec/target-yield-decision.md)"
@@ -420,9 +420,26 @@ def main() -> int:
         )
     lines.append("")
 
+    historical_wtv = mc_stats["write-margin"]["record_id"] == "20261117-124203-3aa0490"
+    if historical_wtv:
+        lines.append(
+            "The write-margin yield and Cpk come from the Monte Carlo campaign"
+            " with the bitcell VSS floating. Its nine mismatch-off controls match"
+            " [the untied WTV sweep 20261117-122609-3aa0490]"
+            "(../sim/write-margin/records/20261117-122609-3aa0490.md)."
+            " The grounded sweep in #950 measured deterministic WTV only."
+        )
+        lines.append("")
+
     for slug, _claim, label in MC_MEASUREMENTS:
         lines.append(f"### {label} -- Monte Carlo / yield detail")
         lines.append("")
+        if slug == "write-margin" and historical_wtv:
+            lines.append(
+                "The `PINNED` rows below refer to the floating-VSS fixture"
+                " in deterministic record `20261117-122609-3aa0490`."
+            )
+            lines.append("")
         record, text = mc_sources[slug]
         lines.append(embed_mc_record(record, text))
 

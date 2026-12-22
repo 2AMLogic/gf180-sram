@@ -1,0 +1,461 @@
+
+Note: Compatibility modes selected: hs a
+
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Circuit: * write margin testbench -- bitcell_6t, dut netlist `.include`d directly.
+
+Doing analysis at TEMP = 25.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+bl                                         3.3
+blb                                          0
+wl                                           0
+q                                          3.3
+qb                                 1.23318e-08
+vwl#branch                                   0
+vblb#branch                        1.58591e-19
+vbl#branch                        -3.30014e-12
+vvss#branch                        2.24799e-11
+vvdd#branch                       -1.91794e-11
+
+
+No. of Data Rows : 429
+RESULT: write_trip_voltage_v = 1.87377
+RESULT: write_vdd_v = 3.3
+Note: Simulation executed from .control section 
+Warning: m=xx on .subckt line will override multiplier m hierarchy!
+
+=== corner: ff_25c_3.30v (process=ff temp=25C vdd=3.30V) ===
+=== ngspice exit status: 0 ===

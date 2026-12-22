@@ -221,6 +221,22 @@ def test_build_stages_pulse_per_corner():
               ideal["x_gf180_sram_adapter"]["family"] == "write-margin"
               and [d["id"] for d in ideal["decks"]] == corner_ids()
               and "campaign" not in ideal["x_gf180_sram_adapter"])
+        committed = json.loads((REPO / fc.EXP_DIR / "requests" / "ideal_control.json").read_text())
+        check("ideal control builds the deck of record, not the live testbench (#950)",
+              ideal["x_gf180_sram_adapter"]["composed_deck_sha256"]
+              == committed["x_gf180_sram_adapter"]["composed_deck_sha256"],
+              (ideal["x_gf180_sram_adapter"]["composed_deck_sha256"],
+               committed["x_gf180_sram_adapter"]["composed_deck_sha256"]))
+        check("ideal control names and pins the frozen deck",
+              ideal["x_gf180_sram_adapter"]["testbench"] == fc.IDEAL_SNAPSHOT
+              and ideal["x_gf180_sram_adapter"]["testbench_sha256"] == _sha((REPO / fc.IDEAL_SNAPSHOT).read_bytes()))
+        deck = (Path(td) / "i" / ideal["decks"][0]["deck"]).read_bytes()
+        check("ideal control stages the frozen deck bytes",
+              _sha(deck) == committed["x_gf180_sram_adapter"]["composed_deck_sha256"]
+              and (Path(td) / "i" / ideal["decks"][0]["deck"]).parent.joinpath("design/netlist/bitcell_6t.spice").is_file())
+        live = da.compose_deck((REPO / "sim/write-margin/testbench/tb_write_margin.spice").read_text(encoding="utf-8"))
+        check("the live testbench has moved on (#950 ties VSS), which is why the control is frozen",
+              _sha(live.encode("utf-8")) != committed["x_gf180_sram_adapter"]["composed_deck_sha256"])
 
 
 # --------------------------------------------------------------------------

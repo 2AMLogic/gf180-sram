@@ -18,6 +18,9 @@
 .include './corner.inc'
 
 VVDD VDD 0 DC VDDC
+* Ties the flat-included DUT's `VSS` net to ground; without it the cell's
+* NMOS sources float (issue #950).
+VVSS VSS 0 DC 0
 
 * Write driver: full-strength (write-margin's own testbench separately
 * characterizes how weak a driver can be and still succeed -- this
