@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "t1_item": 2,
+  "status": "pass",
+  "summary": "Layout attestation: the committed assembled macro GDS stream (layout/macro/sram_256x32.gds, top cell sram_256x32: two 64 x 64 array halves, the row strip, the control block, the column decoder and the column bands, placed and wired by layout/macro/generate.py), bound by path and content hash. This is the layout that ships, and since issue #946 it is the layout T1 item 2 binds (spec/t1-verdict-scope-decision.md). The regeneration claim records the generator command and the hash of a fresh scratch-directory regeneration, minted by signoff/regenerate.sh; the grader compares that hash to the bound stream and echoes the generator without running it. Not proven by this envelope: that the layout is DRC- or LVS-clean (items 3 and 4 cite the macro reports) or that the block GDS files the generator places are current (./layout/verify.sh step 1 regenerates every one of them).",
+  "provenance": {
+    "input": {
+      "path": "layout/macro/sram_256x32.gds",
+      "content_hash": "sha256:ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe"
+    },
+    "regeneration": {
+      "generator": "python3 layout/macro/generate.py",
+      "regenerated_hash": "sha256:ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe"
+    }
+  }
+}

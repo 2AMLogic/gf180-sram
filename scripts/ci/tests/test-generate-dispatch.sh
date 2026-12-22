@@ -35,7 +35,8 @@
 #     read-only `status` call (issue #661). Section 8 pins tool selection:
 #     the --macro block's LVS alone reaches klt through uvx at the released
 #     package in layout/macro/klt-version (issues #665, #835), and every other
-#     uvx call still selects klt through the T1 pin in signoff/klt-version.
+#     uvx call still selects klt through the T1 pin in signoff/klt-version --
+#     the macro supply ERC (0me., issue #946) included.
 #
 # The stubs live under an exec-capable fixture directory that
 # fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
@@ -151,6 +152,7 @@ ff_row "--column-path --native enters the column path (0n. sub-branch covered in
 ff_row "--erc enters only step 5, the array supply ERC" "5." --erc
 ff_row "--macro enters only the assembled-macro block" "0m." --macro
 ff_row "--macro --native enters the assembled-macro block (0mn. sub-branch covered in section 9)" "0m." --macro --native
+ff_row "--macro-erc enters only the macro supply ERC" "0me." --macro-erc
 ff_row "--array64 enters only the 64 x 128 array block" "0a." --array64
 
 echo "=== 2. rejected forms: rc 2, usage on stderr, no tool invoked ==="
@@ -161,6 +163,7 @@ rej_row "-h is rejected like any unknown flag" "unknown flag: -h" -h
 rej_row "--column-path '' (empty second arg) is bad arguments" "bad arguments:" --column-path ''
 rej_row "--array64 --native is bad arguments" "bad arguments:" --array64 --native
 rej_row "--macro --foo is bad arguments" "bad arguments:" --macro --foo
+rej_row "--macro-erc --native is bad arguments" "bad arguments:" --macro-erc --native
 rej_row "--column-path --foo is bad arguments" "bad arguments:" --column-path --foo
 rej_row "three arguments are bad arguments" "bad arguments:" --row-path --control extra
 
@@ -168,9 +171,9 @@ echo "=== 3. no-arg full run: dispatch reached the full-run branch, full order (
 run_gen pt
 [ "$RC" -eq 0 ] || { fail "no-arg pass-through run — rc $RC, want 0 (stubs succeed, nothing to write)"; }
 GOT="$(keys_line "$FX/out")"
-WANT="0r. 0c. 0. 1. 2. 3. 4. 5. 0a. 0m. done"
+WANT="0r. 0c. 0. 1. 2. 3. 4. 5. 0a. 0m. 0me. done"
 if [ "$RC" -eq 0 ] && [ "$GOT" = "$WANT" ]; then
-    pass "full ordered stage list by banner order (0r,0c,0,1-5,0a,0m,done — done is full-run-only)"
+    pass "full ordered stage list by banner order (0r,0c,0,1-5,0a,0m,0me,done — done is full-run-only)"
 else
     fail "no-arg pass-through run — banners '$GOT', want '$WANT'"
 fi
@@ -279,18 +282,30 @@ echo "=== 8. tool selection: the macro LVS alone runs at its own klt pin; every 
 # `klayout-tools==$(cat signoff/klt-version)`, which this pin must leave alone.
 T1_PIN="klayout-tools==$(cat "$REPO_ROOT/signoff/klt-version")"
 MACRO_PIN="uvx --from klayout-tools==$(cat "$REPO_ROOT/layout/macro/klt-version") "
+# Issue #946: the --macro block ends with the macro supply ERC (0me.), which
+# mints erc-macro-supply.json for T1 item 11 -- at the T1 pin, like the array
+# ERC, never at the macro LVS's own pin.
+MACRO_ERC_CALL="uvx --from $T1_PIN klt erc layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json --findings-only --omit-antenna-tables --format json"
 run_gen pt --macro
 MACRO_COMPARES="$(grep -cE '^uvx .*klt lvs \S*/lvs-macro-request\.json' "$CALL_LOG" || true)"
 MACRO_PINNED="$(grep -cF -- "$MACRO_PIN" "$CALL_LOG" || true)"
 MACRO_EXTRACTS="$(grep -cE '^klt extract .*\S*/macro-(leafpins|abstract)' "$CALL_LOG" || true)"
+MACRO_ERCS="$(grep -cF -- "$MACRO_ERC_CALL" "$CALL_LOG" || true)"
+# The spec's derived periphery boxes are checked against the GDS first.
+BOX_CHECK_LINE="$(grep -nE '^uvx .*erc_periphery_boxes\.py layout/macro/sram_256x32\.gds' "$CALL_LOG" | head -n1 | cut -d: -f1 || true)"
+ERC_LINE="$(grep -nF -- "$MACRO_ERC_CALL" "$CALL_LOG" | head -n1 | cut -d: -f1 || true)"
 if [ "$RC" -ne 0 ]; then
     fail "--macro pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
-elif [ "$(keys_line "$FX/out")" != "0m." ]; then
-    fail "--macro — stage banners '$(keys_line "$FX/out")', want '0m.'"
+elif [ "$(keys_line "$FX/out")" != "0m. 0me." ]; then
+    fail "--macro — stage banners '$(keys_line "$FX/out")', want '0m. 0me.'"
 elif [ "$MACRO_COMPARES" != 1 ] || [ "$MACRO_PINNED" != 1 ] || [ "$MACRO_EXTRACTS" != 0 ]; then
     fail "--macro — $MACRO_COMPARES macro compare(s), $MACRO_PINNED at the macro pin, $MACRO_EXTRACTS standalone extract(s) of a scratch macro copy; want 1, 1, 0"
+elif [ "$MACRO_ERCS" != 1 ]; then
+    fail "--macro — $MACRO_ERCS macro supply ERC call(s) at the T1 pin over the committed spec; want 1"
+elif [ -z "$BOX_CHECK_LINE" ] || [ "$BOX_CHECK_LINE" -ge "$ERC_LINE" ]; then
+    fail "--macro — the periphery-box check did not run before the macro supply ERC"
 else
-    pass "--macro — one klt lvs through uvx at layout/macro/klt-version; no standalone macro extract"
+    pass "--macro — one klt lvs through uvx at layout/macro/klt-version; no standalone macro extract; one klt erc at the T1 pin"
 fi
 run_gen pt
 OTHER_UVX="$(grep -E '^uvx ' "$CALL_LOG" | grep -cvF -- 'lvs-macro-request.json' || true)"
@@ -334,8 +349,8 @@ NATIVE_N="$(grep -F -- "$NATIVE_PIN" "$CALL_LOG" | sed -n 's/.*--expect-rule-cat
 WRITES="$(grep -cE 'commit_report\.py commit \S+ layout/reports/drc-native-macro\.json ' "$CALL_LOG" || true)"
 if [ "$rc" -ne 0 ]; then
     fail "--macro --native pass-through — rc $rc, want 0 (stubs succeed, nothing to write)"
-elif [ "$GOT" != "0m. 0mn." ]; then
-    fail "--macro --native — stage banners '$GOT', want '0m. 0mn.'"
+elif [ "$GOT" != "0m. 0me. 0mn." ]; then
+    fail "--macro --native — stage banners '$GOT', want '0m. 0me. 0mn.'"
 elif [ "$NATIVE_CALLS" != 1 ]; then
     fail "--macro --native — $NATIVE_CALLS native klt drc call(s) at the T1 pin over the resolved PDK's deck; want 1"
 elif [ -z "$WANT_N" ] || [ "$NATIVE_N" != "$WANT_N" ]; then
@@ -360,10 +375,10 @@ rc=0
 STUB_LOG="$CALL_LOG" STUB_EXIT=0 PATH="$FX/bin:$PATH" GF180_PDK_PATH="$FX/no-such-pdk" \
     "$GEN" --macro --native >"$FX/out" 2>"$FX/err" || rc=$?
 GOT="$(keys_line "$FX/out")"
-if [ "$rc" -eq 1 ] && [ "$GOT" = "0m. 0mn." ]; then
-    pass "0m. then 0mn. entered; pdk_env.sh refuses the fake install right after the 0mn. banner (rc 1, no PDK needed)"
+if [ "$rc" -eq 1 ] && [ "$GOT" = "0m. 0me. 0mn." ]; then
+    pass "0m., 0me. then 0mn. entered; pdk_env.sh refuses the fake install right after the 0mn. banner (rc 1, no PDK needed)"
 else
-    fail "--macro --native without a PDK — rc $rc, banners '$GOT', want rc 1 / '0m. 0mn.'"
+    fail "--macro --native without a PDK — rc $rc, banners '$GOT', want rc 1 / '0m. 0me. 0mn.'"
 fi
 
 echo "=== 10. committed reports untouched ==="
