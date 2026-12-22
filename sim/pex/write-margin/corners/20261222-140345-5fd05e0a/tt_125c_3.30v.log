@@ -1,0 +1,861 @@
+
+Note: Compatibility modes selected: hs a
+
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+
+No. of Data Rows : 429
+Reset re-loads circuit * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Circuit: * by-hand pex write-margin testbench, extracted leg (issue #95).
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                        3.3
+vss                                          0
+xdut.q__t3                                 3.3
+xdut.wl__t0                                  0
+xdut.bl__t0                                3.3
+xdut.vss__t0                       3.67058e-12
+xdut.blb__t0                       2.33704e-17
+xdut.wl__t1                                  0
+xdut.qb__t3                        5.12858e-08
+xdut.vss__t1                       6.63379e-20
+xdut.vss__t4                       2.45008e-11
+xdut.qb__t0                        5.12858e-08
+xdut.q__t4                                 3.3
+xdut.vss__t2                       1.45204e-12
+xdut.qb__t4                         5.1147e-08
+xdut.q__t0                                 3.3
+xdut.vss__t5                        2.2581e-12
+xdut.vss__t3                       2.46734e-20
+xdut.vdd__t2                               3.3
+xdut.qb__t1                        5.12858e-08
+xdut.q__t1                                 3.3
+xdut.vdd__t0                               3.3
+xdut.qb__t2                        5.14908e-08
+xdut.q__t2                                 3.3
+xdut.vdd__t3                               3.3
+xdut.vdd__t1                               3.3
+bl                                         3.3
+xdut.vsubs                                   0
+blb                                          0
+q                                          3.3
+qb                                 5.12858e-08
+wl                                           0
+vwl#branch                                   0
+vblb#branch                        1.44262e-17
+vbl#branch                        -9.99556e-12
+vvss#branch                        1.34088e-10
+vvdd#branch                       -1.66993e-10
+
+ Reference value :  6.23000e-09
+No. of Data Rows : 429
+RESULT: write_trip_voltage_v = 1.76904
+RESULT: write_vdd_v = 3.3
+Note: Simulation executed from .control section 
+Warning: m=xx on .subckt line will override multiplier m hierarchy!
+
+=== corner: tt_125c_3.30v (process=tt temp=125C vdd=3.30V) ===
+=== ngspice exit status: 0 ===

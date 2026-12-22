@@ -1,0 +1,45 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "local",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 1,
+  "passed": 1,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "ss_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.234,
+      "engine_version": "47",
+      "deck": "tb_write_margin.spice",
+      "deck_sha256": "e32ce631707a7ca78ef9c7bb5d85af3da3e1f9f55e088dccfea92d463b3e6312",
+      "stdout": "ss_125c_2.97v/stdout.bin",
+      "stderr": "ss_125c_2.97v/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "ngspice",
+    "klt_version": "0.10.11.dev316+g8daa2870cf2d",
+    "max_workers": 1,
+    "ngspice_init": null,
+    "engine_host": "local"
+  }
+}

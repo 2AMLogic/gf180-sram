@@ -1,0 +1,55 @@
+
+Note: Compatibility modes selected: hs a
+
+
+Circuit: * write access time testbench -- bitcell_6t, dut netlist `.include`d
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+Operating point simulation skipped by 'uic',
+  now using transient initial conditions.
+
+No. of Data Rows : 1019
+
+  Measurements for Transient Analysis
+
+vss_pre             =  0.00000e+00
+vss_access_min      =  0.00000e+00 at=  5.00000e-09
+vss_access_max      =  0.00000e+00 at=  5.00000e-09
+vss_end             =  0.00000e+00
+
+write_access_time   =  1.02988e-10 targ=  1.15299e-09 trig=  1.05000e-09
+RESULT: write_access_time_s = 1.02988E-10
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+Operating point simulation skipped by 'uic',
+  now using transient initial conditions.
+
+No. of Data Rows : 1019
+
+  Measurements for Transient Analysis
+
+vss_pre             =  0.00000e+00
+vss_access_min      =  0.00000e+00 at=  5.00000e-09
+vss_access_max      =  0.00000e+00 at=  5.00000e-09
+vss_end             =  0.00000e+00
+
+
+Total analysis time (seconds) = 0.0325268
+
+Total elapsed time (seconds) = 0.078 
+
+Total DRAM available = 63253.410 MB.
+DRAM currently available = 11838.887 MB.
+Maximum ngspice program size =   25.285 MB.
+Current ngspice program size =   17.141 MB.
+
+Shared ngspice pages =    9.363 MB.
+Text (code) pages =    6.375 MB.
+Stack = 0 bytes.
+Library pages =    7.918 MB.
+
+Warning: m=xx on .subckt line will override multiplier m hierarchy!
+
