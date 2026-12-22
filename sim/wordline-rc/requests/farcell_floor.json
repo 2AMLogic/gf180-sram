@@ -1,0 +1,634 @@
+{
+  "engine": "ngspice",
+  "decks": [
+    {
+      "id": "floor_ff_-40c_2.97v",
+      "deck": "units/floor_ff_-40c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_-40c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ff_-40c_3.30v",
+      "deck": "units/floor_ff_-40c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_-40c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ff_-40c_3.63v",
+      "deck": "units/floor_ff_-40c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_-40c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ff_25c_2.97v",
+      "deck": "units/floor_ff_25c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_25c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ff_25c_3.30v",
+      "deck": "units/floor_ff_25c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_25c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ff_25c_3.63v",
+      "deck": "units/floor_ff_25c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_25c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ff_125c_2.97v",
+      "deck": "units/floor_ff_125c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_125c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ff_125c_3.30v",
+      "deck": "units/floor_ff_125c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_125c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ff_125c_3.63v",
+      "deck": "units/floor_ff_125c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ff_125c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_-40c_2.97v",
+      "deck": "units/floor_tt_-40c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_-40c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_-40c_3.30v",
+      "deck": "units/floor_tt_-40c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_-40c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_-40c_3.63v",
+      "deck": "units/floor_tt_-40c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_-40c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_25c_2.97v",
+      "deck": "units/floor_tt_25c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_25c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_25c_3.30v",
+      "deck": "units/floor_tt_25c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_25c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_25c_3.63v",
+      "deck": "units/floor_tt_25c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_25c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_125c_2.97v",
+      "deck": "units/floor_tt_125c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_125c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_125c_3.30v",
+      "deck": "units/floor_tt_125c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_125c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_tt_125c_3.63v",
+      "deck": "units/floor_tt_125c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_tt_125c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_-40c_2.97v",
+      "deck": "units/floor_ss_-40c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_-40c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_-40c_3.30v",
+      "deck": "units/floor_ss_-40c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_-40c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_-40c_3.63v",
+      "deck": "units/floor_ss_-40c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_-40c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_25c_2.97v",
+      "deck": "units/floor_ss_25c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_25c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_25c_3.30v",
+      "deck": "units/floor_ss_25c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_25c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_25c_3.63v",
+      "deck": "units/floor_ss_25c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_25c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_125c_2.97v",
+      "deck": "units/floor_ss_125c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_125c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_125c_3.30v",
+      "deck": "units/floor_ss_125c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_125c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "floor_ss_125c_3.63v",
+      "deck": "units/floor_ss_125c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/floor_ss_125c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "timeout_s": 900
+  },
+  "x_gf180_sram_adapter": {
+    "campaign": "farcell-write-margin",
+    "family": "write-margin",
+    "variant": "floor",
+    "mode": "direct",
+    "testbench": "sim/wordline-rc/testbench/tb_write_margin_farcell.spice",
+    "testbench_sha256": "531ab633c45b7aeb50b36b914e08e9f5cfd69a5c925b752311263f875a3d51e5",
+    "composed_deck_sha256": "bf902344f07c83334f02136184be908b8607f3b4e3e7d467c63051ea15f3eaff",
+    "corners": [
+      "ff_-40c_2.97v",
+      "ff_-40c_3.30v",
+      "ff_-40c_3.63v",
+      "ff_25c_2.97v",
+      "ff_25c_3.30v",
+      "ff_25c_3.63v",
+      "ff_125c_2.97v",
+      "ff_125c_3.30v",
+      "ff_125c_3.63v",
+      "tt_-40c_2.97v",
+      "tt_-40c_3.30v",
+      "tt_-40c_3.63v",
+      "tt_25c_2.97v",
+      "tt_25c_3.30v",
+      "tt_25c_3.63v",
+      "tt_125c_2.97v",
+      "tt_125c_3.30v",
+      "tt_125c_3.63v",
+      "ss_-40c_2.97v",
+      "ss_-40c_3.30v",
+      "ss_-40c_3.63v",
+      "ss_25c_2.97v",
+      "ss_25c_3.30v",
+      "ss_25c_3.63v",
+      "ss_125c_2.97v",
+      "ss_125c_3.30v",
+      "ss_125c_3.63v"
+    ],
+    "corner_count": 27,
+    "spiceinit_sha256": "e1a1d1767609427159244035b5a761f1bf43df653e7cfd0cd40a6f762829dffc",
+    "full_grid": true,
+    "operating_widths": {
+      "ff_-40c_2.97v": "2.9n",
+      "ff_-40c_3.30v": "2.64n",
+      "ff_-40c_3.63v": "2.46n",
+      "ff_125c_2.97v": "4.24n",
+      "ff_125c_3.30v": "3.86n",
+      "ff_125c_3.63v": "3.56n",
+      "ff_25c_2.97v": "3.42n",
+      "ff_25c_3.30v": "3.14n",
+      "ff_25c_3.63v": "2.9n",
+      "ss_-40c_2.97v": "4.02n",
+      "ss_-40c_3.30v": "3.58n",
+      "ss_-40c_3.63v": "3.26n",
+      "ss_125c_2.97v": "5.84n",
+      "ss_125c_3.30v": "5.2n",
+      "ss_125c_3.63v": "4.74n",
+      "ss_25c_2.97v": "4.78n",
+      "ss_25c_3.30v": "4.24n",
+      "ss_25c_3.63v": "3.86n",
+      "tt_-40c_2.97v": "3.38n",
+      "tt_-40c_3.30v": "3.06n",
+      "tt_-40c_3.63v": "2.8n",
+      "tt_125c_2.97v": "4.94n",
+      "tt_125c_3.30v": "4.46n",
+      "tt_125c_3.63v": "4.06n",
+      "tt_25c_2.97v": "4n",
+      "tt_25c_3.30v": "3.62n",
+      "tt_25c_3.63v": "3.32n"
+    },
+    "staged_inputs": [
+      {
+        "path": "design/netlist/bitcell_6t.spice",
+        "sha256": "0aacf0fabbf45867a1add8ff520e44d941375e817262096bbced81fa92a4948c"
+      },
+      {
+        "path": "design/netlist/rowdrv.spice",
+        "sha256": "55784da72e7b07b222f82e44e929e051251e42bac46da2ec84b04ca1e9adee18"
+      },
+      {
+        "path": "sim/wordline-rc/dut/wl_row_64.r15.ported.spice",
+        "sha256": "d6769e0bf6e3b8b05315c932a0b0ea3939348023d2a3a332fceda36747bfe8e4"
+      }
+    ],
+    "units": [
+      {
+        "id": "floor_ff_-40c_2.97v",
+        "corner_id": "ff_-40c_2.97v",
+        "process": "ff",
+        "temp": "-40",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "72c9d59fc1519704c4beef699b4a95612630fd4882a62fe336217f10b9a6b1a4"
+      },
+      {
+        "id": "floor_ff_-40c_3.30v",
+        "corner_id": "ff_-40c_3.30v",
+        "process": "ff",
+        "temp": "-40",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "dd4678a5b7fdc218e3ac8606e3d35e4715e1e011759f97a7035c6464a0767419"
+      },
+      {
+        "id": "floor_ff_-40c_3.63v",
+        "corner_id": "ff_-40c_3.63v",
+        "process": "ff",
+        "temp": "-40",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "28133aa29e25ce6bfeb804432714ba8c06f5497b893248be5998b83772ac62d1"
+      },
+      {
+        "id": "floor_ff_25c_2.97v",
+        "corner_id": "ff_25c_2.97v",
+        "process": "ff",
+        "temp": "25",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "9bcfbc8abbb764a50b288433d8c3e0e35aa66ea362487b13b7ee2d3f15528a6b"
+      },
+      {
+        "id": "floor_ff_25c_3.30v",
+        "corner_id": "ff_25c_3.30v",
+        "process": "ff",
+        "temp": "25",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "f6f2ce157425839a0616d21c7b22c3da20dd748e3c81ebfd08a7378e5281a25b"
+      },
+      {
+        "id": "floor_ff_25c_3.63v",
+        "corner_id": "ff_25c_3.63v",
+        "process": "ff",
+        "temp": "25",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "e695e7587cd93302deec7d42f429cc851260795dcd85795f9b9ed702bd72d9ae"
+      },
+      {
+        "id": "floor_ff_125c_2.97v",
+        "corner_id": "ff_125c_2.97v",
+        "process": "ff",
+        "temp": "125",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "4e8f7e9941956add308df043b7e12ff0e05c41478649a69b61630b405dc80437"
+      },
+      {
+        "id": "floor_ff_125c_3.30v",
+        "corner_id": "ff_125c_3.30v",
+        "process": "ff",
+        "temp": "125",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "1a37027308843290ecf2e1dc8d8ac91f5e0599329e88efed9bc11fc51757cae9"
+      },
+      {
+        "id": "floor_ff_125c_3.63v",
+        "corner_id": "ff_125c_3.63v",
+        "process": "ff",
+        "temp": "125",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "5fa9cd999b79a3b2bf29afa3af2f6a4896b01137e7eb1e2a7427ea31570b26ac"
+      },
+      {
+        "id": "floor_tt_-40c_2.97v",
+        "corner_id": "tt_-40c_2.97v",
+        "process": "tt",
+        "temp": "-40",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "a8d28cd57d4f4c520cb0df6c3f68289214d5ca9c3c99d54d68ee825efe5308d5"
+      },
+      {
+        "id": "floor_tt_-40c_3.30v",
+        "corner_id": "tt_-40c_3.30v",
+        "process": "tt",
+        "temp": "-40",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "e4fb061e7b32749781858fb1e2370482f4276537b4ba94fde8ac3048c581ba2f"
+      },
+      {
+        "id": "floor_tt_-40c_3.63v",
+        "corner_id": "tt_-40c_3.63v",
+        "process": "tt",
+        "temp": "-40",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "e6651c211b2bb3701425d12999ce56bd7cb8cc85f838782698c0c360d96cccf2"
+      },
+      {
+        "id": "floor_tt_25c_2.97v",
+        "corner_id": "tt_25c_2.97v",
+        "process": "tt",
+        "temp": "25",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "3e0beb2ac2e409d290d50ad9f715cada40820159abdb54260286aa20252f7ebb"
+      },
+      {
+        "id": "floor_tt_25c_3.30v",
+        "corner_id": "tt_25c_3.30v",
+        "process": "tt",
+        "temp": "25",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "c8cbf12bb2f666fae24f55818b6738807ef70ebe14a7bf155ab66888d12ce22f"
+      },
+      {
+        "id": "floor_tt_25c_3.63v",
+        "corner_id": "tt_25c_3.63v",
+        "process": "tt",
+        "temp": "25",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "3f5ab1ff6993452529df1d320e5e6d1fc751d8ce12d2050e7a2a86548bf08694"
+      },
+      {
+        "id": "floor_tt_125c_2.97v",
+        "corner_id": "tt_125c_2.97v",
+        "process": "tt",
+        "temp": "125",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "48551a4e9db5f875150e922fdbff90f0f5e1b739d2edabdadc82513946cd2d2f"
+      },
+      {
+        "id": "floor_tt_125c_3.30v",
+        "corner_id": "tt_125c_3.30v",
+        "process": "tt",
+        "temp": "125",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "773dc68c613329583fbc206ebdc6e2d408b1d323e32fb7ea3ebaf2c6c39eaadc"
+      },
+      {
+        "id": "floor_tt_125c_3.63v",
+        "corner_id": "tt_125c_3.63v",
+        "process": "tt",
+        "temp": "125",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "738ceac461432492329d4b4342245f6edf06d1c184940449dc9f661fb43e6ccd"
+      },
+      {
+        "id": "floor_ss_-40c_2.97v",
+        "corner_id": "ss_-40c_2.97v",
+        "process": "ss",
+        "temp": "-40",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "b13d7e946d90bab3639423c5aac13d40d8eae451a704bf930c9c9e0524c8fd27"
+      },
+      {
+        "id": "floor_ss_-40c_3.30v",
+        "corner_id": "ss_-40c_3.30v",
+        "process": "ss",
+        "temp": "-40",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "fc43838a21f3a30fb0b244e1f6e43b04dc43f5908d36d99f7ea3c6ebbe9c44e7"
+      },
+      {
+        "id": "floor_ss_-40c_3.63v",
+        "corner_id": "ss_-40c_3.63v",
+        "process": "ss",
+        "temp": "-40",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "90d61ac9805db14bd3e5394fdf1c52975fe3bbb04028ba6412233261ff5d93c1"
+      },
+      {
+        "id": "floor_ss_25c_2.97v",
+        "corner_id": "ss_25c_2.97v",
+        "process": "ss",
+        "temp": "25",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "69907a1b3e7e9ef28f49b33e1c56bc1043f1e863bf0e5f4f940b1bc344696a40"
+      },
+      {
+        "id": "floor_ss_25c_3.30v",
+        "corner_id": "ss_25c_3.30v",
+        "process": "ss",
+        "temp": "25",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "0c71259052f6fd0cf9b18546ea69d30d6d09274a762034f8dd7045996c051d5b"
+      },
+      {
+        "id": "floor_ss_25c_3.63v",
+        "corner_id": "ss_25c_3.63v",
+        "process": "ss",
+        "temp": "25",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "3e272e9d60c4e618855d2347cf0d168994bcd2dae31d73b45769c790ff24b386"
+      },
+      {
+        "id": "floor_ss_125c_2.97v",
+        "corner_id": "ss_125c_2.97v",
+        "process": "ss",
+        "temp": "125",
+        "vdd": "2.97",
+        "pulse": "2n",
+        "corner_inc_sha256": "ed0a200b6c3ed7f48f1eab2a9d01649b25aaeb1723865b2c3ab0ae0e48fdf796"
+      },
+      {
+        "id": "floor_ss_125c_3.30v",
+        "corner_id": "ss_125c_3.30v",
+        "process": "ss",
+        "temp": "125",
+        "vdd": "3.30",
+        "pulse": "2n",
+        "corner_inc_sha256": "34124a57338aa123efc4b9233bcec3a75843f09be8f51829566b4fb732876eaf"
+      },
+      {
+        "id": "floor_ss_125c_3.63v",
+        "corner_id": "ss_125c_3.63v",
+        "process": "ss",
+        "temp": "125",
+        "vdd": "3.63",
+        "pulse": "2n",
+        "corner_inc_sha256": "409f957ccc5cd1f2fe731c71e21a7c032e95d169e36229e79c5eb737c78ff552"
+      }
+    ]
+  }
+}
