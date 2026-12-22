@@ -102,6 +102,27 @@ class LoadSweepTest(unittest.TestCase):
                     )
                 self.assertEqual(generated.count(" m=64\n"), 2 if layout else 0)
 
+    def test_new_build_uses_current_inputs_and_rejects_pre_fix_logs(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            request = sweep.build_arm(root / "stage", "shipped", ["tt:25:3.30"])
+            meta = request["x_gf180_sram_adapter"]
+            deck = (BENCH / "tb_sa_offset.spice").read_bytes()
+            self.assertEqual(meta["testbench_sha256"], hashlib.sha256(deck).hexdigest())
+
+            kept = root / "evidence"
+            shutil.copytree(EVIDENCE, kept)
+            inputs = json.loads((kept / "inputs.json").read_text())
+            pins = sweep.request_pins(meta)
+            dut = "design/netlist/io_slice.spice"
+            current = (sweep.da.REPO_ROOT / dut).read_bytes()
+            self.assertEqual(pins[dut], hashlib.sha256(current).hexdigest())
+            self.assertNotEqual(inputs["sha256"][dut], pins[dut])
+            inputs["sha256"] = pins
+            (kept / "inputs.json").write_text(json.dumps(inputs))
+            with self.assertRaisesRegex(ValueError, "log belongs to a different deck"):
+                list(sweep.replay(kept))
+
     def test_nominal_evidence_replays_and_binds_the_log_to_its_arm(self):
         result = subprocess.check_output(
             [sys.executable, str(BENCH / "load_sweep.py"), "replay", str(EVIDENCE)]

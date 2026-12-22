@@ -9,7 +9,7 @@
 * Only the DUT include and the request's measurement set differ from the smoke
 * bench; the energy windows are sim/access-power's. Recorded quantity, no
 * threshold; one corner (tt, 3.30 V, 25 C); see the record's Limits.
-.include '../../macro-smoke/testbench/sram_256x32.noarray.spice'
+.include '../../macro-smoke/netlist-snapshots/20261221-234509-c85f461-dut.spice'
 * PDK default params normally supplied by design.ngspice (via corner.inc)
 .param sw_stat_global=0
 .param sw_stat_mismatch=0

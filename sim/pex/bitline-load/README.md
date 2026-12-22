@@ -30,7 +30,7 @@ deck holds exactly the values in `bitline-load.json`.
 | series resistance | 109.1692 .. 111.1161 ohm | `parasitics.nets[].resistance_ohm` (recorded; not in the deck, see below) |
 | junction | 64 access devices, each with 0.1684 um^2 / 1.72 um of diffusion on the line (0.1022 um^2 / 0.96 um on the storage side) | `devices[]` of the same run (omitted from the committed report; `bitline-load.json` `junction`) |
 
-The heaviest net is `\$1410`, with 32.817549 + 14.409887 + 4.349358 = **51.576794 fF**.
+The heaviest net is `\$1412`, with 32.817549 + 14.409887 + 4.349358 = **51.576794 fF**.
 
 The extraction was rerun with the same tool and deck after the macro gained
 its lateral margins (issue #867). The extractor renumbered the heaviest net
@@ -38,6 +38,14 @@ from `\$1413` to `\$1410`. All 256 per-line measurements match by value,
 and the macro-smoke deck regenerates byte for byte from the refreshed load.
 The original extraction and load used for the smoke record are available
 in [the original report directory](https://github.com/2AMLogic/gf180-sram/tree/518770e0488e889d37862609c4d44761b1d81061/sim/pex/bitline-load).
+
+The extraction was rerun again after #869 moved the latch pull-ups to `wl_en`
+and the control block and macro were regenerated (macro GDS sha256
+`ac091fa9c7211ec88c437dd...`). That change touches no bit-line geometry: all
+256 per-line measurements match by value, every per-part statistic in
+`wire` is unchanged, and the extractor renumbered the heaviest net from
+`\$1410` to `\$1412`. The deck value stands at **51.576794 fF** and the
+macro-smoke decks regenerate byte for byte from the refreshed load.
 
 Cross-check against an older, independent extraction: the committed bitcell
 report `sim/pex/extract-report.json` gives 0.498113 fF to substrate for the

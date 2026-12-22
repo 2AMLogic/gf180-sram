@@ -1370,8 +1370,24 @@ class TableTest(unittest.TestCase):
 class VariantTest(unittest.TestCase):
     """#869: the simulation-only DUT copies that isolate one candidate cause each."""
 
+    def test_the_variants_derive_from_the_pre_fix_dut_the_record_ran(self):
+        """The committed DUT carries #869's fix (every io_slice latch gate on
+        wl_en); the variants derive from the pre-fix array-stripped DUT that
+        record 20261221-234509-c85f461 and its variants ran, pinned as a
+        snapshot at the hash that record cites."""
+        snap = bl.VARIANT_DUT.read_text()
+        self.assertEqual(hashlib.sha256(snap.encode()).hexdigest(), "61514f9590100c8a49b2c5df296fbf72309c0f60a07ee7d254060d650cb2d1bd")
+        self.assertEqual(sum(1 for ln in snap.splitlines() if ln.startswith("XXio") and " wl_en_n " in f" {ln} "), 32)
+        self.assertIn("XXsa s_en wl_en_n mbl mblb VDD VSS sa_latch", snap)
+        fixed = bl.DUT.read_text()
+        self.assertEqual(sum(1 for ln in fixed.splitlines() if ln.startswith("XXio") and " wl_en " in f" {ln} "), 32)
+        self.assertNotIn("XXsa s_en wl_en_n", fixed)
+        self.assertIn("XXsa s_en wl_en mbl mblb VDD VSS sa_latch", fixed)
+        with self.assertRaises(SystemExit):
+            bl.variant_dut("eqn_wl_en", fixed)
+
     def test_eqn_wl_en_moves_the_32_latch_gates_and_nothing_else(self):
-        theirs = bl.DUT.read_text().splitlines()
+        theirs = bl.VARIANT_DUT.read_text().splitlines()
         out = bl.variant_dut("eqn_wl_en")
         self.assertTrue(out.startswith(bl.variant_header("eqn_wl_en")))
         ours = out.splitlines()[len(bl.variant_header("eqn_wl_en").splitlines()):]
@@ -1385,7 +1401,7 @@ class VariantTest(unittest.TestCase):
         self.assertIn("XXfq mbl q_clk q_out qnc VDD VSS dff", ours)
 
     def test_qclk_later_lengthens_the_sen_to_q_clk_chain_only(self):
-        theirs = bl.DUT.read_text().splitlines()
+        theirs = bl.VARIANT_DUT.read_text().splitlines()
         ours = bl.variant_dut("qclk_later").splitlines()[len(bl.variant_header("qclk_later").splitlines()):]
         n = bl.QCLK_EXTRA_STAGES
         self.assertEqual(len(ours), len(theirs) + n)
@@ -1403,7 +1419,7 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(bl.QCLK_EXTRA_STAGES, 8)
 
     def test_sym_load_puts_an_unloaded_flop_on_mblb(self):
-        theirs = bl.DUT.read_text().splitlines()
+        theirs = bl.VARIANT_DUT.read_text().splitlines()
         ours = bl.variant_dut("sym_load").splitlines()[len(bl.variant_header("sym_load").splitlines()):]
         self.assertEqual(len(ours), len(theirs) + 1)
         k = theirs.index("XXfq mbl q_clk q_out qnc VDD VSS dff")
@@ -1412,7 +1428,7 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(ours[k + 2 :], theirs[k + 1 :])
 
     def test_a_dut_that_changed_shape_is_refused_loudly(self):
-        text = bl.DUT.read_text()
+        text = bl.VARIANT_DUT.read_text()
         io1 = "XXio1 csel0 csel1 csel2 csel3 cseln0 cseln1 cseln2 cseln3 D[1] WEN[1] clk_buf q_clk s_en wl_en_n wpn"
         self.assertIn(io1, text.splitlines())
         for variant, bad in (

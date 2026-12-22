@@ -73,9 +73,10 @@ long vertical runs are -- two shapes on different nodes are never closer than
 * ``VDD``/``VSS``: full-width ``Metal1`` rails with continuous tie strips; a
   rail at the same y in every slice forms one net across a band.
 * Shared control inputs (``csel*``, ``cseln*``, ``clk``, ``q_clk``, ``s_en``,
-  ``wl_en_n``, ``wpn``): full-width ``Metal3`` bus tracks at the same y in every
+  ``wl_en``, ``wpn``): full-width ``Metal3`` bus tracks at the same y in every
   slice, so a band forms one net per control line. The macro (#206) taps them
-  at the band ends.
+  at the band ends. ``wl_en`` gates the ``sa_latch`` pull-ups (``eqn``): off
+  during an access, on in idle (#869).
 * ``D``/``WEN``/``Q`` (``d_in``, ``wen_in``, ``q_out``): ``Metal2`` stubs on
   the bottom edge (#202 "Pin placement").
 
@@ -334,7 +335,7 @@ def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
         (Strip("fw", "P", dff_chains("Xfw"), chan=5 + b), []),
         (Strip("wlogic", "N", wl_chains(), chan=4 + b), ["wpn"]),
         (Strip("fq", "P", dff_chains("Xfq"), chan=5 + b), ["q_clk"]),
-        (Strip("sa", "N", sa_chains(), chan=4 + b), ["s_en", "wl_en_n"]),
+        (Strip("sa", "N", sa_chains(), chan=4 + b), ["s_en", "wl_en"]),
         (Strip("mux", "P", {"N": mux_chains("MN"), "P": mux_chains("MP")}, chan=4 + b),
          [f"csel{k}" for k in range(4)] + [f"cseln{k}" for k in range(4)]),
     ]

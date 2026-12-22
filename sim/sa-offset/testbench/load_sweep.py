@@ -27,6 +27,8 @@ from corner_matrix import corner_id, corners
 FAMILY = "sa-offset"
 ARMS = ("shipped", "mirrored", "shipped-layout", "mirrored-layout")
 NOMINAL = "tt_25c_3.30v"
+# Both pre-#869 records used the same io_slice and bench.
+RECORDED_ROOT = SIM / "sa-offset/netlist-snapshots/20261221-233034-48a1ce9b"
 ALL_CORNERS = tc.THRESHOLD_FAMILIES[FAMILY]["corners"]
 # A common signed grid, with half steps either side of the symmetry point.
 LEVELS = [f"{mv / 1000:.3f}" for mv in sorted({*range(-1000, 1001, 50), -25, 25})]
@@ -120,7 +122,23 @@ def request_specs(request):
     return corner_specs(request["x_gf180_sram_adapter"]["corners"])
 
 
-def build_arm(stage, arm, specs):
+def request_pins(meta):
+    return {
+        da.SPICEINIT_NAME: meta["spiceinit_sha256"],
+        **{item["path"]: item["sha256"] for item in meta["staged_inputs"]},
+    }
+
+
+def input_root(pins):
+    """Select the matching bench and netlist by the run's io_slice digest."""
+    dut = "design/netlist/io_slice.spice"
+    for root in (RECORDED_ROOT, da.REPO_ROOT):
+        if hashlib.sha256((root / dut).read_bytes()).hexdigest() == pins.get(dut):
+            return root
+    raise ValueError("no io_slice netlist matches the recorded inputs")
+
+
+def build_arm(stage, arm, specs, repo_root=da.REPO_ROOT):
     directory = stage / arm
     request = tc.build_request(
         FAMILY,
@@ -133,6 +151,7 @@ def build_arm(stage, arm, specs):
         seed=876,
         resubmit_member=len(specs) < 2,
         deck_variant=partial(variant, arm=arm),
+        repo_root=repo_root,
     )
     (directory / f"{arm}.json").write_text(json.dumps(request, indent=2) + "\n")
     return request
@@ -169,10 +188,10 @@ def reduce_arm(request, base, arm, specs):
     """Verify the executed unit identities before interpreting any differential."""
     report = json.loads((base / "report.json").read_text())
     meta = request["x_gf180_sram_adapter"]
-    template = (
-        Path(__file__).with_name(tc.THRESHOLD_FAMILIES[FAMILY]["testbench"]).read_text()
-    )
-    expected = variant(da.compose_deck(template), arm)
+    root = input_root(request_pins(meta))
+    family = tc.THRESHOLD_FAMILIES[FAMILY]
+    template = root / family["exp_dir"] / "testbench" / family["testbench"]
+    expected = variant(da.compose_deck(template.read_text()), arm)
     if meta["composed_deck_sha256"] != hashlib.sha256(expected.encode()).hexdigest():
         raise ValueError(f"{arm}: request does not match the generated arm")
     _, planned = tc.plan(
@@ -261,16 +280,13 @@ def materialize(evidence, stage):
     ):
         raise ValueError("missing or unexpected recorded PDK identity")
     specs = evidence_specs(evidence)
+    root = input_root(inputs["sha256"])
     pairs = {}
     for arm in ARMS:
-        request = build_arm(stage, arm, specs)
+        request = build_arm(stage, arm, specs, repo_root=root)
         base = stage / arm / "units"
         meta = request["x_gf180_sram_adapter"]
-        pins = {
-            da.SPICEINIT_NAME: meta["spiceinit_sha256"],
-            **{item["path"]: item["sha256"] for item in meta["staged_inputs"]},
-        }
-        if inputs["sha256"] != pins:
+        if inputs["sha256"] != request_pins(meta):
             raise ValueError(f"{arm}: staged inputs differ from the recorded run")
         bind_logs(evidence, arm, meta, base)
         shutil.copyfile(evidence / arm / "report.json", base / "report.json")
@@ -321,15 +337,7 @@ def collect(stage, output, evidence):
         reading = reduce_arm(request, output / arm, arm, specs)
         arm_corners[arm] = tuple(specs)
         pdks.add(json.dumps(reading.pdk, sort_keys=True))
-        shared.add(
-            json.dumps(
-                {
-                    da.SPICEINIT_NAME: meta["spiceinit_sha256"],
-                    **{item["path"]: item["sha256"] for item in meta["staged_inputs"]},
-                },
-                sort_keys=True,
-            )
-        )
+        shared.add(json.dumps(request_pins(meta), sort_keys=True))
         report = json.loads((output / arm / "report.json").read_text())
         kept[f"{arm}/report.json"] = json.dumps(portable(report), indent=2) + "\n"
         runs = {u["id"]: u for u in report["units"]}

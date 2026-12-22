@@ -33,18 +33,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:6ec9330dc4160c36a2991aeda725f881c80803fe4a4c4ffe8edb38239c331480",
+        "content_hash": "sha256:e9291a7056daed271871874027d62b02287b8d7c95eb67988154da473d0aed41",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 1,
           "path": null,
-          "content_hash": "sha256:6ec9330dc4160c36a2991aeda725f881c80803fe4a4c4ffe8edb38239c331480",
+          "content_hash": "sha256:e9291a7056daed271871874027d62b02287b8d7c95eb67988154da473d0aed41",
           "input_verified": true,
           "members": [
             {
               "path": "design/README.md",
-              "content_hash": "sha256:cacbcf47c8bc8ad7606508ac283284d94db81ba2b398583fcfdede0ce5b8d301",
+              "content_hash": "sha256:dcd20da4b23b905bf839df995ff798d550fe3331c655a2500fa8d97575791010",
               "status": "verified"
             },
             {
@@ -327,18 +327,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:1c0f97e80642c3719bca629660978a0ec906c2671d1c0afc27f17bb33ffff572",
+        "content_hash": "sha256:094ac19211958c76d2d1f07df16fbae4479c4552c4433787b0b215b75cbe3f22",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:1c0f97e80642c3719bca629660978a0ec906c2671d1c0afc27f17bb33ffff572",
+          "content_hash": "sha256:094ac19211958c76d2d1f07df16fbae4479c4552c4433787b0b215b75cbe3f22",
           "input_verified": true,
           "members": [
             {
               "path": "sim/README.md",
-              "content_hash": "sha256:668586721f4078c41c42da36e536219ea26f96374496807ce3384cc789f63bd8",
+              "content_hash": "sha256:37e9cfd6145bf9881a70a6b70dfb88b3583d90a6c30e9b3df090d885ad1b5744",
               "status": "verified"
             },
             {
@@ -378,7 +378,7 @@
             },
             {
               "path": "sim/macro-smoke/testbench/tb_ctrl_pulse.klt.spice",
-              "content_hash": "sha256:4b91f85b2efa2033f546b5d9acac4f71167889bfe8af60d4df84ed6b2a886040",
+              "content_hash": "sha256:f8cbad5db1730a20ee1eef3a9aff465ececae59bd043efe2a0f9382446715332",
               "status": "verified"
             },
             {
@@ -548,12 +548,17 @@
             },
             {
               "path": "sim/sa-offset/testbench/tb_sa_offset.spice",
+              "content_hash": "sha256:87816b80b1c7f85b889a0ef7617c8381bb56b296774091a15b1eabc6db2d8ea0",
+              "status": "verified"
+            },
+            {
+              "path": "sim/sa-offset/netlist-snapshots/20261221-233034-48a1ce9b/sim/sa-offset/testbench/tb_sa_offset.spice",
               "content_hash": "sha256:451c573cc4dd90afbc3b8489c4e3f290e5ec2dc63037bfc6037ecf83c6eed592",
               "status": "verified"
             },
             {
               "path": "sim/sense-latch-precharge/testbench/tb_sa_polarity_baseline.klt.spice",
-              "content_hash": "sha256:513246debd0a96f7ca931c01555acd117aa0e987e81f4062b0d32dd1af07cdb6",
+              "content_hash": "sha256:974553e31714afa9374f4687d63bf72a2e087e40c6fa5b7eccf13c37e99a1677",
               "status": "verified"
             },
             {

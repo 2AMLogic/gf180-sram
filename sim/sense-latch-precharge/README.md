@@ -9,6 +9,14 @@ whenever no access is in flight"). This directory measures what the committed
 wiring does to a read and a write, against a simulation-only copy of the
 netlist in which the latch gate follows `wl_en` instead.
 
+**Since #869 the committed netlist is the second leg.** The latch gate now
+follows `wl_en` in `design/`, and the records here describe the netlist as it
+was. Both legs include the pre-fix array-stripped DUT that the records cite,
+pinned as `sim/macro-smoke/netlist-snapshots/20261221-234509-c85f461-dut.spice`
+(sha256 `61514f95...`): the `baseline` deck by path, the `inverted` copy by
+derivation. They therefore still replay the recorded comparison and are no
+longer a statement about the committed file.
+
 **A recorded quantity, with no pass threshold.** The second leg exists only
 as a generated netlist. The testbench attestation and generated `signoff/`
 manifest and report were updated to include the new benches. This corrects
@@ -18,8 +26,8 @@ Its "Limits" describe the scope of the measurement, starting with one corner.
 
 | File | What |
 |---|---|
-| `polarity.py` | `gen-klt`: writes both bodies, both requests and the inverted DUT copy from the committed macro netlist; `check-klt`: grades the paired reports and prints the inverted-minus-baseline deltas |
-| `testbench/tb_sa_polarity_baseline.klt.spice` | the macro-smoke circuit and stimulus, `.include`ing the committed array-stripped DUT (generated) |
+| `polarity.py` | `gen-klt`: writes both bodies, both requests and the inverted DUT copy from the pinned pre-fix DUT (`RECORDED_DUT`); `check-klt`: grades the paired reports and prints the inverted-minus-baseline deltas |
+| `testbench/tb_sa_polarity_baseline.klt.spice` | the macro-smoke circuit and stimulus, `.include`ing the pinned pre-fix array-stripped DUT (generated) |
 | `testbench/tb_sa_polarity_inverted.klt.spice` | the same circuit on the inverted DUT copy (generated) |
 | `testbench/sram_256x32.noarray.eqn_wl_en.spice` | the committed DUT with the 32 `XXio<n>` latch-gate pins tied to `wl_en` (generated; simulation only) |
 | `requests/sa_polarity_baseline.json`, `requests/sa_polarity_inverted.json` | one `klt sim` request per leg: the one corner `tt` / 3.30 V / 25 C, the same 245 measurements under the same names |

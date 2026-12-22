@@ -11,8 +11,8 @@
     "path": null,
     "scope": "external"
   },
-  "netlist_sha256": "c73530a8d9e6f94763ca05764821176a39ef58af5e63cfa52d01b478fddb82a4",
-  "netlist_normalized_sha256": "c52815760ab6a15bee5198bb8ec82e3f7e738d9b5d04d5bd10db72b51b4ee277",
+  "netlist_sha256": "44a347117a3ef2896a86b4b9a36497a95eb399ee55ac9ed7760e18a48d861ccc",
+  "netlist_normalized_sha256": "bf9024c5e215f0a1d6bc383a23b0e7109d31132a7a97172577b77d400f1381b7",
   "status": "extracted",
   "device_count": 53628,
   "net_count": 18247,
@@ -79,14 +79,14 @@
   "probes": [],
   "pdk": null,
   "provenance": {
-    "klt_version": "0.10.11.dev33+gcaa7195755de",
-    "klt_git_commit": "caa7195755dec79ae1f237e8f565d805f382482b",
-    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@caa7195755dec79ae1f237e8f565d805f382482b",
+    "klt_version": "0.10.11.dev116+g72919b52fe22",
+    "klt_git_commit": "72919b52fe224268ca88fc8307cce7d5667628fd",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@72919b52fe224268ca88fc8307cce7d5667628fd",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+      "content_hash": "sha256:51626a28a93bbd1af90cb9d1192bbff85cb3d090e713038301eed79ed408b334",
       "released": false,
       "options": {
         "metal_top": "9K",
@@ -101,7 +101,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260",
+      "content_hash": "sha256:ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -118,21 +118,21 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.032,
-      "l2n_extract_netlist": 154.686,
-      "region_preparation": 25.004,
-      "netlist_postprocess": 15.32,
+      "read_layout": 0.007,
+      "l2n_extract_netlist": 109.465,
+      "region_preparation": 25.763,
+      "netlist_postprocess": 15.421,
       "device_extraction": 0.0,
       "diagnostics": 0.0,
-      "unsupported_devices": 2.952,
+      "unsupported_devices": 1.8,
       "unmodeled_marker_diagnostic": 0.0,
-      "netlist_spellings": 0.469,
-      "netlist_write": 1.957,
-      "netlist_hash": 0.023,
-      "netlist_normalized_hash": 4.024
+      "netlist_spellings": 0.455,
+      "netlist_write": 1.376,
+      "netlist_hash": 0.041,
+      "netlist_normalized_hash": 1.642
     },
-    "total_seconds": 209.672,
-    "unattributed_seconds": 5.204
+    "total_seconds": 160.559,
+    "unattributed_seconds": 4.588
   },
   "_note": "devices[]/nets[] omitted from this committed report (53628 devices / 18247 nets -- see device_count/net_count/pin_count above); full output reproducible via layout/reports/generate.sh --macro"
 }

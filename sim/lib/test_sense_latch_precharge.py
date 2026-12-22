@@ -64,7 +64,7 @@ def generated():
 
 class TestInvertedDut(unittest.TestCase):
     def setUp(self):
-        self.committed = read(pol.COMMITTED_DUT).splitlines()
+        self.committed = read(pol.RECORDED_DUT).splitlines()
         header = pol.INVERTED_HEADER
         self.inverted = pol.inverted_dut()
         self.assertTrue(self.inverted.startswith(header))
@@ -112,7 +112,7 @@ class TestInvertedDut(unittest.TestCase):
                              if ln.startswith("XXio")), 32)
 
     def test_loud_on_an_unexpected_committed_shape(self):
-        src = read(pol.COMMITTED_DUT)
+        src = read(pol.RECORDED_DUT)
         # an io_slice instance without its latch-gate token
         broken = src.replace(" s_en wl_en_n wpn\n", " s_en wpn\n", 1)
         self.assertNotEqual(broken, src)
@@ -149,7 +149,7 @@ class TestBodies(unittest.TestCase):
         inc = lambda leg: pol.body(leg).splitlines()[len(pol.banner(leg))]
         self.assertEqual(inc("baseline"), smoke.gen_klt().splitlines()[len(smoke.BANNER)]
                          .replace("'./sram_256x32.noarray.spice'",
-                                  "'../../macro-smoke/testbench/sram_256x32.noarray.spice'"))
+                                  "'../../macro-smoke/netlist-snapshots/20261221-234509-c85f461-dut.spice'"))
         self.assertEqual(inc("inverted"),
                          ".include './sram_256x32.noarray.eqn_wl_en.spice'")
         for leg in pol.LEGS:
@@ -165,7 +165,7 @@ class TestBodies(unittest.TestCase):
 
         files = generated()
         dut = files[pol.OUTPUTS[0]]
-        self.assertEqual(host_lines(dut), host_lines(read(pol.COMMITTED_DUT)))
+        self.assertEqual(host_lines(dut), host_lines(read(pol.RECORDED_DUT)))
         self.assertNotIn("/home/", pol.INVERTED_HEADER)
         self.assertNotIn("/Users/", pol.INVERTED_HEADER)
         for rel in pol.OUTPUTS[1:]:

@@ -89,8 +89,11 @@ copies of the array-stripped DUT under `variants/<name>/`, each with one
 named edit (`eqn_wl_en`, `qclk_later`, `sym_load`), a deck per copy at the
 layout-derived load with the same probes, and requests for one corner each
 plus, for the two edits that recover the read, the whole matrix. Each edit
-is checked against the committed netlist's shape; nothing under `design/`
-or `layout/` changes.
+is checked against the netlist's shape; nothing under `design/` or
+`layout/` changes. The copies derive from `netlist-snapshots/
+20261221-234509-c85f461-dut.spice`, the array-stripped DUT as the record ran
+it, so they replay byte for byte now that the committed DUT carries #869's
+fix (`eqn` on `wl_en`).
 """
 from __future__ import annotations
 
@@ -129,6 +132,13 @@ CONTROL_REQUEST = "requests/macro_write_read_blload_control.json"
 # candidate cause, each a generated copy of the array-stripped DUT with one
 # named edit, run at the layout-derived load on one corner per request.
 DUT = HERE / "testbench" / "sram_256x32.noarray.spice"
+# The array-stripped DUT as record 20261221-234509-c85f461 ran it (sha256
+# 61514f9590100c8a49b2c5df296fbf72309c0f60a07ee7d254060d650cb2d1bd): the netlist
+# before #869's fix tied every io_slice latch gate to wl_en_n. The variants
+# are derived from this snapshot, not from the committed DUT, which carries the
+# fix: regenerating them from the committed file would fail its shape check and
+# rewrite the inputs the record cites.
+VARIANT_DUT = HERE / "netlist-snapshots" / "20261221-234509-c85f461-dut.spice"
 VARIANT_DIR = "variants"
 VARIANTS = ("eqn_wl_en", "qclk_later", "sym_load")
 QCLK_EXTRA_STAGES = 8  # inv_dly stages added between s_en and q_clk by `qclk_later`
@@ -418,11 +428,12 @@ def _one_line(lines, prefix, expected):
 
 def variant_dut(variant: str, text=None) -> str:
     """The array-stripped DUT with the one edit `variant` names, under a header
-    that says so. Fails loudly, generating nothing, if the committed file
-    lacks the shape the edit relies on."""
+    that says so. Fails loudly, generating nothing, if `VARIANT_DUT` (the
+    pre-fix DUT of record 20261221-234509-c85f461) lacks the shape the edit
+    relies on."""
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant {variant!r}")
-    lines = list((DUT.read_text() if text is None else text).splitlines())
+    lines = list((VARIANT_DUT.read_text() if text is None else text).splitlines())
     if variant == "eqn_wl_en":
         io = [i for i, ln in enumerate(lines) if ln.startswith("XXio")]
         if len(io) != 32:

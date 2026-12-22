@@ -16,10 +16,10 @@
 *
 * Control phase, as the committed control block gives it
 * (design/netlist/sram_ctrl.spice): s_en = wl_en & delay(wl_en) & read and
-* eqn = wl_en_n = ~wl_en, so the latch pull-ups XMPE1/XMPE2 are ON before
-* s_en rises and throughout the s_en window, and release as s_en falls.
+* eqn = wl_en (issue #869), so the latch pull-ups XMPE1/XMPE2 are OFF from
+* before s_en rises until after it falls, and on in idle.
 *   s_en: 0 -> VDDC at t = 0, back to 0 at 2 ns
-*   eqn:  0 from the operating point to 2 ns, then VDDC
+*   eqn:  VDDC from the operating point to 2 ns, then 0
 *   100 ps linear edges, ideal sources in place of the inv_x8 drivers.
 * The 2 ns strobe is the smallest rd_sen_width in the committed control
 * record sim/macro-smoke/records/20261018-082301-37ba562.md (2.04 ns).
@@ -35,7 +35,7 @@
 VVDD VDD 0 DC VDDC
 
 XSLICE csel0 csel1 csel2 csel3 cseln0 cseln1 cseln2 cseln3 d_in wen_in clk q_clk
-+ s_en wl_en_n wpn q_out bl0 bl1 bl2 bl3 blb0 blb1 blb2 blb3 VDD 0 io_slice
++ s_en wl_en wpn q_out bl0 bl1 bl2 bl3 blb0 blb1 blb2 blb3 VDD 0 io_slice
 
 VCS0 csel0 0 DC 0
 VCS1 csel1 0 DC 0
@@ -60,7 +60,7 @@ VQCLK q_clk 0 DC 0
 VWP wpn 0 DC VDDC
 
 VSEN s_en 0 PWL(0 0 1p 0 101p VDDC 2n VDDC 2.1n 0 3n 0)
-VEQN wl_en_n 0 PWL(0 0 2n 0 2.1n VDDC 3n VDDC)
+VEQN wl_en 0 PWL(0 VDDC 2n VDDC 2.1n 0 3n 0)
 
 VHBL hbl 0 DC { VDDC - (abs(SA_STIM) + SA_STIM)/2 }
 VHBLB hblb 0 DC { VDDC - (abs(SA_STIM) - SA_STIM)/2 }

@@ -1,8 +1,14 @@
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "engine": "klayout",
-  "layout": "layout/periphery/column/io_slice.gds",
-  "reference": "design/netlist/io_slice.spice",
+  "layout": {
+    "path": "layout/periphery/column/io_slice.gds",
+    "scope": "repo"
+  },
+  "reference": {
+    "path": "design/netlist/io_slice.spice",
+    "scope": "repo"
+  },
   "top": "io_slice",
   "reference_top": "IO_SLICE",
   "reference_conversion": {
@@ -14,7 +20,7 @@
   "options": {
     "combine_devices": false,
     "combine_devices_per_circuit": null,
-    "combine_devices_max_attempts": 5,
+    "combine_devices_max_attempts": 25,
     "flatten_layout": false,
     "flatten_reference": true,
     "netgen_setup": null,
@@ -24,6 +30,7 @@
     "anchor_top_level_pins": null,
     "strict_top_level_pin_count": false,
     "compare_mos_flavour": false,
+    "ignore_mos_bulk": false,
     "supply_nets": [
       "GND",
       "VCC",
@@ -32,7 +39,8 @@
       "VPWR",
       "VSS"
     ],
-    "finfet_bulk": null
+    "finfet_bulk": null,
+    "normalize_stacks": false
   },
   "hints_applied": null,
   "constant_nets_applied": null,
@@ -45,6 +53,9 @@
     "instance_count": 0,
     "expected_nets": null,
     "unchecked_expected_pins": [],
+    "excluded_pins": [],
+    "well_pin_method": null,
+    "substrate_pin_method": null,
     "findings": [],
     "finding_count": 0
   },
@@ -53,10 +64,73 @@
     "reason": null,
     "device_classes": [],
     "device_count": 0,
+    "inspected_count": 99,
     "findings": [],
     "finding_count": 0
   },
-  "device_parameter_coverage": [],
+  "top_level_pin_anchoring": {
+    "enabled": false,
+    "anchored_pin_count": 0
+  },
+  "device_parameter_coverage": [
+    {
+      "class": "nfet",
+      "device_kind": "mos",
+      "layout_devices": 50,
+      "reference_devices": 50,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    },
+    {
+      "class": "pfet",
+      "device_kind": "mos",
+      "layout_devices": 49,
+      "reference_devices": 49,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    }
+  ],
+  "mismatches_omitted": false,
   "mismatch_count": 2,
   "error_count": 0,
   "category_counts": {
@@ -81,30 +155,65 @@
       "matched": 26
     }
   },
+  "pin_set_difference": {
+    "deck_synthesized_layout_pins": [],
+    "layout_only_pins": [],
+    "layout_only_pins_count": 0,
+    "layout_only_pins_truncated": false,
+    "reference_only_pins": [],
+    "reference_only_pins_count": 0,
+    "reference_only_pins_truncated": false
+  },
+  "ignored_layers": [],
+  "warnings": [],
   "device_classes": [
     "nfet",
     "pfet",
     "bjt",
     "cap_mim_2f0_m4m5_noshield",
+    "cap_nmos_03v3",
+    "cap_nmos_03v3_dn",
+    "cap_pmos_03v3",
+    "cap_pmos_03v3_dn",
+    "cap_nmos_06v0",
+    "cap_nmos_06v0_dn",
+    "cap_pmos_06v0",
+    "cap_pmos_06v0_dn",
+    "cap_nmos_03v3_b",
+    "cap_pmos_03v3_b",
+    "cap_nmos_06v0_b",
+    "cap_pmos_06v0_b",
     "resistor",
     "diode_nd2ps_06v0",
-    "diode_pd2nw_06v0"
+    "diode_pd2nw_06v0",
+    "diode_nd2ps_03v3",
+    "diode_pd2nw_03v3",
+    "sc_diode"
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.12",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "addcc88cafb8df1e6335c2d28a21d68bc8a589e3267972cc5da04f86af767906",
-    "reference_sha256": "26018e033ca4d80f1122e2c843e226ef9044522a99900e30d98beea2be8b3697",
+    "layout_sha256": "c6af755f2448a8eeb91fcc2c3c2efb43efd8aa39a7aaa3bbb74bd08e9c6d9984",
+    "reference_sha256": "0b7f72a341ac35739b68e85139a20b4a3c710a69444fe301c98605372b7ff1a3",
+    "reference_netlist_closure": [
+      {
+        "path": "design/netlist/io_slice.spice",
+        "scope": "repo",
+        "sha256": "0b7f72a341ac35739b68e85139a20b4a3c710a69444fe301c98605372b7ff1a3"
+      }
+    ],
     "extracted_netlist": null
   },
   "provenance": {
-    "klt_version": "0.7.1.dev1911+g02c9f6b8ebab",
-    "klayout_version": "0.30.12",
+    "klt_version": "0.10.11.dev116+g72919b52fe22",
+    "klt_git_commit": "72919b52fe224268ca88fc8307cce7d5667628fd",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@72919b52fe224268ca88fc8307cce7d5667628fd",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:46a68344acc0c5244cb708b89a8e4fd2cbc519f815dbea4d2b819f6fb9e81104",
+      "content_hash": "sha256:51626a28a93bbd1af90cb9d1192bbff85cb3d090e713038301eed79ed408b334",
       "released": false,
       "options": {
         "metal_top": "9K",
@@ -119,7 +228,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:addcc88cafb8df1e6335c2d28a21d68bc8a589e3267972cc5da04f86af767906",
+      "content_hash": "sha256:c6af755f2448a8eeb91fcc2c3c2efb43efd8aa39a7aaa3bbb74bd08e9c6d9984",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -159,297 +268,1359 @@
   "net_correspondence": [
     {
       "layout": "bl0",
+      "layout_id": 43,
+      "layout_structural_id": "$38.s,$88.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 0.685,
+          "bottom": 46.04,
+          "right": 0.905,
+          "top": 46.26
+        }
+      },
       "reference": "BL0",
+      "reference_id": 16,
+      "reference_structural_id": "XMB0.N.d,XMB0.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "bl1",
+      "layout_id": 44,
+      "layout_structural_id": "$39.d,$89.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.285,
+          "bottom": 46.04,
+          "right": 3.505,
+          "top": 46.26
+        }
+      },
       "reference": "BL1",
+      "reference_id": 17,
+      "reference_structural_id": "XMB1.N.d,XMB1.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "bl2",
+      "layout_id": 45,
+      "layout_structural_id": "$43.s,$94.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.585,
+          "bottom": 46.04,
+          "right": 4.805,
+          "top": 46.26
+        }
+      },
       "reference": "BL2",
+      "reference_id": 18,
+      "reference_structural_id": "XMB2.N.d,XMB2.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "bl3",
+      "layout_id": 46,
+      "layout_structural_id": "$44.d,$95.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 7.185,
+          "bottom": 46.04,
+          "right": 7.405,
+          "top": 46.26
+        }
+      },
       "reference": "BL3",
+      "reference_id": 19,
+      "reference_structural_id": "XMB3.N.d,XMB3.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "blb0",
+      "layout_id": 47,
+      "layout_structural_id": "$47.s,$96.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.485,
+          "bottom": 46.04,
+          "right": 8.705,
+          "top": 46.26
+        }
+      },
       "reference": "BLB0",
+      "reference_id": 20,
+      "reference_structural_id": "XMN0.N.d,XMN0.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "blb1",
+      "layout_id": 48,
+      "layout_structural_id": "$48.d,$97.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 11.085,
+          "bottom": 46.04,
+          "right": 11.305,
+          "top": 46.26
+        }
+      },
       "reference": "BLB1",
+      "reference_id": 21,
+      "reference_structural_id": "XMN1.N.d,XMN1.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "blb2",
+      "layout_id": 49,
+      "layout_structural_id": "$49.s,$98.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 12.385,
+          "bottom": 46.04,
+          "right": 12.605,
+          "top": 46.26
+        }
+      },
       "reference": "BLB2",
+      "reference_id": 22,
+      "reference_structural_id": "XMN2.N.d,XMN2.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "blb3",
+      "layout_id": 50,
+      "layout_structural_id": "$50.d,$99.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 14.985,
+          "bottom": 46.04,
+          "right": 15.205,
+          "top": 46.26
+        }
+      },
       "reference": "BLB3",
+      "reference_id": 23,
+      "reference_structural_id": "XMN3.N.d,XMN3.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "clk",
+      "layout_id": 10,
+      "layout_structural_id": "$1.g,$11.g,$51.g,$61.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.255,
+          "bottom": 1.52,
+          "right": 1.635,
+          "top": 8.23
+        }
+      },
       "reference": "CLK",
+      "reference_id": 10,
+      "reference_structural_id": "XFD.XCKB.N.g,XFD.XCKB.P.g,XFW.XCKB.N.g,XFW.XCKB.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "csel0",
+      "layout_id": 51,
+      "layout_structural_id": "$38.g,$47.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.255,
+          "bottom": 52.46,
+          "right": 1.635,
+          "top": 55.68
+        }
+      },
       "reference": "CSEL0",
+      "reference_id": 0,
+      "reference_structural_id": "XMB0.N.g,XMN0.N.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "csel1",
+      "layout_id": 52,
+      "layout_structural_id": "$39.g,$48.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 2.555,
+          "bottom": 52.46,
+          "right": 2.935,
+          "top": 55.68
+        }
+      },
       "reference": "CSEL1",
+      "reference_id": 1,
+      "reference_structural_id": "XMB1.N.g,XMN1.N.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "csel2",
+      "layout_id": 56,
+      "layout_structural_id": "$43.g,$49.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.155,
+          "bottom": 52.46,
+          "right": 5.535,
+          "top": 55.68
+        }
+      },
       "reference": "CSEL2",
+      "reference_id": 2,
+      "reference_structural_id": "XMB2.N.g,XMN2.N.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "csel3",
+      "layout_id": 57,
+      "layout_structural_id": "$44.g,$50.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.455,
+          "bottom": 52.46,
+          "right": 6.835,
+          "top": 55.68
+        }
+      },
       "reference": "CSEL3",
+      "reference_id": 3,
+      "reference_structural_id": "XMB3.N.g,XMN3.N.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "cseln0",
+      "layout_id": 54,
+      "layout_structural_id": "$88.g,$96.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.255,
+          "bottom": 45.72,
+          "right": 1.635,
+          "top": 49.59
+        }
+      },
       "reference": "CSELN0",
+      "reference_id": 4,
+      "reference_structural_id": "XMB0.P.g,XMN0.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "cseln1",
+      "layout_id": 55,
+      "layout_structural_id": "$89.g,$97.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 2.555,
+          "bottom": 45.72,
+          "right": 2.935,
+          "top": 49.59
+        }
+      },
       "reference": "CSELN1",
+      "reference_id": 5,
+      "reference_structural_id": "XMB1.P.g,XMN1.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "cseln2",
+      "layout_id": 42,
+      "layout_structural_id": "$94.g,$98.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.155,
+          "bottom": 45.72,
+          "right": 5.535,
+          "top": 49.59
+        }
+      },
       "reference": "CSELN2",
+      "reference_id": 6,
+      "reference_structural_id": "XMB2.P.g,XMN2.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "cseln3",
+      "layout_id": 53,
+      "layout_structural_id": "$95.g,$99.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.455,
+          "bottom": 45.72,
+          "right": 6.835,
+          "top": 49.59
+        }
+      },
       "reference": "CSELN3",
+      "reference_id": 7,
+      "reference_structural_id": "XMB3.P.g,XMN3.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "\\$9",
+      "layout_id": 8,
+      "layout_structural_id": "$25.g,$34.g,$58.s,$59.g,$73.g,$8.s,$84.g,$9.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.855,
+          "bottom": 18.42,
+          "right": 4.235,
+          "top": 25.78
+        }
+      },
       "reference": "DQ",
+      "reference_id": 28,
+      "reference_structural_id": "XFD.XNS.N.d,XFD.XNS.P.d,XFD.XSF.N.g,XFD.XSF.P.g,XWD.XDN.N.g,XWD.XDN.P.g,XWD.XPL.N2.g,XWD.XPL.P2.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$10",
+      "layout_id": 9,
+      "layout_structural_id": "$10.s,$59.d,$60.s,$9.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 15.635,
+          "bottom": 1.84,
+          "right": 15.855,
+          "top": 2.06
+        }
+      },
       "reference": "DQB",
+      "reference_id": 29,
+      "reference_structural_id": "XFD.XSF.N.d,XFD.XSF.P.d,XFD.XTSF.N.d,XFD.XTSF.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "d_in",
+      "layout_id": 3,
+      "layout_structural_id": "$3.s,$53.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.935,
+          "bottom": 1.84,
+          "right": 4.155,
+          "top": 2.06
+        }
+      },
       "reference": "D_IN",
+      "reference_id": 8,
+      "reference_structural_id": "XFD.XTM.N.d,XFD.XTM.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "\\$31",
+      "layout_id": 29,
+      "layout_structural_id": "$26.s,$38.d,$39.s,$40.s,$41.g,$43.d,$44.s,$45.s,$76.s,$88.d,$89.s,$90.d,$91.s,$93.g,$94.d,$95.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 2.555,
+          "bottom": 35.97,
+          "right": 2.935,
+          "top": 37.89
+        }
+      },
       "reference": "MBL",
+      "reference_id": 26,
+      "reference_structural_id": "XFQ.XTM.N.d,XFQ.XTM.P.d,XMB0.N.s,XMB0.P.s,XMB1.N.s,XMB1.P.s,XMB2.N.s,XMB2.P.s,XMB3.N.s,XMB3.P.s,XSA.NA.d,XSA.NB.g,XSA.PA.d,XSA.PB.g,XSA.PE1.d,XWD.NWL.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$41",
+      "layout_id": 39,
+      "layout_structural_id": "$40.g,$41.d,$46.d,$47.d,$48.s,$49.d,$50.s,$90.g,$92.d,$93.s,$96.d,$97.s,$98.d,$99.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.255,
+          "bottom": 35.97,
+          "right": 1.635,
+          "top": 43.98
+        }
+      },
       "reference": "MBLB",
+      "reference_id": 27,
+      "reference_structural_id": "XMN0.N.s,XMN0.P.s,XMN1.N.s,XMN1.P.s,XMN2.N.s,XMN2.P.s,XMN3.N.s,XMN3.P.s,XSA.NA.g,XSA.NB.d,XSA.PA.g,XSA.PB.d,XSA.PE2.d,XWD.NWR.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$38",
+      "layout_id": 36,
+      "layout_structural_id": "$36.d,$37.s,$86.d,$87.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 15.635,
+          "bottom": 27.84,
+          "right": 15.855,
+          "top": 28.06
+        }
+      },
       "reference": "QNC",
+      "reference_id": 32,
+      "reference_structural_id": "XFQ.XSF.N.d,XFQ.XSF.P.d,XFQ.XTSF.N.d,XFQ.XTSF.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "q_clk",
+      "layout_id": 37,
+      "layout_structural_id": "$21.g,$74.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.255,
+          "bottom": 27.52,
+          "right": 1.635,
+          "top": 34.23
+        }
+      },
       "reference": "Q_CLK",
+      "reference_id": 11,
+      "reference_structural_id": "XFQ.XCKB.N.g,XFQ.XCKB.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "q_out",
+      "layout_id": 12,
+      "layout_structural_id": "$35.s,$36.g,$85.s,$86.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 14.905,
+          "bottom": 27.52,
+          "right": 15.285,
+          "top": 34.23
+        }
+      },
       "reference": "Q_OUT",
+      "reference_id": 15,
+      "reference_structural_id": "XFQ.XNS.N.d,XFQ.XNS.P.d,XFQ.XSF.N.g,XFQ.XSF.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "s_en",
+      "layout_id": 40,
+      "layout_structural_id": "$42.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.155,
+          "bottom": 35.97,
+          "right": 5.535,
+          "top": 39.19
+        }
+      },
       "reference": "S_EN",
+      "reference_id": 12,
+      "reference_structural_id": "XSA.NT.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "VDD",
+      "layout_id": 11,
+      "layout_structural_id": "$51.b,$51.d,$52.b,$52.s,$53.b,$54.b,$55.b,$55.d,$56.b,$56.s,$57.b,$58.b,$58.d,$59.b,$59.s,$60.b,$61.b,$61.d,$62.b,$62.s,$63.b,$64.b,$65.b,$65.d,$66.b,$66.s,$67.b,$68.b,$68.d,$69.b,$69.s,$70.b,$71.b,$71.s,$72.b,$73.b,$74.b,$74.d,$75.b,$75.s,$76.b,$77.b,$78.b,$78.s,$79.b,$80.b,$81.b,$81.d,$82.b,$82.s,$83.b,$84.b,$84.d,$85.b,$85.d,$86.b,$86.s,$87.b,$88.b,$89.b,$90.b,$90.s,$91.b,$91.d,$92.b,$92.s,$93.b,$93.d,$94.b,$95.b,$96.b,$97.b,$98.b,$99.b",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 0.685,
+          "bottom": 8.99,
+          "right": 0.905,
+          "top": 9.21
+        }
+      },
       "reference": "VDD",
+      "reference_id": 24,
+      "reference_structural_id": "XFD.XCKB.P.b,XFD.XCKB.P.s,XFD.XCKP.P.b,XFD.XCKP.P.s,XFD.XMF.P.b,XFD.XMF.P.s,XFD.XNM.P.b,XFD.XNM.P.s,XFD.XNS.P.b,XFD.XNS.P.s,XFD.XSF.P.b,XFD.XSF.P.s,XFD.XTM.P.b,XFD.XTMF.P.b,XFD.XTS.P.b,XFD.XTSF.P.b,XFQ.XCKB.P.b,XFQ.XCKB.P.s,XFQ.XCKP.P.b,XFQ.XCKP.P.s,XFQ.XMF.P.b,XFQ.XMF.P.s,XFQ.XNM.P.b,XFQ.XNM.P.s,XFQ.XNS.P.b,XFQ.XNS.P.s,XFQ.XSF.P.b,XFQ.XSF.P.s,XFQ.XTM.P.b,XFQ.XTMF.P.b,XFQ.XTS.P.b,XFQ.XTSF.P.b,XFW.XCKB.P.b,XFW.XCKB.P.s,XFW.XCKP.P.b,XFW.XCKP.P.s,XFW.XMF.P.b,XFW.XMF.P.s,XFW.XNM.P.b,XFW.XNM.P.s,XFW.XNS.P.b,XFW.XNS.P.s,XFW.XSF.P.b,XFW.XSF.P.s,XFW.XTM.P.b,XFW.XTMF.P.b,XFW.XTS.P.b,XFW.XTSF.P.b,XMB0.P.b,XMB1.P.b,XMB2.P.b,XMB3.P.b,XMN0.P.b,XMN1.P.b,XMN2.P.b,XMN3.P.b,XSA.PA.b,XSA.PA.s,XSA.PB.b,XSA.PB.s,XSA.PE1.b,XSA.PE1.s,XSA.PE2.b,XSA.PE2.s,XWD.XDN.P.b,XWD.XDN.P.s,XWD.XPL.P0.b,XWD.XPL.P0.s,XWD.XPL.P1.b,XWD.XPL.P2.b,XWD.XPR.P0.b,XWD.XPR.P0.s,XWD.XPR.P1.b,XWD.XPR.P2.b",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "VSS",
+      "layout_id": 58,
+      "layout_structural_id": "$1.b,$1.d,$10.b,$11.b,$11.d,$12.b,$12.s,$13.b,$14.b,$15.b,$15.d,$16.b,$16.s,$17.b,$18.b,$18.d,$19.b,$19.s,$2.b,$2.s,$20.b,$21.b,$21.d,$22.b,$22.s,$23.b,$23.d,$24.b,$24.s,$25.b,$25.d,$26.b,$27.b,$28.b,$28.d,$29.b,$29.s,$3.b,$30.b,$30.d,$31.b,$31.d,$32.b,$32.s,$33.b,$34.b,$34.d,$35.b,$35.d,$36.b,$36.s,$37.b,$38.b,$39.b,$4.b,$40.b,$41.b,$42.b,$42.d,$43.b,$44.b,$45.b,$45.d,$46.b,$46.s,$47.b,$48.b,$49.b,$5.b,$5.d,$50.b,$6.b,$6.s,$7.b,$8.b,$8.d,$9.b,$9.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 0.685,
+          "bottom": 0.54,
+          "right": 0.905,
+          "top": 0.76
+        }
+      },
       "reference": "VSS",
+      "reference_id": 25,
+      "reference_structural_id": "XFD.XCKB.N.b,XFD.XCKB.N.s,XFD.XCKP.N.b,XFD.XCKP.N.s,XFD.XMF.N.b,XFD.XMF.N.s,XFD.XNM.N.b,XFD.XNM.N.s,XFD.XNS.N.b,XFD.XNS.N.s,XFD.XSF.N.b,XFD.XSF.N.s,XFD.XTM.N.b,XFD.XTMF.N.b,XFD.XTS.N.b,XFD.XTSF.N.b,XFQ.XCKB.N.b,XFQ.XCKB.N.s,XFQ.XCKP.N.b,XFQ.XCKP.N.s,XFQ.XMF.N.b,XFQ.XMF.N.s,XFQ.XNM.N.b,XFQ.XNM.N.s,XFQ.XNS.N.b,XFQ.XNS.N.s,XFQ.XSF.N.b,XFQ.XSF.N.s,XFQ.XTM.N.b,XFQ.XTMF.N.b,XFQ.XTS.N.b,XFQ.XTSF.N.b,XFW.XCKB.N.b,XFW.XCKB.N.s,XFW.XCKP.N.b,XFW.XCKP.N.s,XFW.XMF.N.b,XFW.XMF.N.s,XFW.XNM.N.b,XFW.XNM.N.s,XFW.XNS.N.b,XFW.XNS.N.s,XFW.XSF.N.b,XFW.XSF.N.s,XFW.XTM.N.b,XFW.XTMF.N.b,XFW.XTS.N.b,XFW.XTSF.N.b,XMB0.N.b,XMB1.N.b,XMB2.N.b,XMB3.N.b,XMN0.N.b,XMN1.N.b,XMN2.N.b,XMN3.N.b,XSA.NA.b,XSA.NB.b,XSA.NT.b,XSA.NT.s,XWD.NWL.b,XWD.NWL.s,XWD.NWR.b,XWD.NWR.s,XWD.XDN.N.b,XWD.XDN.N.s,XWD.XPL.N0.b,XWD.XPL.N0.s,XWD.XPL.N1.b,XWD.XPL.N1.s,XWD.XPL.N2.b,XWD.XPL.N2.s,XWD.XPR.N0.b,XWD.XPR.N0.s,XWD.XPR.N1.b,XWD.XPR.N1.s,XWD.XPR.N2.b,XWD.XPR.N2.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "wen_in",
+      "layout_id": 0,
+      "layout_structural_id": "$13.s,$63.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.935,
+          "bottom": 10.29,
+          "right": 4.155,
+          "top": 10.51
+        }
+      },
       "reference": "WEN_IN",
+      "reference_id": 9,
+      "reference_structural_id": "XFW.XTM.N.d,XFW.XTM.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
-      "layout": "wl_en_n",
-      "reference": "WL_EN_N",
+      "layout": "wl_en",
+      "layout_id": 41,
+      "layout_structural_id": "$91.g,$92.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 2.555,
+          "bottom": 42.06,
+          "right": 2.935,
+          "top": 43.98
+        }
+      },
+      "reference": "WL_EN",
+      "reference_id": 13,
+      "reference_structural_id": "XSA.PE1.g,XSA.PE2.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "wpn",
+      "layout_id": 24,
+      "layout_structural_id": "$24.g,$29.g,$72.g,$79.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 2.555,
+          "bottom": 18.42,
+          "right": 2.935,
+          "top": 25.78
+        }
+      },
       "reference": "WPN",
+      "reference_id": 14,
+      "reference_structural_id": "XWD.XPL.N1.g,XWD.XPL.P1.g,XWD.XPR.N1.g,XWD.XPR.P1.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "\\$21",
+      "layout_id": 20,
+      "layout_structural_id": "$18.s,$19.g,$23.g,$28.g,$68.s,$69.g,$71.g,$78.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.255,
+          "bottom": 18.42,
+          "right": 1.635,
+          "top": 25.78
+        }
+      },
       "reference": "WQ",
+      "reference_id": 30,
+      "reference_structural_id": "XFW.XNS.N.d,XFW.XNS.P.d,XFW.XSF.N.g,XFW.XSF.P.g,XWD.XPL.N0.g,XWD.XPL.P0.g,XWD.XPR.N0.g,XWD.XPR.P0.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$20",
+      "layout_id": 19,
+      "layout_structural_id": "$19.d,$20.s,$69.d,$70.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 15.635,
+          "bottom": 10.29,
+          "right": 15.855,
+          "top": 10.51
+        }
+      },
       "reference": "WQB",
+      "reference_id": 31,
+      "reference_structural_id": "XFW.XSF.N.d,XFW.XSF.P.d,XFW.XTSF.N.d,XFW.XTSF.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$2",
+      "layout_id": 1,
+      "layout_structural_id": "$1.s,$10.g,$2.g,$3.g,$51.s,$52.g,$54.g,$57.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 2.555,
+          "bottom": 1.52,
+          "right": 2.935,
+          "top": 8.23
+        }
+      },
       "reference": "XFD_CKB",
+      "reference_id": 33,
+      "reference_structural_id": "XFD.XCKB.N.d,XFD.XCKB.P.d,XFD.XCKP.N.g,XFD.XCKP.P.g,XFD.XTM.N.g,XFD.XTMF.P.g,XFD.XTS.P.g,XFD.XTSF.N.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$3",
+      "layout_id": 2,
+      "layout_structural_id": "$2.d,$4.g,$52.d,$53.g,$60.g,$7.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 6.31,
+          "right": 4.885,
+          "top": 8.23
+        }
+      },
       "reference": "XFD_CKP",
+      "reference_id": 34,
+      "reference_structural_id": "XFD.XCKP.N.d,XFD.XCKP.P.d,XFD.XTM.P.g,XFD.XTMF.N.g,XFD.XTS.N.g,XFD.XTSF.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$5",
+      "layout_id": 4,
+      "layout_structural_id": "$3.d,$4.s,$53.d,$54.s,$56.g,$6.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.705,
+          "bottom": 1.52,
+          "right": 10.085,
+          "top": 8.23
+        }
+      },
       "reference": "XFD_M",
+      "reference_id": 35,
+      "reference_structural_id": "XFD.XNM.N.g,XFD.XNM.P.g,XFD.XTM.N.s,XFD.XTM.P.s,XFD.XTMF.N.s,XFD.XTMF.P.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$6",
+      "layout_id": 5,
+      "layout_structural_id": "$4.d,$5.s,$54.d,$55.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.535,
+          "bottom": 1.84,
+          "right": 6.755,
+          "top": 2.06
+        }
+      },
       "reference": "XFD_MF",
+      "reference_id": 37,
+      "reference_structural_id": "XFD.XMF.N.d,XFD.XMF.P.d,XFD.XTMF.N.d,XFD.XTMF.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$7",
+      "layout_id": 6,
+      "layout_structural_id": "$5.g,$55.g,$56.d,$57.s,$6.d,$7.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.405,
+          "bottom": 1.52,
+          "right": 8.785,
+          "top": 8.23
+        }
+      },
       "reference": "XFD_NM",
+      "reference_id": 36,
+      "reference_structural_id": "XFD.XMF.N.g,XFD.XMF.P.g,XFD.XNM.N.d,XFD.XNM.P.d,XFD.XTS.N.d,XFD.XTS.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$8",
+      "layout_id": 7,
+      "layout_structural_id": "$10.d,$57.d,$58.g,$60.d,$7.d,$8.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 13.605,
+          "bottom": 1.52,
+          "right": 13.985,
+          "top": 8.23
+        }
+      },
       "reference": "XFD_S",
+      "reference_id": 38,
+      "reference_structural_id": "XFD.XNS.N.g,XFD.XNS.P.g,XFD.XTS.N.s,XFD.XTS.P.s,XFD.XTSF.N.s,XFD.XTSF.P.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$32",
+      "layout_id": 30,
+      "layout_structural_id": "$21.s,$22.g,$26.g,$37.g,$74.s,$75.g,$77.g,$83.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 2.555,
+          "bottom": 27.52,
+          "right": 2.935,
+          "top": 34.23
+        }
+      },
       "reference": "XFQ_CKB",
+      "reference_id": 45,
+      "reference_structural_id": "XFQ.XCKB.N.d,XFQ.XCKB.P.d,XFQ.XCKP.N.g,XFQ.XCKP.P.g,XFQ.XTM.N.g,XFQ.XTMF.P.g,XFQ.XTS.P.g,XFQ.XTSF.N.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$36",
+      "layout_id": 34,
+      "layout_structural_id": "$22.d,$27.g,$33.g,$75.d,$76.g,$87.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 27.52,
+          "right": 4.885,
+          "top": 29.44
+        }
+      },
       "reference": "XFQ_CKP",
+      "reference_id": 46,
+      "reference_structural_id": "XFQ.XCKP.N.d,XFQ.XCKP.P.d,XFQ.XTM.P.g,XFQ.XTMF.N.g,XFQ.XTS.N.g,XFQ.XTSF.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$33",
+      "layout_id": 31,
+      "layout_structural_id": "$26.d,$27.s,$32.g,$76.d,$77.s,$82.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.705,
+          "bottom": 27.52,
+          "right": 10.085,
+          "top": 34.23
+        }
+      },
       "reference": "XFQ_M",
+      "reference_id": 47,
+      "reference_structural_id": "XFQ.XNM.N.g,XFQ.XNM.P.g,XFQ.XTM.N.s,XFQ.XTM.P.s,XFQ.XTMF.N.s,XFQ.XTMF.P.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$34",
+      "layout_id": 32,
+      "layout_structural_id": "$27.d,$31.s,$77.d,$81.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.535,
+          "bottom": 27.84,
+          "right": 6.755,
+          "top": 28.06
+        }
+      },
       "reference": "XFQ_MF",
+      "reference_id": 49,
+      "reference_structural_id": "XFQ.XMF.N.d,XFQ.XMF.P.d,XFQ.XTMF.N.d,XFQ.XTMF.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$35",
+      "layout_id": 33,
+      "layout_structural_id": "$31.g,$32.d,$33.s,$81.g,$82.d,$83.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.405,
+          "bottom": 27.52,
+          "right": 8.785,
+          "top": 34.23
+        }
+      },
       "reference": "XFQ_NM",
+      "reference_id": 48,
+      "reference_structural_id": "XFQ.XMF.N.g,XFQ.XMF.P.g,XFQ.XNM.N.d,XFQ.XNM.P.d,XFQ.XTS.N.d,XFQ.XTS.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$37",
+      "layout_id": 35,
+      "layout_structural_id": "$33.d,$35.g,$37.d,$83.d,$85.g,$87.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 13.605,
+          "bottom": 27.52,
+          "right": 13.985,
+          "top": 34.23
+        }
+      },
       "reference": "XFQ_S",
+      "reference_id": 50,
+      "reference_structural_id": "XFQ.XNS.N.g,XFQ.XNS.P.g,XFQ.XTS.N.s,XFQ.XTS.P.s,XFQ.XTSF.N.s,XFQ.XTSF.P.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$15",
+      "layout_id": 14,
+      "layout_structural_id": "$11.s,$12.g,$13.g,$20.g,$61.s,$62.g,$64.g,$67.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 2.555,
+          "bottom": 9.97,
+          "right": 2.935,
+          "top": 16.68
+        }
+      },
       "reference": "XFW_CKB",
+      "reference_id": 39,
+      "reference_structural_id": "XFW.XCKB.N.d,XFW.XCKB.P.d,XFW.XCKP.N.g,XFW.XCKP.P.g,XFW.XTM.N.g,XFW.XTMF.P.g,XFW.XTS.P.g,XFW.XTSF.N.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$14",
+      "layout_id": 13,
+      "layout_structural_id": "$12.d,$14.g,$17.g,$62.d,$63.g,$70.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 9.97,
+          "right": 4.885,
+          "top": 11.89
+        }
+      },
       "reference": "XFW_CKP",
+      "reference_id": 40,
+      "reference_structural_id": "XFW.XCKP.N.d,XFW.XCKP.P.d,XFW.XTM.P.g,XFW.XTMF.N.g,XFW.XTS.N.g,XFW.XTSF.P.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$16",
+      "layout_id": 15,
+      "layout_structural_id": "$13.d,$14.s,$16.g,$63.d,$64.s,$66.g",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.705,
+          "bottom": 9.97,
+          "right": 10.085,
+          "top": 16.68
+        }
+      },
       "reference": "XFW_M",
+      "reference_id": 41,
+      "reference_structural_id": "XFW.XNM.N.g,XFW.XNM.P.g,XFW.XTM.N.s,XFW.XTM.P.s,XFW.XTMF.N.s,XFW.XTMF.P.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$17",
+      "layout_id": 16,
+      "layout_structural_id": "$14.d,$15.s,$64.d,$65.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.535,
+          "bottom": 10.29,
+          "right": 6.755,
+          "top": 10.51
+        }
+      },
       "reference": "XFW_MF",
+      "reference_id": 43,
+      "reference_structural_id": "XFW.XMF.N.d,XFW.XMF.P.d,XFW.XTMF.N.d,XFW.XTMF.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$18",
+      "layout_id": 17,
+      "layout_structural_id": "$15.g,$16.d,$17.s,$65.g,$66.d,$67.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.405,
+          "bottom": 9.97,
+          "right": 8.785,
+          "top": 16.68
+        }
+      },
       "reference": "XFW_NM",
+      "reference_id": 42,
+      "reference_structural_id": "XFW.XMF.N.g,XFW.XMF.P.g,XFW.XNM.N.d,XFW.XNM.P.d,XFW.XTS.N.d,XFW.XTS.P.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$19",
+      "layout_id": 18,
+      "layout_structural_id": "$17.d,$18.g,$20.d,$67.d,$68.g,$70.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 13.605,
+          "bottom": 9.97,
+          "right": 13.985,
+          "top": 16.68
+        }
+      },
       "reference": "XFW_S",
+      "reference_id": 44,
+      "reference_structural_id": "XFW.XNS.N.g,XFW.XNS.P.g,XFW.XTS.N.s,XFW.XTS.P.s,XFW.XTSF.N.s,XFW.XTSF.P.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$40",
+      "layout_id": 38,
+      "layout_structural_id": "$40.d,$41.s,$42.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.985,
+          "bottom": 36.29,
+          "right": 2.205,
+          "top": 36.51
+        }
+      },
       "reference": "XSA_TAIL",
+      "reference_id": 58,
+      "reference_structural_id": "XSA.NA.s,XSA.NB.s,XSA.NT.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$25",
+      "layout_id": 23,
+      "layout_structural_id": "$30.g,$34.s,$80.g,$84.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.055,
+          "bottom": 18.42,
+          "right": 9.435,
+          "top": 25.78
+        }
+      },
       "reference": "XWD_DN",
+      "reference_id": 53,
+      "reference_structural_id": "XWD.XDN.N.d,XWD.XDN.P.d,XWD.XPR.N2.g,XWD.XPR.P2.g",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$23",
+      "layout_id": 21,
+      "layout_structural_id": "$23.s,$24.d,$25.s,$45.g,$73.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 7.755,
+          "bottom": 35.97,
+          "right": 8.135,
+          "top": 38.54
+        }
+      },
       "reference": "XWD_PL",
+      "reference_id": 51,
+      "reference_structural_id": "XWD.NWL.g,XWD.XPL.N0.d,XWD.XPL.N1.d,XWD.XPL.N2.d,XWD.XPL.P2.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$24",
+      "layout_id": 22,
+      "layout_structural_id": "$28.s,$29.d,$30.s,$46.g,$80.d",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.055,
+          "bottom": 35.97,
+          "right": 9.435,
+          "top": 38.54
+        }
+      },
       "reference": "XWD_PR",
+      "reference_id": 52,
+      "reference_structural_id": "XWD.NWR.g,XWD.XPR.N0.d,XWD.XPR.N1.d,XWD.XPR.N2.d,XWD.XPR.P2.d",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$27",
+      "layout_id": 25,
+      "layout_structural_id": "$71.d,$72.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.985,
+          "bottom": 23.94,
+          "right": 2.205,
+          "top": 24.16
+        }
+      },
       "reference": "XWD_XPL_T1",
+      "reference_id": 54,
+      "reference_structural_id": "XWD.XPL.P0.d,XWD.XPL.P1.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$28",
+      "layout_id": 26,
+      "layout_structural_id": "$72.d,$73.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.285,
+          "bottom": 23.94,
+          "right": 3.505,
+          "top": 24.16
+        }
+      },
       "reference": "XWD_XPL_T2",
+      "reference_id": 55,
+      "reference_structural_id": "XWD.XPL.P1.d,XWD.XPL.P2.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$29",
+      "layout_id": 27,
+      "layout_structural_id": "$78.d,$79.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 7.185,
+          "bottom": 23.94,
+          "right": 7.405,
+          "top": 24.16
+        }
+      },
       "reference": "XWD_XPR_T1",
+      "reference_id": 56,
+      "reference_structural_id": "XWD.XPR.P0.d,XWD.XPR.P1.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$30",
+      "layout_id": 28,
+      "layout_structural_id": "$79.d,$80.s",
+      "layout_circuit": "io_slice",
+      "layout_anchor": {
+        "cell": "io_slice",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.485,
+          "bottom": 23.94,
+          "right": 8.705,
+          "top": 24.16
+        }
+      },
       "reference": "XWD_XPR_T2",
+      "reference_id": 57,
+      "reference_structural_id": "XWD.XPR.P1.d,XWD.XPR.P2.s",
+      "reference_circuit": "IO_SLICE",
+      "reference_anchor": null,
       "pin": false
     }
   ]

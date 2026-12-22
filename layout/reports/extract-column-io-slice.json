@@ -1,12 +1,18 @@
 {
-  "schema_version": 3,
-  "file": "layout/periphery/column/io_slice.gds",
+  "schema_version": 8,
+  "file": {
+    "path": "layout/periphery/column/io_slice.gds",
+    "scope": "repo"
+  },
   "deck": "gf180mcu",
   "top": "io_slice",
   "dbu_um": 0.001,
-  "netlist_path": "io_slice.spice",
-  "netlist_sha256": "3b659c3c5d47ed53ea24f81df8c7974d04d64f2325a671cd9214d07cd73aebc0",
-  "netlist_normalized_sha256": "cb3cc09fd13e149fd52b7b19fcdb5c5dfe3992b234cc74aa039adf30ab1979c6",
+  "netlist_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "netlist_sha256": "d4ef86110415b7a0aa86858cd7f53c13881b764b60feba713792147ee1c89044",
+  "netlist_normalized_sha256": "8f71767c7a0928bcc60a9a6357a2703df1b6b3c0d924b8e499b249e5416f5134",
   "status": "extracted",
   "device_count": 99,
   "net_count": 59,
@@ -23,9 +29,24 @@
     "pfet",
     "bjt",
     "cap_mim_2f0_m4m5_noshield",
+    "cap_nmos_03v3",
+    "cap_nmos_03v3_dn",
+    "cap_pmos_03v3",
+    "cap_pmos_03v3_dn",
+    "cap_nmos_06v0",
+    "cap_nmos_06v0_dn",
+    "cap_pmos_06v0",
+    "cap_pmos_06v0_dn",
+    "cap_nmos_03v3_b",
+    "cap_pmos_03v3_b",
+    "cap_nmos_06v0_b",
+    "cap_pmos_06v0_b",
     "resistor",
     "diode_nd2ps_06v0",
-    "diode_pd2nw_06v0"
+    "diode_pd2nw_06v0",
+    "diode_nd2ps_03v3",
+    "diode_pd2nw_03v3",
+    "sc_diode"
   ],
   "devices": [
     {
@@ -1743,7 +1764,7 @@
       "class": "pfet",
       "nets": {
         "s": "\\$31",
-        "g": "wl_en_n",
+        "g": "wl_en",
         "d": "VDD",
         "b": "VDD"
       },
@@ -1762,7 +1783,7 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "wl_en_n",
+        "g": "wl_en",
         "d": "\\$41",
         "b": "VDD"
       },
@@ -1915,6 +1936,7 @@
       "name": "VDD",
       "pin": true,
       "device_count": 74,
+      "structural_id": null,
       "net_id": 12,
       "pin_index": 0,
       "label_positions_um": [
@@ -1939,6 +1961,7 @@
       "name": "VSS",
       "pin": true,
       "device_count": 78,
+      "structural_id": null,
       "net_id": 60,
       "pin_index": 1,
       "label_positions_um": [
@@ -1968,6 +1991,7 @@
       "name": "\\$10",
       "pin": false,
       "device_count": 4,
+      "structural_id": "$anon<$10.s,$59.d,$60.s,$9.d>",
       "net_id": 10,
       "pin_index": null,
       "label_positions_um": []
@@ -1976,6 +2000,7 @@
       "name": "\\$14",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$12.d,$14.g,$17.g,$62.d,$63.g,$70.g>",
       "net_id": 14,
       "pin_index": null,
       "label_positions_um": []
@@ -1984,6 +2009,7 @@
       "name": "\\$15",
       "pin": false,
       "device_count": 8,
+      "structural_id": "$anon<$11.s,$12.g,$13.g,$20.g,$61.s,$62.g,$64.g,$67.g>",
       "net_id": 15,
       "pin_index": null,
       "label_positions_um": []
@@ -1992,6 +2018,7 @@
       "name": "\\$16",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$13.d,$14.s,$16.g,$63.d,$64.s,$66.g>",
       "net_id": 16,
       "pin_index": null,
       "label_positions_um": []
@@ -2000,6 +2027,7 @@
       "name": "\\$17",
       "pin": false,
       "device_count": 4,
+      "structural_id": "$anon<$14.d,$15.s,$64.d,$65.s>",
       "net_id": 17,
       "pin_index": null,
       "label_positions_um": []
@@ -2008,6 +2036,7 @@
       "name": "\\$18",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$15.g,$16.d,$17.s,$65.g,$66.d,$67.s>",
       "net_id": 18,
       "pin_index": null,
       "label_positions_um": []
@@ -2016,6 +2045,7 @@
       "name": "\\$19",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$17.d,$18.g,$20.d,$67.d,$68.g,$70.d>",
       "net_id": 19,
       "pin_index": null,
       "label_positions_um": []
@@ -2024,6 +2054,7 @@
       "name": "\\$2",
       "pin": false,
       "device_count": 8,
+      "structural_id": "$anon<$1.s,$10.g,$2.g,$3.g,$51.s,$52.g,$54.g,$57.g>",
       "net_id": 2,
       "pin_index": null,
       "label_positions_um": []
@@ -2032,6 +2063,7 @@
       "name": "\\$20",
       "pin": false,
       "device_count": 4,
+      "structural_id": "$anon<$19.d,$20.s,$69.d,$70.s>",
       "net_id": 20,
       "pin_index": null,
       "label_positions_um": []
@@ -2040,6 +2072,7 @@
       "name": "\\$21",
       "pin": false,
       "device_count": 8,
+      "structural_id": "$anon<$18.s,$19.g,$23.g,$28.g,$68.s,$69.g,$71.g,$78.g>",
       "net_id": 21,
       "pin_index": null,
       "label_positions_um": []
@@ -2048,6 +2081,7 @@
       "name": "\\$23",
       "pin": false,
       "device_count": 5,
+      "structural_id": "$anon<$23.s,$24.d,$25.s,$45.g,$73.d>",
       "net_id": 23,
       "pin_index": null,
       "label_positions_um": []
@@ -2056,6 +2090,7 @@
       "name": "\\$24",
       "pin": false,
       "device_count": 5,
+      "structural_id": "$anon<$28.s,$29.d,$30.s,$46.g,$80.d>",
       "net_id": 24,
       "pin_index": null,
       "label_positions_um": []
@@ -2064,6 +2099,7 @@
       "name": "\\$25",
       "pin": false,
       "device_count": 4,
+      "structural_id": "$anon<$30.g,$34.s,$80.g,$84.s>",
       "net_id": 25,
       "pin_index": null,
       "label_positions_um": []
@@ -2072,6 +2108,7 @@
       "name": "\\$27",
       "pin": false,
       "device_count": 2,
+      "structural_id": "$anon<$71.d,$72.s>",
       "net_id": 27,
       "pin_index": null,
       "label_positions_um": []
@@ -2080,6 +2117,7 @@
       "name": "\\$28",
       "pin": false,
       "device_count": 2,
+      "structural_id": "$anon<$72.d,$73.s>",
       "net_id": 28,
       "pin_index": null,
       "label_positions_um": []
@@ -2088,6 +2126,7 @@
       "name": "\\$29",
       "pin": false,
       "device_count": 2,
+      "structural_id": "$anon<$78.d,$79.s>",
       "net_id": 29,
       "pin_index": null,
       "label_positions_um": []
@@ -2096,6 +2135,7 @@
       "name": "\\$3",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$2.d,$4.g,$52.d,$53.g,$60.g,$7.g>",
       "net_id": 3,
       "pin_index": null,
       "label_positions_um": []
@@ -2104,6 +2144,7 @@
       "name": "\\$30",
       "pin": false,
       "device_count": 2,
+      "structural_id": "$anon<$79.d,$80.s>",
       "net_id": 30,
       "pin_index": null,
       "label_positions_um": []
@@ -2112,6 +2153,7 @@
       "name": "\\$31",
       "pin": false,
       "device_count": 16,
+      "structural_id": "$anon<$26.s,$38.d,$39.s,$40.s,$41.g,$43.d,$44.s,$45.s,$76.s,$88.d,$89.s,$90.d,$91.s,$93.g,$94.d,$95.s>",
       "net_id": 31,
       "pin_index": null,
       "label_positions_um": []
@@ -2120,6 +2162,7 @@
       "name": "\\$32",
       "pin": false,
       "device_count": 8,
+      "structural_id": "$anon<$21.s,$22.g,$26.g,$37.g,$74.s,$75.g,$77.g,$83.g>",
       "net_id": 32,
       "pin_index": null,
       "label_positions_um": []
@@ -2128,6 +2171,7 @@
       "name": "\\$33",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$26.d,$27.s,$32.g,$76.d,$77.s,$82.g>",
       "net_id": 33,
       "pin_index": null,
       "label_positions_um": []
@@ -2136,6 +2180,7 @@
       "name": "\\$34",
       "pin": false,
       "device_count": 4,
+      "structural_id": "$anon<$27.d,$31.s,$77.d,$81.s>",
       "net_id": 34,
       "pin_index": null,
       "label_positions_um": []
@@ -2144,6 +2189,7 @@
       "name": "\\$35",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$31.g,$32.d,$33.s,$81.g,$82.d,$83.s>",
       "net_id": 35,
       "pin_index": null,
       "label_positions_um": []
@@ -2152,6 +2198,7 @@
       "name": "\\$36",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$22.d,$27.g,$33.g,$75.d,$76.g,$87.g>",
       "net_id": 36,
       "pin_index": null,
       "label_positions_um": []
@@ -2160,6 +2207,7 @@
       "name": "\\$37",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$33.d,$35.g,$37.d,$83.d,$85.g,$87.d>",
       "net_id": 37,
       "pin_index": null,
       "label_positions_um": []
@@ -2168,6 +2216,7 @@
       "name": "\\$38",
       "pin": false,
       "device_count": 4,
+      "structural_id": "$anon<$36.d,$37.s,$86.d,$87.s>",
       "net_id": 38,
       "pin_index": null,
       "label_positions_um": []
@@ -2176,6 +2225,7 @@
       "name": "\\$40",
       "pin": false,
       "device_count": 3,
+      "structural_id": "$anon<$40.d,$41.s,$42.s>",
       "net_id": 40,
       "pin_index": null,
       "label_positions_um": []
@@ -2184,6 +2234,7 @@
       "name": "\\$41",
       "pin": false,
       "device_count": 14,
+      "structural_id": "$anon<$40.g,$41.d,$46.d,$47.d,$48.s,$49.d,$50.s,$90.g,$92.d,$93.s,$96.d,$97.s,$98.d,$99.s>",
       "net_id": 41,
       "pin_index": null,
       "label_positions_um": []
@@ -2192,6 +2243,7 @@
       "name": "\\$5",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$3.d,$4.s,$53.d,$54.s,$56.g,$6.g>",
       "net_id": 5,
       "pin_index": null,
       "label_positions_um": []
@@ -2200,6 +2252,7 @@
       "name": "\\$6",
       "pin": false,
       "device_count": 4,
+      "structural_id": "$anon<$4.d,$5.s,$54.d,$55.s>",
       "net_id": 6,
       "pin_index": null,
       "label_positions_um": []
@@ -2208,6 +2261,7 @@
       "name": "\\$7",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$5.g,$55.g,$56.d,$57.s,$6.d,$7.s>",
       "net_id": 7,
       "pin_index": null,
       "label_positions_um": []
@@ -2216,6 +2270,7 @@
       "name": "\\$8",
       "pin": false,
       "device_count": 6,
+      "structural_id": "$anon<$10.d,$57.d,$58.g,$60.d,$7.d,$8.g>",
       "net_id": 8,
       "pin_index": null,
       "label_positions_um": []
@@ -2224,6 +2279,7 @@
       "name": "\\$9",
       "pin": false,
       "device_count": 8,
+      "structural_id": "$anon<$25.g,$34.g,$58.s,$59.g,$73.g,$8.s,$84.g,$9.g>",
       "net_id": 9,
       "pin_index": null,
       "label_positions_um": []
@@ -2232,6 +2288,7 @@
       "name": "bl0",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 45,
       "pin_index": 2,
       "label_positions_um": [
@@ -2246,6 +2303,7 @@
       "name": "bl1",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 46,
       "pin_index": 3,
       "label_positions_um": [
@@ -2260,6 +2318,7 @@
       "name": "bl2",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 47,
       "pin_index": 4,
       "label_positions_um": [
@@ -2274,6 +2333,7 @@
       "name": "bl3",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 48,
       "pin_index": 5,
       "label_positions_um": [
@@ -2288,6 +2348,7 @@
       "name": "blb0",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 49,
       "pin_index": 6,
       "label_positions_um": [
@@ -2302,6 +2363,7 @@
       "name": "blb1",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 50,
       "pin_index": 7,
       "label_positions_um": [
@@ -2316,6 +2378,7 @@
       "name": "blb2",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 51,
       "pin_index": 8,
       "label_positions_um": [
@@ -2330,6 +2393,7 @@
       "name": "blb3",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 52,
       "pin_index": 9,
       "label_positions_um": [
@@ -2344,6 +2408,7 @@
       "name": "clk",
       "pin": true,
       "device_count": 4,
+      "structural_id": null,
       "net_id": 11,
       "pin_index": 10,
       "label_positions_um": [
@@ -2358,6 +2423,7 @@
       "name": "csel0",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 53,
       "pin_index": 11,
       "label_positions_um": [
@@ -2372,6 +2438,7 @@
       "name": "csel1",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 54,
       "pin_index": 12,
       "label_positions_um": [
@@ -2386,6 +2453,7 @@
       "name": "csel2",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 58,
       "pin_index": 13,
       "label_positions_um": [
@@ -2400,6 +2468,7 @@
       "name": "csel3",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 59,
       "pin_index": 14,
       "label_positions_um": [
@@ -2414,6 +2483,7 @@
       "name": "cseln0",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 56,
       "pin_index": 15,
       "label_positions_um": [
@@ -2428,6 +2498,7 @@
       "name": "cseln1",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 57,
       "pin_index": 16,
       "label_positions_um": [
@@ -2442,6 +2513,7 @@
       "name": "cseln2",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 44,
       "pin_index": 17,
       "label_positions_um": [
@@ -2456,6 +2528,7 @@
       "name": "cseln3",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 55,
       "pin_index": 18,
       "label_positions_um": [
@@ -2470,6 +2543,7 @@
       "name": "d_in",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 4,
       "pin_index": 19,
       "label_positions_um": [
@@ -2484,6 +2558,7 @@
       "name": "q_clk",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 39,
       "pin_index": 20,
       "label_positions_um": [
@@ -2498,6 +2573,7 @@
       "name": "q_out",
       "pin": true,
       "device_count": 4,
+      "structural_id": null,
       "net_id": 13,
       "pin_index": 21,
       "label_positions_um": [
@@ -2512,6 +2588,7 @@
       "name": "s_en",
       "pin": true,
       "device_count": 1,
+      "structural_id": null,
       "net_id": 42,
       "pin_index": 22,
       "label_positions_um": [
@@ -2526,6 +2603,7 @@
       "name": "wen_in",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 1,
       "pin_index": 23,
       "label_positions_um": [
@@ -2537,14 +2615,15 @@
       ]
     },
     {
-      "name": "wl_en_n",
+      "name": "wl_en",
       "pin": true,
       "device_count": 2,
+      "structural_id": null,
       "net_id": 43,
       "pin_index": 24,
       "label_positions_um": [
         {
-          "text": "wl_en_n",
+          "text": "wl_en",
           "x_um": 8.92,
           "y_um": 40.3
         }
@@ -2554,6 +2633,7 @@
       "name": "wpn",
       "pin": true,
       "device_count": 4,
+      "structural_id": null,
       "net_id": 26,
       "pin_index": 25,
       "label_positions_um": [
@@ -2570,12 +2650,21 @@
   "abstracted_cells": [],
   "unmodelled_poly": [],
   "merged_net_labels": [],
+  "split_net_labels": [],
   "voltage_domain_warnings": [],
   "missing_flavour_markers": [],
   "unsupported_devices": [],
+  "resistor_bend_approximations": [],
   "unbiased_pmos_body_nets": [],
   "single_terminal_nets": [],
   "dead_metal": [],
+  "dead_metal_omitted": false,
+  "dead_metal_summary": {
+    "clusters": 0,
+    "shapes": 0,
+    "area_um2": 0.0,
+    "by_layer": []
+  },
   "matched_device_groups": [],
   "def_pin_promotion": null,
   "pin_renames": null,
@@ -2583,15 +2672,18 @@
   "declared_pins": null,
   "def_pins": null,
   "label_layers": null,
+  "device_models": null,
   "probes": [],
   "pdk": null,
   "provenance": {
-    "klt_version": "0.7.1.dev1911+g02c9f6b8ebab",
-    "klayout_version": "0.30.12",
+    "klt_version": "0.10.11.dev116+g72919b52fe22",
+    "klt_git_commit": "72919b52fe224268ca88fc8307cce7d5667628fd",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@72919b52fe224268ca88fc8307cce7d5667628fd",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:46a68344acc0c5244cb708b89a8e4fd2cbc519f815dbea4d2b819f6fb9e81104",
+      "content_hash": "sha256:51626a28a93bbd1af90cb9d1192bbff85cb3d090e713038301eed79ed408b334",
       "released": false,
       "options": {
         "metal_top": "9K",
@@ -2606,12 +2698,15 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:addcc88cafb8df1e6335c2d28a21d68bc8a589e3267972cc5da04f86af767906",
+      "content_hash": "sha256:c6af755f2448a8eeb91fcc2c3c2efb43efd8aa39a7aaa3bbb74bd08e9c6d9984",
       "role": "layout"
-    }
+    },
+    "klayout_version_mismatch": false
   },
   "parasitics": null,
   "spef_path": null,
+  "spef_content_hash": null,
+  "spef_sha256": null,
   "subcircuit": null,
   "metrics": {
     "extract__device__count": 99,
@@ -2621,13 +2716,19 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.033,
+      "l2n_extract_netlist": 0.011,
+      "region_preparation": 0.025,
+      "netlist_postprocess": 0.021,
+      "device_extraction": 0.0,
       "diagnostics": 0.0,
+      "unsupported_devices": 0.002,
+      "unmodeled_marker_diagnostic": 0.0,
+      "netlist_spellings": 0.001,
       "netlist_write": 0.001,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.131,
-    "unattributed_seconds": 0.095
+    "total_seconds": 0.09,
+    "unattributed_seconds": 0.027
   }
 }

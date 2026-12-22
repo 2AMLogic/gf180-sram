@@ -7,18 +7,20 @@ nominal-corner measurement (issue #854).
     polarity.py retain <klt-sim-report.json>...            # host paths out of fresh evidence
 
 `sa_latch`'s MPE1 and MPE2 pull the muxed bit-line pair to VDD. Their common
-gate (`eqn`) is wired to the I/O slice port `wl_en_n`, which the macro top
-ties to the controller's inverted access pulse, so the committed netlist
-enables both pull-ups during an access and disables them in idle -- the
-opposite of `design/generate_periphery.py`'s stated intent ("keep the latch
+gate (`eqn`) was wired to the I/O slice port `wl_en_n`, which the macro top
+tied to the controller's inverted access pulse, so the netlist this bench
+recorded enabled both pull-ups during an access and disabled them in idle --
+the opposite of `design/generate_periphery.py`'s stated intent ("keep the latch
 nodes at VDD whenever no access is in flight"). This bench measures what that
-does to a read and a write.
+does to a read and a write. #869 has since moved the committed netlist to the
+`inverted` wiring (the gate on `wl_en`); both legs run on the pre-fix DUT the
+records cite, `RECORDED_DUT`, so they replay that comparison.
 
 Two legs, one corner each (`tt`, 3.30 V, 25 C), the same circuit, the same
 20 fF bit-line stand-ins and the same ten-cycle stimulus:
 
-`baseline`  the committed wiring: `.include`s the one checked-in
-            `sim/macro-smoke/testbench/sram_256x32.noarray.spice`.
+`baseline`  the wiring as recorded: `.include`s the pre-fix array-stripped
+            DUT `sim/macro-smoke/netlist-snapshots/20261221-234509-c85f461-dut.spice`.
 `inverted`  a simulation-only copy of it in which the 32 `XXio<n>` instances'
             latch-gate pin is tied to `wl_en` instead of `wl_en_n`, so the
             pull-ups are off during an access and on in idle. That is the only
@@ -118,10 +120,16 @@ TIMING = (("wlen", "wl_en", "wl_en"), ("sen", "s_en", "s_en"), ("qclk", "q_clk",
 # Every recorded crossing as `<control>_<read tag>` (measurement `t_<key>`).
 CROSSINGS = tuple(f"{name}_{READS[0][1]}" for name, _, _ in TIMING) + (f"sen_{READS[1][1]}",)
 
-COMMITTED_DUT = "sim/macro-smoke/testbench/sram_256x32.noarray.spice"
-COMMITTED_DUT_TEXT = (REPO_ROOT / COMMITTED_DUT).read_text()
+# The array-stripped DUT both legs ran, as records 20261221-191732-0606f37 and
+# 20261221-204412-771e5be cite it (sha256 61514f9590100c8a49b2c5df296fbf72309c0f60a07ee7d254060d650cb2d1bd):
+# the netlist before #869's fix, whose io_slice latch gate follows wl_en_n.
+# The committed DUT now carries that fix (the gate on wl_en, this bench's
+# `inverted` wiring), so both legs include the snapshot to stay the comparison
+# the records describe.
+RECORDED_DUT = "sim/macro-smoke/netlist-snapshots/20261221-234509-c85f461-dut.spice"
+RECORDED_DUT_TEXT = (REPO_ROOT / RECORDED_DUT).read_text()
 INVERTED_DUT_NAME = "sram_256x32.noarray.eqn_wl_en.spice"
-BASELINE_INCLUDE = ap.OUR_INCLUDE
+BASELINE_INCLUDE = f".include '../../{RECORDED_DUT.removeprefix('sim/')}'"
 INVERTED_INCLUDE = f".include './{INVERTED_DUT_NAME}'"
 
 INVERTED_HEADER = "\n".join(
@@ -266,11 +274,11 @@ def inverted_dut(text=None):
     header. Every other byte is the committed file's. Fails loudly, generating
     nothing, if the committed file lacks the shape the substitution relies on:
     exactly 32 `XXio` lines, each naming `wl_en_n` exactly once."""
-    lines = (COMMITTED_DUT_TEXT if text is None else text).splitlines()
+    lines = (RECORDED_DUT_TEXT if text is None else text).splitlines()
     io = [i for i, ln in enumerate(lines) if ln.startswith("XXio")]
     if len(io) != 32:
         raise SystemExit(
-            f"polarity: {COMMITTED_DUT} has {len(io)} XXio instance lines, expected 32 -- "
+            f"polarity: {RECORDED_DUT} has {len(io)} XXio instance lines, expected 32 -- "
             "the macro top netlist changed; re-derive the inverted DUT before regenerating."
         )
     out = list(lines)
@@ -278,7 +286,7 @@ def inverted_dut(text=None):
         tokens = out[i].split(" ")
         if tokens.count("wl_en_n") != 1 or " ".join(tokens) != out[i]:
             raise SystemExit(
-                f"polarity: {COMMITTED_DUT} line {i + 1} is an XXio instance that does not "
+                f"polarity: {RECORDED_DUT} line {i + 1} is an XXio instance that does not "
                 "name wl_en_n exactly once; the io_slice pin order or the latch gate "
                 "wiring changed -- re-derive the inverted DUT before regenerating."
             )

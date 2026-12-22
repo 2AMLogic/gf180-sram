@@ -100,9 +100,15 @@ per corner. No estimate is pooled across corners.
   capacitance is absent: that load is issue #851's.
 - **Stimulus**: the muxed lines held at VDD and `VDD - |s|` through ideal
   switches, released as `s_en` rises.
-- **Control phase**: as the committed control block gives it, `eqn = wl_en_n`
-  is low while `s_en` is high, so the latch pull-ups are on for the whole
-  strobe. `s_en` is a 2 ns pulse (the smallest `rd_sen_width` in the committed
+- **Control phase**: as the committed control block gives it. The records
+  on file were collected with `eqn = wl_en_n` low while `s_en` is high, so
+  the latch pull-ups were on for the whole strobe; that deck and the
+  `io_slice` netlist it ran are pinned under `netlist-snapshots/
+  20261221-233034-48a1ce9b/`, and `load_sweep.py replay` reads them from
+  there. Since #869 the committed wiring is `eqn = wl_en` (the slice's
+  `wl_en` port): the deck now holds the pull-ups off for the whole strobe
+  and on after it, and the offset under that phase is not yet recorded.
+  `s_en` is a 2 ns pulse (the smallest `rd_sen_width` in the committed
   control record) with 100 ps edges.
 - **Outcome**: `mblb` high 50 ps before `s_en` falls is "decided high".
 
