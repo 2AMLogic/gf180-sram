@@ -45,9 +45,11 @@ These tests pin the regular import, with no PDK and no klt:
 The LEF reader has the same shape (issue #875). ``views/lef_syntax.py`` is
 the one reader of the delivered LEF -- ``views/check_lef.py`` and
 ``views/route/check_route.py`` each read the abstract through it, where
-two line grammars used to disagree on one file. These tests hold it to the
-standard library alone, to one definition of the grammar under ``views/``,
-and carry it in the export the LEF checker is run from above.
+two line grammars used to disagree on one file, and ``views/gen_liberty.py``
+reads the ``MACRO``'s ``SIZE`` through it for the cell area (issue #901).
+These tests hold it to the standard library alone, to one definition of the
+grammar under ``views/``, and carry it in the export the LEF checker is run
+from above.
 
 Run: python3 scripts/ci/test_view_pin_imports.py   (or via `npm run test`)
 """
@@ -183,7 +185,8 @@ class NoPathLoadOfThePinChecker(unittest.TestCase):
 
 
 class SharedLefReader(unittest.TestCase):
-    """``views/lef_syntax.py``: one grammar, read by both LEF checks (issue #875)."""
+    """``views/lef_syntax.py``: one grammar, read by both LEF checks and the
+    Liberty generator (issues #875, #901)."""
 
     def test_the_grammar_is_defined_once_under_views(self):
         defines = re.compile(r"^def (?:_statements|parse_lef)\(", re.MULTILINE)
@@ -194,10 +197,14 @@ class SharedLefReader(unittest.TestCase):
         )
         self.assertEqual(definers, ["views/lef_syntax.py"], "a second LEF grammar under views/")
 
-    def test_both_lef_checks_import_the_reader_by_name(self):
+    def test_each_lef_reader_imports_the_reader_by_name(self):
         by_name = re.compile(r"^from lef_syntax import ", re.MULTILINE)
         by_path = re.compile(r"load_module\([^)]*lef_syntax\.py")
-        for rel in ("views/check_lef.py", "views/route/check_route.py"):
+        for rel in (
+            "views/check_lef.py",
+            "views/route/check_route.py",
+            "views/gen_liberty.py",
+        ):
             with self.subTest(tool=rel):
                 source = (ROOT / rel).read_text(encoding="utf-8")
                 self.assertRegex(source, by_name)

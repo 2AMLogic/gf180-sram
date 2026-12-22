@@ -49,6 +49,12 @@ rule that must catch it:
 * the generator and the timing renderer take the pulse record's rows from
   one reader, ``sim/lib/record_markdown.py``: the table under another
   heading supplies none to either (#772);
+* the cell ``area`` is the delivered LEF's ``SIZE`` read through the one LEF
+  reader, ``views/lef_syntax.py`` (issue #901): the real ``--lef`` option
+  writes the same 28 files, byte for byte, from a copy whose ``SIZE`` is
+  wrapped across lines and commented, and a LEF without a ``SIZE``, with a
+  malformed one, with an unclosed ``MACRO`` or with another cell's ``MACRO``
+  fails the run in the generator's own error path;
 * the checker, which reads the Liberty back with its own parser, rejects a
   file that does not parse, is not ASCII, states an attribute twice in one
   group (one rule from the library down to each table, a diagnostic naming
@@ -105,6 +111,7 @@ import tempfile
 import unittest
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, redirect_stdout
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -115,6 +122,7 @@ sys.path.insert(0, str(ROOT / "views"))
 import check_liberty as cl  # noqa: E402
 import check_liberty_sta as st  # noqa: E402
 import gen_liberty as gl  # noqa: E402
+import lef_syntax  # noqa: E402
 import liberty_corner as lc  # noqa: E402
 
 TIMING = ROOT / gl.TIMING_RECORD
@@ -1337,6 +1345,91 @@ class CornerNameTest(Scratch):
                     f"{table.name}: {word}",
                     said,
                 )
+
+
+class LefAreaTest(Scratch):
+    """The cell ``area`` is the delivered LEF's ``SIZE``, read through the one
+    LEF reader, ``views/lef_syntax.py`` (issue #901), as the two LEF checks
+    read the abstract (#875): the generator keeps a projection of that read,
+    so a formatting change the reader accepts cannot fail every view, and a
+    LEF no area can be taken from fails the run in its own error path."""
+
+    SIZE = "  SIZE 676.5300 BY 611.6250 ;"
+    NOT_AN_AREA = (
+        ("no SIZE", [(SIZE + "\n", "")], "MACRO sram_256x32 has no SIZE"),
+        (
+            "SIZE not 'SIZE w BY h'",
+            [(SIZE, "  SIZE 676.5300 611.6250 ;")],
+            "SIZE outside a MACRO or not 'SIZE w BY h'",
+        ),
+        (
+            "unclosed MACRO",
+            [("END sram_256x32\n", "")],
+            "unclosed block at the end of the file",
+        ),
+        (
+            "another cell's MACRO",
+            [
+                ("MACRO sram_256x32\n", "MACRO sram_256x32_array\n"),
+                ("END sram_256x32\n", "END sram_256x32_array\n"),
+            ],
+            "expected one MACRO sram_256x32 in the LEF, found 0",
+        ),
+    )
+
+    def test_the_area_is_a_projection_of_the_shared_reader(self):
+        self.assertIs(gl.parse_lef, lef_syntax.parse_lef)
+        self.assertIs(gl.LefError, lef_syntax.LefError)
+        with mock.patch.object(gl, "parse_lef", wraps=lef_syntax.parse_lef) as parse:
+            self.assertEqual(gl.lef_area(ROOT / gl.LEF), AREA)
+        # Decimal keeps the text the file wrote, so the area is the exact
+        # product; skip_obs leaves every obstruction unread
+        self.assertEqual(parse.call_count, 1)
+        self.assertEqual(parse.call_args.kwargs, {"number": Decimal, "skip_obs": True})
+
+    def test_a_size_wrapped_across_lines_and_commented_writes_the_same_views(self):
+        """The real ``--lef`` option: a copy of the committed LEF whose only
+        change is a ``SIZE`` split over two lines with a comment on the first
+        writes the same 27 views and coverage report, byte for byte."""
+        committed, wrapped = self.tmp / "committed", self.tmp / "wrapped"
+        for out, lef in (
+            (committed, ROOT / gl.LEF),
+            (
+                wrapped,
+                self.rewritten(
+                    ROOT / gl.LEF, [(self.SIZE, "  SIZE 676.5300 # width\n    BY 611.6250 ;")]
+                ),
+            ),
+        ):
+            rc, said = cli(gl, "--out-dir", out, "--lef", lef)
+            self.assertEqual(rc, 0, said)
+        written = sorted(
+            p.relative_to(committed).as_posix() for p in committed.rglob("*") if p.is_file()
+        )
+        self.assertEqual(len(written), 1 + len(gl.corner_ids()))
+        self.assertEqual(
+            written,
+            sorted(p.relative_to(wrapped).as_posix() for p in wrapped.rglob("*") if p.is_file()),
+        )
+        for rel in written:
+            self.assertEqual((wrapped / rel).read_bytes(), (committed / rel).read_bytes(), rel)
+        self.assertEqual(
+            coverage(wrapped)["cell"],
+            {"name": gl.MACRO, "area_um2": AREA, "area_source": f"{gl.LEF} SIZE"},
+        )
+
+    def test_a_lef_no_area_can_be_read_from_fails_the_run(self):
+        """Each fails through ``RecordError``, the generator's own failure,
+        naming the LEF and the reason, before a view is written. A regex over
+        the first 200 lines took the last three as an area."""
+        target = self.tmp / "must-fail"
+        for name, edits, word in self.NOT_AN_AREA:
+            with self.subTest(name):
+                lef = self.rewritten(ROOT / gl.LEF, edits)
+                rc, said = cli(gl, "--out-dir", target, "--lef", lef)
+                self.assertEqual(rc, 1, said)
+                self.assertIn(f"FAIL: RecordError: {lef}: {word}", said)
+                self.assertFalse(target.exists())
 
 
 class CheckerTest(Scratch):

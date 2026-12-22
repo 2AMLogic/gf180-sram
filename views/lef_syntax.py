@@ -7,7 +7,9 @@ of the delivered LEF subset.
 check (``views/check_lef.py``, issue #199), which holds every ``PIN`` and
 ``OBS`` shape to the drawn metal, and the routed-net check
 (``views/route/check_route.py``, issue #855), which lands the DEF's wiring
-on each pin's ``PORT`` rectangle.
+on each pin's ``PORT`` rectangle. The Liberty generator
+(``views/gen_liberty.py``, issue #901) reads the same file for one more
+thing, the ``MACRO``'s ``SIZE``, which becomes the cell's ``area``.
 
 Why this module exists (#875). The geometry check joined each statement
 across line breaks to its ``;``; the route check, added later, read one
@@ -16,8 +18,8 @@ between ``SIZE 669.3300`` and ``BY 611.6250 ;`` -- one formatting change
 in the generator -- the geometry check passed and the route check failed
 with ``cannot read 'SIZE 669.3300'``, which looks like a routing problem.
 A syntax adjustment needed matching work in two readers, and nothing held
-them together. :func:`parse_lef` is now the one read, and both commands
-import it from here.
+them together. :func:`parse_lef` is now the one read, and each of the three
+imports it from here.
 
 What each check still does on its own is unchanged; each sets the two
 knobs of the one read:
@@ -28,9 +30,10 @@ knobs of the one read:
   needs: it tests exact membership of the DEF's grid, and a coordinate
   such as ``32.7600`` leaves a 1/1000 um grid once rounded through
   ``float`` (``32.76 * 1000`` is ``32759.999999999996`` there).
-* ``skip_obs`` leaves ``"obs"`` empty. The route check grades pins only,
-  and the committed abstract's obstructions are nothing it reads. An
-  ``OBS`` is a block still: it must close before its ``MACRO`` does.
+* ``skip_obs`` leaves ``"obs"`` empty. The route check grades pins only and
+  the generator reads only the ``SIZE``, and the committed abstract's
+  obstructions are nothing either reads. An ``OBS`` is a block still: it
+  must close before its ``MACRO`` does.
 
 Geometry other than ``RECT`` and ``POLYGON`` is refused by name rather
 than skipped: it is outside what ``klt lef-abstract`` emits, and a reader
