@@ -167,6 +167,53 @@ D_ZERO = ROOT / gl.D_ZERO_RECORD
 # record so the "another DUT revision" cases follow a refresh of the records
 # (#939) instead of pinning the pre-fix netlist's revision.
 DUT_REV = re.search(r"sram_256x32\.spice` at `([0-9a-f]+)`", TIMING.read_text()).group(1)
+# The first timing record is of the netlist before #869's fix, so the
+# companions it is generated with are the transition, pulse and `arc_d_zero`
+# records of that same revision (the records of reference until #939): the
+# generator refuses companions that state another circuit.
+FIRST_SLEW = ROOT / "sim/macro-timing/records/20261221-161745-b8267667.md"
+FIRST_PULSE = ROOT / "sim/min-clock-pulse/records/20261115-010427-185a422.md"
+FIRST_D_ZERO = ROOT / "sim/macro-timing/records/20261221-162319-8bb55827.md"
+
+
+def deck_cells(record: Path, deck: str, cid: str) -> list[str]:
+    """The cells of `cid`'s row in `deck`'s per-corner table of a committed
+    record, split from the record's own text -- through neither the
+    generator's reader nor the checker's, so an expectation built from them
+    stays an independent reading that follows a refresh of the records (#939)
+    instead of pinning one collection's numbers."""
+    text = record.read_text()
+    table = text[text.index(f"#### `{deck}`") :]
+    row = next(line for line in table.splitlines() if line.startswith(f"| `{cid}` |"))
+    return [cell.strip() for cell in row.strip().strip("|").split("|")]
+
+
+def q_values(record: Path, decks, cid: str, column: int) -> list[str]:
+    """What a view states for `cid` from one column of a record's CLK-to-Q or
+    transition decks, one value per load: the largest end of each cell."""
+    return [deck_cells(record, deck, cid)[column].split("..")[1] for deck in decks]
+
+
+def values(numbers: list[str]) -> str:
+    """One Liberty `values` attribute, without its semicolon."""
+    return 'values ("' + ", ".join(numbers) + '")'
+
+
+# In a CLK-to-Q or transition row the rise is the third cell and the fall
+# the fourth, after the corner id and the `klt sim` status.
+RISE, FALL = 2, 3
+TT, SLOW = "tt_25c_3.30v", "ss_125c_2.97v"
+# `tt_25c_3.30v`'s CLK-to-Q cells at 20 fF, and what its view and the slowest
+# corner's state at both loads.
+TT_C20_RISE, TT_C20_FALL = deck_cells(TIMING, "clkq_c20", TT)[RISE : FALL + 1]
+TT_RISE = q_values(TIMING, gl.CLKQ_LOAD_PF, TT, RISE)
+TT_FALL = q_values(TIMING, gl.CLKQ_LOAD_PF, TT, FALL)
+SLOW_RISE = q_values(TIMING, gl.CLKQ_LOAD_PF, SLOW, RISE)
+TT_CELL_RISE = values(TT_RISE)
+# The same table one picosecond later at the 100 fF load: a value no record
+# holds, for the "edited view" cases.
+TT_RISE_EDITED = [TT_RISE[0], str(Decimal(TT_RISE[1]) + Decimal("0.001"))]
+TT_CELL_RISE_EDITED = values(TT_RISE_EDITED)
 FOUNDRY_LIBS = Path.home() / ".ciel/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/lib"
 try:
     HAS_STA = bool(shutil.which("openroad")) and st.tech_lef(None).is_file()
@@ -298,6 +345,8 @@ class Scratch(unittest.TestCase):
                 raise AssertionError(
                     f"{src.name}: {old!r} occurs {body.count(old)} times where one was expected"
                 )
+            if old == new:
+                raise AssertionError(f"{src.name}: the edit of {old!r} changes nothing")
             body = body.replace(old, new, 1)
         self.n += 1
         dest = self.tmp / f"mutated-{self.n}-{src.name}"
@@ -382,8 +431,7 @@ class Scratch(unittest.TestCase):
                 (
                     summary,
                     summary.replace(
-                        "27 / 27 | 15 + 12 | pass 27",
-                        "26 / 27 | 15 + 11 | pass 26, not collected 1",
+                        "27 / 27 | pass 27", "26 / 27 | pass 26, not collected 1"
                     ),
                 )
             ],
@@ -502,11 +550,9 @@ class GeneratorTest(Scratch):
         out = self.gen()
         self.assertEqual(cl.check_fresh(out, TIMING, PULSE), [])
         lib = out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib"
-        lib.write_text(
-            lib.read_text().replace(
-                'values ("3.622, 4.185")', 'values ("3.622, 4.186")'
-            )
-        )
+        clean = lib.read_text()
+        self.assertEqual(clean.count(TT_CELL_RISE), 1)
+        lib.write_text(clean.replace(TT_CELL_RISE, TT_CELL_RISE_EDITED))
         self.assertEqual(
             cl.check_fresh(out, TIMING, PULSE),
             ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
@@ -568,8 +614,8 @@ class GeneratorTest(Scratch):
     def test_values_are_the_conservative_end_of_the_record(self):
         out = self.gen()
         text = (out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib").read_text()
-        self.assertIn('values ("3.622, 4.185");', text)
-        self.assertIn('values ("3.590, 4.093");', text)
+        self.assertIn(TT_CELL_RISE + ";", text)
+        self.assertIn(values(TT_FALL) + ";", text)
         d = text[text.index("    bus (D)") : text.index("    bus (WEN)")]
         self.assertEqual(d.count("values ("), 4)
         self.assertIn(
@@ -588,7 +634,7 @@ class GeneratorTest(Scratch):
         slow = (out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib").read_text()
         self.assertIn('rise_constraint (scalar) {\n          values ("8.00");', slow)
         self.assertIn('fall_constraint (scalar) {\n          values ("6.00");', slow)
-        self.assertIn('values ("5.845, 6.691");', slow)
+        self.assertIn(values(SLOW_RISE) + ";", slow)
         a = slow[slow.index("    bus (A)") : slow.index("    pin (CEN)")]
         self.assertEqual(a.count('when : "!CEN & GWEN";'), 2)
         self.assertEqual(a.count('when : "!CEN & !GWEN";'), 2)
@@ -629,8 +675,8 @@ class GeneratorTest(Scratch):
                 self.assertIn(f'{table} (clk_to_q) {{\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("' + ", ".join(t["values"]) + '");', q)
                 self.assertNotIn(f"{table} (scalar)", q)
         tt = (out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib").read_text()
-        self.assertIn('rise_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.377, 1.581");', tt)
-        self.assertIn('fall_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.320, 1.273");', tt)
+        for table, column in (("rise_transition", RISE), ("fall_transition", FALL)):
+            self.assertIn(f'{table} (clk_to_q) {{\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          ' + values(q_values(SLEW, gl.SLEW_DECKS, TT, column)) + ";", tt)
         self.assertNotIn("zero slew", tt)
 
     def test_transition_override_is_cited_in_both_artifacts(self):
@@ -861,7 +907,7 @@ class GeneratorTest(Scratch):
         ]
         delay_summary = next(line for line in timing.splitlines() if line.startswith("| `clkq_c20` | CLK-to-Q"))
         incomplete_summary = delay_summary.replace(
-            "27 / 27 | 24 + 3 | pass 27", "24 / 27 | 24 + 0 | pass 24, not collected 3"
+            "27 / 27 | pass 27", "24 / 27 | pass 24, not collected 3"
         )
         bad_delay = self.rewritten(
             mixed, [(complete_delay, old_delay), (delay_summary, incomplete_summary)]
@@ -959,7 +1005,7 @@ class GeneratorTest(Scratch):
         cut.write_text(text[:a] + text[b:])
         summary = "| `clkq_slew_c100` | Q transition, Q load 100 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 162 |"
         cases = (
-            (summary.replace("27 / 27 | pass 27 | 187", "0 / 27 | not run | 0"), "no `clkq_slew_c100` table in the record (not run)"),
+            (re.sub(r"27 / 27 \| pass 27 \| \d+ \|$", "0 / 27 | not run | 0 |", summary), "no `clkq_slew_c100` table in the record (not run)"),
             ("", "`clkq_slew_c100` is not in the record"),
         )
         for summary_row, reason in cases:
@@ -1548,7 +1594,7 @@ class GeneratorTest(Scratch):
         self.assertEqual(diagnostics(out, mutated, PULSE), [])
 
     def test_first_record_ships_nothing_and_names_every_missing_deck(self):
-        out = self.gen(FIRST_TIMING)
+        out = self.gen(FIRST_TIMING, FIRST_PULSE, FIRST_SLEW, d_zero=FIRST_D_ZERO)
         report = coverage(out)
         self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
         by = {o["corner_id"]: o["missing"] for o in report["omitted"]}
@@ -1562,7 +1608,7 @@ class GeneratorTest(Scratch):
         self.assertEqual(
             by["tt_-40c_3.30v"]["arc_d"], "sweep not collected (lost_shard)"
         )
-        self.assertEqual(diagnostics(out, FIRST_TIMING, PULSE), [])
+        self.assertEqual(diagnostics(out, FIRST_TIMING, FIRST_PULSE), [])
 
     def test_a_record_whose_shape_changed_fails_the_run(self):
         row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
@@ -2360,9 +2406,8 @@ class CheckerTest(Scratch):
         no PASS line; the CLI prints the diagnostics alone."""
         lib, report = self.path, self.out / gl.COVERAGE_REPORT
         kept = report.read_text()
-        lib.write_text(
-            self.text.replace('values ("3.622, 4.185")', 'values ("3.622, 4.186")')
-        )
+        self.assertEqual(self.text.count(TT_CELL_RISE), 1)
+        lib.write_text(self.text.replace(TT_CELL_RISE, TT_CELL_RISE_EDITED))
         self.assertEqual(
             cl.validate_out_dir(self.out, TIMING, PULSE),
             (diagnostics(self.out, TIMING, PULSE), None),
@@ -2382,7 +2427,7 @@ class CheckerTest(Scratch):
             (
                 1,
                 "FAIL: sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge "
-                "('!CEN & GWEN') reads [3.622, 4.186], the coverage report says [3.622, 4.185]\n"
+                f"('!CEN & GWEN') reads [{', '.join(TT_RISE_EDITED)}], the coverage report says [{', '.join(TT_RISE)}]\n"
                 "FAIL: 1 Liberty view check(s) failed\n",
                 1,
             ),
@@ -2485,8 +2530,8 @@ class CheckerTest(Scratch):
             ),
             "table shape": (
                 self.text,
-                'index_2 ("0.020, 0.100");\n          values ("3.622, 4.185");',
-                'index_2 ("0.020, 0.100");\n          values ("3.622");',
+                'index_2 ("0.020, 0.100");\n          ' + TT_CELL_RISE + ";",
+                'index_2 ("0.020, 0.100");\n          ' + values(TT_RISE[:1]) + ";",
             ),
             "unknown attribute": (
                 self.text,
@@ -2932,7 +2977,8 @@ class CheckerTest(Scratch):
                 )
 
     def test_clkq_citations_follow_their_edge_even_when_both_measurements_match(self):
-        rise, fall = "3.622..3.622", "3.590..3.590"
+        rise, fall = TT_C20_RISE, TT_C20_FALL
+        self.assertNotEqual(rise, fall)
         equal = self.rewritten(
             TIMING, [(f"| {rise} | {fall} |", f"| {fall} | {fall} |")]
         )
@@ -2989,7 +3035,7 @@ class CheckerTest(Scratch):
                 "CLK-to-Q rise (ns) | CLK-to-Q fall (ns)",
                 "CLK-to-Q fall (ns) | CLK-to-Q rise (ns)",
             ),
-            ("short row", "3.622..3.622 | 3.590..3.590 |", "3.622..3.622 |"),
+            ("short row", f"{TT_C20_RISE} | {TT_C20_FALL} |", f"{TT_C20_RISE} |"),
         ):
             with self.subTest(name):
                 timing = self.rewritten(
@@ -3340,17 +3386,19 @@ class OpenStaTest(Scratch):
             for t in report["shipped"][0]["tables"]
             if t["table"].endswith("_transition")
         }
+        rise = q_values(SLEW, gl.SLEW_DECKS, SLOW, RISE)
         self.assertEqual(
-            slews, {"rise_transition": ["0.567", "2.366"], "fall_transition": ["0.487", "1.923"]}
+            slews, {"rise_transition": rise, "fall_transition": q_values(SLEW, gl.SLEW_DECKS, SLOW, FALL)}
         )
         self.assertIn("rise_transition (clk_to_q) {", lib.read_text())
-        lib.write_text(
-            lib.read_text().replace('values ("0.567, 2.366");', 'values ("0.500, 2.366");', 1)
-        )
+        clean = lib.read_text()
+        edited = clean.replace(values(rise) + ";", values(["0.500", rise[1]]) + ";", 1)
+        self.assertNotEqual(edited, clean)
+        lib.write_text(edited)
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1, said)
         self.assertIn(
-            "FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states 0.567",
+            f"FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states {rise[0]}",
             said,
         )
         self.assertNotIn("Q fall slew at 20 fF", said)

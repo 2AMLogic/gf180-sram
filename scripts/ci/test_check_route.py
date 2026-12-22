@@ -771,9 +771,18 @@ class CommittedRoute(unittest.TestCase):
             return [error for error in check_route.check_record(self.record, str(self.dir))
                     if error.startswith(f"record: {check_route.LIBERTY} ")]
 
-        liberty.write_bytes((ROOT / check_route.LIBERTY).read_bytes())
+        committed = (ROOT / check_route.LIBERTY).read_bytes()
+        liberty.write_bytes(committed)
         self.assertEqual(liberty_errors(), [])
-        liberty.write_bytes((ROOT / check_route.LIBERTY).read_bytes().replace(b"3.622, 4.185", b"3.623, 4.185"))
+        # one cell of the CLK-to-Q rise table, read from the committed view so
+        # that a re-characterization cannot leave this mutating nothing (#939)
+        cell = re.search(rb'cell_rise \(clk_to_q\) \{[^}]*?values \("(\d+\.\d+)', committed)
+        self.assertIsNotNone(cell, f"{check_route.LIBERTY} has no cell_rise (clk_to_q) table to mutate")
+        moved = str(Decimal(cell.group(1).decode()) + Decimal("0.001")).encode()
+        regenerated = committed[:cell.start(1)] + moved + committed[cell.end(1):]
+        self.assertNotEqual(regenerated, committed)
+        liberty.write_bytes(regenerated)
+        self.assertNotEqual(check_route.sha256(str(liberty)), recorded)
         self.assertEqual(liberty_errors(), [
             (f"record: {check_route.LIBERTY} is sha256 {check_route.sha256(str(liberty))}, the run recorded {recorded} -- "
              "the route is stale, re-run views/route/run.sh"),
@@ -792,12 +801,17 @@ class CommittedRoute(unittest.TestCase):
         self.assertNotIn("PASS", result.stdout)
 
     def test_a_disconnected_def_copy_fails_provenance(self):
-        segment = "NEW Metal3 ( 351680 126560 ) ( 489440 * )"
         entry = net_entry(self.def_text, "( u_sram D[5] )")
-        self.assertIn(segment, entry.group(0))
+        # a Metal3 wire of the D[5] route (two points, not a via), read from the
+        # committed DEF so that a re-route cannot strand a pinned coordinate (#939)
+        wire = re.search(r"NEW Metal3 \( \d+ \d+ \) \( (?:\d+|\*) (?:\d+|\*) \)", entry.group(0))
+        self.assertIsNotNone(wire, f"no Metal3 wire in the committed D[5] route:\n{entry.group(0)}")
+        segment = wire.group(0)
+        disconnected = entry.group(0).replace(segment, "")
+        self.assertNotIn(segment, disconnected)
+        self.assertNotEqual(disconnected, entry.group(0))
         path = self.dir / "copy.def"
-        path.write_text(self.def_text[:entry.start()] + entry.group(0).replace(segment, "")
-                        + self.def_text[entry.end():])
+        path.write_text(self.def_text[:entry.start()] + disconnected + self.def_text[entry.end():])
         result = run_check("--def", str(path))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(f"record: {check_route.DEF} being graded from {path} is sha256", result.stdout)
