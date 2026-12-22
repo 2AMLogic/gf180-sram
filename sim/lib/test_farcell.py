@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "wordline-rc"))
@@ -441,7 +442,15 @@ def test_ideal_control_and_rollup():
         check("an open corner makes the overall OPEN with the corner named",
               reduced["verdict"]["overall"] == "OPEN" and reduced["verdict"]["open"] == [cids[1]], reduced["verdict"])
         check("an infra failure is not coverage_ok", reduced["verdict"]["coverage_ok"] is False)
-        record = fc.render_record(reduced, "20990101-000000-stub", timestamp="2099-01-01T00:00:00Z", author="stub")
+        # Rendering a stub record must work without a local PDK installation.
+        stub_pdk = {
+            "variant": "gf180mcuD",
+            "version": "0" * 40,
+            "design_inc_rel": "libs.tech/ngspice/design.ngspice",
+            "model_file_rel": "libs.tech/ngspice/sm141064.ngspice",
+        }
+        with patch.object(fc.mcr, "pdk_identity", return_value=stub_pdk):
+            record = fc.render_record(reduced, "20990101-000000-stub", timestamp="2099-01-01T00:00:00Z", author="stub")
         check("record names the open corner", f"OPEN ({cids[1]})" in record, record[record.index("Overall (graded"):][:200])
         check("record says OPEN for an open unit", "| OPEN |" in record)
 
