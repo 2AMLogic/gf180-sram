@@ -77,7 +77,9 @@ DEF = "views/route/sram_256x32_wrap.def"
 REPORT = "views/route/reports/sram_256x32_wrap.place-and-route.json"
 DRC = "views/route/reports/sram_256x32_wrap.drc.json"
 RECORD = "views/route/reports/sram_256x32_wrap.run.json"
-# Required artifacts are the inputs and outputs written by run.sh.
+# The inputs and outputs the run record must hash. run.sh writes them from
+# these tuples and check_record() requires every entry (issue #918), so the
+# writer cannot leave one out.
 RECORD_FILES = {
     "inputs": (LEF, GDS, LIBERTY, WRAPPER, "views/route/par_sram_256x32_wrap.json"),
     "outputs": (DEF, REPORT, DRC),
