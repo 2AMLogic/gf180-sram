@@ -41,13 +41,15 @@ The extreme value across the full 27-corner matrix for each spec-row measurement
 
 ## Monte Carlo / yield summary (9-corner subset)
 
-Device-mismatch statistical evidence (issue #26), combined with -- not instead of -- the deterministic corner evidence above, per klayout-tools `docs/design-evidence-tiers.md` item 6. Each campaign draws 200 mismatch samples, 4 determinism-control samples (must reproduce the deterministic corner record exactly), and 100 negative-control samples (a deliberately degraded variant, which must show a detectably lower yield) per corner. The [ratified yield decision](../spec/target-yield-decision.md) sets no numeric `target_yield` for these rows. It requires reporting Cpk, sigma-to-spec, and the exact empirical-yield lower bound, each with its own confidence interval, against the `> 0` spec limit.
+Device-mismatch statistical evidence (issue #26), combined with -- not instead of -- the deterministic corner evidence above, per klayout-tools `docs/design-evidence-tiers.md` item 6. Each campaign draws 200 mismatch samples, 4 determinism-control samples (must reproduce the deterministic record for that campaign's fixture), and 100 negative-control samples (a deliberately degraded variant, which must show a detectably lower yield) per corner. The [ratified yield decision](../spec/target-yield-decision.md) sets no numeric `target_yield` for these rows. It requires reporting Cpk, sigma-to-spec, and the exact empirical-yield lower bound, each with its own confidence interval, against the `> 0` spec limit.
 
 | Measurement | Corners sampled | Min Cpk | Min sigma-to-spec | Negative control | Source record |
 |---|---|---|---|---|---|
 | Read SNM | 9 | 3.6987 | 11.0961 | 9/9 detected | `sim/read-snm/mc/records/20261117-124156-3aa0490.md` |
 | Hold SNM | 9 | 21.5482 | 64.6447 | 9/9 detected | `sim/hold-snm/mc/records/20261117-124200-3aa0490.md` |
 | Write margin | 9 | 77.8920 | 233.6760 | 9/9 detected | `sim/write-margin/mc/records/20261117-124203-3aa0490.md` |
+
+The write-margin yield and Cpk come from the Monte Carlo campaign with the bitcell VSS floating. Its nine mismatch-off controls match [the untied WTV sweep 20261117-122609-3aa0490](../sim/write-margin/records/20261117-122609-3aa0490.md). The grounded sweep in #950 measured deterministic WTV only.
 
 ### Read SNM -- Monte Carlo / yield detail
 
@@ -172,6 +174,8 @@ Deliberate defect: **known-bad variant: sw_stat_mismatch=12 (12x the PDK's per-i
 - no measurement declared a target_yield, so no yield claim was checked -- the estimates below are reported, never failed
 
 ### Write margin -- Monte Carlo / yield detail
+
+The `PINNED` rows below refer to the floating-VSS fixture in deterministic record `20261117-122609-3aa0490`.
 
 Source: `sim/write-margin/mc/records/20261117-124203-3aa0490.md` (full record; raw per-sample logs, sample-set JSON, and the verbatim `klt yield` text report are linked from that file, not reproduced here).
 

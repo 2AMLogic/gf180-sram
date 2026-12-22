@@ -19,9 +19,13 @@ else. It is **not** a characterization family: `render_signoff_table.py` and
 are the superseding records under `sim/write-margin/records/`,
 `sim/access-time/records/` and `sim/pex/write-margin/records/`.
 
+Use the [superseding comparison](records/20261222-143535-cf8844d0.md) for the
+grid-wide WTV and read-time extrema. The [probe record](records/20261222-131644-5fd05e0a.md)
+contains the original measurements and per-corner tables.
+
 | Path | What it is |
 |---|---|
-| `records/<record-id>.md` | append-only: the initial-`vss` readings from the 27 committed untied logs, the one-corner tied/untied A/B at `ss_125c_2.97v`, and each corrected 27-corner metric against its prior record |
+| `records/<record-id>.md` | the original probe record and its append-only correction to the worst-case comparisons |
 | `corners/<record-id>/<family>.<leg>.log` | the A/B units' engine streams (stdout, then stderr) -- the only place the untied `vss` values are printed |
 | `<record-id>/<family>.<leg>/` | per A/B unit: `deck.spice` (the deck as run), `corner.inc`, `request.json`, `report.json` and the graded `reduced.json` |
 
@@ -32,9 +36,8 @@ Both legs of a family are the same deck plus the same probe cards, run by
 `.spiceinit` and the pinned PDK (`sim/lib/pdk_env.sh`):
 
 - **untied** -- the committed composed deck of the record the correction
-  supersedes (`sim/<experiment>/netlist-snapshots/20261117-12*.spice`), i.e.
-  the fixture every pre-#950 write-margin and access-time number was taken
-  on;
+  supersedes (`sim/<experiment>/netlist-snapshots/20261117-12*.spice`) for
+  the ratified write-margin, read-access or write-access bench;
 - **tied** -- `sim/lib/deck_adapter.py build` of the same family at the same
   commit, which composes the committed testbench with its `VVSS` source;
 - the probes are netlist-level `.meas tran` cards on `v(vss)`, inserted
@@ -49,13 +52,33 @@ Both legs of a family are the same deck plus the same probe cards, run by
 
 ## Re-run
 
-The committed `request.json` files reference their `units/` stage tree, which
-is not committed. Re-stage with `sim/lib/deck_adapter.py build <family>
---corner ss:125:2.97`, replace the staged deck by the committed `deck.spice`
-and submit that request with `klt sim <request> --backend local`; the
-report's `deck_sha256` must equal the committed request's
-`x_gf180_sram_adapter.composed_deck_sha256`. Grade with
-`deck_adapter.py reduce <family> <report> --request <request>`.
+From the repository root, choose a family (`write-margin`, `read-access` or
+`write-access`) and a leg (`tied` or `untied`). Each committed probe request
+names its deck relative to the request file. Build the support files for that
+corner, then place the probe deck at that path and its request beside `units/`.
+Use the same request to run and grade the probe.
+
+```bash
+set -e
+family=read-access
+leg=untied
+probe="sim/vss-tie/20261222-131644-5fd05e0a/$family.$leg"
+stage=$(mktemp -d)
+source sim/lib/pdk_env.sh
+export PDK_ROOT="$(dirname "$GF180_VARIANT_DIR")"
+
+python3 sim/lib/deck_adapter.py build "$family" --corner ss:125:2.97 \
+  --stage-dir "$stage" --request-out "$stage/uninstrumented.json"
+cp "$probe/request.json" "$stage/request.json"
+deck=$(jq -r '.decks[0].deck' "$stage/request.json")
+cp "$probe/deck.spice" "$stage/$deck"
+
+klt sim "$stage/request.json" --backend local -o "$stage/run" \
+  --format json > "$stage/report.json"
+python3 sim/lib/deck_adapter.py reduce "$family" "$stage/report.json" \
+  --request "$stage/request.json" --outdir "$stage/run" --json-out "$stage/reduced.json"
+cmp "$stage/reduced.json" "$probe/reduced.json"
+```
 
 ## What the committed reports are
 

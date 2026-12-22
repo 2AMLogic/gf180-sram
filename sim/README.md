@@ -112,18 +112,19 @@ and the `X`-instantiated `.SUBCKT` expose it as an ordinary top-level net,
 and nothing tied it to ground. The cell's NMOS sources floated -- the
 committed write-margin logs show `vss` at 0.22-0.95 V at the initial
 solution, and a one-corner probe at `ss_125c_2.97v` measured it at 1.55 V
-to 2.45 V during a read -- so every write-margin and access-time number
-taken before that date measured a cell on a lower, moving effective supply.
-Each bench now carries one `VVSS VSS 0 DC 0` source; circuit, thresholds,
-stimuli and search are unchanged and no spec value moved. The evidence, the
-one-corner tied/untied A/B and each corrected metric against its prior
-record are in [`sim/vss-tie/`](vss-tie/README.md) (record
-`20261222-131644-5fd05e0a`).
+to 2.45 V during a read. Results from those five benches therefore reflect
+a lower, moving effective supply. Both PEX access-time benches already grounded VSS.
+The five affected benches now ground VSS with one `VVSS VSS 0 DC 0` source each.
+They retain the same circuit, thresholds, stimuli, search and spec values.
+The one-corner tied/untied A/B and each corrected metric against its prior
+value are in [the VSS probe record](vss-tie/records/20261222-131644-5fd05e0a.md).
+The [superseding worst-case comparison](vss-tie/records/20261222-143535-cf8844d0.md)
+gives the extrema across all 27 corners for each fixture.
 
 | Bench | Untied-fixture record(s) | Since the fix |
 |---|---|---|
 | `write-margin` | `20261117-122609-3aa0490` | **Re-collected**: `20261222-140213-5fd05e0a` (27/27 PASS; minimum WTV 1.33762 V at `ss_-40c_2.97v`, was 1.64053 V at `ff_125c_2.97v`) |
-| `read-access` | `20261117-122724-3aa0490` | **Re-collected**: `20261222-140213-5fd05e0a` (27/27 RECORDED; slowest 41.7 ps at `ss_125c_2.97v`, was 323.3 ps) |
+| `read-access` | `20261117-122724-3aa0490` | **Re-collected**: `20261222-140213-5fd05e0a` (27/27 RECORDED, slowest read moved from 357.176 ps at `ss_-40c_2.97v` to 41.7146 ps at `ss_125c_2.97v`) |
 | `write-access` | `20261117-122726-3aa0490` | **Re-collected**: `20261222-140214-5fd05e0a` (27/27 RECORDED; slowest 103.0 ps at `ss_125c_2.97v`, was 84.9 ps) |
 | pex write margin, both legs | `20260822-093425-fc6ce30`, `20260822-093435-fc6ce30` | **Re-collected**: `20261222-140214-5fd05e0a` (schematic), `20261222-140345-5fd05e0a` (extracted), same pinned DUTs; new paired delta under `sim/pex/write-margin/delta/` |
 | `write-margin` Monte Carlo (`sim/write-margin/mc/`) | `20260817-104116-ce56f59`, `20260921-124804-cf5e975`, `20261117-124203-3aa0490` | **Annotated, not re-collected.** Taken on the untied bench: its WTV values and Cpk carry the floating source and are not re-qualified by #950 (new MC campaigns are outside it). |
