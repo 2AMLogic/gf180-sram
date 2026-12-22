@@ -309,22 +309,30 @@ def main() -> int:
     )
     lines.append("")
     lines.append(
-        "**PDK-variant correction (2026-08-19, `spec/pdk-variant-decision.md`"
-        " -- resolves #86)**: every source record embedded below was run"
-        " against, and its own `PDK:` field cites, `gf180mcuC` -- those"
-        " per-record citations are historical and unchanged, per this"
-        " repo's append-only evidence convention (`sim/README.md`,"
-        " \"Append-only rule\"). This repo's ratified PDK-variant pin is now"
-        " `gf180mcuD` (`spec/pdk-variant-decision.md`), not `gf180mcuC`."
-        " That record shows directly -- not asserted -- that this"
-        " correction changes no number on this page: the SPICE device model"
-        " files every corner sweep and Monte Carlo campaign below actually"
-        " sources (`sm141064.ngspice`, `sm141064_mim.ngspice`,"
-        " `design.ngspice`, `smbb000149.ngspice`) are byte-identical between"
-        " `gf180mcuC` and `gf180mcuD`; the two variants differ only in"
-        " Metal5-scoped DRC/parasitic rules this repo's device-level"
-        " testbenches never exercise. A `gf180mcuD` re-run would reproduce"
-        " every value below unchanged."
+        "**PDK variant**: this repo's ratified PDK variant is `gf180mcuD`"
+        " (`spec/pdk-variant-decision.md` -- resolves #86). Each source"
+        " record in the provenance table below states the variant and"
+        " `open_pdks` revision of its own run in its `PDK` field; that"
+        " field is where to read a record's PDK."
+    )
+    lines.append("")
+    # Fixed text about records this report no longer selects. Everything it
+    # says of `gf180mcuC` stays inside this one paragraph, so the page never
+    # names a variant for the selected records that their own `PDK` fields
+    # do not (#961; sim/lib/test_generate_report.py holds it to that).
+    lines.append(
+        "**Historical PDK-variant correction (2026-08-19,"
+        " `spec/pdk-variant-decision.md`)**: that decision record changed"
+        " this repo's PDK variant from `gf180mcuC` to `gf180mcuD`. It covers"
+        " the records committed before that date, which it identifies as"
+        " `gf180mcuC` runs and which stay as written under this repo's"
+        " append-only evidence convention (`sim/README.md`, \"Append-only"
+        " rule\"). Its model-equivalence finding -- the SPICE device model"
+        " files those runs sourced are byte-identical between the two"
+        " variants, checked at `open_pdks`"
+        " `c6d73a35f524070e85faff4a6a9eef49553ebc2b` -- is what lets those"
+        " records stand without a re-run. Neither the correction nor the"
+        " finding is a statement about the records selected below."
     )
     lines.append("")
 
