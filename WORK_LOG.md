@@ -13,6 +13,18 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-22
 
+- **PR #938**: fix: gate the sense latch pull-ups from wl_en
+- **PR #943**: refactor: share crossing level validation across timing graders
+- **PR #930**: refactor(sim): share macro timing edge verdicts in one finalizer
+- **PR #937**: refactor: share Liberty deck collection count validation
+- **PR #935**: docs: clarify sample availability and verdict precedence in SRAM graders
+- **PR #934**: fix: read macro timing arc trials through the shared scalar reader
+- **Issue #869** (closed): Macro read returns 1 for a stored 0 at the layout-derived bit-line load, at all 27 corners
+- **Issue #941** (closed): Share resolved crossing voltage validation across macro timing graders
+- **Issue #926** (closed): Share the verdict rule for macro delay and slew graders
+- **Issue #936** (closed): Share the Liberty generator’s collection count check
+- **Issue #927** (closed): Grading-contract tables understate the shared reader's sample-availability rule
+- **Issue #906** (closed): Use the shared scalar measurement reader for macro timing arc trials
 - **PR #932**: refactor: share rail classification across macro graders
 - **PR #928**: perf: read a shared Liberty delay and slew record once per run
 - **PR #929**: refactor(sim): share the access-charge cards via charge_probes()
