@@ -111,6 +111,19 @@ Ratified spec and decision records for this block.
   [`sim/deck-parity/20261117-mc-unpinned-environment-annotation.md`](../sim/deck-parity/20261117-mc-unpinned-environment-annotation.md),
   and re-qualified under the pin via #272. Evidence: PR #386's receipt
   `sim/deck-parity/20261116-mc-9corner.md`. No `sim/` evidence is edited.
+- [`t1-verdict-scope-decision.md`](t1-verdict-scope-decision.md) —
+  resolves #858: records the operator ruling (rjwalters, 2026-12-22,
+  `/fleet:decide` round `20261222-r47`, option `a`) that the T1 verdict of
+  record (`signoff/block-manifest.json`) is re-based on the assembled macro,
+  `layout/macro/sram_256x32.gds`, not the 256 x 32 array core that the
+  2026-10-02 grant was scoped to. Names the layout items 2, 3, 4 and 11 are
+  to bind and the two disclosures the re-based claim carries: the
+  hierarchical-bitcell macro LVS with a scratch-stub reference hash, and the
+  curated DRC deck with its unmodeled rules disclosed beside the native
+  deck's 8 density findings. The re-base itself is #946's; nothing under
+  `signoff/` changes with the record. Whether #285 closes as superseded, and
+  whether the block kind stays `analog`, are recorded as open for the
+  operator.
 - [`density-fill-decision.md`](density-fill-decision.md) —
   resolves #861: records that global density closure belongs to chip
   integration (option `chip-level`), **auto-selected under `--yolo`
