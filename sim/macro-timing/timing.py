@@ -85,6 +85,7 @@ from klt_bench import (  # noqa: E402
     corners_block,
     grade_ops_corner,
     index_corners,
+    level,
     matrix_keys,
     q_probes,
     read_word,
@@ -938,14 +939,12 @@ def grade_arc(corner, dk) -> dict:
             v = verdict_word(vals, t["result"], dk.ops[t["result"]][6], vdd)
             cells[t["off"]] = OPEN if not pre_ok or v["status"] == OPEN else v["status"]
             continue
+        expected_level = "high" if t["reads"] else "low"
         for b, off in enumerate(t["bit_offs"]):
             if raw[b] is None or not pre_ok:
                 cells[off] = OPEN
             else:
-                # this bit's own sample: defined only strictly outside 0.2..0.8 VDD
-                v = raw[b]
-                captured = v > 0.8 * vdd if t["reads"] else v < 0.2 * vdd
-                cells[off] = PASS if captured else FAIL
+                cells[off] = PASS if level(raw[b], vdd) == expected_level else FAIL
     return {"maps": maps, "pre_bad": pre_bad}
 
 

@@ -91,6 +91,7 @@ from deck_adapter import SPICEINIT_TEXT  # noqa: E402
 from klt_bench import (  # noqa: E402
     base_request,
     index_corners,
+    level,
     measurement_values,
     q_probes,
     read_word,
@@ -146,7 +147,6 @@ OUTPUTS = (
 )
 
 CHARGE_SIGN = ap.CHARGE_SIGN
-RAIL = 0.2
 # The net feeding every latch's eqn pin in each leg: ngspice merges the latch
 # port into it, so it is the only place the gate can be read.
 GATE_NET = {"baseline": "wl_en_n", "inverted": "wl_en"}
@@ -353,14 +353,6 @@ def generated():
 
 
 # --- grading ---------------------------------------------------------------
-
-
-def level(v, vdd):
-    """`high` / `low` outside the defined-bit band of `klt_bench.read_word`
-    (the middle 20 % of VDD), else `mid`."""
-    if v > (1 - RAIL) * vdd:
-        return "high"
-    return "low" if v < RAIL * vdd else "mid"
 
 
 def _some(items, limit=8):
