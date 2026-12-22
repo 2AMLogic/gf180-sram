@@ -1228,7 +1228,10 @@ def validate_out_dir(
     read, its counts never read back from the file. `[]` when they pass;
     beside any error the line is `None`. The report and the Liberty texts
     are read through `delivered`, the per-invocation byte store (a fresh one
-    when none is given) that :func:`check_fresh` compares from too."""
+    when none is given) that :func:`check_fresh` compares from too. Each
+    record is parsed once per call: a path two roles resolve to -- one record
+    cited as both the delay and the transition source -- is read once for
+    both, each role still taking its own decks from that parse."""
     delivered = DeliveredFiles() if delivered is None else delivered
     report_path = out_dir / COVERAGE_REPORT
     try:
@@ -1246,12 +1249,22 @@ def validate_out_dir(
             f"{report_path}: names no timing_record, slew_record, pulse_record and d_zero_record"
         ], None
     errors = []
+    parsed: dict[Path, RecordTables] = {}
+
+    def parse(path: Path) -> RecordTables:
+        """:func:`record_tables` of `path`, parsed on the first ask: two roles
+        that resolve to one path read the one parse and its one set of row
+        verdicts."""
+        if path not in parsed:
+            parsed[path] = record_tables(path)
+        return parsed[path]
+
     try:
         spec, (pins, directions) = spec_corners(), expected_pins()
-        timing_tables = record_tables(timing or ROOT / sources["timing_record"])
-        pulse_tables = record_tables(pulse or ROOT / sources["pulse_record"])
-        slew_tables = record_tables(slew or ROOT / sources["slew_record"])
-        d_zero_tables = record_tables(d_zero or ROOT / sources["d_zero_record"])
+        timing_tables = parse(timing or ROOT / sources["timing_record"])
+        pulse_tables = parse(pulse or ROOT / sources["pulse_record"])
+        slew_tables = parse(slew or ROOT / sources["slew_record"])
+        d_zero_tables = parse(d_zero or ROOT / sources["d_zero_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))

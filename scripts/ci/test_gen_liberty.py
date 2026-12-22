@@ -86,6 +86,10 @@ rule that must catch it:
   report and the Liberty texts are parsed from the bytes compared with the
   regeneration, so a view whose clean bytes are put back after its parse
   still fails that comparison (#716);
+* the checker parses each record once per validation: one cited as both the
+  delay and the transition source is read once for the two roles, each still
+  taking its own decks from that one parse, and each distinct source once
+  (#908);
 * the Liberty corner naming rule and the reader of the decision record's
   corner table have one owner, ``views/liberty_corner.py``: both commands
   read them from there and neither keeps a copy of its own, both projections
@@ -736,7 +740,20 @@ class GeneratorTest(Scratch):
 
     def test_mixed_records_read_each_deck_from_its_selected_source(self):
         """One collection may contain both delay and transition tables.
-        Each source may also carry older measurements of the other kind."""
+        Each source may also carry older measurements of the other kind.
+        The checker parses a record both roles cite once, and each distinct
+        source once (#908)."""
+
+        def checked(out: Path, *records: Path) -> tuple[int, str]:
+            """``(exit status, stdout)`` of the checker's `--fresh` run on `out`,
+            which parsed exactly `records`, once each and in this order."""
+            with mock.patch.object(
+                cl, "record_tables", wraps=cl.record_tables
+            ) as parsed:
+                result = cli(cl, "--out-dir", out, "--fresh")
+            self.assertEqual([c.args[0] for c in parsed.call_args_list], list(records))
+            return result
+
         timing, slew = TIMING.read_text(), SLEW.read_text()
         slew_summary = slew[
             slew.index("### Decks and collection"):slew.index("### Characterization conditions")
@@ -768,7 +785,7 @@ class GeneratorTest(Scratch):
         self.assertEqual(report["sources"]["timing_record"], str(mixed))
         self.assertEqual(report["sources"]["slew_record"], str(mixed))
         self.assertEqual(
-            cli(cl, "--out-dir", out, "--fresh"),
+            checked(out, mixed, PULSE, D_ZERO),
             (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
         )
 
@@ -796,7 +813,7 @@ class GeneratorTest(Scratch):
         report = coverage(out)
         self.assertEqual(report["shipped"], baseline["shipped"])
         self.assertEqual(
-            cli(cl, "--out-dir", out, "--fresh"),
+            checked(out, bad_slew, PULSE, bad_delay, D_ZERO),
             (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
         )
 
@@ -811,7 +828,7 @@ class GeneratorTest(Scratch):
         self.assertEqual(set(omitted) - {cid}, {"tt_-40c_3.63v", "tt_25c_3.63v", "tt_125c_3.63v"})
         self.assertTrue(all("clkq_c20" in missing for c, missing in omitted.items() if c != cid))
         self.assertEqual(
-            cli(cl, "--out-dir", out, "--fresh"),
+            checked(out, bad_delay, PULSE, bad_slew, D_ZERO),
             (0, PASS_LINE.format(23, 4).rstrip("\n") + FRESH),
         )
 

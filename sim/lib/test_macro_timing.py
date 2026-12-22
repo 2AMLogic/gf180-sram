@@ -27,6 +27,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -1193,6 +1194,35 @@ class GradeTest(unittest.TestCase):
         self.assertNotIn(f"| `{cid}` | A/read/", text)  # no raw map of either copy
         self.assertNotIn("of 27 complete", text)
         self.assertEqual(text.count(" of 26 complete |"), len({(t["sig"], t["mode"], t["kind"]) for t in dk0.trials}))
+
+    def test_checker_and_record_use_the_collected_corners_deck_grade(self):
+        cid = mt.corner_ids()[0]
+        for name in ("clkq_c20", "clkq_slew_c20", "arc_d"):
+            with self.subTest(deck=name):
+                dk, rep = deck_stub(name, keep={cid})
+                grade = mt.grade_deck(name, rep["corners"][0], dk)
+                # Give the grade a verdict and setup bracket the raw samples cannot produce.
+                status = mt.OPEN if name == "arc_d" else mt.FAIL
+                grade["status"] = status
+                if name == "arc_d":
+                    grade["folded"][("D", "write", "setup")] = mt.fold({0.2: mt.PASS, 0.3: mt.FAIL}, "setup")
+
+                with patch.object(mt, "grade_deck", return_value=grade) as grader:
+                    with redirect_stdout(io.StringIO()) as stdout:
+                        exit_code = mt.check_klt(rep)
+                    grader.assert_called_once()
+                    grader.reset_mock()
+                    record = self.record_text(rep)
+                    grader.assert_called_once()
+
+                self.assertEqual(exit_code, 2 if status == mt.OPEN else 1)
+                self.assertIn(f"RESULT: {cid} {name} {status} (", stdout.getvalue())
+                if name == "arc_d":
+                    bracket = "-0.30 < T_su <= -0.20 ns"
+                    self.assertRegex(stdout.getvalue(), rf"D/write/setup \[[^\n]*\] -> {re.escape(bracket)}\n")
+                    self.assertIn(f"| `{cid}` | open (precondition misses 0) | {bracket} |", record)
+                else:
+                    self.assertRegex(record, rf"\| `{cid}` \| [^\n]*\| FAIL\b")
 
     def test_record_derives_each_arc_rows_status_and_brackets_once(self):
         """The envelope and the per-corner table read one derivation per
