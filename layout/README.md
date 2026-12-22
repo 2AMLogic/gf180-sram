@@ -70,7 +70,12 @@ layout/
     lvs_inputs.py                       its inputs: the request over the committed GDS (bitcell
                                         pins declared) and the bitcell-stubbed netlist
     lvs_verdict.py                      what each report must show beyond its status
-  reports/                              machine-readable DRC/LVS/extract evidence (README inside)
+    erc-supply-spec.json                the macro's `klt erc` supply spec (T1 item 11): VDD/VSS and
+                                        the well/substrate ties, every layer and coordinate derived
+                                        from the committed GDS; `_comment` says why (issue #946)
+    layout.signoff.json                 the T1 item-2 envelope binding this GDS by path and content
+                                        hash; its regeneration claim is minted by signoff/regenerate.sh
+  reports/                              machine-readable DRC/LVS/extract/ERC evidence (README inside)
   sram_64x128/
     sram_64x128_array.gds               64 x 128 array (4:1 organization), emitted by
                                         sram_256x32/generate.py --rows 64 --cols 128
@@ -388,10 +393,16 @@ runs it.
 **Findings.**
 
 * `klt drc --deck gf180mcu` on the hierarchical top cell: **`status: clean`, 0
-  violations** (51 rules checked, 63 inapplicable, 97 unmodeled, 11 layers).
-  Report: `reports/drc-macro.json`, minted under the pinned
-  `klayout-tools==0.8.0` with `klayout==0.30.12` (`reports/generate.sh --macro`).
-  `verify.sh` step 11 re-runs the same check.
+  violations** -- read from the committed report, 51 rules checked on 11
+  layers, 77 inapplicable, 744 unmodeled and 4 approximated. Report:
+  `reports/drc-macro.json`, last minted 2026-12-22 by the development build
+  `klayout-tools 0.10.11.dev116` with `klayout 0.30.14`
+  (`reports/generate.sh --macro`), which enumerates the unmodeled rules at
+  native-deck rule granularity; the 2026-11-14 mint under the pinned 0.8.0
+  read 63 inapplicable and 97 unmodeled. `verify.sh` step 11 re-runs the
+  same check. A curated-deck `clean` is a clean against a deck with
+  disclosed holes; the T1 item-3 row in `signoff/README.md` says so where
+  the tier is claimed.
 * **The PDK's own native deck** (issue #849): `klt drc --engine klayout` on
   the pinned gf180mcuD tree's `gf180mcu.drc`, every rule group, 771 rule
   categories declared and checked (`coverage_assertion` 771 = 771):
@@ -464,6 +475,80 @@ runs it.
   ran on the development commit `macro/klt-revision` still names). Both points
   are spelled out in `reports/README.md` "The macro LVS pair", with the
   recipes for the pre-#665 and pre-#835 reports.
+* **Power delivery (T1 item 11, issue #946): the macro's supply ERC is
+  clean.** `klt erc` over the committed GDS against `macro/erc-supply-spec.json`
+  (pinned released klt 0.8.0, `--findings-only --omit-antenna-tables`;
+  `./layout/reports/generate.sh --macro-erc`, ~15 s) reports `erc_status:
+  clean`, `erc_finding_count: 0`. `VDD` and `VSS` each resolve to exactly
+  **one** labelled island (`nets[].matched_islands: 1`; zero
+  `erc.unconnected_net`, zero `erc.supply_short`), and `erc.missing_tie` is
+  computed for all four declared ties with zero findings
+  (`erc_coverage.skipped: []`). The spec's `_comment` derives every layer,
+  label and coordinate from this GDS:
+  - `nwell_tie` (drawn Nwell 21/0, tap = Comp AND Nplus AND Contact 33/0,
+    net `VDD`): each of the 217 merged N-well shapes -- 64 per array half, 89 in the periphery
+    -- is checked on its own and holds a tap wired to `VDD`.
+  - `substrate_tie`, `substrate_rows`, `substrate_periphery` (three entries
+    of the VSS class over a p+ tap, Comp AND Pplus AND Contact -- every tap
+    needs the cut, because klt joins a tap region straight to overlapping
+    Metal1; gf180mcu draws no
+    p-well): `substrate_tie` is everything outside the N-wells
+    (`well_complement_of`, the periphery included) -- one continuous polygon
+    in this layout, so on its own it proves only that a tap reaches `VSS`
+    somewhere. `substrate_rows` partitions the array part: 128 boxes, one per
+    row gap of each half. Before minting, the generator rejects any row box
+    that overlaps drawn N-well. ERC then checks each row for its own VSS tap.
+    `substrate_periphery` takes one region per substrate pocket of the
+    periphery blocks (14: four per `io_slice` band, the upper strip of each
+    `precharge_slice` band, the row strip, `sram_ctrl`, two in
+    `col_decode`), with the drawn N-wells cut out, so each pocket must hold
+    contacted p+ outside every well. klt 0.8.0 cannot subtract a layer from
+    asserted boxes, so these rectangles hold only for the GDS they were
+    derived from: `macro/erc_periphery_boxes.py` derives them, and
+    `generate.sh --macro-erc` fails before minting if the spec does not
+    match the GDS. All three are graded `checked_by_well_assertion`: their
+    regions are the spec's assertion, non-degenerate and falsifiable, but
+    asserted, not drawn.
+  - Disclosed: the substrate outside the asserted boxes -- 46.9% of its
+    area: the side margins, the strap area above the bands, the lower strip
+    of each precharge band, the channels around and below the control
+    block -- is covered by `substrate_tie` only. Measured on the committed
+    GDS, every diffusion and every p+ tap outside the N-wells lies inside
+    an asserted box, so that remainder is field. And no metal in this macro
+    belongs to one supply outright, so `nets[].roles` is not declared
+    (`supply_unlabelled_islands: {}`, not measured): the island count
+    counts *labelled* islands and the macro labels each supply once, so a
+    severed supply fragment carrying no label is not seen by it. The macro
+    LVS this item cites beside the ERC is the complementary evidence.
+  - **Negative controls** (2026-12-22, scratch copies of the committed GDS,
+    same spec and pin; the straps run along the top edge at y 357.6..359.1
+    (`VDD`) and 355.1..356.6 (`VSS`), each carries one label at x = 338.265,
+    and the left trunk joins them at x = 300.47 (`VDD`) and 301.67 (`VSS`),
+    the right trunk at 381.66 and 380.46): a 0.1 um cut across the `VDD`
+    strap at x = 320 reports **147 `erc.missing_tie` on `nwell_tie`** --
+    every well fed through the left trunk -- while `matched_islands` still
+    reads 1, the labelled piece being intact. The same cut on the `VSS`
+    strap reports **64 on `substrate_rows` and 7 on `substrate_periphery`**
+    and none on `substrate_tie`, which is why the substrate is partitioned.
+    A Metal3 bar between the two straps reports **one `erc.supply_short`**.
+  - **Body-tie controls** (2026-12-22, same scratch-copy method, both in
+    `sram_ctrl`). Removing only the Contact cuts on its taps (252 on N-well
+    taps, 264 on substrate taps; 955 other cuts and all metal kept) reports
+    **12 `erc.missing_tie` on `nwell_tie` and one on
+    `substrate_periphery`**. Removing Pplus from every substrate tap but one
+    contacted strip (x 304.735..336.945, y -232.815..-232.435) and extending
+    the adjacent N-well over that strip leaves no p+ tap outside a well:
+    `erc_periphery_boxes.py` **rejects the committed spec** for that copy,
+    and with the boxes re-derived from it (`--write` on a copy of the spec)
+    klt reports **one `erc.missing_tie` on `substrate_periphery`**. Run
+    against the committed boxes alone, klt reports that copy `clean`: the
+    well exclusion is only as current as the derivation.
+  - Extending the N-well over all 64 substrate taps in row 0 of the right
+    array half leaves zero P+ diffusion outside the well in that row. The
+    generator rejects the overlapping row box before writing a report.
+
+  The pinned `klt erc --check <report>` verifies the recorded hashes. Add
+  `--rerun` after the report path to repeat the ERC and compare the results.
 * Not claimed: timing, parasitics, wordline RC, power, routability, or
   anything physical about the block-to-block wiring beyond its connectivity.
   The per-block LVS results above (`sram_ctrl`, `col_decode`, `row_path`, the
@@ -496,15 +581,20 @@ committed evidence: `reports/drc-array-64x128.json`,
 #285).
 The 256 x 32 pair is **kept** (issue #247's retire decision). The macro
 (#326) assembles the 64 x 128 halves and nothing in it instantiates
-`sram_256x32_array.gds`, but that file is still what the T1 signoff binds:
-items 2, 3, 4 and 11 of `signoff/block-manifest.json` cite it or its reports
-(`layout/layout.signoff.json`, `reports/drc-array.json`,
-`reports/lvs-array.json`, `reports/erc-array-supply.json` -- the last being
-the only structural power-delivery evidence), and `views/` builds its LEF
-abstract from it. It costs nothing to keep, being one more output of the same
-generator (`generate.py` with no arguments). Retiring it means re-basing
-those signoff items on the 64 x 128 array or the macro: a signoff-manifest
-change that needs its own issue, not a side effect of the macro LVS.
+`sram_256x32_array.gds`. Since issue #946 (2026-12-22, the ruling in
+[`spec/t1-verdict-scope-decision.md`](../spec/t1-verdict-scope-decision.md))
+the T1 signoff binds that macro: items 2, 3, 4 and 11 of
+`signoff/block-manifest.json` cite `macro/layout.signoff.json`,
+`reports/drc-macro.json`, `reports/lvs-macro.json` and
+`reports/erc-macro-supply.json` + `reports/lvs-macro.json` -- see "The
+macro" for what each rests on, and `signoff/README.md` rows 2, 3, 4 and 11
+for the disclosures the tier carries. Until then those four items cited the
+array core (`layout/layout.signoff.json`, `reports/drc-array.json`,
+`reports/lvs-array.json`, `reports/erc-array-supply.json`); those reports
+stay committed as dated evidence, cited by no T1 item, and `views/` still
+builds its array-core LEF abstract from the array GDS. It costs nothing to
+keep, being one more output of the same generator (`generate.py` with no
+arguments).
 Of the periphery, the **column path** (precharge, 4:1 mux, sense amp, write
 driver, input/`Q` flops) and the **row decode / wordline-driver strip** are
 drawn so far -- see "The column path" and "The row path" above; the control
@@ -548,7 +638,10 @@ too -- see "Control block and column decoder" and "The macro".
   The citation is compound: the ERC report plus item 4's `lvs-array.json`
   (`match`, `VDD`/`VSS` paired in `net_correspondence`), cited alongside it
   rather than in place of a tie check. Full field-by-field reading:
-  `layout/reports/README.md` § "Item 11".
+  `layout/reports/README.md` § "Item 11". That is the array core's reading,
+  which T1 item 11 cited until issue #946; since then the item cites the
+  macro's own supply ERC, `reports/erc-macro-supply.json`, beside
+  `reports/lvs-macro.json` ("The macro" above, and the next bullet).
 * Geometry is on a 5 nm grid and passes `klt precheck`'s hygiene battery.
 * The assembled macro (`macro/sram_256x32.gds`, top cell `sram_256x32`) is
   DRC-clean against the same curated deck -- `reports/drc-macro.json`,
@@ -559,7 +652,11 @@ too -- see "Control block and column decoder" and "The macro".
   `design/netlist/sram_256x32.spice`, with the bitcell kept hierarchical on
   both sides, reports `status: match`, 0 errors (`reports/lvs-macro.json`),
   and the same compare answers `mismatch` on a cut `CLK` wire (`verify.sh`
-  step 12) -- see "The macro" for what it rests on.
+  step 12) -- see "The macro" for what it rests on. Its supply ERC
+  (`reports/erc-macro-supply.json`, `erc_status: clean`) proves each of
+  `VDD`/`VSS` is one labelled island on the metal graph and that every
+  N-well and every asserted substrate region holds a tap wired to its
+  supply, and fails on a cut strap or a supply short -- see "The macro".
 
 **Does not prove**:
 
@@ -917,6 +1014,19 @@ uvx --from "klayout-tools==0.8.0" --with "klayout==0.30.12" \
 #    anchors and pin declarations (issue #835) -- so the committed lvs-macro.json
 #    was minted with the package its provenance.klt_reinstall_spec names, through:
 ./layout/macro/lvs.sh "$(mktemp -d)" --cut
+#    the macro's supply ERC (T1 item 11, issue #946), alone (~15 s) at the pinned
+#    released klt -- it writes layout/reports/erc-macro-supply.json and prints
+#    its own summary; --macro and the full run end with it:
+./layout/reports/generate.sh --macro-erc
+#    For a manual run, validate the substrate boxes before running ERC:
+uvx --from "klayout-tools==$(cat signoff/klt-version)" python3 \
+    layout/macro/erc_periphery_boxes.py layout/macro/sram_256x32.gds \
+    layout/macro/erc-supply-spec.json && \
+uvx --from "klayout-tools==$(cat signoff/klt-version)" klt erc \
+    layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json \
+    --findings-only --omit-antenna-tables --format json
+uvx --from "klayout-tools==$(cat signoff/klt-version)" klt erc \
+    --check layout/reports/erc-macro-supply.json --rerun
 
 # 4. inspection
 klt stats layout/bitcell/sram_bitcell_6t.gds
