@@ -32,11 +32,11 @@
     },
     "8": {
       "file": "measurements/characterization.signoff.json",
-      "content_hash": "sha256:d36ebf08c97dfabaf82dc4d50b64c9e38906f4a054cfb8e7976265569a5628b6"
+      "content_hash": "sha256:29e237206d8eaa30ea703cfbe4e18ce9bebcf8778842621ebceb6dbf10a38b82"
     },
     "9": {
       "file": "sim/testbenches.signoff.json",
-      "content_hash": "sha256:3fcb3ca85fc0939fb10248f95a287c04dae663afd432a35b6e49f82ee37079d8"
+      "content_hash": "sha256:7f8ff73c5cf86d2d99b208f7e0176a8ce185412cd04c8bc13fab84e571a7e412"
     },
     "10": {
       "file": "repo-hygiene.signoff.json",
