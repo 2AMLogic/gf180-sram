@@ -239,7 +239,7 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root):
+def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root, deck_source=None):
     """(tb_bytes, deck_bytes, needs_staging, staged) for one family's testbench.
 
     The load-and-validate half both deck builders share: read the family
@@ -249,12 +249,28 @@ def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root):
     `staged_inputs` hashes (#691), validated only when the testbench
     actually references the token, kept in FAMILIES order as
     (repo-relative path, bytes) pairs and empty when nothing is staged.
+
+    `deck_source` (repo-relative) reads a committed *composed* deck instead
+    of the family's live testbench and stages it byte for byte: the frozen
+    fixture of a record a control must keep replaying (#950). A composed
+    deck's relative `.include`s resolve against the staged unit like a
+    composed testbench's, so its family DUT is always staged; a file still
+    carrying the token is refused rather than silently composed.
     """
-    tb_path = Path(repo_root) / exp_dir / "testbench" / tb_name
-    tb_bytes = tb_path.read_bytes()
-    tb_text = tb_bytes.decode("utf-8")
-    deck_bytes = compose_deck(tb_text).encode("utf-8")
-    needs_staging = REPO_ROOT_TOKEN in tb_text
+    if deck_source is None:
+        tb_path = Path(repo_root) / exp_dir / "testbench" / tb_name
+        tb_bytes = tb_path.read_bytes()
+        tb_text = tb_bytes.decode("utf-8")
+        deck_bytes = compose_deck(tb_text).encode("utf-8")
+        needs_staging = REPO_ROOT_TOKEN in tb_text
+    else:
+        tb_path = Path(repo_root) / deck_source
+        tb_bytes = tb_path.read_bytes()
+        tb_text = tb_bytes.decode("utf-8")
+        if REPO_ROOT_TOKEN in tb_text:
+            raise ValueError(f"deck_source {deck_source!r} is not a composed deck (carries {REPO_ROOT_TOKEN})")
+        deck_bytes = tb_bytes
+        needs_staging = True
     staged = []
     for rel in staged_files:
         src = Path(repo_root) / rel
@@ -313,7 +329,8 @@ def _base_deck_request(decks, pdk_dir):
     return request
 
 
-def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corner_specs=None):
+def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corner_specs=None,
+                  deck_source=None):
     """Write per-corner unit dirs under `stage_dir` and return the request dict.
 
     `pdk_dir` (absolute path to the gf180mcuD variant dir) is written into
@@ -326,11 +343,16 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
     default is the full 27-corner grid. The deck bytes are identical either
     way; only which corners are staged changes, and the selection is recorded
     in `x_gf180_sram_adapter.corners` so `reduce` expects exactly that set.
+
+    `deck_source` (repo-relative) stages a committed composed deck in place
+    of the family's live testbench, and the request's `testbench` fields name
+    that file -- a control that must keep replaying the fixture of a record
+    (#950) rather than follow a testbench that has since changed.
     """
     exp_dir, tb_name, mode, staged_files = FAMILIES[family]
     kind, datafile, _label = parse_mode(mode)
     tb_bytes, deck_bytes, needs_staging, staged = _load_testbench_and_staged(
-        exp_dir, tb_name, staged_files, repo_root
+        exp_dir, tb_name, staged_files, repo_root, deck_source
     )
 
     if pdk_dir is not None:
@@ -356,7 +378,7 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
     meta = {
         "family": family,
         "mode": mode,
-        "testbench": f"{exp_dir}/testbench/{tb_name}",
+        "testbench": deck_source or f"{exp_dir}/testbench/{tb_name}",
         "testbench_sha256": _sha256(tb_bytes),
         "composed_deck_sha256": _sha256(deck_bytes),
         "corners": [corner_id(*c) for c in selected],
