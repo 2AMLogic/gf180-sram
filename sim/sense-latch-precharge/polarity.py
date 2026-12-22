@@ -121,7 +121,7 @@ TIMING = (("wlen", "wl_en", "wl_en"), ("sen", "s_en", "s_en"), ("qclk", "q_clk",
 CROSSINGS = tuple(f"{name}_{READS[0][1]}" for name, _, _ in TIMING) + (f"sen_{READS[1][1]}",)
 
 # The array-stripped DUT both legs ran, as records 20261221-191732-0606f37 and
-# 20261221-204412-771e5be cite it (sha256 61514f9590100c8a49b2c5df296fb72309c0f60a07ee7d254060d650cb2d1bd):
+# 20261221-204412-771e5be cite it (sha256 61514f9590100c8a49b2c5df296fbf72309c0f60a07ee7d254060d650cb2d1bd):
 # the netlist before #869's fix, whose io_slice latch gate follows wl_en_n.
 # The committed DUT now carries that fix (the gate on wl_en, this bench's
 # `inverted` wiring), so both legs include the snapshot to stay the comparison
