@@ -708,6 +708,45 @@ def record_provenance(text: str, sections: dict[str, str], label: str) -> dict:
     }
 
 
+def deck_tables(
+    sections: dict[str, str], name: str, decks: tuple
+) -> dict[str, dict[str, list[str]]]:
+    """``{deck: {corner id: cells}}`` of every deck in `decks` that a
+    record's `sections` hold: the deck's first table, indexed by ratified
+    corner under the column titles its kind is read with -- ``CLKQ_HEAD`` for
+    a CLK-to-Q delay deck, ``SLEW_HEAD`` for a transition deck,
+    :func:`arc_head` for a setup/hold deck. A section of any other deck, such
+    as the other kind's tables a source may also carry, is not read. Two
+    sections naming one selected deck, and a CLK-to-Q heading of either
+    family whose stated ``Q load`` is not the load its deck name ends in,
+    fail the run; `name` prefixes each diagnostic. Which decks a source is
+    asked for, and how its collection is graded, stay with the caller."""
+    tables = {}
+    for heading, body in sections.items():
+        m = _DECK_SECTION.match(heading)
+        if not m or m.group(1) not in decks:
+            continue
+        deck = m.group(1)
+        if deck in tables:
+            raise RecordError(f"{name}: deck {deck} has two sections")
+        if deck in CLKQ_LOAD_PF or deck in SLEW_DECKS:
+            if m.group(2) != deck.rsplit("_c", 1)[1]:
+                raise RecordError(
+                    f"{name}: section {heading!r} disagrees with its deck name"
+                )
+        head = (
+            CLKQ_HEAD
+            if deck in CLKQ_LOAD_PF
+            else SLEW_HEAD
+            if deck in SLEW_DECKS
+            else arc_head(deck)
+        )
+        tables[deck] = index_rows(
+            table_rows(body, f"{name}: {deck}"), head, f"{name}: {deck}"
+        )
+    return tables
+
+
 def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
     """``(values, unmeasured)`` of the `arc_d_zero` record over the ratified
     matrix: `values[cid]` holds the two brackets of a corner whose row is a
@@ -784,17 +823,7 @@ def collect_slew(slew: Path, want: dict) -> tuple[dict, dict]:
             f"{slew.name}: states the circuit {got['dut']}, {got['circuit']}; the timing record's is {want['dut']}, {want['circuit']}"
         )
     summary = parse_summary(sections[SUMMARY_SECTION])
-    tables = {}
-    for heading, body in sections.items():
-        m = _DECK_SECTION.match(heading)
-        if not m or m.group(1) not in SLEW_DECKS:
-            continue
-        deck = m.group(1)
-        if deck in tables:
-            raise RecordError(f"{slew.name}: deck {deck} has two sections")
-        if m.group(2) != deck.rsplit("_c", 1)[1]:
-            raise RecordError(f"{slew.name}: section {heading!r} disagrees with its deck name")
-        tables[deck] = index_rows(table_rows(body, f"{slew.name}: {deck}"), SLEW_HEAD, f"{slew.name}: {deck}")
+    tables = deck_tables(sections, slew.name, SLEW_DECKS)
     for deck, rows in tables.items():
         s = summary.get(deck)
         measured = sum(has_values(r[1]) for r in rows.values())
@@ -846,22 +875,7 @@ def collect(timing: Path, pulse: Path, slew: Path) -> tuple[dict, dict, dict]:
             )
     provenance = record_provenance(text, sections, timing.name)
     slew_tables, slew_absent = collect_slew(slew, provenance)
-    tables = {}
-    for heading, body in sections.items():
-        m = _DECK_SECTION.match(heading)
-        if not m or m.group(1) not in TIMING_DECKS:
-            continue
-        deck = m.group(1)
-        if deck in tables:
-            raise RecordError(f"{timing.name}: deck {deck} has two sections")
-        if deck in CLKQ_LOAD_PF and m.group(2) != deck[len("clkq_c") :]:
-            raise RecordError(
-                f"{timing.name}: section {heading!r} disagrees with its deck name"
-            )
-        head = CLKQ_HEAD if deck in CLKQ_LOAD_PF else arc_head(deck)
-        tables[deck] = index_rows(
-            table_rows(body, f"{timing.name}: {deck}"), head, f"{timing.name}: {deck}"
-        )
+    tables = deck_tables(sections, timing.name, TIMING_DECKS)
     for deck, rows in tables.items():
         s = summary.get(deck)
         measured = sum(has_values(r[1]) for r in rows.values())
