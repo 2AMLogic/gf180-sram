@@ -13,6 +13,11 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-22
 
+- **PR #952**: feat: re-base the T1 verdict of record on the assembled macro
+- **PR #953**: chore(loom): resync installed Loom to v0.20.165
+- **PR #951**: test(sim): record the far-cell write margin on the centre-fed wordline
+- **Issue #946** (closed): Re-base the T1 verdict of record on the assembled macro (items 2, 3, 4 and 11)
+- **Issue #848** (closed): Measure far-cell write margin on the centre-fed wordline
 - **PR #947**: docs: record the ruling that re-bases the T1 verdict on the macro
 - **PR #827**: Bump Repo Skills 0.29.20 -> 0.29.29
 - **PR #945**: chore(loom): resync installed Loom to v0.20.164
