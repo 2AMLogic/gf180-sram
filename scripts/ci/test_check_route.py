@@ -28,10 +28,13 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
   record: a routing violation, an unrouted net, **any** DRC violation --
   an N-well marker at the macro's left or right edge, where the flow's row
   end caps stand, like one anywhere else (issue #867) -- a ``clean`` status
-  that disagrees with its violation list or count, a changed input, missing
-  record hashes and alternate artifacts whose hashes disagree with the record
-  each fail; the record's measured lateral clearance is the generator's
-  side margin;
+  that disagrees with its violation list or count, an ``unconstrained``
+  report or one whose macro linked no Liberty view (issue #896: the run of
+  record links the measured view at the request's corner), a changed
+  input, missing record hashes -- the Liberty view's among them -- and
+  alternate artifacts whose hashes disagree with the record each fail; a
+  Liberty view changed after the run makes the route stale; the record's
+  measured lateral clearance is the generator's side margin;
 * the request leaves the flow's row end caps on, no end-cap-less control is
   left under views/route/, and the wrapper is what its generator writes: one
   cell on every signal pin.
@@ -493,6 +496,7 @@ class CommittedRoute(unittest.TestCase):
         summary = json.loads(result.stdout)
         self.assertEqual(summary["errors"], [])
         self.assertEqual(summary["signal_pins_on_a_routed_net"], 107)
+        self.assertEqual(summary["report"]["timing_status"], "constrained")
         self.assertEqual(summary["report"]["route_drc_violation_count"], 0)
         self.assertEqual(summary["report"]["unrouted_net_count"], 0)
         self.assertEqual(summary["drc"], {"status": "clean", "violation_count": 0, "rule_counts": {}})
@@ -557,7 +561,7 @@ class CommittedRoute(unittest.TestCase):
         self.assertIn("FAIL: CLK: on 0 nets of the DEF (none), expected exactly one", result.stdout)
 
     def test_routing_does_not_reach_a_macro_moved_one_row(self):
-        # every route ends within 3.36 um of the macro's bottom edge (the
+        # every route ends within 1.68 um of the macro's bottom edge (the
         # measured extent), so a macro one 5.04 um row higher is reached by none
         self.assertLess(self.summary()["signal_routing_inside_macro_outline"]["extent_in_macro_frame_um"][3], 5.04)
         placed = "- u_sram sram_256x32 + FIXED ( 131040 221760 ) N ;"
@@ -616,7 +620,25 @@ class CommittedRoute(unittest.TestCase):
 
     def test_the_committed_report_carries_the_verdict(self):
         self.assertEqual(self.report_errors(self.report), [])
-        self.assertEqual((self.report["status"], self.report["stage_reached"]), ("ok", "route"))
+        self.assertEqual((self.report["status"], self.report["stage_reached"], self.report["timing_status"]),
+                         ("ok", "route", "constrained"))
+
+    def test_an_unconstrained_report_fails(self):
+        # the run of record links the measured Liberty view: a report of a
+        # run without it carries no timing verdict (issue #896)
+        report = copy.deepcopy(self.report)
+        report["timing_status"] = "unconstrained"
+        self.assertEqual(self.report_errors(report), ["report: timing_status is 'unconstrained', expected 'constrained'"])
+
+    def test_a_report_whose_macro_linked_no_liberty_fails(self):
+        for lib in (None, {}, {"tt_025C_3v30": {"path": "views/liberty/sram_256x32__tt_025C_2v97.lib", "scope": "repo"}},
+                    {"default": {"path": check_route.LIBERTY, "scope": "repo"}}):
+            with self.subTest(lib=lib):
+                report = copy.deepcopy(self.report)
+                report["macros"][0]["lib"] = lib
+                path = (lib or {}).get("tt_025C_3v30", {}).get("path") if isinstance(lib, dict) else None
+                self.assertEqual(self.report_errors(report),
+                                 [f"report: macros[u_sram].lib[tt_025C_3v30] is {path!r}, expected {check_route.LIBERTY!r}"])
 
     def test_a_routing_violation_in_the_report_fails(self):
         report = copy.deepcopy(self.report)
@@ -713,11 +735,15 @@ class CommittedRoute(unittest.TestCase):
     def test_the_record_hashes_the_committed_files(self):
         graded = {"place_and_route": self.drc}
         self.assertEqual(check_route.check_record(self.record, str(ROOT), graded), [])
-        for path in ("views/sram_256x32.lef", "layout/macro/sram_256x32.gds", "views/route/sram_256x32_wrap.v",
-                     "views/route/par_sram_256x32_wrap.json"):
+        for path in ("views/sram_256x32.lef", "layout/macro/sram_256x32.gds", check_route.LIBERTY,
+                     "views/route/sram_256x32_wrap.v", "views/route/par_sram_256x32_wrap.json"):
             self.assertEqual(self.record["inputs"][path], check_route.sha256(str(ROOT / path)), path)
         self.assertIn("views/route/sram_256x32_wrap.def", self.record["outputs"])
+        self.assertEqual(sorted(self.record["inputs"]), sorted(check_route.RECORD_FILES["inputs"]))
         self.assertEqual(sorted(self.record["outputs"]), sorted(check_route.RECORD_FILES["outputs"]))
+        # the measured view the run linked, at the request's corner (issue #896)
+        self.assertEqual(check_route.LIBERTY, f"views/liberty/sram_256x32__{check_route.CORNER}.lib")
+        self.assertEqual(self.report["macros"][0]["lib"][check_route.CORNER]["path"], check_route.LIBERTY)
         # the no-end-cap control run went with its allowance (issue #867)
         self.assertNotIn("control", self.record["merged_gds_sha256"])
         self.assertNotIn("control_place_and_route", self.record["wall_time_s"])
@@ -730,8 +756,39 @@ class CommittedRoute(unittest.TestCase):
         self.assertIn("record: views/sram_256x32.lef is sha256", errors[0])
         self.assertIn("the route is stale, re-run views/route/run.sh", errors[0])
 
+    def test_a_regenerated_liberty_view_makes_the_route_stale(self):
+        # the timing verdict is about the Liberty view the run read: one
+        # re-characterized since is not the view the report timed (issue #896)
+        liberty = self.dir / check_route.LIBERTY
+        liberty.parent.mkdir(parents=True)
+        recorded = self.record["inputs"][check_route.LIBERTY]
+
+        def liberty_errors() -> list:
+            return [error for error in check_route.check_record(self.record, str(self.dir))
+                    if error.startswith(f"record: {check_route.LIBERTY} ")]
+
+        liberty.write_bytes((ROOT / check_route.LIBERTY).read_bytes())
+        self.assertEqual(liberty_errors(), [])
+        liberty.write_bytes((ROOT / check_route.LIBERTY).read_bytes().replace(b"3.622, 4.185", b"3.623, 4.185"))
+        self.assertEqual(liberty_errors(), [
+            (f"record: {check_route.LIBERTY} is sha256 {check_route.sha256(str(liberty))}, the run recorded {recorded} -- "
+             "the route is stale, re-run views/route/run.sh"),
+        ])
+
+    def test_a_missing_liberty_record_entry_fails(self):
+        record = copy.deepcopy(self.record)
+        del record["inputs"][check_route.LIBERTY]
+        self.assertEqual(check_route.check_record(record, str(ROOT)),
+                         [f"record: missing required inputs entry for {check_route.LIBERTY}"])
+        path = self.dir / "copy.json"
+        path.write_text(json.dumps(record))
+        result = run_check("--record", str(path))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"FAIL: record: missing required inputs entry for {check_route.LIBERTY}", result.stdout)
+        self.assertNotIn("PASS", result.stdout)
+
     def test_a_disconnected_def_copy_fails_provenance(self):
-        segment = "NEW Metal3 ( 348320 228480 ) ( 542080 * )"
+        segment = "NEW Metal3 ( 351680 126560 ) ( 489440 * )"
         entry = net_entry(self.def_text, "( u_sram D[5] )")
         self.assertIn(segment, entry.group(0))
         path = self.dir / "copy.def"
@@ -878,6 +935,17 @@ class Requests(unittest.TestCase):
     def test_no_end_cap_less_control_is_left(self):
         self.assertEqual([p.name for p in ROUTE.glob("par_*.json")], ["par_sram_256x32_wrap.json"])
         self.assertEqual([p.name for p in REPORTS.glob("*no-endcap*")], [])
+
+    def test_the_request_links_the_measured_view_at_its_corner(self):
+        # klt reads macros[].lib as a corner -> path map: the key is the
+        # request's own logic-library corner, and the view is the one
+        # measured there (issue #896)
+        request = json.loads((ROUTE / "par_sram_256x32_wrap.json").read_text())
+        macro, = request["macros"]
+        corner = request["pdk"]["corner"]
+        self.assertEqual(request["pdk"]["sweep_corners"], [corner])
+        self.assertEqual(macro["lib"], {corner: f"../liberty/sram_256x32__{corner}.lib"})
+        self.assertEqual((ROUTE / macro["lib"][corner]).resolve(), ROOT / check_route.LIBERTY)
 
 
 # ---------------------------------------------------------------------------

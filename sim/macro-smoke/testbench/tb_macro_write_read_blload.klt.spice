@@ -15,6 +15,8 @@
 *  2. the probes at the end: behavioural sources that read s_en and the selected
 *     columns' BL - BLB and drive nothing back.
 * Recorded quantity, no threshold; see the records' Limits.
+*  3. the read-path probes after them (issue #869): wl_en and q_clk against half of VDD, and on
+*     I/O slices 0 and 4 the latch input nodes mbl / mblb against half of VDD. They read only.
 .include './sram_256x32.noarray.spice'
 * PDK default params normally supplied by design.ngspice (via corner.inc)
 .param sw_stat_global=0
@@ -1175,3 +1177,11 @@ Bp_d120 p_d120 0 V='v(XDUT.BL120)-v(XDUT.BLB120)'
 Bp_d123 p_d123 0 V='v(XDUT.BL123)-v(XDUT.BLB123)'
 Bp_d124 p_d124 0 V='v(XDUT.BL124)-v(XDUT.BLB124)'
 Bp_d127 p_d127 0 V='v(XDUT.BL127)-v(XDUT.BLB127)'
+* read-path probes (issue #869): wl_en and q_clk, and on I/O slices 0 and 4 the latch input nodes
+* mbl / mblb, each against half of the corner's own VDD. They read only, as above.
+Bp_wlen p_wlen 0 V='v(XDUT.wl_en)-v(VDD)/2'
+Bp_qclk p_qclk 0 V='v(XDUT.q_clk)-v(VDD)/2'
+Bp_mbl0h p_mbl0_h 0 V='v(XDUT.XXio0.mbl)-v(VDD)/2'
+Bp_mblb0h p_mblb0_h 0 V='v(XDUT.XXio0.mblb)-v(VDD)/2'
+Bp_mbl4h p_mbl4_h 0 V='v(XDUT.XXio4.mbl)-v(VDD)/2'
+Bp_mblb4h p_mblb4_h 0 V='v(XDUT.XXio4.mblb)-v(VDD)/2'

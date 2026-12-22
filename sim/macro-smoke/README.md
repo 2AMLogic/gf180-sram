@@ -84,7 +84,8 @@ workers; the committed records give the exact `klt sim` command lines.
 
 Everything above loads each bit line with 20 fF in place of the rows the
 reduced array leaves out. `bl_load.py` generates the same body (it imports
-`smoke.py`'s `gen_klt()`) with two differences and nothing else:
+`smoke.py`'s `gen_klt()`) with two differences and nothing else (the
+read-path probes added for #869, below, are a third):
 
 - the stand-in is what `sim/pex/bitline-load/` extracts from
   `layout/macro/sram_256x32.gds`: 51.576794 fF of wire per line (the heaviest
@@ -119,8 +120,76 @@ exists for it, and sense-amp offset is a Monte Carlo question
 (`spec/statistical-treatment-decision.md`). `bl_load.py table <report>` renders
 the record's per-corner table.
 
-The record does not say where between the bit line and `Q` the read is lost
-(the sense node and `q_clk` are not probed), carries no wire resistance, and
-measures load, not the leakage of the unselected cells; its Limits list the
-rest. The 27-corner sweep is a batch submit (the request carries
-`remote.hosts: 14`); the record gives the command line.
+The first record at this load does not say where between the bit line and
+`Q` the read is lost (the sense node and `q_clk` are not probed in it),
+carries no wire resistance, and measures load, not the leakage of the
+unselected cells; its Limits list the rest. The 27-corner sweep is a batch
+submit (the request carries `remote.hosts: 14`); the record gives the
+command line. The read path is measured in the next section.
+
+## Read path at both loads (issue #869)
+
+`bl_load.py`'s deck now also probes the path from the latch to the `Q`
+register, on both loads (`--standin layout`, the default, and `--standin
+20ff`, committed as `testbench/tb_macro_write_read_blload_control.klt.spice`
+with `requests/macro_write_read_blload_control.json`). Per read cycle:
+
+- the `wl_en` rising and falling crossings and the `q_clk` rising crossing;
+- every I/O slice's stored-bit side at the `q_clk` crossing (`low<b>_qclk`:
+  `mbl` for a stored 0, which is what the `Q` flop clocks, `mblb` for a
+  stored 1), against half of the corner's own VDD;
+- on slices 0 and 4 (a read of each polarity in each addressed word) the
+  other side at `q_clk`, both nodes at `s_en` and at the `Q` sample instant,
+  and when each node next falls through half of VDD inside the cycle. A node
+  that never does is `not_reached` (`on_unreached: "null"`) and is recorded
+  as `never`; any other probe without a value leaves the read path
+  uncollected.
+
+The request stays under the repo-hygiene size cap (8 MiB per tracked file)
+by reading one side per slice at `q_clk`: 634 measurements per corner, a
+6.5 MiB report for 27 corners.
+
+`grade_path` classifies each probed bit-read from the crossings alone, never
+from the sampled word: the stored bit's side fell first at or before `q_clk`
+(`on_time`) or after it (`late`), the other side fell first (`wrong`), or
+neither fell (`never`); what had settled by the sample instant is recorded
+beside it. `check-klt` prints one `readpath` line per corner and exits `2`
+if a corner's read path is uncollected; `path-table <report>` renders the
+record's read-path table. Everything on that path is **recorded, not
+graded**: the sampled words decide a corner.
+
+| Request | Body | Record | Result |
+|---|---|---|---|
+| `requests/macro_write_read_blload.json` | `testbench/tb_macro_write_read_blload.klt.spice` | `records/20261221-234509-c85f461.md` | **0/27 corners**, as in the first record. The latch resolves towards the stored data in every probed bit-read and its stored-bit side crosses half of VDD before `q_clk` in 262 of 270, yet at the strobe that side is still at 0.40-0.51 of VDD and the `Q` flop captures a 1 in 1,384 of 1,404 stored-0 bit-reads |
+| `requests/macro_write_read_blload_control.json` | `testbench/tb_macro_write_read_blload_control.klt.spice` | same record | 27/27 corners. Same control timing; the stored-bit side is at 0.15-0.28 of VDD at the strobe and crosses half of VDD 0.17-0.53 ns after `s_en` (0.42-1.09 ns at the layout-derived load) |
+
+So the read is lost between the latch and the `Q` register: at the
+layout-derived load the latch has not pulled the stored bit's side far
+enough down by the committed `q_clk` for the flop to capture a 0.
+
+### Simulation-only variants (`variants/`, issue #869)
+
+To separate the three candidate causes, `bl_load.py gen-variant` writes
+three copies of the array-stripped DUT, each with one named edit, a deck
+per copy at the layout-derived load with the same probes, and one-corner
+requests (`<variant>_nominal.json`: `tt/3.300V/25C`; `<variant>_slow.json`:
+`ss/2.970V/-40C`); the two edits that recover the read also have a
+27-corner sweep request (`<variant>_sweep.json`). Each edit is checked
+against the committed netlist's shape and refuses to generate when it has
+changed. **Nothing under `design/` or `layout/` changes: these decks isolate
+a cause by measurement and are not proposed changes.**
+
+| Variant | The one edit | Isolates |
+|---|---|---|
+| `eqn_wl_en` | the 32 `XXio<n>` latch-gate pins tied to `wl_en` instead of `wl_en_n`, so the `sa_latch` pull-ups are off during an access and on in idle (the wiring `sim/sense-latch-precharge` measured at 20 fF, #854) | the `eqn` pull-ups opposing the latch's pull-down |
+| `qclk_later` | eight more `inv_dly` stages from `s_en` to `q_clk` in `sram_ctrl` (`XXdq3` drives `s_d1`, `XXdq4`..`XXdq10` end at `s_d`) | the latch pulling the selected bit line below the `Q` flop's capture point too late for `q_clk` |
+| `sym_load` | an unloaded `dff` on `mblb` in every `io_slice` (`XXfsym`), so both latch inputs carry the `Q`-flop load | the latch offset `sim/sa-offset` infers from that load on `mbl` alone (#876) |
+
+Grade a one-corner run with `bl_load.py check-klt <report> --subset`, a
+sweep without `--subset`; `path-table` renders either. At the two probed
+corners `eqn_wl_en` and `qclk_later` return the expected words and `sym_load`
+fails as before; over the 27 corners both recovering edits pass 27/27
+(`eqn_wl_en`: the stored bit's side at 0.09-0.17 of VDD at the strobe;
+`qclk_later`: 0.15-0.25). The record gives the outcome of each, the verdict on
+each candidate cause and the fix it selects: drive the latch pull-ups'
+gate from `wl_en`, which removes the contention instead of adding latency.
