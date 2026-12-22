@@ -108,6 +108,11 @@ import hashlib
 import json
 import sys
 
+# The checker's own list, so the record cannot lack an entry step 5
+# requires. run.sh has cd'd to the repository root, which is where
+# python3 - resolves in-tree modules.
+from views.route.check_route import RECORD_FILES
+
 d, top, run, klt_release, lateral, route_s, drc_s = sys.argv[1:]
 
 
@@ -116,18 +121,6 @@ def sha256(path):
 
 
 report = json.load(open(f"{d}/reports/{top}.place-and-route.json"))
-inputs = [
-    "views/sram_256x32.lef",
-    "layout/macro/sram_256x32.gds",
-    "views/liberty/sram_256x32__tt_025C_3v30.lib",
-    f"{d}/{top}.v",
-    f"{d}/par_{top}.json",
-]
-outputs = [
-    f"{d}/{top}.def",
-    f"{d}/reports/{top}.place-and-route.json",
-    f"{d}/reports/{top}.drc.json",
-]
 record = {
     "issue": 855,
     "klt_release": klt_release,
@@ -140,8 +133,8 @@ record = {
         "place_and_route": float(route_s),
         "drc": float(drc_s),
     },
-    "inputs": {path: sha256(path) for path in inputs},
-    "outputs": {path: sha256(path) for path in outputs},
+    "inputs": {path: sha256(path) for path in RECORD_FILES["inputs"]},
+    "outputs": {path: sha256(path) for path in RECORD_FILES["outputs"]},
     # Measured by lateral_clearance.py on the merged GDS the DRC report
     # grades: how far the neighbours' N-well reaches past the macro's outline
     # and how far the macro's own N-well and diffusion stay inside it.
