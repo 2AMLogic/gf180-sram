@@ -21,6 +21,7 @@ import copy
 import hashlib
 import io
 import json
+import math
 import re
 import sys
 import tempfile
@@ -923,20 +924,6 @@ class GradeTest(unittest.TestCase):
             self.assertEqual(set(cells.values()), {"FAIL"}, kind)
             self.assertEqual(mt.fold(cells, kind)["kind"], "ceiling", kind)
 
-    def test_write_zero_rail_rule_is_strictly_below_the_low_threshold(self):
-        dk0 = mt.deck_arc_d_zero()
-        t = next(t for t in dk0.trials if t["kind"] == "setup")
-        dk, rep = self.arc_corner("arc_d_zero", lambda k, b: dk0.ops[k][6] >> b & 1)
-        c = rep["corners"][0]
-        vdd = c["supply_v"]["vvdd"]
-        level = {1: 0.2 * vdd, 2: 0.6 * vdd, 3: 0.19 * vdd}  # at the threshold, in the band, just defined
-        for m in c["measurements"]:
-            for b, v in level.items():
-                if m["name"] == f"q{b}_op{t['result']}":
-                    m["value"] = v
-        cells = mt.grade_arc(c, dk)["maps"][("D", mt.WRITE_ZERO, "setup")]
-        self.assertEqual([cells[mt.BIT_OFFSETS[b]] for b in (0, 1, 2, 3)], ["PASS", "FAIL", "FAIL", "PASS"])
-
     def test_write_zero_sweep_is_open_unless_the_word_read_back_ones(self):
         """The read of the restored word is the precondition: a word that did
         not hold ones (or was not sampled) makes the sweep OPEN, never a
@@ -1051,16 +1038,23 @@ class GradeTest(unittest.TestCase):
             self.assertEqual(cells[mt.BIT_OFFSETS[7]], "FAIL", name)
             self.assertEqual(cells[mt.BIT_OFFSETS[0]], "PASS", name)
 
-    def test_rail_rule_edges_are_strict(self):
-        dk0 = mt.deck_arc_d()
-        t = next(t for t in dk0.trials if t["kind"] == "setup")
-        dk, rep = self.arc_corner("arc_d", lambda k, b: dk0.ops[k][6] >> b & 1)
-        c = rep["corners"][0]
-        for m in c["measurements"]:
-            if m["name"] == f"q1_op{t['result']}":
-                m["value"] = 0.8 * c["supply_v"]["vvdd"]  # exactly 0.8 x VDD is not defined
-        cells = mt.grade_arc(c, dk)["maps"][("D", "write", "setup")]
-        self.assertEqual(cells[mt.BIT_OFFSETS[1]], "FAIL")
+    def test_per_bit_capture_at_both_strict_limits(self):
+        for name, mode, expected in (
+            ("arc_d", "write", ["FAIL", "FAIL", "FAIL", "PASS", "OPEN"]),
+            ("arc_d_zero", mt.WRITE_ZERO, ["PASS", "FAIL", "FAIL", "FAIL", "OPEN"]),
+        ):
+            with self.subTest(deck=name):
+                dk, rep = deck_stub(name)
+                result = next(t["result"] for t in dk.trials if t["kind"] == "setup")
+                c = rep["corners"][0]
+                vdd = c["supply_v"]["vvdd"]
+                low, high = 0.2 * vdd, 0.8 * vdd
+                samples = [math.nextafter(low, -math.inf), low, high, math.nextafter(high, math.inf), None]
+                by_name = {m["name"]: m for m in c["measurements"]}
+                for b, sample in enumerate(samples):
+                    by_name[f"q{b}_op{result}"]["value"] = sample
+                cells = mt.grade_arc(c, dk)["maps"][("D", mode, "setup")]
+                self.assertEqual([cells[off] for off in mt.BIT_OFFSETS[:len(samples)]], expected)
 
     def test_failed_or_missing_prime_makes_the_write_setup_trial_open(self):
         for name, key in (("arc_gwen_w", ("GWEN", "write", "setup")), ("arc_wen", ("WEN", "write", "setup"))):

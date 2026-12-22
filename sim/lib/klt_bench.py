@@ -14,7 +14,7 @@ places, and a missed copy silently redefined "PASS" for one bench only.
 
 The defined-bit rule the three copies graded by (pulse.py's grader called it
 "the smoke.py rule"): a
-measured Q bit is *defined* iff its voltage is strictly outside the middle 20%
+measured Q bit is *defined* iff its voltage is strictly outside the 20% to 80%
 band of that corner's own VDD -- `v < 0.2*VDD` or `v > 0.8*VDD`, so a probe
 landing exactly on 0.2*VDD or 0.8*VDD is undefined. A defined bit reads `1`
 iff `v > VDD/2`; an unmeasured bit (no value in the report) is counted
@@ -84,6 +84,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
 
     base_request(netlist, tran_args, measurements)  # the request skeleton
     q_probes(samples)                               # the FIND v(Q[b]) emitter
+    level(v, vdd)                                   # one measured sample's rail level
     read_word(bit_values, vdd)                      # one 32-bit word + counts
     grade_ops_corner(corner, ops)                   # one corner's OPS verdict
     ops_words(corner, ops)                          # that verdict's per-word rows
@@ -173,13 +174,22 @@ def q_probes(samples):
     ]
 
 
+def level(v: float, vdd: float) -> str:
+    """Classify a measured voltage against its corner's supply. Both limits are mid."""
+    if v > 0.8 * vdd:
+        return "high"
+    if v < 0.2 * vdd:
+        return "low"
+    return "mid"
+
+
 def read_word(bit_values, vdd: float) -> tuple:
     """Rebuild one 32-bit Q word from that corner's own probes, graded against
     that corner's own VDD. Returns (word, undefined_bits, unmeasured_bits).
 
     `bit_values` is the 32 probe voltages in bit order, `None` where the
-    report carries no value. Definedness is the strictly-outside-20% rule (see
-    the module docstring); an unmeasured bit contributes 0 to the word and is
+    report carries no value. A measured bit is undefined when its level is
+    `mid`. An unmeasured bit contributes 0 to the word and is
     counted in `unmeasured_bits` so the caller can fail closed (OPEN), never
     silently grade a partial word.
     """
@@ -188,7 +198,7 @@ def read_word(bit_values, vdd: float) -> tuple:
         if v is None:
             unmeasured += 1
             continue
-        if not (v < 0.2 * vdd or v > 0.8 * vdd):
+        if level(v, vdd) == "mid":
             undefined += 1
         word |= (1 if v > vdd / 2 else 0) << b
     return word, undefined, unmeasured
