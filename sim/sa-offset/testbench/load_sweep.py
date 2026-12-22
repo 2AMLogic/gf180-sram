@@ -252,12 +252,14 @@ def materialize(evidence, stage):
     in each row identifies the raw bytes of the original run for audit.
     """
     inputs = json.loads((evidence / "inputs.json").read_text())
-    pdk = inputs["pdk"]
-    if pdk.get("variant") != da.PDK_VARIANT or pdk.get("version") not in (
-        tc.PDK_PIN,
-        None,
+    pdk = inputs.get("pdk")
+    if (
+        not isinstance(pdk, dict)
+        or pdk.get("variant") != da.PDK_VARIANT
+        or "version" not in pdk
+        or pdk["version"] not in (tc.PDK_PIN, None)
     ):
-        raise ValueError("recorded PDK differs from the project pin")
+        raise ValueError("missing or unexpected recorded PDK identity")
     specs = evidence_specs(evidence)
     pairs = {}
     for arm in ARMS:
@@ -311,10 +313,13 @@ def collect(stage, output, evidence):
     if evidence.exists():
         raise ValueError(f"evidence directory already exists: {evidence}")
     kept, rows, pdks, shared = {}, [], set(), set()
+    arm_corners = {}
     for arm in ARMS:
         request = json.loads((stage / arm / f"{arm}.json").read_text())
         meta = request["x_gf180_sram_adapter"]
-        reading = reduce_arm(request, output / arm, arm, request_specs(request))
+        specs = request_specs(request)
+        reading = reduce_arm(request, output / arm, arm, specs)
+        arm_corners[arm] = tuple(specs)
         pdks.add(json.dumps(reading.pdk, sort_keys=True))
         shared.add(
             json.dumps(
@@ -355,6 +360,8 @@ def collect(stage, output, evidence):
                 json.dumps(row) + "\n" for row in arm_rows
             )
         rows += reading.samples
+    if len(set(arm_corners.values())) != 1:
+        raise ValueError(f"arms ran at different corners: {arm_corners}")
     if len(pdks) != 1 or len(shared) != 1:
         raise ValueError(
             f"arms ran on different PDKs or inputs: {sorted(pdks | shared)}"

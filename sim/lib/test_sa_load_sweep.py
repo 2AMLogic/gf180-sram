@@ -274,6 +274,26 @@ class LoadSweepTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "already exists"):
                 sweep.collect(root / "stage", root / "out", kept)
 
+    def test_collect_refuses_mixed_corner_grids_without_writing_evidence(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            stage = root / "stage"
+            output = root / "out"
+            nominal = sweep.materialize(EVIDENCE, root / "nominal")
+            pairs = sweep.materialize(NINE, stage)
+            pairs["shipped"] = nominal["shipped"]
+            shutil.copyfile(
+                root / "nominal" / "shipped" / "shipped.json",
+                stage / "shipped" / "shipped.json",
+            )
+            for arm, (_, base) in pairs.items():
+                shutil.copytree(base, output / arm)
+
+            kept = root / "kept"
+            with self.assertRaisesRegex(ValueError, "arms ran at different corners"):
+                sweep.collect(stage, output, kept)
+            self.assertFalse(kept.exists())
+
     def test_collect_refuses_an_unrecorded_run(self):
         with TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -366,6 +386,18 @@ class LoadSweepTest(unittest.TestCase):
             inputs.write_text(json.dumps(shared))
             with self.assertRaisesRegex(ValueError, "recorded PDK"):
                 list(sweep.replay(copied))
+
+            del shared["pdk"]["version"]
+            inputs.write_text(json.dumps(shared))
+            with self.assertRaisesRegex(ValueError, "recorded PDK"):
+                list(sweep.replay(copied))
+
+            shared["pdk"]["version"] = None
+            inputs.write_text(json.dumps(shared))
+            self.assertEqual(
+                sweep.sample_table(list(sweep.replay(copied))),
+                (EVIDENCE / "samples.tsv").read_text(),
+            )
 
     def test_unresolved_samples_only_constrain_analog_balance(self):
         rows = [

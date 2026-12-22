@@ -44,7 +44,8 @@ ceiling: that bound assumes every deck uses its whole 300 s timeout.
 set -e
 sweep=sim/sa-offset/testbench/load_sweep.py
 run=$(mktemp -d)
-evidence=sim/sa-offset/corners/<record-id>
+record_id="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short=8 HEAD)"
+evidence="sim/sa-offset/corners/$record_id"
 python3 "$sweep" build "$run/stage"
 for arm in shipped mirrored shipped-layout mirrored-layout; do
   mkdir -p "$run/out/$arm"
