@@ -2,9 +2,10 @@
 
 Machine-readable `klt drc`/`klt lvs`/`klt extract` reports for the layout
 committed in `layout/` (issue #22), checked against the schematic sources
-committed in `design/` (issue #21), plus the `klt erc` supply read that
-klayout-tools' T1 item 11 grades (issue #124). `layout/README.md` already
-quoted these numbers in prose; this directory is the committed,
+committed in `design/` (issue #21), plus the `klt erc` supply reads
+klayout-tools' T1 item 11 grades (issue #124 for the array core; issue #946
+for the assembled macro, the one the signoff manifest cites). `layout/README.md`
+already quoted these numbers in prose; this directory is the committed,
 provenance-carrying artifact those numbers cite, per issue #23's
 acceptance criteria ("All three reports committed under `layout/` ... each
 carrying provenance (klt version, deck/PDK content hash, design revision)
@@ -19,10 +20,13 @@ out and overwrites the files below in place. `./layout/reports/generate.sh
 `./layout/reports/generate.sh --erc` regenerates only step 5
 ([`erc-array-supply.json`](erc-array-supply.json), ~15 s under the pinned
 `klayout-tools==0.8.0`); `./layout/reports/generate.sh --macro` regenerates only
-[`drc-macro.json`](drc-macro.json), [`extract-macro.json`](extract-macro.json) and
-[`lvs-macro.json`](lvs-macro.json) (~5 min; the LVS runs the released klt pinned in
-`layout/macro/klt-version`, not the `0.8.0` pin -- see "The macro
-LVS pair" below); `./layout/reports/generate.sh
+[`drc-macro.json`](drc-macro.json), [`extract-macro.json`](extract-macro.json),
+[`lvs-macro.json`](lvs-macro.json) and
+[`erc-macro-supply.json`](erc-macro-supply.json) (~5 min; DRC and extract run the
+host `klt`, the LVS runs the released klt pinned in
+`layout/macro/klt-version`, and the supply ERC runs the `0.8.0` pin -- see "The
+macro LVS pair" and "Item 11" below); `./layout/reports/generate.sh --macro-erc`
+regenerates only `erc-macro-supply.json` (~15 s); `./layout/reports/generate.sh
 --array64` regenerates only the 64 x 128 array trio (~1 h, dominated by
 `klt extract` on 8,192 bitcells under the pinned engine -- `timing.total_seconds`
 in the committed extract report is 3,629 s for that stage alone; see the trio's
@@ -39,7 +43,7 @@ DRC deck (~40 s more), writing
 install that `sim/lib/pdk_env.sh` resolves. See "The macro against the PDK's
 native DRC deck" below.
 
-## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124, re-minted verbatim under klt 0.8.0 in issue #635; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247, `lvs-macro.json` re-minted over the committed GDS with klt's native anchors 2026-12-15, issue #665; `drc-native-macro.json` added 2026-12-21, issue #849)
+## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124, re-minted verbatim under klt 0.8.0 in issue #635; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326, re-minted 2026-12-22, issue #869; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247, `lvs-macro.json` re-minted over the committed GDS with klt's native anchors 2026-12-15, issue #665; `drc-native-macro.json` added 2026-12-21, issue #849; `erc-macro-supply.json` added 2026-12-22, issue #946)
 
 | Report | Command | Result |
 |---|---|---|
@@ -57,8 +61,9 @@ native DRC deck" below.
 | [`drc-native-macro.json`](drc-native-macro.json) | `klt drc --engine klayout --deck-file <gf180mcuD>/libs.tech/klayout/tech/drc/gf180mcu.drc` on `layout/macro/sram_256x32.gds`, top cell `sram_256x32`: the pinned tree's own deck, run as it ships, at the pinned `klt 0.8.0` with `klayout 0.30.12` (issue #849; `generate.sh --macro --native`) | `status: violations`, 8 violations, every one a global-density rule (`DCF.1b`, `PL.8`, `M1.4`, `M2.4`, `M3.4`, `M4.4`, `M5.4`, `MT.3`; one marker over the whole macro each) and not one a geometry rule; `coverage_assertion` 771 expected = 771 observed rule categories (the 763 the deck declares on an empty layout + the 8 density rules that fired). All 14 `S.*` SramCore variants run, on empty scope: the macro draws no 108/5 marker. See "The macro against the PDK's native DRC deck" below |
 | `drc-row-path.json`, `extract-row-path.json`, `lvs-row-path.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/row/row_path.gds` vs. `design/netlist/row_path.spice` (issue #204; `generate.sh --row-path`) | DRC `status: clean`, 0 violations; 528 devices (264 nfet + 264 pfet), 279 nets, 79 pins; LVS `status: match`, 528/528 devices, 279/279 nets, 79/79 pins, `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Strip only -- no physical-fit, parasitic or wordline-RC claim; PDK-native deck not run (not installed on the generating host) |
 | `drc-sram-ctrl.json`, `extract-sram-ctrl.json`, `lvs-sram-ctrl.json`, `drc-col-decode.json`, `extract-col-decode.json`, `lvs-col-decode.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/control/{sram_ctrl,col_decode}.gds` vs. `design/netlist/{sram_ctrl,col_decode}.spice` (issue #246; `generate.sh --control`) | DRC `status: clean`, 0 violations on both; `sram_ctrl` 356 devices, 171 nets, 35 pins and `col_decode` 40 devices, 27 nets, 15 pins, each LVS `status: match` with everything matched and `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Block level only -- no timing, delay-calibration, parasitic or physical-fit claim; PDK-native deck not run |
-| [`drc-macro.json`](drc-macro.json) | `klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds` on the assembled macro, hierarchical top cell `sram_256x32` (issue #326; `generate.sh --macro`) | `status: clean`, 0 violations -- 51 rules checked, 63 inapplicable, 97 unmodeled, 11 layers. Its extract and LVS counterparts are the next row. Minted under the pinned released `klayout-tools==0.8.0` with `klayout==0.30.12` (the 64 x 128 trio below is minted the same way), so it carries `schema_version: 3` and an object-valued `file` where the older rows carry `schema_version: 1`/`2` and a string |
-| [`extract-macro.json`](extract-macro.json), [`lvs-macro.json`](lvs-macro.json) | `klt extract --deck gf180mcu` on the committed `layout/macro/sram_256x32.gds`; `klt lvs` on that same committed GDS, compared as it is, vs. `design/netlist/sram_256x32.spice` with the bitcell abstracted (`layout.abstract_cells`, its five pins declared through `layout.abstract_cell_pins` from the labelled standalone bitcell), the reference flattened except its pin-only bitcell stub (`options.flatten_reference: ["sram_bitcell_6t"]`), the 109 boundary pins anchored by name and 1,754 net pairs derived inside the compare (`options.derive_net_anchors`; issue #247, #665; `layout/macro/lvs.sh`, `generate.sh --macro`) | extract `status: extracted`, 53,628 devices (34,830 nfet + 18,798 pfet), 18,247 nets, 109 pins, no warnings and no dead metal, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 0 errors -- 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the five connections of every one of the 8,192 bitcell instances, `mismatches[]` only the "no bjt on either side" note and three `severity: warning` disclosures (`topology.flattened`, `topology.top_level_pins_anchored`, `topology.net_anchors_derived`). `environment.layout_sha256` and `provenance.input.content_hash` are the committed GDS's own (`3c76850d...`). Minted with the released klt `0.10.1` pinned in `layout/macro/klt-version`, not the `0.8.0` pin -- see "The macro LVS pair" below |
+| [`drc-macro.json`](drc-macro.json) | `klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds` on the assembled macro, hierarchical top cell `sram_256x32` (issue #326; `generate.sh --macro`) | `status: clean`, 0 violations -- 51 rules checked on 11 layers, 77 inapplicable, 744 unmodeled, 4 approximated. Its extract and LVS counterparts are the next row. Last minted 2026-12-22 (issue #869) by the host's development build `klayout-tools 0.10.11.dev116+g72919b52fe22` with `klayout 0.30.14`, not a release, which enumerates the unmodeled rules at native-deck rule granularity; the 2026-11-14 mint under the pinned 0.8.0 read 63 inapplicable and 97 unmodeled. It carries `schema_version: 3` and an object-valued `file` where the older rows carry `schema_version: 1`/`2` and a string |
+| [`extract-macro.json`](extract-macro.json), [`lvs-macro.json`](lvs-macro.json) | `klt extract --deck gf180mcu` on the committed `layout/macro/sram_256x32.gds`; `klt lvs` on that same committed GDS, compared as it is, vs. `design/netlist/sram_256x32.spice` with the bitcell abstracted (`layout.abstract_cells`, its five pins declared through `layout.abstract_cell_pins` from the labelled standalone bitcell), the reference flattened except its pin-only bitcell stub (`options.flatten_reference: ["sram_bitcell_6t"]`), the 109 boundary pins anchored by name and 1,754 net pairs derived inside the compare (`options.derive_net_anchors`; issue #247, #665; `layout/macro/lvs.sh`, `generate.sh --macro`) | extract `status: extracted`, 53,628 devices (34,830 nfet + 18,798 pfet), 18,247 nets, 109 pins, no warnings and no dead metal, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 0 errors -- 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the five connections of every one of the 8,192 bitcell instances, `mismatches[]` only the "no bjt on either side" note and three `severity: warning` disclosures (`topology.flattened`, `topology.top_level_pins_anchored`, `topology.net_anchors_derived`). `environment.layout_sha256` and `provenance.input.content_hash` are the committed GDS's own (`ac091fa9...`). Minted with the released klt `0.10.1` pinned in `layout/macro/klt-version`, not the `0.8.0` pin -- see "The macro LVS pair" below |
+| [`erc-macro-supply.json`](erc-macro-supply.json) | `klt erc layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json --findings-only --omit-antenna-tables --format json` on the assembled macro (issue #946; pinned klt 0.8.0, `klayout 0.30.14`; `generate.sh --macro-erc`, and `--macro` ends with it) | `erc_status: clean`, `erc_finding_count: 0` -- declared supplies VDD/VSS each resolve to exactly one labelled island (`matched_islands: 1`), and all four declared ties (`nwell_tie`, `substrate_tie`, `substrate_rows`, `substrate_periphery`) are checked, none skipped; `status: not_checked` is the antenna half's rollup, not the supply verdict. `provenance.input.content_hash` is the committed macro GDS's own (`ac091fa9...`). Since #946 T1 item 11 cites this report beside `lvs-macro.json` (see "Item 11" below) |
 | [`drc-array-64x128.json`](drc-array-64x128.json), [`extract-array-64x128.json`](extract-array-64x128.json), [`lvs-array-64x128.json`](lvs-array-64x128.json) | `klt drc --deck gf180mcu`, `klt extract` and `klt lvs` (scratch extract, `options.flatten_reference: true`) on `layout/sram_64x128/sram_64x128_array.gds` vs. `design/netlist/sram_64x128_array.spice` -- the 4:1 array the macro floorplan is built on (issue #327; `generate.sh --array64`, under the pinned `klt 0.8.0` with `klayout 0.30.12`) | DRC `status: clean`, 0 violations; extract `status: extracted`, 49,152 devices (32,768 nfet + 16,384 pfet), 16,706 nets, 322 pins, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins, `mismatches[]` only the `severity: warning` `topology.flattened` disclosure. The LVS layout input is a scratch extract that does not bind the committed GDS -- see "The 64 x 128 array trio" below |
 | `extract-column-precharge-slice.json`, `extract-column-io-slice.json` | `klt extract --deck gf180mcu` on the slices | 12 devices (pfet), 14 nets, 14 pins; 99 devices (50 nfet + 49 pfet), 59 nets, 26 pins |
 | `lvs-column-precharge-slice.json`, `lvs-column-io-slice.json` | `klt lvs` (inline `layout.file` + `deck`, `options.flatten_reference: true`) vs. `design/netlist/{precharge,io}_slice.spice` | `status: match`; 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins. `mismatches[]` holds only `severity: warning` entries: the `topology.flattened` disclosure and "device class absent on both sides" notes -- no `net.supply_fragmented` |
@@ -105,7 +110,7 @@ list in prose).
 [`drc-native-macro.json`](drc-native-macro.json) is the assembled macro
 checked with gf180mcu's own KLayout deck instead of klt's curated one. On
 the same bytes [`drc-macro.json`](drc-macro.json) answers `clean` having
-checked 51 rules and left 97 unmodeled; this report is what the PDK's deck
+checked 51 rules and left 744 unmodeled; this report is what the PDK's deck
 says, and it is the first native-deck evidence for the row, control and
 array boundaries of the assembled layout (the earlier native runs covered
 the bitcell, the arrays and the column slices). Regenerate it with
@@ -160,7 +165,7 @@ switches (`metal_top=11K`, `metal_level=5LM`, `mim_option=B`), `decks=all`,
   SRAM rule scope can be reassessed.
 - **The input.** The deck takes its top cell from its own `topcell` switch
   rather than from klt's `--top`, so klt hashes the committed file:
-  `provenance.input.content_hash` is `sha256:3c76850d...`, the
+  `provenance.input.content_hash` is `sha256:ac091fa9...`, the
   `layout/macro/sram_256x32.gds` digest that `drc-macro.json` and
   `extract-macro.json` record.
 
@@ -248,10 +253,9 @@ the bulk-net history).
 
 `drc-array-64x128.json`, `extract-array-64x128.json` and
 `lvs-array-64x128.json` are minted by `generate.sh --array64` under the
-pinned released `klayout-tools==0.8.0` with `klayout==0.30.12` -- the same
-two-sided engine pin `drc-macro.json` was minted under
-(layout/README.md "Reproduce this locally"), never the host `klt`
-(signoff/README.md). The trio carries the pinned release's report shapes:
+pinned released `klayout-tools==0.8.0` with `klayout==0.30.12` -- the engine
+pinned on both sides (layout/README.md "Reproducing and re-checking"), never
+the host `klt` (signoff/README.md). The trio carries the pinned release's report shapes:
 `schema_version` 3 (DRC), 4 (extract) and 2 (LVS). The DRC and extract
 reports pin the committed GDS directly via `provenance.input.content_hash`;
 the extract report's `devices[]`/`nets[]` bulk arrays are omitted exactly as
@@ -270,11 +274,56 @@ LVS proves the *extract of it* matches `design/netlist/sram_64x128_array.spice`
 topology under the disclosed `flatten_reference` option -- not GDS-fresh LVS
 evidence beyond that.
 
-## Item 11 (power delivery, structural): the array supply read
+## Item 11 (power delivery, structural): the macro supply read, and the array read before it
 
-`erc-array-supply.json` is the machine-readable artifact klayout-tools'
-T1 item 11 ("Power delivery (structural)", added 2026-09-17,
-klayout-tools#2025) grades for this block: a `klt erc` supply-spec run
+klayout-tools' T1 item 11 ("Power delivery (structural)", added 2026-09-17,
+klayout-tools#2025) grades a `klt erc` supply read. Since issue #946
+(2026-12-22, `spec/t1-verdict-scope-decision.md`) item 11 of
+`signoff/block-manifest.json` cites the assembled macro's supply read,
+[`erc-macro-supply.json`](erc-macro-supply.json), beside `lvs-macro.json`.
+Until then it cited `erc-array-supply.json` beside `lvs-array.json`: both
+stay committed, and their reading is kept below as dated evidence the
+manifest no longer cites.
+
+### The macro supply read (`erc-macro-supply.json`, cited since #946)
+
+A `klt erc` supply-spec run over the committed macro GDS
+(`layout/macro/sram_256x32.gds`) against the committed spec
+`layout/macro/erc-supply-spec.json`, minted by `generate.sh --macro-erc`
+(~15 s; `--macro` and the full run end with it) with step 5's discipline:
+the pinned released klt in `signoff/klt-version`, `--findings-only
+--omit-antenna-tables`, verbatim tool output, then
+`scripts/ci/coverage_contract.py`. Read from the committed report:
+
+- `erc_status: clean`, `erc_finding_count: 0`; `nets[]` has `VDD` and `VSS`
+  each at `matched_islands: 1` (`expected_islands: 1`).
+- `erc_coverage` (scope `connectivity`) has `checked: 17437` -- 17,431
+  `erc.floating_gate`, `erc.missing_tie` for each of the four declared ties
+  (`nwell_tie`, `substrate_tie`, `substrate_rows`, `substrate_periphery`)
+  and `erc.net_connectivity` for VDD and VSS -- with `skipped: []`,
+  `inapplicable: []` and `layers_in_stream_without_declaration: []`.
+  `checked_by_well_assertion` names the three substrate ties, whose regions
+  are the spec's assertion, not drawn wells, and `well_assertion_coverage`
+  reports `uncovered_tap_fraction: 0.899376` for `substrate_periphery` and
+  `0.564217` for `substrate_rows`.
+- `status: not_checked` is the antenna half's rollup, as in the array
+  report below, not the supply verdict (`findings_only: true`,
+  `antenna_tables_omitted: true`, `gate_count: 17431`).
+- `provenance.klt_version` is `0.8.0` (`klayout_version: 0.30.14`).
+  `provenance.input.content_hash` is the committed macro GDS's sha256
+  (`sha256:ac091fa9...`, the hash `drc-macro.json` and `lvs-macro.json`
+  record), and `provenance.spec.content_hash` (`sha256:6f46a8d5...`) is the
+  committed spec's.
+
+What each tie proves, what the asserted boxes leave uncovered and the
+negative controls run on scratch copies of the GDS are read out in
+`signoff/README.md` row 11 and `layout/README.md` "The macro"; they are not
+repeated here.
+
+### The array supply read (`erc-array-supply.json`, cited until #946)
+
+`erc-array-supply.json` is the machine-readable artifact item 11 graded for
+this block until #946: a `klt erc` supply-spec run
 against the full array GDS, produced by `generate.sh` step 5 from the
 committed spec `layout/sram_256x32/erc-supply-spec.json` (whose inline
 `_comment` block justifies every stackup entry, via layer, label layer, and
@@ -285,7 +334,7 @@ curated gf180mcu deck layer table).
 This block is ratified `analog` (`spec/block-kind-decision.md`), so item
 11's *Analog* column applies: the `klt erc` supply evidence, plus item 4's
 own LVS report having actually carried the supply nets in its compare.
-Both halves are committed here:
+Both halves of the array reading are committed here:
 
 - the ERC report itself: `erc_finding_count: 0` -- zero
   `erc.unconnected_net` and zero `erc.supply_short` name VDD or VSS,
@@ -343,8 +392,9 @@ What the other report fields do and do not mean:
   `ties_disclosure` and `provenance`. No post-hoc Python edits touch the
   coverage arrays, and `scripts/ci/coverage_contract.py` validates every
   versioned coverage block both at mint time and in CI (`check-signoff-freshness.sh`).
-  Both the pinned `klt signoff` 0.8.0 and direct `klt signoff` 0.10.0 grade
-  item 11 `met` (`11/11`, `input_verified: true`). The superseded klt-0.6.0
+  While the manifest cited this report, both the pinned `klt signoff` 0.8.0
+  and direct `klt signoff` 0.10.0 graded item 11 `met` (`11/11`,
+  `input_verified: true`). The superseded klt-0.6.0
   abridgement and its `_note` are preserved verbatim under
   [`pre-issue-635/erc-array-supply.json`](pre-issue-635/erc-array-supply.json)
   (see [`pre-issue-635/README.md`](pre-issue-635/README.md)).
@@ -372,17 +422,21 @@ What the other report fields do and do not mean:
   after recomputing the manifest SHA-256 and byte size. Under `klt 0.10.0`,
   the stored URI can also be graded directly with
   `klt signoff --manifest <manifest> --artifact-manifest layout/reports/erc-array-full.manifest.json`.
-  `signoff/block-manifest.json` cites the committed `erc-array-supply.json`
-  beside `lvs-array.json` so offline CI (`check-signoff-freshness.sh`, 0.8.0)
-  and direct root `klt signoff` (0.10.0) both run without broker access.
+  Until #946 `signoff/block-manifest.json` cited the committed
+  `erc-array-supply.json` beside `lvs-array.json`, not this stored artifact,
+  so offline CI (`check-signoff-freshness.sh`, 0.8.0) and direct root
+  `klt signoff` (0.10.0) both ran without broker access. Since #946 its item
+  11 cites `erc-macro-supply.json` beside `lvs-macro.json`, committed files
+  too.
 - **Remaining supply gaps (disclosed, not hidden):** `nets[].roles` is not
   declared in `erc-supply-spec.json`, so `power_delivery.supply_unlabelled_islands`
   is `{}` (severed unlabelled rail segments are not measured); `substrate_tie`
   relies on caller-asserted `well_boxes` with no recorded negative control on
   `substrate_tie`; antenna limits are ungraded (`status: not_checked`);
   `lvs-array.json` still binds a scratch extracted netlist rather than the
-  committed GDS (tracked separately in #285); and full-macro power-delivery
-  ERC is outside this 256 x 32 array T1 signoff slice.
+  committed GDS (tracked separately in #285); and this report reads the
+  256 x 32 array core only -- the assembled macro's supply ERC is
+  `erc-macro-supply.json`, above.
 - The supply check demonstrably computes on this layout: declaring a net
   with no label anywhere in the GDS (negative control, `VDX`, issue #124)
   fires `erc.unconnected_net` on the same spec/run shape.
@@ -423,7 +477,7 @@ What the other report fields do and do not mean:
 
 `extract-macro.json` is a flat extraction of the committed macro -- every
 transistor, bitcells included -- and `provenance.input.content_hash` is the
-committed GDS's own (`sha256:3c76850d...`, the hash `drc-macro.json` records).
+committed GDS's own (`sha256:ac091fa9...`, the hash `drc-macro.json` records).
 Its 53,628 devices are 8,192 x 6 bitcell transistors plus 4,476 in the periphery.
 
 `lvs-macro.json` compares the committed macro -- `layout/macro/sram_256x32.gds`
@@ -521,10 +575,10 @@ disclosed rather than hidden:
   report's `_note` says so and names the committed netlist's sha256.
 - `lvs-macro.json` is minted with the released klt `0.10.1` pinned in
   `layout/macro/klt-version` (KLayout 0.30.14), which `lvs.sh` runs through
-  `uvx` -- not the `0.8.0` pin `drc-macro.json` and the 64 x 128 trio are
-  minted under, and `extract-macro.json` was minted with the host's
-  development build (`0.10.11.dev33+gcaa7195755de`, the one issue #867
-  regenerated the macro under). The request needs
+  `uvx` -- not the `0.8.0` pin the 64 x 128 trio and `erc-macro-supply.json`
+  are minted under, and `drc-macro.json` and `extract-macro.json` were
+  minted with the host's development build (`0.10.11.dev116+g72919b52fe22`,
+  the one issue #869 re-minted both under). The request needs
   klayout-tools#9145 (`abstract_cell_pins`), #9146 (derived anchors), #9179
   (tear tolerance) and #9194 (`pin.open`); 0.10.1 is the first tagged release
   to carry them, and until it shipped the report was minted from a
@@ -539,7 +593,7 @@ tested against:
 
 ```bash
 ./layout/macro/lvs.sh "$(mktemp -d)" --cut     # intact then cut, about a minute
-./layout/reports/generate.sh --macro           # re-mints drc-macro, extract-macro, lvs-macro
+./layout/reports/generate.sh --macro           # re-mints drc-macro, extract-macro, lvs-macro, erc-macro-supply
 ```
 
 To re-verify the committed `lvs-macro.json` without comparing (cheap mode),
