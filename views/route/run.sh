@@ -8,11 +8,15 @@
 # One klt place-and-route run, followed by klt drc on its merged GDS:
 #
 #   1. par_sram_256x32_wrap.json  -- the run of record, row end caps on (the
-#      request sets no library.tapcell.endcap, so klt's own default stands).
+#      request sets no library.tapcell.endcap, so klt's own default stands),
+#      and timed: it links the measured Liberty view
+#      views/liberty/sram_256x32__tt_025C_3v30.lib as macros[].lib at the
+#      request's corner (issue #896; klt takes a corner-to-path map there).
 #      Its routed DEF and its two reports are copied into this directory.
 #
 # then reports/sram_256x32_wrap.run.json (tool versions, wall times, the
-# sha256 of every input and committed output, and the lateral clearance that
+# sha256 of every input -- the Liberty view among them -- and committed
+# output, and the lateral clearance that
 # views/route/lateral_clearance.py measures on the merged GDS: how far the
 # end caps' N-well reaches past the macro's outline and how far the macro's own
 # N-well and diffusion stay inside it) and views/route/check_route.py on the
@@ -115,6 +119,7 @@ report = json.load(open(f"{d}/reports/{top}.place-and-route.json"))
 inputs = [
     "views/sram_256x32.lef",
     "layout/macro/sram_256x32.gds",
+    "views/liberty/sram_256x32__tt_025C_3v30.lib",
     f"{d}/{top}.v",
     f"{d}/par_{top}.json",
 ]
