@@ -13,6 +13,12 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-22
 
+- **PR #947**: docs: record the ruling that re-bases the T1 verdict on the macro
+- **PR #827**: Bump Repo Skills 0.29.20 -> 0.29.29
+- **PR #945**: chore(loom): resync installed Loom to v0.20.164
+- **PR #942**: fix: cite Liberty records by the paths the generator read
+- **Issue #858** (closed): Decide whether the T1 verdict of record grades the assembled macro or the array core
+- **Issue #940** (closed): Use one source selection rule for Liberty characterization records
 - **PR #938**: fix: gate the sense latch pull-ups from wl_en
 - **PR #943**: refactor: share crossing level validation across timing graders
 - **PR #930**: refactor(sim): share macro timing edge verdicts in one finalizer
