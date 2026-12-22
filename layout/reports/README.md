@@ -109,9 +109,10 @@ list in prose).
 
 [`drc-native-macro.json`](drc-native-macro.json) is the assembled macro
 checked with gf180mcu's own KLayout deck instead of klt's curated one. On
-the same bytes [`drc-macro.json`](drc-macro.json) answers `clean` having
-checked 51 rules and left 744 unmodeled; this report is what the PDK's deck
-says, and it is the first native-deck evidence for the row, control and
+the same bytes, klt `0.10.11.dev116+g72919b52fe22` with KLayout `0.30.14`
+reported the curated result as `clean` in [`drc-macro.json`](drc-macro.json).
+It checked 51 rules, classified 77 as inapplicable and left 744 unmodeled.
+The native report is the first native-deck evidence for the row, control and
 array boundaries of the assembled layout (the earlier native runs covered
 the bitcell, the arrays and the column slices). Regenerate it with
 `./layout/reports/generate.sh --macro --native`: the `--macro` block, then
