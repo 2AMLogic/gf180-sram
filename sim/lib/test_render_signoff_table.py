@@ -22,6 +22,7 @@ Run: python3 sim/lib/test_render_signoff_table.py
 from __future__ import annotations
 
 import math
+import re
 import sys
 import tempfile
 import unittest
@@ -328,6 +329,81 @@ class LoadEvidenceOpensNoRecordOutsideAClaimSelection(unittest.TestCase):
             evidence = rst.load_evidence(REPO)
         self.assertEqual(reopened, [])
         self.assertEqual(evidence, rst.load_evidence(REPO))
+
+
+class WriteMarginResolutionFootnoteTest(unittest.TestCase):
+    """The closing footnote states the resolution of the search the
+    write-margin bench runs, and the bench is the only thing that can say
+    what that is. The CI byte-identity gate cannot: a regenerated footnote
+    always matches its own generator, which is how a `VDD/40` linear-scan
+    description went on being rendered after the bench had moved to a
+    14-step bisection (#963). So the first two tests read the bench, and
+    the rest read the footnote."""
+
+    BENCH = REPO / "sim" / "write-margin" / "testbench" / "tb_write_margin.spice"
+
+    def test_bit_count_and_step_are_the_benchs_own(self):
+        bench = self.BENCH.read_text()
+        bits = re.search(r"^let wtv_bits = (\d+)$", bench, re.M)
+        self.assertIsNotNone(bits, "the bench no longer declares wtv_bits")
+        self.assertEqual(int(bits.group(1)), rst.WTV_BISECTION_BITS)
+        self.assertIn(
+            f"\nlet wtv_resolution = vddc_ctl/{2 ** rst.WTV_BISECTION_BITS}\n", bench
+        )
+
+    def test_bench_reports_what_the_footnote_says_it_reports(self):
+        # "understated, never overstated" rests on the bench echoing the
+        # last trial that wrote; "one step below zero" on its failure value.
+        bench = self.BENCH.read_text()
+        self.assertIn("\n    echo RESULT: write_trip_voltage_v = $&vw_lo\n", bench)
+        self.assertIn("\nlet wtv_fail = 0 - wtv_resolution\n", bench)
+        self.assertIn("\n  echo RESULT: write_trip_voltage_v = $&wtv_fail\n", bench)
+
+    def test_states_the_bisection_step_at_the_supply_extremes(self):
+        note = rst.write_margin_resolution_footnote({})
+        bits = rst.WTV_BISECTION_BITS
+        self.assertIn(f"`wtv_bits = {bits}`", note)
+        self.assertIn(f"`VDD/2^{bits}`", note)
+        for vdd in (min(rst.VDDS, key=float), max(rst.VDDS, key=float)):
+            self.assertIn(f"{float(vdd) / 2 ** bits * 1e3:.2f} mV at {vdd} V", note)
+        self.assertNotIn("VDD/40", note)
+        self.assertNotIn("optimistic", note)
+
+    def test_smallest_margin_and_its_step_count_come_from_the_values(self):
+        values = dict.fromkeys(rst.CORNER_ORDER, 2.0)
+        values["ss_-40c_2.97v"] = 1.33762
+        note = rst.write_margin_resolution_footnote(values)
+        self.assertIn(
+            "The smallest margin in the table, 1.337620 V at `ss_-40c_2.97v`,"
+            " is about 7,379 steps.",
+            note,
+        )
+        # The step is that corner's own supply's, not a fixed one.
+        values["ss_-40c_3.63v"] = 1.0
+        self.assertIn(
+            f"about {1.0 / (3.63 / 2 ** rst.WTV_BISECTION_BITS):,.0f} steps",
+            rst.write_margin_resolution_footnote(values),
+        )
+
+    def test_a_cell_that_never_wrote_is_not_counted_in_steps(self):
+        values = dict.fromkeys(rst.CORNER_ORDER, 2.0)
+        values[A] = -(2.97 / 2 ** rst.WTV_BISECTION_BITS)
+        note = rst.write_margin_resolution_footnote(values)
+        self.assertIn(f"at `{A}`", note)
+        self.assertNotIn("steps.", note)
+
+    def test_no_measured_margin_names_no_smallest_margin(self):
+        for values in ({}, dict.fromkeys(rst.CORNER_ORDER)):
+            self.assertNotIn(
+                "smallest margin", rst.write_margin_resolution_footnote(values)
+            )
+
+    def test_render_closes_with_the_footnote_for_the_record_it_cites(self):
+        values = rst.load_evidence(REPO).values["write-margin"]
+        note = rst.write_margin_resolution_footnote(values)
+        self.assertTrue(rst.render(REPO).endswith(note + "\n\n"))
+        corner, worst = rst.binding_corner(values, True)
+        self.assertIn(f"{rst.fmt_v(worst)} V at `{corner}`", note)
 
 
 if __name__ == "__main__":

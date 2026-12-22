@@ -127,7 +127,7 @@ gives the extrema across all 27 corners for each fixture.
 | `read-access` | `20261117-122724-3aa0490` | **Re-collected**: `20261222-140213-5fd05e0a` (27/27 RECORDED, slowest read moved from 357.176 ps at `ss_-40c_2.97v` to 41.7146 ps at `ss_125c_2.97v`) |
 | `write-access` | `20261117-122726-3aa0490` | **Re-collected**: `20261222-140214-5fd05e0a` (27/27 RECORDED; slowest 103.0 ps at `ss_125c_2.97v`, was 84.9 ps) |
 | pex write margin, both legs | `20260822-093425-fc6ce30`, `20260822-093435-fc6ce30` | **Re-collected**: `20261222-140214-5fd05e0a` (schematic), `20261222-140345-5fd05e0a` (extracted), same pinned DUTs; new paired delta under `sim/pex/write-margin/delta/` |
-| `write-margin` Monte Carlo (`sim/write-margin/mc/`) | `20260817-104116-ce56f59`, `20260921-124804-cf5e975`, `20261117-124203-3aa0490` | **Annotated, not re-collected.** Taken on the untied bench: its WTV values and Cpk carry the floating source and are not re-qualified by #950 (new MC campaigns are outside it). |
+| `write-margin` Monte Carlo (`sim/write-margin/mc/`) | `20260817-104116-ce56f59`, `20260921-124804-cf5e975`, `20261117-124203-3aa0490` | **Re-collected** (issue #963): `20261222-153210-bd8afa6f`, with the corners, sample counts, negative control and seed of the record it supersedes. Its mismatch-off controls equal the grounded sweep `20261222-140213-5fd05e0a` at 9/9 corners. Minimum Cpk 12.4613 at `ff_125c_2.97v`, was 77.892 at `ff_-40c_2.97v`; 0/1,800 mismatch draws errored; negative control detected 9/9. |
 | far-cell write margin (`sim/wordline-rc/records/20261222-102543-e0cb0aa8`) | as collected | **Annotated, not re-collected.** The far cell and its ideal-wordline control are both deliberately on the untied fixture (issue #848), so their comparison stays like-for-like; the control builds from the frozen deck of record. Its WTV values are not re-qualified by #950. |
 | `sim/deck-parity/` receipts | as committed | **Unchanged.** Receipts of the generator against the decks of their day, #437's one-corner pex receipt included. |
 
@@ -136,6 +136,22 @@ corner, 0.05-0.32 V at every `tt` corner and at four `ff` corners, and rises
 0.003-0.178 V at the other five `ff` corners; read access time shortens
 83-91 % at every corner and write access time lengthens 21-29 % at every
 corner. No corner's verdict changed.
+
+The write-margin Monte Carlo campaign moved with it. On the grounded bench
+the mismatch spread is 27-46 mV per corner where the untied bench gave
+5-8 mV, so Cpk falls from 77.9-134.1 to 12.5-21.5; every corner's
+sample-size verdict stays `sufficient`. The negative control (6x mismatch at
+0.60 V) is still detected at every corner, on fewer measurable draws: 364 of
+its 900 draws report no trip point, because the cell flips with no bit-line
+differential, where 35 did before. `klt yield` leaves those draws out, so
+each negative-control yield is conditioned on 34-89 draws, not 81-100.
+
+The grounded limiting corner, `ss_-40c_2.97v` (1.33762 V), is not one of the
+nine Monte Carlo corners, so the campaign's minimum Cpk does not describe
+it. The lowest grounded value among the nine is 1.35883 V at `ss_25c_2.97v`,
+where Cpk is 16.6642. On the untied bench the limiting corner,
+`ff_125c_2.97v`, was one of the nine. The corner list was kept so that the
+new record supersedes the old one like for like.
 
 ## The ratified 27-corner PVT matrix
 
@@ -744,30 +760,55 @@ the generator is the deck-mode path, proven end to end by
 ```bash
 # one request per family -- at least two --corner points (never
 # nominal-only); each family's own negative-control parameters are in its
-# committed record's Reproduce block
+# committed record's Reproduce block. The request goes inside its stage
+# dir: klt sim resolves each deck against the request file's directory.
 python3 sim/lib/deck_adapter.py mc-build read-snm \
   --corner tt:25:3.30 --corner ff:125:2.97 \
   --n 200 --n-control 4 --n-nc 100 --nc-mismatch-scale 20 \
-  --seed 20260817 --stage-dir /tmp/mc/read-snm --request-out /tmp/mc/read-snm.json
+  --seed 20260817 --stage-dir /tmp/mc/read-snm \
+  --request-out /tmp/mc/read-snm/read-snm.json
 
 # the grid goes to the batch fleet as one batch set (never a local pool):
-klt sim --batch-set /tmp/mc/read-snm.json /tmp/mc/hold-snm.json \
-  /tmp/mc/write-margin.json --wait-for-capacity 600 \
+klt sim --batch-set /tmp/mc/read-snm/read-snm.json \
+  /tmp/mc/hold-snm/hold-snm.json /tmp/mc/write-margin/write-margin.json \
+  --wait-for-capacity 600 \
   -o /tmp/mc/out --report-out /tmp/mc/out/envelope.json --format json
 
-# caller-owned grading (seed identity, deck bytes, OPEN-never-PASS):
-python3 sim/lib/deck_adapter.py mc-reduce read-snm /tmp/mc/read-snm.json \
-  /tmp/mc/out/request-0/report.json --outdir /tmp/receipt/read-snm \
-  --json-out /tmp/receipt/read-snm/reduced.json
+# caller-owned grading (seed identity, deck bytes, OPEN-never-PASS). A
+# member's report and unit tree land under -o, in a directory named after
+# its request file's stem:
+python3 sim/lib/deck_adapter.py mc-reduce read-snm /tmp/mc/read-snm/read-snm.json \
+  /tmp/mc/out/read-snm/report.json --outdir /tmp/mc/out/read-snm \
+  --json-out /tmp/mc/out/read-snm-reduced.json
+
+# mint the record and its artifact set (sample-set document, both klt yield
+# reports, raw logs, record):
+python3 sim/lib/mint_records.py mc read-snm \
+  --request /tmp/mc/read-snm/read-snm.json \
+  --reduced /tmp/mc/out/read-snm-reduced.json \
+  --klt /tmp/mc/venv/bin/klt --supersedes "<record-id> (<reason>)"
 ```
 
-`mc-reduce`'s output carries the `klt yield` sample-set measurement blocks,
-so a future record minter can build a sample-set document, run `klt yield`
-on it (from inside the report directory, report-relative samples path --
-see "Provenance hygiene" above) and mint the next `Supersedes` record.
-Minting new MC records under the pinned environment (re-qualifying the
-2026-09-21 sample-sets, which were taken unpinned) is #272's
-re-qualification, deliberately not done by the cutover.
+`mint_records.py` rebuilds the sample-set document from `mc-reduce`'s
+measurement blocks and runs `klt yield` on it from inside the report
+directory, with a report-relative samples path (see "Provenance hygiene"
+above). `klt yield` needs the `klt_yield_native` extension. The `klt` the
+dispatch workers are provisioned with does not carry it, so `--klt` points
+at a release installed with the extra in a throwaway venv
+(`uv venv /tmp/mc/venv`, then `uv pip install --python
+/tmp/mc/venv/bin/python "klayout-tools[yield]==<release>"`). Without it
+`klt yield` exits 1 and the minter still writes a record, with `n/a` in
+every statistic: check the minted record before committing it. The record
+names the `klt` that produced its report.
+
+A whole-campaign request is submitted as one job. Splitting it with
+`--max-units-per-job 684`, as the 2026-11-16 receipt did, is now refused
+(`batch_job_ceiling_exceeded`; klt 0.10.11.dev333, 2026-12-22,
+klayout-tools#10375): a slice is sized at the sum of its decks' 300 s
+timeouts, which only a slice of 11 decks or fewer keeps under the fleet's
+3,600 s job ceiling. Unsplit, the same bound is only warned about, and the
+job runs far inside the ceiling: 2,736 write-margin units took 453 s on the
+worker.
 
 ### Which corners, and why not all of them
 
@@ -778,6 +819,12 @@ levels, and to include the corner the deterministic records already identify
 as worst for read SNM (`ff_125c_2.97v`) and the one they identify as best
 (`ss_-40c_3.63v`), so the campaign brackets the observed range rather than
 sampling the middle of it. Each committed record names its own corner list.
+Those two named corners are read SNM's extremes, and the subset does not
+hold every measurement's limiting corner: for write margin on the grounded
+bench that corner is `ss_-40c_2.97v`, which no campaign samples (see
+"Bitcell VSS tie").
+`measurements/characterization-report.md` names every campaign whose
+27-corner limiting corner lies outside its subset.
 
 This is a subset because MC multiplies the corner count by the sample count,
 not because the remaining points are uninteresting — the deterministic
@@ -812,7 +859,13 @@ produced, so any single draw can be re-run in isolation.
 | negative control | a deliberate defect | Can these statistics detect a bad design at all, or are they only ever confirming a good one? |
 
 The determinism control is what anchors the MC evidence to the ratified
-corner evidence. The negative control is `docs/cli/yield.md`'s requirement:
+corner evidence. A record's `PINNED` verdict is only the first half of that:
+the minter checks that the control draws agree with each other and never
+reads a corner record. The second half, that the value is the corner
+record's own, is checked where both records are read:
+`measurements/characterization-report.md` counts, for each campaign, the
+corners whose control equals the current 27-corner record, and names the
+ones that do not. The negative control is `docs/cli/yield.md`'s requirement:
 "a yield statistic that has never been shown to detect a bad design is not
 evidence, it is an assumption." `klt yield` analyses the control's own draws
 against the *same* spec limits and returns `detected` only when the control's

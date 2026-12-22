@@ -58,6 +58,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Single owners, never re-derived: the ratified matrix (#331), the repo-root
@@ -167,18 +168,24 @@ def build_sample_doc(family: str, request: dict, reduced: dict, rid: str,
     return {"measurements": reduced["measurements"], "provenance": provenance}
 
 
-def run_klt_yield(klt: str, samples_path: Path, reports_dir: Path):
-    """`klt yield` (JSON then text) from the reports directory with a
-    report-relative samples path -- the #109/#160 invocation shape."""
-
-    samples_rel = os.path.relpath(samples_path, reports_dir)
-    procs = []
-    for fmt in ("json", "text"):
-        proc = subprocess.run(
-            [klt, "yield", str(samples_rel), "--format", fmt],
-            cwd=reports_dir, capture_output=True, text=True, check=False,
-        )
-        procs.append(proc)
+def run_klt_yield(klt: str, samples_name: str, samples_text: str):
+    """Run both formats in scratch with the published report-relative sample path."""
+    with TemporaryDirectory() as tmp:
+        samples = Path(tmp) / "samples" / samples_name
+        reports = Path(tmp) / "yield-reports"
+        samples.parent.mkdir()
+        reports.mkdir()
+        samples.write_text(samples_text, encoding="utf-8")
+        procs = []
+        for fmt in ("json", "text"):
+            proc = subprocess.run(
+                [klt, "yield", os.path.relpath(samples, reports), "--format", fmt],
+                cwd=reports, capture_output=True, text=True, check=False,
+            )
+            if proc.returncode != 0:
+                raise SystemExit(f"klt yield --format {fmt} exited {proc.returncode}: "
+                                 f"{proc.stderr.strip() or proc.stdout.strip()}")
+            procs.append(proc)
     return procs[0], procs[1]
 
 
@@ -190,10 +197,17 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
     actually ran."""
     try:
         report = json.loads(json_report_text)
-    except (ValueError, TypeError):
-        report = {}
-    payload = report.get("payload") or report
-    by_name = {m.get("name"): m for m in (payload.get("measurements") or [])}
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"invalid klt yield JSON: {exc}") from exc
+    payload = report.get("payload", report) if isinstance(report, dict) else None
+    measurements = payload.get("measurements") if isinstance(payload, dict) else None
+    if not isinstance(measurements, list):
+        raise SystemExit("klt yield JSON lacks a measurements list")
+    by_name = {}
+    for m in measurements:
+        if not isinstance(m, dict) or not isinstance(m.get("name"), str):
+            raise SystemExit("klt yield JSON contains an unnamed measurement")
+        by_name[m["name"]] = m
     # The Reproduce block's --corner flags carry each corner's axis values,
     # taken from the one ratified source (corner_matrix, via the single
     # corner minter's grid) -- never re-parsed from the corner id here.
@@ -202,7 +216,9 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
     rows = []
     for corner in summary["corners"]:
         name = f"{summary['key']}@{corner['corner_id']}"
-        m = by_name.get(name, {})
+        if name not in by_name:
+            raise SystemExit(f"klt yield JSON lacks the requested measurement {name!r}")
+        m = by_name[name]
         emp = ((m.get("yield") or {}).get("empirical") or {})
         ci = emp.get("confidence_interval") or {}
         cap = m.get("capability") or {}
@@ -239,6 +255,7 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
     overall = payload.get("status", "n/a")
     warnings = payload.get("warnings") or []
     meta = summary["request_meta"]
+    staged_request = f"<scratch>/{summary['experiment']}/{summary['experiment']}.json"
 
     lines = [
         f"# MC/yield record `{summary['record_id']}`",
@@ -353,9 +370,12 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
         + (f" --nc-vdd {meta['nc_vdd']}" if meta.get("nc_vdd") is not None else "")
         + " \\",
         f"  --seed {prov['seed']} \\",
+        # The request goes inside its stage dir: `klt sim` resolves each
+        # `decks[].deck` against the request file's own directory, and
+        # mc-build writes them as `units/<id>/...` under the stage dir.
         f"  --stage-dir <scratch>/{summary['experiment']} "
-        f"--request-out <scratch>/{summary['experiment']}.json",
-        "# then: klt sim --batch-set <scratch>/<family>.json ... --wait-for-capacity 600",
+        f"--request-out {staged_request}",
+        f"# then: klt sim --batch-set {staged_request} --wait-for-capacity 600 ...",
         "# and:  python3 sim/lib/deck_adapter.py mc-reduce <family> <request> <report> ...",
         "```",
         "",
@@ -448,8 +468,6 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     samples_dir = mc_dir / "samples"
     reports_dir = mc_dir / "yield-reports"
     records_dir = mc_dir / "records"
-    for d in (samples_dir, reports_dir, records_dir, logs_dir.parent):
-        d.mkdir(parents=True, exist_ok=True)
 
     # One collision decision, before any artifact is written (#528). Any
     # existing artifact for this ID -- including a partial set left by an
@@ -462,32 +480,18 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
                             logs_dir) if p.exists()]
     if occupied:
         _id_occupied(rid, occupied[0])
-    # Exclusive reservation: mkdir is atomic, so of two concurrent writers
-    # with the same ID exactly one gets past this line.
-    try:
-        logs_dir.mkdir()
-    except FileExistsError:
-        _id_occupied(rid, logs_dir)
 
     sample_doc = build_sample_doc(family, request, reduced, rid, nc_description, klt_ver, sha, pdk, key=key)
     samples_path = samples_dir / f"{rid}.json"
-    samples_path.write_text(json.dumps(sample_doc, indent=2) + "\n", encoding="utf-8")
-
-    json_proc, text_proc = run_klt_yield(klt_bin_resolved, samples_path, reports_dir)
+    samples_text = json.dumps(sample_doc, indent=2) + "\n"
+    json_proc, text_proc = run_klt_yield(klt_bin_resolved, samples_path.name, samples_text)
     json_report_path = reports_dir / f"{rid}.json"
     text_report_path = reports_dir / f"{rid}.txt"
-    json_report_path.write_text(json_proc.stdout, encoding="utf-8")
-    text_report_path.write_text(
-        text_proc.stdout + ("\n" + text_proc.stderr if text_proc.returncode != 0 else ""),
-        encoding="utf-8",
-    )
-    if json_proc.returncode != 0:
-        print(f"WARNING: klt yield exited {json_proc.returncode}:\n{text_proc.stderr}",
-              file=sys.stderr)
 
     # Per-draw raw logs: sample index, the seed(s) that produced it, and its
     # value -- or the reason it produced none (the pool's collect() format).
     per_corner_summary = []
+    raw_logs = {}
     for cid in meta["corners"]:
         batches = reduced["batches"].get(cid, {})
         log_lines = []
@@ -514,7 +518,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
                     log_lines.append(f"sample {i} seed={seed}: RESULT: {key} = {results[key]!r}")
             counts[kind] = (ok, errored)
             log_lines.append("")
-        (logs_dir / f"{cid}.log").write_text("\n".join(log_lines).rstrip("\n") + "\n", encoding="utf-8")
+        raw_logs[logs_dir / f"{cid}.log"] = "\n".join(log_lines).rstrip("\n") + "\n"
 
         det_batch = batches.get("ctrl", {"samples": []})
         det_values = [s[1][key] for s in det_batch["samples"] if not s[2] and key in s[1]]
@@ -558,12 +562,25 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         "timestamp": f"{now:%Y-%m-%dT%H:%M:%SZ}",
         "author": AUTHOR,
     }
-    summary_path = logs_dir / "summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-
     record_text = render_mc_record(summary, json_proc.stdout, text_proc.stdout,
                                    supersedes, f"{rid} ({minted_by()})",
                                    nc_infra=infra_accounted)
+
+    # The yield reports now cover the requested corners. Only the writer
+    # that atomically reserves the ID may publish the artifacts (#528).
+    for d in (samples_dir, reports_dir, records_dir, logs_dir.parent):
+        d.mkdir(parents=True, exist_ok=True)
+    try:
+        logs_dir.mkdir()
+    except FileExistsError:
+        _id_occupied(rid, logs_dir)
+    samples_path.write_text(samples_text, encoding="utf-8")
+    json_report_path.write_text(json_proc.stdout, encoding="utf-8")
+    text_report_path.write_text(text_proc.stdout, encoding="utf-8")
+    for path, log_text in raw_logs.items():
+        path.write_text(log_text, encoding="utf-8")
+    summary_path = logs_dir / "summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     record_path = records_dir / f"{rid}.md"
     record_path.write_text(record_text, encoding="utf-8")
 
