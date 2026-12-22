@@ -787,6 +787,23 @@ DRC-clean and LVS-matched," and re-running `generate.sh` after any
 (`git log -- layout/reports/`) is the append-only trail here, not a
 directory-naming convention.
 
+**Re-minted for #869** (the latch pull-ups moved to `wl_en`; `io_slice.gds`,
+`column_band.gds`, `sram_ctrl.gds` and `layout/macro/sram_256x32.gds`
+regenerated): `drc-column-io-slice`, `extract-column-io-slice`,
+`lvs-column-io-slice`, `drc-column-band`, `drc-column-abut`, `drc-sram-ctrl`,
+`extract-sram-ctrl`, `lvs-sram-ctrl`, `drc-macro`, `extract-macro`,
+`lvs-macro` and `drc-native-macro`, each `clean` / `match` as before, the
+macro's native deck reporting the same eight rules as the committed report.
+The reports of every cell whose GDS did not change are left as committed.
+**Not re-minted: `drc-native-column-io-slice.json` and
+`drc-native-column-abut.json`.** Their input hashes are those of the
+pre-#869 files. `generate.sh --column-path --native` materializes its deck
+with the PDK's `tech/drc/run_drc.py`, which the models-only gf180mcuD install
+on the minting host does not ship, and the same deck through
+`gf180mcu.drc` declares 538 rule categories, not the 640 those reports carry.
+The curated-deck reports above are the re-minted evidence for those two
+layouts.
+
 ## References
 
 - `layout/README.md` -- the layout this directory verifies, its scope, and

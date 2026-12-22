@@ -190,8 +190,9 @@ why the pitch is not 0.62 or 0.60.
   `VDD` rail is its own well and the slice does not compare (see "Known tool
   gaps" #5).
 * Shared control inputs (`csel*`, `cseln*`, `clk`, `q_clk`, `s_en`,
-  `wl_en_n`, `wpn`): full-width `Metal3` bus tracks at the same y in every
-  slice, so a band forms one net per control line.
+  `wl_en`, `wpn`): full-width `Metal3` bus tracks at the same y in every
+  slice, so a band forms one net per control line. `wl_en` gates the
+  `sa_latch` pull-ups (`eqn`): off during an access, on in idle (#869).
 * `d_in`, `wen_in`, `q_out` (#202 "Pin placement"): `Metal2` stubs at the
   bottom edge, at x = 2.745, 6.645 and 14.445 um within the slice (0.35 um
   wide, 1.475 um deep; #202's ~1.12 x 5 um foundry-style macro pins are #206's).
@@ -307,7 +308,7 @@ at the left of the cell.
 
 | cell | bottom edge | top edge |
 | --- | --- | --- |
-| `sram_ctrl` | `A0..A7`, `CEN`, `GWEN`, `CLK` (macro inputs); `clk_buf`, `wl_en_n`, `s_en`, `q_clk`, `wpn` (io-band buses sit below the array) | `aq0..aq7`, `aqb0..aqb7`, `wl_en` (row path, `col_decode`) |
+| `sram_ctrl` | `A0..A7`, `CEN`, `GWEN`, `CLK` (macro inputs); `clk_buf`, `wl_en`, `s_en`, `q_clk`, `wpn` (io-band buses sit below the array) | `aq0..aq7`, `aqb0..aqb7`, `wl_en` (row path, `col_decode`) |
 | `col_decode` | `aq0`, `aqb0`, `aq1`, `aqb1`, `wl_en` | `csel0..3`, `cseln0..3` |
 
 This is a choice made without a macro floorplan: assembly may need a different

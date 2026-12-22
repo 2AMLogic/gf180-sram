@@ -175,9 +175,14 @@ per copy at the layout-derived load with the same probes, and one-corner
 requests (`<variant>_nominal.json`: `tt/3.300V/25C`; `<variant>_slow.json`:
 `ss/2.970V/-40C`); the two edits that recover the read also have a
 27-corner sweep request (`<variant>_sweep.json`). Each edit is checked
-against the committed netlist's shape and refuses to generate when it has
-changed. **Nothing under `design/` or `layout/` changes: these decks isolate
-a cause by measurement and are not proposed changes.**
+against the pre-fix netlist's shape and refuses to generate when it has
+changed. The copies derive from `netlist-snapshots/20261221-234509-c85f461-dut.spice`,
+the array-stripped DUT as the diagnostic record ran it (sha256 `61514f95...`),
+so `gen-variant --check` still reproduces every committed file now that the
+committed DUT carries the fix. At the time of the record nothing under
+`design/` or `layout/` changed; since the fix, `eqn_wl_en` **is** the
+committed wiring (next section), and the three decks remain the diagnostic
+record's inputs, not proposed changes.
 
 | Variant | The one edit | Isolates |
 |---|---|---|
@@ -193,3 +198,26 @@ fails as before; over the 27 corners both recovering edits pass 27/27
 `qclk_later`: 0.15-0.25). The record gives the outcome of each, the verdict on
 each candidate cause and the fix it selects: drive the latch pull-ups'
 gate from `wl_en`, which removes the contention instead of adding latency.
+
+## The fix: `eqn` on `wl_en` (issue #869)
+
+`design/generate_periphery.py` now instantiates `sa_latch` with `eqn="wl_en"`:
+the 64 pull-ups are off during an access and hold the latch nodes at VDD in
+idle. `io_slice` takes `wl_en` as its port in place of `wl_en_n`, `sram_ctrl`
+brings `wl_en` out on its bottom edge for the io bands and no longer exports
+`wl_en_n` (`Xwe2` stays as the load `wl_en` carried when the pulse timing was
+characterised), and the schematics, netlists, layout and LEF are regenerated
+(`design/README.md`, `layout/README.md`). The strobe timing (`N_QCLK`) and
+every ratified value are unchanged.
+
+| Record | Result |
+|---|---|
+| `records/20261222-033529-7051582.md` | **The fix verified on the bench that recorded the failure.** At the layout-derived load, 27 of 27 corners return the seven expected words and no bit is wrong in 6,048 sampled bits; the read path is collected at every corner. The stored bit's side crosses half of VDD 0.196-0.398 ns after `s_en` (0.464-1.086 ns before) and sits at 0.123-0.166 of VDD at `q_clk` (0.405-0.507 before); the bit-line differential minimum is 415.4 mV (243.3 mV before). The 20 fF control on the same netlist passes 27 of 27 (differential minimum 823.5 mV). The deck bodies are those of `records/20261221-234509-c85f461.md`, byte for byte; only the DUT they include changed |
+| `records/20261222-033730-7051582.md` | The control-block pulses on the committed deck, whose 500 fF stand-in for the latch gates moved onto `wl_en` with them: `wr_wpn_width` 2.60-6.14 ns, >= 2 ns at all 27 corners (80-180 ps longer per corner than the earlier record) |
+| `requests/macro_write_read.json` | The 20 fF smoke on the committed netlist: 27 of 27 corners return every expected word (`records/20261222-033529-7051582-smoke.md`) |
+
+The bit-line load was re-extracted from the regenerated macro GDS and is
+unchanged (`sim/pex/bitline-load/README.md`). The records before the fix stand
+as what they are: the failure (`20261221-175221-518770e`), its diagnosis and
+the variants (`20261221-234509-c85f461`), and the macro-level records that
+`sim/README.md` lists as collected at 20 fF on the pre-fix netlist.

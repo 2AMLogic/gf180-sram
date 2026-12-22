@@ -203,29 +203,47 @@ open and belongs with the corner sweep and #204's extracted loads. The `CLK`
 high time must exceed the chain delay (about 5 ns nominal); no minimum clock
 width is ratified or claimed.
 
-**Array loading, measured (issue #851): the read fails at the layout-derived
-bit-line load.** `sim/macro-smoke/records/20261221-175221-518770e.md` re-runs the
-macro write/read smoke with each bit line loaded as the macro layout loads it
-(51.6 fF of wire plus 61 off access devices, `sim/pex/bitline-load/`) in place
-of the 20 fF stand-in. No corner of the 27 returns the expected words: a 0
-reads as 1 in 2,400 of the 2,430 sampled bits that should read 0, although the
-selected bit lines have split the right way by 243 mV or more when `s_en`
-rises. The same deck at 20 fF reads correctly at the one corner re-run for
-comparison (`tt/3.300V/25C`). Every other macro-level record was collected at
-20 fF. Where the read is lost between the bit line and `Q` is not measured
-yet, and nothing in the control block or the periphery is changed here; #869
-tracks both.
+**Array loading, measured (issues #851 and #869): the read failed at the
+layout-derived bit-line load until the latch pull-ups were moved to `wl_en`.**
+`sim/macro-smoke/records/20261221-175221-518770e.md` re-ran the macro write/read
+smoke with each bit line loaded as the macro layout loads it (51.6 fF of wire
+plus 61 off access devices, `sim/pex/bitline-load/`) in place of the 20 fF
+stand-in: no corner of the 27 returned the expected words. Record
+`20261221-234509-c85f461.md` located the loss between the sense latch and the
+`Q` register: the latch resolved the right way, but with `eqn` tied to
+`wl_en_n` its two pull-ups conducted through the whole access and opposed the
+pull-down, so the stored bit's side was still at 0.40-0.51 of VDD when `q_clk`
+rose. `io_slice` now ties `eqn` to `wl_en` (pull-ups off during an access, on
+in idle); `sim/macro-smoke/README.md` ("The fix") carries the 27-corner record
+at the layout-derived load. `sram_ctrl` brings `wl_en` out on its bottom edge
+for the io bands and exports no `wl_en_n`; its `Xwe2` inverter stays on the
+internal `wl_en_n` node as the load `wl_en` carried when the pulse timing was
+characterised. Nothing in the control timing or any spec value changed.
 
-**Write pulse >= 2 ns (row 12): met at all 27 corners.** The internal write
-pulse (`wpn` low) of the control block, swept over the full ff/tt/ss x
--40/25/125 C x 2.97/3.30/3.63 V set on the batch fleet
-(`sim/macro-smoke/records/20261018-082301-37ba562.md`), is 2.50 ns at its
-smallest (`ff_-40c_3.63v`) and 5.98 ns at its largest (`ss_125c_2.97v`); the
-nominal-only record `20261018-072248-f452949` (3.69 ns) is superseded. No
-corner is under 2 ns, so the alternative clause of row 12 (a `sim/write-margin/`
-re-run against a fixed 2 ns window) is not triggered. This is a schematic-level,
-control-block-alone result with capacitor stand-ins for the loads; no wire RC,
-no layout parasitics, no cycle time or clock-to-`Q` is claimed.
+**Regenerating the netlists takes xschem 3.4.4.** The committed files carry
+the PDK symbols' SPICE device form (explicit `ad`/`as`/`pd`/`ps`, the `X`
+prefix). xschem 3.4.7 renders devices in the symbols' `lvs_format` under
+`lvs_netlist 1` and wraps device lines differently, so re-netlisting with it
+changes every device line; `design/regen_periphery.sh --check` reports drift on
+every block under it, untouched blocks included. Build 3.4.4 in a scratch
+prefix and pass it to klt: `klt netlist design/<block>.sch -o
+design/netlist/<block>.spice --rcfile design/xschemrc.lvs --xschem-binary
+<prefix>/bin/xschem`. That reproduces an untouched block byte for byte apart
+from the `sch_path` header and the `klt-netlist-inputs` line.
+
+**Write pulse >= 2 ns (row 12): met at all 27 corners, on the control block as
+#869 left it.** The internal write pulse (`wpn` low) of the control block,
+swept over the full ff/tt/ss x -40/25/125 C x 2.97/3.30/3.63 V set on the batch
+fleet (`sim/macro-smoke/records/20261222-033730-7051582.md`), is 2.60 ns at its
+smallest (`ff/3.630V/-40C`) and 6.14 ns at its largest (`ss/2.970V/125C`) with
+the deck's 500 fF stand-in for the 64 latch pull-up gates on `wl_en`, where the
+gates now sit. That is 80-180 ps per corner longer than record
+`20261018-082301-37ba562` measured with the stand-in on `wl_en_n`, which that
+record keeps for the netlist it ran. No corner is under 2 ns, so the
+alternative clause of row 12 (a `sim/write-margin/` re-run against a fixed
+2 ns window) is not triggered. This is a schematic-level, control-block-alone
+result with capacitor stand-ins for the loads; no wire RC, no layout
+parasitics, no cycle time or clock-to-`Q` is claimed.
 
 ### What the smoke simulation does and does not show
 

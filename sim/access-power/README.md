@@ -113,3 +113,15 @@ A single corner (debug probe) is allowed locally: copy the request, keep one
 point per axis, and run `klt sim <request> --backend local -o <dir>`.
 `gen-klt` regenerates the body and request byte-identically from `smoke.py`'s
 tables.
+
+## Records
+
+| Record | Netlist | Result |
+|---|---|---|
+| `records/20261115-004604-9b64ab2.md` | before #869: the latch pull-ups on `wl_en_n`, conducting through each access | write 222.8-390.1 pJ, read 209.5-378.2 pJ over the 27 corners |
+| `records/20261222-033529-7051582.md` | the committed netlist (#869: the latch pull-ups on `wl_en`, off during an access) | write 166.1-288.7 pJ, read 159.1-282.7 pJ: 21-28 % less per access at every corner |
+
+The deck is the same in both; only the DUT it includes changed. The saving is
+the pull-ups no longer opposing the latch's pull-down on the 64 muxed lines
+for the whole access, which is also what made a stored 0 read as 1 at the
+layout-derived bit-line load (`sim/macro-smoke/records/20261221-175221-518770e.md`).
