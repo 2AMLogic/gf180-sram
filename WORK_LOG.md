@@ -13,6 +13,12 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-22
 
+- **PR #960**: fix(sim): tie the bitcell VSS to ground and re-collect the records
+- **PR #957**: docs(reports): re-quote macro DRC coverage, index macro supply ERC
+- **PR #959**: fix(sim): grade far-cell units with threshold_campaign's unit checks
+- **Issue #950** (closed): Bitcell testbenches never tie the cell's VSS to ground: write-margin and access-time cells float about 0.2 V at hot corners
+- **Issue #954** (closed): layout/reports/README.md misquotes the macro DRC coverage and omits erc-macro-supply.json, both now cited by the T1 verdict
+- **Issue #956** (closed): Reuse threshold_campaign's unit checks in the far-cell reducer instead of its three copies
 - **PR #952**: feat: re-base the T1 verdict of record on the assembled macro
 - **PR #953**: chore(loom): resync installed Loom to v0.20.165
 - **PR #951**: test(sim): record the far-cell write margin on the centre-fed wordline
