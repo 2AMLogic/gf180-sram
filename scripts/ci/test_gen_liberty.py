@@ -90,6 +90,10 @@ rule that must catch it:
   delay and the transition source is read once for the two roles, each still
   taking its own decks from that one parse, and each distinct source once
   (#908);
+* the generator reads each selected record once per run: one cited as both
+  the delay and the transition source is read and split once, the transition
+  role taking its decks from the delay role's text, and each distinct source
+  once (#922);
 * the generator reads the selected decks of both records through one reader
   (#913): ``collect()`` asks it once per source, for that source's own decks;
   two distinct headings naming one selected deck fail with the
@@ -746,8 +750,30 @@ class GeneratorTest(Scratch):
     def test_mixed_records_read_each_deck_from_its_selected_source(self):
         """One collection may contain both delay and transition tables.
         Each source may also carry older measurements of the other kind.
-        The checker parses a record both roles cite once, and each distinct
+        The generator reads a record both roles select once, and each distinct
+        source once (#922); the checker parses it once, and each distinct
         source once (#908)."""
+
+        def generated(timing: Path, slew: Path) -> Path:
+            """The out-dir of one in-process generator run on `timing` and
+            `slew`, which read each of the two selected sources once, in that
+            order, and split each once: a record both roles select is read
+            and split once for the two."""
+            sources = [timing] if timing == slew else [timing, slew]
+            out = self.tmp / "out"
+            with (
+                read_opens(lambda p: p in sources) as read,
+                mock.patch.object(gl, "read_sections", wraps=gl.read_sections) as split,
+            ):
+                gl.generate_views(
+                    out, timing, PULSE, slew, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+                )
+            self.assertEqual(read, sources)
+            self.assertEqual(
+                [c.args[1] for c in split.call_args_list],
+                [s.name for s in sources] + [D_ZERO.name],
+            )
+            return out
 
         def checked(out: Path, *records: Path) -> tuple[int, str]:
             """``(exit status, stdout)`` of the checker's `--fresh` run on `out`,
@@ -784,7 +810,7 @@ class GeneratorTest(Scratch):
             .replace("#### Exercised patterns", slew_tables + "#### Exercised patterns")
         )
         baseline = coverage(self.gen(name="baseline"))
-        out = self.gen(timing=mixed, slew=mixed)
+        out = generated(mixed, mixed)
         report = coverage(out)
         self.assertEqual(report["shipped"], baseline["shipped"])
         self.assertEqual(report["sources"]["timing_record"], str(mixed))
@@ -814,7 +840,7 @@ class GeneratorTest(Scratch):
         bad_delay = self.rewritten(
             mixed, [(complete_delay, old_delay), (delay_summary, incomplete_summary)]
         )
-        out = self.gen(timing=bad_slew, slew=bad_delay)
+        out = generated(bad_slew, bad_delay)
         report = coverage(out)
         self.assertEqual(report["shipped"], baseline["shipped"])
         self.assertEqual(
@@ -825,7 +851,7 @@ class GeneratorTest(Scratch):
         # Switching which mixed record supplies each kind makes the same
         # four short rows authoritative. Coverage and its checker must
         # follow the selected record in omissions too.
-        out = self.gen(timing=bad_delay, slew=bad_slew)
+        out = generated(bad_delay, bad_slew)
         report = coverage(out)
         self.assertEqual((report["shipped_count"], report["omitted_count"]), (23, 4))
         omitted = {e["corner_id"]: e["missing"] for e in report["omitted"]}
