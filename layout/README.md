@@ -279,9 +279,15 @@ placement.
   strip is not checked by any deck run here.
 * Not claimed: physical fit with the array or the column bands, abutment or
   connectivity of the assembled floorplan, parasitics, timing, or any validation
-  result. **Full-array wordline RC / write-margin validation (the 27-corner,
-  15 ohm/sq matrix in `spec/wordline-rc-decision.md`) is pending** and needs a
-  separate operator grant.
+  result. **The far-cell write-margin collection of `spec/wordline-rc-decision.md`
+  (27 corners, 15 ohm/sq) ran on 2026-12-22 under the operator's grant on #848
+  and passes its criterion** (`sim/wordline-rc/records/20261222-102543-e0cb0aa8.md`:
+  write trip voltage at the far cell of the centre-fed row strictly positive at
+  every corner on the 2 ns floor pulse, minimum 1.530 V at `ss_125c_2.97v`). That
+  is a schematic-level search on the extracted one-row ladder with an ideal
+  driver input, not a timing claim for this strip; the rest of the decision
+  record's validation matrix (predecoder slew and loading, integrated
+  read/control timing, the rearranged layout's DRC/LVS) is still not run.
 * The strip is area-naive (single-finger devices, 0.65 um grid, three driver
   columns with the gaps between them): it is a correct drawing, not an
   optimized one.
