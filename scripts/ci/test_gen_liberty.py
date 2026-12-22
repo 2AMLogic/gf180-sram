@@ -90,6 +90,11 @@ rule that must catch it:
   delay and the transition source is read once for the two roles, each still
   taking its own decks from that one parse, and each distinct source once
   (#908);
+* the generator reads the selected decks of both records through one reader
+  (#913): ``collect()`` asks it once per source, for that source's own decks;
+  two distinct headings naming one selected deck fail with the
+  duplicate-deck diagnostic in either record, and a transition deck's
+  heading states the load its deck name ends in, as a delay deck's must;
 * the Liberty corner naming rule and the reader of the decision record's
   corner table have one owner, ``views/liberty_corner.py``: both commands
   read them from there and neither keeps a copy of its own, both projections
@@ -1359,6 +1364,19 @@ class GeneratorTest(Scratch):
         self.assertEqual(axes.call_count, 2)
         self.assertEqual(ids.call_count, 1 + len(gl.REQUIRED_DECKS))
 
+    def test_each_source_s_decks_are_read_by_one_reader(self):
+        """`collect()` reads each source's selected decks through one reader
+        (#913): once per source, under that source's own name, for its own
+        decks -- the delay and constraint decks of the timing record, the
+        transition decks of the transition record -- whichever of the other
+        kind's tables a source also carries."""
+        with mock.patch.object(gl, "deck_tables", wraps=gl.deck_tables) as read:
+            gl.collect(TIMING, PULSE, SLEW)
+        self.assertEqual(
+            [(c.args[1], c.args[2]) for c in read.call_args_list],
+            [(SLEW.name, gl.SLEW_DECKS), (TIMING.name, gl.TIMING_DECKS)],
+        )
+
     def test_a_noted_bracket_is_not_a_clean_pass(self):
         cid = "ff_25c_3.63v"
         mutated = self.rewritten(
@@ -1510,6 +1528,45 @@ class GeneratorTest(Scratch):
         for name, (edits, section, word) in cases.items():
             with self.subTest(name):
                 self.assert_fails(self.rewritten(TIMING, edits, section), PULSE, word)
+
+    def test_two_sections_naming_one_selected_deck_fail_as_a_duplicate(self):
+        """Two distinct headings naming one selected deck -- not the repeated
+        heading `read_sections` refuses ("deck section twice" above) -- fail
+        with the duplicate-deck diagnostic in either record, even where the
+        second heading also states another load (#913)."""
+        c100 = "#### `clkq_c100` -- Q load 100 fF per bit"
+        s100 = "#### `clkq_slew_c100` -- Q load 100 fF per bit"
+        timing = self.rewritten(
+            TIMING, [(c100, "#### `clkq_c20` -- Q load 40 fF per bit\n\n" + c100)]
+        )
+        slew = self.rewritten(
+            SLEW, [(s100, "#### `clkq_slew_c20` -- Q load 40 fF per bit\n\n" + s100)]
+        )
+        self.assert_fails(timing, PULSE, f"{TIMING.name}: deck clkq_c20 has two sections")
+        self.assert_fails(
+            TIMING, PULSE, f"{SLEW.name}: deck clkq_slew_c20 has two sections", slew=slew
+        )
+
+    def test_a_transition_deck_heading_must_state_its_own_load(self):
+        """The load a CLK-to-Q heading states is read from the final `_c` of
+        its deck name for the transition decks as for the delay decks (#913);
+        the delay family is the "deck heading disagrees" case of the shape
+        test."""
+        mutated = self.rewritten(
+            SLEW,
+            [
+                (
+                    "#### `clkq_slew_c20` -- Q load 20 fF per bit",
+                    "#### `clkq_slew_c20` -- Q load 40 fF per bit",
+                )
+            ],
+        )
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            f"{SLEW.name}: section '`clkq_slew_c20` -- Q load 40 fF per bit' disagrees with its deck name",
+            slew=mutated,
+        )
 
     def test_a_bracket_of_the_other_sweep_is_not_a_clean_pass(self):
         row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
