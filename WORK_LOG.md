@@ -13,6 +13,12 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-22
 
+- **PR #970**: fix(sim): re-collect write-margin Monte Carlo on the grounded bench
+- **PR #967**: refactor: select the Liberty checker's four records once per run
+- **PR #965**: fix(measurements): scope the gf180mcuC correction to historical records
+- **Issue #963** (closed): Write-margin Monte Carlo yield and Cpk are still from the floating-VSS fixture
+- **Issue #964** (closed): Select the Liberty checker’s four record paths once per fresh run
+- **Issue #961** (closed): Correct the PDK variant attribution in the characterization report introduction
 - **PR #960**: fix(sim): tie the bitcell VSS to ground and re-collect the records
 - **PR #957**: docs(reports): re-quote macro DRC coverage, index macro supply ERC
 - **PR #959**: fix(sim): grade far-cell units with threshold_campaign's unit checks
