@@ -94,6 +94,13 @@ rule that must catch it:
   the delay and the transition source is read and split once, the transition
   role taking its decks from the delay role's text, and each distinct source
   once (#922);
+* the four characterization records are resolved once per run and cited as
+  they were selected (issue #940): a renamed pulse record and a scratch
+  ``arc_d_zero`` record are named in the coverage report and every Liberty
+  header by the path the generator read, inside the checkout relative to the
+  repository root and outside it absolute, and the checker's ``--fresh`` run
+  on the out-dir alone follows those citations for all four roles, an
+  explicit record flag still winning over the citation;
 * the generator reads the selected decks of both records through one reader
   (#913): ``collect()`` asks it once per source, for that source's own decks;
   two distinct headings naming one selected deck fail with the
@@ -1111,7 +1118,8 @@ class GeneratorTest(Scratch):
         says so, and its coverage entry lists both as unmeasured with the
         cells of its own row. Nothing else moves: every other table of that
         corner and every other corner's entry are what the committed record
-        gives (issue #840)."""
+        gives (issue #840). The header and the report cite the scratch record
+        the run read (#940), so the checker follows them to it."""
         cid = "ss_25c_3.30v"
         baseline = coverage(self.gen(name="baseline"))
         cases = {
@@ -1171,20 +1179,107 @@ class GeneratorTest(Scratch):
                 )
                 self.assertIn(
                     "a D fall (setup) or rise (hold), or a WEN rise (setup) or fall (hold) -- the D fall (setup) "
-                    f"and rise (hold) brackets of {gl.D_ZERO_RECORD} are not a clean measurement at this corner "
+                    f"and rise (hold) brackets of {mutated.resolve()} are not a clean measurement at this corner "
                     "and are listed as unmeasured in the coverage report",
                     header,
                 )
                 self.assertNotIn("D carries both polarities", header)
+                self.assertEqual(report["sources"]["d_zero_record"], str(mutated.resolve()))
                 self.assertEqual(diagnostics(out, TIMING, PULSE, mutated), [])
                 self.assertEqual(cl.check_fresh(out, TIMING, PULSE, d_zero=mutated), [])
-                # Against the committed record, whose row for this corner is a
-                # clean PASS, the same views are a bracket left out.
+                self.assertEqual(
+                    cli(cl, "--out-dir", out, "--fresh"),
+                    (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+                )
+                # Against the committed record, selected explicitly over the
+                # citation the report carries and whose row for this corner is
+                # a clean PASS, the same views are a bracket left out.
                 self.assertIn(
                     f"{cid}: arc_d_zero is listed as unmeasured although its row is a clean PASS: "
                     f"{[c.strip() for c in d_zero_row(cid).strip('|').split('|')][1:]}",
-                    diagnostics(out, TIMING, PULSE),
+                    diagnostics(out, TIMING, PULSE, D_ZERO),
                 )
+
+    def test_selected_records_are_cited_in_both_artifacts(self):
+        """The coverage report and every Liberty header cite the records the
+        generator read (issue #940): a renamed pulse record and the scratch
+        `arc_d_zero` record by their absolute path, and copies inside the
+        checkout by their repository-relative path -- never the committed
+        defaults. Given the out-dir alone, the checker follows those citations
+        for all four roles, so validation and regeneration read the selected
+        records and the scratch output passes `--fresh`; a `--d-zero-record`
+        naming the committed record still overrides the citation, and the
+        open-sweep output fails against that record's clean row."""
+        cid = "ss_25c_3.30v"
+        scratch = self.d_zero_without(cid, "open (precondition misses 1)")
+        shutil.copyfile(PULSE, self.tmp / "renamed-pulse.md")
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            local = Path(directory)
+            shutil.copyfile(PULSE, local / "renamed-pulse.md")
+            shutil.copyfile(scratch, local / "open-d-zero.md")
+            cases = {
+                "scratch": (
+                    self.tmp / "renamed-pulse.md",
+                    scratch,
+                    str((self.tmp / "renamed-pulse.md").resolve()),
+                    str(scratch.resolve()),
+                ),
+                "inside the checkout": (
+                    local / "renamed-pulse.md",
+                    local / "open-d-zero.md",
+                    (local / "renamed-pulse.md").relative_to(ROOT).as_posix(),
+                    (local / "open-d-zero.md").relative_to(ROOT).as_posix(),
+                ),
+            }
+            for name, (pulse, d_zero, pulse_citation, d_zero_citation) in cases.items():
+                with self.subTest(name):
+                    out = self.gen(pulse=pulse, d_zero=d_zero, name=name.replace(" ", "-"))
+                    report = coverage(out)
+                    self.assertEqual(
+                        (report["shipped_count"], report["omitted_count"]), (27, 0)
+                    )
+                    self.assertEqual(report["sources"]["pulse_record"], pulse_citation)
+                    self.assertEqual(report["sources"]["d_zero_record"], d_zero_citation)
+                    entry = next(e for e in report["shipped"] if e["corner_id"] == cid)
+                    self.assertEqual(d_zero_tables(entry), [])
+                    self.assertEqual(len(entry["unmeasured"]), 2)
+                    for e in report["shipped"]:
+                        text = (out / e["file"]).read_text()
+                        header = " ".join(
+                            line[3:]
+                            for line in text[: text.index(" */")].splitlines()[1:]
+                        )
+                        self.assertIn(f"{pulse_citation} (issue #328:", header)
+                        self.assertIn(f"{d_zero_citation} (issue #840:", header)
+                        self.assertNotIn(gl.PULSE_RECORD, text)
+                        self.assertNotIn(gl.D_ZERO_RECORD, text)
+                    text = (out / entry["file"]).read_text()
+                    header = " ".join(
+                        line[3:] for line in text[: text.index(" */")].splitlines()[1:]
+                    )
+                    self.assertIn(
+                        f"and rise (hold) brackets of {d_zero_citation} are not a clean "
+                        "measurement at this corner and are listed as unmeasured in the coverage report",
+                        header,
+                    )
+                    self.assertEqual(
+                        cli(cl, "--out-dir", out, "--fresh"),
+                        (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+                    )
+                    rc, said = cli(
+                        cl, "--out-dir", out, "--fresh", "--d-zero-record", D_ZERO
+                    )
+                    self.assertEqual(rc, 1)
+                    for word in (
+                        (
+                            f"{cid}: arc_d_zero is listed as unmeasured although its row is a clean PASS: "
+                            f"{[c.strip() for c in d_zero_row(cid).strip('|').split('|')][1:]}"
+                        ),
+                        "is not a cell of its own row",
+                        f"{gl.LIB_SUBDIR}/sram_256x32__ss_025C_3v30.lib differs from a fresh regeneration",
+                        f"{gl.COVERAGE_REPORT} differs from a fresh regeneration",
+                    ):
+                        self.assertIn(word, said)
 
     def test_d_zero_record_of_another_shape_or_circuit_is_refused(self):
         """The `arc_d_zero` record is read as defensively as the timing

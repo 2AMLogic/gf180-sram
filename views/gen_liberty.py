@@ -20,6 +20,12 @@ corner that stops shipping never leaves a stale file behind. The output is
 byte-deterministic: nothing in it depends on the time of day or on where the
 checkout sits (``views/check_liberty.py --fresh`` regenerates and diffs).
 
+Each ``--*-record`` flag selects the record its role is read from, and that
+selected path is also the one the coverage report and every Liberty header
+cite: relative to the repository root inside the checkout, absolute for a
+scratch record outside it, so the checker follows the citations to the
+records the generator actually read (issue #940).
+
 ## Why this reads the records and not the raw reports
 
 Every number comes from the append-only evidence records: the timing record
@@ -622,6 +628,32 @@ def check_conditions(section: str) -> None:
             raise RecordError(f"{CONDITIONS_SECTION}: no longer states {text!r}")
 
 
+def citation(record: Path) -> str:
+    """How a record is named in the coverage report, the Liberty header and
+    every diagnostic: relative to the repository root when it sits inside the
+    checkout, so the committed views are portable, and by its absolute path
+    when it is a scratch record outside it, so the checker can still follow
+    it (issue #940)."""
+    record = record.resolve()
+    return str(record.relative_to(ROOT) if record.is_relative_to(ROOT) else record)
+
+
+def resolve_records(
+    timing: Path, pulse: Path, slew: Path, d_zero: Path | None
+) -> dict[str, Path]:
+    """``{role: path}`` of the four characterization records a run reads, in
+    the coverage report's order: the selected path of each -- the committed
+    `arc_d_zero` record when none is given -- resolved once. Every record is
+    read from the path here and cited by it (:func:`citation`), so no output
+    names a record the run did not read (issue #940)."""
+    return {
+        "timing_record": timing.resolve(),
+        "slew_record": slew.resolve(),
+        "pulse_record": pulse.resolve(),
+        "d_zero_record": (ROOT / D_ZERO_RECORD if d_zero is None else d_zero).resolve(),
+    }
+
+
 _PULSE_CORNER = re.compile(
     r"^`(?P<process>\w+)/(?P<volt>\d+\.\d{3})V/(?P<temp>-?\d+)C`$"
 )
@@ -639,21 +671,22 @@ def parse_pulse(path: Path) -> dict[str, dict]:
     rows are the record's ``Result`` table under its pulse header
     (:func:`record_markdown.pulse_result_rows`), the ones the timing
     renderer's reuse table is held to."""
+    label = citation(path)
     out: dict[str, dict] = {}
     corner_of = {
         (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
     }
-    for row in pulse_result_rows(path, PULSE_RECORD):
-        label = f"{PULSE_RECORD}: {row[0]}"
+    for row in pulse_result_rows(path, label):
+        where = f"{label}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:
-            raise RecordError(f"{label}: corner cell is not <process>/<volts>V/<temp>C")
+            raise RecordError(f"{where}: corner cell is not <process>/<volts>V/<temp>C")
         millivolt = int(Decimal(m.group("volt")) * 1000)
         cid = corner_of.get((m.group("process"), m.group("temp"), millivolt))
         if cid is None:
-            raise RecordError(f"{label}: not on the ratified matrix")
+            raise RecordError(f"{where}: not on the ratified matrix")
         if cid in out:
-            raise RecordError(f"{label}: duplicate pulse row")
+            raise RecordError(f"{where}: duplicate pulse row")
         entry = {"record_corner": row[0].strip("`")}
         for axis, text, map_text in (
             ("high", row[1], row[2].strip("`")),
@@ -662,7 +695,7 @@ def parse_pulse(path: Path) -> dict[str, dict]:
             mm = _PULSE_MIN.match(text)
             if not mm or not _PULSE_MAP.match(map_text):
                 raise RecordError(
-                    f"{label}: cannot read the {axis} width: {text!r} / {map_text!r}"
+                    f"{where}: cannot read the {axis} width: {text!r} / {map_text!r}"
                 )
             width = int(mm.group(1))
             verdicts = {
@@ -672,12 +705,12 @@ def parse_pulse(path: Path) -> dict[str, dict]:
                 (s == "P") != (w >= width) for w, s in verdicts.items()
             ):
                 raise RecordError(
-                    f"{label}: {axis} width {text!r} does not follow from its map {map_text!r}"
+                    f"{where}: {axis} width {text!r} does not follow from its map {map_text!r}"
                 )
             at_floor = mm.group(2) is not None
             if at_floor != (width == min(verdicts)):
                 raise RecordError(
-                    f"{label}: {axis} width {text!r} misstates the grid floor"
+                    f"{where}: {axis} width {text!r} misstates the grid floor"
                 )
             entry[axis] = {
                 "ns": f"{Decimal(width):.2f}",
@@ -688,7 +721,7 @@ def parse_pulse(path: Path) -> dict[str, dict]:
         out[cid] = entry
     missing = [c for c in corner_of.values() if c not in out]
     if missing:
-        raise RecordError(f"{PULSE_RECORD}: no pulse row for {', '.join(missing)}")
+        raise RecordError(f"{label}: no pulse row for {', '.join(missing)}")
     return out
 
 
@@ -900,7 +933,7 @@ def collect(timing: Path, pulse: Path, slew: Path) -> tuple[dict, dict, dict]:
         )
         if got != want:
             raise RecordError(
-                f"{timing.name}: reused pulse row {cid} {got} differs from {PULSE_RECORD} {want}"
+                f"{timing.name}: reused pulse row {cid} {got} differs from {citation(pulse)} {want}"
             )
     provenance = record_provenance(text, sections, timing.name)
     parsed = (text, sections) if timing.resolve() == slew.resolve() else None
@@ -1064,12 +1097,14 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
 
 
 def header_lines(
-    cid: str, partner: str, provenance: dict, timing_source: str, slew_source: str, d_zero: bool = False
+    cid: str, partner: str, provenance: dict, sources: dict, d_zero: bool = False
 ) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it.
-    `d_zero` says whether this corner carries the `arc_d_zero` brackets: the
-    `D` polarities a reader gets a check for are stated as the file has them."""
+    `sources` is the coverage report's own citation of each record, so the
+    header names the records the run read (issue #940). `d_zero` says whether
+    this corner carries the `arc_d_zero` brackets: the `D` polarities a reader
+    gets a check for are stated as the file has them."""
     vdd = corner_parts(cid)[2]
     d_use = (
         "D carries both polarities: its setup is checked for a rise and for a fall into the edge, its hold "
@@ -1080,18 +1115,18 @@ def header_lines(
         else "Only the polarity each deck exercised carries a constraint, "
         "so a reader reports no check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise (hold), "
         "or a WEN rise (setup) or fall (hold) -- the D fall (setup) and rise (hold) brackets of "
-        f"{D_ZERO_RECORD} are not a clean measurement at this corner and are listed as unmeasured in the "
+        f"{sources['d_zero_record']} are not a clean measurement at this corner and are listed as unmeasured in the "
         "coverage report"
     )
     paragraphs = [
         f"Liberty timing view: {MACRO}, corner {liberty_corner(cid)} (gf180-sram issue #200). "
         f"sim/ corner id {cid}, supply {vdd} V. Logic-library partner: {partner}.",
         "Source of every number (append-only evidence; nothing is re-simulated or extrapolated here): "
-        f"{timing_source} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
+        f"{sources['timing_record']} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
-        f"{slew_source} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
-        f"{PULSE_RECORD} (issue #328: the external CLK high/low widths); "
-        f"{D_ZERO_RECORD} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
+        f"{sources['slew_record']} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
+        f"{sources['pulse_record']} (issue #328: the external CLK high/low widths); "
+        f"{sources['d_zero_record']} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
         "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
         f"views/{COVERAGE_REPORT} (the record row behind each value).",
@@ -1163,8 +1198,7 @@ def render_liberty(
     partner: str,
     provenance: dict,
     widths: dict[str, int],
-    timing_source: str,
-    slew_source: str,
+    sources: dict,
 ) -> str:
     corner = liberty_corner(cid)
     _process, temp, vdd = corner_parts(cid)
@@ -1176,8 +1210,7 @@ def render_liberty(
                 cid,
                 partner,
                 provenance,
-                timing_source,
-                slew_source,
+                sources,
                 any(D_ZERO_DECK in t["deck"] for t in tables),
             )
         ]
@@ -1268,8 +1301,7 @@ def coverage_report(
     missing: dict,
     interface: dict,
     area: str,
-    timing_source: str,
-    slew_source: str,
+    records: dict[str, str],
     unmeasured: dict[str, str] | None = None,
 ) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
@@ -1278,7 +1310,11 @@ def coverage_report(
     these entries -- or omitted with the record's own `missing` text. Every
     shipped corner states its `unmeasured` tables: the `arc_d_zero` brackets
     it does not carry, each with the cells of its own row (`unmeasured`, by
-    corner id), and an empty list where both are written."""
+    corner id), and an empty list where both are written. `records` cites
+    the four characterization records the run read, ``{role: citation}``
+    (:func:`citation`); beside the interface decision and the LEF they are
+    the report's `sources`, the one set of citations the Liberty header is
+    written from."""
     unmeasured = unmeasured or {}
     shipped, omitted = [], []
     for process, temp, vdd in corners():
@@ -1307,10 +1343,7 @@ def coverage_report(
         "macro": MACRO,
         "generator": "views/gen_liberty.py",
         "sources": {
-            "timing_record": timing_source,
-            "slew_record": slew_source,
-            "pulse_record": PULSE_RECORD,
-            "d_zero_record": D_ZERO_RECORD,
+            **records,
             "interface_decision": INTERFACE_DECISION,
             "lef": LEF,
         },
@@ -1360,18 +1393,18 @@ def generate_views(
     written from, so the report never names a file the run did not write.
     `d_zero` is the `arc_d_zero` record (the committed one when not given):
     a shipped corner takes its two brackets from a clean PASS row there and
-    is listed as not carrying them otherwise."""
+    is listed as not carrying them otherwise. The four characterization
+    records are resolved once (:func:`resolve_records`): each is read from
+    that path and cited by it, and the coverage report's `sources` is the one
+    set of citations every Liberty header is written from (issue #940)."""
     interface = interface_mapping(interface_path)
-    timing, slew = timing.resolve(), slew.resolve()
-    # Repo records have portable citations. Scratch records outside the
-    # checkout keep an absolute path so the checker can still follow them.
-    timing_source, slew_source = (
-        str(record.relative_to(ROOT) if record.is_relative_to(ROOT) else record)
-        for record in (timing, slew)
+    records = resolve_records(timing, pulse, slew, d_zero)
+    sources = {role: citation(record) for role, record in records.items()}
+    provenance, values, missing = collect(
+        records["timing_record"], records["pulse_record"], records["slew_record"]
     )
-    provenance, values, missing = collect(timing, pulse, slew)
     zero_values, zero_unmeasured = collect_d_zero(
-        ROOT / D_ZERO_RECORD if d_zero is None else d_zero, provenance
+        records["d_zero_record"], provenance
     )
     for cid, entry in values.items():
         if cid in zero_values:
@@ -1384,7 +1417,7 @@ def generate_views(
     area = lef_area(lef_path)
     per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
     coverage = coverage_report(
-        provenance, per_corner, missing, interface, area, timing_source, slew_source, zero_unmeasured
+        provenance, per_corner, missing, interface, area, sources, zero_unmeasured
     )
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
@@ -1400,8 +1433,7 @@ def generate_views(
                 interface[cid]["partner"],
                 provenance,
                 widths,
-                timing_source,
-                slew_source,
+                coverage["sources"],
             )
         )
         written.append(path)
