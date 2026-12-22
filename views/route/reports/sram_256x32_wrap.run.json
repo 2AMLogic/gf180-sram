@@ -7,19 +7,20 @@
   "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
   "threads": 2,
   "wall_time_s": {
-    "place_and_route": 59.2,
-    "drc": 84.8
+    "place_and_route": 47.0,
+    "drc": 66.0
   },
   "inputs": {
     "views/sram_256x32.lef": "c8f7dd1a8a04c7651ac0388700ca0fe41b8ef320c88123d710dc688b6c67486a",
     "layout/macro/sram_256x32.gds": "3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260",
+    "views/liberty/sram_256x32__tt_025C_3v30.lib": "dc7a98498ef3ed34e2a0410a07a61beba6a9547f5db0de4de117736f746b5165",
     "views/route/sram_256x32_wrap.v": "88e505bc541355b6378beccdfa1c86216ecde20c0e069bbf0852ab204ed25984",
-    "views/route/par_sram_256x32_wrap.json": "395960e493c18c70769600bf9d28924eb715ab3a40031958c5303b14039f49a0"
+    "views/route/par_sram_256x32_wrap.json": "b920ec5df18632af7b1882807041508822f8b33afba0fc10bf0c81586f21c709"
   },
   "outputs": {
-    "views/route/sram_256x32_wrap.def": "5c61b4f59c6b25f71cc799bd1112b0627d1dd1d7d0d84c64dd6dacd65637e4dc",
-    "views/route/reports/sram_256x32_wrap.place-and-route.json": "17b7c23c302ef719b24282121f3b24dcbc292fc4f8ca3b025f18716d7b3283b1",
-    "views/route/reports/sram_256x32_wrap.drc.json": "f204dafd11389855fbff0081892092f7f6abd93618f150e832e3a8b5b7ae3248"
+    "views/route/sram_256x32_wrap.def": "0a9f1f758fe5fa9e53b11e4d1ebdb686ba086f538ff0897e4685f37fb482d36a",
+    "views/route/reports/sram_256x32_wrap.place-and-route.json": "3ef927475e052a9bab0b027cb3dddafebaae9ceebd2e858533a12c20769d4acb",
+    "views/route/reports/sram_256x32_wrap.drc.json": "c1d1cd24041f6f2a8408fca6f6e0bf333cf35fa5f7311bc5684caf4e64da2e94"
   },
   "lateral_clearance": {
     "macro": "sram_256x32",
@@ -47,6 +48,6 @@
     }
   },
   "merged_gds_sha256": {
-    "place_and_route": "e821701c9846fbe1b074ea3f7e31d1503c9e94e3380abd8aae1869120df64750"
+    "place_and_route": "378bc457ede11107458d5694767abc9d9b688522e275204b845f7667ccf99dfd"
   }
 }

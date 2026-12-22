@@ -13,20 +13,21 @@ transition record of issue #838). The behavioural
 model (issue #468) is a *functional* view for consumers' RTL simulation, not
 one of the three deliverables -- see "The behavioural Verilog model" below.
 
-## Status (2026-12-21): one macro instance placed and routed against the abstract
+## Status (2026-12-22): one macro instance placed, routed and timed against the abstract
 
 `route/` holds the place-and-route run against `sram_256x32.lef` (issue #855,
-re-run for issue #867): one `sram_256x32` instance with one standard cell on
-each of its 107 signal pins, through `klt place-and-route` (released klt
-0.10.9, OpenROAD 26Q3-1510) to the `route` stage, the stock flow with its row
-end caps on.
+re-run for issue #867, and for issue #896 with the measured Liberty view
+linked): one `sram_256x32` instance with one standard cell on each of its
+107 signal pins, through `klt place-and-route` (released klt 0.10.9,
+OpenROAD 26Q3-1510) to the `route` stage, the stock flow with its row end
+caps on.
 
 | | |
 |---|---|
 | Route | **`status: ok`, 0 detailed-routing violations, 0 unrouted nets** |
 | Pins | **107 of 107** signal pins on a routed net that reaches the pin; the power grid lands on both supply straps (VDD 15 vias, VSS 15) |
 | `klt drc --deck gf180mcu` on the merged GDS | **`clean`, 0 violations** (issue #867). The macro keeps its N-well and diffusion 3.6 um inside its left and right edges; the end caps' well still comes 0.69 um (left) and 0.74 um (right) past the outline, and stops 2.91 um and 2.86 um short of the macro's own |
-| Timing | none: no Liberty view was linked (`macros[].lib` crashes OpenROAD on a view with no `Q` slew, issue #838) |
+| Timing | **`timing_status: constrained`** on the measured view `liberty/sram_256x32__tt_025C_3v30.lib`, linked as `macros[].lib` (issue #896): the flow reads it where the view without a `Q` slew crashed it (issue #838); 0 setup and 0 hold violations at 20 ns, worst setup slack 15.96 ns, worst hold slack **7.1 ps** at `A[2]` -- ideal clock, one corner, one placement, reduced-array characterization (`route/README.md`, "The measured Liberty view, linked") |
 
 The record, with what it does not prove, is `route/README.md`.
 `route/check_route.py` holds the committed DEF and reports to it in CI

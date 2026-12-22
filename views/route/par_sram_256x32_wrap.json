@@ -27,6 +27,7 @@
       "instance": "u_sram",
       "lef": "../sram_256x32.lef",
       "gds": "../../layout/macro/sram_256x32.gds",
+      "lib": { "tt_025C_3v30": "../liberty/sram_256x32__tt_025C_3v30.lib" },
       "x_um": 65.52,
       "y_um": 110.88,
       "orientation": "R0",
