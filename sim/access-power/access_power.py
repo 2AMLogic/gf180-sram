@@ -37,7 +37,15 @@ import smoke  # noqa: E402  (path-injected import, as measurements/generate_repo
 # The request skeleton, the Q-word grading rule (#388), the report-corner
 # index (#582) and the report corner label (#611) have a single owner,
 # sim/lib/klt_bench.py, next to corner_matrix.
-from klt_bench import base_request, index_corners, matrix_keys, q_probes, read_word, report_label  # noqa: E402
+from klt_bench import (  # noqa: E402
+    base_request,
+    index_corners,
+    matrix_keys,
+    measurement_values,
+    q_probes,
+    read_word,
+    report_label,
+)
 
 # The DUT include as this body needs it (one checked-in copy, not a second one here).
 OUR_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
@@ -54,6 +62,7 @@ READ_LABEL = "read A7"
 # here, so the committed report holds the simulator's own number and the
 # convention lives in exactly one place.
 CHARGE_SIGN = -1.0
+CHARGE_NAMES = ("q_write", "q_read")
 
 
 def op_index(label):
@@ -135,20 +144,10 @@ def klt_request():
 def grade_corner(c, expected_word):
     """One corner -> (status, note). `energies` in J, `charges` in C."""
     vdd = c["supply_v"]["vvdd"]
-    meas = {}
-    for m in c.get("measurements") or []:
-        v = m.get("value")
-        name = m["name"]
-        if name in meas:
-            # A repeated measurement name is ambiguous -- two claims about
-            # one quantity. Grade it unmeasured (OPEN) rather than letting
-            # last-wins silently pick a copy.
-            meas[name] = None
-            continue
-        meas[name] = None if v is None else float(v)
+    meas = measurement_values(c, allow_nonfinite=CHARGE_NAMES)
 
     charges, bad = {}, []
-    for name in ("q_write", "q_read"):
+    for name in CHARGE_NAMES:
         q = meas.get(name)
         if q is None:
             bad.append(f"{name}=unmeasured")

@@ -194,24 +194,27 @@ def read_word(bit_values, vdd: float) -> tuple:
     return word, undefined, unmeasured
 
 
-def _finite_value(raw):
-    if isinstance(raw, bool):
-        return None
-    try:
-        value = float(raw)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return value if math.isfinite(value) else None
+def measurement_values(corner, *, allow_nonfinite=()) -> dict:
+    """Index scalar samples by exact name. Duplicate names and malformed values are unmeasured.
 
-
-def measurement_values(corner) -> dict:
-    """Index finite samples by exact name. Repeated names are unmeasured."""
+    By default only finite values are available. Names in `allow_nonfinite`
+    also retain infinities and NaNs for callers that grade them as failures.
+    """
     vals = {}
     for m in corner.get("measurements") or []:
         if not isinstance(m, dict) or not isinstance(m.get("name"), str):
             continue
         name = m["name"]
-        vals[name] = None if name in vals else _finite_value(m.get("value"))
+        raw = m.get("value")
+        if name in vals or isinstance(raw, bool):
+            vals[name] = None
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            vals[name] = None
+        else:
+            vals[name] = value if math.isfinite(value) or name in allow_nonfinite else None
     return vals
 
 

@@ -90,6 +90,7 @@ from deck_adapter import SPICEINIT_TEXT  # noqa: E402
 from klt_bench import (  # noqa: E402
     base_request,
     index_corners,
+    measurement_values,
     q_probes,
     read_word,
     report_label,
@@ -362,16 +363,6 @@ def generated():
 # --- grading ---------------------------------------------------------------
 
 
-def values(corner):
-    """`{measurement name: float or None}`; a repeated name is ambiguous and
-    reads as unmeasured rather than letting last-wins pick a copy."""
-    out = {}
-    for m in corner.get("measurements") or []:
-        v = m.get("value")
-        out[m["name"]] = None if (m["name"] in out or v is None) else float(v)
-    return out
-
-
 def level(v, vdd):
     """`high` / `low` outside the defined-bit band of `klt_bench.read_word`
     (the middle 20 % of VDD), else `mid`."""
@@ -418,7 +409,7 @@ def grade_leg(leg, report):
         return res
     corner = corners[0]
     vdd = res["vdd"] = float(corner["supply_v"]["vvdd"])
-    vals = res["vals"] = values(corner)
+    vals = res["vals"] = measurement_values(corner, allow_nonfinite=ap.CHARGE_NAMES)
     tag = READS[0][1]
 
     # Grade and display the same 32 requested names for each sampled word.
@@ -458,7 +449,7 @@ def grade_leg(leg, report):
     }
 
     res["energy"] = {}
-    for name in ("q_write", "q_read"):
+    for name in ap.CHARGE_NAMES:
         raw = vals.get(name)
         if raw is None:
             continue
