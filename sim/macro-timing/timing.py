@@ -1135,9 +1135,9 @@ def check_klt(reports) -> int:
                 print(f"RESULT: {cid} {name} OPEN ({not_collected(c)})")
                 deck_open += 1
                 continue
+            g = grade_deck(name, c, dk)
+            st = g["status"]
             if is_slew(name):
-                g = grade_slew(c, dk)
-                st = g["status"]
                 extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no paired edges")
                 if g["rise"] and g["fall"]:
                     extra = (
@@ -1155,8 +1155,6 @@ def check_klt(reports) -> int:
                     crossings = ",".join(f"{f:.0%}{e}@{t:+.3f}ns" for f, e, t in xs)
                     print(f"RESULT: {cid} {name} ambiguous cycle={k} Q[{b}] crossings={crossings}")
             elif name.startswith("clkq"):
-                g = grade_clkq(c, dk)
-                st = g["status"]
                 extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no timed arcs")
                 if g["rise"] and g["fall"]:
                     extra = (
@@ -1171,12 +1169,9 @@ def check_klt(reports) -> int:
                 for k, b, xs in g["glitches"]:
                     print(f"RESULT: {cid} {name} glitch cycle={k} Q[{b}] crossings=" + ",".join(f"{e}@{t:+.3f}ns" for e, t in xs))
             else:
-                g = grade_arc(c, dk)
-                # A failing offset is the sweep's result, not a failed run: the
-                # corner is PASS when every trial was measured, OPEN otherwise.
-                st = sweep_status(g)
                 for (sig, mode, kind), cells in g["maps"].items():
-                    print(f"RESULT: {cid} {name} {sig}/{mode}/{kind} [{map_text(cells)}] -> {bracket_text(fold(cells, kind), kind)}")
+                    bracket = g["folded"][(sig, mode, kind)]
+                    print(f"RESULT: {cid} {name} {sig}/{mode}/{kind} [{map_text(cells)}] -> {bracket_text(bracket, kind)}")
                 print(f"RESULT: {cid} {name} {st} (precondition_misses={g['pre_bad']})")
             deck_fail += st == FAIL
             deck_open += st == OPEN
@@ -1257,10 +1252,7 @@ def coverage_lines(names) -> list[str]:
 
 
 def graded_arc(corner, dk) -> dict:
-    """One arc corner's grade as the record's tables read it: the grade, the
-    corner's sweep status and the folded bracket of each of its sweeps,
-    derived once here so the envelope and the per-corner table print the
-    same status and the same bracket."""
+    """Prepare the sweep status and folded brackets for the checker and record."""
     g = grade_arc(corner, dk)
     return dict(g, status=sweep_status(g), folded={key: fold(cells, key[2]) for key, cells in g["maps"].items()})
 
