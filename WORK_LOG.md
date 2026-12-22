@@ -13,6 +13,11 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-22
 
+- **PR #920**: refactor: hash the route run record from the checker's artifact list
+- **PR #914**: test(sim): record the latch-to-flop read path at both bit-line loads
+- **PR #917**: refactor: read selected Liberty deck tables through one reader
+- **Issue #918** (closed): Share the route run record's required artifact list with its writer
+- **Issue #913** (closed): Use one selected deck table reader in the Liberty generator
 - **PR #912**: feat: link the measured Liberty view into the route run of record
 - **PR #910**: perf: parse a shared Liberty source record once per validation
 - **PR #911**: refactor(sim): share macro timing deck grades with the checker
