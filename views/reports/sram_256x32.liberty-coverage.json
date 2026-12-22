@@ -12,7 +12,7 @@
   },
   "characterization": {
     "dut": "design/netlist/sram_256x32.spice at 8b483b6d",
-    "circuit": "rows 0, 15 and 41 populated, a 20 fF stand-in per bit line for the other rows, no wire RC",
+    "circuit": "rows 0, 15 and 41 populated (128 bitcell_6t each), a 20 fF stand-in per bit line for the other 61 rows, no wire RC",
     "input_slew_ns": {
       "index": "0.080",
       "bench": "0.1 ns linear ramp, 0 to 100 % of VDD"

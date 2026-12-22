@@ -139,6 +139,7 @@ SLEW_LOAD_DECKS = [
     (Decimal("0.020"), "clkq_slew_c20"),
     (Decimal("0.100"), "clkq_slew_c100"),
 ]
+SLEW_DECKS = tuple(deck for _, deck in SLEW_LOAD_DECKS)
 # A Q table is a delay of the timing record or a transition of the
 # transition record, and is read from that record's own edge column.
 Q_RECORD_COLUMNS = {"timing_record": CLKQ_COLUMNS, "slew_record": SLEW_COLUMNS}
@@ -499,11 +500,10 @@ class RecordTables(dict[str, dict]):
 
 
 def deck_row(
-    timing: dict[str, dict], deck: str, cid: str, slew: dict[str, dict] | None = None
+    records: dict[str, dict], deck: str, cid: str
 ) -> tuple[dict | None, list[str] | None]:
-    """``(deck table, the corner's row)`` of the timing record, or of the
-    transition record for a deck only it holds."""
-    table = timing.get(deck, (slew or {}).get(deck))
+    """``(deck table, the corner's row)`` from the selected record."""
+    table = records.get(deck)
     return (table, table["rows"].get(cid)) if table else (None, None)
 
 
@@ -931,7 +931,12 @@ def check_traced(
                         f"{cid}: {t['pin']} {t['table']} is written from a pulse axis whose width does not follow from its map: {row}"
                     )
             elif record_file in DECK_RECORDS:
-                if (record_file == "d_zero_record") != (deck == D_ZERO_DECK):
+                expected_source = (
+                    "d_zero_record" if deck == D_ZERO_DECK
+                    else "slew_record" if deck in SLEW_DECKS
+                    else "timing_record"
+                )
+                if record_file != expected_source:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites {deck} in {record_file}, which is not the record of that deck"
                     )
@@ -991,18 +996,16 @@ def check_traced(
 def check_omitted(entry: dict, timing: RecordTables, slew: RecordTables) -> list[str]:
     """An omitted corner names, for each deck it lacks, cells of its own row
     (each behind its column title) -- and each deck's row is indeed not a
-    clean PASS, or the deck has no table in either record."""
+    clean PASS, or the deck has no table in its designated record."""
     cid, errors = entry["corner_id"], []
     missing = entry.get("missing")
     if not isinstance(missing, dict) or not missing:
         return [f"{cid}: omitted without a reason"]
     for deck, reason in missing.items():
         parts = reason.split(" | ") if isinstance(reason, str) else []
-        table, row = deck_row(timing, deck, cid, slew)
+        records = slew if deck in SLEW_DECKS else timing
+        table, row = deck_row(records, deck, cid)
         if table is None:
-            records = (
-                slew if any(deck == name for _, name in SLEW_LOAD_DECKS) else timing
-            )
             summary_row = (
                 records.get("Decks and collection", {}).get("rows", {}).get(deck)
             )
@@ -1030,7 +1033,7 @@ def check_omitted(entry: dict, timing: RecordTables, slew: RecordTables) -> list
             )
         if not parts:
             errors.append(f"{cid}: omitted for {deck} without a reason")
-        elif (timing if deck in timing else slew).is_clean(table, cid):
+        elif records.is_clean(table, cid):
             errors.append(
                 f"{cid}: omitted for {deck} although its row is a clean PASS: {row}"
             )
@@ -1166,21 +1169,23 @@ def check_coverage(
         )
     for o in report.get("omitted", []):
         errors += check_omitted(o, timing, slew)
-    decks = {
-        h: table
-        for records in (timing, slew)
-        for h, table in records.items()
-        if table["head"]
+    decks = [
+        (records, heading, table)
+        for records, transition in ((timing, False), (slew, True))
+        for heading, table in records.items()
+        if (heading in SLEW_DECKS) == transition
+        and heading != D_ZERO_DECK
+        and table["head"]
         and table["head"][0] == "Corner"
         and ("words" in table["head"] or "sweep" in table["head"])
-    }
+    ]
     for s in report.get("shipped", []):
         cid = s.get("corner_id")
         if not s.get("tables"):
             errors.append(f"{cid}: shipped with no tables")
-        for heading, table in decks.items():
+        for records, heading, table in decks:
             row = table["rows"].get(cid)
-            if row is not None and not (timing if heading in timing else slew).is_clean(table, cid):
+            if row is not None and not records.is_clean(table, cid):
                 errors.append(
                     f"{cid}: shipped although its {heading} row is not a clean PASS: {row[1:]}"
                 )
@@ -1292,12 +1297,13 @@ def check_fresh(
     deterministic."""
     delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
-    if slew is None:
-        # Use the same cited transition record as validate_out_dir. The
-        # report's bytes are already cached during a --fresh CLI invocation.
+    if timing is None or slew is None:
+        # Follow the same cited delay and transition records as validate_out_dir.
+        # The report's bytes are already cached during a --fresh CLI invocation.
         try:
-            report = json.loads(delivered.text(out_dir / COVERAGE_REPORT))
-            slew = ROOT / report["sources"]["slew_record"]
+            sources = json.loads(delivered.text(out_dir / COVERAGE_REPORT))["sources"]
+            timing = timing or ROOT / sources["timing_record"]
+            slew = slew or ROOT / sources["slew_record"]
         except (OSError, ValueError, KeyError, TypeError):
             # A missing or malformed report will fail the byte comparison.
             pass

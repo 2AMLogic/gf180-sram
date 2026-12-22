@@ -165,7 +165,8 @@ ARC_TITLE = {
     "arc_d": "D (write)",
     "arc_wen": "WEN (write, per-bit)",
 }
-REQUIRED_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE) + SLEW_DECKS
+TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
+REQUIRED_DECKS = TIMING_DECKS + SLEW_DECKS
 # The opposite data polarity of `arc_d` (issue #840), measured after the views
 # first shipped and recorded on its own: `D` setup of a falling input and `D`
 # hold of a rising one. A corner ships without it; where its row is a clean
@@ -664,8 +665,9 @@ _DECK_SECTION = re.compile(r"^`(clkq_(?:slew_)?c\d+|arc_\w+)`(?: -- Q load (\d+)
 _NETLIST = re.compile(r"DUT `(design/netlist/\S+)` at `([0-9a-f]+)`")
 _CIRCUIT = re.compile(
     r"^- \*\*Circuit\*\*: the macro top netlist, periphery unmodified; "
-    r"reduced array -- (rows \d+, \d+ and \d+ populated)[^\n]*?, "
-    r"a (\d+ fF) lumped stand-in per bit line for the other \d+ rows, no wire RC\.",
+    r"reduced array -- (rows \d+, \d+ and \d+ populated) "
+    r"\((\d+) `bitcell_6t` each, [^\n]*?\), "
+    r"a (\d+ fF) lumped stand-in per bit line for the other (\d+) rows, no wire RC\.",
     re.MULTILINE,
 )
 
@@ -684,7 +686,10 @@ def record_provenance(text: str, sections: dict[str, str], label: str) -> dict:
         )
     return {
         "dut": f"{netlist.group(1)} at {netlist.group(2)}",
-        "circuit": f"{circuit.group(1)}, a {circuit.group(2)} stand-in per bit line for the other rows, no wire RC",
+        "circuit": (
+            f"{circuit.group(1)} ({circuit.group(2)} bitcell_6t each), a {circuit.group(3)} "
+            f"stand-in per bit line for the other {circuit.group(4)} rows, no wire RC"
+        ),
     }
 
 
@@ -829,7 +834,7 @@ def collect(timing: Path, pulse: Path, slew: Path) -> tuple[dict, dict, dict]:
     tables = {}
     for heading, body in sections.items():
         m = _DECK_SECTION.match(heading)
-        if not m or m.group(1) not in REQUIRED_DECKS:
+        if not m or m.group(1) not in TIMING_DECKS:
             continue
         deck = m.group(1)
         if deck in tables:
@@ -862,8 +867,8 @@ def collect(timing: Path, pulse: Path, slew: Path) -> tuple[dict, dict, dict]:
         d: f"no `{d}` table in the record ({summary[d]['status']})"
         if d in summary
         else f"`{d}` is not in the record"
-        for d in REQUIRED_DECKS
-        if d not in tables and d not in SLEW_DECKS
+        for d in TIMING_DECKS
+        if d not in tables
     }
     absent.update(slew_absent)
     values, missing = {}, {}
@@ -1009,7 +1014,7 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
 
 
 def header_lines(
-    cid: str, partner: str, provenance: dict, slew_source: str, d_zero: bool = False
+    cid: str, partner: str, provenance: dict, timing_source: str, slew_source: str, d_zero: bool = False
 ) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it.
@@ -1032,7 +1037,7 @@ def header_lines(
         f"Liberty timing view: {MACRO}, corner {liberty_corner(cid)} (gf180-sram issue #200). "
         f"sim/ corner id {cid}, supply {vdd} V. Logic-library partner: {partner}.",
         "Source of every number (append-only evidence; nothing is re-simulated or extrapolated here): "
-        f"{TIMING_RECORD} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
+        f"{timing_source} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
         f"{slew_source} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
         f"{PULSE_RECORD} (issue #328: the external CLK high/low widths); "
@@ -1108,6 +1113,7 @@ def render_liberty(
     partner: str,
     provenance: dict,
     widths: dict[str, int],
+    timing_source: str,
     slew_source: str,
 ) -> str:
     corner = liberty_corner(cid)
@@ -1120,6 +1126,7 @@ def render_liberty(
                 cid,
                 partner,
                 provenance,
+                timing_source,
                 slew_source,
                 any(D_ZERO_DECK in t["deck"] for t in tables),
             )
@@ -1211,6 +1218,7 @@ def coverage_report(
     missing: dict,
     interface: dict,
     area: str,
+    timing_source: str,
     slew_source: str,
     unmeasured: dict[str, str] | None = None,
 ) -> dict:
@@ -1249,7 +1257,7 @@ def coverage_report(
         "macro": MACRO,
         "generator": "views/gen_liberty.py",
         "sources": {
-            "timing_record": TIMING_RECORD,
+            "timing_record": timing_source,
             "slew_record": slew_source,
             "pulse_record": PULSE_RECORD,
             "d_zero_record": D_ZERO_RECORD,
@@ -1304,10 +1312,13 @@ def generate_views(
     a shipped corner takes its two brackets from a clean PASS row there and
     is listed as not carrying them otherwise."""
     interface = interface_mapping(interface_path)
-    slew = slew.resolve()
+    timing, slew = timing.resolve(), slew.resolve()
     # Repo records have portable citations. Scratch records outside the
     # checkout keep an absolute path so the checker can still follow them.
-    slew_source = str(slew.relative_to(ROOT) if slew.is_relative_to(ROOT) else slew)
+    timing_source, slew_source = (
+        str(record.relative_to(ROOT) if record.is_relative_to(ROOT) else record)
+        for record in (timing, slew)
+    )
     provenance, values, missing = collect(timing, pulse, slew)
     zero_values, zero_unmeasured = collect_d_zero(
         ROOT / D_ZERO_RECORD if d_zero is None else d_zero, provenance
@@ -1323,7 +1334,7 @@ def generate_views(
     area = lef_area(lef_path)
     per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
     coverage = coverage_report(
-        provenance, per_corner, missing, interface, area, slew_source, zero_unmeasured
+        provenance, per_corner, missing, interface, area, timing_source, slew_source, zero_unmeasured
     )
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
@@ -1339,6 +1350,7 @@ def generate_views(
                 interface[cid]["partner"],
                 provenance,
                 widths,
+                timing_source,
                 slew_source,
             )
         )

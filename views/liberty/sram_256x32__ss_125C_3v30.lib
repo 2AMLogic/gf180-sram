@@ -6,12 +6,13 @@
  * Source of every number (append-only evidence; nothing is re-simulated or
  * extrapolated here): sim/macro-timing/records/20261207-161405-0f6deee1.md
  * (issue #559: the macro top netlist, design/netlist/sram_256x32.spice at
- * 8b483b6d, with a reduced array -- rows 0, 15 and 41 populated, a 20 fF
- * stand-in per bit line for the other rows, no wire RC -- at schematic level
- * with nominal devices); sim/macro-timing/records/20261221-161745-b8267667.md
- * (issue #838: the Q transition times, on that netlist, array and read
- * stimulus); sim/min-clock-pulse/records/20261115-010427-185a422.md (issue
- * #328: the external CLK high/low widths);
+ * 8b483b6d, with a reduced array -- rows 0, 15 and 41 populated (128
+ * bitcell_6t each), a 20 fF stand-in per bit line for the other 61 rows, no
+ * wire RC -- at schematic level with nominal devices);
+ * sim/macro-timing/records/20261221-161745-b8267667.md (issue #838: the Q
+ * transition times, on that netlist, array and read stimulus);
+ * sim/min-clock-pulse/records/20261115-010427-185a422.md (issue #328: the
+ * external CLK high/low widths);
  * sim/macro-timing/records/20261221-162319-8bb55827.md (issue #840: D setup of
  * a falling input and D hold of a rising input, on the same netlist, reduced
  * array, load, slew and offset grid); spec/macro-interface-decision.md (pin

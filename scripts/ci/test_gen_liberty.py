@@ -714,6 +714,132 @@ class GeneratorTest(Scratch):
             slew=self.rewritten(SLEW, [(head, head.replace("Q rise transition (ns)", "Q rise slew (ns)"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")),
         )
 
+    def test_transition_record_preserves_reduced_array_population(self):
+        for old, new, expected in (
+            ("128 `bitcell_6t` each", "64 `bitcell_6t` each", "64 bitcell_6t each"),
+            ("other 61 rows", "other 29 rows", "other 29 rows"),
+        ):
+            with self.subTest(new=new):
+                mutated = self.rewritten(SLEW, [(old, new)])
+                self.assert_fails(
+                    TIMING, PULSE, "states the circuit", expected, slew=mutated
+                )
+                errors = cl.check_fresh(ROOT / "views", TIMING, PULSE, slew=mutated)
+                self.assertTrue(any("states the circuit" in e for e in errors), errors)
+
+    def test_mixed_records_read_each_deck_from_its_selected_source(self):
+        """One collection may contain both delay and transition tables.
+        Each source may also carry older measurements of the other kind."""
+        timing, slew = TIMING.read_text(), SLEW.read_text()
+        slew_summary = slew[
+            slew.index("### Decks and collection"):slew.index("### Characterization conditions")
+        ]
+        summary = [
+            line.replace(" | pass 27 |", " | 27 | pass 27 |")
+            for line in slew_summary.splitlines()
+            if line.startswith("| `clkq_slew_")
+        ]
+        transition = next(
+            line for line in slew.splitlines() if line.startswith("- **Transition**")
+        )
+        slew_tables = slew[
+            slew.index("#### `clkq_slew_c20`"):slew.index("### Collection note")
+        ]
+        mixed = self.tmp / "mixed.md"
+        mixed.write_text(
+            timing.replace(
+                "\n\nCorners measured per deck",
+                "\n" + "\n".join(summary) + "\n\nCorners measured per deck",
+            )
+            .replace("- **Loads**", transition + "\n- **Loads**")
+            .replace("#### Exercised patterns", slew_tables + "#### Exercised patterns")
+        )
+        baseline = coverage(self.gen(name="baseline"))
+        out = self.gen(timing=mixed, slew=mixed)
+        report = coverage(out)
+        self.assertEqual(report["shipped"], baseline["shipped"])
+        self.assertEqual(report["sources"]["timing_record"], str(mixed))
+        self.assertEqual(report["sources"]["slew_record"], str(mixed))
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+        )
+
+        # The timing record holds a bad slew row; the slew record holds the
+        # campaign's incomplete 20 fF delay table. Neither is authoritative
+        # for those decks when the other record is selected.
+        cid = "ff_-40c_2.97v"
+        row = "| " + " | ".join(cl.record_tables(SLEW)["clkq_slew_c20"]["rows"][cid]) + " |"
+        bad_slew = self.rewritten(mixed, [(row, row.replace("160/160", "159/160"))])
+        old_timing = FIRST_TIMING.read_text()
+        old_delay = old_timing[
+            old_timing.index("#### `clkq_c20`"):old_timing.index("#### Exercised patterns")
+        ]
+        complete_delay = timing[
+            timing.index("#### `clkq_c20`"):timing.index("#### `clkq_c100`")
+        ]
+        delay_summary = next(line for line in timing.splitlines() if line.startswith("| `clkq_c20` | CLK-to-Q"))
+        incomplete_summary = delay_summary.replace(
+            "27 / 27 | 24 + 3 | pass 27", "24 / 27 | 24 + 0 | pass 24, not collected 3"
+        )
+        bad_delay = self.rewritten(
+            mixed, [(complete_delay, old_delay), (delay_summary, incomplete_summary)]
+        )
+        out = self.gen(timing=bad_slew, slew=bad_delay)
+        report = coverage(out)
+        self.assertEqual(report["shipped"], baseline["shipped"])
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+        )
+
+        # Switching which mixed record supplies each kind makes the same
+        # four short rows authoritative. Coverage and its checker must
+        # follow the selected record in omissions too.
+        out = self.gen(timing=bad_delay, slew=bad_slew)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (23, 4))
+        omitted = {e["corner_id"]: e["missing"] for e in report["omitted"]}
+        self.assertEqual(omitted[cid], {"clkq_slew_c20": "edges paired 159/160"})
+        self.assertEqual(set(omitted) - {cid}, {"tt_-40c_3.63v", "tt_25c_3.63v", "tt_125c_3.63v"})
+        self.assertTrue(all("clkq_c20" in missing for c, missing in omitted.items() if c != cid))
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(23, 4).rstrip("\n") + FRESH),
+        )
+
+        # An arc may exist in both records; its trace still names the
+        # source designated for setup/hold.
+        entry = copy.deepcopy(report["shipped"][0])
+        constraint = next(t for t in entry["tables"] if t["deck"] == ["arc_d"])
+        constraint["record_file"] = "slew_record"
+        errors = cl.check_traced(
+            entry, cl.record_tables(bad_delay), cl.record_tables(PULSE),
+            cl.record_tables(bad_slew), cl.record_tables(D_ZERO),
+        )
+        self.assertEqual(len(errors), 1)
+        self.assertIn("cites arc_d in slew_record, which is not the record of that deck", errors[0])
+
+        # A missing table cannot be supplied by the other selected record.
+        timing_without = self.rewritten(
+            mixed, [("#### `clkq_c100`", "#### `clkq_c999`")]
+        )
+        slew_without = self.rewritten(
+            mixed, [("#### `clkq_slew_c100`", "#### `clkq_slew_c999`")]
+        )
+        out = self.gen(timing=timing_without, slew=slew_without)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+        for entry in report["omitted"]:
+            self.assertEqual(entry["missing"], {
+                "clkq_c100": "no `clkq_c100` table in the record (pass 27)",
+                "clkq_slew_c100": "no `clkq_slew_c100` table in the record (pass 27)",
+            })
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(0, 27).rstrip("\n") + FRESH),
+        )
+
     def test_transition_record_with_incompatible_conditions_is_refused(self):
         cases = (
             ("0.1 ns linear ramps", "0.5 ns linear ramps", "0.1 ns linear ramps"),
