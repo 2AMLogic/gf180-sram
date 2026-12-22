@@ -143,8 +143,9 @@ views/
   lef_syntax.py                         the one reader of the LEF subset klt lef-abstract
                                          emits (statements across line breaks, the
                                          MACRO/PIN/PORT/OBS nesting, RECT and POLYGON
-                                         numbers), read by check_lef.py and
-                                         route/check_route.py alike (issue #875)
+                                         numbers), read by check_lef.py,
+                                         route/check_route.py and gen_liberty.py alike
+                                         (issues #875, #901)
   check_lef.py                          checks sram_256x32.lef against the macro
                                          GDS, the #198 pin list and the model
   compare_reports.py                    compares this run's klt socket-check and

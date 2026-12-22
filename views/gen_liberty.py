@@ -115,6 +115,7 @@ sys.path.insert(0, str(ROOT))
 
 from corner_matrix import corners, corner_id, corner_ids  # noqa: E402
 from design import check_macro_pins  # noqa: E402
+from lef_syntax import LefError, parse_lef  # noqa: E402
 from liberty_corner import (  # noqa: E402
     CornerTableError,
     corner_parts,
@@ -301,13 +302,27 @@ def interface_mapping(path: Path) -> dict[str, dict]:
 
 
 def lef_area(path: Path) -> str:
-    """``W x H`` of the macro LEF's ``SIZE``, in um^2, as Liberty's ``area``."""
-    with path.open() as handle:
-        head = "".join(handle.readline() for _ in range(200))
-    m = re.search(r"^\s*SIZE\s+([\d.]+)\s+BY\s+([\d.]+)\s*;", head, re.M)
-    if not m:
-        raise RecordError(f"{path}: no SIZE in its first 200 lines")
-    return f"{Decimal(m.group(1)) * Decimal(m.group(2)):.4f}"
+    """``W x H`` of the ``MACRO sram_256x32`` ``SIZE`` in the macro LEF, in
+    um^2, as Liberty's ``area``: a projection of :func:`lef_syntax.parse_lef`,
+    the one reader of the delivered LEF, which the two LEF checks read
+    through as well (issues #875, #901). A formatting change the reader
+    accepts therefore reaches every Liberty view the way it reaches the
+    checks. ``Decimal`` numbers keep the text the file wrote, so the area is
+    the exact product to four places; ``skip_obs`` leaves the obstructions
+    unread, none of which an area reads. Raises ``RecordError`` for a LEF the
+    reader refuses, a file without one ``MACRO sram_256x32`` or a ``MACRO``
+    without a ``SIZE``."""
+    try:
+        macros = parse_lef(path.read_text(), number=Decimal, skip_obs=True)
+    except LefError as exc:
+        raise RecordError(f"{path}: {exc}") from exc
+    named = [macro for macro in macros if macro["name"] == MACRO]
+    if len(named) != 1:
+        raise RecordError(f"{path}: expected one MACRO {MACRO} in the LEF, found {len(named)}")
+    if named[0]["size"] is None:
+        raise RecordError(f"{path}: MACRO {MACRO} has no SIZE")
+    width, height = named[0]["size"]
+    return f"{width * height:.4f}"
 
 
 def pin_widths() -> dict[str, int]:
