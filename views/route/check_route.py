@@ -18,8 +18,9 @@ place-and-route`` against the committed ``views/sram_256x32.lef``
   the strap's layer, is centred on its ``PORT`` rectangle as placed;
 * the report says what the record claims: ``status: ok``, ``stage_reached:
   route``, ``route_drc_violation_count: 0``, no unrouted, partially routed or
-  open net, the same placement as the DEF, and the wrapper netlist it hashed
-  is the committed one;
+  open net, the same placement as the DEF, ``timing_status: constrained``
+  with the macro linked to the committed Liberty view at the request's
+  corner, and the wrapper netlist it hashed is the committed one;
 * the ``klt drc`` report of the merged GDS is **clean**: ``status: clean``,
   ``violation_count`` 0 and no violation listed, whatever its rule and
   wherever it lies. The flow's row end caps draw their N-well past the
@@ -68,6 +69,9 @@ from lef_syntax import LefError, parse_lef  # noqa: E402
 INSTANCE = "u_sram"
 LEF = "views/sram_256x32.lef"
 GDS = "layout/macro/sram_256x32.gds"
+# The measured Liberty view the request links, at the request's logic-library corner
+LIBERTY = "views/liberty/sram_256x32__tt_025C_3v30.lib"
+CORNER = "tt_025C_3v30"
 WRAPPER = "views/route/sram_256x32_wrap.v"
 DEF = "views/route/sram_256x32_wrap.def"
 REPORT = "views/route/reports/sram_256x32_wrap.place-and-route.json"
@@ -75,7 +79,7 @@ DRC = "views/route/reports/sram_256x32_wrap.drc.json"
 RECORD = "views/route/reports/sram_256x32_wrap.run.json"
 # Required artifacts are the inputs and outputs written by run.sh.
 RECORD_FILES = {
-    "inputs": (LEF, GDS, WRAPPER, "views/route/par_sram_256x32_wrap.json"),
+    "inputs": (LEF, GDS, LIBERTY, WRAPPER, "views/route/par_sram_256x32_wrap.json"),
     "outputs": (DEF, REPORT, DRC),
 }
 SUPPLY_PINS = {"VDD": "POWER", "VSS": "GROUND"}
@@ -528,12 +532,16 @@ def check_report(report: dict, design: dict, summary: dict, *, instance: str, ne
     want("congestion.completeness.pin_connectivity.open_nets",
          (completeness.get("pin_connectivity") or {}).get("open_nets"), [])
     want("hdl_toplevel", report.get("hdl_toplevel"), design["design"])
+    want("timing_status", report.get("timing_status"), "constrained")
     macros = [m for m in report.get("macros") or [] if m.get("instance") == instance]
     if len(macros) != 1:
         errors.append(f"report: {len(macros)} macros[] entries for {instance}, expected one")
-    elif "placement_um" in summary:
-        want(f"macros[{instance}] placement", [macros[0].get("x_um"), macros[0].get("y_um")], summary["placement_um"])
-        want(f"macros[{instance}].orientation", macros[0].get("orientation"), "R0")
+    else:
+        if "placement_um" in summary:
+            want(f"macros[{instance}] placement", [macros[0].get("x_um"), macros[0].get("y_um")], summary["placement_um"])
+            want(f"macros[{instance}].orientation", macros[0].get("orientation"), "R0")
+        linked = ((macros[0].get("lib") or {}).get(CORNER) or {}).get("path")
+        want(f"macros[{instance}].lib[{CORNER}]", linked, LIBERTY)
     if netlist_sha256 is not None:
         want("provenance.input.content_hash", ((report.get("provenance") or {}).get("input") or {}).get("content_hash"),
              "sha256:" + netlist_sha256)
@@ -676,6 +684,7 @@ def main() -> int:
             summary["report"] = {
                 "status": report.get("status"),
                 "stage_reached": report.get("stage_reached"),
+                "timing_status": report.get("timing_status"),
                 "route_drc_violation_count": report.get("route_drc_violation_count"),
                 "antenna_violation_count": report.get("antenna_violation_count"),
                 "unrouted_net_count": ((report.get("congestion") or {}).get("completeness") or {}).get("unrouted_net_count"),
