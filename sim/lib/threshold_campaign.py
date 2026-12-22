@@ -328,16 +328,40 @@ def executed_pdk(lines):
     return variant_dir.name, revision
 
 
-def check_unit_inputs(run_dir, meta, m, init_prefix):
-    """Return input errors and the PDK identity from the verified corner.inc.
+def worker_prefixes(report, request):
+    """`(default prefix, {unit id: prefix})`: the bytes klt prepended to each
+    unit's staged init, `None` where the launch record is inconsistent.
 
-    The deck is identical across units and the unit ids do not encode the seed
-    or the stimulus, so neither binds a report to a request. The unit's run
-    directory does: its `corner.inc` (which carries both) and staged inputs
-    must hash to what the request pinned.
+    klt retains the executing environment on single-member reports. A split
+    batch reports it per shard, since the workers may use different pins: a
+    unit takes the prefix of the shard that lists it, and a unit that no shard
+    or more than one shard lists has none.
+    """
+    environment = report.get("environment") or {}
+    threads = (request.get("options") or {}).get("threads_per_worker")
+    init_prefix = _worker_init_prefix(environment, threads)
+    remote = environment.get("remote") or {}
+    shard_prefixes = {}
+    if remote.get("split"):
+        init_prefix = None
+        for shard in remote.get("shards") or []:
+            prefix = _worker_init_prefix(shard, threads)
+            for uid in shard.get("unit_ids") or []:
+                shard_prefixes[uid] = None if uid in shard_prefixes else prefix
+    return init_prefix, shard_prefixes
+
+
+def staged_input_errors(run_dir, meta, corner_inc_sha256, init_prefix):
+    """`(errors, corner.inc bytes)` for one unit's run directory.
+
+    Its `corner.inc`, `.spiceinit` and staged inputs must hash to what the
+    request pinned: `corner.inc` to `corner_inc_sha256` (as staged, or with
+    the executing host's `$PDK_ROOT` expansion undone) and `.spiceinit` to the
+    request's digest once the worker's `init_prefix` is taken off the front.
+    The bytes are empty unless `corner.inc` matched.
     """
     pinned = [
-        ("corner.inc", m.get("corner_inc_sha256")),
+        ("corner.inc", corner_inc_sha256),
         (da.SPICEINIT_NAME, meta.get("spiceinit_sha256")),
     ]
     pinned += [(s["path"], s["sha256"]) for s in meta.get("staged_inputs", [])]
@@ -358,6 +382,18 @@ def check_unit_inputs(run_dir, meta, m, init_prefix):
             errors.append(f"{name} differs from the request")
         elif name == "corner.inc":
             corner_bytes = data
+    return errors, corner_bytes
+
+
+def check_unit_inputs(run_dir, meta, m, init_prefix):
+    """Return input errors and the PDK identity from the verified corner.inc.
+
+    The deck is identical across units and the unit ids do not encode the seed
+    or the stimulus, so neither binds a report to a request. The unit's run
+    directory does: its `corner.inc` (which carries both) and staged inputs
+    must hash to what the request pinned.
+    """
+    errors, corner_bytes = staged_input_errors(run_dir, meta, m.get("corner_inc_sha256"), init_prefix)
     if not errors:
         lines = corner_bytes.decode("utf-8").splitlines()
         param = f".param {meta.get('stimulus_param')}={m['stimulus_text']}"
@@ -442,19 +478,7 @@ def reduce_report(family, request, report, *, outdir=None):
     if report.get("status") != "pass":
         coverage_errors.append(f"klt deck report status {report.get('status')!r}")
 
-    # klt retains the executing environment on single-member reports. A split
-    # batch reports it per shard, since the workers may use different pins.
-    environment = report.get("environment") or {}
-    threads = (request.get("options") or {}).get("threads_per_worker")
-    init_prefix = _worker_init_prefix(environment, threads)
-    remote = environment.get("remote") or {}
-    shard_prefixes = {}
-    if remote.get("split"):
-        init_prefix = None
-        for shard in remote.get("shards") or []:
-            prefix = _worker_init_prefix(shard, threads)
-            for uid in shard.get("unit_ids") or []:
-                shard_prefixes[uid] = None if uid in shard_prefixes else prefix
+    init_prefix, shard_prefixes = worker_prefixes(report, request)
 
     infra = []
     unbound = []

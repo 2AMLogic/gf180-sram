@@ -539,60 +539,6 @@ def expected_corner_inc(cid: str) -> str:
     )
 
 
-def _unit_input_errors(run_dir: Path, meta: dict, uid: str, init_prefix, expected_inc: str) -> list[str]:
-    """The unit's staged `corner.inc`, `.spiceinit` and DUT inputs must hash to
-    what the request pinned (`corner.inc` as staged, with the one rewrite the
-    executing host makes to `$PDK_ROOT` undone)."""
-    pinned = [("corner.inc", _sha256(expected_inc.encode("utf-8")))]
-    pinned.append((da.SPICEINIT_NAME, meta.get("spiceinit_sha256")))
-    pinned += [(s["path"], s["sha256"]) for s in meta.get("staged_inputs", [])]
-    errors = []
-    for name, want in pinned:
-        path = run_dir / name
-        if not path.is_file():
-            errors.append(f"{name} missing from the run directory")
-            continue
-        data = path.read_bytes()
-        if name == da.SPICEINIT_NAME:
-            if init_prefix is None or not data.startswith(init_prefix):
-                errors.append(f"{name} differs from the worker launch configuration")
-                continue
-            data = data[len(init_prefix):]
-        if _sha256(data) != want and not (name == "corner.inc" and _sha256(tc._as_requested(data)) == want):
-            errors.append(f"{name} differs from the request")
-    return errors
-
-
-def _unit_failure_reasons(unit) -> list[str]:
-    reasons = da._unit_infra_reasons(unit)
-    if unit.get("status") != "pass":
-        diagnostics = [
-            f"{d.get('code')}: {d.get('message')}"
-            for d in unit.get("diagnostics", []) if d.get("severity") == "error"
-        ]
-        reasons.extend(diagnostics or [f"klt unit status {unit.get('status')!r}"])
-    if unit.get("exit_code") not in (None, 0):
-        reasons.append(f"engine exit code {unit['exit_code']}")
-    return reasons
-
-
-def _init_prefixes(report, request):
-    """`(default prefix or None, {unit id: prefix or None})`: the bytes klt
-    prepended to the staged init on the executing worker, per shard if split."""
-    environment = report.get("environment") or {}
-    threads = (request.get("options") or {}).get("threads_per_worker")
-    init_prefix = tc._worker_init_prefix(environment, threads)
-    remote = environment.get("remote") or {}
-    shard_prefixes = {}
-    if remote.get("split"):
-        init_prefix = None
-        for shard in remote.get("shards") or []:
-            prefix = tc._worker_init_prefix(shard, threads)
-            for uid in shard.get("unit_ids") or []:
-                shard_prefixes.setdefault(uid, prefix)
-    return init_prefix, shard_prefixes
-
-
 def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
     """Grade one variant's deck report fail-closed.
 
@@ -630,7 +576,7 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
     if report.get("status") != "pass":
         coverage.append(f"klt deck report status {report.get('status')!r}")
     base = Path(outdir)
-    init_prefix, shard_prefixes = _init_prefixes(report, request)
+    init_prefix, shard_prefixes = tc.worker_prefixes(report, request)
 
     infra, unbound, units = [], [], {}
     for uid in expected:
@@ -638,13 +584,14 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
         entry = {"status": "open", "values": {}, "errors": [], "pulse": pulse_of.get(uid)}
         if unit is None:
             entry["errors"].append("no unit in report")
-        elif reasons := _unit_failure_reasons(unit):
+        elif reasons := tc.unit_failure_reasons(unit):
             entry["errors"] += reasons
             infra += [{"id": uid, "reason": r} for r in reasons]
         else:
             run_dir = da._unit_stream_paths(base, unit, uid)[0].parent
-            input_errors = _unit_input_errors(run_dir, meta, uid, shard_prefixes.get(uid, init_prefix),
-                                              inc_of.get(uid) or expected_corner_inc(uid))
+            expected_inc = inc_of.get(uid) or expected_corner_inc(uid)
+            input_errors, _ = tc.staged_input_errors(run_dir, meta, _sha256(expected_inc.encode("utf-8")),
+                                                     shard_prefixes.get(uid, init_prefix))
             if input_errors:
                 entry["errors"] += input_errors
                 unbound.append(f"{uid} ({'; '.join(input_errors)})")
