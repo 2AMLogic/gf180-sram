@@ -151,6 +151,24 @@ class FillArea(unittest.TestCase):
                          layer_of(fill_area.measure(fixture_gds(self.gds), TOP), "COMP")
                          ["eligible"]["same_layer"]["area_um2"])
 
+    def test_density_uses_the_unrounded_union_of_overlapping_shapes(self):
+        ly = kdb.Layout()
+        ly.dbu = 0.001
+        top = ly.create_cell(TOP)
+        top.shapes(ly.layer(*BORDER)).insert(kdb.Box(0, 0, 1234, 1000))
+        for spec in fill_area.LAYERS:
+            top.shapes(ly.layer(*spec.drawn)).insert(kdb.Box(0, 0, 400, 1000))
+            top.shapes(ly.layer(*spec.dummy)).insert(kdb.Box(300, 0, 501, 1000))
+        ly.write(self.gds)
+
+        doc = fill_area.measure(self.gds, TOP)
+        self.assertEqual(doc["area_um2"], 1.23)
+        for entry in doc["layers"]:
+            with self.subTest(layer=entry["name"]):
+                self.assertEqual(entry["drawn_area_um2"], 0.50)
+                self.assertEqual(entry["dummy_area_um2"], 0.20)
+                self.assertEqual(entry["density_percent"], round(501 / 1234 * 100, 4))
+
     def test_a_marker_layer_is_listed_among_the_layers_drawn(self):
         doc = fill_area.measure(fixture_gds(self.gds), TOP)
         self.assertEqual(doc["marker_layers_drawn"], [])     # the Nwell stripe is a circuit layer
@@ -158,6 +176,21 @@ class FillArea(unittest.TestCase):
         doc = fill_area.measure(fixture_gds(self.gds, {PMNDMY: [kdb.Box(0, 0, 1000, 1000)]}), TOP)
         self.assertEqual(doc["marker_layers_drawn"], ["152/5"])
         self.assertIn("152/5", doc["layers_drawn"])
+
+    def test_layers_drawn_only_lists_the_selected_hierarchy(self):
+        ly = kdb.Layout()
+        ly.read(fixture_gds(self.gds))
+        child = ly.create_cell("child")
+        child.shapes(ly.layer(*METAL2)).insert(FRAME)
+        ly.cell(TOP).insert(kdb.CellInstArray(child.cell_index(), kdb.Trans()))
+        other = ly.create_cell("other_top")
+        other.shapes(ly.layer(*PMNDMY)).insert(FRAME)
+        ly.write(self.gds)
+
+        doc = fill_area.measure(self.gds, TOP)
+        self.assertIn("36/0", doc["layers_drawn"])
+        self.assertNotIn("152/5", doc["layers_drawn"])
+        self.assertEqual(doc["marker_layers_drawn"], [])
 
     def test_the_top_cell_is_named_and_must_exist(self):
         with self.assertRaises(SystemExit) as caught:

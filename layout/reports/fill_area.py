@@ -27,10 +27,10 @@ whether an eligible region is wide enough for a whole fill cell, and every DRC
 rule on fill shapes. The eligible areas say where fill geometry may go. They
 are a geometric estimate, not a demonstrated density.
 
-The document also lists the layers the layout draws and those of the fill
-scripts' marker layers it draws. The scripts tile over the top cell's bounding
-box and stop only at their own keep-outs, so a layout that draws none of their
-marker layers is not kept clear by them.
+The document also lists the layers drawn in the selected cell hierarchy,
+including the fill scripts' marker layers. The scripts tile over the top cell's
+bounding box and stop only at their own keep-outs, so a layout that draws none
+of their marker layers is not kept clear by them.
 
     python3 layout/reports/fill_area.py [GDS] [--top CELL] [--output FILE] [--check FILE]
 
@@ -248,7 +248,7 @@ def measure(gds: str, top_name: str = TOP) -> dict:
 
     box = top.bbox()
     frame = kdb.Region(box)
-    area_um2 = round(frame.area() * dbu * dbu, 2)
+    frame_area = frame.area()
     regions: dict[tuple[int, int], kdb.Region] = {}
 
     def region(layer: tuple[int, int]) -> kdb.Region:
@@ -260,8 +260,8 @@ def measure(gds: str, top_name: str = TOP) -> dict:
             )
         return regions[layer]
 
-    def um2(region: kdb.Region) -> float:
-        return round(region.area() * dbu * dbu, 2)
+    def um2(area_dbu2: int) -> float:
+        return round(area_dbu2 * dbu * dbu, 2)
 
     def cleared_by(term: KeepOut, spec: Layer) -> tuple[kdb.Region, str]:
         """The region one keep-out term clears, and how to name it."""
@@ -290,32 +290,32 @@ def measure(gds: str, top_name: str = TOP) -> dict:
     for spec in LAYERS:
         drawn, dummy = region(spec.drawn), region(spec.dummy)
         var, spacing = SAME_LAYER[spec.name]
-        same = frame - drawn.sized(dbu_of(spacing))
+        same_area = (frame - drawn.sized(dbu_of(spacing))).area()
         cleared, keep_outs = kdb.Region(), []
         for term in KEEP_OUTS[spec.script]:
             region_of, name = cleared_by(term, spec)
             cleared += region_of
             keep_outs.append(name)
-        pdk = frame - cleared
-        covered = um2(drawn) + um2(dummy)
+        pdk_area = (frame - cleared).area()
+        covered = (drawn | dummy).area()
         layers.append({
             "name": spec.name,
             "drawn": lp(spec.drawn),
             "dummy": lp(spec.dummy),
             "density_rules": list(spec.density_rules),
             "fill_script": spec.script,
-            "drawn_area_um2": round(covered, 2),
-            "dummy_area_um2": um2(dummy),
-            "density_percent": round(covered / area_um2 * 100, 4),
+            "drawn_area_um2": um2(covered),
+            "dummy_area_um2": um2(dummy.area()),
+            "density_percent": round(covered / frame_area * 100, 4),
             "eligible": {
                 "same_layer": {
-                    "area_um2": um2(same),
-                    "percent": round(um2(same) / area_um2 * 100, 4),
+                    "area_um2": um2(same_area),
+                    "percent": round(same_area / frame_area * 100, 4),
                     "keep_outs": [f"{lp(spec.drawn)} grown {spacing:g} um ({var})"],
                 },
                 "pdk_fill_script": {
-                    "area_um2": um2(pdk),
-                    "percent": round(um2(pdk) / area_um2 * 100, 4),
+                    "area_um2": um2(pdk_area),
+                    "percent": round(pdk_area / frame_area * 100, 4),
                     "keep_outs": keep_outs,
                 },
             },
@@ -338,9 +338,10 @@ def measure(gds: str, top_name: str = TOP) -> dict:
         "dbu_um": dbu,
         "bbox_um": {side: round(getattr(box, side) * dbu, 6)
                     for side in ("left", "bottom", "right", "top")},
-        "area_um2": area_um2,
+        "area_um2": um2(frame_area),
         "layers_drawn": sorted(
-            (f"{info.layer}/{info.datatype}" for info in layout.layer_infos()),
+            (f"{info.layer}/{info.datatype}" for info in layout.layer_infos()
+             if not top.begin_shapes_rec(layout.layer(info)).at_end()),
             key=lambda name: tuple(int(part) for part in name.split("/")),
         ),
         "marker_layers_drawn": [lp(layer) for layer in MARKERS if not region(layer).is_empty()],
