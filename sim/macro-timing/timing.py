@@ -87,6 +87,7 @@ from klt_bench import (  # noqa: E402
     index_corners,
     level,
     matrix_keys,
+    measurement_values,
     q_probes,
     read_word,
     report_label,
@@ -711,11 +712,12 @@ def _vals(corner) -> dict:
 
 
 def verdict_word(vals, k, expect, vdd) -> dict:
-    """Grade cycle `k`'s Q sample: the shared defined-bit rule (a bit is
-    defined only if strictly below 0.2 x or strictly above 0.8 x the
-    corner's own VDD; the band 0.2..0.8 x VDD, ends included, is undefined) and the shared
-    unmeasured-is-OPEN rule."""
-    word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}", {}).get("value") for b in range(32)], vdd)
+    """Grade cycle `k`'s Q sample from the scalar map `measurement_values`
+    indexed (`vals[name]` is the sample or None where it is unavailable): the
+    shared defined-bit rule (a bit is defined only if strictly below 0.2 x or
+    strictly above 0.8 x the corner's own VDD; the band 0.2..0.8 x VDD, ends
+    included, is undefined) and the shared unmeasured-is-OPEN rule."""
+    word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}") for b in range(32)], vdd)
     if unmeasured:
         return {"status": OPEN, "word": word, "undefined": undefined, "unmeasured": unmeasured}
     ok = not undefined and word == expect
@@ -917,34 +919,38 @@ def grade_slew(corner, dk) -> dict:
 def grade_arc(corner, dk) -> dict:
     """Every trial of one arc deck at one corner: {(sig, mode, kind): {off: status}}.
 
-    A trial's verdict is its result sample; a precondition sample that is not
-    PASS makes the trial OPEN (the miss outcome it must be told apart from
-    was not established), never FAIL. An unmeasured sample is OPEN. A per-bit
-    trial grades bit `i` as the trial of offset `bit_offs[i]` from that bit's
-    own sample: PASS iff it reads the level a captured bit reads back at
-    (the trial's `reads`) and is defined -- strictly above 0.8 x VDD for a
-    trial that writes ones, strictly below 0.2 x VDD for one that writes
-    zeros (a sample in the band 0.2..0.8 x VDD is undefined and fails either)
-    -- never from the deck-wide undefined count.
+    The corner's scalar samples are indexed once, by name, through the
+    shared reader `klt_bench.measurement_values` (#906): a sample the report
+    carries under a repeated name, or with a malformed or non-finite value,
+    is unavailable whichever copy is last, so no verdict depends on row
+    order. A trial's verdict is its result sample; a precondition sample
+    that is not PASS makes the trial OPEN (the miss outcome it must be told
+    apart from was not established), never FAIL. An unmeasured sample is
+    OPEN. A per-bit trial grades bit `i` as the trial of offset `bit_offs[i]`
+    from that bit's own sample: PASS iff it reads the level a captured bit
+    reads back at (the trial's `reads`) and is defined -- strictly above
+    0.8 x VDD for a trial that writes ones, strictly below 0.2 x VDD for one
+    that writes zeros (a sample in the band 0.2..0.8 x VDD is undefined and
+    fails either) -- never from the deck-wide undefined count.
     """
     vdd = corner["supply_v"]["vvdd"]
-    vals = _vals(corner)
+    vals = measurement_values(corner)
     maps, pre_bad = {}, 0
     for t in dk.trials:
         cells = maps.setdefault((t["sig"], t["mode"], t["kind"]), {})
         pre_ok = all(verdict_word(vals, k, dk.ops[k][6], vdd)["status"] == PASS for k in t["pre"])
         pre_bad += not pre_ok
-        raw = [vals.get(f"q{b}_op{t['result']}", {}).get("value") for b in range(32)]
         if t["bit_offs"] is None:
             v = verdict_word(vals, t["result"], dk.ops[t["result"]][6], vdd)
             cells[t["off"]] = OPEN if not pre_ok or v["status"] == OPEN else v["status"]
             continue
         expected_level = "high" if t["reads"] else "low"
         for b, off in enumerate(t["bit_offs"]):
-            if raw[b] is None or not pre_ok:
+            v = vals.get(f"q{b}_op{t['result']}")
+            if v is None or not pre_ok:
                 cells[off] = OPEN
             else:
-                cells[off] = PASS if level(raw[b], vdd) == expected_level else FAIL
+                cells[off] = PASS if level(v, vdd) == expected_level else FAIL
     return {"maps": maps, "pre_bad": pre_bad}
 
 
