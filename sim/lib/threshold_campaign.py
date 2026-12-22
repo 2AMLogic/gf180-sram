@@ -195,6 +195,7 @@ def build_request(
     pdk_dir=None,
     repo_root=da.REPO_ROOT,
     resubmit_member=False,
+    deck_variant=None,
 ):
     """Stage one unit dir per draw and return the deck-list request.
 
@@ -211,6 +212,10 @@ def build_request(
     tb_bytes, deck_bytes, needs_staging, staged = da._load_testbench_and_staged(
         fam["exp_dir"], tb_name, fam["staged"], repo_root
     )
+    if deck_variant is not None:
+        # Keep the original testbench identity and separately pin the circuit
+        # actually sent to ngspice for this experimental arm.
+        deck_bytes = deck_variant(deck_bytes.decode("utf-8")).encode("utf-8")
     if pdk_dir is not None:
         pdk_dir = str(Path(pdk_dir).resolve())
         model_file = f"{pdk_dir}/libs.tech/ngspice/sm141064.ngspice"
