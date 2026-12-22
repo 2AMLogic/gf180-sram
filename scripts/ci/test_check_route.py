@@ -35,6 +35,10 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
   alternate artifacts whose hashes disagree with the record each fail; a
   Liberty view changed after the run makes the route stale; the record's
   measured lateral clearance is the generator's side margin;
+* the record's writer in `run.sh` hashes the checker's own `RECORD_FILES`
+  (issue #918): run as `run.sh` runs it, on the committed report with a
+  stand-in for the uncommitted merged GDS and into a scratch directory, it
+  writes the committed record byte for byte but for that digest;
 * the request leaves the flow's row end caps on, no end-cap-less control is
   left under views/route/, and the wrapper is what its generator writes: one
   cell on every signal pin.
@@ -901,6 +905,43 @@ class CommittedRoute(unittest.TestCase):
         self.assertEqual(def_errors(), [stale_error(check_route.sha256(str(stale)))])
         stale.write_bytes(DEF.read_bytes())
         self.assertEqual(def_errors(), [])
+
+    # -- the writer of the record in run.sh ----------------------------------
+
+    def test_the_writer_hashes_the_checkers_list_and_reproduces_the_committed_record(self):
+        # run.sh writes the record before the checker grades it, so it hashes
+        # the checker's own RECORD_FILES (issue #918) and cannot leave out an
+        # entry the checker requires. Run as run.sh runs it -- the committed
+        # report, a stand-in for the merged GDS, which is not committed, and a
+        # scratch views/route so the run of record is never rewritten -- it
+        # writes the committed record byte for byte but for that one digest.
+        blocks = re.findall(r"<<'EOF'\n(.*?)\nEOF\n", (ROUTE / "run.sh").read_text(), re.S)
+        self.assertEqual(len(blocks), 1, "views/route/run.sh no longer pipes its record writer to python3 -")
+        run = self.dir / "place-and-route"
+        run.mkdir()
+        gds = run / "sram_256x32_wrap.gds"
+        gds.write_bytes(b"stand-in for the merged GDS")
+        lateral = self.dir / "lateral.json"
+        lateral.write_text(json.dumps(self.record["lateral_clearance"]))
+        d = self.dir / "route"
+        (d / "reports").mkdir(parents=True)
+        (d / "reports" / "sram_256x32_wrap.place-and-route.json").write_bytes(
+            (REPORTS / "sram_256x32_wrap.place-and-route.json").read_bytes())
+        wall = self.record["wall_time_s"]
+        result = subprocess.run(
+            [sys.executable, "-", str(d), "sram_256x32_wrap", str(run), self.record["klt_release"], str(lateral),
+             str(wall["place_and_route"]), str(wall["drc"])],
+            cwd=ROOT, input=blocks[0], text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        written = d / "reports" / "sram_256x32_wrap.run.json"
+        self.assertIn(f"wrote {written}", result.stdout)
+        committed = (REPORTS / "sram_256x32_wrap.run.json").read_text()
+        merged = self.record["merged_gds_sha256"]["place_and_route"]
+        self.assertEqual(committed.count(merged), 1)
+        self.assertEqual(written.read_text(), committed.replace(merged, check_route.sha256(str(gds))))
+        record = json.loads(written.read_text())
+        for section in ("inputs", "outputs"):
+            self.assertEqual(list(record[section]), list(check_route.RECORD_FILES[section]))
 
     # -- the lateral clearance run.sh measured on the merged GDS ------------
 
