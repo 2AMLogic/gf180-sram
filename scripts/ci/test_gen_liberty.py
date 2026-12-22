@@ -2213,7 +2213,6 @@ class CheckerTest(Scratch):
             cl.record_tables(PULSE),
             cl.record_tables(SLEW),
         )
-        self.timing, self.pulse = cl.record_tables(TIMING), cl.record_tables(PULSE)
         self.d_zero = cl.record_tables(D_ZERO)
         self.report = coverage(self.out)
         self.entry = next(
