@@ -203,6 +203,12 @@ def cli(module, *argv) -> tuple[int, str]:
     return rc, said.getvalue()
 
 
+def decoded_header(text: str) -> str:
+    """Unwrap the Liberty header and decode its percent-encoded citations."""
+    lines = text[: text.index(" */")].splitlines()[1:]
+    return unquote(" ".join(line[3:] for line in lines))
+
+
 @contextmanager
 def read_opens(
     select: Callable[[Path], bool], swapped: tuple[Path, bytes] | None = None
@@ -636,9 +642,9 @@ class GeneratorTest(Scratch):
                     report = coverage(out)
                     self.assertEqual(report["sources"]["slew_record"], citation)
                     for entry in report["shipped"]:
-                        text = (out / entry["file"]).read_text()
-                        self.assertIn(citation, text)
-                        self.assertNotIn(gl.SLEW_RECORD, text)
+                        header = decoded_header((out / entry["file"]).read_text(encoding="ascii"))
+                        self.assertIn(citation, header)
+                        self.assertNotIn(gl.SLEW_RECORD, header)
                     tt = next(e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v")
                     rise = next(t for t in tt["tables"] if t["table"] == "rise_transition")
                     self.assertEqual(rise["values"], ["0.400", "1.581"])
@@ -1180,9 +1186,7 @@ class GeneratorTest(Scratch):
                 self.assertEqual(
                     (d.count("rise_constraint"), d.count("fall_constraint")), (1, 1)
                 )
-                header = " ".join(
-                    line[3:] for line in text[: text.index(" */")].splitlines()[1:]
-                )
+                header = decoded_header(text)
                 self.assertIn(
                     "a D fall (setup) or rise (hold), or a WEN rise (setup) or fall (hold) -- the D fall (setup) "
                     f"and rise (hold) brackets of {mutated.resolve()} are not a clean measurement at this corner "
@@ -1240,11 +1244,7 @@ class GeneratorTest(Scratch):
                     self.assertEqual(len(entry["unmeasured"]), 2)
                     for e in report["shipped"]:
                         text = (out / e["file"]).read_text(encoding="ascii")
-                        header = " ".join(
-                            line[3:]
-                            for line in text[: text.index(" */")].splitlines()[1:]
-                        )
-                        header = unquote(header)
+                        header = decoded_header(text)
                         for role, issue in (
                             ("timing_record", 559),
                             ("slew_record", 838),
