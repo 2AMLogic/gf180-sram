@@ -126,15 +126,34 @@ BANNER = [
 DUT_INCLUDE = ".include './sram_256x32.noarray.spice'"
 
 
-def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE, standin=standin_20ff):
-    """klt sim circuit BODY of the same testbench (issue #217): no corner.inc,
-    .tran, .meas or .end. The supply is `VVDD` (altered by the request's
-    `corners.supply_v.vvdd` axis); every stimulus is a 0..1 PWL scaled by
-    V(VDD) through a B-source, since a body cannot use `.param VDDC`.
+def op_bits(ops):
+    """{signal: [0/1 per cycle]} of an OPS-shaped table, one entry per stimulus
+    render_body() drives: `CEN`, `GWEN`, `A0`..`A7`, `D0`..`D31`, `WEN0`..`WEN31`."""
+    bits = {"CEN": [o[1] for o in ops], "GWEN": [o[2] for o in ops]}
+    for b in range(8):
+        bits[f"A{b}"] = [o[3] >> b & 1 for o in ops]
+    for b in range(32):
+        bits[f"D{b}"] = [o[4] >> b & 1 for o in ops]
+        bits[f"WEN{b}"] = [o[5] >> b & 1 for o in ops]
+    return bits
+
+
+def render_body(banner, stimulus, edges, clk_high, *, dut_include=DUT_INCLUDE, ops=None, standin=standin_20ff, q_load_ff=20, tail=()):
+    """The macro bench's klt sim circuit BODY (no corner.inc, .tran, .meas or
+    .end), the one writer of its harness cards for every generator (#837):
+    this module's gen_klt(), sim/min-clock-pulse/pulse.py's and
+    sim/macro-timing/timing.py's.
+
+    The supply is `VVDD` (altered by the request's `corners.supply_v.vvdd`
+    axis); every stimulus is a 0..1 PWL scaled by V(VDD) through a B-source,
+    since a body cannot use `.param VDDC`.
+
     `banner` is the list of leading comment lines and `dut_include` the DUT
-    include card that follows them; the defaults are this deck's own, and a
-    caller reusing the circuit under its own heading supplies both. `standin`
-    is reduced_array()'s bit-line stand-in, 20 fF by default."""
+    include card that follows them. `stimulus` maps each op_bits() signal to
+    its 0..1 `PWL(...)` card. `CLK` rises at each of `edges` (ns) and stays
+    high `clk_high` ns. `ops` and `standin` are reduced_array()'s (this
+    bench's OPS and 20 fF by default), `q_load_ff` the capacitor on every `Q`
+    bit, and `tail` the caller's own cards, written after the `Q` loads."""
     out = list(banner)
     w = out.append
     w(dut_include)
@@ -143,26 +162,24 @@ def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE, standin=standin_20ff):
         w(f".param {p}")
     w("VVDD VDD 0 DC 3.3")
     w("VVSS VSS 0 DC 0")
-    reduced_array(w, standin=standin)
+    reduced_array(w, ops, standin)
     w("")
-    n = len(OPS)
     clk = ["0 0"]
-    for i in range(n):
-        e = edge(i)
-        clk += [f"{e:g}n 0", f"{e + TRISE:g}n 1", f"{e + CLK_HIGH:g}n 1", f"{e + CLK_HIGH + TRISE:g}n 0"]
+    for e in edges:
+        clk += [f"{e:g}n 0", f"{e + TRISE:g}n 1", f"{e + clk_high:g}n 1", f"{e + clk_high + TRISE:g}n 0"]
     w("V1CLK CLK_s 0 PWL(" + " ".join(clk) + ")")
-    w("V1CEN CEN_s 0 " + pwl([o[1] for o in OPS], "1"))
-    w("V1GWEN GWEN_s 0 " + pwl([o[2] for o in OPS], "1"))
+    w("V1CEN CEN_s 0 " + stimulus["CEN"])
+    w("V1GWEN GWEN_s 0 " + stimulus["GWEN"])
     w("BCLK CLK 0 V='v(VDD)*v(CLK_s)'")
     w("BCEN CEN 0 V='v(VDD)*v(CEN_s)'")
     w("BGWEN GWEN 0 V='v(VDD)*v(GWEN_s)'")
     for b in range(8):
-        w(f"V1A{b} A{b}_s 0 " + pwl([o[3] >> b & 1 for o in OPS], "1"))
+        w(f"V1A{b} A{b}_s 0 " + stimulus[f"A{b}"])
         w(f"BA{b} A[{b}] 0 V='v(VDD)*v(A{b}_s)'")
     for b in range(32):
-        w(f"V1D{b} D{b}_s 0 " + pwl([o[4] >> b & 1 for o in OPS], "1"))
+        w(f"V1D{b} D{b}_s 0 " + stimulus[f"D{b}"])
         w(f"BD{b} D[{b}] 0 V='v(VDD)*v(D{b}_s)'")
-        w(f"V1W{b} WEN{b}_s 0 " + pwl([o[5] >> b & 1 for o in OPS], "1"))
+        w(f"V1W{b} WEN{b}_s 0 " + stimulus[f"WEN{b}"])
         w(f"BW{b} WEN[{b}] 0 V='v(VDD)*v(WEN{b}_s)'")
     pins = " ".join(
         [f"A[{b}]" for b in range(7, -1, -1)]
@@ -173,9 +190,20 @@ def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE, standin=standin_20ff):
     )
     w(f"XDUT {pins} VDD VSS sram_256x32")
     for b in range(32):
-        w(f"CQ{b} Q[{b}] 0 20f")
+        w(f"CQ{b} Q[{b}] 0 {q_load_ff}f")
+    out += tail
     w(".option method=gear reltol=2e-3 abstol=1e-12 itl4=100")
     return "\n".join(out) + "\n"
+
+
+def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE, standin=standin_20ff):
+    """klt sim circuit BODY of the same testbench (issue #217): render_body()
+    with this bench's OPS stimulus on its fixed 10/10 ns clock. The defaults
+    of `banner` and `dut_include` are this deck's own, and a caller reusing
+    the circuit under its own heading supplies both. `standin` is
+    reduced_array()'s bit-line stand-in, 20 fF by default."""
+    stimulus = {s: pwl(v, "1") for s, v in op_bits(OPS).items()}
+    return render_body(banner, stimulus, [edge(i) for i in range(len(OPS))], CLK_HIGH, dut_include=dut_include, standin=standin)
 
 
 def klt_request():
