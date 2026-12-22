@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Derive the macro ERC spec's ``substrate_periphery`` boxes from the GDS.
+"""Check the macro ERC substrate boxes against the N-wells in the GDS.
 
 The tie must require, in each periphery substrate pocket, a contacted p+ tap
 *outside* the drawn N-wells. ``klt erc`` (0.8.0) cannot subtract a layer from
@@ -7,9 +7,10 @@ asserted ``well_boxes``, so the boxes are (pocket bounding boxes) minus
 Nwell 21/0, cut into rectangles. They are only true of the stream they were
 derived from: ``generate.sh --macro-erc`` runs the check below first, so a
 moved or grown N-well stops the mint instead of being asserted as substrate.
+The fixed ``substrate_rows`` boxes must also be clear of drawn N-well.
 
     erc_periphery_boxes.py GDS SPEC           # check, exit 1 if SPEC is stale
-    erc_periphery_boxes.py GDS SPEC --write   # rewrite SPEC's boxes
+    erc_periphery_boxes.py GDS SPEC --write   # check rows, rewrite periphery boxes
 
 Needs the ``klayout`` Python module (run it through the pinned klt's uvx).
 """
@@ -40,15 +41,15 @@ POCKETS = [
 ]
 
 
-def derive(gds):
-    layout = kdb.Layout()
-    layout.read(gds)
-    top = layout.top_cell()
-    dbu = layout.dbu
-    nwell = kdb.Region(top.begin_shapes_rec(layout.layer(21, 0))).merged()
+def box_in_dbu(coords, dbu):
+    """Use the same nearest-dbu rounding as klt 0.8.0 for well_boxes."""
+    return kdb.Box(*(round(value / dbu) for value in coords))
+
+
+def derive_periphery_boxes(nwell, dbu):
     pockets = kdb.Region()
     for box in POCKETS:
-        pockets.insert(kdb.Box(*[round(v / dbu) for v in box]))
+        pockets.insert(box_in_dbu(box, dbu))
     substrate = (pockets.merged() - nwell).merged()
     boxes = []
     for polygon in substrate.decompose_trapezoids_to_region().each():
@@ -65,8 +66,19 @@ def main(argv):
     gds, spec_path = argv[:2]
     with open(spec_path, encoding="utf-8") as handle:
         spec = json.load(handle)
-    tie = next(t for t in spec["ties"] if t["name"] == "substrate_periphery")
-    boxes = derive(gds)
+    layout = kdb.Layout()
+    layout.read(gds)
+    nwell = kdb.Region(layout.top_cell().begin_shapes_rec(layout.layer(21, 0))).merged()
+    ties = {t["name"]: t for t in spec["ties"]}
+    rows = ties["substrate_rows"]["well_boxes"]
+    for coords in rows:
+        row = box_in_dbu(coords, layout.dbu)
+        if not (kdb.Region(row) & nwell).is_empty():
+            sys.exit(f"error: {spec_path}: substrate_rows box {coords} overlaps N-well in {gds}")
+    print(f"substrate_rows: {len(rows)} boxes clear of N-well in {gds}")
+
+    tie = ties["substrate_periphery"]
+    boxes = derive_periphery_boxes(nwell, layout.dbu)
     if argv[2:]:
         tie["well_boxes"] = boxes
         with open(spec_path, "w", encoding="utf-8") as handle:

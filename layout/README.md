@@ -490,7 +490,8 @@ runs it.
     (`well_complement_of`, the periphery included) -- one continuous polygon
     in this layout, so on its own it proves only that a tap reaches `VSS`
     somewhere. `substrate_rows` partitions the array part: 128 boxes, one per
-    row gap of each half, each of which must hold its own tap.
+    row gap of each half. Before minting, the generator rejects any row box
+    that overlaps drawn N-well. ERC then checks each row for its own VSS tap.
     `substrate_periphery` takes one region per substrate pocket of the
     periphery blocks (14: four per `io_slice` band, the upper strip of each
     `precharge_slice` band, the row strip, `sram_ctrl`, two in
@@ -536,9 +537,12 @@ runs it.
     klt reports **one `erc.missing_tie` on `substrate_periphery`**. Run
     against the committed boxes alone, klt reports that copy `clean`: the
     well exclusion is only as current as the derivation.
-  Report: `reports/erc-macro-supply.json`; `klt erc --check <report>` (or
-  `--check --rerun`) under the pinned klt re-hashes, or re-runs and diffs,
-  the committed report.
+  - Extending the N-well over all 64 substrate taps in row 0 of the right
+    array half leaves zero P+ diffusion outside the well in that row. The
+    generator rejects the overlapping row box before writing a report.
+
+  The pinned `klt erc --check <report>` verifies the recorded hashes. Add
+  `--rerun` after the report path to repeat the ERC and compare the results.
 * Not claimed: timing, parasitics, wordline RC, power, routability, or
   anything physical about the block-to-block wiring beyond its connectivity.
   The per-block LVS results above (`sram_ctrl`, `col_decode`, `row_path`, the
@@ -1008,12 +1012,15 @@ uvx --from "klayout-tools==0.8.0" --with "klayout==0.30.12" \
 #    released klt -- it writes layout/reports/erc-macro-supply.json and prints
 #    its own summary; --macro and the full run end with it:
 ./layout/reports/generate.sh --macro-erc
-#    or by hand, then verify the committed report is still what a run produces:
+#    For a manual run, validate the substrate boxes before running ERC:
+uvx --from "klayout-tools==$(cat signoff/klt-version)" python3 \
+    layout/macro/erc_periphery_boxes.py layout/macro/sram_256x32.gds \
+    layout/macro/erc-supply-spec.json && \
 uvx --from "klayout-tools==$(cat signoff/klt-version)" klt erc \
     layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json \
     --findings-only --omit-antenna-tables --format json
 uvx --from "klayout-tools==$(cat signoff/klt-version)" klt erc \
-    --check --rerun layout/reports/erc-macro-supply.json
+    --check layout/reports/erc-macro-supply.json --rerun
 
 # 4. inspection
 klt stats layout/bitcell/sram_bitcell_6t.gds

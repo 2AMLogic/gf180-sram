@@ -241,8 +241,8 @@ MACRO_ERC_SPEC=layout/macro/erc-supply-spec.json
 run_macro_erc() {
   hr "0me. macro ERC: supply + tie read of the committed macro GDS (klt erc, T1 item 11)"
   local klt_erc=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" klt)
-  # The substrate_periphery boxes exclude the N-wells of the GDS they were
-  # derived from; a stale spec must stop the mint (layout/macro/erc_periphery_boxes.py).
+  # Check the fixed row boxes and re-derive the periphery boxes from the GDS.
+  # Both sets must exclude drawn N-well before klt can use them as substrate.
   uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
     python3 "$ROOT/layout/macro/erc_periphery_boxes.py" "$MACRO_GDS" "$MACRO_ERC_SPEC"
   "${klt_erc[@]}" erc "$MACRO_GDS" "$MACRO_ERC_SPEC" --findings-only --omit-antenna-tables \
