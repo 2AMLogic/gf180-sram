@@ -24,6 +24,10 @@ from corner_matrix import corner_id, corners
 FAMILY = "sa-offset"
 ARMS = ("shipped", "mirrored", "shipped-layout", "mirrored-layout")
 NOMINAL = "tt_25c_3.30v"
+# The deck and the io_slice netlist as evidence 20261221-233034-48a1ce9b ran
+# them, laid out as a repository root: #869 has since moved the latch gate to
+# wl_en in both, so the recorded inputs replay from here, not from the tree.
+RECORDED_ROOT = Path(__file__).resolve().parents[1] / "netlist-snapshots" / "20261221-233034-48a1ce9b"
 # A common signed grid, with half steps either side of the symmetry point.
 LEVELS = [f"{mv / 1000:.3f}" for mv in sorted({*range(-1000, 1001, 50), -25, 25})]
 
@@ -97,7 +101,7 @@ def corner_specs(nominal):
     return [":".join(c) for c in corners() if corner_id(*c) in wanted]
 
 
-def build(stage, nominal):
+def build(stage, nominal, repo_root=da.REPO_ROOT):
     specs = corner_specs(nominal)
     for arm in ARMS:
         directory = stage / arm
@@ -112,6 +116,7 @@ def build(stage, nominal):
             seed=876,
             resubmit_member=nominal,
             deck_variant=partial(variant, arm=arm),
+            repo_root=repo_root,
         )
         (directory / f"{arm}.json").write_text(json.dumps(request, indent=2) + "\n")
 
@@ -121,12 +126,12 @@ def read_arm(stage, output, arm, nominal):
     return reduce_arm(request, output / arm, arm, nominal)
 
 
-def reduce_arm(request, base, arm, nominal):
+def reduce_arm(request, base, arm, nominal, repo_root=da.REPO_ROOT):
     """Verify the executed unit identities before interpreting any differential."""
     report = json.loads((base / "report.json").read_text())
     meta = request["x_gf180_sram_adapter"]
     template = (
-        Path(__file__).with_name(tc.THRESHOLD_FAMILIES[FAMILY]["testbench"]).read_text()
+        (Path(repo_root) / meta["testbench"]).read_text()
     )
     expected = variant(da.compose_deck(template), arm)
     if meta["composed_deck_sha256"] != hashlib.sha256(expected.encode()).hexdigest():
@@ -173,7 +178,7 @@ def replay_nominal(evidence):
         raise ValueError("recorded PDK differs from the project pin")
     with TemporaryDirectory() as scratch:
         stage = Path(scratch)
-        build(stage, nominal=True)
+        build(stage, nominal=True, repo_root=RECORDED_ROOT)
         for arm in ARMS:
             folder = stage / arm
             base = folder / "units"
@@ -206,7 +211,7 @@ def replay_nominal(evidence):
                     unit = base / m["id"]
                     (unit / "stdout.bin").write_text("\n".join(row["results"]) + "\n")
             shutil.copyfile(evidence / arm / "report.json", base / "report.json")
-            yield from reduce_arm(request, base, arm, nominal=True)
+            yield from reduce_arm(request, base, arm, nominal=True, repo_root=RECORDED_ROOT)
 
 
 def main():

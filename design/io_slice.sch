@@ -5,7 +5,8 @@ v {xschem version=3.4.7 file_version=1.2
 * pass gates per bit line onto one shared pair (mbl/mblb) that feeds one
 * latch sense amp and one write driver; D/WEN input flops on rising clk;
 * Q register (flop clocked by q_clk, a read-only strobe, so Q holds
-* across writes and idle cycles).
+* across writes and idle cycles). The latch pull-ups' gate (sa_latch
+* eqn) is wl_en: off during an access, on in idle.
 }
 G {}
 K {}
@@ -161,7 +162,7 @@ C {sa_latch.sym} 0 3700 0 0 {name=Xsa}
 N -40 3680 -60 3680 {}
 C {lab_pin.sym} -60 3680 0 0 {name=l68 lab=s_en}
 N -40 3700 -60 3700 {}
-C {lab_pin.sym} -60 3700 0 0 {name=l69 lab=wl_en_n}
+C {lab_pin.sym} -60 3700 0 0 {name=l69 lab=wl_en}
 N 40 3680 60 3680 {}
 C {lab_pin.sym} 60 3680 0 0 {name=l70 lab=mbl}
 N 40 3700 60 3700 {}
@@ -196,7 +197,7 @@ C {ipin.sym} -400 -740 0 0 {name=p89 lab=wen_in}
 C {ipin.sym} -400 -800 0 0 {name=p90 lab=clk}
 C {ipin.sym} -400 -860 0 0 {name=p91 lab=q_clk}
 C {ipin.sym} -400 -920 0 0 {name=p92 lab=s_en}
-C {ipin.sym} -400 -980 0 0 {name=p93 lab=wl_en_n}
+C {ipin.sym} -400 -980 0 0 {name=p93 lab=wl_en}
 C {ipin.sym} -400 -1040 0 0 {name=p94 lab=wpn}
 C {opin.sym} -700 -200 0 0 {name=p95 lab=q_out}
 C {iopin.sym} -1000 -200 0 0 {name=p96 lab=bl0}

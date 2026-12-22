@@ -45,7 +45,7 @@ GF180 low-voltage rules. At different potentials the end cap needs a
 * ``WL<k>``: each strip pin (Metal3, both strip edges) is joined to that row's
   Metal1 landing pad by a Metal3 bar, Via2, a Metal2 pad and Via1.
 * Channels CL / CR carry Metal2 risers for the thirteen band control nets
-  (``csel0..3``, ``cseln0..3``, ``clk_buf``, ``wl_en_n``, ``s_en``, ``q_clk``,
+  (``csel0..3``, ``cseln0..3``, ``clk_buf``, ``wl_en``, ``s_en``, ``q_clk``,
   ``wpn``) up to the Metal3 buses the slices already draw, and the supply trunks.
 * The control block and the column decoder (rotated 180 degrees, so its inputs
   face up) sit below the strip. Their wiring is a top channel (Metal3 tracks, one
@@ -134,7 +134,7 @@ SIDE_MARGIN = 3.6
 
 # Band control nets (macro net -> io_slice bus label); precharge buses carry csel only
 BAND_NETS = ["csel0", "csel1", "csel2", "csel3", "cseln0", "cseln1", "cseln2", "cseln3",
-             "clk_buf", "wl_en_n", "s_en", "q_clk", "wpn"]
+             "clk_buf", "wl_en", "s_en", "q_clk", "wpn"]
 IO_BUS = {n: n for n in BAND_NETS}
 IO_BUS["clk_buf"] = "clk"
 
@@ -359,9 +359,12 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     AL_END = round(XLB + AW, 3)               # left cells end (= left band end)
     L2 = L_M2_LBL
 
-    def pin_of(block, name, lp=L2):
+    def pin_of(block, name, lp=L2, edge=None):
         hits = [(x, y) for (l, n, x, y) in lab[block] if n == name and l == lp]
-        assert len(hits) == 1, (block, name, hits)
+        if edge is not None:
+            top = cells[block].dbbox().top
+            hits = [(x, y) for x, y in hits if (y > top - 2.0) == (edge == "top")]
+        assert len(hits) == 1, (block, name, edge, hits)
         return hits[0]
 
     # ---- wordline joins: strip pin (Metal3) -> Metal3 bar -> Via2 -> Metal2 -> Via1 -> pad ----
@@ -399,7 +402,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
 
     # ---- choose the control block's x offset so top-channel risers keep apart ----------
     cd_in = {n: pin_of("col_decode", n)[0] for n in ("aq0", "aqb0", "aq1", "aqb1", "wl_en")}
-    ctrl_top_x = {n: pin_of("sram_ctrl", n)[0] for n in
+    ctrl_top_x = {n: pin_of("sram_ctrl", n, edge="top")[0] for n in
                   [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"]}
     strip_x = {n: pin_of("row_path", n)[0] for n in
                [f"aq{i}" for i in range(2, 8)] + [f"aqb{i}" for i in range(2, 8)] + ["wl_en"]}
@@ -452,8 +455,8 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
             m.via(L_V2, xd, yt)
 
     # ---- control block pins (bottom): external, and band outputs --------------------------
-    ctrl_bot = {n: pin_of("sram_ctrl", n)[0] for n in
-                [f"A{i}" for i in range(8)] + ["CEN", "GWEN", "CLK"] + ["clk_buf", "wl_en_n", "s_en", "q_clk", "wpn"]}
+    ctrl_bot = {n: pin_of("sram_ctrl", n, edge="bottom")[0] for n in
+                [f"A{i}" for i in range(8)] + ["CEN", "GWEN", "CLK"] + ["clk_buf", "wl_en", "s_en", "q_clk", "wpn"]}
     ext = {f"A{i}": f"A[{i}]" for i in range(8)}
     ext.update({"CEN": "CEN", "GWEN": "GWEN", "CLK": "CLK"})
     for n, pname in ext.items():

@@ -2099,39 +2099,39 @@
   "obs": [
     {
       "layer": "Metal1",
-      "shape_count": 38469
+      "shape_count": 38454
     },
     {
       "layer": "Metal2",
-      "shape_count": 3322
+      "shape_count": 3324
     },
     {
       "layer": "Metal3",
-      "shape_count": 455
+      "shape_count": 460
     }
   ],
-  "obs_shape_count": 42246,
+  "obs_shape_count": 42238,
   "routing_resource": [
     {
       "layer": "Metal1",
       "direction": "HORIZONTAL",
       "pitch_um": 0.56,
-      "obstructed_fraction": 0.213309,
-      "free_tracks": 89
+      "obstructed_fraction": 0.21332,
+      "free_tracks": 90
     },
     {
       "layer": "Metal2",
       "direction": "VERTICAL",
       "pitch_um": 0.56,
-      "obstructed_fraction": 0.127972,
-      "free_tracks": 102
+      "obstructed_fraction": 0.127912,
+      "free_tracks": 104
     },
     {
       "layer": "Metal3",
       "direction": "HORIZONTAL",
       "pitch_um": 0.56,
-      "obstructed_fraction": 0.018139,
-      "free_tracks": 799
+      "obstructed_fraction": 0.018151,
+      "free_tracks": 800
     },
     {
       "layer": "Metal4",
@@ -2184,11 +2184,14 @@
       "name": "gf180mcuD",
       "source": "search root: ~/.ciel",
       "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+      "ambiguous_sources": [
+        "search root: ~/.volare"
+      ],
       "install": {
         "sha256": "307fa030469edc6d1f7b3b8fa42d10dc41d19525bad49cb26a8572bf45fa4918",
         "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
         "via": "artifact-broker",
-        "synced": "2026-11-23T06:51:12Z"
+        "synced": "2026-11-23T06:49:35Z"
       },
       "store_layout": "manager_family"
     },
@@ -2198,7 +2201,7 @@
       "released": false
     },
     "input": {
-      "content_hash": "sha256:3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260",
+      "content_hash": "sha256:ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe",
       "role": "layout"
     }
   }

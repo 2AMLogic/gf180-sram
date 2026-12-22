@@ -27,7 +27,7 @@ B 5 -42 28 -38 32 {name=wen_in dir=in pinnumber=10}
 B 5 -42 48 -38 52 {name=clk dir=in pinnumber=11}
 B 5 -42 68 -38 72 {name=q_clk dir=in pinnumber=12}
 B 5 -42 88 -38 92 {name=s_en dir=in pinnumber=13}
-B 5 -42 108 -38 112 {name=wl_en_n dir=in pinnumber=14}
+B 5 -42 108 -38 112 {name=wl_en dir=in pinnumber=14}
 B 5 -42 128 -38 132 {name=wpn dir=in pinnumber=15}
 B 5 38 -152 42 -148 {name=q_out dir=out pinnumber=16}
 B 5 38 -132 42 -128 {name=bl0 dir=inout pinnumber=17}
@@ -53,7 +53,7 @@ T {wen_in} -35 30 0 0 0.2 0.2 {}
 T {clk} -35 50 0 0 0.2 0.2 {}
 T {q_clk} -35 70 0 0 0.2 0.2 {}
 T {s_en} -35 90 0 0 0.2 0.2 {}
-T {wl_en_n} -35 110 0 0 0.2 0.2 {}
+T {wl_en} -35 110 0 0 0.2 0.2 {}
 T {wpn} -35 130 0 0 0.2 0.2 {}
 T {q_out} 35 -150 0 1 0.2 0.2 {}
 T {bl0} 35 -130 0 1 0.2 0.2 {}

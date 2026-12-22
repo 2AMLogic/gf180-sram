@@ -8,7 +8,9 @@ v {xschem version=3.4.7 file_version=1.2
 * end is set by the delay path, not by the CLK falling edge. s_en
 * (read only) fires N_BL stages after wl_en; q_clk (read only) strobes
 * the Q registers N_QCLK stages after s_en; wpn is the active-low
-* write pulse (write only).
+* write pulse (write only). Xwe2 inverts wl_en onto the internal net
+* wl_en_n, which drives no port: it is the load wl_en carried when the
+* pulse timing was characterised and is kept so that timing stands.
 }
 G {}
 K {}
@@ -795,9 +797,8 @@ C {opin.sym} -700 -1040 0 0 {name=p363 lab=aqb6}
 C {opin.sym} -700 -1100 0 0 {name=p364 lab=aqb7}
 C {opin.sym} -700 -1160 0 0 {name=p365 lab=clk_buf}
 C {opin.sym} -700 -1220 0 0 {name=p366 lab=wl_en}
-C {opin.sym} -700 -1280 0 0 {name=p367 lab=wl_en_n}
-C {opin.sym} -700 -1340 0 0 {name=p368 lab=s_en}
-C {opin.sym} -700 -1400 0 0 {name=p369 lab=q_clk}
-C {opin.sym} -700 -1460 0 0 {name=p370 lab=wpn}
-C {iopin.sym} -1000 -200 0 0 {name=p371 lab=VDD}
-C {iopin.sym} -1000 -260 0 0 {name=p372 lab=VSS}
+C {opin.sym} -700 -1280 0 0 {name=p367 lab=s_en}
+C {opin.sym} -700 -1340 0 0 {name=p368 lab=q_clk}
+C {opin.sym} -700 -1400 0 0 {name=p369 lab=wpn}
+C {iopin.sym} -1000 -200 0 0 {name=p370 lab=VDD}
+C {iopin.sym} -1000 -260 0 0 {name=p371 lab=VSS}

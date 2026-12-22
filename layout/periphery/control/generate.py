@@ -39,7 +39,7 @@ Pins are ``Metal2`` stubs reaching the cell edge, each labelled on ``Metal2``.
 
 ``sram_ctrl``
   * bottom edge: ``A0..A7``, ``CEN``, ``GWEN``, ``CLK`` (macro inputs) and the
-    column-band outputs ``clk_buf``, ``wl_en_n``, ``s_en``, ``q_clk``, ``wpn``
+    column-band outputs ``clk_buf``, ``wl_en``, ``s_en``, ``q_clk``, ``wpn``
     (the io-band buses sit below the array);
   * top edge: ``aq0..aq7``, ``aqb0..aqb7``, ``wl_en`` (row path / ``col_decode``).
 
@@ -141,7 +141,7 @@ COL_DECODE_STRIPS = [
 
 SRAM_CTRL_PINS = {
     "bottom": ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "CEN", "GWEN", "CLK",
-               "clk_buf", "wl_en_n", "s_en", "q_clk", "wpn"],
+               "clk_buf", "wl_en", "s_en", "q_clk", "wpn"],
     "top": [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"],
 }
 COL_DECODE_PINS = {
