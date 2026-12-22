@@ -40,16 +40,22 @@ Run: python3 scripts/ci/test_check_route.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import builtins
+import collections
 import copy
 import importlib.util
+import io
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -793,6 +799,51 @@ class CommittedRoute(unittest.TestCase):
         record["inputs"]["views/route/absent.def"] = "0" * 64
         self.assertEqual(check_route.check_record(record, str(ROOT)),
                          ["record: views/route/absent.def is recorded but not in the checkout"])
+
+    def test_the_default_run_reads_each_graded_artifact_once(self):
+        opened = collections.Counter()
+        real_open = builtins.open
+
+        def counting_open(file, *args, **kwargs):
+            opened[os.fspath(file)] += 1
+            return real_open(file, *args, **kwargs)
+
+        out = io.StringIO()
+        with mock.patch.object(builtins, "open", counting_open), mock.patch.object(sys, "argv", [str(CHECK)]), \
+                redirect_stdout(out):
+            rc = check_route.main()
+        self.assertEqual(rc, 0, out.getvalue())
+        for rel in (check_route.LEF, check_route.DEF, check_route.REPORT, check_route.DRC):
+            self.assertEqual(opened[os.path.join(check_route.ROOT, rel)], 1, rel)
+
+    def test_the_checkout_comparison_uses_the_graded_snapshot(self):
+        rel = check_route.DEF
+        path = os.path.join(str(ROOT), rel)
+        errors = check_route.check_record(self.record, str(ROOT), None, {rel: (path, "0" * 64)})
+        expected = f"record: {rel} is sha256 {'0' * 64}, the run recorded {self.record['outputs'][rel]} -- the route is stale, re-run views/route/run.sh"
+        self.assertEqual(errors, [expected])
+
+    def test_an_override_with_matching_bytes_still_needs_the_checkout_copy(self):
+        rel = check_route.DEF
+        recorded = self.record["outputs"][rel]
+        override = self.dir / "copy.def"
+        override.write_bytes(DEF.read_bytes())
+        artifacts = {rel: (str(override), recorded)}
+
+        def stale_error(digest: str) -> str:
+            return f"record: {rel} is sha256 {digest}, the run recorded {recorded} -- the route is stale, re-run views/route/run.sh"
+
+        def def_errors() -> list[str]:
+            return [error for error in check_route.check_record(self.record, str(self.dir), None, artifacts)
+                    if error.startswith(f"record: {rel} ")]
+
+        self.assertEqual(def_errors(), [f"record: {rel} is recorded but not in the checkout"])
+        stale = self.dir / rel
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"stale\n")
+        self.assertEqual(def_errors(), [stale_error(check_route.sha256(str(stale)))])
+        stale.write_bytes(DEF.read_bytes())
+        self.assertEqual(def_errors(), [])
 
     # -- the lateral clearance run.sh measured on the merged GDS ------------
 

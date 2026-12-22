@@ -615,15 +615,14 @@ def check_record(record: dict, root: str, graded: dict | None = None,
             if not os.path.isfile(path):
                 errors.append(f"record: {rel} is recorded but not in the checkout")
                 continue
-            got = sha256(path)
+            actual, actual_hash = (artifacts or {}).get(rel, (None, None))
+            got = actual_hash if actual == path else sha256(path)
             if got != expected:
                 errors.append(f"record: {rel} is sha256 {got}, the run recorded {expected} -- the route is stale, "
                               f"re-run views/route/run.sh")
-            if artifacts is not None and rel in artifacts:
-                actual, actual_hash = artifacts[rel]
-                if actual_hash != expected and (actual != path or actual_hash != got):
-                    errors.append(f"record: {rel} being graded from {actual} is sha256 {actual_hash}, "
-                                  f"the run recorded {expected}")
+            if actual is not None and actual != path and actual_hash != expected:
+                errors.append(f"record: {rel} being graded from {actual} is sha256 {actual_hash}, "
+                              f"the run recorded {expected}")
     return errors
 
 
