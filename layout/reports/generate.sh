@@ -13,8 +13,9 @@
 #     ./layout/reports/generate.sh --row-path       # only the row decoder strip (#204)
 #     ./layout/reports/generate.sh --control        # only sram_ctrl + col_decode (#246)
 #     ./layout/reports/generate.sh --erc            # only step 5, the array supply ERC (#124, #159, #635)
-#     ./layout/reports/generate.sh --macro          # only the assembled macro: DRC, extract, LVS (#326, #247)
+#     ./layout/reports/generate.sh --macro          # only the assembled macro: DRC, extract, LVS (#326, #247), supply ERC (#946)
 #     ./layout/reports/generate.sh --macro --native  # ... plus the PDK-native DRC deck on the macro (#849)
+#     ./layout/reports/generate.sh --macro-erc      # only the assembled macro's supply ERC (#946)
 #     ./layout/reports/generate.sh --array64        # only the 64 x 128 array trio (#327)
 #
 # Unknown flags (and --native without --column-path or --macro) are rejected
@@ -223,6 +224,31 @@ run_macro_native() {
     --print 'drc-native-macro: {status} | violations: {violation_count} | rule categories: {coverage_assertion[observed]}/{coverage_assertion[expected]}'
 }
 
+# --- 0me. the assembled macro's supply ERC (issue #946, T1 item 11) ---------
+# `./layout/reports/generate.sh --macro-erc` runs only this block (~15 s); the
+# --macro block and the full run end with it, so a regenerated macro never
+# keeps a stale macro ERC. Since issue #946 re-based the verdict of record on
+# the macro (spec/t1-verdict-scope-decision.md), item 11 cites
+# erc-macro-supply.json beside lvs-macro.json. The same discipline as step
+# 5's array ERC: the pinned released klt (`signoff/klt-version`),
+# `--findings-only --omit-antenna-tables`, verbatim tool output through
+# commit_report, then the coverage-contract validator. The spec's own
+# `_comment` derives every layer, label and tie from the committed macro GDS.
+# erc_finding_count counts erc.unconnected_net / erc.supply_short /
+# erc.missing_tie -- zero is the pass condition, not the top-level status
+# (not_checked: the antenna half is ungraded without --pdk; klt then exits 4).
+MACRO_ERC_SPEC=layout/macro/erc-supply-spec.json
+run_macro_erc() {
+  hr "0me. macro ERC: supply + tie read of the committed macro GDS (klt erc, T1 item 11)"
+  local klt_erc=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" klt)
+  "${klt_erc[@]}" erc "$MACRO_GDS" "$MACRO_ERC_SPEC" --findings-only --omit-antenna-tables \
+    --format json > "$WORK/erc-macro-supply-raw.json" || test $? -eq 4
+  commit_report "$WORK/erc-macro-supply-raw.json" "$OUT/erc-macro-supply.json" \
+    --print 'erc-macro-supply: {status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
+  uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
+    python3 "$ROOT/scripts/ci/coverage_contract.py" "$OUT/erc-macro-supply.json"
+}
+
 # --- 0a. the 64 x 128 array (issue #327) -------------------------------------
 # The 4:1 tiling the macro floorplan is built on (spec/periphery-architecture.md,
 # layout/README.md "The array"), emitted by the same generator as the 256 x 32
@@ -428,6 +454,8 @@ run_array64
 
 run_macro
 
+run_macro_erc
+
 hr "done -- reports written under $OUT/"
 }
 
@@ -440,14 +468,16 @@ hr "done -- reports written under $OUT/"
 usage() {
   cat >&2 <<'EOF'
 usage: ./layout/reports/generate.sh [flag]
-  (no flag)      everything: steps 0r, 0c, 0, 1-5, then array64 + macro
+  (no flag)      everything: steps 0r, 0c, 0, 1-5, then array64 + macro + macro ERC
   --column-path  only step 0, the column path (#205); add --native to also
                  run it against the PDK's own DRC deck
   --row-path     only the row decoder strip (#204)
   --control      only sram_ctrl + col_decode (#246)
   --erc          only step 5, the array supply ERC (#124, #159, #635)
-  --macro        only the assembled macro: DRC (#326), extract + LVS (#247); add
-                 --native to also run it against the PDK's own DRC deck
+  --macro        only the assembled macro: DRC (#326), extract + LVS (#247), supply
+                 ERC (#946); add --native to also run it against the PDK's own
+                 DRC deck
+  --macro-erc    only the assembled macro's supply ERC (#946)
   --array64      only the 64 x 128 array trio (#327)
 EOF
 }
@@ -472,7 +502,9 @@ case "$1" in
   --erc)         run_erc ;;
   --macro)
     run_macro
+    run_macro_erc
     if [ "${2:-}" = "--native" ]; then run_macro_native; fi ;;
+  --macro-erc)   run_macro_erc ;;
   --array64)     run_array64 ;;
   *)             echo "layout/reports/generate.sh: unknown flag: $1" >&2; usage; exit 2 ;;
 esac
