@@ -94,21 +94,28 @@ sense-enable samples, so no voltage is shown under a cycle it did not come from.
 ## Grading contract
 
 `check-klt <baseline report> <inverted report>` prints one `RESULT:` block
-per leg, the inverted-minus-baseline deltas, and a rollup:
+per leg, the inverted-minus-baseline deltas, and a rollup.
+
+A requested sample is unavailable if its exact name is absent or repeated, or
+if its value is null, boolean or cannot be converted to a number. Numeric
+strings are accepted. Non-finite values are unavailable except for `q_write`
+and `q_read`, which opt in to keeping NaN and infinity for the charge check.
+See [`measurement_values`](../lib/klt_bench.py).
 
 | Condition | Leg status |
 |---|---|
-| every measurement present, every sampled word expected, both charges finite and positive, the gate at the rail the leg's name claims | `PASS` |
-| the nominal corner absent or carried more than once; any measurement missing; a crossing outside its cycle window | `OPEN` |
-| a sampled word wrong or undefined; a non-physical charge; a gate not at its claimed rail (the committed wiring passed off as `inverted` fails here) | `FAIL` |
+| nominal corner absent or duplicated | `OPEN` |
+| a measured Q bit wrong or undefined, a present charge zero, negative or non-finite after sign correction, or a gate at the wrong level for this leg | `FAIL` |
+| any requested sample unavailable or a crossing outside its cycle window, with no `FAIL` finding | `OPEN` |
+| all requested samples available, words correct, sign-corrected charges finite and positive, gate levels correct and crossings in their windows | `PASS` |
 
 A corner outside the nominal point is reported `OPEN` on a `coverage` line.
 A zero differential is printed `sign_ok=no_sign`. Word grading and display use
 the same 32 exact requested probe names per sampled operation. An alternate
 spelling cannot substitute for a requested probe. A word with an unmeasured or
 undefined bit prints as `unresolved(<bits>)`, and the leg's status line names
-the operation and bit. A measured word failure takes precedence over missing
-samples, and the status line reports both findings when present. A differential
+the operation and bit. If a leg has both `FAIL` and `OPEN` findings, its status
+is `FAIL` and the status line reports both. A differential
 whose sign disagrees with the stored bit is printed
 (`sign_ok=0`), not failed: the sampled words decide function. A leg with a
 wrong word still prints its energies, because a changed word is a result to

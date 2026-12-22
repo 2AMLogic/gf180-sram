@@ -34,8 +34,9 @@ functional smoke grades. The measurement set, shared by both legs:
 - every sampled `Q` word of the smoke stimulus (`q{b}_op{i}`, decoded by
   `klt_bench.read_word` from the exact requested names), including the masked
   write and its readback;
-- `q_write` and `q_read`: `INTEG i(vvdd)` over the same edge-to-edge cycle
-  windows `sim/access-power` integrates (imported from `access_power.py`);
+- `q_write` and `q_read`: the access-power bench's own two charge cards,
+  `INTEG i(vvdd)` over its edge-to-edge cycle windows
+  (`access_power.charge_probes()`, imported, never retyped);
 - the latch gate voltage in idle (40 ns, between accesses, and the `CEN`=1
   cycle's sample instant) and at sense enable. ngspice merges a subcircuit
   port node into the net wired to it, so the latch's `eqn` pin has no vector
@@ -92,6 +93,8 @@ from deck_adapter import SPICEINIT_TEXT  # noqa: E402
 from klt_bench import (  # noqa: E402
     base_request,
     index_corners,
+    level,
+    measurement_values,
     q_probes,
     read_word,
     report_label,
@@ -152,7 +155,6 @@ OUTPUTS = (
 )
 
 CHARGE_SIGN = ap.CHARGE_SIGN
-RAIL = 0.2
 # The net feeding every latch's eqn pin in each leg: ngspice merges the latch
 # port into it, so it is the only place the gate can be read.
 GATE_NET = {"baseline": "wl_en_n", "inverted": "wl_en"}
@@ -216,16 +218,7 @@ def _sense_when(i):
 def measurements(leg):
     """The `.meas` list of one leg's request (the module docstring lists it);
     the two legs differ only in the net the three gate cards read."""
-    meas = []
-    for name, label in (("q_write", ap.WRITE_LABEL), ("q_read", ap.READ_LABEL)):
-        t0, t1 = ap.window(op_index(label))
-        meas.append(
-            {
-                "name": name,
-                "spice": f".meas tran {name} INTEG i(vvdd) FROM={t0:g}n TO={t1:g}n",
-                "unit": "C",
-            }
-        )
+    meas = ap.charge_probes()
     meas += q_probes(
         (f"op{i}", smoke.edge(i) + smoke.SAMPLE)
         for i, o in enumerate(smoke.OPS)
@@ -370,24 +363,6 @@ def generated():
 # --- grading ---------------------------------------------------------------
 
 
-def values(corner):
-    """`{measurement name: float or None}`; a repeated name is ambiguous and
-    reads as unmeasured rather than letting last-wins pick a copy."""
-    out = {}
-    for m in corner.get("measurements") or []:
-        v = m.get("value")
-        out[m["name"]] = None if (m["name"] in out or v is None) else float(v)
-    return out
-
-
-def level(v, vdd):
-    """`high` / `low` outside the defined-bit band of `klt_bench.read_word`
-    (the middle 20 % of VDD), else `mid`."""
-    if v > (1 - RAIL) * vdd:
-        return "high"
-    return "low" if v < RAIL * vdd else "mid"
-
-
 def _some(items, limit=8):
     more = [f"+{len(items) - limit} more"] if len(items) > limit else []
     return ", ".join(items[:limit] + more)
@@ -426,7 +401,7 @@ def grade_leg(leg, report):
         return res
     corner = corners[0]
     vdd = res["vdd"] = float(corner["supply_v"]["vvdd"])
-    vals = res["vals"] = values(corner)
+    vals = res["vals"] = measurement_values(corner, allow_nonfinite=ap.CHARGE_NAMES)
     tag = READS[0][1]
 
     # Grade and display the same 32 requested names for each sampled word.
@@ -466,7 +441,7 @@ def grade_leg(leg, report):
     }
 
     res["energy"] = {}
-    for name in ("q_write", "q_read"):
+    for name in ap.CHARGE_NAMES:
         raw = vals.get(name)
         if raw is None:
             continue

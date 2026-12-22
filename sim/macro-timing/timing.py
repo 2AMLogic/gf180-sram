@@ -85,7 +85,9 @@ from klt_bench import (  # noqa: E402
     corners_block,
     grade_ops_corner,
     index_corners,
+    level,
     matrix_keys,
+    measurement_values,
     q_probes,
     read_word,
     report_label,
@@ -710,11 +712,12 @@ def _vals(corner) -> dict:
 
 
 def verdict_word(vals, k, expect, vdd) -> dict:
-    """Grade cycle `k`'s Q sample: the shared defined-bit rule (a bit is
-    defined only if strictly below 0.2 x or strictly above 0.8 x the
-    corner's own VDD; the band 0.2..0.8 x VDD, ends included, is undefined) and the shared
-    unmeasured-is-OPEN rule."""
-    word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}", {}).get("value") for b in range(32)], vdd)
+    """Grade cycle `k`'s Q sample from the scalar map `measurement_values`
+    indexed (`vals[name]` is the sample or None where it is unavailable): the
+    shared defined-bit rule (a bit is defined only if strictly below 0.2 x or
+    strictly above 0.8 x the corner's own VDD; the band 0.2..0.8 x VDD, ends
+    included, is undefined) and the shared unmeasured-is-OPEN rule."""
+    word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}") for b in range(32)], vdd)
     if unmeasured:
         return {"status": OPEN, "word": word, "undefined": undefined, "unmeasured": unmeasured}
     ok = not undefined and word == expect
@@ -751,6 +754,27 @@ def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
             out["note"] = not_collected(corner)
     tstop = transient_stop_ns(dk) * _NS
     return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
+
+
+def _finalize_edges(out: dict, proven: int) -> dict:
+    """Close an edge grader's result: set `unmeasured`, the expected edges
+    less the timed (`arcs`), the `proven` edge failures of the grader's own
+    kind and the `missing` ones, and the final `status`. The one verdict
+    rule of `grade_clkq` (which supplies its glitch count) and `grade_slew`
+    (its ambiguity count): a proven failure -- a bad functional sample, a
+    `proven` edge or a `missing` crossing -- is FAIL even when other
+    evidence is unavailable; only then does missing evidence (an OPEN
+    functional grade or an unmeasured edge) make the corner OPEN, and PASS
+    needs every edge timed."""
+    out["unmeasured"] = out["arcs_expected"] - out["arcs"] - proven - out["missing"]
+    functional = out["functional"]
+    if functional["words_bad"] or proven or out["missing"]:
+        out["status"] = FAIL
+    elif functional["status"] == OPEN or out["unmeasured"]:
+        out["status"] = OPEN
+    else:
+        out["status"] = PASS
+    return out
 
 
 def grade_clkq(corner, dk) -> dict:
@@ -801,14 +825,7 @@ def grade_clkq(corner, dk) -> dict:
                 out["multi"] += len(hits) > 1
                 out[direction].append((hits[-1][0] - t0) / _NS)
                 out[direction + "_first"].append((hits[0][0] - t0) / _NS)
-    out["unmeasured"] = out["arcs_expected"] - out["arcs"] - out["glitch"] - out["missing"]
-    if functional["words_bad"] or out["glitch"] or out["missing"]:
-        out["status"] = FAIL
-    elif functional["status"] == OPEN or out["unmeasured"]:
-        out["status"] = OPEN
-    else:
-        out["status"] = PASS
-    return out
+    return _finalize_edges(out, out["glitch"])
 
 
 def grade_slew(corner, dk) -> dict:
@@ -903,49 +920,44 @@ def grade_slew(corner, dk) -> dict:
             t10, t50, t90 = times
             out[direction].append((t90 - t10 if direction == "rise" else t10 - t90) / _NS)
             out[direction + "_delay"].append((t50 - t0) / _NS)
-    out["unmeasured"] = out["arcs_expected"] - out["arcs"] - out["ambiguous"] - out["missing"]
-    if functional["words_bad"] or out["ambiguous"] or out["missing"]:
-        out["status"] = FAIL
-    elif functional["status"] == OPEN or out["unmeasured"]:
-        out["status"] = OPEN
-    else:
-        out["status"] = PASS
-    return out
+    return _finalize_edges(out, out["ambiguous"])
 
 
 def grade_arc(corner, dk) -> dict:
     """Every trial of one arc deck at one corner: {(sig, mode, kind): {off: status}}.
 
-    A trial's verdict is its result sample; a precondition sample that is not
-    PASS makes the trial OPEN (the miss outcome it must be told apart from
-    was not established), never FAIL. An unmeasured sample is OPEN. A per-bit
-    trial grades bit `i` as the trial of offset `bit_offs[i]` from that bit's
-    own sample: PASS iff it reads the level a captured bit reads back at
-    (the trial's `reads`) and is defined -- strictly above 0.8 x VDD for a
-    trial that writes ones, strictly below 0.2 x VDD for one that writes
-    zeros (a sample in the band 0.2..0.8 x VDD is undefined and fails either)
-    -- never from the deck-wide undefined count.
+    The corner's scalar samples are indexed once, by name, through the
+    shared reader `klt_bench.measurement_values` (#906): a sample the report
+    carries under a repeated name, or with a malformed or non-finite value,
+    is unavailable whichever copy is last, so no verdict depends on row
+    order. A trial's verdict is its result sample; a precondition sample
+    that is not PASS makes the trial OPEN (the miss outcome it must be told
+    apart from was not established), never FAIL. An unmeasured sample is
+    OPEN. A per-bit trial grades bit `i` as the trial of offset `bit_offs[i]`
+    from that bit's own sample: PASS iff it reads the level a captured bit
+    reads back at (the trial's `reads`) and is defined -- strictly above
+    0.8 x VDD for a trial that writes ones, strictly below 0.2 x VDD for one
+    that writes zeros (a sample in the band 0.2..0.8 x VDD is undefined and
+    fails either) -- never from the deck-wide undefined count.
     """
     vdd = corner["supply_v"]["vvdd"]
-    vals = _vals(corner)
+    vals = measurement_values(corner)
     maps, pre_bad = {}, 0
     for t in dk.trials:
         cells = maps.setdefault((t["sig"], t["mode"], t["kind"]), {})
         pre_ok = all(verdict_word(vals, k, dk.ops[k][6], vdd)["status"] == PASS for k in t["pre"])
         pre_bad += not pre_ok
-        raw = [vals.get(f"q{b}_op{t['result']}", {}).get("value") for b in range(32)]
         if t["bit_offs"] is None:
             v = verdict_word(vals, t["result"], dk.ops[t["result"]][6], vdd)
             cells[t["off"]] = OPEN if not pre_ok or v["status"] == OPEN else v["status"]
             continue
+        expected_level = "high" if t["reads"] else "low"
         for b, off in enumerate(t["bit_offs"]):
-            if raw[b] is None or not pre_ok:
+            v = vals.get(f"q{b}_op{t['result']}")
+            if v is None or not pre_ok:
                 cells[off] = OPEN
             else:
-                # this bit's own sample: defined only strictly outside 0.2..0.8 VDD
-                v = raw[b]
-                captured = v > 0.8 * vdd if t["reads"] else v < 0.2 * vdd
-                cells[off] = PASS if captured else FAIL
+                cells[off] = PASS if level(v, vdd) == expected_level else FAIL
     return {"maps": maps, "pre_bad": pre_bad}
 
 

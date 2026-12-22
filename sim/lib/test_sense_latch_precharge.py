@@ -237,8 +237,13 @@ class TestRequests(unittest.TestCase):
     def test_energy_windows_are_access_powers(self):
         import access_power as ap
 
+        charge = ("q_write", "q_read")
+        theirs = [m for m in ap.klt_request()["measurements"] if m["name"] in charge]
+        self.assertEqual([m["name"] for m in theirs], list(charge))
         for leg in pol.LEGS:
-            cards = {m["name"]: m["spice"] for m in pol.measurements(leg)}
+            meas = pol.measurements(leg)
+            self.assertEqual([m for m in meas if m["name"] in charge], theirs, leg)
+            cards = {m["name"]: m["spice"] for m in meas}
             for name, label in (("q_write", ap.WRITE_LABEL), ("q_read", ap.READ_LABEL)):
                 t0, t1 = ap.window(ap.op_index(label))
                 self.assertEqual(cards[name], f".meas tran {name} INTEG i(vvdd) FROM={t0:g}n TO={t1:g}n")
@@ -648,6 +653,39 @@ class TestGraderFailsClosed(unittest.TestCase):
         self.check(leg_report("baseline", **{"q_read": None}), leg_report("inverted"), 2,
                    "unmeasured: q_read")
 
+    def test_nonfinite_gate_differential_and_crossing_are_unmeasured(self):
+        base = leg_report("baseline", eqn_idle_40n="inf", bl_b0_sen_rdA7="-inf", t_sen_rd3C="nan")
+        result = pol.grade_leg("baseline", base)
+        self.assertEqual(result["status"], "OPEN")
+        self.assertEqual(result["open"], ["unmeasured: bl_b0_sen_rdA7, eqn_idle_40n, t_sen_rd3C"])
+        self.assertIsNone(result["diff"]["b0_rdA7"])
+        self.assertNotIn("sen_rd3C", result["time"])
+        self.assertIsNone(result["diff"]["b4_rd3C"])
+
+    def test_unavailable_q_bit_is_open(self):
+        for value in ("inf", True, "invalid"):
+            with self.subTest(value=value):
+                base = leg_report("baseline", q0_op3=value)
+                result = pol.grade_leg("baseline", base)
+                self.assertEqual(result["status"], "OPEN")
+                self.assertEqual(result["open"], ["unmeasured_q_bits=1: op3 b0 unmeasured"])
+                self.assertEqual(result["words"]["op3"], "unresolved(b0)")
+
+    def test_nonphysical_charge_takes_precedence_over_unavailable_q_bit(self):
+        base = leg_report("baseline", q0_op3="inf", q_write=0.0)
+        result = pol.grade_leg("baseline", base)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["fail"], ["q_write=0 C non-physical"])
+        self.assertEqual(result["open"], ["unmeasured_q_bits=1: op3 b0 unmeasured"])
+
+    def test_duplicate_charge_is_unmeasured_in_either_order(self):
+        for duplicate_first in (True, False):
+            with self.subTest(duplicate_first=duplicate_first):
+                base = leg_report("baseline")
+                rows = base["corners"][0]["measurements"]
+                rows.insert(0 if duplicate_first else len(rows), {"name": "q_read", "value": "nan"})
+                self.check(base, leg_report("inverted"), 2, "unmeasured: q_read", "e_read=unmeasured")
+
     def test_corner_absent_duplicate_or_off_nominal_is_open(self):
         inv = leg_report("inverted")
         self.check({"status": "error", "corners": []}, inv, 2, "baseline tt/3.300V/25C OPEN (corner absent from report)")
@@ -720,8 +758,11 @@ class TestGraderFailsClosed(unittest.TestCase):
                     self.assertIn("op9=unresolved(b7)", line(lines, leg, "words"))
 
     def test_non_physical_charge_fails(self):
-        self.check(leg_report("baseline", **{"q_write": 0.0}), leg_report("inverted"), 1,
-                   "q_write=0 C non-physical")
+        for name, raw, signed in (("q_write", 0.0, "0"), ("q_read", 1e-12, "-1e-12"),
+                                  ("q_write", "inf", "-inf"), ("q_read", "nan", "nan")):
+            with self.subTest(name=name, raw=raw):
+                self.check(leg_report("baseline", **{name: raw}), leg_report("inverted"), 1,
+                           f"{name}={signed} C non-physical")
 
     def test_open_outranks_fail_in_the_rollup_only_when_nothing_failed(self):
         base = leg_report("baseline", **{"bl_b0_sen_rdA7": None})

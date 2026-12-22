@@ -69,14 +69,23 @@ deck, so the body carries no per-corner arithmetic.
 
 ## Grading contract
 
-`check-klt` iterates the **expected** 27-point matrix, not whatever the report
-happens to contain, and prints one `RESULT:` line per corner:
+`check-klt` prints one `RESULT:` line per expected corner in the 27-point
+matrix and one per distinct corner outside it. The first matching condition
+in the table determines the corner's status.
+
+A requested sample is available when its exact name occurs once and the shared
+reader decodes a number, including a numeric string. Nulls, booleans and values
+that fail conversion are unavailable. The reader requires a finite value except
+for `q_write` and `q_read`, which retain NaN and infinity for the charge check.
+See [`measurement_values`](../lib/klt_bench.py).
 
 | Condition | Status |
 |---|---|
-| both integrals present, read word correct, charge finite and positive | `PASS` |
-| corner absent from the report; any measurement `null`; read word wrong or at an undefined level; a corner outside the ratified matrix | `OPEN` |
-| charge present but non-physical (zero or wrong sign) | `FAIL` |
+| expected corner absent or duplicated, or report row outside the matrix | `OPEN` |
+| any requested Q bit unavailable or undefined, or read word wrong | `OPEN` |
+| either requested charge unavailable | `OPEN` |
+| either charge zero, negative or non-finite after applying the sign convention | `FAIL` |
+| read word correct and both sign-corrected charges finite and positive | `PASS` |
 
 Exit `1` on any `FAIL`, `2` if only `OPEN` rows remain, `0` on all-`PASS`. A
 26-corner report cannot exit `0`.

@@ -57,6 +57,7 @@ Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -81,6 +82,30 @@ def vdd_if_bit_or_zero(vdd, word, b):
     return vdd if (word >> b) & 1 else 0.0
 
 
+class MeasurementValuesTest(unittest.TestCase):
+    def test_nonfinite_values_require_an_exact_name_opt_in(self):
+        corner = {"measurements": [
+            {"name": "q_read", "value": "-inf"},
+            {"name": "q_read_extra", "value": "inf"},
+            {"name": "sample", "value": "3.3"},
+        ]}
+        expected = {"q_read": None, "q_read_extra": None, "sample": 3.3}
+        self.assertEqual(klt_bench.measurement_values(corner), expected)
+        self.assertEqual(
+            klt_bench.measurement_values(corner, allow_nonfinite=("q_read",)),
+            {**expected, "q_read": float("-inf")},
+        )
+
+    def test_opt_in_still_requires_one_numeric_value(self):
+        for values in ((None,), (True,), ("invalid",), ("inf", -1), (-1, "inf")):
+            with self.subTest(values=values):
+                corner = {"measurements": [{"name": "q_read", "value": v} for v in values]}
+                self.assertEqual(
+                    klt_bench.measurement_values(corner, allow_nonfinite=("q_read",)),
+                    {"q_read": None},
+                )
+
+
 class ReadWordTest(unittest.TestCase):
     """The defined-bit rule, at and around both boundaries."""
 
@@ -88,26 +113,22 @@ class ReadWordTest(unittest.TestCase):
         word, undefined, unmeasured = klt_bench.read_word(ideal_word(0xDEADBEEF), VDD)
         self.assertEqual((word, undefined, unmeasured), (0xDEADBEEF, 0, 0))
 
-    def test_exactly_20pct_of_vdd_is_undefined(self):
-        bits = ideal_word(0x0)
-        bits[3] = 0.2 * VDD
-        _, undefined, unmeasured = klt_bench.read_word(bits, VDD)
-        self.assertEqual((undefined, unmeasured), (1, 0))
-
-    def test_exactly_80pct_of_vdd_is_undefined(self):
-        bits = ideal_word(0x0)
-        bits[7] = 0.8 * VDD
-        _, undefined, _ = klt_bench.read_word(bits, VDD)
-        self.assertEqual(undefined, 1)
-
-    def test_just_inside_the_bands_is_defined(self):
-        bits = ideal_word(0x0)
-        bits[3] = 0.2 * VDD - 1e-9  # strictly below the 20% rail -> defined 0
-        bits[7] = 0.8 * VDD + 1e-9  # strictly above the 80% rail -> defined 1
-        word, undefined, unmeasured = klt_bench.read_word(bits, VDD)
-        self.assertEqual((undefined, unmeasured), (0, 0))
-        self.assertEqual((word >> 3) & 1, 0)
-        self.assertEqual((word >> 7) & 1, 1)
+    def test_levels_and_word_bits_at_both_strict_limits(self):
+        for supply in cm.VDDS:
+            vdd = float(supply)
+            low, high = 0.2 * vdd, 0.8 * vdd
+            for sample, level, bit in (
+                (math.nextafter(low, -math.inf), "low", 0),
+                (low, "mid", 0),
+                (math.nextafter(low, math.inf), "mid", 0),
+                (math.nextafter(high, -math.inf), "mid", 1),
+                (high, "mid", 1),
+                (math.nextafter(high, math.inf), "high", 1),
+            ):
+                with self.subTest(vdd=vdd, sample=sample):
+                    self.assertEqual(klt_bench.level(sample, vdd), level)
+                    word = klt_bench.read_word([sample] + [0.0] * 31, vdd)
+                    self.assertEqual(word, (bit, int(level == "mid"), 0))
 
     def test_exactly_half_vdd_reads_zero(self):
         bits = ideal_word(0x0)

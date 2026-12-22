@@ -13,6 +13,21 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-22
 
+- **PR #932**: refactor: share rail classification across macro graders
+- **PR #928**: perf: read a shared Liberty delay and slew record once per run
+- **PR #929**: refactor(sim): share the access-charge cards via charge_probes()
+- **PR #921**: feat(sim): record the sense-latch load comparison at nine corners
+- **PR #924**: fix(sim): reject invalid scalar probes in power and polarity grading
+- **Issue #931** (closed): Use one strict rail classifier for macro word, gate and timing grading
+- **Issue #922** (closed): Read a shared delay and slew record once during Liberty generation
+- **Issue #923** (closed): Share the access-charge measurement cards between access-power and sense-latch polarity
+- **Issue #876** (closed): Sense latch carries a systematic input offset of about 0.3 V under the io_slice loading
+- **Issue #919** (closed): Share scalar sample decoding in the access-power and sense-latch polarity graders
+- **PR #920**: refactor: hash the route run record from the checker's artifact list
+- **PR #914**: test(sim): record the latch-to-flop read path at both bit-line loads
+- **PR #917**: refactor: read selected Liberty deck tables through one reader
+- **Issue #918** (closed): Share the route run record's required artifact list with its writer
+- **Issue #913** (closed): Use one selected deck table reader in the Liberty generator
 - **PR #912**: feat: link the measured Liberty view into the route run of record
 - **PR #910**: perf: parse a shared Liberty source record once per validation
 - **PR #911**: refactor(sim): share macro timing deck grades with the checker
