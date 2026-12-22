@@ -32,8 +32,9 @@ functional smoke grades. The measurement set, shared by both legs:
 - every sampled `Q` word of the smoke stimulus (`q{b}_op{i}`, decoded by
   `klt_bench.read_word` from the exact requested names), including the masked
   write and its readback;
-- `q_write` and `q_read`: `INTEG i(vvdd)` over the same edge-to-edge cycle
-  windows `sim/access-power` integrates (imported from `access_power.py`);
+- `q_write` and `q_read`: the access-power bench's own two charge cards,
+  `INTEG i(vvdd)` over its edge-to-edge cycle windows
+  (`access_power.charge_probes()`, imported, never retyped);
 - the latch gate voltage in idle (40 ns, between accesses, and the `CEN`=1
   cycle's sample instant) and at sense enable. ngspice merges a subcircuit
   port node into the net wired to it, so the latch's `eqn` pin has no vector
@@ -208,16 +209,7 @@ def _sense_when(i):
 def measurements(leg):
     """The `.meas` list of one leg's request (the module docstring lists it);
     the two legs differ only in the net the three gate cards read."""
-    meas = []
-    for name, label in (("q_write", ap.WRITE_LABEL), ("q_read", ap.READ_LABEL)):
-        t0, t1 = ap.window(op_index(label))
-        meas.append(
-            {
-                "name": name,
-                "spice": f".meas tran {name} INTEG i(vvdd) FROM={t0:g}n TO={t1:g}n",
-                "unit": "C",
-            }
-        )
+    meas = ap.charge_probes()
     meas += q_probes(
         (f"op{i}", smoke.edge(i) + smoke.SAMPLE)
         for i, o in enumerate(smoke.OPS)

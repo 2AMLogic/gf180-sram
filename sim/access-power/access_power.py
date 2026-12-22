@@ -73,6 +73,27 @@ def window(i):
     return smoke.edge(i), smoke.edge(i) + smoke.PERIOD
 
 
+def charge_probes():
+    """The two cycle-charge measurement cards, `q_write` then `q_read`: each
+    a `.meas tran ... INTEG i(vvdd)` over one full clock cycle of its
+    operation, in C, raw (CHARGE_SIGN is applied by the graders). The one
+    owner of that definition for every bench integrating i(vvdd) --
+    sim/sense-latch-precharge imports these cards rather than retyping them
+    (#923) -- and a fresh list on every call, since each caller extends it in
+    place with its own probes."""
+    meas = []
+    for name, label in (("q_write", WRITE_LABEL), ("q_read", READ_LABEL)):
+        t0, t1 = window(op_index(label))
+        meas.append(
+            {
+                "name": name,
+                "spice": f".meas tran {name} INTEG i(vvdd) FROM={t0:g}n TO={t1:g}n",
+                "unit": "C",
+            }
+        )
+    return meas
+
+
 def expected_corners():
     """The 27 (process, supply, temperature) points the request declares, as
     the shared report-corner identities (`klt_bench.matrix_keys()`): the
@@ -105,16 +126,7 @@ def klt_request():
     """The `klt sim` request for gen_klt(): 27 corners, two cycle-charge
     integrals, and the read cycle's 32 functional `Q` probes. The skeleton is
     sim/lib/klt_bench.py's (#388); this bench adds its sharding block."""
-    meas = []
-    for name, label in (("q_write", WRITE_LABEL), ("q_read", READ_LABEL)):
-        t0, t1 = window(op_index(label))
-        meas.append(
-            {
-                "name": name,
-                "spice": f".meas tran {name} INTEG i(vvdd) FROM={t0:g}n TO={t1:g}n",
-                "unit": "C",
-            }
-        )
+    meas = charge_probes()
     ts = smoke.edge(op_index(READ_LABEL)) + smoke.SAMPLE
     meas += q_probes([("rd", ts)])
     req = base_request(
