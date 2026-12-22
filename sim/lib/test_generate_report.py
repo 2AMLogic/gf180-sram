@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tests for the characterization report's record selection (issues #664,
-#669), for each campaign record being read once (#729), and for each
+#669), for each campaign record being read once (#729), for each
 27-corner record's provenance timestamp coming from the bytes its
-selection read (#763).
+selection read (#763), and for the introduction naming the PDK variant
+the selected records cite (#961).
 
 No ngspice, no PDK, no fleet, no scratch tree: every test runs
 `generate_report.main()` -- the entry point
@@ -90,6 +91,8 @@ CORNER_HEADINGS = {
     "#### Source records": "embedded",
 }
 CITED_CORNER_RECORD = re.compile(r"`(sim/[^`|/]+/records/[^`|/]+\.md)`")
+PDK_VARIANT = re.compile(r"gf180mcu[A-D]")
+HISTORICAL_PARAGRAPH = "**Historical PDK-variant correction"
 ROW_FAMILIES = {
     label: family
     for labels in (generate_report.WORST_CASE_ROWS, generate_report.signoff.FAMILY_LABELS)
@@ -348,6 +351,48 @@ class ProvenanceDatesTheSelectedContents(Report):
             report = self.render(select)
         self.assertEqual(reopened, [])
         self.assertEqual(report, COMMITTED_REPORT.read_text())
+
+
+class IntroductionAgreesWithTheRecordsOnPdkVariant(Report):
+    """The introduction's PDK variant is the one the selected records cite
+    (#961). The introduction is fixed text, and the records it introduces
+    are replaced as claims are re-qualified: it went on saying that every
+    record cites `gf180mcuC` after all eight selected records cited
+    `gf180mcuD`, so one page named two variants for the same runs. The
+    introduction now sends the reader to each record's own `PDK` field and
+    keeps the 2026-08-19 correction in a paragraph labelled historical;
+    outside that paragraph it may name only the variant the selected
+    records cite."""
+
+    def selected_record_variants(self) -> dict[str, set[str]]:
+        """{record: the PDK variants its `PDK` field names} for the five
+        27-corner records and three campaign records the report selects."""
+        variants: dict[str, set[str]] = {}
+        for records_dir, claim in CORNER_LOOKUPS + MC_LOOKUPS:
+            record = SELECT_LATEST(records_dir, claim)
+            fields = generate_report.parse_fields(
+                generate_report.signoff.decode_record(record.data)
+            )
+            variants[generate_report.rel(record.path)] = set(
+                PDK_VARIANT.findall(fields.get("PDK", ""))
+            )
+        return variants
+
+    def test_each_selected_record_names_one_variant_in_its_pdk_field(self):
+        for record, variants in self.selected_record_variants().items():
+            with self.subTest(record=record):
+                self.assertEqual(len(variants), 1, variants)
+
+    def test_only_the_historical_paragraph_names_another_variant(self):
+        introduction = self.render(SELECT_LATEST).split("\n## ", 1)[0]
+        named = {
+            variant
+            for paragraph in introduction.split("\n\n")
+            if not paragraph.startswith(HISTORICAL_PARAGRAPH)
+            for variant in PDK_VARIANT.findall(paragraph)
+        }
+        cited = set().union(*self.selected_record_variants().values())
+        self.assertEqual(named, cited)
 
 
 def control_record(rows: list[tuple[str, str, str]]) -> str:
