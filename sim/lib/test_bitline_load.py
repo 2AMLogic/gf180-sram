@@ -1268,7 +1268,11 @@ class VariantTest(unittest.TestCase):
             req = bl.variant_request("qclk_later", corner)
             sweep = bl.klt_request()
             self.assertNotIn("remote", req)
-            self.assertEqual(req["netlist"], "../tb_readpath_qclk_later.klt.spice")
+            self.assertEqual(req["netlist"], "tb_readpath_qclk_later.klt.spice")
+            deck = SMOKE_DIR / bl.VARIANT_DIR / "qclk_later" / req["netlist"]
+            self.assertEqual((SMOKE_DIR / bl.VARIANT_DIR / "qclk_later" / json.loads((SMOKE_DIR / bl.VARIANT_DIR / "qclk_later" / "qclk_later_nominal.json").read_text())["netlist"]).is_file(), True)
+            self.assertIn(".include './sram_256x32.noarray.qclk_later.spice'", deck.read_text().splitlines())
+            self.assertTrue((deck.parent / "sram_256x32.noarray.qclk_later.spice").is_file())
             for key in ("engine", "models", "analysis", "measurements", "netlist_source", "options"):
                 self.assertEqual(req[key], sweep[key], key)
             p, vdd, temp = bl.VARIANT_CORNERS[corner]
@@ -1284,7 +1288,18 @@ class VariantTest(unittest.TestCase):
         for rel, text in bl.generated_variants().items():
             with self.subTest(rel=rel):
                 self.assertEqual((SMOKE_DIR / rel).read_text(), text, "run: python3 sim/macro-smoke/bl_load.py gen-variant")
-        self.assertEqual(len(bl.generated_variants()), len(bl.VARIANTS) * (2 + len(bl.VARIANT_CORNERS)))
+        self.assertEqual(len(bl.generated_variants()), len(bl.VARIANTS) * (2 + len(bl.VARIANT_CORNERS)) + len(bl.VARIANT_SWEEPS))
+
+    def test_sweep_requests_are_the_main_sweep_on_a_variant_deck(self):
+        for v in bl.VARIANT_SWEEPS:
+            req = json.loads((SMOKE_DIR / bl.VARIANT_DIR / v / f"{v}_sweep.json").read_text())
+            sweep = bl.klt_request()
+            self.assertEqual(req["netlist"], f"tb_readpath_{v}.klt.spice")
+            for key in ("engine", "models", "corners", "analysis", "measurements", "netlist_source", "options", "remote"):
+                self.assertEqual(req[key], sweep[key], key)
+        self.assertNotIn(f"{bl.VARIANT_DIR}/sym_load/sym_load_sweep.json", bl.generated_variants())
+        with self.assertRaises(ValueError):
+            bl.variant_request("sym_load", "sweep")
 
     def test_gen_variant_check_and_write(self):
         with tempfile.TemporaryDirectory() as d:

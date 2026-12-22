@@ -1,5 +1,5 @@
 {
-  "netlist": "../tb_readpath_eqn_wl_en.klt.spice",
+  "netlist": "tb_readpath_eqn_wl_en.klt.spice",
   "engine": "ngspice",
   "models": {
     "lib": "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"

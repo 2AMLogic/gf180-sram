@@ -125,6 +125,9 @@ VARIANT_DIR = "variants"
 VARIANTS = ("eqn_wl_en", "qclk_later", "sym_load")
 QCLK_EXTRA_STAGES = 8  # inv_dly stages added between s_en and q_clk by `qclk_later`
 VARIANT_CORNERS = {"nominal": ("tt", 3.30, 25), "slow": ("ss", 2.97, -40)}
+# The variants whose one-corner runs recover the read are also swept over the
+# ratified matrix (`<variant>_sweep.json`), sharded like the main sweep.
+VARIANT_SWEEPS = ("eqn_wl_en", "qclk_later")
 WORD_BITS = 32
 MUX = 4  # columns per I/O slice; A[1:0] selects one (col_decode: csel<A[1:0]>)
 
@@ -458,10 +461,16 @@ def variant_deck(variant: str) -> str:
 
 
 def variant_request(variant: str, corner: str) -> dict:
-    """The sweep's request for `variant_deck`, on the one corner `corner` of
-    `VARIANT_CORNERS`, without the sharding block (one unit)."""
+    """The sweep's request for `variant_deck`: on the one corner `corner` of
+    `VARIANT_CORNERS`, without the sharding block (one unit); or, for a
+    variant in `VARIANT_SWEEPS` and `corner` `"sweep"`, the whole ratified
+    matrix, sharded like the main sweep."""
+    if corner == "sweep":
+        if variant not in VARIANT_SWEEPS:
+            raise ValueError(f"{variant!r} is not swept over the matrix")
+        return klt_request(f"tb_readpath_{variant}.klt.spice")
     process, vdd, temp = VARIANT_CORNERS[corner]
-    req = klt_request(f"../tb_readpath_{variant}.klt.spice")
+    req = klt_request(f"tb_readpath_{variant}.klt.spice")  # the request sits beside its deck
     del req["remote"]
     req["corners"] = {
         "process": [{"name": process, "sections": [LIB_SECTION[process]]}],
@@ -477,7 +486,8 @@ def generated_variants(root=HERE) -> dict:
     for v in VARIANTS:
         out[f"{VARIANT_DIR}/{v}/sram_256x32.noarray.{v}.spice"] = variant_dut(v)
         out[f"{VARIANT_DIR}/{v}/tb_readpath_{v}.klt.spice"] = variant_deck(v)
-        for corner in VARIANT_CORNERS:
+        corners = list(VARIANT_CORNERS) + (["sweep"] if v in VARIANT_SWEEPS else [])
+        for corner in corners:
             out[f"{VARIANT_DIR}/{v}/{v}_{corner}.json"] = json.dumps(variant_request(v, corner), indent=2) + "\n"
     return out
 
