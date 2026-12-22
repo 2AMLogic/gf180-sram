@@ -11,6 +11,24 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #912**: feat: link the measured Liberty view into the route run of record
+- **PR #910**: perf: parse a shared Liberty source record once per validation
+- **PR #911**: refactor(sim): share macro timing deck grades with the checker
+- **PR #907**: perf: reuse graded digests in the route verifier's record check
+- **PR #865**: feat(views): characterize Q output slew for the Liberty timing views
+- **PR #905**: refactor: read the Liberty cell area through the shared LEF parser
+- **PR #899**: feat(sim): measure sense-latch offset across four load conditions
+- **PR #900**: refactor(sim): grade the layout-load bench from shared Q-word rows
+- **Issue #896** (closed): Link a measured Liberty view into the place-and-route wrapper run
+- **Issue #908** (closed): Parse a shared delay and slew record once in Liberty validation
+- **Issue #909** (closed): Use the macro timing deck grade in both checker and record output
+- **Issue #903** (closed): Reuse the route verifier's digests for artifacts it already reads
+- **Issue #838** (closed): Characterize Q output slew for the shipped Liberty timing views
+- **Issue #901** (closed): Use the shared LEF parser for Liberty cell area
+- **Issue #895** (closed): Use shared Q-word rows for the layout-load grader and directional counts
+
 ### 2026-12-21
 
 - **PR #902**: fix: interpolate the goodness-of-fit cutoff in threshold records
