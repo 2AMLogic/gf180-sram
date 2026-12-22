@@ -154,6 +154,13 @@ class TestFailsClosed(unittest.TestCase):
         self.assertIn("read_word=0xDEADBEEE expected=0xDEADBEEF", line)
         self.assertNotIn("e_write=", line)
 
+    def test_unavailable_q_bit_takes_precedence_over_nonphysical_charge(self):
+        for value in ("inf", False, "invalid"):
+            with self.subTest(value=value):
+                c = corner("tt", 3.3, 25, q_read=0.0)
+                next(m for m in c["measurements"] if m["name"] == "q0_rd")["value"] = value
+                self.assertEqual(ap.grade_corner(c, EXPECTED_WORD), ("OPEN", "unmeasured_q_bits=1"))
+
     def test_undefined_q_level_is_open(self):
         rep = full_report()
         c = corner("ff", 2.97, -40)
@@ -179,6 +186,18 @@ class TestFailsClosed(unittest.TestCase):
         rep = full_report()
         rep["corners"][0] = corner("ff", 2.97, -40, q_read=0.0)
         self.assertEqual(grade(rep)[0], 1)
+
+    def test_nonfinite_charge_is_fail(self):
+        for name, raw, signed in (("q_read", "-inf", "inf"), ("q_write", "nan", "nan")):
+            with self.subTest(name=name):
+                c = corner("tt", 3.3, 25, **{name: raw})
+                self.assertEqual(ap.grade_corner(c, EXPECTED_WORD),
+                                 ("FAIL", f"{name}={signed}C non-physical"))
+
+    def test_unmeasured_charge_takes_precedence_over_nonphysical_charge(self):
+        c = corner("tt", 3.3, 25, q_write="invalid", q_read="-inf")
+        self.assertEqual(ap.grade_corner(c, EXPECTED_WORD),
+                         ("OPEN", "q_write=unmeasured q_read=infC non-physical"))
 
     def test_corner_outside_the_ratified_matrix_is_open(self):
         rep = full_report()
@@ -286,20 +305,16 @@ class TestFailsClosed(unittest.TestCase):
         )
 
     def test_repeated_measurement_name_is_open_whichever_copy_is_last(self):
-        rep = full_report()
-        c = corner("ff", 2.97, -40)
-        # A second q_write claim appended after the good one: a last-wins
-        # grader would keep the good copy and grade this corner PASS.
-        c["measurements"].append(
-            {"name": "q_write", "value": None, "unit": "C", "status": "pass"}
-        )
-        rep["corners"][0] = c
-        code, lines = grade(rep)
-        self.assertEqual(code, 2)
-        line = line_for(lines, "ff/2.970V/-40C")
-        self.assertIn("OPEN", line)
-        self.assertIn("q_write=unmeasured", line)
-        self.assertNotIn("e_write=", line)
+        for duplicate_first in (True, False):
+            with self.subTest(duplicate_first=duplicate_first):
+                rep = full_report()
+                c = rep["corners"][0]
+                rows = c["measurements"]
+                rows.insert(0 if duplicate_first else len(rows), {"name": "q_write", "value": "inf"})
+                code, lines = grade(rep)
+                self.assertEqual(code, 2)
+                self.assertEqual(line_for(lines, c["corner_id"]),
+                                 f"RESULT: {c['corner_id']} OPEN (q_write=unmeasured)")
 
     def test_empty_report_is_27_open_rows(self):
         code, lines = grade({"status": "pass", "corners": []})

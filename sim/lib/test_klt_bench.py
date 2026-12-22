@@ -81,6 +81,30 @@ def vdd_if_bit_or_zero(vdd, word, b):
     return vdd if (word >> b) & 1 else 0.0
 
 
+class MeasurementValuesTest(unittest.TestCase):
+    def test_nonfinite_values_require_an_exact_name_opt_in(self):
+        corner = {"measurements": [
+            {"name": "q_read", "value": "-inf"},
+            {"name": "q_read_extra", "value": "inf"},
+            {"name": "sample", "value": "3.3"},
+        ]}
+        expected = {"q_read": None, "q_read_extra": None, "sample": 3.3}
+        self.assertEqual(klt_bench.measurement_values(corner), expected)
+        self.assertEqual(
+            klt_bench.measurement_values(corner, allow_nonfinite=("q_read",)),
+            {**expected, "q_read": float("-inf")},
+        )
+
+    def test_opt_in_still_requires_one_numeric_value(self):
+        for values in ((None,), (True,), ("invalid",), ("inf", -1), (-1, "inf")):
+            with self.subTest(values=values):
+                corner = {"measurements": [{"name": "q_read", "value": v} for v in values]}
+                self.assertEqual(
+                    klt_bench.measurement_values(corner, allow_nonfinite=("q_read",)),
+                    {"q_read": None},
+                )
+
+
 class ReadWordTest(unittest.TestCase):
     """The defined-bit rule, at and around both boundaries."""
 
