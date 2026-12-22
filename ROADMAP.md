@@ -49,7 +49,9 @@ Known soft spots, all disclosed in the repo:
 - The T1 signoff still binds the 256 x 32 array files, not the macro: items 2,
   3, 4 and 11 cite the array GDS or its reports, and the macro instantiates
   two 64 x 64 array halves (`sram_64x64_half`) instead (`layout/README.md`,
-  "The macro").
+  "The macro"). Decided 2026-12-22: the verdict of record is re-based on the
+  assembled macro through #946 (`spec/t1-verdict-scope-decision.md`). Until
+  that lands, the committed manifest grades the array core.
 - The pex write-margin deck-mode parity receipt covers one corner on both legs
   (`sim/deck-parity/20261221-pex-write-margin.md`); the other 26 corners of
   either leg have no deck-path receipt.
@@ -102,6 +104,14 @@ work and leaves each item's state to the live tracker:
 
 ## Next
 
+- **Re-base the T1 verdict of record on the assembled macro** (#946). The
+  2026-12-22 operator ruling (`spec/t1-verdict-scope-decision.md`) moves
+  items 2, 3, 4 and 11 from the 256 x 32 array core onto
+  `layout/macro/sram_256x32.gds` and its reports. Done when the manifest
+  grades 11/11 met under the pinned klt with a macro supply ERC cited, and
+  `README.md` and `signoff/README.md` state the macro scope with its two
+  disclosures. Whether #285 then closes as superseded, and whether the block
+  kind stays `analog`, are open (see "Open direction questions").
 - **Array LVS bound to a committed input** (#285). Done when `lvs-array.json`
   is `match` under klt 0.8.0 with an input hash equal to a committed file, and
   signoff items 4 and 11 verify that input. The macro LVS took seconds on its
@@ -153,14 +163,14 @@ work and leaves each item's state to the live tracker:
 1. For #285, should we finish the longer array LVS run under the required
    klt 0.8.0, or should the operator or Curator authorize v0.10.1 so we can
    validate the macro LVS route against the committed array GDS?
-2. Should the T1 signoff be re-bound to the macro (`layout/macro/sram_256x32.gds`
-   and its reports) now that the macro is the layout of record, or does it stay
-   bound to the 256 x 32 array core that `layout/README.md` keeps for that
-   purpose? The same answer settles whether #285's one-time evidence re-read
-   grades the macro or the core.
-3. With GDS, LEF and Liberty delivered, what is the goal after the macro
+2. Does #285 close as superseded once #946 re-bases the T1 verdict of record
+   on the macro? The 2026-12-22 ruling (`spec/t1-verdict-scope-decision.md`)
+   left it open; until the operator decides, #285 stands as question 1 has it.
+3. Does the block kind stay `analog` with a hand-drawn periphery, or is
+   `spec/block-kind-decision.md` amended? The same ruling left this open too.
+4. With GDS, LEF and Liberty delivered, what is the goal after the macro
    verification and characterization work in "Now": a shuttle seat, one of the
    `spec/sram.md` stretch goals (parameterized generator, 1RW1R), or holding
    the block at T1 as a maintained canary?
-4. Should the pex write-margin deck-mode parity receipt be extended from one
+5. Should the pex write-margin deck-mode parity receipt be extended from one
    corner to all 27, or is the one-corner receipt sufficient?
