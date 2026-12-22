@@ -6,11 +6,11 @@
   "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches (the macro smoke also at the layout-derived bit-line load, issue #851), the wordline-RC benches and the far-cell write-margin bench (issue #848: the write-trip search with the far end of the extracted centre-fed wordline at 15 ohm/sq as the cell's wordline, one deck per pulse variant), the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), the same layout-derived-load bench's 20 fF control body (the read-path sweep at the committed stand-in, issue #869) and its three simulation-only read-path variant bodies (one generated body per candidate cause, issue #869), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI.",
   "provenance": {
     "input": {
-      "content_hash": "sha256:5179ce9995ff10a55dbb8f48f274a45b0fa33f1fdb3159d6d3a26e2d21b62c61",
+      "content_hash": "sha256:891dcf9e5f59e903e5b5e72aa0e16b123c4f9fbfd07f7eff819fc7b3b9cd4216",
       "paths": [
         {
           "path": "sim/README.md",
-          "content_hash": "sha256:a189853752187397b61c64d203b7fc9f8a1475b58f9d53fb87c27141e4847ac0"
+          "content_hash": "sha256:99d9c58b4d0ada33b77d8537a47581e26f9bae9b4393b42848ec8f6a4a86301a"
         },
         {
           "path": "sim/access-power/testbench/tb_access_power.klt.spice",
@@ -18,11 +18,11 @@
         },
         {
           "path": "sim/access-time/testbench/tb_read_access_time.spice",
-          "content_hash": "sha256:5b39d250f47908dfa5bf618c5ea120d140bdea77eca2e4d602bfa9d3006a698a"
+          "content_hash": "sha256:b29001654c08dff8de6c5687cc1bc37f4596167a79af4ae4ab05260cb3009e1e"
         },
         {
           "path": "sim/access-time/testbench/tb_write_access_time.spice",
-          "content_hash": "sha256:6cab512ce6a6ed1d32afabe959991679f7944c1716f45d0490674e3e65041961"
+          "content_hash": "sha256:8744c03714f4cf9ee9ff83659a273a868d1f1e9cbd7d0bc5824b00fabec0de38"
         },
         {
           "path": "sim/bitcell-leakage/testbench/tb_bitcell_leakage.klt.spice",
@@ -38,7 +38,7 @@
         },
         {
           "path": "sim/lib/deck_adapter.py",
-          "content_hash": "sha256:5bb74e3c51c6b52c5bbe4cefc7a4e0223f4ebfc8eb7402dd3e7843cbbfb61501"
+          "content_hash": "sha256:d80a653ba157d42d682cbbec74c9d567399a29618a8c92ef64e4e3bb2687f1cf"
         },
         {
           "path": "sim/macro-smoke/testbench/tb_ctrl_pulse.klt.spice",
@@ -166,11 +166,11 @@
         },
         {
           "path": "sim/pex/write-margin/testbench/tb_write_margin_extracted.spice",
-          "content_hash": "sha256:81b1b860f2eba1ab87b50d47fe7af91009af8bf4cc7a0c99dd12fe906fe81de8"
+          "content_hash": "sha256:94fc12873d0895ac98e7366bffc2c749094339b822584bc9994dd4afcaa7ff1e"
         },
         {
           "path": "sim/pex/write-margin/testbench/tb_write_margin_schematic.spice",
-          "content_hash": "sha256:4f321b2570b32b8877d170575532fec5c80eec90ba8a9cca5f2e080c548fe9ad"
+          "content_hash": "sha256:7b9c04334003d30e3399bb6c813eb3d21e968cc59826f897b4190f2ae43b98a9"
         },
         {
           "path": "sim/read-snm/testbench/tb_read_snm.spice",
@@ -222,7 +222,7 @@
         },
         {
           "path": "sim/write-margin/testbench/tb_write_margin.spice",
-          "content_hash": "sha256:c8bbf79faabbf628b34e9470b8c67074f8e486b5057841b875b44c2dc3c3190c"
+          "content_hash": "sha256:b360b2d74050aa3e1269ca9776104edfc2e578dd9d4d8c56141739c1bfe85f4d"
         }
       ]
     }
