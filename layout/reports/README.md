@@ -39,7 +39,16 @@ DRC deck (~40 s more), writing
 install that `sim/lib/pdk_env.sh` resolves. See "The macro against the PDK's
 native DRC deck" below.
 
-## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124, re-minted verbatim under klt 0.8.0 in issue #635; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247, `lvs-macro.json` re-minted over the committed GDS with klt's native anchors 2026-12-15, issue #665; `drc-native-macro.json` added 2026-12-21, issue #849)
+[`fill-area-macro.json`](fill-area-macro.json) is not minted by `generate.sh`.
+`uv run --with klayout==0.30.12 python3 layout/reports/fill_area.py --output
+layout/reports/fill-area-macro.json` re-measures it (a few seconds, read-only
+on the committed macro GDS; no PDK, no `klt`), and `--check
+layout/reports/fill-area-macro.json` in place of `--output` exits 1 unless the
+committed file is what a fresh run writes. It supports the fill decision in
+[`spec/density-fill-decision.md`](../../spec/density-fill-decision.md); see
+"Fill area inside the macro footprint" below.
+
+## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124, re-minted verbatim under klt 0.8.0 in issue #635; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247, `lvs-macro.json` re-minted over the committed GDS with klt's native anchors 2026-12-15, issue #665; `drc-native-macro.json` added 2026-12-21, issue #849; `fill-area-macro.json` added 2026-12-22, issue #861)
 
 | Report | Command | Result |
 |---|---|---|
@@ -55,6 +64,7 @@ native DRC deck" below.
 | `drc-column-abut.json` | `klt drc --deck gf180mcu` on the scratch composite `periphery/column/generate.py --abut` builds: the committed 64 x 128 array with `io_band` below and `precharge_band` above (the composite is not committed; `file` says so) | `status: clean`, 0 violations -- the bit-line seam and the first/last slice against the array's edges |
 | `drc-native-column-precharge-slice.json`, `drc-native-column-io-slice.json`, `drc-native-column-abut.json` | `klt drc --engine klayout` with the PDK's native deck (`generate.sh --column-path --native`) | `status: clean`, 0 violations, `coverage_assertion` 640 expected = 640 observed rule categories |
 | [`drc-native-macro.json`](drc-native-macro.json) | `klt drc --engine klayout --deck-file <gf180mcuD>/libs.tech/klayout/tech/drc/gf180mcu.drc` on `layout/macro/sram_256x32.gds`, top cell `sram_256x32`: the pinned tree's own deck, run as it ships, at the pinned `klt 0.8.0` with `klayout 0.30.12` (issue #849; `generate.sh --macro --native`) | `status: violations`, 8 violations, every one a global-density rule (`DCF.1b`, `PL.8`, `M1.4`, `M2.4`, `M3.4`, `M4.4`, `M5.4`, `MT.3`; one marker over the whole macro each) and not one a geometry rule; `coverage_assertion` 771 expected = 771 observed rule categories (the 763 the deck declares on an empty layout + the 8 density rules that fired). All 14 `S.*` SramCore variants run, on empty scope: the macro draws no 108/5 marker. See "The macro against the PDK's native DRC deck" below |
+| [`fill-area-macro.json`](fill-area-macro.json) | `uv run --with klayout==0.30.12 python3 layout/reports/fill_area.py --output layout/reports/fill-area-macro.json` on `layout/macro/sram_256x32.gds`, top cell `sram_256x32`: read-only, no PDK and no `klt`; not a `klt` report, and not written through `commit_report.py` (issue #861; `scripts/ci/test_fill_area.py` re-measures and compares it in CI) | A geometric estimate, not a demonstrated density, for `spec/density-fill-decision.md`. Drawn coverage of the macro per layer the native deck's density rules count: `COMP` 10.63 %, `Poly2` 8.67 %, `Metal1` 21.33 %, `Metal2` 14.39 %, `Metal3` 2.31 %, `Metal4` and `Metal5` 0 %; and the bounding box less the pinned PDK fill scripts' keep-outs, under the same-layer spacing alone (`COMP` 35.89 %, `Poly2` 35.25 %, `Metal1` 37.13 %, `Metal2` 13.73 %, `Metal3` 84.01 %, `Metal4` and `Metal5` 100 % of the box eligible) and under every keep-out of the script (34.74 %, 10.85 %, 11.90 %, 9.81 %, 10.58 %, 84.01 %, 100 %). `provenance.input.content_hash` is the committed GDS's sha256 (`ac091fa9...`); `marker_layers_drawn` is empty. See "Fill area inside the macro footprint" below |
 | `drc-row-path.json`, `extract-row-path.json`, `lvs-row-path.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/row/row_path.gds` vs. `design/netlist/row_path.spice` (issue #204; `generate.sh --row-path`) | DRC `status: clean`, 0 violations; 528 devices (264 nfet + 264 pfet), 279 nets, 79 pins; LVS `status: match`, 528/528 devices, 279/279 nets, 79/79 pins, `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Strip only -- no physical-fit, parasitic or wordline-RC claim; PDK-native deck not run (not installed on the generating host) |
 | `drc-sram-ctrl.json`, `extract-sram-ctrl.json`, `lvs-sram-ctrl.json`, `drc-col-decode.json`, `extract-col-decode.json`, `lvs-col-decode.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/control/{sram_ctrl,col_decode}.gds` vs. `design/netlist/{sram_ctrl,col_decode}.spice` (issue #246; `generate.sh --control`) | DRC `status: clean`, 0 violations on both; `sram_ctrl` 356 devices, 171 nets, 35 pins and `col_decode` 40 devices, 27 nets, 15 pins, each LVS `status: match` with everything matched and `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Block level only -- no timing, delay-calibration, parasitic or physical-fit claim; PDK-native deck not run |
 | [`drc-macro.json`](drc-macro.json) | `klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds` on the assembled macro, hierarchical top cell `sram_256x32` (issue #326; `generate.sh --macro`) | `status: clean`, 0 violations -- 51 rules checked, 63 inapplicable, 97 unmodeled, 11 layers. Its extract and LVS counterparts are the next row. Minted under the pinned released `klayout-tools==0.8.0` with `klayout==0.30.12` (the 64 x 128 trio below is minted the same way), so it carries `schema_version: 3` and an object-valued `file` where the older rows carry `schema_version: 1`/`2` and a string |
@@ -207,9 +217,12 @@ The percentages are the deck's own log lines (`COMP ratio: ...`) of the
 cross-check run below, kept with `--keep-deck-artifacts`. These are the
 DRM's die-level density minimums; each rule text refers to the dummy-fill
 guidelines, and the macro carries no fill. The report records them as the
-deck reports them. Whether the macro is filled before integration or the
-minimums are met at chip level is a layout decision that is not made here:
-it is [#861](https://github.com/2AMLogic/gf180-sram/issues/861).
+deck reports them. Their disposition is decided: global density closure
+belongs to chip integration, and the macro ships without fill.
+[`spec/density-fill-decision.md`](../../spec/density-fill-decision.md)
+records the decision, what it obliges of an integrator and the fill area
+available inside the macro ("Fill area inside the macro footprint" below;
+[#861](https://github.com/2AMLogic/gf180-sram/issues/861)).
 
 **Cross-checks** (klt `0.10.11.dev33+gcaa7195755de`, standalone KLayout
 0.30.12, the same switches; re-run on the GDS with the issue #867 side margins):
@@ -232,10 +245,67 @@ it is [#861](https://github.com/2AMLogic/gf180-sram/issues/861).
   cannot re-hash it once that field is prose, so this check needs a klt
   that honors `--deck-file` under `--check`.
 
-Not claimed: that the macro meets the PDK's density rules; that the deck
-checks every rule the DRM documents (the 771 are what the PDK's deck
-declares, no more); anything about a filled or chip-level integration of
-the block.
+Not claimed by this report: that the macro meets the PDK's density rules;
+that the deck checks every rule the DRM documents (the 771 are what the
+PDK's deck declares, no more); anything about a filled or chip-level
+integration of the block. How the eight findings are carried is the decision
+record's to say, not this report's.
+
+## Fill area inside the macro footprint (issue #861)
+
+[`spec/density-fill-decision.md`](../../spec/density-fill-decision.md)
+leaves global density closure to the chip integrator and states what the
+macro leaves available to them. The numbers come from
+[`fill_area.py`](fill_area.py), recorded in
+[`fill-area-macro.json`](fill-area-macro.json), which binds the committed
+GDS's sha256 (`ac091fa9...`, the digest `drc-native-macro.json` records):
+**a geometric estimate, not a demonstrated density**. No fill was placed and
+no DRC was run.
+
+Inside the macro's bounding box (676.53 x 611.625 um) the script takes, for
+each layer the density deck counts, the drawn coverage and the area left
+after subtracting what the pinned PDK's fill scripts keep clear:
+`fill_comp.rb`, `fill_poly2.rb` and `fill_metal.rb` under
+`libs.tech/klayout/tech/scripts`, each term named in the JSON with the
+script's own variable and value.
+
+| Layer | Drawn | Eligible, same-layer spacing only | Eligible, every keep-out of the script |
+|---|---|---|---|
+| `COMP` | 10.63 % | 35.89 % | 34.74 % |
+| `Poly2` | 8.67 % | 35.25 % | 10.85 % |
+| `Metal1` | 21.33 % | 37.13 % | 11.90 % |
+| `Metal2` | 14.39 % | 13.73 % | 9.81 % |
+| `Metal3` | 2.31 % | 84.01 % | 10.58 % |
+| `Metal4` | 0 % | 100 % | 84.01 % |
+| `Metal5` | 0 % | 100 % | 100 % |
+
+- **Same-layer spacing only** clears the layer's own shapes grown by the
+  script's same-layer spacing (`COMP` 3.5 um, `Poly2` 5 um, each metal 2 um)
+  and nothing else: an upper bound.
+- **Every keep-out of the script** also clears, for a metal, the metals below
+  and above it; for `COMP` and `Poly2`, the other layer, the wells as rings
+  and the marker layers.
+
+Not applied: the scripts' 26 um scribe-line margin, a die-edge margin that
+does not belong to the macro's boundary, and `fill_comp.rb`'s tile-border
+term. Not modelled: the fill pattern's pitch and cell size, whether an
+eligible region is wide enough for a whole fill cell, and DRC on fill shapes.
+
+Two facts an integrator needs beside the areas. The macro draws none of the
+ten marker, fuse and pad layers those scripts clear wherever drawn, and the
+scripts read no cell boundary and no block layer: a chip-level run of them
+does not stay out of the macro's footprint. And the drawn coverage the script
+measures agrees with the deck's own log lines above to within 0.01 percentage
+points, so the two records agree on what the macro draws.
+
+Freshness. `fill_area.py --check layout/reports/fill-area-macro.json` exits 1
+unless the committed file is what a fresh run writes, and
+`scripts/ci/test_fill_area.py` runs that check in CI, so the JSON cannot go
+stale against the GDS or the PDK pin (`pdk.pin` in the JSON is
+`sim/lib/pdk_pin.txt`). When either moves, re-measure with the `--output`
+command above and commit the result. With the pinned PDK installed, the same
+test also asserts every spacing the script assumes against the fill scripts'
+own values.
 
 ## Item 4 (LVS clean): bitcell only, by design
 
