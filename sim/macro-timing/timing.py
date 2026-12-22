@@ -24,6 +24,15 @@ and the same 20 fF per-bit-line stand-in as `sim/macro-smoke` (imported from
                 `t(Q crossing) - t(CLK rising edge)` of the read's own cycle.
                 `<load>` is the per-bit `Q` load in fF.
 
+`clkq_slew_c<load>`
+                 the `Q` transition times on that deck's circuit, stimulus
+                 and load (issue #838). Every `Q[b]` crossing series is
+                 collected at 10 %, 50 % and 90 % of the corner's own VDD; in
+                 a timed read's window a bit's edge is one crossing of each
+                 level, all in the read's direction and in time order, and its
+                 transition is the elapsed time between the 10 % and 90 %
+                 crossings (t90 - t10 for a rise, t10 - t90 for a fall).
+
 `arc_<sig>`     setup / hold of one registered input, graded functionally.
                 The input's transition is moved across the sampling `CLK`
                 edge at a fixed grid of offsets and every offset's cycle is
@@ -59,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -100,6 +110,15 @@ DATA_P, DATA_T = 0x00000000, 0xFFFFFFFF
 
 # Timed read cycles of the CLK-to-Q deck (Q toggles on each).
 CLKQ_READS = 5
+
+# The Q transition decks (`clkq_slew_c<load>`, issue #838): the CLK-to-Q
+# deck's circuit, read stimulus, input slew and load as they are, with every
+# Q bit's crossing series collected at 10 %, 50 % and 90 % of the corner's own
+# VDD. A transition time is the elapsed time between one bit's own 10 % and
+# 90 % crossings; the 50 % series is collected beside them so a pair is one
+# monotonic edge (10 %, 50 %, 90 % in time order for a rise, reversed for a
+# fall) and the deck's own 50 % delays can be held against the delay deck's.
+SLEW_LEVELS = (0.1, 0.5, 0.9)
 
 # Setup/hold offset grid of the single-pin arcs (ns): 0 and +0.75. The
 # sampling edge inside the macro is `clk_buf`, one inverter pair behind the
@@ -185,9 +204,13 @@ def _write(dk, label, addr, data, late=None) -> int:
     return dk.cycle(label, 0, 0, addr, data, 0, None, late)
 
 
-def deck_clkq(load_ff: int) -> Deck:
-    dk = Deck(f"clkq_c{load_ff}")
+def deck_clkq(load_ff: int, slew: bool = False) -> Deck:
+    """The CLK-to-Q deck at a per-bit `Q` load, or (`slew`) the transition
+    deck built on the same cycles: `levels` is the fractions of VDD each `Q`
+    bit's crossing series is collected at."""
+    dk = Deck(f"clkq_slew_c{load_ff}" if slew else f"clkq_c{load_ff}")
     dk.qload = load_ff
+    dk.levels = SLEW_LEVELS if slew else (0.5,)
     dk.init_words()
     addrs = [P_ADDR, T_ADDR]
     _read(dk, "read P (untimed settle)", P_ADDR, DATA_P)
@@ -195,6 +218,17 @@ def deck_clkq(load_ff: int) -> Deck:
         a = addrs[(i + 1) % 2]
         _read(dk, f"timed read {i}", a, DATA_T if a == T_ADDR else DATA_P)
     return dk
+
+
+def is_slew(name: str) -> bool:
+    """Whether a deck name is a Q transition deck (`clkq_slew_c<load>`)."""
+    return name.startswith("clkq_slew_")
+
+
+def q_series(b: int, fraction: float) -> str:
+    """The name of `Q[b]`'s crossing series at `fraction` of VDD: the delay
+    decks' committed `q{b}_x` for 50 %, `q{b}_x10` / `q{b}_x90` beside it."""
+    return f"q{b}_x" if fraction == 0.5 else f"q{b}_x{round(fraction * 100)}"
 
 
 def deck_arc_a(part: str) -> Deck:
@@ -386,6 +420,8 @@ DECKS = {
     "arc_cen_w": lambda: deck_arc_cen("w"),
     "arc_gwen_w": lambda: deck_arc_gwen("w"),
     "clkq_c100": lambda: deck_clkq(100),
+    "clkq_slew_c20": lambda: deck_clkq(20, slew=True),
+    "clkq_slew_c100": lambda: deck_clkq(100, slew=True),
     "arc_d_zero": deck_arc_d_zero,
 }
 DECK_HEADER = {
@@ -465,6 +501,9 @@ def gen_klt(dk: Deck) -> str:
     if kind == "clkq":
         w(f"* Two words of opposite data (A7=0x00000000, 3C=0xFFFFFFFF), then {CLKQ_READS} alternating")
         w(f"* reads; every Q bit rises and falls. Q load {dk.qload} fF per bit.")
+        if is_slew(dk.name):
+            w("* The Q transition deck (issue #838): the same circuit as the CLK-to-Q deck, each Q")
+            w("* crossing series collected at 10 %, 50 % and 90 % of VDD.")
     else:
         w("* One trial per swept input offset (see the cycle labels); Q is sampled")
         w(f"* {SAMPLE:g} ns after each edge and graded by what the macro did.")
@@ -517,10 +556,16 @@ def gen_klt(dk: Deck) -> str:
 
 def half_vdd(signal: str, edge_kind: str = "either") -> dict:
     """A 50 %-of-the-corner's-own-VDD crossing series on one signal."""
+    return vdd_fraction(signal, 0.5, edge_kind)
+
+
+def vdd_fraction(signal: str, fraction: float, edge_kind: str = "either") -> dict:
+    """A crossing series on one signal at `fraction` of the corner's own VDD
+    (the supply-relative level, resolved per corner)."""
     return {
         "crossings": {
             "signal": f"v({signal})",
-            "level": {"frac_of": "vvdd", "fraction": 0.5},
+            "level": {"frac_of": "vvdd", "fraction": fraction},
             "edge": edge_kind,
         }
     }
@@ -534,13 +579,15 @@ def transient_stop_ns(dk: Deck) -> float:
 def klt_request(dk: Deck) -> dict:
     """The `klt sim` request of one deck: the ratified 27-corner matrix (the
     shared skeleton), one FIND per sampled Q bit, and for the CLK-to-Q decks
-    the CLK and Q crossing series the delays are read from."""
+    the CLK and Q crossing series the delays are read from -- a transition
+    deck's Q series at every level of its `levels`."""
     tstop = transient_stop_ns(dk)
     meas = q_probes((f"op{i}", edge(i) + SAMPLE) for i, o in enumerate(dk.ops) if o[6] is not None)
     if dk.name.startswith("clkq"):
         meas.append({"name": "clk_x", **half_vdd("CLK", "rise")})
         for b in range(32):
-            meas.append({"name": f"q{b}_x", **half_vdd(f"Qn{b}")})
+            for fraction in dk.levels:
+                meas.append({"name": q_series(b, fraction), **vdd_fraction(f"Qn{b}", fraction)})
     return base_request(f"../testbench/tb_macro_timing_{dk.name}.klt.spice", f"0.02n {tstop:g}n", meas)
 
 
@@ -683,6 +730,29 @@ def _crossing_series(measurement) -> tuple[list[tuple[float, str]], bool]:
     return list(zip(times, edges)), xs.get("truncated") is False
 
 
+def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
+    """The timed reads' windows `(t0, t1, window_end)` from the CLK rising
+    50 % series: read `k` opens at `times_clk[k]` and ends at the next
+    recorded rising edge, or for the last read of a complete series at the
+    transient stop (`window_end` is the lesser of that edge and the stop).
+    An unexpected edge count in a complete CLK series leaves the cycle
+    numbering ambiguous; a truncated prefix can bound early reads. A series
+    that bounds no read says why in `out["note"]`."""
+    clk, clk_complete = _crossing_series(vals.get("clk_x", {}))
+    times_clk = [t for t, direction in clk if direction == "rise"]
+    next_edges = times_clk[1:]
+    if clk_complete and len(times_clk) == len(dk.ops):
+        next_edges.append(float("inf"))
+    else:
+        if clk_complete or len(times_clk) > len(dk.ops):
+            next_edges = []
+        out["note"] = f"clk_x has {len(times_clk)} recorded rising edges, need a complete series of {len(dk.ops)}"
+        if not ran(corner):
+            out["note"] = not_collected(corner)
+    tstop = transient_stop_ns(dk) * _NS
+    return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
+
+
 def grade_clkq(corner, dk) -> dict:
     """Rising-edge CLK-to-Q of one corner, from the crossing series.
 
@@ -699,40 +769,25 @@ def grade_clkq(corner, dk) -> dict:
     """
     vals = _vals(corner)
     functional = grade_ops_corner(corner, dk.ops)
-    n_timed = len(dk.ops) - TIMED_FIRST
     out = {
         "functional": functional,
         "rise": [],
         "fall": [],
         "rise_first": [],
         "fall_first": [],
-        "arcs_expected": n_timed * 32,
+        "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
         "arcs": 0,
         "multi": 0,
         "glitch": 0,
         "missing": 0,
         "glitches": [],
     }
-    clk, clk_complete = _crossing_series(vals.get("clk_x", {}))
-    times_clk = [t for t, direction in clk if direction == "rise"]
-    next_edges = times_clk[1:]
-    if clk_complete and len(times_clk) == len(dk.ops):
-        next_edges.append(float("inf"))
-    else:
-        # An unexpected edge count in a complete CLK series leaves the
-        # cycle numbering ambiguous. A truncated prefix can bound early reads.
-        if clk_complete or len(times_clk) > len(dk.ops):
-            next_edges = []
-        out["note"] = f"clk_x has {len(times_clk)} recorded rising edges, need a complete series of {len(dk.ops)}"
-        if not ran(corner):
-            out["note"] = not_collected(corner)
     tstop = transient_stop_ns(dk) * _NS
-    q_series = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
-    for k in range(TIMED_FIRST, len(next_edges)):
+    windows = _read_windows(vals, corner, dk, out)
+    q_mid = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
+    for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
-        t0, t1 = times_clk[k], next_edges[k]
-        window_end = min(t1, tstop)
-        for b, (series, complete) in enumerate(q_series):
+        for b, (series, complete) in enumerate(q_mid):
             hits = [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
             if any(e != direction for _, e in hits):
                 out["glitch"] += 1
@@ -748,6 +803,108 @@ def grade_clkq(corner, dk) -> dict:
                 out[direction + "_first"].append((hits[0][0] - t0) / _NS)
     out["unmeasured"] = out["arcs_expected"] - out["arcs"] - out["glitch"] - out["missing"]
     if functional["words_bad"] or out["glitch"] or out["missing"]:
+        out["status"] = FAIL
+    elif functional["status"] == OPEN or out["unmeasured"]:
+        out["status"] = OPEN
+    else:
+        out["status"] = PASS
+    return out
+
+
+def grade_slew(corner, dk) -> dict:
+    """The Q transition times of one corner, from the crossing series.
+
+    The timed reads' windows are `grade_clkq`'s. In a window a Q bit's edge
+    is one crossing of each level of `dk.levels` (10 %, 50 % and 90 % of the
+    corner's own VDD), in the read's direction and in strict time order --
+    10 %, 50 %, 90 % for a rise, the reverse for a fall. The edge's
+    transition is t90 - t10 for a rise and t10 - t90 for a fall. Its delay
+    is the 50 % crossing after the CLK edge, both in ns. `rise` / `fall` hold
+    the paired transitions and `rise_delay` / `fall_delay` their delays, one
+    entry per bit and read. Within a bounded read a wrong-way crossing, a
+    second crossing of a level or crossings out of order prove an
+    `ambiguous` edge (`ambiguities` lists each with its crossings); a
+    fully covered window without a crossing of some level proves a
+    `missing` one; other incomplete series leave the edge `unmeasured`.
+    A series with a missing or incorrect resolved voltage cannot establish
+    crossings at the requested threshold and is treated as unmeasured.
+    Proven failures, including bad functional samples, take precedence over
+    unmeasured evidence.
+    """
+    vals = _vals(corner)
+    functional = grade_ops_corner(corner, dk.ops)
+    out = {
+        "functional": functional,
+        "rise": [],
+        "fall": [],
+        "rise_delay": [],
+        "fall_delay": [],
+        "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
+        "arcs": 0,
+        "ambiguous": 0,
+        "missing": 0,
+        "ambiguities": [],
+    }
+    # KLT reports the resolved threshold in volts. A matching measurement
+    # name alone cannot establish that the crossings are at the requested
+    # fraction of this corner's supply (including the CLK window's 50 %).
+    thresholds = {q_series(b, f): f for b in range(32) for f in dk.levels}
+    thresholds["clk_x"] = 0.5
+    invalid = []
+    for name, fraction in thresholds.items():
+        xs = vals.get(name, {}).get("crossings")
+        if not xs:
+            continue
+        expected = fraction * corner["supply_v"]["vvdd"]
+        level = xs.get("level")
+        if type(level) not in (int, float) or not math.isclose(level, expected):
+            actual = f"{level:g} V" if type(level) in (int, float) else "missing or nonnumeric"
+            invalid.append(f"{name} level {actual} (expected {expected:g} V)")
+            del vals[name]
+    tstop = transient_stop_ns(dk) * _NS
+    windows = _read_windows(vals, corner, dk, out)
+    if invalid:
+        note = "invalid crossing levels: " + ", ".join(invalid)
+        out["note"] = "; ".join(filter(None, (out.get("note"), note)))
+    q_levels = [[_crossing_series(vals.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
+
+    def ambiguous(k, b, t0, per_level):
+        out["ambiguous"] += 1
+        out["ambiguities"].append(
+            (k, b, [(f, e, round((t - t0) / _NS, 3)) for f, (hits, _covered) in zip(dk.levels, per_level) for t, e in hits])
+        )
+
+    for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
+        direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
+        for b in range(32):
+            per_level = [
+                (
+                    [(t, e) for t, e in series if t0 < t < t1 and t <= tstop],
+                    complete or (bool(series) and series[-1][0] >= window_end),
+                )
+                for series, complete in q_levels[b]
+            ]
+            if any(e != direction for hits, _covered in per_level for _, e in hits) or any(len(hits) > 1 for hits, _covered in per_level):
+                ambiguous(k, b, t0, per_level)
+                continue
+            # An observed order violation is conclusive even if a series ends
+            # early or a third threshold has no crossing in this window.
+            times = [hits[0][0] for hits, _covered in per_level if hits]
+            in_edge_order = times if direction == "rise" else times[::-1]
+            if any(left >= right for left, right in zip(in_edge_order, in_edge_order[1:])):
+                ambiguous(k, b, t0, per_level)
+                continue
+            if any(covered and not hits for hits, covered in per_level):
+                out["missing"] += 1
+                continue
+            if not all(covered for _hits, covered in per_level):
+                continue
+            out["arcs"] += 1
+            t10, t50, t90 = times
+            out[direction].append((t90 - t10 if direction == "rise" else t10 - t90) / _NS)
+            out[direction + "_delay"].append((t50 - t0) / _NS)
+    out["unmeasured"] = out["arcs_expected"] - out["arcs"] - out["ambiguous"] - out["missing"]
+    if functional["words_bad"] or out["ambiguous"] or out["missing"]:
         out["status"] = FAIL
     elif functional["status"] == OPEN or out["unmeasured"]:
         out["status"] = OPEN
@@ -978,7 +1135,26 @@ def check_klt(reports) -> int:
                 print(f"RESULT: {cid} {name} OPEN ({not_collected(c)})")
                 deck_open += 1
                 continue
-            if name.startswith("clkq"):
+            if is_slew(name):
+                g = grade_slew(c, dk)
+                st = g["status"]
+                extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no paired edges")
+                if g["rise"] and g["fall"]:
+                    extra = (
+                        f" rise[min {min(g['rise']):.3f} .. max {max(g['rise']):.3f}]"
+                        f" fall[min {min(g['fall']):.3f} .. max {max(g['fall']):.3f}] ns"
+                    )
+                    if g.get("note"):
+                        extra += " " + g["note"]
+                print(
+                    f"RESULT: {cid} {name} {st} (paired={g['arcs']}/{g['arcs_expected']}"
+                    f" ambiguous={g['ambiguous']} missing={g['missing']}"
+                    f" unmeasured={g['unmeasured']} words_bad={g['functional']['words_bad']}{extra})"
+                )
+                for k, b, xs in g["ambiguities"]:
+                    crossings = ",".join(f"{f:.0%}{e}@{t:+.3f}ns" for f, e, t in xs)
+                    print(f"RESULT: {cid} {name} ambiguous cycle={k} Q[{b}] crossings={crossings}")
+            elif name.startswith("clkq"):
                 g = grade_clkq(c, dk)
                 st = g["status"]
                 extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no timed arcs")
@@ -1144,13 +1320,67 @@ def source_lines(decks) -> list[str]:
     return rows
 
 
+def grade_deck(name: str, corner, dk: Deck) -> dict:
+    """One collected corner's grade for its deck family: the Q transitions of
+    a transition deck, the CLK-to-Q delays of a delay deck, an arc deck's
+    sweeps with their folded brackets."""
+    if is_slew(name):
+        return grade_slew(corner, dk)
+    return grade_clkq(corner, dk) if name.startswith("clkq") else graded_arc(corner, dk)
+
+
+SLEW_HEAD = [
+    "Corner",
+    "words",
+    "Q rise transition (ns)",
+    "Q fall transition (ns)",
+    "50 % delay rise (ns)",
+    "50 % delay fall (ns)",
+    "edges paired",
+    "ambiguous edges",
+    "missing crossings",
+    "unmeasured edges",
+    "verdict",
+]
+
+
+def _words(g: dict) -> str:
+    f = g["functional"]
+    return f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
+
+
+def _verdict(g: dict) -> str:
+    return f"{g['status']} ({g['note']})" if g.get("note") else g["status"]
+
+
+def slew_table(dk: Deck, rows: dict, errs: dict, order: dict) -> list[str]:
+    """One transition deck's per-corner table: the span of every paired
+    edge's transition (elapsed time between 10 % and 90 %) and of the same
+    edges' 50 % delays, the edge counts that keep a corner from a clean PASS, and the
+    verdict. `min..max` runs over every paired bit and read; a corner with
+    no paired edge prints `n/a` and its note."""
+    n = (len(dk.ops) - TIMED_FIRST) * 32
+    out = ["| " + " | ".join(SLEW_HEAD) + " |", "|" + "---|" * len(SLEW_HEAD)]
+    for cid in sorted(rows, key=order.get):
+        g = rows[cid]
+        if g is None:
+            out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | n/a | n/a | 0/{n} | 0 | n/a | n/a | OPEN |")
+            continue
+        out.append(
+            f"| `{cid}` | {_words(g)} | {_mm(g['rise'])} | {_mm(g['fall'])} | {_mm(g['rise_delay'])} | {_mm(g['fall_delay'])}"
+            f" | {g['arcs']}/{g['arcs_expected']} | {g['ambiguous']} | {g['missing']} | {g['unmeasured']} | {_verdict(g)} |"
+        )
+    return out + [""]
+
+
 def record_markdown(paths, pulse_widths: bool = True) -> str:
     """The result tables of the graded reports, in record order (the 27-corner
     matrix order). The source of every corner, one CLK-to-Q table per load,
-    one setup/hold table per arc deck, then every sweep's raw pass/fail map
-    so nothing is smoothed. An arc corner's sweep status and folded brackets
-    are derived once with its grade (`graded_arc`): the envelope and the
-    per-corner table read those, the raw-map table the grade's own maps.
+    one transition table per transition deck, one setup/hold table per arc
+    deck, then every sweep's raw pass/fail map so nothing is smoothed. An arc
+    corner's sweep status and folded brackets are derived once with its grade
+    (`graded_arc`): the envelope and the per-corner table read those, the
+    raw-map table the grade's own maps.
     `pulse_widths=False` leaves out the reused `CLK` width table, for a
     record that adds arcs to an earlier one and does not restate it."""
     order = {c: i for i, c in enumerate(corner_ids())}
@@ -1160,7 +1390,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         rows, errs, dups = {}, {}, {}
         for cid in order:
             c = picked.get(cid, (None, None))[1]
-            rows[cid] = (grade_clkq(c, dk) if name.startswith("clkq") else graded_arc(c, dk)) if ran(c) else None
+            rows[cid] = grade_deck(name, c, dk) if ran(c) else None
             if rows[cid] is None:
                 errs[cid] = not_collected(c)
                 if c is not None and DUPLICATE_KEY in c:
@@ -1171,6 +1401,10 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     out += source_lines(decks)
     out.append("")
     for name, dk, rows, errs, dups in graded:
+        if is_slew(name):
+            out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
+            out += slew_table(dk, rows, errs, order)
+            continue
         if not name.startswith("clkq"):
             continue
         out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
@@ -1181,14 +1415,15 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
             if g is None:
                 out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a | n/a | OPEN |")
                 continue
-            f = g["functional"]
-            words = f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
-            verdict = f"{g['status']} ({g['note']})" if g.get("note") else g["status"]
             out.append(
-                f"| `{cid}` | {words} | {_cell(g['rise_first'], g['rise'])} | {_cell(g['fall_first'], g['fall'])}"
-                f" | {g['arcs']}/{g['arcs_expected']} | {g['multi']} | {g['glitch']} | {g['missing']} | {g['unmeasured']} | {verdict} |"
+                f"| `{cid}` | {_words(g)} | {_cell(g['rise_first'], g['rise'])} | {_cell(g['fall_first'], g['fall'])}"
+                f" | {g['arcs']}/{g['arcs_expected']} | {g['multi']} | {g['glitch']} | {g['missing']} | {g['unmeasured']} | {_verdict(g)} |"
             )
         out.append("")
+    if all(is_slew(name) for name, *_ in graded):
+        # A transition-only collection states nothing about the arcs or the
+        # reused pulse widths; its record is its sources and its tables.
+        return "\n".join(out)
     out.append("#### Exercised patterns (what each setup / hold bracket covers)\n")
     out += coverage_lines(decks)
     out.append("#### Measured envelope over the corners (derived from the graded rows below)\n")

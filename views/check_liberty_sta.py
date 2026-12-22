@@ -11,14 +11,17 @@ it starts one OpenROAD session that
 * reads the tech LEF, the committed macro LEF and the Liberty view together;
   the corner fails if the session exits unsuccessfully or on any pin OpenROAD
   finds in one of LEF and Liberty but not the other (ORD-2001 / ORD-2002), on
-  any error, and on any warning but the expected ``STA-1210`` (no
-  ``rise_transition`` / ``fall_transition`` on ``Q``: none was measured);
+  any error, and on any warning -- ``Q`` carries ``rise_transition`` /
+  ``fall_transition`` since #838, so the ``STA-1210`` a view without them
+  used to raise is a failure here, not the expected warning;
 * links a one-instance Verilog bench, clocks it, and, mode by mode
   (``set_case_analysis`` on ``CEN`` / ``GWEN``), reports the timing checks the
   acceptance criteria list -- CLK-to-Q rise and fall at 20 fF and at 100 fF,
-  setup and hold of ``A``, ``CEN``, ``GWEN``, ``D`` and ``WEN``, and the
-  minimum ``CLK`` high and low widths -- then requires every number OpenSTA
-  used to be the coverage report's, to four digits;
+  the ``Q`` slew OpenSTA propagates to the output port for a rise and for a
+  fall at each of those loads, setup and hold of ``A``, ``CEN``, ``GWEN``,
+  ``D`` and ``WEN``, and the minimum ``CLK`` high and low widths -- then
+  requires every number OpenSTA used to be the coverage report's, to four
+  digits;
 * requires the arcs that must be absent to be absent: no ``D`` / ``WEN`` / ``Q``
   check outside its mode and no check for the polarity a deck did not exercise;
 * holds the two ``arc_d_zero`` checks (issue #840: setup of a falling ``D``,
@@ -64,7 +67,6 @@ COVERAGE_REPORT = "reports/sram_256x32.liberty-coverage.json"
 LEF = "views/sram_256x32.lef"
 PDK_VARIANT, CELL_LIBRARY = "gf180mcuD", "gf180mcu_fd_sc_mcu9t5v0"
 READ, WRITE, GWEN_FREE = "!CEN & GWEN", "!CEN & !GWEN", "!CEN"
-ALLOWED_WARNING = "STA-1210"
 LIBERTY_VAR = "OPENROAD_LIBSTA_LIBERTY"
 
 BENCH = f"""module tb_liberty_sta (input CLK, input CEN, input GWEN, input [7:0] A,
@@ -96,9 +98,13 @@ class Check(NamedTuple):
     optional: bool = False
 
 
-def to_q(edge: str, load: str | None) -> list[str]:
+def to_q(edge: tuple[str, str], load: str | None, slew: bool = False) -> list[str]:
+    """The commands of one read-mode Q report at `edge` (`(rise, max)` or
+    `(fall, min)`): `set_load` first when a load is given, then the path
+    report -- with the slew column when the check reads the slew OpenSTA
+    propagates to the port."""
     return ([f"set_load {load} [get_ports Q]"] if load else []) + [
-        f"report_checks -path_delay {edge[1]} -{edge[0]}_to [get_ports {{Q[0]}}]"
+        f"report_checks -path_delay {edge[1]} -{edge[0]}_to [get_ports {{Q[0]}}]{' -fields {slew}' if slew else ''}"
     ]
 
 
@@ -122,15 +128,19 @@ def timing_check(
 
 
 PULSE = "::sta::report_min_pulse_width_checks [lindex [get_nets CLK] 0] 100 0 1 [get_scenes]"
-ARRIVAL, ABSENT, PULSE_HIGH, PULSE_LOW = (
+ARRIVAL, ABSENT, PULSE_HIGH, PULSE_LOW, SLEW_RISE, SLEW_FALL = (
     ("arrival",),
     ("absent",),
     ("pulse", "high"),
     ("pulse", "low"),
+    ("slew", "rise"),
+    ("slew", "fall"),
 )
-Q_RISE, Q_FALL = (
+Q_RISE, Q_FALL, Q_SLEW_RISE, Q_SLEW_FALL = (
     ("Q", "rising_edge", READ, "cell_rise"),
     ("Q", "rising_edge", READ, "cell_fall"),
+    ("Q", "rising_edge", READ, "rise_transition"),
+    ("Q", "rising_edge", READ, "fall_transition"),
 )
 # The two ordered Q loads (pF), matching the coverage values' load index.
 Q_LOADS = [("20 fF", "0.020"), ("100 fF", "0.100")]
@@ -138,20 +148,10 @@ Q_ARRIVALS = [
     check
     for index, (label, load) in enumerate(Q_LOADS)
     for check in (
-        Check(
-            f"Q rise at {label}",
-            to_q(("rise", "max"), load),
-            ("arrival",),
-            Q_RISE,
-            index,
-        ),
-        Check(
-            f"Q fall at {label}",
-            to_q(("fall", "min"), None),
-            ("arrival",),
-            Q_FALL,
-            index,
-        ),
+        Check(f"Q rise at {label}", to_q(("rise", "max"), load), ARRIVAL, Q_RISE, index),
+        Check(f"Q fall at {label}", to_q(("fall", "min"), None), ARRIVAL, Q_FALL, index),
+        Check(f"Q rise slew at {label}", to_q(("rise", "max"), None, slew=True), SLEW_RISE, Q_SLEW_RISE, index),
+        Check(f"Q fall slew at {label}", to_q(("fall", "min"), None, slew=True), SLEW_FALL, Q_SLEW_FALL, index),
     )
 ]
 SCENES = [
@@ -290,9 +290,14 @@ PATTERNS = {
     ),
     "arrival": re.compile(r"^\s+([-\d.]+)\s+data arrival time", re.M),
     "pulse": re.compile(r"^\s+([\d.]+)\s+required pulse width \((high|low)\)", re.M),
+    # The output port's line of a `-fields {slew}` path report: the slew
+    # OpenSTA propagated to it, the delay, the arrival, then the edge.
+    "slew": re.compile(r"^\s+([-\d.]+)\s+[-\d.]+\s+[-\d.]+\s+(\^|v)\s+Q\[0\] \(out\)", re.M),
 }
 CLK_ARRIVAL = re.compile(r"^\s+(?:[-\d.]+\s+)?([-\d.]+)\s+\^?\s*u0/CLK", re.M)
 MARKER = re.compile(r"^LIBSTA: (BEGIN|END) (\S+)$")
+# What a named group of a check's pattern must read for the check's own variant.
+VARIANT = {"library": (3, None), "pulse": (2, None), "slew": (2, {"rise": "^", "fall": "v"})}
 
 
 def tech_lef(explicit: str | None) -> Path:
@@ -384,8 +389,7 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
     errors = [
         f"{name}: {line.strip()}"
         for line in output.splitlines()
-        if line.startswith("[ERROR")
-        or ("[WARNING" in line and ALLOWED_WARNING not in line)
+        if line.startswith("[ERROR") or "[WARNING" in line
     ]
     if "LIBSTA: LINK-OK" not in output or "LIBSTA: DONE" not in output:
         return errors + [f"{name}: OpenSTA did not finish the script"]
@@ -427,11 +431,11 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
                         f"{name}: {scene}: {label}: a check was reported: {block[:160]}"
                     )
                 continue
-            group = {"library": 3, "pulse": 2}.get(kind[0])
+            group, spelled = VARIANT.get(kind[0], (None, None))
             found = [
                 m
                 for m in PATTERNS[kind[0]].finditer(block)
-                if group is None or m.group(group) == kind[1]
+                if group is None or m.group(group) == (spelled or {}).get(kind[1], kind[1])
             ]
             if not found:
                 errors.append(
@@ -519,8 +523,8 @@ def main(argv=None) -> int:
         )
         return 1
     print(
-        f"PASS: OpenSTA read all {len(report['shipped'])} Liberty views beside the macro LEF (no pin mismatch, no error, only the "
-        f"expected {ALLOWED_WARNING} warnings) and used the views' numbers in {per_corner * len(report['shipped'])} timing checks"
+        f"PASS: OpenSTA read all {len(report['shipped'])} Liberty views beside the macro LEF (no pin mismatch, no error, no warning) "
+        f"and used the views' numbers in {per_corner * len(report['shipped'])} timing checks, the propagated Q slew included"
     )
     return 0
 

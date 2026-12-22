@@ -5,8 +5,10 @@ the 256 x 32 1RW SRAM: when `Q` crosses its output threshold after the
 rising `CLK` edge of a read, and when each input may change around the
 sampling edge. `sim/macro-smoke` samples `Q` at a fixed instant and
 `sim/access-time` stops at a bit-line differential; neither records either.
-This directory is that measurement. It produces numbers for #200 to select
-from; it writes no Liberty file and ratifies no limit.
+This directory is that measurement, and (issue #838) the `Q` output transition
+times the same bench could not give up from its 50 % crossings alone. It
+produces numbers for #200 to select from; it writes no Liberty file and
+ratifies no limit.
 
 Everything runs on the macro top netlist (`design/netlist/sram_256x32.spice`)
 with the same reduced array as `sim/macro-smoke` and `sim/min-clock-pulse`
@@ -32,6 +34,7 @@ unmodified macro netlist.
 | Deck | Measures | Cycles |
 |---|---|---|
 | `clkq_c<load>` | rising-edge CLK-to-Q, rise and fall, all 32 `Q` bits, at a per-bit `Q` load of `<load>` fF. `0xA7` is written `0x00000000` and `0x3C` `0xFFFFFFFF`, then read alternately 5 times | 9 |
+| `clkq_slew_c<load>` | the `Q` output transition times (issue #838): the same circuit, stimulus and load as `clkq_c<load>`, every `Q` bit's crossing series collected at 10 %, 50 % and 90 % of VDD; a transition is the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall) | 9 |
 | `arc_a_r`, `arc_a_w` | setup and hold of `A` in read mode (`GWEN`=1) and write mode (`GWEN`=0) | 11, 19 |
 | `arc_cen_r`, `arc_cen_w` | setup and hold of `CEN` in read and write mode | 14, 17 |
 | `arc_gwen_r`, `arc_gwen_w` | setup and hold of `GWEN` in read (`GWEN`=1) and write (`GWEN`=0) mode | 14, 17 |
@@ -123,12 +126,28 @@ graded rows; quote it, not hand-typed figures.
   in a fully covered window fails the corner. Available samples that show a
   wrong or undefined bit also fail the corner. Remaining gaps in evidence
   give an OPEN verdict.
+- Q transition (`clkq_slew_c<load>`): the same read windows. In a window a
+  `Q` bit's edge is one crossing of each level -- 10 %, 50 % and 90 % of the
+  corner's own VDD -- all in the read's direction and in time order (10 %,
+  50 %, 90 % for a rise, the reverse for a fall); the edge's transition is
+  `t90 - t10` for a rise and `t10 - t90` for a fall. Its delay is the 50 %
+  crossing after the CLK edge. Within a bounded read a wrong-way crossing, a second
+  crossing of a level, or thresholds crossed out of order or at the same
+  time make the edge *ambiguous*. The grader lists each such edge and its
+  crossings. If one level covers the window and has no crossing, the edge
+  is *missing* even when another level is truncated. Other incomplete
+  series leave the edge unmeasured. An ambiguous or missing edge fails the
+  corner. With only unmeasured edges outstanding, the verdict is OPEN.
+  The record gives the smallest and largest paired transition over all bits
+  and reads. The Liberty view uses the largest transition at each load.
 - A bit is defined only if its sample is strictly below 0.2 x or strictly
   above 0.8 x the corner's own VDD (the shared `sim/lib/klt_bench.py` rule); a
   sample at either threshold or between them, or an unmeasured one, never
   passes. `D` / `WEN` trials apply the rule to each bit's own sample.
 - `Q` load 20 fF per bit (the load every macro bench in this repo uses) in
-  every deck; `clkq_c100` repeats the CLK-to-Q deck at 100 fF.
+  every deck; `clkq_c100` repeats the CLK-to-Q deck at 100 fF, and each
+  `clkq_slew_c<load>` deck repeats it at its own load to collect the
+  transition.
 - Input slew 0.1 ns 0-100 % on every pin and on `CLK`.
 
 ## Grading and re-run
@@ -208,8 +227,16 @@ physical evidence.
 
 ## Records
 
+**Clarification to record [20261221-161745-b8267667](records/20261221-161745-b8267667.md).**
+The Transition condition gives the rising-edge subtraction. For a falling
+edge, the 90 % crossing precedes the 10 % crossing, so the measured duration
+is `t10 - t90`. The grader already uses that order, and the positive fall
+transition values in the record are correct. The original record is
+preserved as append-only evidence.
+
 | Record | Result |
 |---|---|
 | `records/20261207-002231-6b85c777.md` | first campaign (243 corner-runs): CLK-to-Q 2.485 .. 5.845 ns rising and 2.466 .. 5.795 ns falling at 24 of 27 corners with the 20 fF load; every measured corner of every arc puts the capture window after the external edge -- `D` and `WEN` resolve it to 0.1 ns (`D`: `-0.70 < T_su <= -0.30` and `+0.20 < T_h <= +0.70` ns; `WEN`: `-0.50 < T_su <= -0.20` and `+0.30 < T_h <= +0.60` ns, each over the corners it measured), `A`, `CEN` and `GWEN` confirm `-0.75 < T_su <= 0` and `0 < T_h <= +0.75` ns in read and write mode; `CLK` high / low widths reused from `sim/min-clock-pulse`. Collection stopped at the campaign's time box: 3 to 12 corners per deck are explicit not-collected rows (fleet capacity), `clkq_c100` was not run |
 | `records/20261207-161405-0f6deee1.md` | follow-up collection (100 corner-runs): the 73 corner-runs the first record lists as not collected, re-collected from requests that hold only those pairs, and the 100 fF `Q` load point at all 27 corners; every deck is now 27 of 27 with no failed or unmeasured corner. CLK-to-Q over 27 corners: 2.485 .. 5.845 ns rising and 2.466 .. 5.795 ns falling at 20 fF, 2.888 .. 6.691 ns rising and 2.843 .. 6.544 ns falling at 100 fF; every measured corner of every arc still puts the capture window after the external edge -- `D`: `-0.70 < T_su <= -0.60` .. `-0.40 < T_su <= -0.30` and `+0.20 < T_h <= +0.30` .. `+0.60 < T_h <= +0.70` ns, `WEN`: `-0.70 < T_su <= -0.60` .. `-0.30 < T_su <= -0.20` and `+0.30 < T_h <= +0.40` .. `+0.60 < T_h <= +0.70` ns (each range over the 27 corners' brackets), `A`, `CEN` and `GWEN` confirm `-0.75 < T_su <= 0` and `0 < T_h <= +0.75` ns in read and write mode at every corner; `CLK` high / low widths reused from `sim/min-clock-pulse`. The tables are the merged 27-corner view of both collections, and a `Sources` table names the report behind every corner |
+| `records/20261221-161745-b8267667.md` | Q transition collection (54 corner-runs, issue #838): the two `clkq_slew_c<load>` decks, the CLK-to-Q deck's circuit, stimulus and load with every `Q` bit's crossing series collected at 10 %, 50 % and 90 % of VDD, at all 27 corners; every corner pairs all 160 edges with 0 ambiguous, 0 missing and 0 unmeasured edges. The 10-90 % `Q` transition spans 0.272 .. 0.567 ns rising and 0.236 .. 0.487 ns falling at 20 fF, 1.136 .. 2.366 ns rising and 0.947 .. 1.923 ns falling at 100 fF; the 50 % crossings collected beside them give the same CLK-to-Q delays as `20261207-161405-0f6deee1` at every corner (largest absolute difference 0.000 ns at 3 decimals), so the transitions are measured on the arc whose delay that record states |
 | `records/20261221-162319-8bb55827.md` | the `arc_d_zero` deck (issue #840, 27 corner-runs, one request): the two `D` transitions the first two records list as not exercised. The word is written all ones and read back, the edge must capture zeros, and a read tells a missed write from a captured one. Every corner is a complete sweep with two clean brackets and no precondition miss: setup of a falling `D` closes at -0.60 .. -0.20 ns (open end -0.70 .. -0.30 ns) and hold of a rising `D` at +0.40 .. +0.80 ns (open end +0.30 .. +0.70 ns) over the 27 corners; 207 min of simulation. Same DUT bytes, reduced array, 20 fF `Q` load, 0.1 ns slew and offset grid as `arc_d`, whose rising-setup and falling-hold brackets stand as recorded; the reduced-array and one-offset-per-bit limits apply unchanged |

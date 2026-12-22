@@ -19,16 +19,18 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   names no pin, that carries two tables of one kind, a table whose values are
   not numbers or whose shape disagrees with its template, or an attribute
   this checker does not know;
-* a timing check the acceptance criteria list and the file lacks: clock-to-Q,
-  setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and the
-  minimum ``CLK`` pulse width;
+* a timing check the acceptance criteria list and the file lacks: clock-to-Q
+  delay and transition on ``Q``, setup and hold on ``A`` / ``D`` / ``CEN`` /
+  ``GWEN`` / ``WEN``, and the minimum ``CLK`` pulse width;
 * a value the coverage report does not trace to a record row. Every table in
   the file must be one entry of the report (same pin, type, ``when`` and
   table, each index axis and the numbers). The cited cell must belong to that
-  corner's row and, for CLK-to-Q, to the table's edge column. Its conservative
-  end -- the closed end of a bracket, the last crossing, the smallest width
-  that passed -- must give the number in the file, and the row must be a
-  clean PASS by this checker's own reading of it;
+  corner's row and, for a CLK-to-Q table, to the table's edge column of its
+  own record -- the timing record's for a delay, the transition record's for
+  a transition. Its conservative end -- the closed end of a bracket, the
+  last crossing, the largest transition, the smallest width that passed --
+  must give the number in the file, and the row must be a clean PASS by this
+  checker's own reading of it;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * a shipped corner that does not account for the two ``arc_d_zero`` tables
@@ -45,8 +47,8 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
 Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 
     python3 views/check_liberty.py [--out-dir DIR] [--timing-record PATH]
-                                   [--pulse-record PATH] [--d-zero-record PATH]
-                                   [--fresh]
+                                   [--pulse-record PATH] [--slew-record PATH]
+                                   [--d-zero-record PATH] [--fresh]
 """
 
 from __future__ import annotations
@@ -87,10 +89,17 @@ MODEL = ROOT / "views" / "sram_256x32.v"
 DECISION = ROOT / "spec" / "macro-interface-decision.md"
 TIMING_TYPES = ("setup_rising", "hold_rising", "rising_edge", "min_pulse_width")
 TIMING_ATTRS = ("related_pin", "timing_type", "timing_sense", "when")
-TABLES = ("rise_constraint", "fall_constraint", "cell_rise", "cell_fall")
+TABLES = (
+    "rise_constraint",
+    "fall_constraint",
+    "cell_rise",
+    "cell_fall",
+    "rise_transition",
+    "fall_transition",
+)
 PIN_ATTRS = ("direction", "bus_type", "timing", "clock")
 REQUIRED_CHECKS = {
-    ("Q", "rising_edge"): ("cell_rise", "cell_fall"),
+    ("Q", "rising_edge"): ("cell_rise", "cell_fall", "rise_transition", "fall_transition"),
     ("CLK", "min_pulse_width"): ("rise_constraint", "fall_constraint"),
     **{
         (pin, kind): ()
@@ -111,6 +120,29 @@ CLKQ_HEAD = [
     "verdict",
 ]
 CLKQ_COLUMNS = {"cell_rise": 2, "cell_fall": 3}
+SLEW_HEAD = [
+    "Corner",
+    "words",
+    "Q rise transition (ns)",
+    "Q fall transition (ns)",
+    "50 % delay rise (ns)",
+    "50 % delay fall (ns)",
+    "edges paired",
+    "ambiguous edges",
+    "missing crossings",
+    "unmeasured edges",
+    "verdict",
+]
+SLEW_COLUMNS = {"rise_transition": 2, "fall_transition": 3}
+# The two columns of the measured Q transition table, in load order (pF).
+SLEW_LOAD_DECKS = [
+    (Decimal("0.020"), "clkq_slew_c20"),
+    (Decimal("0.100"), "clkq_slew_c100"),
+]
+SLEW_DECKS = tuple(deck for _, deck in SLEW_LOAD_DECKS)
+# A Q table is a delay of the timing record or a transition of the
+# transition record, and is read from that record's own edge column.
+Q_RECORD_COLUMNS = {"timing_record": CLKQ_COLUMNS, "slew_record": SLEW_COLUMNS}
 PULSE_HEAD = [
     "Corner",
     "min CLK high (ns)",
@@ -131,7 +163,7 @@ D_ZERO_TABLES = {
 }
 # Which record a coverage entry's `record_file` names, by the kind of row it
 # cites: a setup/hold or CLK-to-Q deck row, or a pulse row.
-DECK_RECORDS = ("timing_record", "d_zero_record")
+DECK_RECORDS = ("timing_record", "slew_record", "d_zero_record")
 
 
 class LibertyError(ValueError):
@@ -339,6 +371,7 @@ def spec_corners() -> dict[str, tuple[str, str]]:
 _HEADING = re.compile(r"^ {0,3}(#{1,4})([ \t].*|$)")
 _BRACKET = re.compile(r"^([+-]?\d+\.\d{2}) < T_(su|h) <= ([+-]?\d+\.\d{2}) ns$")
 _CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+))?$")
+_SLEW_SPAN = re.compile(r"(\d+\.\d+)\.\.(\d+\.\d+)")
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 
 
@@ -374,9 +407,15 @@ def record_tables(path: Path) -> RecordTables:
     return out
 
 
-def conservative(record: str) -> Decimal:
+def conservative(record: str, *, transition: bool = False) -> Decimal:
     """The number a view may write for a record cell: the closed end of a
-    bracket, the last crossing's maximum, the width the pulse table states."""
+    bracket, the last crossing's maximum, the width the pulse table states.
+    A transition is the maximum of one ordered span of paired edges."""
+    if transition:
+        maximum = transition_max(record)
+        if maximum is None:
+            raise LibertyError(f"not an ordered transition span: {record!r}")
+        return maximum
     for pattern, keep in (
         (_BRACKET, lambda m: m.group(3)),
         (_CROSSING, lambda m: m.group(4) or m.group(2)),
@@ -388,6 +427,13 @@ def conservative(record: str) -> Decimal:
     raise LibertyError(f"not a record cell this checker can read: {record!r}")
 
 
+def transition_max(cell: str) -> Decimal | None:
+    m = _SLEW_SPAN.fullmatch(cell)
+    if m and Decimal(m.group(1)) <= Decimal(m.group(2)):
+        return Decimal(m.group(2))
+    return None
+
+
 def clean_bracket(kind: str, cell: str) -> bool:
     m = _BRACKET.fullmatch(cell)
     return bool(m) and m.group(2) == kind and Decimal(m.group(1)) < Decimal(m.group(3))
@@ -395,9 +441,11 @@ def clean_bracket(kind: str, cell: str) -> bool:
 
 def row_is_clean(table: dict, row: list[str]) -> bool:
     """Whether a per-corner row is a clean PASS by this checker's own reading:
-    a CLK-to-Q row with every arc timed, no glitch and verdict PASS; an arc
-    row with a complete sweep and two clean brackets. Per parsed record,
-    :meth:`RecordTables.is_clean` answers this once for each table and corner."""
+    a CLK-to-Q row with every arc timed, no glitch and verdict PASS; a
+    transition row with every edge paired, no ambiguous or missing edge and
+    verdict PASS; an arc row with a complete sweep and two clean brackets. Per
+    parsed record, :meth:`RecordTables.is_clean` answers this once for each
+    table and corner."""
     if table["head"] == CLKQ_HEAD:
         if len(row) != len(CLKQ_HEAD):
             return False
@@ -409,6 +457,18 @@ def row_is_clean(table: dict, row: list[str]) -> bool:
             and re.fullmatch(r"(\d+)/\1", arcs) is not None
             and _CROSSING.fullmatch(rise)
             and _CROSSING.fullmatch(fall)
+        )
+    if table["head"] == SLEW_HEAD:
+        if len(row) != len(SLEW_HEAD):
+            return False
+        _, words, rise, fall, _d_rise, _d_fall, paired, ambiguous, missing, unmeasured, verdict = row
+        return (
+            verdict == "PASS"
+            and words.startswith("PASS (")
+            and ambiguous == missing == unmeasured == "0"
+            and paired == "160/160"  # Five timed reads of all 32 Q bits.
+            and transition_max(rise) is not None
+            and transition_max(fall) is not None
         )
     return (
         len(row) == 4
@@ -440,10 +500,10 @@ class RecordTables(dict[str, dict]):
 
 
 def deck_row(
-    tables: dict[str, dict], deck: str, cid: str
+    records: dict[str, dict], deck: str, cid: str
 ) -> tuple[dict | None, list[str] | None]:
-    """``(deck table, the corner's row)`` of a timing record."""
-    table = tables.get(deck)
+    """``(deck table, the corner's row)`` from the selected record."""
+    table = records.get(deck)
     return (table, table["rows"].get(cid)) if table else (None, None)
 
 
@@ -809,16 +869,17 @@ def check_traced(
     entry: dict,
     timing: RecordTables,
     pulse: dict[str, dict],
+    slew: RecordTables,
     d_zero: RecordTables,
 ) -> list[str]:
     """Every value of one shipped corner's coverage entry is the conservative
     end of a cell in that corner's own row of the record it cites, and that
-    row is a clean PASS (a CLK-to-Q or setup/hold row) or a self-consistent
-    pulse axis by this checker's own reading. A table cites the record its
-    deck is in: an `arc_d_zero` table the `d_zero` record and no other table
-    that one."""
+    row is a clean PASS (a CLK-to-Q, transition or setup/hold row) or a
+    self-consistent pulse axis by this checker's own reading. A table cites
+    the record its deck is in: an `arc_d_zero` table the `d_zero` record and
+    no other table that one."""
     cid, errors = entry["corner_id"], []
-    deck_records = {"timing_record": timing, "d_zero_record": d_zero}
+    deck_records = {"timing_record": timing, "slew_record": slew, "d_zero_record": d_zero}
     for t in entry["tables"]:
         n = len(t["values"])
         if not (n and len(t["record"]) == len(t["deck"]) == n):
@@ -827,13 +888,27 @@ def check_traced(
             )
             continue
         record_file = t["record_file"]
-        clkq_column = CLKQ_COLUMNS.get(t["table"])
-        if clkq_column is not None and record_file != "timing_record":
+        columns = Q_RECORD_COLUMNS.get(record_file, {})
+        clkq_column = columns.get(t["table"])
+        if t["table"] in (*CLKQ_COLUMNS, *SLEW_COLUMNS) and clkq_column is None:
+            transition = t["table"] in SLEW_COLUMNS
             errors.append(
-                f"{cid}: {t['pin']} {t['table']} requires timing_record for CLK-to-Q, "
-                f"got {record_file!r}"
+                f"{cid}: {t['pin']} {t['table']} requires "
+                f"{'slew_record' if transition else 'timing_record'} for "
+                f"{'the Q transition' if transition else 'CLK-to-Q'}, got {record_file!r}"
             )
             continue
+        if t["table"] in SLEW_COLUMNS:
+            try:
+                loads = [Decimal(str(load)) for load in t["index_2"]]
+            except (KeyError, TypeError, InvalidOperation):
+                loads = []
+            if len(loads) != n or list(zip(loads, t["deck"])) != SLEW_LOAD_DECKS:
+                errors.append(
+                    f"{cid}: Q {t['table']} requires clkq_slew_c20 at 0.020 pF and "
+                    f"clkq_slew_c100 at 0.100 pF, got {t['deck']} at {t.get('index_2')}"
+                )
+                continue
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
@@ -856,20 +931,26 @@ def check_traced(
                         f"{cid}: {t['pin']} {t['table']} is written from a pulse axis whose width does not follow from its map: {row}"
                     )
             elif record_file in DECK_RECORDS:
-                if (record_file == "d_zero_record") != (deck == D_ZERO_DECK):
+                expected_source = (
+                    "d_zero_record" if deck == D_ZERO_DECK
+                    else "slew_record" if deck in SLEW_DECKS
+                    else "timing_record"
+                )
+                if record_file != expected_source:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites {deck} in {record_file}, which is not the record of that deck"
                     )
                     continue
                 table, row = deck_row(deck_records[record_file], deck, cid)
                 if row is None:
+                    which = "transition record" if record_file == "slew_record" else record_file.replace("_", " ")
                     errors.append(
-                        f"{cid}: {t['pin']} {t['table']} cites {deck}, which has no row for this corner in the "
-                        f"{record_file.replace('_', ' ')}"
+                        f"{cid}: {t['pin']} {t['table']} cites {deck}, which has no row for this corner in the {which}"
                     )
                     continue
                 if clkq_column is not None:
-                    if table["head"] != CLKQ_HEAD or len(row) != len(CLKQ_HEAD):
+                    head = SLEW_HEAD if record_file == "slew_record" else CLKQ_HEAD
+                    if table["head"] != head or len(row) != len(head):
                         errors.append(
                             f"{cid}: {t['pin']} {t['table']} requires a {deck} row "
                             "with the expected CLK-to-Q columns"
@@ -878,7 +959,7 @@ def check_traced(
                     if record != row[clkq_column]:
                         errors.append(
                             f"{cid}: {t['pin']} {t['table']} cites {record!r}, "
-                            f"but the {CLKQ_HEAD[clkq_column]} column of {deck} contains {row[clkq_column]!r}"
+                            f"but the {head[clkq_column]} column of {deck} contains {row[clkq_column]!r}"
                         )
                         continue
                 elif row.count(record) != 1:
@@ -902,30 +983,43 @@ def check_traced(
                 )
                 continue
             try:
-                if conservative(record) != Decimal(value):
+                expected = conservative(record, transition=t["table"] in SLEW_COLUMNS)
+                if expected != Decimal(value):
                     errors.append(
-                        f"{cid}: {t['pin']} {t['table']} writes {value}, but the conservative end of {record!r} is {conservative(record)}"
+                        f"{cid}: {t['pin']} {t['table']} writes {value}, but the conservative end of {record!r} is {expected}"
                     )
             except (LibertyError, InvalidOperation) as exc:
                 errors.append(f"{cid}: {t['pin']} {t['table']}: {exc}")
     return errors
 
 
-def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
+def check_omitted(entry: dict, timing: RecordTables, slew: RecordTables) -> list[str]:
     """An omitted corner names, for each deck it lacks, cells of its own row
     (each behind its column title) -- and each deck's row is indeed not a
-    clean PASS, or the deck has no table in the record at all."""
+    clean PASS, or the deck has no table in its designated record."""
     cid, errors = entry["corner_id"], []
     missing = entry.get("missing")
     if not isinstance(missing, dict) or not missing:
         return [f"{cid}: omitted without a reason"]
     for deck, reason in missing.items():
         parts = reason.split(" | ") if isinstance(reason, str) else []
-        table, row = deck_row(timing, deck, cid)
+        records = slew if deck in SLEW_DECKS else timing
+        table, row = deck_row(records, deck, cid)
         if table is None:
-            if row is not None or not reason.startswith(
-                f"no `{deck}` table in the record"
-            ):
+            summary_row = (
+                records.get("Decks and collection", {}).get("rows", {}).get(deck)
+            )
+            expected = f"`{deck}` is not in the record"
+            if summary_row is not None:
+                status = next(
+                    (
+                        cell for cell in summary_row
+                        if cell.startswith("pass ") or cell == "not run"
+                    ),
+                    None,
+                )
+                expected = f"no `{deck}` table in the record ({status})" if status else None
+            if not isinstance(reason, str) or reason != expected:
                 errors.append(
                     f"{cid}: omitted for {deck} as absent, but the reason is {reason!r}"
                 )
@@ -939,7 +1033,7 @@ def check_omitted(entry: dict, timing: RecordTables) -> list[str]:
             )
         if not parts:
             errors.append(f"{cid}: omitted for {deck} without a reason")
-        elif timing.is_clean(table, cid):
+        elif records.is_clean(table, cid):
             errors.append(
                 f"{cid}: omitted for {deck} although its row is a clean PASS: {row}"
             )
@@ -1038,7 +1132,11 @@ def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
 
 
 def check_coverage(
-    report: dict, lib_dir: Path, timing: RecordTables, pulse: dict[str, dict]
+    report: dict,
+    lib_dir: Path,
+    timing: RecordTables,
+    pulse: dict[str, dict],
+    slew: RecordTables,
 ) -> list[str]:
     """The report is the ratified matrix split once each into shipped corners
     with a file and omitted corners with their rows' own text."""
@@ -1070,21 +1168,24 @@ def check_coverage(
             f"liberty/ holds {len(files)} files, the coverage report ships {len(want)}: {sorted(set(files) ^ set(want))[:6]} differ"
         )
     for o in report.get("omitted", []):
-        errors += check_omitted(o, timing)
-    decks = {
-        h: t
-        for h, t in timing.items()
-        if t["head"]
-        and t["head"][0] == "Corner"
-        and ("words" in t["head"] or "sweep" in t["head"])
-    }
+        errors += check_omitted(o, timing, slew)
+    decks = [
+        (records, heading, table)
+        for records, transition in ((timing, False), (slew, True))
+        for heading, table in records.items()
+        if (heading in SLEW_DECKS) == transition
+        and heading != D_ZERO_DECK
+        and table["head"]
+        and table["head"][0] == "Corner"
+        and ("words" in table["head"] or "sweep" in table["head"])
+    ]
     for s in report.get("shipped", []):
         cid = s.get("corner_id")
         if not s.get("tables"):
             errors.append(f"{cid}: shipped with no tables")
-        for heading, table in decks.items():
+        for records, heading, table in decks:
             row = table["rows"].get(cid)
-            if row is not None and not timing.is_clean(table, cid):
+            if row is not None and not records.is_clean(table, cid):
                 errors.append(
                     f"{cid}: shipped although its {heading} row is not a clean PASS: {row[1:]}"
                 )
@@ -1120,6 +1221,7 @@ def validate_out_dir(
     pulse: Path | None = None,
     delivered: DeliveredFiles | None = None,
     d_zero: Path | None = None,
+    slew: Path | None = None,
 ) -> tuple[list[str], str | None]:
     """Every failure of the views under `out_dir` and, when there is none, the
     PASS line the CLI prints -- both from the one coverage report the checks
@@ -1137,21 +1239,23 @@ def validate_out_dir(
     if not isinstance(sources, dict) or not {
         "timing_record",
         "pulse_record",
+        "slew_record",
         "d_zero_record",
     } <= set(sources):
         return [
-            f"{report_path}: names no timing_record, pulse_record and d_zero_record"
+            f"{report_path}: names no timing_record, slew_record, pulse_record and d_zero_record"
         ], None
     errors = []
     try:
         spec, (pins, directions) = spec_corners(), expected_pins()
         timing_tables = record_tables(timing or ROOT / sources["timing_record"])
         pulse_tables = record_tables(pulse or ROOT / sources["pulse_record"])
+        slew_tables = record_tables(slew or ROOT / sources["slew_record"])
         d_zero_tables = record_tables(d_zero or ROOT / sources["d_zero_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
-    errors += check_coverage(report, out_dir / LIB_SUBDIR, timing_tables, pulse_tables)
+    errors += check_coverage(report, out_dir / LIB_SUBDIR, timing_tables, pulse_tables, slew_tables)
     for entry in report.get("shipped", []):
         path = out_dir / str(entry.get("file", ""))
         try:
@@ -1161,7 +1265,7 @@ def validate_out_dir(
             continue
         try:
             errors += check_lib(text, path, entry, area, spec, pins, directions)
-            errors += check_traced(entry, timing_tables, pulse_tables, d_zero_tables)
+            errors += check_traced(entry, timing_tables, pulse_tables, slew_tables, d_zero_tables)
             errors += check_unmeasured(entry, d_zero_tables)
         except (KeyError, TypeError, ValueError, IndexError) as exc:
             errors.append(
@@ -1182,6 +1286,7 @@ def check_fresh(
     pulse: Path | None,
     delivered: DeliveredFiles | None = None,
     d_zero: Path | None = None,
+    slew: Path | None = None,
 ) -> list[str]:
     """Regenerate twice into scratch directories and compare byte for byte
     with the delivered files under `out_dir` -- every file directly in its
@@ -1192,6 +1297,16 @@ def check_fresh(
     deterministic."""
     delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
+    if timing is None or slew is None:
+        # Follow the same cited delay and transition records as validate_out_dir.
+        # The report's bytes are already cached during a --fresh CLI invocation.
+        try:
+            sources = json.loads(delivered.text(out_dir / COVERAGE_REPORT))["sources"]
+            timing = timing or ROOT / sources["timing_record"]
+            slew = slew or ROOT / sources["slew_record"]
+        except (OSError, ValueError, KeyError, TypeError):
+            # A missing or malformed report will fail the byte comparison.
+            pass
     with (
         tempfile.TemporaryDirectory() as first,
         tempfile.TemporaryDirectory() as second,
@@ -1202,6 +1317,7 @@ def check_fresh(
             for flag, override in (
                 ("--timing-record", timing),
                 ("--pulse-record", pulse),
+                ("--slew-record", slew),
                 ("--d-zero-record", d_zero),
             ):
                 if override is not None:
@@ -1256,6 +1372,11 @@ def main(argv=None) -> int:
         help="read this pulse record instead of the committed one",
     )
     ap.add_argument(
+        "--slew-record",
+        type=Path,
+        help="read this transition record instead of the committed one",
+    )
+    ap.add_argument(
         "--d-zero-record",
         type=Path,
         help="read this arc_d_zero record instead of the committed one",
@@ -1268,11 +1389,11 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     delivered = DeliveredFiles()
     errors, summary = validate_out_dir(
-        a.out_dir, a.timing_record, a.pulse_record, delivered, a.d_zero_record
+        a.out_dir, a.timing_record, a.pulse_record, delivered, a.d_zero_record, slew=a.slew_record
     )
     if a.fresh:
         errors += check_fresh(
-            a.out_dir, a.timing_record, a.pulse_record, delivered, a.d_zero_record
+            a.out_dir, a.timing_record, a.pulse_record, delivered, a.d_zero_record, slew=a.slew_record
         )
     for error in errors:
         print(f"FAIL: {error}")

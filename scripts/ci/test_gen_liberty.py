@@ -3,6 +3,7 @@
 
 Both run on the committed records (no PDK, no klt, no ngspice): the generator
 reads ``sim/macro-timing/records/20261207-161405-0f6deee1.md``,
+``sim/macro-timing/records/20261221-161745-b8267667.md``,
 ``sim/min-clock-pulse/records/20261115-010427-185a422.md`` and the
 ``arc_d_zero`` record ``sim/macro-timing/records/20261221-162319-8bb55827.md``
 into a scratch directory, and every test but the first changes one thing in a
@@ -34,7 +35,13 @@ rule that must catch it:
   record of another deck;
 * a corner lacking a clean PASS row for one deck is omitted with the cells of
   its own row, never dropped and never back-filled; the first timing record
-  (no 100 fF deck, 73 not-collected rows) ships nothing and says why;
+  (no 100 fF deck, 73 not-collected rows) ships nothing and says why, and so
+  does a transition record whose deck ran with an ambiguous edge or not at
+  all;
+* the ``Q`` transitions (issue #838) are the transition record's own numbers,
+  the largest paired edge of each corner's row at each load, cited to that
+  record -- which must state the timing record's circuit and the levels the
+  columns are read at -- and never to a delay cell;
 * a record whose shape changed -- a duplicated or missing corner, a renamed
   column, a summary that disagrees with its table, an empty bracket, a deck
   that no longer exercises the pinned transition, a missing provenance line --
@@ -91,10 +98,12 @@ rule that must catch it:
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
 * OpenSTA (``views/check_liberty_sta.py``, when ``openroad`` and the PDK are
-  installed) reads a view, uses its numbers, and refuses a changed number or
-  a pin missing from the Liberty but present in the LEF; it uses the
-  rising-``D`` hold number of ``arc_d_zero`` in write mode, and at a corner
-  that lists the deck's tables as unmeasured it reports no check for them.
+  installed) reads a view, uses its numbers, and refuses a changed number, a
+  changed ``Q`` transition (the slew OpenSTA propagates to the output port
+  is read against the table) or a pin missing from the Liberty but present
+  in the LEF; it uses the rising-``D`` hold number of ``arc_d_zero`` in write
+  mode, and at a corner that lists the deck's tables as unmeasured it reports
+  no check for them.
 
 Run: python3 scripts/ci/test_gen_liberty.py   (or via `npm run test`)
 """
@@ -128,6 +137,7 @@ import liberty_corner as lc  # noqa: E402
 TIMING = ROOT / gl.TIMING_RECORD
 FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
 PULSE = ROOT / gl.PULSE_RECORD
+SLEW = ROOT / gl.SLEW_RECORD
 D_ZERO = ROOT / gl.D_ZERO_RECORD
 FOUNDRY_LIBS = Path.home() / ".ciel/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/lib"
 try:
@@ -141,7 +151,7 @@ AREA = "413782.6612"
 
 
 def generate(
-    out: Path, timing: Path, pulse: Path, d_zero: Path | None = None
+    out: Path, timing: Path, pulse: Path, slew: Path, d_zero: Path | None = None
 ) -> subprocess.CompletedProcess:
     """One run of the generator's CLI; `d_zero` overrides the committed
     `arc_d_zero` record, which the generator reads when none is given."""
@@ -155,6 +165,8 @@ def generate(
             str(timing),
             "--pulse-record",
             str(pulse),
+            "--slew-record",
+            str(slew),
         ]
         + ([] if d_zero is None else ["--d-zero-record", str(d_zero)]),
         capture_output=True,
@@ -257,20 +269,26 @@ class Scratch(unittest.TestCase):
         self,
         timing: Path = TIMING,
         pulse: Path = PULSE,
+        slew: Path = SLEW,
         name: str = "out",
         d_zero: Path | None = None,
     ) -> Path:
         out = self.tmp / name
-        proc = generate(out, timing, pulse, d_zero)
+        proc = generate(out, timing, pulse, slew, d_zero)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return out
 
     def assert_fails(
-        self, timing: Path, pulse: Path, *words: str, d_zero: Path | None = None
+        self,
+        timing: Path,
+        pulse: Path,
+        *words: str,
+        slew: Path = SLEW,
+        d_zero: Path | None = None,
     ) -> None:
         self.n += 1
         out = self.tmp / f"must-fail-{self.n}"
-        proc = generate(out, timing, pulse, d_zero)
+        proc = generate(out, timing, pulse, slew, d_zero)
         self.assertEqual(proc.returncode, 1, proc.stdout)
         for word in words:
             self.assertIn(word, proc.stdout)
@@ -338,12 +356,16 @@ def coverage(out: Path) -> dict:
 
 
 def diagnostics(
-    out: Path, timing: Path, pulse: Path, d_zero: Path | None = None
+    out: Path,
+    timing: Path,
+    pulse: Path,
+    d_zero: Path | None = None,
+    slew: Path | None = None,
 ) -> list[str]:
     """The checker's diagnostics for the views under `out`, without the PASS
-    line a clean run pairs with them; `d_zero` overrides the `arc_d_zero`
-    record the coverage report names."""
-    return cl.validate_out_dir(out, timing, pulse, d_zero=d_zero)[0]
+    line a clean run pairs with them; `d_zero` and `slew` override the
+    `arc_d_zero` and transition records the coverage report names."""
+    return cl.validate_out_dir(out, timing, pulse, d_zero=d_zero, slew=slew)[0]
 
 
 ARC_D, ARC_WEN = "#### `arc_d`", "#### `arc_wen`"
@@ -429,6 +451,7 @@ class GeneratorTest(Scratch):
             report["sources"],
             {
                 "timing_record": gl.TIMING_RECORD,
+                "slew_record": gl.SLEW_RECORD,
                 "pulse_record": gl.PULSE_RECORD,
                 "d_zero_record": gl.D_ZERO_RECORD,
                 "interface_decision": gl.INTERFACE_DECISION,
@@ -534,6 +557,356 @@ class GeneratorTest(Scratch):
         for lib in (out / gl.LIB_SUBDIR).glob("*.lib"):
             self.assertTrue(lib.read_text().isascii(), lib.name)
 
+    def test_transition_tables_are_the_slowest_edge_of_the_transition_record(self):
+        """`rise_transition` / `fall_transition` are the transition record's
+        own numbers: each value is the largest paired transition of its
+        corner's row at that load, cited to that very cell, that deck and the
+        transition record -- never to a delay cell, and the Liberty file
+        carries them on the read-mode Q arc at the delay tables' indexes."""
+        out = self.gen()
+        record = cl.record_tables(SLEW)
+        report = coverage(out)
+        self.assertEqual(report["characterization"]["transition_threshold"], "10 % and 90 % of the corner's own VDD, the same Q bit's own edge in one read")
+        self.assertEqual(report["characterization"]["written_end"]["transition"], "largest 10-90 % transition, slowest bit and read")
+        for entry in report["shipped"]:
+            cid = entry["corner_id"]
+            text = (out / entry["file"]).read_text()
+            q = text[text.index("    bus (Q)") : text.index("    pg_pin (VDD)")]
+            self.assertEqual(q.count("timing () {"), 1, cid)
+            for table, column in cl.SLEW_COLUMNS.items():
+                t = next(t for t in entry["tables"] if t["table"] == table)
+                self.assertEqual(
+                    (t["pin"], t["timing_type"], t["when"], t["record_file"], t["deck"], t["index_1"], t["index_2"]),
+                    ("Q", "rising_edge", gl.CLKQ_WHEN, "slew_record", list(gl.SLEW_DECKS), [gl.INPUT_SLEW_NS], list(gl.CLKQ_LOAD_PF.values())),
+                    (cid, table),
+                )
+                self.assertEqual(len(t["values"]), 2)
+                for value, cell, deck in zip(t["values"], t["record"], t["deck"], strict=True):
+                    row = record[deck]["rows"][cid]
+                    self.assertEqual(cell, row[column], (cid, table, deck))
+                    lo, hi = cell.split("..")
+                    self.assertLessEqual(Decimal(lo), Decimal(hi))
+                    self.assertEqual(Decimal(value), Decimal(hi), (cid, table, deck))
+                self.assertIn(f'{table} (clk_to_q) {{\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("' + ", ".join(t["values"]) + '");', q)
+                self.assertNotIn(f"{table} (scalar)", q)
+        tt = (out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib").read_text()
+        self.assertIn('rise_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.377, 1.581");', tt)
+        self.assertIn('fall_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.320, 1.273");', tt)
+        self.assertNotIn("zero slew", tt)
+
+    def test_transition_override_is_cited_in_both_artifacts(self):
+        """A changed measured value must trace to the selected record, even
+        when the checker receives only the output directory."""
+        mutated = self.rewritten(SLEW, [("0.377..0.377", "0.377..0.400")])
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            local = Path(directory) / "transition-record.md"
+            shutil.copyfile(mutated, local)
+            for record, citation in (
+                (mutated, str(mutated.resolve())),
+                (local, local.relative_to(ROOT).as_posix()),
+            ):
+                with self.subTest(record=record):
+                    out = self.gen(slew=record)
+                    report = coverage(out)
+                    self.assertEqual(report["sources"]["slew_record"], citation)
+                    for entry in report["shipped"]:
+                        text = (out / entry["file"]).read_text()
+                        self.assertIn(citation, text)
+                        self.assertNotIn(gl.SLEW_RECORD, text)
+                    tt = next(e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v")
+                    rise = next(t for t in tt["tables"] if t["table"] == "rise_transition")
+                    self.assertEqual(rise["values"], ["0.400", "1.581"])
+                    self.assertIn('values ("0.400, 1.581");', (out / tt["file"]).read_text())
+                    self.assertEqual(cli(cl, "--out-dir", out), (0, PASS_LINE.format(27, 0)))
+                    self.assertEqual(
+                        cli(cl, "--out-dir", out, "--fresh"),
+                        (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+                    )
+
+    def test_a_corner_with_bad_edges_is_omitted_with_its_own_cells(self):
+        """Collection can pass even when the grader finds bad edges. Keep the
+        collection summary intact and require coverage of the actual grade."""
+        cid = "ff_-40c_2.97v"
+        row = cl.record_tables(SLEW)["clkq_slew_c20"]["rows"][cid]
+        text = "| " + " | ".join(row) + " |"
+        clean = "| 160/160 | 0 | 0 | 0 | PASS |"
+        self.assertTrue(text.endswith(clean), text)
+        decks = ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")
+        cases = (
+            ("| 159/160 | 1 | 0 | 0 | FAIL |", "edges paired 159/160 | ambiguous edges 1"),
+            ("| 158/160 | 0 | 2 | 0 | FAIL |", "edges paired 158/160 | missing crossings 2"),
+        )
+        for broken, reason in cases:
+            with self.subTest(reason=reason):
+                mutated = self.rewritten(SLEW, [(text, text.replace(clean, broken))], decks)
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                omitted, = report["omitted"]
+                self.assertEqual(omitted["corner_id"], cid)
+                self.assertEqual(omitted["missing"], {"clkq_slew_c20": f"verdict FAIL | {reason}"})
+                self.assertFalse((out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(cid)}.lib").exists())
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+
+    def test_short_paired_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
+        cid = "ss_25c_3.30v"
+        deck = "clkq_slew_c20"
+        row = cl.record_tables(SLEW)[deck]["rows"][cid]
+        text = "| " + " | ".join(row) + " |"
+        for count in ("159/159", "0/0"):
+            with self.subTest(count=count):
+                mutated = self.rewritten(SLEW, [(text, text.replace("160/160", count))])
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                omitted, = report["omitted"]
+                self.assertEqual(omitted["corner_id"], cid)
+                self.assertEqual(omitted["missing"], {deck: f"edges paired {count}"})
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+                errors = diagnostics(ROOT / "views", TIMING, PULSE, slew=mutated)
+                self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
+    def test_malformed_transition_spans_omit_the_corner(self):
+        cid = "tt_25c_3.30v"
+        for deck in gl.SLEW_DECKS:
+            row = cl.record_tables(SLEW)[deck]["rows"][cid]
+            text = "| " + " | ".join(row) + " |"
+            for column in (2, 3):
+                for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
+                    with self.subTest(deck=deck, column=column, malformed=malformed):
+                        cells = row.copy()
+                        cells[column] = malformed
+                        mutated = self.rewritten(SLEW, [(text, "| " + " | ".join(cells) + " |")])
+                        out = self.gen(slew=mutated)
+                        report = coverage(out)
+                        self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                        omitted, = report["omitted"]
+                        self.assertEqual(omitted["corner_id"], cid)
+                        self.assertEqual(omitted["missing"], {deck: f"{gl.SLEW_HEAD[column]} {malformed}"})
+                        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+
+    def test_a_transition_record_of_another_circuit_fails_the_run(self):
+        """The transitions are written onto the delay arc only because they
+        were measured on the delay record's circuit: a transition record that
+        states another DUT, or no longer states the levels and the pairing
+        the transition columns are read by, fails the generator."""
+        self.assert_fails(TIMING, PULSE, "states the circuit", "design/netlist/sram_256x32.spice at 00000000", slew=self.rewritten(SLEW, [("at `8b483b6d`", "at `00000000`")]))
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            "no longer states",
+            "10 %, 50 % and 90 % of each corner's own VDD",
+            slew=self.rewritten(SLEW, [("10 %, 50 % and 90 % of each corner's own VDD", "10 %, 50 % and 90 % of VDD")]),
+        )
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            "no longer states",
+            "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
+            slew=self.rewritten(SLEW, [("the 90 % crossing of one bit's own edge minus that edge's 10 % crossing", "a 20-80 % transition")]),
+        )
+        summary = "| `clkq_slew_c20` | Q transition, Q load 20 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 182 |"
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            "clkq_slew_c20 reads",
+            "27 rows, 27 with values",
+            slew=self.rewritten(SLEW, [(summary, summary.replace("27 / 27 | pass 27", "26 / 27 | pass 26, not collected 1"))]),
+        )
+        head = "| " + " | ".join(cl.SLEW_HEAD) + " |"
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            "header is",
+            slew=self.rewritten(SLEW, [(head, head.replace("Q rise transition (ns)", "Q rise slew (ns)"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")),
+        )
+
+    def test_transition_record_preserves_reduced_array_population(self):
+        for old, new, expected in (
+            ("128 `bitcell_6t` each", "64 `bitcell_6t` each", "64 bitcell_6t each"),
+            ("other 61 rows", "other 29 rows", "other 29 rows"),
+        ):
+            with self.subTest(new=new):
+                mutated = self.rewritten(SLEW, [(old, new)])
+                self.assert_fails(
+                    TIMING, PULSE, "states the circuit", expected, slew=mutated
+                )
+                errors = cl.check_fresh(ROOT / "views", TIMING, PULSE, slew=mutated)
+                self.assertTrue(any("states the circuit" in e for e in errors), errors)
+
+    def test_mixed_records_read_each_deck_from_its_selected_source(self):
+        """One collection may contain both delay and transition tables.
+        Each source may also carry older measurements of the other kind."""
+        timing, slew = TIMING.read_text(), SLEW.read_text()
+        slew_summary = slew[
+            slew.index("### Decks and collection"):slew.index("### Characterization conditions")
+        ]
+        summary = [
+            line.replace(" | pass 27 |", " | 27 | pass 27 |")
+            for line in slew_summary.splitlines()
+            if line.startswith("| `clkq_slew_")
+        ]
+        transition = next(
+            line for line in slew.splitlines() if line.startswith("- **Transition**")
+        )
+        slew_tables = slew[
+            slew.index("#### `clkq_slew_c20`"):slew.index("### Collection note")
+        ]
+        mixed = self.tmp / "mixed.md"
+        mixed.write_text(
+            timing.replace(
+                "\n\nCorners measured per deck",
+                "\n" + "\n".join(summary) + "\n\nCorners measured per deck",
+            )
+            .replace("- **Loads**", transition + "\n- **Loads**")
+            .replace("#### Exercised patterns", slew_tables + "#### Exercised patterns")
+        )
+        baseline = coverage(self.gen(name="baseline"))
+        out = self.gen(timing=mixed, slew=mixed)
+        report = coverage(out)
+        self.assertEqual(report["shipped"], baseline["shipped"])
+        self.assertEqual(report["sources"]["timing_record"], str(mixed))
+        self.assertEqual(report["sources"]["slew_record"], str(mixed))
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+        )
+
+        # The timing record holds a bad slew row; the slew record holds the
+        # campaign's incomplete 20 fF delay table. Neither is authoritative
+        # for those decks when the other record is selected.
+        cid = "ff_-40c_2.97v"
+        row = "| " + " | ".join(cl.record_tables(SLEW)["clkq_slew_c20"]["rows"][cid]) + " |"
+        bad_slew = self.rewritten(mixed, [(row, row.replace("160/160", "159/160"))])
+        old_timing = FIRST_TIMING.read_text()
+        old_delay = old_timing[
+            old_timing.index("#### `clkq_c20`"):old_timing.index("#### Exercised patterns")
+        ]
+        complete_delay = timing[
+            timing.index("#### `clkq_c20`"):timing.index("#### `clkq_c100`")
+        ]
+        delay_summary = next(line for line in timing.splitlines() if line.startswith("| `clkq_c20` | CLK-to-Q"))
+        incomplete_summary = delay_summary.replace(
+            "27 / 27 | 24 + 3 | pass 27", "24 / 27 | 24 + 0 | pass 24, not collected 3"
+        )
+        bad_delay = self.rewritten(
+            mixed, [(complete_delay, old_delay), (delay_summary, incomplete_summary)]
+        )
+        out = self.gen(timing=bad_slew, slew=bad_delay)
+        report = coverage(out)
+        self.assertEqual(report["shipped"], baseline["shipped"])
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+        )
+
+        # Switching which mixed record supplies each kind makes the same
+        # four short rows authoritative. Coverage and its checker must
+        # follow the selected record in omissions too.
+        out = self.gen(timing=bad_delay, slew=bad_slew)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (23, 4))
+        omitted = {e["corner_id"]: e["missing"] for e in report["omitted"]}
+        self.assertEqual(omitted[cid], {"clkq_slew_c20": "edges paired 159/160"})
+        self.assertEqual(set(omitted) - {cid}, {"tt_-40c_3.63v", "tt_25c_3.63v", "tt_125c_3.63v"})
+        self.assertTrue(all("clkq_c20" in missing for c, missing in omitted.items() if c != cid))
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(23, 4).rstrip("\n") + FRESH),
+        )
+
+        # An arc may exist in both records; its trace still names the
+        # source designated for setup/hold.
+        entry = copy.deepcopy(report["shipped"][0])
+        constraint = next(t for t in entry["tables"] if t["deck"] == ["arc_d"])
+        constraint["record_file"] = "slew_record"
+        errors = cl.check_traced(
+            entry, cl.record_tables(bad_delay), cl.record_tables(PULSE),
+            cl.record_tables(bad_slew), cl.record_tables(D_ZERO),
+        )
+        self.assertEqual(len(errors), 1)
+        self.assertIn("cites arc_d in slew_record, which is not the record of that deck", errors[0])
+
+        # A missing table cannot be supplied by the other selected record.
+        timing_without = self.rewritten(
+            mixed, [("#### `clkq_c100`", "#### `clkq_c999`")]
+        )
+        slew_without = self.rewritten(
+            mixed, [("#### `clkq_slew_c100`", "#### `clkq_slew_c999`")]
+        )
+        out = self.gen(timing=timing_without, slew=slew_without)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+        for entry in report["omitted"]:
+            self.assertEqual(entry["missing"], {
+                "clkq_c100": "no `clkq_c100` table in the record (pass 27)",
+                "clkq_slew_c100": "no `clkq_slew_c100` table in the record (pass 27)",
+            })
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(0, 27).rstrip("\n") + FRESH),
+        )
+
+    def test_transition_record_with_incompatible_conditions_is_refused(self):
+        cases = (
+            ("0.1 ns linear ramps", "0.5 ns linear ramps", "0.1 ns linear ramps"),
+            ("0.1 ns linear ramps", "10.1 ns linear ramps", "0.1 ns linear ramps"),
+            ("about 0.08 ns 10-90 %", "about 0.40 ns 10-90 %", "0.08 ns 10-90 %"),
+            ("`CLK` 10 ns high / 10 ns low", "`CLK` 8 ns high / 12 ns low", "10 ns high / 10 ns low"),
+            ("no wire RC.", "with extracted wire RC.", "no wire RC"),
+        )
+        for old, new, expected in cases:
+            with self.subTest(new=new):
+                mutated = self.rewritten(SLEW, [(old, new)])
+                self.assert_fails(TIMING, PULSE, expected, slew=mutated)
+
+    def test_the_transition_record_can_state_both_polarities(self):
+        """Corrected wording is accepted alongside the append-only record."""
+        corrected = self.rewritten(SLEW, [(
+            "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
+            "the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall)",
+        )])
+        out = self.gen(slew=corrected)
+        expected = coverage(self.gen(name="original"))
+        expected["sources"]["slew_record"] = str(corrected.resolve())
+        self.assertEqual(coverage(out), expected)
+        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=corrected), [])
+
+    def test_a_transition_deck_without_a_table_omits_every_corner_and_says_so(self):
+        """A transition record that ran one of its decks and not the other
+        ships nothing: every corner is omitted for the deck that has no
+        table, with the record's own summary status, and the checker accepts
+        the omission. The timing record given as the transition record is no
+        transition record at all: it states no transition thresholds."""
+        text = SLEW.read_text()
+        a, b = text.index("#### `clkq_slew_c100`"), text.index("### Collection note")
+        self.n += 1
+        cut = self.tmp / f"mutated-{self.n}-{SLEW.name}"
+        cut.write_text(text[:a] + text[b:])
+        summary = "| `clkq_slew_c100` | Q transition, Q load 100 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 187 |"
+        cases = (
+            (summary.replace("27 / 27 | pass 27 | 187", "0 / 27 | not run | 0"), "no `clkq_slew_c100` table in the record (not run)"),
+            ("", "`clkq_slew_c100` is not in the record"),
+        )
+        for summary_row, reason in cases:
+            with self.subTest(reason=reason):
+                mutated = self.rewritten(cut, [(summary + "\n", summary_row + "\n" if summary_row else "")])
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+                self.assertEqual(len(list((out / gl.LIB_SUBDIR).glob("*.lib"))), 0)
+                for entry in report["omitted"]:
+                    self.assertEqual(entry["missing"], {"clkq_slew_c100": reason})
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+                other_reason = next(r for _, r in cases if r != reason)
+                omitted = report["omitted"][0]
+                omitted["missing"]["clkq_slew_c100"] = other_reason
+                self.assertEqual(
+                    cl.check_omitted(omitted, cl.record_tables(TIMING), cl.record_tables(mutated)),
+                    [f"{omitted['corner_id']}: omitted for clkq_slew_c100 as absent, but the reason is {other_reason!r}"],
+                )
+        self.assert_fails(TIMING, PULSE, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD", slew=TIMING)
+
     def test_only_the_exercised_polarity_carries_a_constraint(self):
         out = self.gen()
         lib = cl.parse_liberty(
@@ -591,7 +964,15 @@ class GeneratorTest(Scratch):
             },
         )
         self.assertEqual(
-            groups["Q"], {("rising_edge", "!CEN & GWEN"): ["cell_rise", "cell_fall"]}
+            groups["Q"],
+            {
+                ("rising_edge", "!CEN & GWEN"): [
+                    "cell_rise",
+                    "cell_fall",
+                    "rise_transition",
+                    "fall_transition",
+                ]
+            },
         )
         self.assertEqual(
             groups["CLK"],
@@ -822,7 +1203,7 @@ class GeneratorTest(Scratch):
                 gl, "corner_tables", wraps=gl.corner_tables
             ) as built:
                 gl.generate_views(
-                    out, timing, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+                    out, timing, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
                 )
             self.assertEqual(diagnostics(out, timing, PULSE), [])
             return [c.args[0] for c in built.call_args_list]
@@ -866,7 +1247,7 @@ class GeneratorTest(Scratch):
         counts the CLI prints."""
         out = self.tmp / "out"
         written, summary = gl.generate_views(
-            out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+            out, TIMING, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
         )
         self.assertEqual(
             written,
@@ -898,7 +1279,7 @@ class GeneratorTest(Scratch):
         out = self.tmp / "renamed"
         with mock.patch.object(gl, "coverage_report", renamed):
             written, _summary = gl.generate_views(
-                out, TIMING, PULSE, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+                out, TIMING, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
             )
         renamed_to = [
             f"{gl.LIB_SUBDIR}/{gl.MACRO}_{gl.liberty_corner(c)}.lib"
@@ -957,7 +1338,7 @@ class GeneratorTest(Scratch):
         ) as axes, mock.patch.object(
             gl, "corner_ids", wraps=gl.corner_ids
         ) as ids:
-            gl.collect(TIMING, PULSE)
+            gl.collect(TIMING, PULSE, SLEW)
         self.assertEqual(axes.call_count, 2)
         self.assertEqual(ids.call_count, 1 + len(gl.REQUIRED_DECKS))
 
@@ -1439,7 +1820,7 @@ class CheckerTest(Scratch):
         cls._baseline_tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._baseline_tmp.cleanup)
         cls.baseline = Path(cls._baseline_tmp.name) / "out"
-        proc = generate(cls.baseline, TIMING, PULSE)
+        proc = generate(cls.baseline, TIMING, PULSE, SLEW)
         if proc.returncode != 0:
             raise AssertionError(
                 "the baseline generator failed: "
@@ -1451,6 +1832,11 @@ class CheckerTest(Scratch):
         self.out = self.tmp / "out"
         shutil.copytree(self.baseline, self.out)
         self.spec, (self.pins, self.directions) = cl.spec_corners(), cl.expected_pins()
+        self.timing, self.pulse, self.slew = (
+            cl.record_tables(TIMING),
+            cl.record_tables(PULSE),
+            cl.record_tables(SLEW),
+        )
         self.timing, self.pulse = cl.record_tables(TIMING), cl.record_tables(PULSE)
         self.d_zero = cl.record_tables(D_ZERO)
         self.report = coverage(self.out)
@@ -1472,10 +1858,122 @@ class CheckerTest(Scratch):
     def test_generated_file_passes(self):
         self.assertEqual(self.errors_for(self.text), [])
         self.assertEqual(
-            cl.check_traced(self.entry, self.timing, self.pulse, self.d_zero), []
+            cl.check_traced(self.entry, self.timing, self.pulse, self.slew, self.d_zero), []
         )
         self.assertEqual(cl.check_unmeasured(self.entry, self.d_zero), [])
         self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
+
+    def test_a_view_without_its_transition_tables_is_rejected(self):
+        """A view that drops a `Q` transition table, states it as a scalar or
+        changes its number fails the read: the transition is a required table
+        of the read-mode `Q` arc, held to the coverage report like any other."""
+        q = self.block("    bus (Q)", "    pg_pin (VDD)")
+        group = '        rise_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.377, 1.581");\n        }\n'
+        self.assertEqual(q.count(group), 1)
+        missing = self.text.replace(group, "", 1)
+        scalar = self.text.replace("rise_transition (clk_to_q) {", "rise_transition (scalar) {", 1)
+        changed = self.text.replace('values ("0.377, 1.581");', 'values ("0.378, 1.581");', 1)
+        for name, text in (("missing", missing), ("scalar", scalar), ("changed", changed)):
+            with self.subTest(name):
+                errors = self.errors_for(text)
+                self.assertTrue(errors, "the checker accepted the fault")
+                self.assertLessEqual(len(errors), 6, errors)
+        for message in (
+            "Q has no rising_edge timing carrying ['rise_transition']",
+            "rise_transition of Q rising_edge ('!CEN & GWEN') is in the coverage report but not in the file",
+        ):
+            self.assertTrue(any(message in e for e in self.errors_for(missing)), message)
+        self.assertTrue(any("rise_transition (scalar) carries" in e for e in self.errors_for(scalar)))
+        self.assertTrue(
+            any(
+                "rise_transition of Q rising_edge ('!CEN & GWEN') reads [0.378, 1.581], the coverage report says [0.377, 1.581]" in e
+                for e in self.errors_for(changed)
+            )
+        )
+        self.assertIn("Not in this file because it was not measured: pin capacitances", self.text)
+        self.assertNotIn("rise_transition/fall_transition", self.text)
+
+    def test_transition_values_come_from_the_transition_record(self):
+        """A `Q` transition is traced to the transition record's own row, by
+        the checker's own reading: a table cited from the timing record, a
+        value below the cited cell's largest end, a delay deck's row cited in
+        a transition's place and a transition row that is not a clean PASS
+        each fail."""
+        cid = self.entry["corner_id"]
+        rise = next(t for t in self.entry["tables"] if t["table"] == "rise_transition")
+        row = self.slew["clkq_slew_c20"]["rows"][cid]
+        self.assertEqual(
+            (rise["record_file"], rise["deck"], rise["record"][0]),
+            ("slew_record", ["clkq_slew_c20", "clkq_slew_c100"], row[cl.SLEW_COLUMNS["rise_transition"]]),
+        )
+        self.assertNotIn("clkq_slew_c20", self.timing)
+
+        def traced(entry, tables=None):
+            return cl.check_traced(entry, self.timing, self.pulse, tables or self.slew, self.d_zero)
+
+        wrong = copy.deepcopy(self.entry)
+        next(t for t in wrong["tables"] if t["table"] == "rise_transition")["record_file"] = "timing_record"
+        self.assertEqual(traced(wrong), [f"{cid}: Q rise_transition requires slew_record for the Q transition, got 'timing_record'"])
+        low = copy.deepcopy(self.entry)
+        t = next(t for t in low["tables"] if t["table"] == "rise_transition")
+        t["values"][0] = str(Decimal(t["values"][0]) - Decimal("0.001"))
+        cell = t["record"][0]
+        self.assertEqual(len(traced(low)), 1)
+        self.assertTrue(traced(low)[0].startswith(f"{cid}: Q rise_transition writes {t['values'][0]}, but the conservative end of '{cell}' is "), traced(low))
+        other = copy.deepcopy(self.entry)
+        t = next(t for t in other["tables"] if t["table"] == "rise_transition")
+        delay = self.timing["clkq_c20"]["rows"][cid][cl.CLKQ_COLUMNS["cell_rise"]]
+        t["deck"][0], t["record"][0], t["values"][0] = "clkq_c20", delay, delay.split("..")[1]
+        self.assertEqual(traced(other), [f"{cid}: Q rise_transition requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF, got {t['deck']} at {t['index_2']}"])
+        text = "| " + " | ".join(row) + " |"
+        broken = self.rewritten(SLEW, [(text, text.replace("| 160/160 | 0 | 0 | 0 | PASS |", "| 157/160 | 3 | 0 | 0 | FAIL |"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`"))
+        tables = cl.record_tables(broken)
+        errors = traced(self.entry, tables)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all(e.startswith(f"{cid}: Q {table} is written from a row that is not a clean PASS: ") for e, table in zip(errors, ["rise_transition", "fall_transition"])), errors)
+        self.assertTrue(any(f"{cid}: shipped although its clkq_slew_c20 row is not a clean PASS" in e for e in cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)))
+        self.assertEqual(cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, self.slew), [])
+
+    def test_malformed_transition_spans_cannot_be_traced(self):
+        cid = self.entry["corner_id"]
+        for table, column in cl.SLEW_COLUMNS.items():
+            for i, deck in enumerate(gl.SLEW_DECKS):
+                for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
+                    with self.subTest(table=table, deck=deck, malformed=malformed):
+                        entry = copy.deepcopy(self.entry)
+                        t = next(t for t in entry["tables"] if t["table"] == table)
+                        old_values = ", ".join(t["values"])
+                        t["record"][i], t["values"][i] = malformed, "0.277"
+                        # The coverage and Liberty agree with the bogus record,
+                        # including the endpoint the old delay parser selected.
+                        start = self.text.index(f"{table} (clk_to_q)")
+                        text = self.text[:start] + self.text[start:].replace(old_values, ", ".join(t["values"]), 1)
+                        self.assertEqual(self.errors_for(text, entry), [])
+                        tables = cl.record_tables(SLEW)
+                        tables[deck]["rows"][cid][column] = malformed
+                        errors = cl.check_traced(entry, self.timing, self.pulse, tables, self.d_zero)
+                        self.assertIn(f"{cid}: Q {table}: not an ordered transition span: {malformed!r}", errors)
+                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)
+                        self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
+    def test_transition_record_decks_must_match_the_load_axis(self):
+        for table in ("rise_transition", "fall_transition"):
+            for swap_axis in (False, True):
+                with self.subTest(table=table, swap_axis=swap_axis):
+                    entry = copy.deepcopy(self.entry)
+                    t = next(t for t in entry["tables"] if t["table"] == table)
+                    # Keep the file and coverage in agreement. Only the
+                    # independent check against the measured loads can fail.
+                    fields = ("index_2",) if swap_axis else ("values", "record", "deck")
+                    old = ", ".join(t[fields[0]])
+                    for field in fields:
+                        t[field].reverse()
+                    start = self.text.index(f"{table} (clk_to_q)")
+                    text = self.text[:start] + self.text[start:].replace(old, ", ".join(t[fields[0]]), 1)
+                    self.assertEqual(self.errors_for(text, entry), [])
+                    errors = cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero)
+                    self.assertEqual(len(errors), 1, errors)
+                    self.assertIn(f"{table} requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF", errors[0])
 
     def test_each_d_zero_table_is_written_or_listed_as_unmeasured(self):
         """A shipped corner accounts for the two `arc_d_zero` tables exactly
@@ -1604,7 +2102,7 @@ class CheckerTest(Scratch):
             t for t in moved["tables"] if t["pin"] == "D" and t["deck"] == ["arc_d"]
         )["record_file"] = "d_zero_record"
         self.assertEqual(
-            cl.check_traced(moved, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(moved, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "tt_25c_3.30v: D rise_constraint cites arc_d in d_zero_record, which is not the record of that deck",
                 "tt_25c_3.30v: D fall_constraint cites arc_d_zero in timing_record, which is not the record of that deck",
@@ -1613,7 +2111,7 @@ class CheckerTest(Scratch):
         wrong = copy.deepcopy(self.entry)
         d_zero_tables(wrong)[0]["values"] = ["-9.99"]
         self.assertEqual(
-            cl.check_traced(wrong, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(wrong, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 f"tt_25c_3.30v: D fall_constraint writes -9.99, but the conservative end of {fall['record'][0]!r} "
                 f"is {D_FALL_SETUP}"
@@ -2089,35 +2587,35 @@ class CheckerTest(Scratch):
         table["values"] = ["-0.50"]
         self.assertEqual(self.errors_for(changed, entry), [])
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "tt_25c_3.30v: D rise_constraint writes -0.50, but the conservative end of '-0.50 < T_su <= -0.40 ns' is -0.40"
             ],
         )
         table["values"], table["record"] = ["-0.40"], ["-0.40 < T_su <= -0.30 ns"]
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "tt_25c_3.30v: D rise_constraint cites '-0.40 < T_su <= -0.30 ns', which is not one cell of its arc_d row"
             ],
         )
         table["values"], table["record"] = ["0.50"], ["+0.40 < T_h <= +0.50 ns"]
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "tt_25c_3.30v: D rise_constraint is a setup arc written from '+0.40 < T_h <= +0.50 ns'"
             ],
         )
         table["deck"] = ["arc_a_r"]
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "tt_25c_3.30v: D rise_constraint cites '+0.40 < T_h <= +0.50 ns', which is not one cell of its arc_a_r row"
             ],
         )
         table["deck"] = ["arc_zz"]
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "tt_25c_3.30v: D rise_constraint cites arc_zz, which has no row for this corner in the timing record"
             ],
@@ -2125,10 +2623,10 @@ class CheckerTest(Scratch):
         slow = copy.deepcopy(
             next(s for s in self.report["shipped"] if s["corner_id"] == "ss_125c_2.97v")
         )
-        self.assertEqual(cl.check_traced(slow, self.timing, self.pulse, self.d_zero), [])
+        self.assertEqual(cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero), [])
         slow["tables"][-1]["record_corner"] = ["ff/2.970V/-40C"]
         self.assertEqual(
-            cl.check_traced(slow, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "ss_125c_2.97v: CLK fall_constraint cites '6 ns' on the low axis, which is not that cell of pulse row "
                 "['`ff/2.970V/-40C`', '6 ns', '`4:F 6:P 8:P 10:P 12:P 14:P`', '4 ns (grid floor)', '`4:P 6:P 8:P 10:P`']"
@@ -2136,7 +2634,7 @@ class CheckerTest(Scratch):
         )
         slow["tables"][-1]["record_corner"] = ["zz/9.999V/0C"]
         self.assertEqual(
-            cl.check_traced(slow, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "ss_125c_2.97v: CLK fall_constraint cites the pulse row 'zz/9.999V/0C', which the pulse record does not have"
             ],
@@ -2146,7 +2644,7 @@ class CheckerTest(Scratch):
         )
         slow["tables"][-1]["record"] = ["4 ns (grid floor)"]
         self.assertEqual(
-            cl.check_traced(slow, self.timing, self.pulse, self.d_zero),
+            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
             [
                 "ss_125c_2.97v: CLK fall_constraint cites '4 ns (grid floor)' on the low axis, which is not that cell of pulse row "
                 "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:F 6:P 8:P 10:P`']",
@@ -2468,7 +2966,7 @@ class CheckerTest(Scratch):
         keys = list(cl.D_ZERO_TABLES)
 
         def omitted(reason: object) -> list[str]:
-            return cl.check_omitted({"corner_id": cid, "missing": {deck: reason}}, tables)
+            return cl.check_omitted({"corner_id": cid, "missing": {deck: reason}}, tables, cl.RecordTables())
 
         def unmeasured(reason: object) -> list[str]:
             return cl.check_unmeasured(
@@ -2616,7 +3114,44 @@ class OpenStaTest(Scratch):
         ]
         rc, said = self.sta(out, report)
         self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
-        self.assertIn("used the views' numbers in 37 timing checks", said)
+        self.assertIn(
+            "beside the macro LEF (no pin mismatch, no error, no warning) and used the views' numbers "
+            "in 41 timing checks, the propagated Q slew included",
+            said,
+        )
+        self.assertNotIn("STA-1210", said)
+
+    def test_the_propagated_q_slew_is_the_measured_table(self):
+        """OpenSTA's own slew on the output port is the view's transition
+        table: a rise and a fall at each load are read against it, and a
+        table value altered in the file fails the read with the value
+        OpenSTA used."""
+        out = self.gen()
+        report = coverage(out)
+        report["shipped"] = [
+            s for s in report["shipped"] if s["corner_id"] == "ss_125c_2.97v"
+        ]
+        lib = out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib"
+        slews = {
+            t["table"]: t["values"]
+            for t in report["shipped"][0]["tables"]
+            if t["table"].endswith("_transition")
+        }
+        self.assertEqual(
+            slews, {"rise_transition": ["0.567", "2.366"], "fall_transition": ["0.487", "1.923"]}
+        )
+        self.assertIn("rise_transition (clk_to_q) {", lib.read_text())
+        lib.write_text(
+            lib.read_text().replace('values ("0.567, 2.366");', 'values ("0.500, 2.366");', 1)
+        )
+        rc, said = self.sta(out, report)
+        self.assertEqual(rc, 1, said)
+        self.assertIn(
+            "FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states 0.567",
+            said,
+        )
+        self.assertNotIn("Q fall slew at 20 fF", said)
+
 
     def test_opensta_reports_no_check_where_the_d_zero_tables_are_unmeasured(self):
         """At a corner whose `arc_d_zero` row is not a clean PASS the view
@@ -2634,7 +3169,7 @@ class OpenStaTest(Scratch):
         )
         rc, said = self.sta(out, report)
         self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
-        self.assertIn("used the views' numbers in 37 timing checks", said)
+        self.assertIn("used the views' numbers in 41 timing checks", said)
         entry["unmeasured"] = []
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1)
