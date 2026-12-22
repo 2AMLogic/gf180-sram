@@ -479,20 +479,27 @@ runs it.
   computed for all four declared ties with zero findings
   (`erc_coverage.skipped: []`). The spec's `_comment` derives every layer,
   label and coordinate from this GDS:
-  - `nwell_tie` (drawn Nwell 21/0, tap = Comp AND Nplus, net `VDD`): each of
-    the 217 merged N-well shapes -- 64 per array half, 89 in the periphery
+  - `nwell_tie` (drawn Nwell 21/0, tap = Comp AND Nplus AND Contact 33/0,
+    net `VDD`): each of the 217 merged N-well shapes -- 64 per array half, 89 in the periphery
     -- is checked on its own and holds a tap wired to `VDD`.
   - `substrate_tie`, `substrate_rows`, `substrate_periphery` (three entries
-    of the VSS class over a p+ tap, Comp AND Pplus; gf180mcu draws no
+    of the VSS class over a p+ tap, Comp AND Pplus AND Contact -- every tap
+    needs the cut, because klt joins a tap region straight to overlapping
+    Metal1; gf180mcu draws no
     p-well): `substrate_tie` is everything outside the N-wells
     (`well_complement_of`, the periphery included) -- one continuous polygon
     in this layout, so on its own it proves only that a tap reaches `VSS`
     somewhere. `substrate_rows` partitions the array part: 128 boxes, one per
     row gap of each half, each of which must hold its own tap.
-    `substrate_periphery` takes one box per tapped substrate pocket of the
-    periphery blocks (four per `io_slice` band, the upper strip of each
+    `substrate_periphery` takes one region per substrate pocket of the
+    periphery blocks (14: four per `io_slice` band, the upper strip of each
     `precharge_slice` band, the row strip, `sram_ctrl`, two in
-    `col_decode`). All three are graded `checked_by_well_assertion`: their
+    `col_decode`), with the drawn N-wells cut out, so each pocket must hold
+    contacted p+ outside every well. klt 0.8.0 cannot subtract a layer from
+    asserted boxes, so these rectangles hold only for the GDS they were
+    derived from: `macro/erc_periphery_boxes.py` derives them, and
+    `generate.sh --macro-erc` fails before minting if the spec does not
+    match the GDS. All three are graded `checked_by_well_assertion`: their
     regions are the spec's assertion, non-degenerate and falsifiable, but
     asserted, not drawn.
   - Disclosed: the substrate outside the asserted boxes -- 46.9% of its
@@ -517,6 +524,18 @@ runs it.
     strap reports **64 on `substrate_rows` and 7 on `substrate_periphery`**
     and none on `substrate_tie`, which is why the substrate is partitioned.
     A Metal3 bar between the two straps reports **one `erc.supply_short`**.
+  - **Body-tie controls** (2026-12-22, same scratch-copy method, both in
+    `sram_ctrl`). Removing only the Contact cuts on its taps (252 on N-well
+    taps, 264 on substrate taps; 955 other cuts and all metal kept) reports
+    **12 `erc.missing_tie` on `nwell_tie` and one on
+    `substrate_periphery`**. Removing Pplus from every substrate tap but one
+    contacted strip (x 304.735..336.945, y -232.815..-232.435) and extending
+    the adjacent N-well over that strip leaves no p+ tap outside a well:
+    `erc_periphery_boxes.py` **rejects the committed spec** for that copy,
+    and with the boxes re-derived from it (`--write` on a copy of the spec)
+    klt reports **one `erc.missing_tie` on `substrate_periphery`**. Run
+    against the committed boxes alone, klt reports that copy `clean`: the
+    well exclusion is only as current as the derivation.
   Report: `reports/erc-macro-supply.json`; `klt erc --check <report>` (or
   `--check --rerun`) under the pinned klt re-hashes, or re-runs and diffs,
   the committed report.

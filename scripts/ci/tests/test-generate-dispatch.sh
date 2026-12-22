@@ -291,6 +291,9 @@ MACRO_COMPARES="$(grep -cE '^uvx .*klt lvs \S*/lvs-macro-request\.json' "$CALL_L
 MACRO_PINNED="$(grep -cF -- "$MACRO_PIN" "$CALL_LOG" || true)"
 MACRO_EXTRACTS="$(grep -cE '^klt extract .*\S*/macro-(leafpins|abstract)' "$CALL_LOG" || true)"
 MACRO_ERCS="$(grep -cF -- "$MACRO_ERC_CALL" "$CALL_LOG" || true)"
+# The spec's derived periphery boxes are checked against the GDS first.
+BOX_CHECK_LINE="$(grep -nE '^uvx .*erc_periphery_boxes\.py layout/macro/sram_256x32\.gds' "$CALL_LOG" | head -n1 | cut -d: -f1 || true)"
+ERC_LINE="$(grep -nF -- "$MACRO_ERC_CALL" "$CALL_LOG" | head -n1 | cut -d: -f1 || true)"
 if [ "$RC" -ne 0 ]; then
     fail "--macro pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
 elif [ "$(keys_line "$FX/out")" != "0m. 0me." ]; then
@@ -299,6 +302,8 @@ elif [ "$MACRO_COMPARES" != 1 ] || [ "$MACRO_PINNED" != 1 ] || [ "$MACRO_EXTRACT
     fail "--macro — $MACRO_COMPARES macro compare(s), $MACRO_PINNED at the macro pin, $MACRO_EXTRACTS standalone extract(s) of a scratch macro copy; want 1, 1, 0"
 elif [ "$MACRO_ERCS" != 1 ]; then
     fail "--macro — $MACRO_ERCS macro supply ERC call(s) at the T1 pin over the committed spec; want 1"
+elif [ -z "$BOX_CHECK_LINE" ] || [ "$BOX_CHECK_LINE" -ge "$ERC_LINE" ]; then
+    fail "--macro — the periphery-box check did not run before the macro supply ERC"
 else
     pass "--macro — one klt lvs through uvx at layout/macro/klt-version; no standalone macro extract; one klt erc at the T1 pin"
 fi

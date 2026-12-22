@@ -17521,9 +17521,9 @@
         "id": "erc.missing_tie:[\"substrate_periphery\"]",
         "tap_layer": "22/0",
         "drawn_tap_area_um2": 43973.1106,
-        "uncovered_tap_area_um2": 37614.0728,
-        "uncovered_tap_fraction": 0.855388,
-        "extent_uncovered_fraction": 0.873131
+        "uncovered_tap_area_um2": 39548.3488,
+        "uncovered_tap_fraction": 0.899376,
+        "extent_uncovered_fraction": 0.886753
       },
       {
         "id": "erc.missing_tie:[\"substrate_rows\"]",
@@ -17546,7 +17546,7 @@
       "role": "layout"
     },
     "spec": {
-      "content_hash": "sha256:955aff62de773cfb4061159ba579ea82f37701a345be252a628f55d1106a1b04"
+      "content_hash": "sha256:6f46a8d5e71bbc17f9bb0686355cf04b22bd0077bb06d3fd79b13bc9d1dfa2bd"
     },
     "devices": [],
     "net_exclusions": [],
