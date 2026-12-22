@@ -31,6 +31,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -192,6 +193,16 @@ def test_mc_mint(tmp: Path) -> None:
     check("record Reproduce is the deck-mode path, not the retired CLI",
           "deck_adapter.py mc-build read-snm" in text
           and "run_mc_campaign.py --experiment" not in text)
+    # `klt sim` resolves each `decks[].deck` against the request file's own
+    # directory and mc-build writes them as `units/<id>/...` under the stage
+    # dir, so a request written beside the stage dir names decks that do not
+    # exist: the submit refuses it before anything runs.
+    staged = re.search(r"--stage-dir (\S+) --request-out (\S+)", text)
+    check("record Reproduce writes the request inside its stage dir",
+          staged is not None and staged.group(2).startswith(staged.group(1) + "/"),
+          staged.group(0) if staged else "no --stage-dir/--request-out line")
+    check("record Reproduce submits the request it wrote",
+          staged is not None and f"klt sim --batch-set {staged.group(2)} " in text)
     check("record carries the negative-control description",
           "sw_stat_mismatch=20" in text)
     check("record embeds the yield text report verbatim",

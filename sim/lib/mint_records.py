@@ -239,6 +239,7 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
     overall = payload.get("status", "n/a")
     warnings = payload.get("warnings") or []
     meta = summary["request_meta"]
+    staged_request = f"<scratch>/{summary['experiment']}/{summary['experiment']}.json"
 
     lines = [
         f"# MC/yield record `{summary['record_id']}`",
@@ -353,9 +354,12 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
         + (f" --nc-vdd {meta['nc_vdd']}" if meta.get("nc_vdd") is not None else "")
         + " \\",
         f"  --seed {prov['seed']} \\",
+        # The request goes inside its stage dir: `klt sim` resolves each
+        # `decks[].deck` against the request file's own directory, and
+        # mc-build writes them as `units/<id>/...` under the stage dir.
         f"  --stage-dir <scratch>/{summary['experiment']} "
-        f"--request-out <scratch>/{summary['experiment']}.json",
-        "# then: klt sim --batch-set <scratch>/<family>.json ... --wait-for-capacity 600",
+        f"--request-out {staged_request}",
+        f"# then: klt sim --batch-set {staged_request} --wait-for-capacity 600 ...",
         "# and:  python3 sim/lib/deck_adapter.py mc-reduce <family> <request> <report> ...",
         "```",
         "",
