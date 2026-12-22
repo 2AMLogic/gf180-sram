@@ -101,6 +101,13 @@ rule that must catch it:
   repository root and outside it absolute, and the checker's ``--fresh`` run
   on the out-dir alone follows those citations for all four roles, an
   explicit record flag still winning over the citation;
+* the checker parses the delivered coverage report and selects the four
+  records once per invocation (issue #964): validation parses the records
+  both regenerations of a ``--fresh`` run are given, the roles are selected
+  together -- an override first, then the report's citation, and none from
+  the report when a role without an override has no citation to follow --
+  and one invocation running both checks keeps each one's diagnostic of a
+  missing report;
 * the generator reads the selected decks of both records through one reader
   (#913): ``collect()`` asks it once per source, for that source's own decks;
   two distinct headings naming one selected deck fail with the
@@ -255,6 +262,54 @@ def coverage_reads(out: Path) -> Iterator[list[Path]]:
     under `out` (a regeneration's own scratch copy is not it)."""
     with read_opens(lambda p: p == out / gl.COVERAGE_REPORT) as reads:
         yield reads
+
+
+@contextmanager
+def coverage_parses(report: dict) -> Iterator[list[dict]]:
+    """While the block runs, one entry per ``json.loads`` in this process
+    whose result is `report`, a delivered coverage report: the checker's own
+    parses of it (a regeneration runs in its own process and reads nothing
+    delivered)."""
+    parses: list[dict] = []
+    loads = json.loads
+
+    def parsed(*args, **kwargs):
+        result = loads(*args, **kwargs)
+        if result == report:
+            parses.append(result)
+        return result
+
+    with mock.patch.object(json, "loads", parsed):
+        yield parses
+
+
+@contextmanager
+def regenerations() -> Iterator[list[tuple[dict[str, str], dict[str, bytes]]]]:
+    """While the block runs, one entry per generator subprocess the checker
+    ran: the record each flag gave it, and the bytes it wrote by their path
+    under its scratch out-dir."""
+    runs: list[tuple[dict[str, str], dict[str, bytes]]] = []
+    run = subprocess.run
+
+    def ran(cmd, *args, **kwargs):
+        proc = run(cmd, *args, **kwargs)
+        if cmd[1] == str(cl.GENERATOR):
+            flags = dict(zip(cmd[2::2], cmd[3::2], strict=True))
+            scratch = Path(flags.pop("--out-dir"))
+            runs.append((flags, files_under(scratch)))
+        return proc
+
+    with mock.patch.object(subprocess, "run", ran):
+        yield runs
+
+
+def files_under(directory: Path) -> dict[str, bytes]:
+    """The bytes of every file under `directory`, by its path inside it."""
+    return {
+        p.relative_to(directory).as_posix(): p.read_bytes()
+        for p in sorted(directory.rglob("*"))
+        if p.is_file()
+    }
 
 
 class Scratch(unittest.TestCase):
@@ -514,6 +569,19 @@ class GeneratorTest(Scratch):
                 + str(out)
             ],
         )
+        # One invocation running both checks keeps each one's diagnostic of
+        # the missing report: validation's read failure, then the generated
+        # file the regeneration finds no delivered copy of (#964).
+        missing = out / gl.COVERAGE_REPORT
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (
+                1,
+                f"FAIL: {missing}: [Errno 2] No such file or directory: '{missing}'\n"
+                f"FAIL: {gl.COVERAGE_REPORT} is generated but not under {out}\n"
+                "FAIL: 2 Liberty view check(s) failed\n",
+            ),
+        )
         (out / gl.COVERAGE_REPORT).write_bytes((again / gl.COVERAGE_REPORT).read_bytes())
         for backup in (
             "backups/sram_256x32.liberty-coverage.json",
@@ -535,12 +603,22 @@ class GeneratorTest(Scratch):
         coverage report and every Liberty text are parsed from the bytes the
         comparison with the regeneration uses, so a view edited before the
         run still fails that comparison when its clean bytes are put back
-        before a second open (#716)."""
+        before a second open (#716). The coverage JSON is parsed once per
+        invocation as well, and the records it cites are selected once
+        (#964): validation parses the four records both regenerations are
+        given, and the two regenerations write the same bytes."""
         lib = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
+        records = {
+            "--timing-record": str(TIMING),
+            "--pulse-record": str(PULSE),
+            "--slew-record": str(SLEW),
+            "--d-zero-record": str(D_ZERO),
+        }
         for edited in (False, True):
             with self.subTest(edited=edited):
                 out = self.gen(name=f"fresh-{edited}")
-                clean = (out / lib).read_bytes()
+                generated, report = files_under(out), coverage(out)
+                clean = generated[lib]
                 want = (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH)
                 if edited:
                     (out / lib).write_bytes(clean + b"\n")
@@ -549,14 +627,116 @@ class GeneratorTest(Scratch):
                         f"FAIL: {lib} differs from a fresh regeneration\n"
                         "FAIL: 1 Liberty view check(s) failed\n",
                     )
-                with delivered_opens(
-                    out, (out / lib, clean) if edited else None
-                ) as opens:
+                with (
+                    delivered_opens(
+                        out, (out / lib, clean) if edited else None
+                    ) as opens,
+                    coverage_parses(report) as parses,
+                    regenerations() as runs,
+                    mock.patch.object(
+                        cl, "record_tables", wraps=cl.record_tables
+                    ) as validated,
+                ):
                     rc, said = cli(cl, "--out-dir", out, "--fresh")
                 self.assertEqual(
                     sorted(opens), sorted(p for p in out.rglob("*") if p.is_file())
                 )
                 self.assertEqual((rc, said), want)
+                self.assertEqual(len(parses), 1)
+                self.assertEqual(
+                    [str(c.args[0]) for c in validated.call_args_list],
+                    list(records.values()),
+                )
+                self.assertEqual(runs, [(records, generated)] * 2)
+
+    def test_the_four_records_are_selected_together(self):
+        """One selection serves both checks (#964): a role's override wins,
+        every other role follows the report's citation -- rooted at the
+        checkout when relative, as written when absolute -- and when a role
+        without an override has no citation to follow, or the report cannot
+        be read, none is taken from the report: the overrides stand alone,
+        and validation says which of the three it met."""
+        out, scratch = self.tmp / "selected", self.tmp / "scratch.md"
+        report = out / gl.COVERAGE_REPORT
+        report.parent.mkdir(parents=True)
+        sources = {
+            "timing_record": gl.TIMING_RECORD,
+            "pulse_record": str(scratch),
+            "slew_record": gl.SLEW_RECORD,
+            "d_zero_record": gl.D_ZERO_RECORD,
+        }
+
+        def selected(**overrides: Path) -> cl.Selection:
+            report.write_text(json.dumps({"sources": sources}))
+            return cl.select_records(out, cl.DeliveredFiles(), **overrides)
+
+        self.assertEqual(
+            selected(slew=D_ZERO),
+            cl.Selection(
+                {"sources": sources},
+                None,
+                {
+                    "timing_record": TIMING,
+                    "pulse_record": scratch,
+                    "slew_record": D_ZERO,
+                    "d_zero_record": D_ZERO,
+                },
+                None,
+            ),
+        )
+        alone = {
+            "timing_record": None,
+            "pulse_record": None,
+            "slew_record": D_ZERO,
+            "d_zero_record": None,
+        }
+        cases = (
+            (
+                ...,
+                KeyError,
+                f"{report}: names no timing_record, slew_record, pulse_record and d_zero_record",
+            ),
+            (
+                5,
+                TypeError,
+                "cannot read the ratified interface or the records: unsupported operand "
+                f"type(s) for /: '{type(ROOT).__name__}' and 'int'",
+            ),
+        )
+        for uncited, reason, diagnostic in cases:
+            with self.subTest(uncited=uncited):
+                kept = sources.pop("pulse_record")
+                if uncited is not ...:
+                    sources["pulse_record"] = uncited
+                selection = selected(slew=D_ZERO)
+                self.assertEqual(selection.records, alone)
+                self.assertIsInstance(selection.unselected, reason)
+                self.assertIsNone(selection.unread)
+                self.assertEqual(
+                    cl.validate_out_dir(out, slew=D_ZERO), ([diagnostic], None)
+                )
+                # The role's own override makes its citation unnecessary.
+                selection = selected(pulse=PULSE)
+                self.assertEqual(
+                    selection.records,
+                    {
+                        "timing_record": TIMING,
+                        "pulse_record": PULSE,
+                        "slew_record": SLEW,
+                        "d_zero_record": D_ZERO,
+                    },
+                )
+                self.assertIsNone(selection.unselected)
+                sources["pulse_record"] = kept
+        report.unlink()
+        selection = cl.select_records(out, cl.DeliveredFiles(), slew=D_ZERO)
+        self.assertEqual(selection.records, alone)
+        self.assertIsNone(selection.report)
+        self.assertIsInstance(selection.unread, FileNotFoundError)
+        self.assertEqual(
+            cl.validate_out_dir(out, slew=D_ZERO),
+            ([f"{report}: {selection.unread}"], None),
+        )
 
     def test_values_are_the_conservative_end_of_the_record(self):
         out = self.gen()
