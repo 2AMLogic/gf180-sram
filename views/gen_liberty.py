@@ -145,6 +145,7 @@ from liberty_corner import (  # noqa: E402
     liberty_corner,
 )
 from record_markdown import (  # noqa: E402
+    PULSE_RECORD,
     RecordError,
     pulse_result_rows,
     read_sections,
@@ -152,9 +153,13 @@ from record_markdown import (  # noqa: E402
 )
 
 MACRO = "sram_256x32"
-TIMING_RECORD = "sim/macro-timing/records/20261207-161405-0f6deee1.md"
-PULSE_RECORD = "sim/min-clock-pulse/records/20261115-010427-185a422.md"
-SLEW_RECORD = "sim/macro-timing/records/20261221-161745-b8267667.md"
+# The records of reference (#939): every deck re-collected on the committed
+# netlist in one campaign, each role in its own record as before -- the delay
+# and setup/hold decks, the `Q` transition decks, `arc_d_zero` -- and the pulse
+# record is the shared pin `record_markdown.PULSE_RECORD`, the same default the
+# timing renderer reused its width table from.
+TIMING_RECORD = "sim/macro-timing/records/20261222-123250-f385d44c.md"
+SLEW_RECORD = "sim/macro-timing/records/20261222-143706-d6f81402.md"
 INTERFACE_DECISION = "spec/macro-interface-decision.md"
 LEF = "views/sram_256x32.lef"
 LIB_SUBDIR = "liberty"
@@ -176,13 +181,14 @@ ARC_TITLE = {
 }
 TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
 REQUIRED_DECKS = TIMING_DECKS + SLEW_DECKS
-# The opposite data polarity of `arc_d` (issue #840), measured after the views
-# first shipped and recorded on its own: `D` setup of a falling input and `D`
-# hold of a rising one. A corner ships without it; where its row is a clean
-# PASS its two brackets are written beside `arc_d`'s, and where it is not the
-# corner's coverage entry lists both tables as unmeasured with the row's own
-# cells.
-D_ZERO_RECORD = "sim/macro-timing/records/20261221-162319-8bb55827.md"
+# The opposite data polarity of `arc_d` (issue #840): `D` setup of a falling
+# input and `D` hold of a rising one. It keeps its own record, rendered from
+# the same campaign's `arc_d_zero` report (#939), and is read from its own
+# role (`--d-zero-record`). A corner ships without it; where its row is a
+# clean PASS its two brackets are written beside `arc_d`'s, and where it is
+# not the corner's coverage entry lists both tables as unmeasured with the
+# row's own cells.
+D_ZERO_RECORD = "sim/macro-timing/records/20261222-123920-f385d44c.md"
 D_ZERO_DECK = "arc_d_zero"
 D_ZERO_TITLE = "D (write, capturing 0)"
 D_ZERO_EXERCISED = {

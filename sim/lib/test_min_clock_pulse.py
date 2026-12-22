@@ -645,9 +645,10 @@ class CommittedSweepReplayTest(unittest.TestCase):
     repeated corner_id must not reject, or move, the recorded evidence."""
 
     RECORD_ID = "20261115-010427-185a422"
+    REPORT_NAME = "klt-sim-report.json"  # the two-phase collection's merged per-variant report
 
     def test_committed_reports_replay_the_recorded_minimum_rows(self):
-        reports = sorted((REPO / "sim/min-clock-pulse/corners" / self.RECORD_ID).glob("*/klt-sim-report.json"))
+        reports = sorted((REPO / "sim/min-clock-pulse/corners" / self.RECORD_ID).glob(f"*/{self.REPORT_NAME}"))
         self.assertEqual(len(reports), 9)
         code, out, err = captured(pulse.grade_set, reports)
         self.assertEqual((code, err), (0, ""))
@@ -670,6 +671,31 @@ class CommittedSweepReplayTest(unittest.TestCase):
         self.assertEqual(len(recorded), 27)
         self.assertEqual(replayed, recorded)
         self.assertIn("RESULT: grade-set over 27 corners x 9 variants", out)
+
+
+class CommittedRefreshReplayTest(CommittedSweepReplayTest):
+    """The #939 re-collection on the committed netlist (the DUT copy of the
+    #869 records, sha256 `62b5fa1d...`), one `klt sim --batch-set` report per
+    variant: it replays its record the same way, every report ran the body
+    frozen as the record's netlist snapshot, and the committed DUT copy is the
+    one `sim/macro-smoke/testbench/` holds."""
+
+    RECORD_ID = "20261222-123251-f385d44c"
+    REPORT_NAME = "report.json"
+
+    def test_every_report_ran_the_committed_dUT_and_its_snapshot(self):
+        import hashlib
+
+        dut = (REPO / "sim/macro-smoke/testbench/sram_256x32.noarray.spice").read_bytes()
+        for report in sorted((REPO / "sim/min-clock-pulse/corners" / self.RECORD_ID).glob("*/report.json")):
+            rep = json.loads(report.read_text())
+            variant = report.parent.name.removeprefix("min_clk_")  # the member dir is the request stem
+            snapshot = (REPO / f"sim/min-clock-pulse/netlist-snapshots/{self.RECORD_ID}.{variant}.spice").read_bytes()
+            with self.subTest(variant=variant):
+                self.assertEqual(rep["corner_count"], 27)
+                self.assertEqual(rep["environment"]["netlist_sha256"], hashlib.sha256(snapshot).hexdigest())
+                closure = {Path(e["path"]).name: e["sha256"] for e in rep["environment"]["netlist_closure"]}
+                self.assertEqual(closure["sram_256x32.noarray.spice"], hashlib.sha256(dut).hexdigest())
 
 
 if __name__ == "__main__":

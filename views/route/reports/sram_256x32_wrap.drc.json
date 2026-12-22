@@ -812,7 +812,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:195ce38c6bc1f0bb42b7f55fefa7395fcf22df62b6ac396bc2b472fffb0deed2",
+      "content_hash": "sha256:f72e6223cc8928930589f693f006c74330f9fe23872e883f72f14d0878074367",
       "role": "layout"
     },
     "klayout_version_mismatch": false

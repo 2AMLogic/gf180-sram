@@ -2,10 +2,11 @@
 """Tests for views/gen_liberty.py and views/check_liberty.py (issue #200).
 
 Both run on the committed records (no PDK, no klt, no ngspice): the generator
-reads ``sim/macro-timing/records/20261207-161405-0f6deee1.md``,
-``sim/macro-timing/records/20261221-161745-b8267667.md``,
-``sim/min-clock-pulse/records/20261115-010427-185a422.md`` and the
-``arc_d_zero`` record ``sim/macro-timing/records/20261221-162319-8bb55827.md``
+reads ``sim/macro-timing/records/20261222-123250-f385d44c.md`` (the delay
+and setup/hold decks of the #939 re-collection), the transition record
+``sim/macro-timing/records/20261222-143706-d6f81402.md``,
+``sim/min-clock-pulse/records/20261222-123251-f385d44c.md`` and the ``arc_d_zero`` record
+``sim/macro-timing/records/20261222-123920-f385d44c.md``
 into a scratch directory, and every test but the first changes one thing in a
 record, a generated Liberty file or the coverage report and asserts the one
 rule that must catch it:
@@ -133,6 +134,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -160,6 +162,11 @@ FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
 PULSE = ROOT / gl.PULSE_RECORD
 SLEW = ROOT / gl.SLEW_RECORD
 D_ZERO = ROOT / gl.D_ZERO_RECORD
+# The DUT revision the records of reference state ("DUT
+# `design/netlist/sram_256x32.spice` at `<rev>`"), read from the timing
+# record so the "another DUT revision" cases follow a refresh of the records
+# (#939) instead of pinning the pre-fix netlist's revision.
+DUT_REV = re.search(r"sram_256x32\.spice` at `([0-9a-f]+)`", TIMING.read_text()).group(1)
 FOUNDRY_LIBS = Path.home() / ".ciel/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/lib"
 try:
     HAS_STA = bool(shutil.which("openroad")) and st.tech_lef(None).is_file()
@@ -368,7 +375,7 @@ class Scratch(unittest.TestCase):
             ],
             (ARC_WEN, "#### `arc_a_r`"),
         )
-        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | 15 + 12 | pass 27 | 165 |"
+        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | pass 27 | 216 |"
         return self.rewritten(
             mutated,
             [
@@ -722,7 +729,7 @@ class GeneratorTest(Scratch):
         were measured on the delay record's circuit: a transition record that
         states another DUT, or no longer states the levels and the pairing
         the transition columns are read by, fails the generator."""
-        self.assert_fails(TIMING, PULSE, "states the circuit", "design/netlist/sram_256x32.spice at 00000000", slew=self.rewritten(SLEW, [("at `8b483b6d`", "at `00000000`")]))
+        self.assert_fails(TIMING, PULSE, "states the circuit", "design/netlist/sram_256x32.spice at 00000000", slew=self.rewritten(SLEW, [(f"at `{DUT_REV}`", "at `00000000`")]))
         self.assert_fails(
             TIMING,
             PULSE,
@@ -737,7 +744,7 @@ class GeneratorTest(Scratch):
             "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
             slew=self.rewritten(SLEW, [("the 90 % crossing of one bit's own edge minus that edge's 10 % crossing", "a 20-80 % transition")]),
         )
-        summary = "| `clkq_slew_c20` | Q transition, Q load 20 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 182 |"
+        summary = "| `clkq_slew_c20` | Q transition, Q load 20 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 171 |"
         self.assert_fails(
             TIMING,
             PULSE,
@@ -809,7 +816,7 @@ class GeneratorTest(Scratch):
             slew.index("### Decks and collection"):slew.index("### Characterization conditions")
         ]
         summary = [
-            line.replace(" | pass 27 |", " | 27 | pass 27 |")
+            line
             for line in slew_summary.splitlines()
             if line.startswith("| `clkq_slew_")
         ]
@@ -950,7 +957,7 @@ class GeneratorTest(Scratch):
         self.n += 1
         cut = self.tmp / f"mutated-{self.n}-{SLEW.name}"
         cut.write_text(text[:a] + text[b:])
-        summary = "| `clkq_slew_c100` | Q transition, Q load 100 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 187 |"
+        summary = "| `clkq_slew_c100` | Q transition, Q load 100 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 162 |"
         cases = (
             (summary.replace("27 / 27 | pass 27 | 187", "0 / 27 | not run | 0"), "no `clkq_slew_c100` table in the record (not run)"),
             ("", "`clkq_slew_c100` is not in the record"),
@@ -1292,7 +1299,7 @@ class GeneratorTest(Scratch):
         cid, row = "tt_25c_3.30v", d_zero_row("tt_25c_3.30v")
         cases = {
             "another DUT revision": (
-                [("`design/netlist/sram_256x32.spice` at `8b483b6d`", "`design/netlist/sram_256x32.spice` at `0badc0de`")],
+                [(f"`design/netlist/sram_256x32.spice` at `{DUT_REV}`", "`design/netlist/sram_256x32.spice` at `0badc0de`")],
                 None,
                 ("measured on", "0badc0de", "not on the timing record's"),
             ),
@@ -1559,7 +1566,7 @@ class GeneratorTest(Scratch):
 
     def test_a_record_whose_shape_changed_fails_the_run(self):
         row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
-        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | 15 + 12 | pass 27 | 165 |"
+        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | pass 27 | 216 |"
         cases = {
             "duplicated corner": (
                 [(row, row + "\n" + row)],
@@ -1609,8 +1616,8 @@ class GeneratorTest(Scratch):
             "provenance line changed": (
                 [
                     (
-                        "`design/netlist/sram_256x32.spice` at `8b483b6d`",
-                        "`design/netlist/sram_256x32.spice` at 8b483b6d",
+                        f"`design/netlist/sram_256x32.spice` at `{DUT_REV}`",
+                        f"`design/netlist/sram_256x32.spice` at {DUT_REV}",
                     )
                 ],
                 None,

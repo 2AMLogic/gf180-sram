@@ -25,14 +25,14 @@ routing, DRC, clearance and timing number below is from it.
 | | |
 |---|---|
 | Stage reached | `route` (`status: ok`, `timing_status: constrained`) |
-| Detailed-routing violations | **0**, after 4 iterations (94, 12, 4, 0) |
+| Detailed-routing violations | **0**, after 4 iterations (101, 10, 2, 0) |
 | Unrouted / partially routed / open nets | **0 / 0 / 0** of 219 signal nets (236 nets checked) |
 | Signal pins on a routed net that reaches the pin | **107 of 107** (`check_route.py`) |
 | Supply-strap grid landings | **VDD 15, VSS 15** (`check_route.py`) |
 | Antenna violations | 0, after one diode -- but the LEF carries no antenna properties, so this says nothing about the macro's own gates |
-| Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.96 ns, worst hold slack **7.1 ps**, at `A[2]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
+| Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.85 ns, worst hold slack **6.8 ps**, at `A[2]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
 | **`klt drc --deck gf180mcu` on the merged GDS** | **`clean`, 0 violations**, row end caps on (see "DRC of the merged GDS") |
-| Wall time | 47.0 s for place-and-route and 66.0 s for the DRC, one OpenROAD process, 2 threads |
+| Wall time | 41.9 s for place-and-route and 71.8 s for the DRC, one OpenROAD process, 2 threads |
 
 So the abstract is **routable** -- every pin is reached and the power grid
 lands on both straps, with no routing violation -- the assembled block is
@@ -41,7 +41,7 @@ row end caps and routing over the macro GDS, 75 rules checked, none
 violated -- and the measured Liberty view is **usable** by a stock
 timing-driven flow: `place` runs its resizer against the `Q` arc, where the
 view without transition tables crashed it, and the block closes setup and
-hold at 20 ns. The hold margin, 7.1 ps, is spent by the macro's own hold
+hold at 20 ns. The hold margin, 6.8 ps, is spent by the macro's own hold
 time on its inputs; see the timing section before reusing this view where
 hold matters.
 
@@ -175,7 +175,7 @@ The last one is a staleness gate. The run record pins
 ```
 c8f7dd1a8a04c7651ac0388700ca0fe41b8ef320c88123d710dc688b6c67486a  views/sram_256x32.lef
 3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260  layout/macro/sram_256x32.gds
-dc7a98498ef3ed34e2a0410a07a61beba6a9547f5db0de4de117736f746b5165  views/liberty/sram_256x32__tt_025C_3v30.lib
+48f376b2ba198eeb0d47d1fcd98f0fb4ec6ba1fd51f655ceebb7f15677a81756  views/liberty/sram_256x32__tt_025C_3v30.lib
 ```
 
 and a change to any of them fails CI with "the route is stale, re-run
@@ -339,13 +339,13 @@ one placement and one seed, from the run's reports and stage logs:
 
 | Stage | Setup | Hold |
 |---|---|---|
-| `place` | no violation; timing-driven placement changed nothing (0 buffers, 0 % area) | **7 endpoints violated**: worst −0.029 ns, TNS −0.109 ns. The resizer inserted 7 hold buffers (`dlyc_1`, `hold1`..`hold7`) on `cen_m`, `gwen_m`, `a_m[0]`, `a_m[3]`, `a_m[4]`, `a_m[5]` and `a_m[7]` -- the macro inputs `CEN`, `GWEN` and five `A` bits -- and left +0.002 ns |
-| `cts` | no violation | no violation |
-| `route` | worst slack **15.9626 ns**: `u_sram/CLK` -> `Q[0]` -> `u_out_q_0/D`, the macro's clock-to-Q 3.6524 ns at a 24.4 fF load and a 0.451 ns slew, then 1.3 ps of wire | worst slack **0.00711 ns**: `u_in_a_2/Q` -> `u_sram/A[2]`, no buffer, arrival 0.7571 ns against the macro's 0.75 ns hold time |
+| `place` | no violation; worst slack 15.7687 ns | no violation after the resizer's hold repair; worst hold slack +0.0061 ns |
+| `cts` | no violation; worst slack 16.0531 ns | no violation; worst hold slack +0.2871 ns |
+| `route` | worst slack **15.8485 ns**, 0 violations | worst slack **0.00679 ns**: **6.8 ps** at `A[2]`, 0 violations |
 
 0 setup and 0 hold violations at the end, 0 max-transition and
-0 max-capacitance violations, `fmax_mhz` 260.374 (the report's own metric),
-clock skew 0.165 ns (`report_clock_skew_metric -setup`, measured across the
+0 max-capacitance violations, `fmax_mhz` 252.294 (the report's own metric),
+clock skew 0.2014 ns (`report_clock_skew_metric -setup`, measured across the
 tree CTS built and reported beside the slacks, not applied to them),
 107 clocked registers: the 106 flops and the macro's `CLK`, which the view
 declares a clock pin. The run without a view counted 106.
@@ -353,18 +353,25 @@ declares a clock pin. The run without a view counted 106.
 The hold margin is spent by the macro's own hold time. Its inputs carry
 0.75 ns on `A`, `CEN` and `GWEN` and 0.50 ns on `D` and `WEN`; the flow's
 `dffq_1` holds 0.10 ns at these slews. A flop driving a macro input
-directly brings its clock-to-Q against that -- 0.757 ns at `A[2]` -- and
-the wire decides the rest. Hold slack at the 74 macro inputs
-of the routed block, same ideal clock: `A[2]` +7.1 ps, `A[6]` +19.2 ps,
-`A[1]` +21.5 ps; `D` +0.230 .. +0.330 ns; `WEN` +0.223 .. +0.299 ns;
-`CEN` (+2.06 ns), `GWEN` (+2.08 ns) and the five buffered `A` bits
-+0.5 ns or more. The 32 paths the other way, `Q` into a flop, have
-+3.40 .. +3.56 ns: the macro's clock-to-Q is 3.5 ns. Setup is not close
-anywhere: +15.96 .. +19.61 ns.
+directly brings its clock-to-Q against that, and the wire decides the rest.
+On the run before #939's re-collection (the same place-and-route request,
+the view generated from the pre-#869 records), a one-off OpenSTA probe of
+the routed ODB measured, at the 74 macro inputs under the same ideal clock,
+`A[2]` +7.1 ps, `A[6]` +19.2 ps, `A[1]` +21.5 ps; `D` +0.230 .. +0.330 ns;
+`WEN` +0.223 .. +0.299 ns; `CEN` (+2.06 ns), `GWEN` (+2.08 ns) and the five
+buffered `A` bits +0.5 ns or more; the 32 paths the other way, `Q` into a
+flop, +3.40 .. +3.56 ns; and setup +15.96 .. +19.61 ns. #939 changed none
+of the view's setup or hold tables -- every bracket of the re-collected
+records is the pre-fix one -- so the hold picture is the same to within the
+0.3 ps the report's worst hold slack moved (7.1 -> 6.8 ps); the macro's
+clock-to-Q is 0.123 ns later (`tt_025C_3v30`: rise 3.622 -> 3.745 ns), which
+is the whole of the setup change (worst 15.96 -> 15.85 ns). The per-pin
+breakdown was not re-probed on this run.
 
 **With the clock propagated**, which is not what klt does (its stage
 scripts issue no `set_propagated_clock`, so every slack above is an
-ideal-clock number), a one-off OpenSTA probe on the run's routed ODB --
+ideal-clock number), a one-off OpenSTA probe on the routed ODB of the run
+before #939's re-collection (the view from the pre-#869 records; not re-run) --
 `read_db`, both liberties, `create_clock`, `set_wire_rc -layer Metal2`,
 `estimate_parasitics -global_routing`, `set_propagated_clock` -- gave
 setup +16.18 ns and, at the 74 macro inputs, hold +0.262 ns at the worst
@@ -404,7 +411,7 @@ placement and this one corner:
   0.7 um past the macro's outline and 2.9 um short of its wells;
 * the measured view is read by the flow's timing-driven stages without the
   crash the view without `Q` transition tables caused, and the block
-  closes setup and hold at 20 ns on it -- with 7.1 ps of hold at `A[2]`
+  closes setup and hold at 20 ns on it -- with 6.8 ps of hold at `A[2]`
   under an ideal clock.
 
 **Does not prove:**
@@ -415,7 +422,7 @@ placement and this one corner:
   above gives the required boundary gap for each case.
 * **Timing at any other corner, load or clock.** One corner, one period,
   an ideal clock, estimated parasitics and no input load on the macro: see
-  the limits at the end of the timing section. A 7.1 ps ideal-clock hold
+  the limits at the end of the timing section. A 6.8 ps ideal-clock hold
   margin is a pass of this run, not a hold-closing of the macro's interface.
 * **Antenna safety.** The LEF has no antenna properties.
 * **An LVS-clean block.** The wrapper was not extracted or compared.

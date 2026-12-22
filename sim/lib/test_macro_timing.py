@@ -1073,6 +1073,56 @@ class GradeTest(unittest.TestCase):
         snapshot = (REPO / f"sim/macro-timing/netlist-snapshots/{rid}.arc_d_zero.spice").read_bytes()
         self.assertEqual(rep["environment"]["netlist_sha256"], hashlib.sha256(snapshot).hexdigest())
 
+    REFRESH = "20261222-123250-f385d44c"  # the #939 campaign: ten decks here, the transition decks and `arc_d_zero` in their own records
+    REFRESH_SLEW = "20261222-143706-d6f81402"
+    REFRESH_D_ZERO = "20261222-123920-f385d44c"
+
+    def refresh_report(self, deck: str, rid: str) -> tuple[dict, str]:
+        """The committed fleet report of `deck` in campaign `self.REFRESH`,
+        checked to have run the body frozen as record `rid`'s netlist snapshot
+        over the committed DUT copy, and to grade PASS at all 27 corners."""
+        camp = REPO / f"sim/macro-timing/corners/{self.REFRESH}"
+        report = camp / f"{deck}/report.json"
+        rep = json.loads(report.read_text())
+        self.assertEqual(rep["corner_count"], 27)
+        snapshot = (REPO / f"sim/macro-timing/netlist-snapshots/{rid}.{deck}.spice").read_bytes()
+        self.assertEqual(rep["environment"]["netlist_sha256"], hashlib.sha256(snapshot).hexdigest())
+        closure = {Path(e["path"]).name: e["sha256"] for e in rep["environment"]["netlist_closure"]}
+        dut = (REPO / "sim/macro-smoke/testbench/sram_256x32.noarray.spice").read_bytes()
+        self.assertEqual(closure["sram_256x32.noarray.spice"], hashlib.sha256(dut).hexdigest())
+        self.assertEqual(closure[f"tb_macro_timing_{deck}.klt.spice"], rep["environment"]["netlist_sha256"])
+        self.assertEqual(mt.check_klt([str(report)]), 0, deck)
+        return rep, str(report)
+
+    def test_committed_refresh_records_are_their_reports_own_rendering(self):
+        """The #939 re-collection on the committed netlist (#869's `wl_en`-gated
+        sense latch): the ten-deck record's Result section is `record` of
+        the committed fleet reports, byte for byte, its reused `CLK` width
+        table being the pinned pulse record's; the transition record is
+        `record` of its two reports; the `arc_d_zero` record is
+        `record --no-pulse-widths` of its report; every report ran the body
+        frozen as its netlist snapshot over the committed DUT copy; and every
+        corner of every deck grades PASS."""
+        decks = [d for d in mt.DECKS if not (d.startswith("clkq_slew") or d == "arc_d_zero")]
+        reports = [self.refresh_report(d, self.REFRESH)[1] for d in decks]
+        rendered = mt.record_markdown(reports).replace(f"{REPO}/", "")
+        self.assertNotIn(str(REPO), rendered)
+        committed = (REPO / f"sim/macro-timing/records/{self.REFRESH}.md").read_text()
+        self.assertIn("\n### Result\n\n" + rendered.rstrip("\n") + "\n\n### Collection note\n", committed)
+        self.assertTrue(all(line in committed for line in mt.pulse_width_table()))
+        self.assertNotIn("| not collected |", rendered)
+        slews = [self.refresh_report(d, self.REFRESH_SLEW)[1] for d in ("clkq_slew_c20", "clkq_slew_c100")]
+        rendered_slew = mt.record_markdown(slews).replace(f"{REPO}/", "")
+        self.assertNotIn("External `CLK`", rendered_slew)
+        committed = (REPO / f"sim/macro-timing/records/{self.REFRESH_SLEW}.md").read_text()
+        self.assertIn("\n### Result\n\n" + rendered_slew.rstrip("\n") + "\n\n### Collection note\n", committed)
+        _, report = self.refresh_report("arc_d_zero", self.REFRESH_D_ZERO)
+        bare = mt.record_markdown([report], pulse_widths=False).replace(f"{REPO}/", "")
+        self.assertNotIn(str(REPO), bare)
+        self.assertNotIn("External `CLK`", bare)
+        committed = (REPO / f"sim/macro-timing/records/{self.REFRESH_D_ZERO}.md").read_text()
+        self.assertIn("\n### Result\n\n" + bare.rstrip("\n") + "\n\n### Collection note\n", committed)
+
     def test_unmeasured_bit_is_open_never_fail(self):
         dk0 = mt.deck_arc_wen()
         setup = next(t for t in dk0.trials if t["kind"] == "setup")
