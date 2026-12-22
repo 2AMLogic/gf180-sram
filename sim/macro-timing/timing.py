@@ -753,6 +753,27 @@ def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
     return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
 
 
+def _finalize_edges(out: dict, proven: int) -> dict:
+    """Close an edge grader's result: set `unmeasured`, the expected edges
+    less the timed (`arcs`), the `proven` edge failures of the grader's own
+    kind and the `missing` ones, and the final `status`. The one verdict
+    rule of `grade_clkq` (which supplies its glitch count) and `grade_slew`
+    (its ambiguity count): a proven failure -- a bad functional sample, a
+    `proven` edge or a `missing` crossing -- is FAIL even when other
+    evidence is unavailable; only then does missing evidence (an OPEN
+    functional grade or an unmeasured edge) make the corner OPEN, and PASS
+    needs every edge timed."""
+    out["unmeasured"] = out["arcs_expected"] - out["arcs"] - proven - out["missing"]
+    functional = out["functional"]
+    if functional["words_bad"] or proven or out["missing"]:
+        out["status"] = FAIL
+    elif functional["status"] == OPEN or out["unmeasured"]:
+        out["status"] = OPEN
+    else:
+        out["status"] = PASS
+    return out
+
+
 def grade_clkq(corner, dk) -> dict:
     """Rising-edge CLK-to-Q of one corner, from the crossing series.
 
@@ -801,14 +822,7 @@ def grade_clkq(corner, dk) -> dict:
                 out["multi"] += len(hits) > 1
                 out[direction].append((hits[-1][0] - t0) / _NS)
                 out[direction + "_first"].append((hits[0][0] - t0) / _NS)
-    out["unmeasured"] = out["arcs_expected"] - out["arcs"] - out["glitch"] - out["missing"]
-    if functional["words_bad"] or out["glitch"] or out["missing"]:
-        out["status"] = FAIL
-    elif functional["status"] == OPEN or out["unmeasured"]:
-        out["status"] = OPEN
-    else:
-        out["status"] = PASS
-    return out
+    return _finalize_edges(out, out["glitch"])
 
 
 def grade_slew(corner, dk) -> dict:
@@ -903,14 +917,7 @@ def grade_slew(corner, dk) -> dict:
             t10, t50, t90 = times
             out[direction].append((t90 - t10 if direction == "rise" else t10 - t90) / _NS)
             out[direction + "_delay"].append((t50 - t0) / _NS)
-    out["unmeasured"] = out["arcs_expected"] - out["arcs"] - out["ambiguous"] - out["missing"]
-    if functional["words_bad"] or out["ambiguous"] or out["missing"]:
-        out["status"] = FAIL
-    elif functional["status"] == OPEN or out["unmeasured"]:
-        out["status"] = OPEN
-    else:
-        out["status"] = PASS
-    return out
+    return _finalize_edges(out, out["ambiguous"])
 
 
 def grade_arc(corner, dk) -> dict:
