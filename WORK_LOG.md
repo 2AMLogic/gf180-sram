@@ -13,6 +13,12 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-22
 
+- **PR #977**: refactor(reports): share the supply ERC steps between array and macro
+- **PR #975**: test: parse the timing and pulse records once in CheckerTest.setUp
+- **PR #973**: fix: validate yield reports before minting Monte Carlo records
+- **Issue #972** (closed): Share the supply ERC report steps between the array and macro
+- **Issue #971** (closed): Drop the duplicate timing and pulse record reads in CheckerTest.setUp
+- **Issue #969** (closed): Monte Carlo record minter writes a record and exits 0 when klt yield fails
 - **PR #970**: fix(sim): re-collect write-margin Monte Carlo on the grounded bench
 - **PR #967**: refactor: select the Liberty checker's four records once per run
 - **PR #965**: fix(measurements): scope the gf180mcuC correction to historical records
