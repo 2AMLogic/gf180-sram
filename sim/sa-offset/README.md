@@ -30,14 +30,24 @@ for all 64 rows. All four arms inherit the strobe, precharge phase and sample
 time from the #856 bench. The sign of a small sampled voltage can help locate
 the balance point even when neither logic state has resolved.
 
-To collect the nine #856 corners on a batch-capable host, from the repo root:
+Using klt `0.9.2.dev111+g978f7464fae1`, submit one deck-list request per arm
+from the repository root on a batch-capable host. Set
+`KLT_BATCH_PROVISION_SCRIPT` to the fleet's `batch-fleet-provision.sh` if klt
+cannot locate it. To validate the requests without submitting jobs, add
+`--dry-run` to the klt command and stop after the loop. Each dry-run report
+should list 387 planned units.
 
 ```bash
+set -e
 sweep=sim/sa-offset/testbench/load_sweep.py
 run=$(mktemp -d)
 python3 "$sweep" build "$run/stage"
-klt sim --batch-set "$run"/stage/*/*.json --backend batch --max-workers 2 \
-  --wait-for-capacity 600 -o "$run/out" --format json > "$run/envelope.json"
+for arm in shipped mirrored shipped-layout mirrored-layout; do
+  mkdir -p "$run/out/$arm"
+  klt sim "$run/stage/$arm/$arm.json" --backend batch --max-workers 2 \
+    --wait-for-capacity 600 -o "$run/out/$arm" \
+    --report-out "$run/out/$arm/report.json" --format json > /dev/null
+done
 python3 "$sweep" read "$run/stage" "$run/out" > "$run/samples.tsv"
 python3 "$sweep" read "$run/stage" "$run/out" --bounds
 ```

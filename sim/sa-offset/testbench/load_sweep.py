@@ -169,6 +169,8 @@ def reduce_arm(request, base, arm, nominal):
 def replay_nominal(evidence):
     """Recreate the reader's inputs from the recorded hashes and ngspice lines."""
     inputs = json.loads((evidence / "inputs.json").read_text())
+    if inputs["pdk"] != {"variant": da.PDK_VARIANT, "version": tc.PDK_PIN}:
+        raise ValueError("recorded PDK differs from the project pin")
     with TemporaryDirectory() as scratch:
         stage = Path(scratch)
         build(stage, nominal=True)
@@ -182,8 +184,8 @@ def replay_nominal(evidence):
             if inputs["sha256"] != pins:
                 raise ValueError(f"{arm}: staged inputs differ from the recorded run")
 
-            # The log follows request order. Bind each result to the executed
-            # corner.inc, including the worker's versioned model path.
+            # The log's canonical hash uses the same literal $PDK_ROOT as the
+            # staged include. Its separate executed hash identifies the raw bytes.
             with (evidence / arm / f"{NOMINAL}.log").open() as stream:
                 for m, line in zip(meta["units"], stream, strict=True):
                     row = json.loads(line)
@@ -197,16 +199,11 @@ def replay_nominal(evidence):
                         raise ValueError(
                             f"{arm} {m['id']}: log belongs to a different deck"
                         )
-                    unit = base / m["id"]
-                    inc = unit / "corner.inc"
-                    executed = inc.read_bytes().replace(
-                        b"$PDK_ROOT", inputs["pdk_root"].encode()
-                    )
-                    if hashlib.sha256(executed).hexdigest() != row["corner_inc_sha256"]:
+                    if row["canonical_corner_inc_sha256"] != m["corner_inc_sha256"]:
                         raise ValueError(
-                            f"{arm} {m['id']}: executed corner.inc differs"
+                            f"{arm} {m['id']}: canonical corner.inc differs"
                         )
-                    inc.write_bytes(executed)
+                    unit = base / m["id"]
                     (unit / "stdout.bin").write_text("\n".join(row["results"]) + "\n")
             shutil.copyfile(evidence / arm / "report.json", base / "report.json")
             yield from reduce_arm(request, base, arm, nominal=True)

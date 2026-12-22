@@ -1,5 +1,6 @@
 """Circuit and readout contracts for the mismatch-off load sweep."""
 
+import json
 import shutil
 import subprocess
 import sys
@@ -8,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 BENCH = Path(__file__).resolve().parents[1] / "sa-offset/testbench"
+EVIDENCE = BENCH.parent / "corners/20261221-233034-48a1ce9b"
 sys.path.insert(0, str(BENCH))
 import load_sweep as sweep
 
@@ -41,20 +43,53 @@ class LoadSweepTest(unittest.TestCase):
                 self.assertEqual(generated.count(" m=64\n"), 2 if layout else 0)
 
     def test_nominal_evidence_replays_and_binds_the_log_to_its_arm(self):
-        evidence = BENCH.parent / "corners/20261221-233034-48a1ce9b"
         result = subprocess.check_output(
-            [sys.executable, str(BENCH / "load_sweep.py"), "replay", str(evidence)]
+            [sys.executable, str(BENCH / "load_sweep.py"), "replay", str(EVIDENCE)]
         )
-        self.assertEqual(result, (evidence / "samples.tsv").read_bytes())
+        self.assertEqual(result, (EVIDENCE / "samples.tsv").read_bytes())
 
         # The two logs have the same unit IDs and imposed levels.
         with TemporaryDirectory() as scratch:
             swapped = Path(scratch) / "evidence"
-            shutil.copytree(evidence, swapped)
+            shutil.copytree(EVIDENCE, swapped)
             log = f"{sweep.NOMINAL}.log"
             shutil.copyfile(swapped / "mirrored" / log, swapped / "shipped" / log)
             with self.assertRaisesRegex(ValueError, "different deck"):
                 list(sweep.replay_nominal(swapped))
+
+    def test_retained_reports_and_inputs_use_portable_paths(self):
+        inputs = json.loads((EVIDENCE / "inputs.json").read_text())
+        self.assertNotIn("pdk_root", inputs)
+        for arm in ("pilot", *sweep.ARMS):
+            with self.subTest(arm=arm):
+                report = json.loads((EVIDENCE / arm / "report.json").read_text())
+                self.assertEqual(report["outdir"], {"scope": "external", "path": None})
+                self.assertEqual(report["environment"]["ngspice_binary"], "ngspice")
+                for unit in report["units"]:
+                    self.assertEqual(
+                        unit["host_resolved"], [f"$PDK_ROOT/{sweep.da.MODEL_REL}"]
+                    )
+
+    def test_replay_rejects_a_different_include_or_pdk_revision(self):
+        with TemporaryDirectory() as scratch:
+            copied = Path(scratch) / "evidence"
+            shutil.copytree(EVIDENCE, copied)
+            log = copied / "shipped" / f"{sweep.NOMINAL}.log"
+            rows = log.read_text().splitlines()
+            first, second = map(json.loads, rows[:2])
+            first["canonical_corner_inc_sha256"] = second["canonical_corner_inc_sha256"]
+            rows[0] = json.dumps(first)
+            log.write_text("\n".join(rows) + "\n")
+            with self.assertRaisesRegex(ValueError, "canonical corner.inc differs"):
+                list(sweep.replay_nominal(copied))
+
+            shutil.copyfile(EVIDENCE / "shipped" / log.name, log)
+            inputs = copied / "inputs.json"
+            shared = json.loads(inputs.read_text())
+            shared["pdk"]["version"] = "unverified"
+            inputs.write_text(json.dumps(shared))
+            with self.assertRaisesRegex(ValueError, "recorded PDK"):
+                list(sweep.replay_nominal(copied))
 
     def test_unresolved_samples_only_constrain_analog_balance(self):
         rows = [

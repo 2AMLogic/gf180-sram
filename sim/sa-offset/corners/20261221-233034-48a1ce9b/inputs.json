@@ -1,5 +1,8 @@
 {
-  "pdk_root": "/home/loom/.ciel/ciel/gf180mcu/versions/f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "pdk": {
+    "variant": "gf180mcuD",
+    "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  },
   "sha256": {
     ".spiceinit": "e1a1d1767609427159244035b5a761f1bf43df653e7cfd0cd40a6f762829dffc",
     "design/netlist/io_slice.spice": "2f18aa0e5e575b642370c93a8106fd4f3fe0961bb9a117c97a95807fec888dc4"

@@ -784,11 +784,14 @@
       "diagnostics": []
     }
   ],
-  "outdir": "/workspace/cache/sa-load-876.IyVGaxsE/tt-out/shipped",
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
   "environment": {
     "engine": "ngspice",
     "engine_version": "47",
-    "ngspice_binary": "/usr/local/bin/ngspice",
+    "ngspice_binary": "ngspice",
     "klt_version": "0.9.2.dev111+g978f7464fae1",
     "max_workers": 2,
     "engine_host": "local"
