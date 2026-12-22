@@ -57,7 +57,7 @@ kdb = inputs.kdb
 NETLIST = os.path.join(ROOT, "design", "netlist", "sram_256x32.spice")
 GDS = os.path.join(ROOT, "layout", "macro", "sram_256x32.gds")
 MACRO_CUT = (326840, -248050, 327190, -247950)    # the CLK stub's gap on the committed macro, dbu
-MACRO_CUT_SHA256 = "63f539c148409b2d2cae98ea76fb0b6e60a1f55424ecd22dccc0cc4a25481bff"
+MACRO_CUT_SHA256 = "7993773a71fc44a0d6649364c90b72dbd46c01259f2e246effaa4a2f399b4c1a"
 LEAF_PINS = [("BL", 34, 10, 350, 2700), ("BLB", 34, 10, 4110, 2700), ("WL", 30, 10, 180, 1010),
              ("VDD", 36, 10, 960, 2700), ("VSS", 36, 10, 2230, 1350)]
 PROGRESS = "klt extract: extract_layout started (0s total)\nklt extract: extract_layout finished in 12.5s (13s total)\n"
