@@ -44,6 +44,12 @@
 .include './corner.inc'
 
 VVDD VDD 0 DC VDDC
+* The flat `.include` makes the cell's `VSS` an ordinary top-level net, so
+* the NMOS sources reach ground only through this source. Without it they
+* float: the untied corner logs show `vss` settling 0.22-0.95 V above
+* ground through gmin, on an effective supply that much below VDDC
+* (issue #950; the one-corner tied/untied A/B is sim/vss-tie/).
+VVSS VSS 0 DC 0
 
 * Phase 1 [0, 2n]: preset the cell to '1' (Q=VDD, QB=0) with a strong,
 *   full-VDD differential write pulse -- establishes a known starting

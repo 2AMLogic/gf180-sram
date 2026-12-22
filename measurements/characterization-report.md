@@ -22,9 +22,9 @@ Every number in this report traces to exactly one of the source records below --
 |---|---|---|---|---|---|
 | Read SNM | 27-corner PVT | `sim/read-snm/records/20261117-122606-3aa0490.md` | `20261117-122606-3aa0490` | `3aa0490` | 2026-11-17T12:26:06Z |
 | Hold SNM | 27-corner PVT | `sim/hold-snm/records/20261117-122607-3aa0490.md` | `20261117-122607-3aa0490` | `3aa0490` | 2026-11-17T12:26:07Z |
-| Write margin (WTV) | 27-corner PVT | `sim/write-margin/records/20261117-122609-3aa0490.md` | `20261117-122609-3aa0490` | `3aa0490` | 2026-11-17T12:26:09Z |
-| Read access time (slowest) | 27-corner PVT | `sim/access-time/records/20261117-122724-3aa0490.md` | `20261117-122724-3aa0490` | `3aa0490` | 2026-11-17T12:27:24Z |
-| Write access time (slowest) | 27-corner PVT | `sim/access-time/records/20261117-122726-3aa0490.md` | `20261117-122726-3aa0490` | `3aa0490` | 2026-11-17T12:27:26Z |
+| Write margin (WTV) | 27-corner PVT | `sim/write-margin/records/20261222-140213-5fd05e0a.md` | `20261222-140213-5fd05e0a` | `5fd05e0a` | 2026-12-22T14:02:13Z |
+| Read access time (slowest) | 27-corner PVT | `sim/access-time/records/20261222-140213-5fd05e0a.md` | `20261222-140213-5fd05e0a` | `5fd05e0a` | 2026-12-22T14:02:13Z |
+| Write access time (slowest) | 27-corner PVT | `sim/access-time/records/20261222-140214-5fd05e0a.md` | `20261222-140214-5fd05e0a` | `5fd05e0a` | 2026-12-22T14:02:14Z |
 | Read SNM | Monte Carlo / yield (9-corner subset) | `sim/read-snm/mc/records/20261117-124156-3aa0490.md` | `20261117-124156-3aa0490` | `3aa0490` | 2026-11-17T12:41:56Z |
 | Hold SNM | Monte Carlo / yield (9-corner subset) | `sim/hold-snm/mc/records/20261117-124200-3aa0490.md` | `20261117-124200-3aa0490` | `3aa0490` | 2026-11-17T12:42:00Z |
 | Write margin | Monte Carlo / yield (9-corner subset) | `sim/write-margin/mc/records/20261117-124203-3aa0490.md` | `20261117-124203-3aa0490` | `3aa0490` | 2026-11-17T12:42:03Z |
@@ -37,19 +37,21 @@ The extreme value across the full 27-corner matrix for each spec-row measurement
 |---|---|---|---|---|
 | Read SNM | 0.143420 V | `ff_125c_2.97v` | PASS | `sim/read-snm/records/20261117-122606-3aa0490.md` |
 | Hold SNM | 0.761125 V | `ff_125c_2.97v` | PASS | `sim/hold-snm/records/20261117-122607-3aa0490.md` |
-| Write margin (WTV) | 1.640530 V | `ff_125c_2.97v` | PASS | `sim/write-margin/records/20261117-122609-3aa0490.md` |
-| Read access time (slowest) | 3.5718e-10 s | `ss_-40c_2.97v` | RECORDED | `sim/access-time/records/20261117-122724-3aa0490.md` |
-| Write access time (slowest) | 8.4931e-11 s | `ss_125c_2.97v` | RECORDED | `sim/access-time/records/20261117-122726-3aa0490.md` |
+| Write margin (WTV) | 1.337620 V | `ss_-40c_2.97v` | PASS | `sim/write-margin/records/20261222-140213-5fd05e0a.md` |
+| Read access time (slowest) | 4.1715e-11 s | `ss_125c_2.97v` | RECORDED | `sim/access-time/records/20261222-140213-5fd05e0a.md` |
+| Write access time (slowest) | 1.0299e-10 s | `ss_125c_2.97v` | RECORDED | `sim/access-time/records/20261222-140214-5fd05e0a.md` |
 
 ## Monte Carlo / yield summary (9-corner subset)
 
-Device-mismatch statistical evidence (issue #26), combined with -- not instead of -- the deterministic corner evidence above, per klayout-tools `docs/design-evidence-tiers.md` item 6. Each campaign draws 200 mismatch samples, 4 determinism-control samples (must reproduce the deterministic corner record exactly), and 100 negative-control samples (a deliberately degraded variant, which must show a detectably lower yield) per corner. The [ratified yield decision](../spec/target-yield-decision.md) sets no numeric `target_yield` for these rows. It requires reporting Cpk, sigma-to-spec, and the exact empirical-yield lower bound, each with its own confidence interval, against the `> 0` spec limit.
+Device-mismatch statistical evidence (issue #26), combined with -- not instead of -- the deterministic corner evidence above, per klayout-tools `docs/design-evidence-tiers.md` item 6. Each campaign draws 200 mismatch samples, 4 determinism-control samples (must reproduce the deterministic record for that campaign's fixture), and 100 negative-control samples (a deliberately degraded variant, which must show a detectably lower yield) per corner. The [ratified yield decision](../spec/target-yield-decision.md) sets no numeric `target_yield` for these rows. It requires reporting Cpk, sigma-to-spec, and the exact empirical-yield lower bound, each with its own confidence interval, against the `> 0` spec limit.
 
 | Measurement | Corners sampled | Min Cpk | Min sigma-to-spec | Negative control | Source record |
 |---|---|---|---|---|---|
 | Read SNM | 9 | 3.6987 | 11.0961 | 9/9 detected | `sim/read-snm/mc/records/20261117-124156-3aa0490.md` |
 | Hold SNM | 9 | 21.5482 | 64.6447 | 9/9 detected | `sim/hold-snm/mc/records/20261117-124200-3aa0490.md` |
 | Write margin | 9 | 77.8920 | 233.6760 | 9/9 detected | `sim/write-margin/mc/records/20261117-124203-3aa0490.md` |
+
+The write-margin yield and Cpk come from the Monte Carlo campaign with the bitcell VSS floating. Its nine mismatch-off controls match [the untied WTV sweep 20261117-122609-3aa0490](../sim/write-margin/records/20261117-122609-3aa0490.md). The grounded sweep in #950 measured deterministic WTV only.
 
 ### Read SNM -- Monte Carlo / yield detail
 
@@ -175,6 +177,8 @@ Deliberate defect: **known-bad variant: sw_stat_mismatch=12 (12x the PDK's per-i
 
 ### Write margin -- Monte Carlo / yield detail
 
+The `PINNED` rows below refer to the floating-VSS fixture in deterministic record `20261117-122609-3aa0490`.
+
 Source: `sim/write-margin/mc/records/20261117-124203-3aa0490.md` (full record; raw per-sample logs, sample-set JSON, and the verbatim `klt yield` text report are linked from that file, not reproduced here).
 
 - **Record ID**: `20261117-124203-3aa0490`
@@ -251,9 +255,9 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 
 - Read SNM: `sim/read-snm/records/20261117-122606-3aa0490.md`
 - Hold SNM: `sim/hold-snm/records/20261117-122607-3aa0490.md`
-- Write margin: `sim/write-margin/records/20261117-122609-3aa0490.md` (margin is `write_trip_voltage_v` (WTV) directly -- the minimum write-driver drive that still flips the cell)
-- Read access time: `sim/access-time/records/20261117-122724-3aa0490.md`
-- Write access time: `sim/access-time/records/20261117-122726-3aa0490.md`
+- Write margin: `sim/write-margin/records/20261222-140213-5fd05e0a.md` (margin is `write_trip_voltage_v` (WTV) directly -- the minimum write-driver drive that still flips the cell)
+- Read access time: `sim/access-time/records/20261222-140213-5fd05e0a.md`
+- Write access time: `sim/access-time/records/20261222-140214-5fd05e0a.md`
 
 #### Verdict rule (`spec/sram.md`, "### Signoff definition")
 
@@ -266,39 +270,39 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 
 | Corner | Read SNM (V) | Verdict | Hold SNM (V) | Verdict | Write margin (V) | Verdict | Read access time (s) | Verdict | Write access time (s) | Verdict | Row overall (SNM + margin) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| ff_-40c_2.97v | 0.264687 | PASS | 0.853046 | PASS | 1.695460 | PASS | 1.4094e-10 | RECORDED | 4.7116e-11 | RECORDED | PASS |
-| ff_-40c_3.30v | 0.262503 | PASS | 0.909126 | PASS | 1.891500 | PASS | 1.1791e-10 | RECORDED | 4.4605e-11 | RECORDED | PASS |
-| ff_-40c_3.63v | 0.259602 | PASS | 0.965199 | PASS | 2.087960 | PASS | 1.0357e-10 | RECORDED | 4.2459e-11 | RECORDED | PASS |
-| ff_25c_2.97v | 0.210573 | PASS | 0.816614 | PASS | 1.672980 | PASS | 1.4785e-10 | RECORDED | 5.0519e-11 | RECORDED | PASS |
-| ff_25c_3.30v | 0.205996 | PASS | 0.873619 | PASS | 1.870750 | PASS | 1.2610e-10 | RECORDED | 4.7849e-11 | RECORDED | PASS |
-| ff_25c_3.63v | 0.202005 | PASS | 0.930665 | PASS | 2.068910 | PASS | 1.1195e-10 | RECORDED | 4.5613e-11 | RECORDED | PASS |
-| ff_125c_2.97v | 0.143420 | PASS | 0.761125 | PASS | 1.640530 | PASS | 1.5703e-10 | RECORDED | 5.7246e-11 | RECORDED | PASS |
-| ff_125c_3.30v | 0.147533 | PASS | 0.820324 | PASS | 1.838120 | PASS | 1.3761e-10 | RECORDED | 5.3928e-11 | RECORDED | PASS |
-| ff_125c_3.63v | 0.160360 | PASS | 0.879850 | PASS | 2.036110 | PASS | 1.2389e-10 | RECORDED | 5.1521e-11 | RECORDED | PASS |
-| tt_-40c_2.97v | 0.342037 | PASS | 0.921044 | PASS | 1.738240 | PASS | 2.0899e-10 | RECORDED | 5.5771e-11 | RECORDED | PASS |
-| tt_-40c_3.30v | 0.345030 | PASS | 0.978421 | PASS | 1.935810 | PASS | 1.6117e-10 | RECORDED | 5.2198e-11 | RECORDED | PASS |
-| tt_-40c_3.63v | 0.347065 | PASS | 1.035891 | PASS | 2.132710 | PASS | 1.3429e-10 | RECORDED | 4.9423e-11 | RECORDED | PASS |
-| tt_25c_2.97v | 0.289197 | PASS | 0.884387 | PASS | 1.711050 | PASS | 2.1229e-10 | RECORDED | 6.0738e-11 | RECORDED | PASS |
-| tt_25c_3.30v | 0.289120 | PASS | 0.942795 | PASS | 1.910030 | PASS | 1.7014e-10 | RECORDED | 5.6764e-11 | RECORDED | PASS |
-| tt_25c_3.63v | 0.288792 | PASS | 1.001230 | PASS | 2.109230 | PASS | 1.4485e-10 | RECORDED | 5.3568e-11 | RECORDED | PASS |
-| tt_125c_2.97v | 0.222300 | PASS | 0.828578 | PASS | 1.677510 | PASS | 2.1819e-10 | RECORDED | 6.9354e-11 | RECORDED | PASS |
-| tt_125c_3.30v | 0.220417 | PASS | 0.889070 | PASS | 1.877400 | PASS | 1.8293e-10 | RECORDED | 6.4782e-11 | RECORDED | PASS |
-| tt_125c_3.63v | 0.219429 | PASS | 0.949915 | PASS | 2.077770 | PASS | 1.5948e-10 | RECORDED | 6.1280e-11 | RECORDED | PASS |
-| ss_-40c_2.97v | 0.417602 | PASS | 0.987397 | PASS | 1.769780 | PASS | 3.5718e-10 | RECORDED | 6.7146e-11 | RECORDED | PASS |
-| ss_-40c_3.30v | 0.425517 | PASS | 1.046025 | PASS | 1.972470 | PASS | 2.4039e-10 | RECORDED | 6.2505e-11 | RECORDED | PASS |
-| ss_-40c_3.63v | 0.433142 | PASS | 1.104843 | PASS | 2.172590 | PASS | 1.8532e-10 | RECORDED | 5.8880e-11 | RECORDED | PASS |
-| ss_25c_2.97v | 0.365830 | PASS | 0.950414 | PASS | 1.742410 | PASS | 3.3581e-10 | RECORDED | 7.3637e-11 | RECORDED | PASS |
-| ss_25c_3.30v | 0.370756 | PASS | 1.010217 | PASS | 1.943660 | PASS | 2.4585e-10 | RECORDED | 6.8305e-11 | RECORDED | PASS |
-| ss_25c_3.63v | 0.375427 | PASS | 1.070079 | PASS | 2.144230 | PASS | 1.9717e-10 | RECORDED | 6.4215e-11 | RECORDED | PASS |
-| ss_125c_2.97v | 0.300385 | PASS | 0.894282 | PASS | 1.706340 | PASS | 3.2326e-10 | RECORDED | 8.4931e-11 | RECORDED | PASS |
-| ss_125c_3.30v | 0.302829 | PASS | 0.956122 | PASS | 1.908220 | PASS | 2.5525e-10 | RECORDED | 7.8579e-11 | RECORDED | PASS |
-| ss_125c_3.63v | 0.305760 | PASS | 1.018300 | PASS | 2.109670 | PASS | 2.1346e-10 | RECORDED | 7.3752e-11 | RECORDED | PASS |
+| ff_-40c_2.97v | 0.264687 | PASS | 0.853046 | PASS | 1.540830 | PASS | 1.9204e-11 | RECORDED | 5.9428e-11 | RECORDED | PASS |
+| ff_-40c_3.30v | 0.262503 | PASS | 0.909126 | PASS | 1.788570 | PASS | 1.6226e-11 | RECORDED | 5.6868e-11 | RECORDED | PASS |
+| ff_-40c_3.63v | 0.259602 | PASS | 0.965199 | PASS | 2.046530 | PASS | 1.3637e-11 | RECORDED | 5.4939e-11 | RECORDED | PASS |
+| ff_25c_2.97v | 0.210573 | PASS | 0.816614 | PASS | 1.619510 | PASS | 2.1568e-11 | RECORDED | 6.3546e-11 | RECORDED | PASS |
+| ff_25c_3.30v | 0.205996 | PASS | 0.873619 | PASS | 1.873770 | PASS | 1.8578e-11 | RECORDED | 6.0582e-11 | RECORDED | PASS |
+| ff_25c_3.63v | 0.202005 | PASS | 0.930665 | PASS | 2.127400 | PASS | 1.5984e-11 | RECORDED | 5.8186e-11 | RECORDED | PASS |
+| ff_125c_2.97v | 0.143420 | PASS | 0.761125 | PASS | 1.721560 | PASS | 2.5124e-11 | RECORDED | 7.1159e-11 | RECORDED | PASS |
+| ff_125c_3.30v | 0.147533 | PASS | 0.820324 | PASS | 1.970650 | PASS | 2.2215e-11 | RECORDED | 6.7397e-11 | RECORDED | PASS |
+| ff_125c_3.63v | 0.160360 | PASS | 0.879850 | PASS | 2.214030 | PASS | 1.9616e-11 | RECORDED | 6.4483e-11 | RECORDED | PASS |
+| tt_-40c_2.97v | 0.342037 | PASS | 0.921044 | PASS | 1.415930 | PASS | 2.6283e-11 | RECORDED | 6.9494e-11 | RECORDED | PASS |
+| tt_-40c_3.30v | 0.345030 | PASS | 0.978421 | PASS | 1.627640 | PASS | 2.2927e-11 | RECORDED | 6.6092e-11 | RECORDED | PASS |
+| tt_-40c_3.63v | 0.347065 | PASS | 1.035891 | PASS | 1.855320 | PASS | 1.9978e-11 | RECORDED | 6.3516e-11 | RECORDED | PASS |
+| tt_25c_2.97v | 0.289197 | PASS | 0.884387 | PASS | 1.465780 | PASS | 2.8979e-11 | RECORDED | 7.4939e-11 | RECORDED | PASS |
+| tt_25c_3.30v | 0.289120 | PASS | 0.942795 | PASS | 1.696120 | PASS | 2.5569e-11 | RECORDED | 7.0878e-11 | RECORDED | PASS |
+| tt_25c_3.63v | 0.288792 | PASS | 1.001230 | PASS | 1.937080 | PASS | 2.2705e-11 | RECORDED | 6.7761e-11 | RECORDED | PASS |
+| tt_125c_2.97v | 0.222300 | PASS | 0.828578 | PASS | 1.544280 | PASS | 3.3157e-11 | RECORDED | 8.4865e-11 | RECORDED | PASS |
+| tt_125c_3.30v | 0.220417 | PASS | 0.889070 | PASS | 1.784950 | PASS | 2.9726e-11 | RECORDED | 7.9797e-11 | RECORDED | PASS |
+| tt_125c_3.63v | 0.219429 | PASS | 0.949915 | PASS | 2.027030 | PASS | 2.6845e-11 | RECORDED | 7.5886e-11 | RECORDED | PASS |
+| ss_-40c_2.97v | 0.417602 | PASS | 0.987397 | PASS | 1.337620 | PASS | 3.3878e-11 | RECORDED | 8.2828e-11 | RECORDED | PASS |
+| ss_-40c_3.30v | 0.425517 | PASS | 1.046025 | PASS | 1.521500 | PASS | 3.0087e-11 | RECORDED | 7.7996e-11 | RECORDED | PASS |
+| ss_-40c_3.63v | 0.433142 | PASS | 1.104843 | PASS | 1.714860 | PASS | 2.6901e-11 | RECORDED | 7.4563e-11 | RECORDED | PASS |
+| ss_25c_2.97v | 0.365830 | PASS | 0.950414 | PASS | 1.358830 | PASS | 3.6971e-11 | RECORDED | 9.0061e-11 | RECORDED | PASS |
+| ss_25c_3.30v | 0.370756 | PASS | 1.010217 | PASS | 1.558360 | PASS | 3.3147e-11 | RECORDED | 8.4332e-11 | RECORDED | PASS |
+| ss_25c_3.63v | 0.375427 | PASS | 1.070079 | PASS | 1.769800 | PASS | 2.9872e-11 | RECORDED | 8.0153e-11 | RECORDED | PASS |
+| ss_125c_2.97v | 0.300385 | PASS | 0.894282 | PASS | 1.399080 | PASS | 4.1715e-11 | RECORDED | 1.0299e-10 | RECORDED | PASS |
+| ss_125c_3.30v | 0.302829 | PASS | 0.956122 | PASS | 1.616360 | PASS | 3.7881e-11 | RECORDED | 9.5951e-11 | RECORDED | PASS |
+| ss_125c_3.63v | 0.305760 | PASS | 1.018300 | PASS | 1.841810 | PASS | 3.4579e-11 | RECORDED | 9.0651e-11 | RECORDED | PASS |
 
 #### Aggregate
 
 - Read SNM: 27/27 PASS (min 0.143420 V)
 - Hold SNM: 27/27 PASS (min 0.761125 V)
-- Write margin: 27/27 PASS (min 1.640530 V)
+- Write margin: 27/27 PASS (min 1.337620 V)
 - Read access time: 27/27 RECORDED
 - Write access time: 27/27 RECORDED
 

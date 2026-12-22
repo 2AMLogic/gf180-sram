@@ -85,7 +85,7 @@ collection: **27/27 PASS on the 2 ns floor pulse, minimum 1.530 V at `ss_125c_2.
 | `testbench/tb_write_margin_farcell.spice` | the write-trip search with one substitution: a real `rowdrv` drives two `wl_row_64.r15` halves from their pad ends (`wl_pad`; the extractor's mid-chain `WL0` pin undriven) and the far end of half A, node `WL`, is the test cell's wordline. Phases, bit lines, the 14-step bisection over `VWRITE`, the success test and the `RESULT:` grammar are `tb_write_margin.spice`'s; the search block is that bench's line for line. `WPULSE`, carried in each unit's `corner.inc`, is the driver-input pulse width |
 | `requests/farcell_floor.json` | 27 units, `WPULSE=2n` everywhere: the write-pulse floor of `spec/write-pulse-width-decision.md`, the graded case |
 | `requests/farcell_oper.json` | 27 units, `WPULSE` = that corner's `wr_wl_en_width` from `sim/macro-smoke/records/20261222-033730-7051582.md` (2.46n .. 5.84n): the second, operating-pulse measurement |
-| `requests/ideal_control.json` | `deck_adapter.py build write-margin`: the ratified bench, ideal wordline, unchanged -- the control for the substitution. Its values reproduce record `20261117-122609-3aa0490` exactly |
+| `requests/ideal_control.json` | The ideal-wordline control uses the historical write-margin deck with floating VSS. Its values reproduce record `20261117-122609-3aa0490` exactly |
 
 Per unit the deck prints, with `VWRITE = 0`, the trial pulse's far-end waveform (`far_rise50/90_s`,
 `far_fall50/90_s`, `far_peak_v`, times from the driver input's 50 % crossing; a level the far end
@@ -109,6 +109,15 @@ geometry scaled by the sheet-resistance ratio (1.37x a plain stripe at 15 ohm/sq
 count includes the gate stubs); the trial differential held to the end of the run; WTV is the
 cell-level figure with `tb_write_margin.spice`'s stiff-complement bias (issue #588) and its
 floating bitcell VSS, both inherited unchanged so the control isolates the wordline; 20 ps step.
+
+Since #950 the ratified `tb_write_margin.spice` ties the bitcell's VSS to ground, which leaves
+this bench and its ideal-WL control as the two decks still on the untied fixture, deliberately:
+the record above is a like-for-like comparison and stands as collected, and its WTV values are
+not re-qualified by #950's re-collection (`sim/vss-tie/`). The control therefore builds from the
+frozen deck of record (`farcell.py`'s `IDEAL_SNAPSHOT`, the circuit of
+`sim/write-margin/records/20261117-122609-3aa0490`'s deck) rather than the live testbench, and
+`sim/lib/test_farcell.py` checks the staged deck bytes against the composed-deck
+SHA-256 in `requests/ideal_control.json`. The rebuilt request names the snapshot as its testbench.
 
 Re-run (the deck paths in the committed requests are relative to the request file, so `build`
 regenerates the stage beside a fresh copy):

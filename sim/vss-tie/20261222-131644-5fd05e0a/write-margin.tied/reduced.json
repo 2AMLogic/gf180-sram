@@ -1,0 +1,27 @@
+{
+  "family": "write-margin",
+  "mode": "direct",
+  "expected": [
+    "ss_125c_2.97v"
+  ],
+  "expected_deck_sha256": "e32ce631707a7ca78ef9c7bb5d85af3da3e1f9f55e088dccfea92d463b3e6312",
+  "coverage_errors": [],
+  "corners": [
+    {
+      "id": "ss_125c_2.97v",
+      "status": "recorded",
+      "reasons": [],
+      "results": {
+        "write_trip_voltage_v": 1.39908,
+        "write_vdd_v": 2.97
+      },
+      "result_lines": [
+        "RESULT: write_trip_voltage_v = 1.39908",
+        "RESULT: write_vdd_v = 2.97"
+      ],
+      "engine_exit_code": 0,
+      "deck_sha256": "e32ce631707a7ca78ef9c7bb5d85af3da3e1f9f55e088dccfea92d463b3e6312"
+    }
+  ],
+  "overall": "recorded"
+}

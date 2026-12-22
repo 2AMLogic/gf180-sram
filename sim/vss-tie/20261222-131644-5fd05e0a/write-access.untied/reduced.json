@@ -1,0 +1,25 @@
+{
+  "family": "write-access",
+  "mode": "direct",
+  "expected": [
+    "ss_125c_2.97v"
+  ],
+  "expected_deck_sha256": "9bb3651a5114558bfe55ce8593e94d7ce9b2de0dcdc2a47f3f791505d08a558c",
+  "coverage_errors": [],
+  "corners": [
+    {
+      "id": "ss_125c_2.97v",
+      "status": "recorded",
+      "reasons": [],
+      "results": {
+        "write_access_time_s": 8.49307e-11
+      },
+      "result_lines": [
+        "RESULT: write_access_time_s = 8.49307E-11"
+      ],
+      "engine_exit_code": 0,
+      "deck_sha256": "9bb3651a5114558bfe55ce8593e94d7ce9b2de0dcdc2a47f3f791505d08a558c"
+    }
+  ],
+  "overall": "recorded"
+}

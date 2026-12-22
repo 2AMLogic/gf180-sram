@@ -215,6 +215,45 @@ def test_pex_family_staging():
                           "staged bytes are not the pre-edit snapshot the hash was recorded for")
 
 
+def test_deck_source_freezes_deck():
+    """`deck_source` stages a committed composed deck byte for byte in place
+    of the family's live testbench (#950): the deck carries no token, its
+    family DUT is staged like a composed deck's, the request's testbench
+    fields name the frozen file, and a file still carrying the token refuses."""
+    with tempfile.TemporaryDirectory() as sd:
+        root = Path(sd) / "repo"
+        live = "sim/write-margin/testbench/tb_write_margin.spice"
+        frozen = "sim/frozen/write-margin.spice"
+        _scratch_repo_root(root, live, da.DUT_NETLIST)
+        composed = da.compose_deck((root / live).read_text(encoding="utf-8"))
+        older = composed.replace("VVSS VSS 0 DC 0\n", "") + "* frozen copy\n"
+        (root / frozen).parent.mkdir(parents=True)
+        (root / frozen).write_text(older)
+        plain = da.build_request("write-margin", Path(sd) / "plain", repo_root=root)
+        req = da.build_request("write-margin", Path(sd) / "frozen", repo_root=root, deck_source=frozen)
+        meta = req["x_gf180_sram_adapter"]
+        check("frozen request names the deck source", meta["testbench"] == frozen, meta["testbench"])
+        check("frozen deck and testbench hashes are the file's",
+              meta["composed_deck_sha256"] == hashlib.sha256(older.encode()).hexdigest()
+              and meta["testbench_sha256"] == hashlib.sha256(older.encode()).hexdigest())
+        for d in req["decks"]:
+            unit = Path(sd) / "frozen" / d["deck"]
+            check(f"frozen {d['id']} deck bytes", unit.read_bytes() == older.encode())
+            check(f"frozen {d['id']} DUT staged",
+                  (unit.parent / da.DUT_NETLIST).read_bytes() == (root / da.DUT_NETLIST).read_bytes())
+        check("frozen and live requests differ only in the deck",
+              [d["id"] for d in req["decks"]] == [d["id"] for d in plain["decks"]]
+              and meta["corners"] == plain["x_gf180_sram_adapter"]["corners"]
+              and meta["composed_deck_sha256"] != plain["x_gf180_sram_adapter"]["composed_deck_sha256"])
+        (root / frozen).write_bytes((root / live).read_bytes())
+        try:
+            da.build_request("write-margin", Path(sd) / "token", repo_root=root, deck_source=frozen)
+        except ValueError as exc:
+            check("a token-bearing deck_source refuses", "not a composed deck" in str(exc), str(exc))
+        else:
+            check("a token-bearing deck_source refuses", False, "no error raised")
+
+
 def test_klt_accepts_requests():
     """If klayout_tools is importable, its own deck planner must accept every request."""
     try:
@@ -1452,7 +1491,8 @@ def test_spiceinit_cli_matches_constant():
 def main():
     for t in (test_corner_matrix, test_corner_inc_shape,
               test_build_all_families, test_legacy_families_unchanged_requests,
-              test_pex_family_staging, test_klt_accepts_requests, test_reducer_direct, test_reducer_snm,
+              test_pex_family_staging, test_deck_source_freezes_deck, test_klt_accepts_requests,
+              test_reducer_direct, test_reducer_snm,
               test_bounded_corner_selection, test_bounded_reduce_scopes_coverage,
               test_coverage_check_indexed_diagnostics,
               test_mc_seed_pins, test_mc_build_identity, test_mc_corners_metadata_from_plan,
