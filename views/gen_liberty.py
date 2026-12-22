@@ -795,7 +795,9 @@ def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
     return values, unmeasured
 
 
-def collect_slew(slew: Path, want: dict) -> tuple[dict, dict]:
+def collect_slew(
+    slew: Path, want: dict, parsed: tuple[str, dict[str, str]] | None = None
+) -> tuple[dict, dict]:
     """``(tables, absent)`` of the transition record: `tables[deck]` is the
     corner-indexed transition table of each transition deck the record
     holds (``{corner id: cells}``), `absent[deck]` the text that names a
@@ -805,9 +807,16 @@ def collect_slew(slew: Path, want: dict) -> tuple[dict, dict]:
     The conditions must still state the clock, input ramps and thresholds
     the transition columns are read at, and its circuit must be the timing record's `want`
     (`dut` and `circuit`): the transitions are written onto the delay arc
-    only because they were measured on the circuit the delays were."""
-    text = slew.read_text()
-    sections = read_sections(text, slew.name)
+    only because they were measured on the circuit the delays were.
+    `parsed` is the ``(text, sections)`` the delay role already read when
+    both roles resolve to one record (#922); ``None``, the record is read
+    and split here, once. Either way the transition decks, conditions and
+    provenance are this role's own reads of that one text."""
+    if parsed is None:
+        text = slew.read_text()
+        sections = read_sections(text, slew.name)
+    else:
+        text, sections = parsed
     for name in (SUMMARY_SECTION, CONDITIONS_SECTION):
         if name not in sections:
             raise RecordError(f"{slew.name}: no {name!r} section")
@@ -847,7 +856,10 @@ def collect(timing: Path, pulse: Path, slew: Path) -> tuple[dict, dict, dict]:
     """``(provenance, values, missing)`` over the ratified matrix:
     `values[cid]` holds every number of a corner each required deck covers
     with a clean PASS row, `missing[cid]` the record's own text for each deck
-    any other corner lacks."""
+    any other corner lacks. Each role still resolves its own record, but one
+    both resolve to is read and split once: the transition role takes its
+    decks from the delay role's text, so a scratch record replaced between
+    two reads cannot give the two roles different contents (#922)."""
     text = timing.read_text()
     sections = read_sections(text, timing.name)
     for name in (
@@ -874,7 +886,8 @@ def collect(timing: Path, pulse: Path, slew: Path) -> tuple[dict, dict, dict]:
                 f"{timing.name}: reused pulse row {cid} {got} differs from {PULSE_RECORD} {want}"
             )
     provenance = record_provenance(text, sections, timing.name)
-    slew_tables, slew_absent = collect_slew(slew, provenance)
+    parsed = (text, sections) if timing.resolve() == slew.resolve() else None
+    slew_tables, slew_absent = collect_slew(slew, provenance, parsed)
     tables = deck_tables(sections, timing.name, TIMING_DECKS)
     for deck, rows in tables.items():
         s = summary.get(deck)
