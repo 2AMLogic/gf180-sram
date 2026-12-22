@@ -110,6 +110,15 @@ count includes the gate stubs); the trial differential held to the end of the ru
 cell-level figure with `tb_write_margin.spice`'s stiff-complement bias (issue #588) and its
 floating bitcell VSS, both inherited unchanged so the control isolates the wordline; 20 ps step.
 
+Since #950 the ratified `tb_write_margin.spice` ties the bitcell's VSS to ground, which leaves
+this bench and its ideal-WL control as the two decks still on the untied fixture, deliberately:
+the record above is a like-for-like comparison and stands as collected, and its WTV values are
+not re-qualified by #950's re-collection (`sim/vss-tie/`). The control therefore builds from the
+frozen deck of record (`farcell.py`'s `IDEAL_SNAPSHOT`, the circuit of
+`sim/write-margin/records/20261117-122609-3aa0490`'s deck) rather than the live testbench, and
+`sim/lib/test_farcell.py` asserts that a rebuilt control equals the committed
+`requests/ideal_control.json`.
+
 Re-run (the deck paths in the committed requests are relative to the request file, so `build`
 regenerates the stage beside a fresh copy):
 

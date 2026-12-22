@@ -1,0 +1,25 @@
+{
+  "family": "read-access",
+  "mode": "direct",
+  "expected": [
+    "ss_125c_2.97v"
+  ],
+  "expected_deck_sha256": "fcc37a483fb6711b826ffd7ad8c6e2ee2480bba28775dc9ff71f6b4796d885a2",
+  "coverage_errors": [],
+  "corners": [
+    {
+      "id": "ss_125c_2.97v",
+      "status": "recorded",
+      "reasons": [],
+      "results": {
+        "read_access_time_s": 4.17146e-11
+      },
+      "result_lines": [
+        "RESULT: read_access_time_s = 4.17146E-11"
+      ],
+      "engine_exit_code": 0,
+      "deck_sha256": "fcc37a483fb6711b826ffd7ad8c6e2ee2480bba28775dc9ff71f6b4796d885a2"
+    }
+  ],
+  "overall": "recorded"
+}

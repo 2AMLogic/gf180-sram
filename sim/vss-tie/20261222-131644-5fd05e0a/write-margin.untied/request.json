@@ -1,0 +1,43 @@
+{
+  "engine": "ngspice",
+  "decks": [
+    {
+      "id": "ss_125c_2.97v",
+      "deck": "units/ss_125c_2.97v/tb_write_margin.spice",
+      "timeout_s": 300,
+      "inputs": [
+        {
+          "path": "units/ss_125c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "timeout_s": 300
+  },
+  "x_gf180_sram_adapter": {
+    "family": "write-margin",
+    "mode": "direct",
+    "testbench": "sim/write-margin/netlist-snapshots/20261117-122609-3aa0490.spice",
+    "testbench_sha256": "f0562e40bad7c3603eb6e9a094e0d3a195d629a2b4ea1d3c5e3f81b4b75220e3",
+    "composed_deck_sha256": "9d6980fe9ceb8ef327553c44648224731541cafefc254a49a80556bd4871b8a6",
+    "corners": [
+      "ss_125c_2.97v"
+    ],
+    "corner_count": 1,
+    "spiceinit_sha256": "e1a1d1767609427159244035b5a761f1bf43df653e7cfd0cd40a6f762829dffc",
+    "full_grid": false,
+    "vss_ab": {
+      "leg": "untied",
+      "corner": "ss:125:2.97",
+      "probe": [
+        ".meas tran vss_preset_min min v(vss) from=0.1n to=1.9n",
+        ".meas tran vss_idle find v(vss) at=4n",
+        ".meas tran vss_trial_min min v(vss) from=4.1n to=5.9n",
+        ".meas tran vss_trial_end find v(vss) at=5.9n"
+      ],
+      "source_deck_sha256": "f0562e40bad7c3603eb6e9a094e0d3a195d629a2b4ea1d3c5e3f81b4b75220e3"
+    }
+  }
+}

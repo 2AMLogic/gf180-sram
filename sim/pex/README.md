@@ -19,7 +19,7 @@ artifacts -- none of the ratified #24 testbench sources were modified:
 | --- | --- | --- |
 | Write access time | `klt pex`-native (`access-time/`) | **Closed** -- genuine 27-corner schematic-vs-extracted delta, `status: pass`, `delta` non-empty, `reference_netlist` names the real DUT. |
 | Read access time | `klt pex`-native (`access-time/`) | **Closed** -- same, 27/27 corners. |
-| Write margin (write trip voltage) | By-hand extraction workflow (`write-margin/`) | **Closed** -- `klt pex` itself cannot run this testbench's bisection search (no `.meas`-only equivalent), so this replicated its intent by hand: `klt extract --parasitics` + the since-retired `sim/lib/run_corner_sweep.sh` run twice (schematic SUBCKT vs extracted netlist), diffed per corner. 27/27 corners, genuine non-vacuous delta. (Regeneration now runs through the deck-mode path since #437 -- see the regeneration note below; that path reproduced both launcher-era records exactly at `tt_25c_3.30v`, [`sim/deck-parity/20261221-pex-write-margin.md`](../deck-parity/20261221-pex-write-margin.md).) |
+| Write margin (write trip voltage) | By-hand extraction workflow (`write-margin/`) | **Closed** -- `klt pex` itself cannot run this testbench's bisection search (no `.meas`-only equivalent), so this replicated its intent by hand: `klt extract --parasitics` + the since-retired `sim/lib/run_corner_sweep.sh` run twice (schematic SUBCKT vs extracted netlist), diffed per corner. 27/27 corners, genuine non-vacuous delta. (Regeneration now runs through the deck-mode path since #437 -- see the regeneration note below; that path reproduced both launcher-era records exactly at `tt_25c_3.30v`, [`sim/deck-parity/20261221-pex-write-margin.md`](../deck-parity/20261221-pex-write-margin.md).) Since #950 both legs tie the cell's `VSS` (`VVSS`); the current pair is `20261222-140214-5fd05e0a` (schematic) and `20261222-140345-5fd05e0a` (extracted), 27/27 corners. |
 | Read SNM / hold SNM | N/A | **No PEX-compatible path exists** -- structural, not a tooling gap; see "read-snm/hold-snm: no PEX-compatible path" below. |
 
 Issue #106 re-ran every measurement above against the post-issue-#103
@@ -230,6 +230,22 @@ run end to end (its 27-corner grid and mint are unexercised), and the
 extracted leg ran the committed klt-0.2.0-era `dut/extracted-netlist.spice`,
 not a re-extraction -- see the receipt's Limits.
 
+**Bitcell VSS tie (#950).** Both legs connect the DUT's `VSS` pin to a
+top-level net that no source drove, so until #950 the cell's NMOS sources
+floated on both legs and `.options rshunt` was that net's only path to
+ground. Every record and receipt above this note was taken that way: the
+two launcher-era pairs (`20260821-085734-b56cc29`/`20260821-085745-b56cc29`,
+`20260822-093425-fc6ce30`/`20260822-093435-fc6ce30`) and the #437 parity
+receipt, which stands as a receipt of the deck-mode generator against the
+then-committed untied decks. Each leg now carries one `VVSS VSS 0 DC 0`
+source and nothing else changed; the pair below is the first on the tied
+fixture, on the same pinned DUTs (no re-extraction), collected through the
+deck-mode path `generate.sh` drives per leg (`deck_adapter.py build`, `klt sim
+--backend batch --wait-for-capacity 600`, `reduce`, `mint_corner_records.py`)
+without its re-extraction step. The one-corner tied/untied A/B and each leg's
+corrected value against its prior record are in
+[`sim/vss-tie/`](../vss-tie/README.md).
+
 **Known cosmetic limitation (launcher-era records)**: the retired
 `run_corner_sweep.sh` (reused unmodified,
 per this issue's own guardrails and its "Affected Files" note that it is
@@ -266,7 +282,27 @@ both pass `--pdk`/`--pdk-root` for exactly this reason.
 
 ### Results
 
-**Current (post-issue-#103 bitcell, re-run by issue #106):**
+**Current (bitcell VSS tied, issue #950):**
+
+Extracted write trip voltage is **0.28-1.06 % lower** than schematic across
+all 27 corners (e.g. `tt_25c_3.30v`: schematic 1.69612 V, extracted 1.68787
+V, `delta_pct: -0.486`; the gap is 0.004 to 0.017 V) -- the same direction
+and a narrower band than the untied pair below, for the same reason: bit-line
+and internal-node parasitic loading from the extracted layout makes the write
+path slightly weaker, so the weakest '0' the driver can still successfully
+write is slightly closer to 0 V than in the ideal schematic case. Both legs'
+minimum is at `ss_-40c_2.97v` (schematic 1.33762 V, extracted 1.33128 V), and
+the schematic leg grades the ratified tied bench's value at every corner.
+27/27 corners `pass`. Full per-corner table:
+`write-margin/delta/20261222-140214-5fd05e0a_vs_20261222-140345-5fd05e0a.md`.
+
+Tying the cell's source moved each leg by the same pattern as the ratified
+bench (`sim/vss-tie/`): against their untied priors both legs read 0.24-0.46 V
+lower at every `ss` corner, lower at every `tt` corner and at four `ff`
+corners, and up to 0.18 V higher at the other five `ff` corners.
+
+**Superseded (bitcell VSS untied; post-issue-#103 bitcell, re-run by issue
+#106):**
 
 Extracted write trip voltage is consistently **~0.2-2.9% lower** than
 schematic across all 27 corners (e.g. `tt_25c_3.30v`: schematic 1.910V,
