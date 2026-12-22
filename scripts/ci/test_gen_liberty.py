@@ -143,6 +143,7 @@ from contextlib import contextmanager, redirect_stdout
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -256,7 +257,12 @@ class Scratch(unittest.TestCase):
     the scratch directory -- never beside the append-only record itself."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
+        # Scratch records exercise absolute citations. Tests for relative
+        # citations create their own directory inside ROOT.
+        parent = Path(tempfile.gettempdir()).resolve()
+        self._tmp = tempfile.TemporaryDirectory(
+            dir=ROOT.parent if parent.is_relative_to(ROOT) else parent
+        )
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name)
         self.n = 0
@@ -1201,67 +1207,62 @@ class GeneratorTest(Scratch):
                 )
 
     def test_selected_records_are_cited_in_both_artifacts(self):
-        """The coverage report and every Liberty header cite the records the
-        generator read (issue #940): a renamed pulse record and the scratch
-        `arc_d_zero` record by their absolute path, and copies inside the
-        checkout by their repository-relative path -- never the committed
-        defaults. Given the out-dir alone, the checker follows those citations
-        for all four roles, so validation and regeneration read the selected
-        records and the scratch output passes `--fresh`; a `--d-zero-record`
-        naming the committed record still overrides the citation, and the
-        open-sweep output fails against that record's clean row."""
+        """The report retains all four non-ASCII record paths for --fresh.
+        Each Liberty header cites the same paths in reversible ASCII,
+        including the supplemental D citation for an unmeasured corner.
+        An explicit D override still takes precedence over the report.
+        """
         cid = "ss_25c_3.30v"
         scratch = self.d_zero_without(cid, "open (precondition misses 1)")
-        shutil.copyfile(PULSE, self.tmp / "renamed-pulse.md")
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
-            local = Path(directory)
-            shutil.copyfile(PULSE, local / "renamed-pulse.md")
-            shutil.copyfile(scratch, local / "open-d-zero.md")
-            cases = {
-                "scratch": (
-                    self.tmp / "renamed-pulse.md",
-                    scratch,
-                    str((self.tmp / "renamed-pulse.md").resolve()),
-                    str(scratch.resolve()),
-                ),
-                "inside the checkout": (
-                    local / "renamed-pulse.md",
-                    local / "open-d-zero.md",
-                    (local / "renamed-pulse.md").relative_to(ROOT).as_posix(),
-                    (local / "open-d-zero.md").relative_to(ROOT).as_posix(),
-                ),
-            }
-            for name, (pulse, d_zero, pulse_citation, d_zero_citation) in cases.items():
-                with self.subTest(name):
-                    out = self.gen(pulse=pulse, d_zero=d_zero, name=name.replace(" ", "-"))
+            for parent in (self.tmp, Path(directory)):
+                with self.subTest(parent=parent):
+                    # A literal percent escape must also survive decoding.
+                    selected = {}
+                    for role, source, filename in (
+                        ("timing", TIMING, "délai.md"),
+                        ("slew", SLEW, "montée.md"),
+                        ("pulse", PULSE, "pulsé%20.md"),
+                        ("d_zero", scratch, "données.md"),
+                    ):
+                        selected[role] = parent / filename
+                        shutil.copyfile(source, selected[role])
+                    out = self.gen(**selected)
                     report = coverage(out)
                     self.assertEqual(
                         (report["shipped_count"], report["omitted_count"]), (27, 0)
                     )
-                    self.assertEqual(report["sources"]["pulse_record"], pulse_citation)
-                    self.assertEqual(report["sources"]["d_zero_record"], d_zero_citation)
+                    for role, path in selected.items():
+                        expected = path if parent == self.tmp else path.relative_to(ROOT)
+                        self.assertEqual(report["sources"][f"{role}_record"], str(expected))
                     entry = next(e for e in report["shipped"] if e["corner_id"] == cid)
                     self.assertEqual(d_zero_tables(entry), [])
                     self.assertEqual(len(entry["unmeasured"]), 2)
                     for e in report["shipped"]:
-                        text = (out / e["file"]).read_text()
+                        text = (out / e["file"]).read_text(encoding="ascii")
                         header = " ".join(
                             line[3:]
                             for line in text[: text.index(" */")].splitlines()[1:]
                         )
-                        self.assertIn(f"{pulse_citation} (issue #328:", header)
-                        self.assertIn(f"{d_zero_citation} (issue #840:", header)
+                        header = unquote(header)
+                        for role, issue in (
+                            ("timing_record", 559),
+                            ("slew_record", 838),
+                            ("pulse_record", 328),
+                            ("d_zero_record", 840),
+                        ):
+                            self.assertIn(
+                                f"{report['sources'][role]} (issue #{issue}:", header
+                            )
                         self.assertNotIn(gl.PULSE_RECORD, text)
                         self.assertNotIn(gl.D_ZERO_RECORD, text)
-                    text = (out / entry["file"]).read_text()
-                    header = " ".join(
-                        line[3:] for line in text[: text.index(" */")].splitlines()[1:]
-                    )
-                    self.assertIn(
-                        f"and rise (hold) brackets of {d_zero_citation} are not a clean "
-                        "measurement at this corner and are listed as unmeasured in the coverage report",
-                        header,
-                    )
+                        if e["corner_id"] == cid:
+                            self.assertIn(
+                                f"and rise (hold) brackets of {report['sources']['d_zero_record']} "
+                                "are not a clean measurement at this corner and are listed as "
+                                "unmeasured in the coverage report",
+                                header,
+                            )
                     self.assertEqual(
                         cli(cl, "--out-dir", out, "--fresh"),
                         (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),

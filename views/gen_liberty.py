@@ -120,11 +120,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import textwrap
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import quote_from_bytes
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -1105,6 +1107,11 @@ def header_lines(
     header names the records the run read (issue #940). `d_zero` says whether
     this corner carries the `arc_d_zero` brackets: the `D` polarities a reader
     gets a check for are stated as the file has them."""
+    # Percent-encode filesystem bytes for the ASCII comment. The raw paths
+    # in the coverage report remain usable for opening the records.
+    citations = {
+        role: quote_from_bytes(os.fsencode(path)) for role, path in sources.items()
+    }
     vdd = corner_parts(cid)[2]
     d_use = (
         "D carries both polarities: its setup is checked for a rise and for a fall into the edge, its hold "
@@ -1115,18 +1122,18 @@ def header_lines(
         else "Only the polarity each deck exercised carries a constraint, "
         "so a reader reports no check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise (hold), "
         "or a WEN rise (setup) or fall (hold) -- the D fall (setup) and rise (hold) brackets of "
-        f"{sources['d_zero_record']} are not a clean measurement at this corner and are listed as unmeasured in the "
+        f"{citations['d_zero_record']} are not a clean measurement at this corner and are listed as unmeasured in the "
         "coverage report"
     )
     paragraphs = [
         f"Liberty timing view: {MACRO}, corner {liberty_corner(cid)} (gf180-sram issue #200). "
         f"sim/ corner id {cid}, supply {vdd} V. Logic-library partner: {partner}.",
         "Source of every number (append-only evidence; nothing is re-simulated or extrapolated here): "
-        f"{sources['timing_record']} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
+        f"{citations['timing_record']} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
-        f"{sources['slew_record']} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
-        f"{sources['pulse_record']} (issue #328: the external CLK high/low widths); "
-        f"{sources['d_zero_record']} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
+        f"{citations['slew_record']} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
+        f"{citations['pulse_record']} (issue #328: the external CLK high/low widths); "
+        f"{citations['d_zero_record']} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
         "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
         f"views/{COVERAGE_REPORT} (the record row behind each value).",
