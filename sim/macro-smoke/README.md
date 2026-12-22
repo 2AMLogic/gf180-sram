@@ -160,7 +160,7 @@ graded**: the sampled words decide a corner.
 
 | Request | Body | Record | Result |
 |---|---|---|---|
-| `requests/macro_write_read_blload.json` | `testbench/tb_macro_write_read_blload.klt.spice` | `records/20261221-234509-c85f461.md` | **0/27 corners**, as in the first record. The latch resolves towards the stored data in every probed bit-read and its stored-bit side crosses half of VDD before `q_clk` in 262 of 270, yet at the strobe that side is still at 0.40-0.51 of VDD and the `Q` flop captures a 1 |
+| `requests/macro_write_read_blload.json` | `testbench/tb_macro_write_read_blload.klt.spice` | `records/20261221-234509-c85f461.md` | **0/27 corners**, as in the first record. The latch resolves towards the stored data in every probed bit-read and its stored-bit side crosses half of VDD before `q_clk` in 262 of 270, yet at the strobe that side is still at 0.40-0.51 of VDD and the `Q` flop captures a 1 in 1,384 of 1,404 stored-0 bit-reads |
 | `requests/macro_write_read_blload_control.json` | `testbench/tb_macro_write_read_blload_control.klt.spice` | same record | 27/27 corners. Same control timing; the stored-bit side is at 0.15-0.28 of VDD at the strobe and crosses half of VDD 0.17-0.53 ns after `s_en` (0.42-1.09 ns at the layout-derived load) |
 
 So the read is lost between the latch and the `Q` register: at the

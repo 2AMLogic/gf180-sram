@@ -42,6 +42,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from unittest.mock import patch
 
@@ -261,6 +262,22 @@ class CommittedDecksTest(unittest.TestCase):
                 resolved = (req.parent / netlist).resolve()
                 self.assertEqual(resolved, deck)
                 self.assertIn(f"Cbl0 BL0 VSS {wire}f", resolved.read_text().splitlines())
+
+    def test_default_output_paths_follow_the_standin(self):
+        """Generating one load leaves the other load's deck and request alone."""
+        pairs = {"layout": (bl.BODY, bl.REQUEST), "20ff": (bl.CONTROL_BODY, bl.CONTROL_REQUEST)}
+        for standin, other in (("layout", "20ff"), ("20ff", "layout")):
+            with self.subTest(standin=standin), tempfile.TemporaryDirectory() as d:
+                root = Path(d).resolve()
+                for rel in pairs[standin] + pairs[other]:
+                    (root / rel).parent.mkdir(exist_ok=True)
+                    (root / rel).write_text("untouched")
+                with mock.patch.object(bl, "HERE", root):
+                    self.assertEqual(bl.main(["gen-klt", "--standin", standin]), 0)
+                for rel in pairs[other]:
+                    self.assertEqual((root / rel).read_text(), "untouched", rel)
+                for rel in pairs[standin]:
+                    self.assertEqual((root / rel).read_text(), (SMOKE_DIR / rel).read_text(), rel)
 
     def test_the_deck_differs_from_the_smoke_deck_only_in_standin_and_probes(self):
         theirs, ours = cards(smoke.gen_klt()), cards(bl.gen_klt())
@@ -1148,7 +1165,7 @@ class GradePathTest(unittest.TestCase):
         self.assertTrue(line.startswith(f"RESULT: {row['label']} readpath "), line)
         self.assertIn("sen_qclk=0.700..0.700ns", line)
         self.assertIn("wlen_sen=1.000..1.000ns", line)
-        self.assertIn("sen_width=2.300..2.300ns", line)
+        self.assertIn("sen_rise_wlen_fall=2.300..2.300ns", line)
         self.assertIn("read0: on_time=3 late=1 never=1 wrong=0", line)
         self.assertIn("read1: on_time=5 late=0 never=0 wrong=0", line)
         self.assertIn("low side at q_clk above half: read0 1 of 52, read1 0 of 108", line)
@@ -1296,6 +1313,20 @@ class TableTest(unittest.TestCase):
         code, lines = grade(rep)
         self.assertEqual(code, 2)
         self.assertIn(" readpath uncollected (", line_for(lines, rep["corners"][0]["corner_id"], readpath=True))
+
+    def test_any_one_lost_read_path_probe_leaves_the_report_uncollected(self):
+        """A probe gone from the report altogether, declaration and corners
+        both, does not turn the read path into one that was never asked for."""
+        for name in ("t_qclk_op3", "t_wlen_op3", "low8_qclk_op3"):
+            with self.subTest(name=name):
+                rep = full_report()
+                rep["measurements"] = [{"name": m["name"]} for m in bl.path_probes() if m["name"] != name]
+                for c in rep["corners"]:
+                    c["measurements"] = [m for m in c["measurements"] if m["name"] != name]
+                code, lines = grade(rep)
+                self.assertEqual(code, 2)
+                self.assertIn(" readpath uncollected (", line_for(lines, rep["corners"][0]["corner_id"], readpath=True))
+                self.assertFalse(any("not probed" in r for r in self.render_path(rep)))
 
     def test_path_table_writes_an_uncollected_path_in_every_cell(self):
         rep = full_report()

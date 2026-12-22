@@ -751,7 +751,7 @@ def path_line(label: str, path) -> str:
         f"RESULT: {label} readpath "
         f"wlen_sen={_span(r['t']['t_sen'] - r['t']['t_wlen'] for r in reads)} "
         f"sen_qclk={_span(r['t']['t_qclk'] - r['t']['t_sen'] for r in reads)} "
-        f"sen_width={_span(r['t']['t_wlenf'] - r['t']['t_sen'] for r in reads)}; "
+        f"sen_rise_wlen_fall={_span(r['t']['t_wlenf'] - r['t']['t_sen'] for r in reads)}; "
         f"low side at q_clk above half: read0 {path['above_half'][0]} of {total[0]}, "
         f"read1 {path['above_half'][1]} of {total[1]}; "
         f"half-VDD after s_en (bits 0, 4): {', '.join(half)}; "
@@ -760,19 +760,19 @@ def path_line(label: str, path) -> str:
     )
 
 
-PATH_SENTINEL = "t_qclk_op3"  # the first read-path probe; a request has either all or none
-
-
 def declares_path(rep: dict) -> bool:
     """Whether the report answers a request that declared the read-path
-    probes (every request since #869): the sentinel is among the report's
-    declared measurements or among any corner's. A report of the earlier
-    request, such as the three committed ones of record
-    20261221-175221-518770e, has no read path to grade: `grade_report`
-    leaves `path` empty for it instead of counting every probe missing."""
-    declared = [m.get("name") for m in rep.get("measurements") or [] if isinstance(m, dict)]
-    carried = [m.get("name") for c in rep.get("corners") or [] for m in c.get("measurements") or [] if isinstance(m, dict)]
-    return PATH_SENTINEL in declared or PATH_SENTINEL in carried
+    probes (every request since #869): any one of them is among the report's
+    declared measurements or among any corner's, so a report that lost some
+    is graded, and found uncollected, instead of passing unprobed. A report of
+    the earlier request, such as the three committed ones of record
+    20261221-175221-518770e, carries none and has no read path to grade:
+    `grade_report` leaves `path` empty for it."""
+    names = {m["name"] for m in path_probes()}
+    carriers = [rep, *(rep.get("corners") or [])]
+    return any(
+        isinstance(m, dict) and m.get("name") in names for c in carriers for m in c.get("measurements") or []
+    )
 
 
 def grade_report(rep: dict, subset: bool = False) -> list:
@@ -948,7 +948,7 @@ PATH_TABLE_HEAD = [
     "Words",
     "`wl_en` rise to `s_en` rise (ns)",
     "`s_en` rise to `q_clk` rise (ns)",
-    "`s_en` width (ns)",
+    "`s_en` rise to `wl_en` fall (ns)",
     "`mbl` at `q_clk`, stored 0 (V)",
     "`mblb` at `q_clk`, stored 1 (V)",
     "stored bit's side at or above half of VDD at `q_clk` (stored 0 of 52, stored 1 of 108)",
@@ -1028,8 +1028,8 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     gk = sub.add_parser("gen-klt")
     gk.add_argument("--standin", choices=("layout", "20ff"), default="layout")
-    gk.add_argument("--out", default=str(HERE / BODY))
-    gk.add_argument("--request-out", default=str(HERE / REQUEST))
+    gk.add_argument("--out", help="default: the committed deck of --standin")
+    gk.add_argument("--request-out", help="default: the committed request of --standin")
     ck = sub.add_parser("check-klt")
     ck.add_argument("report")
     ck.add_argument("--subset", action="store_true", help="grade only the corners the report carries (a control run)")
@@ -1042,9 +1042,11 @@ def main(argv=None) -> int:
     gv.add_argument("--out-dir", default=str(HERE))
     a = ap.parse_args(argv)
     if a.cmd == "gen-klt":
-        Path(a.out).write_text(gen_klt(a.standin))
-        request = Path(a.request_out)
-        body = os.path.relpath(Path(a.out).resolve(), request.resolve().parent)
+        deck, req = (BODY, REQUEST) if a.standin == "layout" else (CONTROL_BODY, CONTROL_REQUEST)
+        out = Path(a.out or HERE / deck)
+        out.write_text(gen_klt(a.standin))
+        request = Path(a.request_out or HERE / req)
+        body = os.path.relpath(out.resolve(), request.resolve().parent)
         request.write_text(json.dumps(klt_request(body), indent=2) + "\n")
         return 0
     if a.cmd == "gen-variant":
