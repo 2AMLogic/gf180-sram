@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Stage and read the four mismatch-off io_slice load experiments (#876)."""
+"""Stage, read, keep and replay the four mismatch-off io_slice load experiments (#876)."""
 
 import argparse
+import copy
 import csv
 import hashlib
+import io
 import json
 import math
+import re
 import shutil
 import sys
 from functools import partial
@@ -24,8 +27,12 @@ from corner_matrix import corner_id, corners
 FAMILY = "sa-offset"
 ARMS = ("shipped", "mirrored", "shipped-layout", "mirrored-layout")
 NOMINAL = "tt_25c_3.30v"
+ALL_CORNERS = tc.THRESHOLD_FAMILIES[FAMILY]["corners"]
 # A common signed grid, with half steps either side of the symmetry point.
 LEVELS = [f"{mv / 1000:.3f}" for mv in sorted({*range(-1000, 1001, 50), -25, 25})]
+# The one rewrite the engine makes to `$PDK_ROOT` (see threshold_campaign's
+# `_as_requested`), for a report's model path instead of an include.
+HOST_PDK = re.compile(r"^.*(?=gf180mcu[A-D]/libs\.tech/)")
 
 
 class Sample(NamedTuple):
@@ -34,6 +41,11 @@ class Sample(NamedTuple):
     imposed: str
     differential: float
     decision: str
+
+
+class Reading(NamedTuple):
+    pdk: dict
+    samples: list
 
 
 def bounds(rows):
@@ -92,36 +104,68 @@ def variant(deck, arm):
     return replace_card(deck, ".control", "\n".join([*cards, "", ".control"]))
 
 
-def corner_specs(nominal):
-    wanted = (NOMINAL,) if nominal else tc.THRESHOLD_FAMILIES[FAMILY]["corners"]
+def corner_specs(wanted):
+    """The ratified `process:temp:vdd` specs for `wanted` corner ids, in matrix order."""
     return [":".join(c) for c in corners() if corner_id(*c) in wanted]
 
 
-def build(stage, nominal):
-    specs = corner_specs(nominal)
+def manifest(specs):
+    """The planned units: corner x level, one mismatch-off draw each."""
+    return tc.plan(
+        FAMILY, specs, tc.parse_levels(LEVELS), n=0, n_control=1, n_nc=0, seed=876
+    )[1]
+
+
+def request_specs(request):
+    return corner_specs(request["x_gf180_sram_adapter"]["corners"])
+
+
+def build_arm(stage, arm, specs):
+    directory = stage / arm
+    request = tc.build_request(
+        FAMILY,
+        directory,
+        specs,
+        tc.parse_levels(LEVELS),
+        n=0,
+        n_control=1,
+        n_nc=0,
+        seed=876,
+        resubmit_member=len(specs) < 2,
+        deck_variant=partial(variant, arm=arm),
+    )
+    (directory / f"{arm}.json").write_text(json.dumps(request, indent=2) + "\n")
+    return request
+
+
+def build(stage, specs):
     for arm in ARMS:
-        directory = stage / arm
-        request = tc.build_request(
-            FAMILY,
-            directory,
-            specs,
-            tc.parse_levels(LEVELS),
-            n=0,
-            n_control=1,
-            n_nc=0,
-            seed=876,
-            resubmit_member=nominal,
-            deck_variant=partial(variant, arm=arm),
+        build_arm(stage, arm, specs)
+
+
+def evidence_specs(evidence):
+    """The corner specs an evidence directory covers: one retained log per arm and corner."""
+    found = {
+        arm: sorted(p.stem for p in (evidence / arm).glob("*.log")) for arm in ARMS
+    }
+    if len({tuple(cids) for cids in found.values()}) != 1:
+        raise ValueError(f"arms retain different corners: {found}")
+    specs = corner_specs(found[ARMS[0]])
+    if unknown := set(found[ARMS[0]]) - {corner_id(*c) for c in corners()}:
+        raise ValueError(
+            f"evidence names corners outside the ratified matrix: {sorted(unknown)}"
         )
-        (directory / f"{arm}.json").write_text(json.dumps(request, indent=2) + "\n")
+    if not specs:
+        raise ValueError("the evidence retains no corner log")
+    return specs
 
 
-def read_arm(stage, output, arm, nominal):
+def read_arm(stage, output, arm, specs):
     request = json.loads((stage / arm / f"{arm}.json").read_text())
-    return reduce_arm(request, output / arm, arm, nominal)
+    return reduce_arm(request, output / arm, arm, specs)
 
 
-def reduce_arm(request, base, arm, nominal):
+def reduce_arm(request, base, arm, specs):
     """Verify the executed unit identities before interpreting any differential."""
     report = json.loads((base / "report.json").read_text())
     meta = request["x_gf180_sram_adapter"]
@@ -131,15 +175,14 @@ def reduce_arm(request, base, arm, nominal):
     expected = variant(da.compose_deck(template), arm)
     if meta["composed_deck_sha256"] != hashlib.sha256(expected.encode()).hexdigest():
         raise ValueError(f"{arm}: request does not match the generated arm")
-    specs = corner_specs(nominal)
-    _, manifest = tc.plan(
+    _, planned = tc.plan(
         FAMILY, specs, tc.parse_levels(LEVELS), n=0, n_control=1, n_nc=0, seed=876
     )
     requested = [
         {k: v for k, v in unit.items() if k != "corner_inc_sha256"}
         for unit in meta["units"]
     ]
-    if requested != manifest:
+    if requested != planned:
         raise ValueError(f"{arm}: request differs from the planned mismatch-off grid")
     reduced = tc.reduce_report(FAMILY, request, report, outdir=base)
     if reduced["overall"] != "recorded":
@@ -147,66 +190,211 @@ def reduce_arm(request, base, arm, nominal):
             f"{arm}: {reduced['coverage_errors']} {reduced['infra_failures']}"
         )
     runs = {u["id"]: u for u in report["units"]}
-    for m in manifest:
+    samples = []
+    for m in planned:
         log = da._read_log(base, runs[m["id"]], m["id"])
-        samples = [float(v) for k, v in da.RESULT_RE.findall(log) if k == "sa_diff_v"]
-        if len(samples) != 1 or not math.isfinite(samples[0]):
+        values = [float(v) for k, v in da.RESULT_RE.findall(log) if k == "sa_diff_v"]
+        if len(values) != 1 or not math.isfinite(values[0]):
             raise ValueError(f"{arm} {m['id']}: missing or invalid sample differential")
         outcome, error = tc.outcome_from_log(log, "sa_decided_high")
         if outcome is None and error != (
             "RESULT-ERROR: sa_offset -- the pair did not resolve to VDDC/4 before the sample at 1.95 ns"
         ):
             raise ValueError(f"{arm} {m['id']}: {error}")
-        yield Sample(
-            m["corner_id"],
-            arm,
-            m["stimulus_text"],
-            samples[0],
-            {None: "unresolved", True: "high", False: "low"}[outcome],
+        samples.append(
+            Sample(
+                m["corner_id"],
+                arm,
+                m["stimulus_text"],
+                values[0],
+                {None: "unresolved", True: "high", False: "low"}[outcome],
+            )
         )
+    return Reading(reduced["provenance"]["pdk"], samples)
 
 
-def replay_nominal(evidence):
-    """Recreate the reader's inputs from the recorded hashes and ngspice lines."""
+def bind_logs(evidence, arm, meta, base):
+    """Write each unit's recorded ngspice lines once its row is bound to the unit."""
+    for cid, group in groupby(meta["units"], key=lambda m: m["corner_id"]):
+        units = list(group)
+        with (evidence / arm / f"{cid}.log").open() as stream:
+            for m in units:
+                line = stream.readline()
+                if not line.strip():
+                    raise ValueError(f"{arm}: expected log row for {m['id']}")
+                row = json.loads(line)
+                if (row["id"], row["corner"], row["imposed_V"]) != (
+                    m["id"],
+                    m["corner_id"],
+                    m["stimulus_text"],
+                ):
+                    raise ValueError(f"{arm}: expected log row for {m['id']}")
+                if row["deck_sha256"] != meta["composed_deck_sha256"]:
+                    raise ValueError(
+                        f"{arm} {m['id']}: log belongs to a different deck"
+                    )
+                if row["canonical_corner_inc_sha256"] != m["corner_inc_sha256"]:
+                    raise ValueError(f"{arm} {m['id']}: canonical corner.inc differs")
+                (base / m["id"] / "stdout.bin").write_text(
+                    "\n".join(row["results"]) + "\n"
+                )
+            if stream.read().strip():
+                raise ValueError(
+                    f"{arm} {cid}: unexpected log rows after {units[-1]['id']}"
+                )
+
+
+def materialize(evidence, stage):
+    """Stage each arm's run as its request pinned it and write the recorded streams.
+
+    Returns `{arm: (request, run directory)}`. The log's canonical hash uses
+    the same literal $PDK_ROOT as the staged include; the executed hash
+    in each row identifies the raw bytes of the original run for audit.
+    """
     inputs = json.loads((evidence / "inputs.json").read_text())
-    if inputs["pdk"] != {"variant": da.PDK_VARIANT, "version": tc.PDK_PIN}:
+    pdk = inputs["pdk"]
+    if pdk.get("variant") != da.PDK_VARIANT or pdk.get("version") not in (
+        tc.PDK_PIN,
+        None,
+    ):
         raise ValueError("recorded PDK differs from the project pin")
-    with TemporaryDirectory() as scratch:
-        stage = Path(scratch)
-        build(stage, nominal=True)
-        for arm in ARMS:
-            folder = stage / arm
-            base = folder / "units"
-            request = json.loads((folder / f"{arm}.json").read_text())
-            meta = request["x_gf180_sram_adapter"]
-            pins = {item["path"]: item["sha256"] for item in meta["staged_inputs"]}
-            pins[da.SPICEINIT_NAME] = meta["spiceinit_sha256"]
-            if inputs["sha256"] != pins:
-                raise ValueError(f"{arm}: staged inputs differ from the recorded run")
+    specs = evidence_specs(evidence)
+    pairs = {}
+    for arm in ARMS:
+        request = build_arm(stage, arm, specs)
+        base = stage / arm / "units"
+        meta = request["x_gf180_sram_adapter"]
+        pins = {
+            da.SPICEINIT_NAME: meta["spiceinit_sha256"],
+            **{item["path"]: item["sha256"] for item in meta["staged_inputs"]},
+        }
+        if inputs["sha256"] != pins:
+            raise ValueError(f"{arm}: staged inputs differ from the recorded run")
+        bind_logs(evidence, arm, meta, base)
+        shutil.copyfile(evidence / arm / "report.json", base / "report.json")
+        pairs[arm] = (request, base)
+    return pairs
 
-            # The log's canonical hash uses the same literal $PDK_ROOT as the
-            # staged include. Its separate executed hash identifies the raw bytes.
-            with (evidence / arm / f"{NOMINAL}.log").open() as stream:
-                for m, line in zip(meta["units"], stream, strict=True):
-                    row = json.loads(line)
-                    if (row["id"], row["corner"], row["imposed_V"]) != (
-                        m["id"],
-                        m["corner_id"],
-                        m["stimulus_text"],
-                    ):
-                        raise ValueError(f"{arm}: expected log row for {m['id']}")
-                    if row["deck_sha256"] != meta["composed_deck_sha256"]:
-                        raise ValueError(
-                            f"{arm} {m['id']}: log belongs to a different deck"
-                        )
-                    if row["canonical_corner_inc_sha256"] != m["corner_inc_sha256"]:
-                        raise ValueError(
-                            f"{arm} {m['id']}: canonical corner.inc differs"
-                        )
-                    unit = base / m["id"]
-                    (unit / "stdout.bin").write_text("\n".join(row["results"]) + "\n")
-            shutil.copyfile(evidence / arm / "report.json", base / "report.json")
-            yield from reduce_arm(request, base, arm, nominal=True)
+
+def replay(evidence):
+    """Recreate the reader's inputs from the recorded hashes and ngspice lines."""
+    with TemporaryDirectory() as scratch:
+        pairs = materialize(evidence, Path(scratch))
+        for arm, (request, base) in pairs.items():
+            yield from reduce_arm(request, base, arm, request_specs(request)).samples
+
+
+def portable(report):
+    """A klt report as kept: the run directory external, the engine named rather
+    than pathed, each model include $PDK_ROOT-relative, and a fleet worker's
+    observed engine and PDK root named the same way (identity, never location)."""
+    report = copy.deepcopy(report)
+    report["outdir"] = {"path": None, "scope": "external"}
+    environment = report.setdefault("environment", {})
+    if "ngspice_binary" in environment:
+        environment["ngspice_binary"] = "ngspice"
+    worker = (environment.get("remote") or {}).get("worker_environment") or {}
+    simulator = worker.get("simulator")
+    if simulator and "selected_path" in simulator:
+        simulator["selected_path"] = "ngspice"
+    if (worker.get("pdk") or {}).get("root"):
+        worker["pdk"]["root"] = "$PDK_ROOT"
+    for unit in report["units"]:
+        unit["host_resolved"] = [
+            HOST_PDK.sub("$PDK_ROOT/", path) for path in unit.get("host_resolved") or []
+        ]
+    return report
+
+
+def collect(stage, output, evidence):
+    """Reduce a finished run into a new evidence directory; returns its samples."""
+    if evidence.exists():
+        raise ValueError(f"evidence directory already exists: {evidence}")
+    kept, rows, pdks, shared = {}, [], set(), set()
+    for arm in ARMS:
+        request = json.loads((stage / arm / f"{arm}.json").read_text())
+        meta = request["x_gf180_sram_adapter"]
+        reading = reduce_arm(request, output / arm, arm, request_specs(request))
+        pdks.add(json.dumps(reading.pdk, sort_keys=True))
+        shared.add(
+            json.dumps(
+                {
+                    da.SPICEINIT_NAME: meta["spiceinit_sha256"],
+                    **{item["path"]: item["sha256"] for item in meta["staged_inputs"]},
+                },
+                sort_keys=True,
+            )
+        )
+        report = json.loads((output / arm / "report.json").read_text())
+        kept[f"{arm}/report.json"] = json.dumps(portable(report), indent=2) + "\n"
+        runs = {u["id"]: u for u in report["units"]}
+        logs = {}
+        for m in meta["units"]:
+            executed = (output / arm / m["id"] / "corner.inc").read_bytes()
+            canonical = hashlib.sha256(tc._as_requested(executed)).hexdigest()
+            if canonical != m["corner_inc_sha256"]:
+                raise ValueError(f"{arm} {m['id']}: executed corner.inc differs")
+            log = da._read_log(output / arm, runs[m["id"]], m["id"])
+            logs.setdefault(m["corner_id"], []).append(
+                {
+                    "id": m["id"],
+                    "corner": m["corner_id"],
+                    "imposed_V": m["stimulus_text"],
+                    "corner_inc_sha256": hashlib.sha256(executed).hexdigest(),
+                    "canonical_corner_inc_sha256": canonical,
+                    "deck_sha256": runs[m["id"]]["deck_sha256"],
+                    "results": [
+                        line
+                        for line in log.splitlines()
+                        if da.RESULT_RE.match(line) or da.RESULT_ERROR_RE.match(line)
+                    ],
+                }
+            )
+        for cid, arm_rows in logs.items():
+            kept[f"{arm}/{cid}.log"] = "".join(
+                json.dumps(row) + "\n" for row in arm_rows
+            )
+        rows += reading.samples
+    if len(pdks) != 1 or len(shared) != 1:
+        raise ValueError(
+            f"arms ran on different PDKs or inputs: {sorted(pdks | shared)}"
+        )
+    pdk, pins = (json.loads(one) for one in (pdks.pop(), shared.pop()))
+    kept["inputs.json"] = json.dumps({"pdk": pdk, "sha256": pins}, indent=2) + "\n"
+    kept["samples.tsv"] = sample_table(rows)
+    evidence.mkdir(parents=True)
+    for rel, text in kept.items():
+        path = evidence / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return rows
+
+
+def sample_table(rows):
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter="\t", lineterminator="\n")
+    writer.writerow(("corner", "arm", "imposed_V", "diff_at_1.95ns_V", "decision"))
+    writer.writerows(rows)
+    return buffer.getvalue()
+
+
+def bounds_table(rows):
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter="\t", lineterminator="\n")
+    writer.writerow(
+        (
+            "corner",
+            "arm",
+            "last_low_V",
+            "first_high_V",
+            "balance_lo_V",
+            "balance_hi_V",
+            "unresolved",
+        )
+    )
+    for key, group in groupby(rows, key=lambda r: (r.corner, r.arm)):
+        writer.writerow((*key, *bounds(list(group))))
+    return buffer.getvalue()
 
 
 def main():
@@ -231,39 +419,38 @@ def main():
                 type=Path,
                 help="contains <arm>/report.json and run directories",
             )
-    replay = sub.add_parser("replay", help="read the compact nominal-corner evidence")
-    replay.add_argument("evidence", type=Path)
-    replay.add_argument("--bounds", action="store_true", help="show bounds per arm")
+    replay_parser = sub.add_parser("replay", help="read the compact evidence")
+    replay_parser.add_argument("evidence", type=Path)
+    replay_parser.add_argument(
+        "--bounds", action="store_true", help="show bounds per arm"
+    )
+    collect_parser = sub.add_parser(
+        "collect", help="reduce a run and keep its compact evidence"
+    )
+    collect_parser.add_argument("stage", type=Path)
+    collect_parser.add_argument(
+        "output", type=Path, help="contains <arm>/report.json and run directories"
+    )
+    collect_parser.add_argument(
+        "evidence", type=Path, help="new directory receiving the kept files"
+    )
     args = parser.parse_args()
     if args.action == "build":
-        build(args.stage, args.nominal)
+        build(args.stage, corner_specs((NOMINAL,) if args.nominal else ALL_CORNERS))
         return
     if args.action == "replay":
-        rows = list(replay_nominal(args.evidence))
+        rows = list(replay(args.evidence))
+    elif args.action == "collect":
+        rows = collect(args.stage, args.output, args.evidence)
     else:
+        specs = corner_specs((NOMINAL,) if args.nominal else ALL_CORNERS)
         rows = [
             row
             for arm in ARMS
-            for row in read_arm(args.stage, args.output, arm, args.nominal)
+            for row in read_arm(args.stage, args.output, arm, specs).samples
         ]
-    writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
-    if args.bounds:
-        writer.writerow(
-            (
-                "corner",
-                "arm",
-                "last_low_V",
-                "first_high_V",
-                "balance_lo_V",
-                "balance_hi_V",
-                "unresolved",
-            )
-        )
-        for key, group in groupby(rows, key=lambda r: (r.corner, r.arm)):
-            writer.writerow((*key, *bounds(list(group))))
-    else:
-        writer.writerow(("corner", "arm", "imposed_V", "diff_at_1.95ns_V", "decision"))
-        writer.writerows(rows)
+    table = bounds_table(rows) if getattr(args, "bounds", False) else sample_table(rows)
+    sys.stdout.write(table)
 
 
 if __name__ == "__main__":

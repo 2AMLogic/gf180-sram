@@ -1,17 +1,77 @@
 """Circuit and readout contracts for the mismatch-off load sweep."""
 
+import csv
+import hashlib
+import io
 import json
 import shutil
 import subprocess
 import sys
 import unittest
+from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 BENCH = Path(__file__).resolve().parents[1] / "sa-offset/testbench"
 EVIDENCE = BENCH.parent / "corners/20261221-233034-48a1ce9b"
+NINE = BENCH.parent / "corners/20261222-012401-2b2d9b36"
 sys.path.insert(0, str(BENCH))
 import load_sweep as sweep
+
+
+def log_rows(evidence, arm, corner):
+    return [
+        json.loads(line)
+        for line in (evidence / arm / f"{corner}.log").read_text().splitlines()
+    ]
+
+
+def nine_corner_evidence(folder):
+    """The nominal rows and report relabelled onto the nine-corner manifest.
+
+    Values repeat the nominal corner; only the binding of each row to its
+    unit, corner and include is real, which is what replay checks.
+    """
+    specs = sweep.corner_specs(sweep.ALL_CORNERS)
+    manifest = sweep.manifest(specs)
+    # `build_request` pins each include; do the same without staging.
+    for m in manifest:
+        inc = sweep.tc.compose_unit_inc(
+            f"$PDK_ROOT/{sweep.da.MODEL_REL}",
+            m,
+            sweep.tc.THRESHOLD_FAMILIES[sweep.FAMILY]["stimulus_param"],
+        )
+        m["corner_inc_sha256"] = hashlib.sha256(inc.encode()).hexdigest()
+    folder.mkdir(parents=True)
+    shutil.copyfile(EVIDENCE / "inputs.json", folder / "inputs.json")
+    for arm in sweep.ARMS:
+        out = folder / arm
+        out.mkdir(parents=True)
+        rows = log_rows(EVIDENCE, arm, sweep.NOMINAL)
+        report = json.loads((EVIDENCE / arm / "report.json").read_text())
+        units = []
+        for cid in sweep.ALL_CORNERS:
+            lines = []
+            for m in (m for m in manifest if m["corner_id"] == cid):
+                row = dict(rows[m["level_index"]])
+                row.update(
+                    id=m["id"],
+                    corner=cid,
+                    imposed_V=m["stimulus_text"],
+                    canonical_corner_inc_sha256=m["corner_inc_sha256"],
+                )
+                lines.append(json.dumps(row))
+                unit = dict(report["units"][m["level_index"]])
+                unit.update(
+                    id=m["id"],
+                    stdout=f"{m['id']}/stdout.bin",
+                    stderr=f"{m['id']}/stderr.bin",
+                )
+                units.append(unit)
+            (out / f"{cid}.log").write_text("\n".join(lines) + "\n")
+        report["units"] = units
+        (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    return folder
 
 
 class LoadSweepTest(unittest.TestCase):
@@ -55,14 +115,230 @@ class LoadSweepTest(unittest.TestCase):
             log = f"{sweep.NOMINAL}.log"
             shutil.copyfile(swapped / "mirrored" / log, swapped / "shipped" / log)
             with self.assertRaisesRegex(ValueError, "different deck"):
-                list(sweep.replay_nominal(swapped))
+                list(sweep.replay(swapped))
+
+    def test_evidence_corners_come_from_the_logs_each_arm_retains(self):
+        self.assertEqual(sweep.evidence_specs(EVIDENCE), ["tt:25:3.30"])
+        with TemporaryDirectory() as scratch:
+            kept = Path(scratch) / "evidence"
+            for arm in sweep.ARMS:
+                (kept / arm).mkdir(parents=True)
+                for cid in sweep.ALL_CORNERS:
+                    (kept / arm / f"{cid}.log").touch()
+            self.assertEqual(
+                sweep.evidence_specs(kept), sweep.corner_specs(sweep.ALL_CORNERS)
+            )
+            self.assertEqual(len(sweep.evidence_specs(kept)), 9)
+            # The pilot is not an arm: its extra log names no corner.
+            (kept / "pilot").mkdir()
+            (kept / "pilot" / "tt_27c_3.30v.log").touch()
+            self.assertEqual(len(sweep.evidence_specs(kept)), 9)
+
+            (kept / "mirrored" / f"{sweep.NOMINAL}.log").unlink()
+            with self.assertRaisesRegex(ValueError, "different corners"):
+                sweep.evidence_specs(kept)
+            (kept / "mirrored" / f"{sweep.NOMINAL}.log").touch()
+
+            for arm in sweep.ARMS:
+                (kept / arm / "tt_27c_3.30v.log").touch()
+            with self.assertRaisesRegex(ValueError, "outside the ratified matrix"):
+                sweep.evidence_specs(kept)
+
+    def test_nine_corner_evidence_replays_every_corner(self):
+        with TemporaryDirectory() as scratch:
+            kept = nine_corner_evidence(Path(scratch) / "evidence")
+            rows = list(sweep.replay(kept))
+            self.assertEqual(len(rows), 43 * 9 * len(sweep.ARMS))
+            self.assertEqual(
+                [r.corner for r in rows[:86:43]], ["ff_-40c_2.97v", "ff_25c_3.30v"]
+            )
+            self.assertEqual([r.corner for r in rows[-43:]], ["ss_125c_3.63v"] * 43)
+            self.assertEqual(rows[0].differential, -2.59158)
+            self.assertEqual(rows[-1].decision, "high")
+
+    def test_nine_corner_evidence_replays_its_recorded_table(self):
+        command = [sys.executable, str(BENCH / "load_sweep.py"), "replay", str(NINE)]
+        self.assertEqual(
+            subprocess.check_output(command), (NINE / "samples.tsv").read_bytes()
+        )
+        bounds = subprocess.check_output([*command, "--bounds"]).decode()
+        self.assertEqual(len(bounds.splitlines()), 1 + 9 * len(sweep.ARMS))
+        self.assertEqual(
+            sweep.evidence_specs(NINE), sweep.corner_specs(sweep.ALL_CORNERS)
+        )
+        shared = json.loads((NINE / "inputs.json").read_text())
+        self.assertEqual(
+            shared["pdk"], {"variant": sweep.da.PDK_VARIANT, "version": None}
+        )
+
+    def test_nine_corner_table_brackets_the_balance_at_every_corner(self):
+        """The invariants the nine-corner record states, read from its table."""
+        rows = [
+            sweep.Sample(corner, arm, imposed, float(diff), decision)
+            for corner, arm, imposed, diff, decision in list(
+                csv.reader(
+                    io.StringIO((NINE / "samples.tsv").read_text()), delimiter="\t"
+                )
+            )[1:]
+        ]
+        table = {
+            key: sweep.bounds(list(group))
+            for key, group in groupby(rows, key=lambda r: (r.corner, r.arm))
+        }
+        self.assertEqual(len(table), 9 * len(sweep.ARMS))
+        for (corner, arm), (last_low, first_high, lo, hi, _) in table.items():
+            with self.subTest(corner=corner, arm=arm):
+                # The sampled differential changes sign within one grid step.
+                self.assertLessEqual(round(float(hi) - float(lo), 6), 0.05)
+                self.assertLess(float(lo), float(hi))
+                if last_low is not None and first_high is not None:
+                    self.assertLess(float(last_low), float(first_high))
+        for corner in sweep.ALL_CORNERS:
+            with self.subTest(corner=corner):
+                shipped, mirrored = table[corner, "shipped"], table[corner, "mirrored"]
+                self.assertGreaterEqual(float(shipped[2]), 0.2)
+                self.assertLessEqual(float(shipped[3]), 0.4)
+                for bound in mirrored[2:4]:
+                    self.assertLessEqual(abs(float(bound)), 0.025)
+                self.assertEqual(
+                    table[corner, "shipped-layout"][2:4], ("0.050", "0.100")
+                )
+                for bound in table[corner, "mirrored-layout"][2:4]:
+                    self.assertLessEqual(abs(float(bound)), 0.025)
+                # Every arm resolves on both sides once the input is large enough.
+                for arm in sweep.ARMS:
+                    self.assertIsNotNone(table[corner, arm][0], (arm, "low"))
+                    self.assertIsNotNone(table[corner, arm][1], (arm, "high"))
+
+    def test_replay_binds_each_corner_to_its_own_log(self):
+        with TemporaryDirectory() as scratch:
+            for name, change in (
+                ("swapped", "swap"),
+                ("short", "drop"),
+                ("long", "extra"),
+            ):
+                with self.subTest(change=name):
+                    kept = nine_corner_evidence(Path(scratch) / name)
+                    logs = kept / "shipped"
+                    a, b = logs / "ff_-40c_2.97v.log", logs / "ff_25c_3.30v.log"
+                    if change == "swap":
+                        a.rename(logs / "tmp.log")
+                        b.rename(a)
+                        (logs / "tmp.log").rename(b)
+                    elif change == "drop":
+                        a.write_text("\n".join(a.read_text().splitlines()[:-1]) + "\n")
+                    else:
+                        a.write_text(
+                            a.read_text() + a.read_text().splitlines()[0] + "\n"
+                        )
+                    with self.assertRaisesRegex(ValueError, "log row"):
+                        list(sweep.replay(kept))
+
+    def test_collect_keeps_what_replay_needs(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            pairs = sweep.materialize(EVIDENCE, root / "stage")
+            for arm, (_, base) in pairs.items():
+                shutil.copytree(base, root / "out" / arm)
+            kept = root / "kept"
+            rows = sweep.collect(root / "stage", root / "out", kept)
+
+            table = sweep.sample_table(rows)
+            self.assertEqual(table, (EVIDENCE / "samples.tsv").read_text())
+            self.assertEqual((kept / "samples.tsv").read_text(), table)
+            self.assertEqual(list(sweep.replay(kept)), rows)
+            # The staged include names $PDK_ROOT, so this run cannot carry
+            # the original's versioned path; the revision is unverified here.
+            shared = json.loads((kept / "inputs.json").read_text())
+            original = json.loads((EVIDENCE / "inputs.json").read_text())
+            self.assertEqual(shared["sha256"], original["sha256"])
+            self.assertEqual(
+                shared["pdk"], {"variant": original["pdk"]["variant"], "version": None}
+            )
+            for arm in sweep.ARMS:
+                self.assertEqual(
+                    (kept / arm / "report.json").read_bytes(),
+                    (EVIDENCE / arm / "report.json").read_bytes(),
+                    msg=arm,
+                )
+                # The staged include carries $PDK_ROOT, so the executed hash
+                # equals the canonical one here; everything else is the same.
+                original, collected = (
+                    log_rows(folder, arm, sweep.NOMINAL) for folder in (EVIDENCE, kept)
+                )
+                self.assertEqual(len(collected), 43)
+                for before, after in zip(original, collected):
+                    after["corner_inc_sha256"] = before["corner_inc_sha256"]
+                    self.assertEqual(after, before)
+            # Evidence is append-only: an existing directory is refused.
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                sweep.collect(root / "stage", root / "out", kept)
+
+    def test_collect_refuses_an_unrecorded_run(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            pairs = sweep.materialize(EVIDENCE, root / "stage")
+            for arm, (_, base) in pairs.items():
+                shutil.copytree(base, root / "out" / arm)
+            report = root / "out" / "shipped" / "report.json"
+            data = json.loads(report.read_text())
+            data["units"][0]["status"] = "error"
+            data["units"][0]["exit_code"] = 1
+            report.write_text(json.dumps(data, indent=2) + "\n")
+            with self.assertRaisesRegex(ValueError, "shipped:"):
+                sweep.collect(root / "stage", root / "out", root / "kept")
+            self.assertFalse((root / "kept" / "shipped").exists())
+
+    def test_kept_reports_carry_no_host_paths(self):
+        original = (EVIDENCE / "shipped/report.json").read_text()
+        report = json.loads(original)
+        report["outdir"] = "/home/someone/run/shipped"
+        report["environment"]["ngspice_binary"] = "/usr/local/bin/ngspice"
+        report["units"][0]["host_resolved"] = [
+            "/opt/pdk/versions/f6eeac7d/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        ]
+        report["environment"]["remote"] = {
+            "worker_environment": {
+                "simulator": {"selected_path": "/usr/local/bin/ngspice"},
+                "pdk": {"root": "/opt/pdk", "stamp_text": None},
+            }
+        }
+        kept = sweep.portable(report)
+        self.assertEqual(
+            kept["environment"].pop("remote"),
+            {
+                "worker_environment": {
+                    "simulator": {"selected_path": "ngspice"},
+                    "pdk": {"root": "$PDK_ROOT", "stamp_text": None},
+                }
+            },
+        )
+        text = json.dumps(kept)
+        self.assertEqual(text, json.dumps(json.loads(original)))
+        self.assertNotIn("/opt/pdk", text)
+        self.assertNotIn("/home/someone", text)
+
+        # The original report is left as it was; only the kept copy is portable.
+        self.assertEqual(report["outdir"], "/home/someone/run/shipped")
 
     def test_retained_reports_and_inputs_use_portable_paths(self):
         inputs = json.loads((EVIDENCE / "inputs.json").read_text())
         self.assertNotIn("pdk_root", inputs)
         for arm in ("pilot", *sweep.ARMS):
-            with self.subTest(arm=arm):
+            with self.subTest(arm=arm, evidence="nominal"):
                 report = json.loads((EVIDENCE / arm / "report.json").read_text())
+                self.assertEqual(report["outdir"], {"scope": "external", "path": None})
+                self.assertEqual(report["environment"]["ngspice_binary"], "ngspice")
+                for unit in report["units"]:
+                    self.assertEqual(
+                        unit["host_resolved"], [f"$PDK_ROOT/{sweep.da.MODEL_REL}"]
+                    )
+        for arm in sweep.ARMS:
+            with self.subTest(arm=arm, evidence="nine corners"):
+                text = (NINE / arm / "report.json").read_text()
+                self.assertNotIn("/opt/pdk", text)
+                self.assertNotIn("/usr/local", text)
+                report = json.loads(text)
                 self.assertEqual(report["outdir"], {"scope": "external", "path": None})
                 self.assertEqual(report["environment"]["ngspice_binary"], "ngspice")
                 for unit in report["units"]:
@@ -81,7 +357,7 @@ class LoadSweepTest(unittest.TestCase):
             rows[0] = json.dumps(first)
             log.write_text("\n".join(rows) + "\n")
             with self.assertRaisesRegex(ValueError, "canonical corner.inc differs"):
-                list(sweep.replay_nominal(copied))
+                list(sweep.replay(copied))
 
             shutil.copyfile(EVIDENCE / "shipped" / log.name, log)
             inputs = copied / "inputs.json"
@@ -89,7 +365,7 @@ class LoadSweepTest(unittest.TestCase):
             shared["pdk"]["version"] = "unverified"
             inputs.write_text(json.dumps(shared))
             with self.assertRaisesRegex(ValueError, "recorded PDK"):
-                list(sweep.replay_nominal(copied))
+                list(sweep.replay(copied))
 
     def test_unresolved_samples_only_constrain_analog_balance(self):
         rows = [

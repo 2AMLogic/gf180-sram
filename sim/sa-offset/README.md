@@ -16,31 +16,35 @@ nothing here adds one.
 | `mc/samples/<record-id>*.json` | the `klt yield-threshold` records documents: every draw as `(stimulus, outcome)` |
 | `mc/yield-reports/<record-id>*.{json,txt}` | `klt yield-threshold` on each, verbatim |
 | `mc/raw-logs/<record-id>/` | one line per draw: level, sample index, seed, outcome |
-| `testbench/load_sweep.py` | four mismatch-off arms comparing the Q-flop load with and without the selected bit line |
+| `testbench/load_sweep.py` | four mismatch-off arms comparing the Q-flop load with and without the selected bit line: `build`, `read`, `collect` and `replay` |
 | `records/` | deterministic load-sweep measurements and replay commands |
-| `corners/<record-id>/` | per-level samples, klt reports, executed input hashes and per-corner logs of ngspice result lines for each arm and the pilot |
+| `corners/<record-id>/` | per-level samples, klt reports, executed input hashes and per-corner logs of ngspice result lines for each arm (and the first record's pilot) |
 
 ## Mismatch-off load comparison (#876)
 
-The [nominal-corner record](records/20261221-233034-48a1ce9b.md)
-compares the shipped slice with a dummy `dff` on `mblb` and repeats that
-comparison with column 0 selected. The loaded arms use the wire capacitance
-and access-device geometries from [the extraction](../pex/bitline-load/bitline-load.json)
-for all 64 rows. All four arms inherit the strobe, precharge phase and sample
-time from the #856 bench. The sign of a small sampled voltage can help locate
-the balance point even when neither logic state has resolved.
+The [nominal-corner record](records/20261221-233034-48a1ce9b.md) compares
+the shipped slice with a dummy `dff` on `mblb` and repeats that comparison
+with column 0 selected; the [nine-corner record](records/20261222-012401-2b2d9b36.md)
+repeats all four arms at the nine #856 corners. The loaded arms use the wire
+capacitance and access-device geometries from
+[the extraction](../pex/bitline-load/bitline-load.json) for all 64 rows. All
+four arms inherit the strobe, precharge phase and sample time from the #856
+bench. The sign of a small sampled voltage can help locate the balance point
+even when neither logic state has resolved.
 
-Using klt `0.9.2.dev111+g978f7464fae1`, submit one deck-list request per arm
-from the repository root on a batch-capable host. Set
-`KLT_BATCH_PROVISION_SCRIPT` to the fleet's `batch-fleet-provision.sh` if klt
-cannot locate it. To validate the requests without submitting jobs, add
-`--dry-run` to the klt command and stop after the loop. Each dry-run report
-should list 387 planned units.
+Submit one deck-list request per arm from the repository root on a
+batch-capable host. Set `KLT_BATCH_PROVISION_SCRIPT` to the fleet's
+`batch-fleet-provision.sh` if klt cannot locate it. To validate the requests
+without submitting jobs, add `--dry-run` to the klt command and stop after
+the loop. Each dry-run report should list 387 planned units. The jobs run in
+minutes, but klt warns that their fully serial bound exceeds the fleet's job
+ceiling: that bound assumes every deck uses its whole 300 s timeout.
 
 ```bash
 set -e
 sweep=sim/sa-offset/testbench/load_sweep.py
 run=$(mktemp -d)
+evidence=sim/sa-offset/corners/<record-id>
 python3 "$sweep" build "$run/stage"
 for arm in shipped mirrored shipped-layout mirrored-layout; do
   mkdir -p "$run/out/$arm"
@@ -48,8 +52,8 @@ for arm in shipped mirrored shipped-layout mirrored-layout; do
     --wait-for-capacity 600 -o "$run/out/$arm" \
     --report-out "$run/out/$arm/report.json" --format json > /dev/null
 done
-python3 "$sweep" read "$run/stage" "$run/out" > "$run/samples.tsv"
-python3 "$sweep" read "$run/stage" "$run/out" --bounds
+python3 "$sweep" collect "$run/stage" "$run/out" "$evidence" > "$run/samples.tsv"
+python3 "$sweep" replay "$evidence" --bounds
 ```
 
 The four requests contain 43 levels per corner from −1.00 to +1.00 V. The
@@ -61,6 +65,15 @@ levels giving the last strictly negative and first strictly positive sampled
 differentials, including unresolved samples. An empty endpoint means that
 side was never observed. A gap wider than 0.05 V between the resolved endpoints
 must be reported at its measured width.
+
+`collect` reduces a finished run and writes what `replay` needs into a new
+directory (it refuses an existing one): the sample table, the shared input
+hashes and PDK identity, one portable klt report per arm, and one log per
+arm and corner holding each unit's ngspice result lines and include hashes.
+`replay` reads whichever corners the logs name, so the same command serves
+the nominal record's evidence and the nine-corner one. Where the executing
+host's install path names no revision, the PDK identity is kept with a null
+version and the record must say the revision is unverified.
 
 ## What a draw measures
 
