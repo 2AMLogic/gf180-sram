@@ -44,6 +44,12 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   Each delivered file is read once per invocation: the bytes the report and
   the Liberty texts are parsed from are the ones compared.
 
+Which record each role is read from follows one rule for validation and
+regeneration alike: a record flag overrides that role, and a role none is
+given for follows the coverage report's own citation of it -- relative to the
+repository root, or an absolute path for a scratch record -- for all four
+records, so the selected input and the cited input cannot diverge.
+
 Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 
     python3 views/check_liberty.py [--out-dir DIR] [--timing-record PATH]
@@ -1307,16 +1313,28 @@ def check_fresh(
     backup kept elsewhere under `out_dir` is not one of them -- each read once
     per invocation through `delivered` (a fresh one when none is given): the
     committed views are what the generator writes now, and what it writes is
-    deterministic."""
+    deterministic. The regeneration reads the records validation read: a
+    role's explicit override wins, and every other role follows the report's
+    own citation, for all four alike (issue #940), so the selected input and
+    the cited input cannot diverge."""
     delivered = DeliveredFiles() if delivered is None else delivered
     errors = []
-    if timing is None or slew is None:
-        # Follow the same cited delay and transition records as validate_out_dir.
-        # The report's bytes are already cached during a --fresh CLI invocation.
+    selected = {
+        "--timing-record": timing,
+        "--pulse-record": pulse,
+        "--slew-record": slew,
+        "--d-zero-record": d_zero,
+    }
+    if None in selected.values():
+        # Follow the same cited records as validate_out_dir for every role not
+        # overridden: the report cites each under its flag's own words. The
+        # report's bytes are already cached during a --fresh CLI invocation.
         try:
             sources = json.loads(delivered.text(out_dir / COVERAGE_REPORT))["sources"]
-            timing = timing or ROOT / sources["timing_record"]
-            slew = slew or ROOT / sources["slew_record"]
+            selected = {
+                flag: override or ROOT / sources[flag[2:].replace("-", "_")]
+                for flag, override in selected.items()
+            }
         except (OSError, ValueError, KeyError, TypeError):
             # A missing or malformed report will fail the byte comparison.
             pass
@@ -1327,12 +1345,7 @@ def check_fresh(
         runs = []
         for td in (first, second):
             cmd = [sys.executable, str(GENERATOR), "--out-dir", td]
-            for flag, override in (
-                ("--timing-record", timing),
-                ("--pulse-record", pulse),
-                ("--slew-record", slew),
-                ("--d-zero-record", d_zero),
-            ):
+            for flag, override in selected.items():
                 if override is not None:
                     cmd += [flag, str(override)]
             proc = subprocess.run(cmd, capture_output=True, text=True)
