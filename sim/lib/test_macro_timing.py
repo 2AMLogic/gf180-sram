@@ -73,6 +73,21 @@ def stub_report(deck, corners):
     return {"netlist": {"path": f"sim/macro-timing/testbench/tb_macro_timing_{deck.name}.klt.spice"}, "corners": out}
 
 
+def resolved_levels(dk, rep):
+    """`rep` with every crossing series carrying the resolved voltage klt
+    reports: the requested fraction of its own corner's supply. The levels
+    are distinct at each supply in the ratified matrix, so each row gets its
+    own copy of the series."""
+    fractions = {mt.q_series(b, f): f for b in range(32) for f in dk.levels}
+    fractions["clk_x"] = 0.5
+    for corner in rep["corners"]:
+        corner["measurements"] = copy.deepcopy(corner["measurements"])
+        for m in corner["measurements"]:
+            if "crossings" in m:
+                m["crossings"]["level"] = fractions[m["name"]] * corner["supply_v"]["vvdd"]
+    return rep
+
+
 def full_words(dk, k_by_label, vdd, word):
     """Every sampled cycle of `dk` returns `word` (the all-ones/all-zeros rail)."""
     return {f"q{b}_op{k}": vdd if word >> b & 1 else 0.0 for k, o in enumerate(dk.ops) if o[6] is not None for b in range(32)}
@@ -401,7 +416,7 @@ class GradeTest(unittest.TestCase):
                     t = clk[k][0] + (delay_rise if up else delay_fall) * 1e-9
                     if (k, b) not in drop:
                         x.setdefault(f"q{b}_x", []).append((t, "rise" if up else "fall"))
-        return dk, stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))])
+        return dk, resolved_levels(dk, stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))]))
 
     def test_clkq_delays_and_status(self):
         dk, rep = self.clkq_corner()
@@ -562,6 +577,84 @@ class GradeTest(unittest.TestCase):
                             self.assertEqual(mt.check_klt(rep), 1)
                         self.assertIn("words_bad=1", stdout.getvalue())
 
+    def test_clkq_report_requires_resolved_crossing_levels(self):
+        """#941: the delay grader admits its CLK and Q series through the same
+        resolved-voltage rule as the transition grader. A correctly named
+        series at the wrong voltage cannot time a delay, nor can a CLK
+        series at the wrong voltage bound reads, and a missing level is as
+        unavailable as a wrong one. Each leaves its arcs unmeasured (OPEN,
+        never FAIL) and names itself in the checker and in the record."""
+        for load_ff in (20, 100):
+            for name, fraction in (("q3_x", 0.4), ("q3_x", None), ("clk_x", 0.4), ("clk_x", None)):
+                with self.subTest(load_ff=load_ff, name=name, fraction=fraction):
+                    dk, rep = self.clkq_corner(load_ff=load_ff)
+                    corner = next(c for c in rep["corners"] if c["supply_v"]["vvdd"] == 2.97)
+                    cid = "ff_-40c_2.97v"
+                    series = next(m["crossings"] for m in corner["measurements"] if m["name"] == name)
+                    if fraction is None:
+                        del series["level"]
+                    else:
+                        series["level"] = fraction * corner["supply_v"]["vvdd"]
+                    g = mt.grade_clkq(corner, dk)
+                    timed = 0 if name == "clk_x" else mt.CLKQ_READS * 31
+                    self.assertEqual((g["status"], g["arcs"], g["glitch"], g["missing"]), ("OPEN", timed, 0, 0))
+                    self.assertEqual(g["unmeasured"], g["arcs_expected"] - timed)
+                    self.assertIn(f"invalid crossing levels: {name} level", g["note"])
+                    with tempfile.TemporaryDirectory() as td:
+                        report = Path(td) / "report.json"
+                        report.write_text(json.dumps(rep))
+                        with redirect_stdout(io.StringIO()) as stdout:
+                            self.assertEqual(mt.check_klt(report), 2)
+                        rows = mt.record_markdown([report])
+                    self.assertIn(
+                        f"RESULT: {cid} clkq_c{load_ff} OPEN (arcs={timed}/160 multi_crossing=0 glitch=0 missing=0"
+                        f" unmeasured={160 - timed} words_bad=0",
+                        stdout.getvalue(),
+                    )
+                    self.assertIn(f"invalid crossing levels: {name} level", stdout.getvalue())
+                    row = next(line for line in rows.splitlines() if line.startswith(f"| `{cid}` | PASS ("))
+                    self.assertIn(f"| {timed}/160 | 0 | 0 | 0 | {160 - timed} | OPEN (", row)
+                    self.assertIn(f"invalid crossing levels: {name} level", row)
+                    self.assertEqual(stdout.getvalue().count(f" clkq_c{load_ff} PASS "), len(rep["corners"]) - 1)
+
+    def test_clkq_proven_failures_outrank_an_unresolved_threshold(self):
+        """A proven failure keeps precedence (#926) over the unmeasured
+        evidence a wrong or missing threshold leaves: a bad functional word,
+        or a glitch on a series that did resolve at its threshold, FAILs the
+        corner, and the checker still names the invalid level."""
+        for name, fraction in (("q3_x", 0.4), ("clk_x", None)):
+            with self.subTest(name=name, fraction=fraction):
+                dk, rep = self.clkq_corner()
+                corner = rep["corners"][0]
+                series = next(m["crossings"] for m in corner["measurements"] if m["name"] == name)
+                if fraction is None:
+                    del series["level"]
+                else:
+                    series["level"] = fraction * corner["supply_v"]["vvdd"]
+                undefined_sample = 0.5 * corner["supply_v"]["vvdd"]
+                next(m for m in corner["measurements"] if m["name"] == "q7_op6")["value"] = undefined_sample
+                g = mt.grade_clkq(corner, dk)
+                self.assertEqual((g["status"], g["functional"]["words_bad"], g["glitch"]), ("FAIL", 1, 0))
+                with redirect_stdout(io.StringIO()) as stdout:
+                    self.assertEqual(mt.check_klt(rep), 1)
+                self.assertIn("RESULT: ff_-40c_2.97v clkq_c20 FAIL (arcs=", stdout.getvalue())
+                self.assertIn("words_bad=1", stdout.getvalue())
+                self.assertIn(f"invalid crossing levels: {name} level", stdout.getvalue())
+        dk, rep = self.clkq_corner()
+        corner = rep["corners"][0]
+        measurements = {m["name"]: m for m in corner["measurements"]}
+        measurements["q3_x"]["crossings"]["level"] = 0.4 * corner["supply_v"]["vvdd"]
+        t0 = measurements["clk_x"]["crossings"]["times"][mt.TIMED_FIRST]
+        q5 = measurements["q5_x"]["crossings"]
+        q5["times"][0:0] = [t0 + 1e-9]
+        q5["edges"][0:0] = ["fall"]
+        g = mt.grade_clkq(corner, dk)
+        self.assertEqual((g["status"], g["arcs"], g["glitch"], g["unmeasured"]), ("FAIL", 154, 1, 5))
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 1)
+        self.assertIn("glitch cycle=4 Q[5]", stdout.getvalue())
+        self.assertIn("invalid crossing levels: q3_x level", stdout.getvalue())
+
     def slew_corner(self, load_ff=20, rise=(4.0, 0.5), fall=(4.5, 0.8), edge_of=None):
         """A transition-deck stub at one corner: every sampled cycle reads
         its word, and every timed bit's edge crosses 10 %, 50 % and 90 % of
@@ -584,17 +677,7 @@ class GradeTest(unittest.TestCase):
                 t0, edge = clk[k][0], "rise" if up else "fall"
                 for fraction, offset in ((0.1 if up else 0.9, -width / 2), (0.5, 0.0), (0.9 if up else 0.1, width / 2)):
                     x.setdefault(mt.q_series(b, fraction), []).append((t0 + (delay + offset) * 1e-9, edge))
-        rep = stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))])
-        # The resolved crossing levels in the report are voltages, distinct
-        # at each supply in the ratified matrix. Give each row its own series.
-        fractions = {mt.q_series(b, f): f for b in range(32) for f in dk.levels}
-        fractions["clk_x"] = 0.5
-        for corner in rep["corners"]:
-            corner["measurements"] = copy.deepcopy(corner["measurements"])
-            for m in corner["measurements"]:
-                if "crossings" in m:
-                    m["crossings"]["level"] = fractions[m["name"]] * corner["supply_v"]["vvdd"]
-        return dk, rep
+        return dk, resolved_levels(dk, stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))]))
 
     def test_slew_pairs_each_edges_own_crossings(self):
         for load_ff in (20, 100):

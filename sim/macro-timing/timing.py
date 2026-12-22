@@ -733,6 +733,32 @@ def _crossing_series(measurement) -> tuple[list[tuple[float, str]], bool]:
     return list(zip(times, edges)), xs.get("truncated") is False
 
 
+def _admit_levels(vals, corner, dk) -> list[str]:
+    """Exclude from `vals` every CLK or Q crossing series whose reported
+    resolved voltage is not the requested fraction of the corner's own
+    supply (`dk.levels` for the Q series, 50 % for the CLK window), and
+    return the diagnostic of each.
+
+    KLT reports the resolved threshold in volts. A matching measurement name
+    alone cannot establish that the crossings are at the requested fraction
+    of this corner's supply, so such a series is unavailable to whichever
+    grader reads it -- delay or transition -- exactly as an absent one."""
+    thresholds = {q_series(b, f): f for b in range(32) for f in dk.levels}
+    thresholds["clk_x"] = 0.5
+    invalid = []
+    for name, fraction in thresholds.items():
+        xs = vals.get(name, {}).get("crossings")
+        if not xs:
+            continue
+        expected = fraction * corner["supply_v"]["vvdd"]
+        level = xs.get("level")
+        if type(level) not in (int, float) or not math.isclose(level, expected):
+            actual = f"{level:g} V" if type(level) in (int, float) else "missing or nonnumeric"
+            invalid.append(f"{name} level {actual} (expected {expected:g} V)")
+            del vals[name]
+    return invalid
+
+
 def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
     """The timed reads' windows `(t0, t1, window_end)` from the CLK rising
     50 % series: read `k` opens at `times_clk[k]` and ends at the next
@@ -740,7 +766,13 @@ def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
     transient stop (`window_end` is the lesser of that edge and the stop).
     An unexpected edge count in a complete CLK series leaves the cycle
     numbering ambiguous; a truncated prefix can bound early reads. A series
-    that bounds no read says why in `out["note"]`."""
+    that bounds no read says why in `out["note"]`.
+
+    The one preparation both edge graders share: every CLK and Q series is
+    admitted against its resolved voltage (`_admit_levels`) before the
+    windows are read, so an excluded series is gone by the time a grader
+    reads the Q series, and the diagnostic of each joins `out["note"]`."""
+    invalid = _admit_levels(vals, corner, dk)
     clk, clk_complete = _crossing_series(vals.get("clk_x", {}))
     times_clk = [t for t, direction in clk if direction == "rise"]
     next_edges = times_clk[1:]
@@ -753,6 +785,8 @@ def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
         if not ran(corner):
             out["note"] = not_collected(corner)
     tstop = transient_stop_ns(dk) * _NS
+    if invalid:
+        out["note"] = "; ".join(filter(None, (out.get("note"), "invalid crossing levels: " + ", ".join(invalid))))
     return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
 
 
@@ -788,8 +822,12 @@ def grade_clkq(corner, dk) -> dict:
     prefix covers crossings through its last timestamp. Within a bounded
     read, a wrong-way crossing proves a glitch and a fully covered window
     without a crossing proves a missing arc. Other incomplete arcs are
-    unmeasured. Proven failures, including bad functional samples, take
-    precedence over unmeasured evidence.
+    unmeasured. Every CLK and Q series is admitted against the resolved
+    voltage klt reports for it (`_read_windows`): one at a missing or
+    incorrect voltage cannot establish crossings at the requested threshold
+    and leaves its arcs unmeasured, the diagnostic in `note`. Proven
+    failures, including bad functional samples, take precedence over
+    unmeasured evidence.
     """
     vals = _vals(corner)
     functional = grade_ops_corner(corner, dk.ops)
@@ -831,9 +869,10 @@ def grade_clkq(corner, dk) -> dict:
 def grade_slew(corner, dk) -> dict:
     """The Q transition times of one corner, from the crossing series.
 
-    The timed reads' windows are `grade_clkq`'s. In a window a Q bit's edge
-    is one crossing of each level of `dk.levels` (10 %, 50 % and 90 % of the
-    corner's own VDD), in the read's direction and in strict time order --
+    The timed reads' windows, and the admission of every CLK and Q series
+    against its resolved voltage, are `grade_clkq`'s. In a window a Q bit's
+    edge is one crossing of each level of `dk.levels` (10 %, 50 % and 90 % of
+    the corner's own VDD), in the read's direction and in strict time order --
     10 %, 50 %, 90 % for a rise, the reverse for a fall. The edge's
     transition is t90 - t10 for a rise and t10 - t90 for a fall. Its delay
     is the 50 % crossing after the CLK edge, both in ns. `rise` / `fall` hold
@@ -843,8 +882,6 @@ def grade_slew(corner, dk) -> dict:
     `ambiguous` edge (`ambiguities` lists each with its crossings); a
     fully covered window without a crossing of some level proves a
     `missing` one; other incomplete series leave the edge `unmeasured`.
-    A series with a missing or incorrect resolved voltage cannot establish
-    crossings at the requested threshold and is treated as unmeasured.
     Proven failures, including bad functional samples, take precedence over
     unmeasured evidence.
     """
@@ -862,27 +899,8 @@ def grade_slew(corner, dk) -> dict:
         "missing": 0,
         "ambiguities": [],
     }
-    # KLT reports the resolved threshold in volts. A matching measurement
-    # name alone cannot establish that the crossings are at the requested
-    # fraction of this corner's supply (including the CLK window's 50 %).
-    thresholds = {q_series(b, f): f for b in range(32) for f in dk.levels}
-    thresholds["clk_x"] = 0.5
-    invalid = []
-    for name, fraction in thresholds.items():
-        xs = vals.get(name, {}).get("crossings")
-        if not xs:
-            continue
-        expected = fraction * corner["supply_v"]["vvdd"]
-        level = xs.get("level")
-        if type(level) not in (int, float) or not math.isclose(level, expected):
-            actual = f"{level:g} V" if type(level) in (int, float) else "missing or nonnumeric"
-            invalid.append(f"{name} level {actual} (expected {expected:g} V)")
-            del vals[name]
     tstop = transient_stop_ns(dk) * _NS
     windows = _read_windows(vals, corner, dk, out)
-    if invalid:
-        note = "invalid crossing levels: " + ", ".join(invalid)
-        out["note"] = "; ".join(filter(None, (out.get("note"), note)))
     q_levels = [[_crossing_series(vals.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
 
     def ambiguous(k, b, t0, per_level):
@@ -1173,6 +1191,8 @@ def check_klt(reports) -> int:
                         f" rise[min {min(g['rise_first']):.3f} .. max {max(g['rise']):.3f}]"
                         f" fall[min {min(g['fall_first']):.3f} .. max {max(g['fall']):.3f}] ns"
                     )
+                    if g.get("note"):
+                        extra += " " + g["note"]
                 print(
                     f"RESULT: {cid} {name} {st} (arcs={g['arcs']}/{g['arcs_expected']}"
                     f" multi_crossing={g['multi']} glitch={g['glitch']} missing={g['missing']}"
