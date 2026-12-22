@@ -70,6 +70,15 @@ every probe (6,048 bit reads per 27-corner report) for rows it already had.
 (`pulse.py`, `timing.py`), and a grader that holds them calls it directly, so
 what it prints and what it grades are one reading of the corner.
 
+The mask that exclusion is made with is handed out with the rows (#895). The
+layout-load grader (`bl_load.py`) tallied its sampled bits and its wrong bits
+by direction from a second reconstruction of every word, in a row type of its
+own, beside a verdict `grade_ops_corner` took from the first. `ops_words` now
+carries `unknown_bits`, the mask of a row's unmeasured bits, so that grader
+reads its counts off the rows it rolled up by `grade_ops_words`: the tally
+beside a verdict cannot disagree with it, and each sampled word is rebuilt
+once there too.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
@@ -220,13 +229,16 @@ def ops_words(corner, ops) -> list[dict]:
     that corner's own VDD.
 
     A row is `op` (the OPS row index), `expected`, `got` (the word `read_word`
-    rebuilds from the row's 32 probes), `undefined_bits`, `unmeasured_bits`
-    and `bad` -- the last the very condition the corner verdict counts, so a
-    grader that prints the words behind a verdict (smoke.py `check-klt
-    --words`) prints rows that cannot disagree with it. An unmeasured bit is
-    never held against the word: that is the corner's OPEN, not this word's
-    FAIL. A corner with no measurements still yields a row per sampled OPS
-    row, every bit unmeasured."""
+    rebuilds from the row's 32 probes), `undefined_bits`, `unmeasured_bits`,
+    `unknown_bits` -- the mask of those unmeasured bits, the one `bad` is
+    judged under -- and `bad`, the last the very condition the corner verdict
+    counts, so a grader that prints the words behind a verdict (smoke.py
+    `check-klt --words`) prints rows that cannot disagree with it. An
+    unmeasured bit is never held against the word: that is the corner's OPEN,
+    not this word's FAIL; a grader that counts a corner's wrong bits by
+    direction (bl_load.py) leaves the same bits out by the same mask. A
+    corner with no measurements still yields a row per sampled OPS row, every
+    bit unmeasured."""
     vdd = corner["supply_v"]["vvdd"]
     words = []
     for i, expected, probes in ops_word_probes(corner, ops):
@@ -239,6 +251,7 @@ def ops_words(corner, ops) -> list[dict]:
                 "got": got,
                 "undefined_bits": undefined,
                 "unmeasured_bits": unmeasured,
+                "unknown_bits": unknown_bits,
                 "bad": bool(undefined or (got ^ expected) & ~unknown_bits),
             }
         )
