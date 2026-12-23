@@ -21,7 +21,9 @@ Covered:
     `deck_adapter.MC_KEYS` default (#710);
   * the artifacts land under the experiment path `deck_adapter.FAMILIES`
     declares for the family (#806);
-  * the mc CLI offers exactly the claimed families at argparse (#446).
+  * the mc CLI offers exactly the claimed families at argparse (#446);
+  * a failing `klt --version` or `git rev-parse` refuses before anything is
+    written (#985).
 
 Run: `python3 sim/lib/test_mint_records.py` (in `npm test`).
 """
@@ -36,6 +38,7 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402
@@ -243,6 +246,33 @@ def test_mc_yield_failures(tmp: Path) -> None:
             check(f"{case} leaves no files or ID reservation", not leftovers, str(leftovers))
     finally:
         mint_records.pdk_identity = saved
+
+
+def test_mc_identity_failures(tmp: Path) -> None:
+    """A failing `klt --version` or `git rev-parse` stops the mint before it
+    writes anything, rather than recording a placeholder (#985)."""
+    tmp.mkdir()
+    request, reduced, _ = stub_mc_request(tmp)
+    good_klt = install_stub_klt(tmp)
+    bad_klt = tmp / "klt-broken"
+    bad_klt.write_text("#!/bin/sh\necho stub version failure >&2\nexit 3\n")
+    bad_klt.chmod(0o755)
+    with patch.object(mint_records, "pdk_identity", lambda: dict(STUB_PDK)):
+        for case, klt, env, expected_error in [
+            ("klt-version", bad_klt, {}, "stub version failure"),
+            ("git-sha", good_klt, {"GIT_DIR": str(tmp / "no-git")}, "not a git repository"),
+        ]:
+            repo = tmp / case
+            try:
+                with patch.dict(os.environ, env):
+                    mint_records.mint_mc("read-snm", request, reduced, supersedes="",
+                                         record_id="20270101-000001-abc0001",
+                                         repo_root=repo, klt_bin=str(klt))
+            except SystemExit as exc:
+                check(f"{case} failure is named", expected_error in str(exc), str(exc))
+            else:
+                check(f"{case} failure refuses", False, "minted")
+            check(f"{case} failure writes nothing", not repo.exists())
 
 
 def test_mc_default_key(tmp: Path) -> None:
@@ -490,6 +520,7 @@ def main() -> int:
         test_mc_reused_id_preserves_evidence(tmp / "t4")
         test_mc_output_dir_follows_adapter(tmp / "t6")
         test_mc_yield_failures(tmp / "yield-failures")
+        test_mc_identity_failures(tmp / "identity-failures")
         test_infra_accounted()
         test_mc_cli_claim_gating()
     if FAILURES:

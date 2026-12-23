@@ -65,13 +65,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # helper (#337), the deck composer / SNM grading the fleet run itself used
 # (#230), and the MC identity library (derive_seed / RESULT grammar) the
 # cutover kept alive. The deterministic corner-record machinery -- the
-# single minter, FAMILY_CLAIMS, record-id/git-sha/PDK-identity helpers --
-# lives in mint_corner_records.py since #452; this module imports it rather
-# than keeping a second copy.
+# single minter, FAMILY_CLAIMS, record-id/git-sha/klt-version/PDK-identity
+# helpers -- lives in mint_corner_records.py since #452; this module imports
+# it rather than keeping a second copy.
 import deck_adapter  # noqa: E402 (path-injected sibling import)
 import mint_corner_records as mcr  # noqa: E402
 from mint_corner_records import (  # noqa: E402
     git_short_sha,
+    klt_version,
     new_record_id,
     pdk_identity,
 )
@@ -91,12 +92,6 @@ SPEC_LIMITS_SOURCE = (
     "spec/sram.md 'Characterization' -- read SNM / hold SNM / write margin "
     "must be strictly positive at every corner"
 )
-
-
-def klt_version(klt: str | None = None) -> str:
-    klt = klt or os.environ.get("KLT", "klt")
-    out = subprocess.run([klt, "--version"], capture_output=True, text=True, check=False)
-    return out.stdout.strip() or "unknown"
 
 
 def _rel(path: Path, repo_root: Path = REPO_ROOT) -> str:
