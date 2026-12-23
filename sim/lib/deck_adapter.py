@@ -559,6 +559,25 @@ def _unit_infra_reasons(unit):
     return reasons
 
 
+def resolve_run_dir(report, outdir=None):
+    """The directory a deck report's relative unit streams resolve against:
+    `outdir` when given, else the report's own `outdir` while klt kept it a
+    string. A run directory outside the checkout is redacted to
+    `{"path": null, "scope": "external"}`, and such a report names none --
+    the working directory is not a stand-in for the run's, so refuse (issue
+    #886) rather than grade against whatever the caller happens to be in.
+    """
+    if outdir:
+        return outdir
+    declared = report.get("outdir")
+    if isinstance(declared, str) and declared:
+        return declared
+    raise ValueError(
+        f"the report names no run directory (outdir: {json.dumps(declared)}); "
+        "pass the run directory with --outdir DIR"
+    )
+
+
 def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_deck_sha256=None):
     """Grade a `klt sim` deck report with the launcher's rules.
 
@@ -585,7 +604,7 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
         unknown = [c for c in expected if c not in corner_ids()]
         if unknown:
             raise ValueError(f"not ratified corner ids: {unknown}")
-    base = Path(outdir or report.get("outdir") or ".")
+    base = Path(resolve_run_dir(report, outdir))
 
     coverage_errors, by_id = _check_deck_coverage(
         report, expected, expected_deck_sha256, missing_label="corners"
@@ -831,7 +850,7 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
     key = key or MC_KEYS[family]
     manifest = meta.get("units") or []
     composed = meta.get("composed_deck_sha256") or None
-    base = Path(outdir or report.get("outdir") or ".")
+    base = Path(resolve_run_dir(report, outdir))
 
     coverage_errors = []
     if meta.get("campaign") != "monte-carlo" or meta.get("family") != family:
@@ -1014,7 +1033,12 @@ def main(argv=None):
     if args.cmd == "mc-reduce":
         request = json.loads(Path(args.request).read_text())
         report = json.loads(Path(args.report).read_text())
-        result = reduce_mc_report(args.family, request, report, outdir=args.outdir,
+        try:
+            outdir = resolve_run_dir(report, args.outdir)
+        except ValueError as exc:
+            print(f"{args.report}: {exc}", file=sys.stderr)
+            return 2
+        result = reduce_mc_report(args.family, request, report, outdir=outdir,
                                   key=args.key, limit_min=args.limit_min)
         if args.json_out:
             Path(args.json_out).write_text(json.dumps(result, indent=2) + "\n")
@@ -1050,7 +1074,12 @@ def main(argv=None):
         expected_ids, expected_sha = expected_from_request(
             args.family, json.loads(Path(args.request).read_text())
         )
-    result = reduce_report(args.family, report, outdir=args.outdir,
+    try:
+        outdir = resolve_run_dir(report, args.outdir)
+    except ValueError as exc:
+        print(f"{args.report}: {exc}", file=sys.stderr)
+        return 2
+    result = reduce_report(args.family, report, outdir=outdir,
                            expected_ids=expected_ids, expected_deck_sha256=expected_sha)
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(result, indent=2) + "\n")

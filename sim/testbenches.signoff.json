@@ -6,11 +6,11 @@
   "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches (the macro smoke also at the layout-derived bit-line load, issue #851), the wordline-RC benches and the far-cell write-margin bench (issue #848: the write-trip search with the far end of the extracted centre-fed wordline at 15 ohm/sq as the cell's wordline, one deck per pulse variant), the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), the same layout-derived-load bench's 20 fF control body (the read-path sweep at the committed stand-in, issue #869) and its three simulation-only read-path variant bodies (one generated body per candidate cause, issue #869), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI.",
   "provenance": {
     "input": {
-      "content_hash": "sha256:7f8ff73c5cf86d2d99b208f7e0176a8ce185412cd04c8bc13fab84e571a7e412",
+      "content_hash": "sha256:058e849247eeba4ef269cf3b62a3d35095a8fb33fd410390db35df92dcd89f3b",
       "paths": [
         {
           "path": "sim/README.md",
-          "content_hash": "sha256:7d1d0a45033653a45aa4647ceb3df88c603545cb24c1afcb7b370754d3e367cd"
+          "content_hash": "sha256:0780b3cebbe5697c34b47cf11f098c49dbae2659123c207470b7a0d68b69b2f5"
         },
         {
           "path": "sim/access-power/testbench/tb_access_power.klt.spice",
@@ -38,7 +38,7 @@
         },
         {
           "path": "sim/lib/deck_adapter.py",
-          "content_hash": "sha256:d80a653ba157d42d682cbbec74c9d567399a29618a8c92ef64e4e3bb2687f1cf"
+          "content_hash": "sha256:c58d68e40de6e668106c7d1aa2de8a53f8f608095361f1237d050d4c42676941"
         },
         {
           "path": "sim/macro-smoke/testbench/tb_ctrl_pulse.klt.spice",
