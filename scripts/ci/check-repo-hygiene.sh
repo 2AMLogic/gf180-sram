@@ -78,15 +78,32 @@ REF="${1:-HEAD}"
 COMMIT="$(git rev-parse --verify --quiet "$REF^{commit}" || true)"
 [[ -n "$COMMIT" ]] || die "not a commit-ish: $REF"
 
-# Git's own binary heuristic (buffer_is_binary): a NUL byte in the first
-# 8000 bytes. `|| true` because `head -c` closing the pipe early can
-# SIGPIPE `git cat-file` (exit 141) under pipefail; wc still reports the
-# full count of the bytes head passed through, which is what we want.
-blob_is_binary() {
-    local nuls
-    nuls="$(git cat-file blob "$COMMIT:$1" | head -c 8000 | tr -d -c '\0' | wc -c)" || true
-    (( nuls > 0 ))
-}
+# Rule 2's verdicts, from one pass over the whole tree: diffed against the
+# empty tree, every tracked path gets one --numstat entry, and Git prints
+# "-<TAB>-<TAB><path>" for the ones its own heuristic (buffer_is_binary: a
+# NUL byte in the first 8000 bytes) calls binary. Nothing outside the
+# tracked blobs may change a verdict or drop an entry:
+#   --attr-source (Git 2.41+)   reads attributes from the empty tree, so a
+#                               tracked .gitattributes cannot relabel a
+#                               binary as text;
+#   --ignore-submodules=none    keeps gitlinks that .gitmodules marks
+#                               "ignore = all";
+#   GIT_INDEX_FILE (no file)    without an index Git reads every blob; with
+#                               one it reads unmodified checked-out files
+#                               instead.
+# If Git stops early, `classified` comes up short and the cross-check after
+# the main loop dies.
+EMPTY_TREE="$(git hash-object -t tree /dev/null)"
+NO_INDEX="$(git rev-parse --absolute-git-dir)/repo-hygiene-no-index"
+declare -A is_binary=()
+classified=0
+while IFS= read -r -d '' entry; do
+    classified=$((classified + 1))
+    if [[ "$entry" == -$'\t'-$'\t'* ]]; then
+        is_binary["${entry#-$'\t'-$'\t'}"]=1
+    fi
+done < <(GIT_INDEX_FILE="$NO_INDEX" git --attr-source="$EMPTY_TREE" diff-tree -r --numstat \
+    --no-renames --ignore-submodules=none -z "$EMPTY_TREE" "$COMMIT")
 
 violations=0
 files=0
@@ -97,7 +114,7 @@ report() { # report <rule> <detail...>
 
 mib() { awk -v b="$1" 'BEGIN { printf "%.2f MiB", b / 1048576 }'; }
 
-# One -z enumeration of the tracked tree feeds all three rules; -z keeps
+# One -z enumeration of the tracked tree drives all three rules; -z keeps
 # paths with spaces intact (they are never word-split).
 while IFS= read -r -d '' entry; do
     # Entry format: "<mode> <type> <object> <size>\t<path>"
@@ -121,6 +138,9 @@ while IFS= read -r -d '' entry; do
     # read loop mid-tree, and a truncated enumeration must never reach
     # the success path (cross-checked after the loop).
     [[ "$rawsize" == "-" ]] && continue
+    # Git prints "BAD" for an object it cannot find: the same arithmetic
+    # error, and on the last entry the count below would still match.
+    [[ "$rawsize" =~ ^[0-9]+$ ]] || die "$path has no readable size at $COMMIT (git ls-tree: $rawsize)"
     size="$((10#$rawsize))"
 
     # Rule 1: size cap (a blob at exactly the cap passes; one byte over fails).
@@ -130,12 +150,12 @@ while IFS= read -r -d '' entry; do
         report "size-cap" "$path is $size bytes ($(mib "$size")), cap ${SIZE_CAP_BYTES} bytes ($(mib "$SIZE_CAP_BYTES"))"
     fi
 
-    # Rule 2: binary allowlist. Allowlisted .gds files skip the blob read.
+    # Rule 2: binary allowlist.
     # Glob matching is intended here: in [[ == ]], an unquoted * crosses
     # '/', so layout/*.gds means layout/**/*.gds.
     # shellcheck disable=SC2053
     [[ "$path" == $GDS_ALLOWLIST_PATTERN ]] && continue
-    if blob_is_binary "$path"; then
+    if [[ -n "${is_binary[$path]:-}" ]]; then
         report "binary" "$path is binary to Git but outside the allowlist ($GDS_ALLOWLIST_PATTERN)"
     fi
 done < <(git ls-tree -r -l -z "$COMMIT")
@@ -147,6 +167,7 @@ done < <(git ls-tree -r -l -z "$COMMIT")
 # abort — whatever its cause — dies here instead of passing green.
 expected="$(git ls-tree -r -z "$COMMIT" | tr -cd '\0' | wc -c)"
 (( files == expected )) || die "enumerated $files of $expected tracked entries at $COMMIT — refusing to report a verdict on a partial tree"
+(( classified == expected )) || die "classified $classified of $expected tracked entries at $COMMIT as text or binary — refusing to report a verdict on content that was not read"
 (( files > 0 )) || die "ref $COMMIT tracks no files — refusing to pass vacuously"
 
 if (( violations > 0 )); then
