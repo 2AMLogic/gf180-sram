@@ -13,6 +13,8 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-23
 
+- **PR #990**: perf: classify tracked binaries in one git pass in the hygiene gate
+- **Issue #988** (closed): Read tracked binaries in one git pass in the repo-hygiene gate
 - **PR #987**: refactor: share one record-identity lookup across evidence minters
 - **Issue #985** (closed): Use the shared record-identity helpers in the threshold record minter and drop its private copies
 - **PR #984**: refactor: share periphery device-row implant and well drawing
