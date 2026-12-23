@@ -829,7 +829,12 @@ def draw_plan(ctx, plan: Plan) -> None:
             ctx.box(L_NPLUS, x0, y - 0.19 - IMP_ENC_COMP, x1, y + 0.19 + IMP_ENC_COMP)
             ctx.box(L_NWELL, x0 - 0.05, y - 0.19 - NW_ENC_NCOMP, x1 + 0.05,
                     y + 0.19 + NW_ENC_NCOMP)
-    for (kind, side, ymin, ymax, rail_y, xl, xr) in plan.rows:
+    draw_rows(ctx, plan.rows)
+
+
+def draw_rows(ctx: Ctx, rows) -> None:
+    """Draw device-row implants and wells between each row's x bounds."""
+    for (kind, side, ymin, ymax, rail_y, xl, xr) in rows:
         lp = L_NPLUS if kind == "N" else L_PPLUS
         ctx.box(lp, xl, ymin - IMP_ENC_GATE, xr, ymax + IMP_ENC_GATE)
         if kind == "P":
