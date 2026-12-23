@@ -16,7 +16,10 @@
 # fault-injection style as test-check-repo-hygiene.sh.
 #
 # klt, uv, uvx and python3 are replaced by stubs on PATH that append
-# "<tool> <argv>" to a call log and then exit $STUB_EXIT. Two modes:
+# "<tool> <argv>" to a call log and then exit $STUB_EXIT -- except a call
+# whose "<tool> <argv>" equals STUB_FAIL_CALL, which exits
+# STUB_FAIL_CALL_RC instead (the fault injection of sections 9 and 10). Two
+# modes:
 #   fail-fast (exit 1) — the script runs under `set -e`, so the first
 #     stubbed call both proves a work function was entered and stops the
 #     run before anything is written; this covers every row of the table
@@ -36,7 +39,12 @@
 #     the --macro block's LVS alone reaches klt through uvx at the released
 #     package in layout/macro/klt-version (issues #665, #835), and every other
 #     uvx call still selects klt through the T1 pin in signoff/klt-version --
-#     the macro supply ERC (0me., issue #946) included.
+#     the macro supply ERC (0me., issue #946) included. Section 10 runs the
+#     supply ERC table issue #972 gave for `--erc` and `--macro-erc`: a `klt
+#     erc` exit of 0 or 4 goes on to one write and one validation, exit 3
+#     stops before the write, a failing validator stops after it, and a
+#     failed `--macro-erc` box check skips all three -- then that the
+#     generator has one call site for each of those steps.
 #
 # The stubs live under an exec-capable fixture directory that
 # fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
@@ -69,7 +77,7 @@ make_stubs() {
     cat > "$1/bin/stub" <<'STUB'
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$STUB_LOG"
-if [[ -n "${STUB_FAIL_CALL:-}" && "${0##*/} $*" == "$STUB_FAIL_CALL" ]]; then exit 1; fi
+if [[ -n "${STUB_FAIL_CALL:-}" && "${0##*/} $*" == "$STUB_FAIL_CALL" ]]; then exit "${STUB_FAIL_CALL_RC:-1}"; fi
 exit "${STUB_EXIT:-1}"
 STUB
     chmod +x "$1/bin/stub"
@@ -100,6 +108,18 @@ run_gen() {
     STUB_EXIT="$([ "$mode" = pt ] && echo 0 || echo 1)" \
     PATH="$FX/bin:$PATH" \
     "$GEN" "$@" >"$FX/out" 2>"$FX/err" || rc=$?
+    RC="$rc"
+}
+
+# run_gen_except <call> <rc> [args...] — as run_gen pt, except that the one
+# stubbed call whose "<tool> <argv>" equals <call> exits <rc>. Sets RC and
+# leaves $CALL_LOG.
+run_gen_except() {
+    local rc=0
+    : > "$CALL_LOG"
+    STUB_LOG="$CALL_LOG" STUB_EXIT=0 STUB_FAIL_CALL="$1" STUB_FAIL_CALL_RC="$2" \
+    PATH="$FX/bin:$PATH" \
+    "$GEN" "${@:3}" >"$FX/out" 2>"$FX/err" || rc=$?
     RC="$rc"
 }
 
@@ -381,7 +401,92 @@ else
     fail "--macro --native without a PDK — rc $rc, banners '$GOT', want rc 1 / '0m. 0me. 0mn.'"
 fi
 
-echo "=== 10. committed reports untouched ==="
+echo "=== 10. the supply ERC steps --erc and --macro-erc share: one write, one validation, and where each failure stops (pass-through stubs) ==="
+# Issue #972: step 5 (the array) and 0me (the macro) mint their supply ERC
+# through one function, so both flags get the same table. klt erc exits 4
+# when its overall status is not a clean antenna pass -- this run's antenna
+# half reads not_checked by design -- so exits 0 and 4 both go on to ONE
+# commit_report write of the committed report path, under the caller's own
+# summary prefix, and ONE coverage_contract.py run over that same path. Any
+# other exit (3 here) stops before the write; a failing validator stops
+# after it. --macro-erc checks the N-well boxes first, and a failed check
+# skips all three steps.
+count_calls() { grep -cF -- "$1" "$CALL_LOG" || true; }
+first_line() { grep -nF -- "$1" "$CALL_LOG" | head -n1 | cut -d: -f1 || true; }
+# count_writes <report> <prefix> — the commit_report writes of <report> that
+# print the <prefix> summary: both needles must sit on one logged call.
+count_writes() { grep -F -- " $1 --root " "$CALL_LOG" | grep -cF -- " --print $2 {status} | erc_status:" || true; }
+# tally <report> <prefix> <validate-call> — "N write(s), N validation(s)".
+tally() { printf '%s write(s), %s validation(s)' "$(count_writes "$1" "$2")" "$(count_calls "$3")"; }
+PIN="klayout-tools==$(cat "$REPO_ROOT/signoff/klt-version")"
+BOX="uvx --from $PIN python3 $REPO_ROOT/layout/macro/erc_periphery_boxes.py layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json"
+# Each row: flag, the calls a clean run logs in all, GDS, spec, report,
+# summary prefix. The array's three are klt erc, the write and the
+# validation -- it has no box check; the macro's add the box check first.
+while read -r flag calls gds spec report prefix; do
+    [ -f "$REPO_ROOT/$report" ] || { fail "$flag — $report is not a committed report; update this table"; continue; }
+    erc="uvx --from $PIN klt erc $gds $spec --findings-only --omit-antenna-tables --format json"
+    validate="uvx --from $PIN python3 $REPO_ROOT/scripts/ci/coverage_contract.py $report"
+    write=" $report --root "
+    for erc_exit in 0 4; do
+        run_gen_except "$erc" "$erc_exit" "$flag"
+        if [ "$RC" -eq 0 ] && [ "$(wc -l < "$CALL_LOG")" -eq "$calls" ] \
+            && [ "$(count_calls "$erc")" = 1 ] && [ "$(count_writes "$report" "$prefix")" = 1 ] \
+            && [ "$(count_calls "$validate")" = 1 ] \
+            && [ "$(first_line "$erc")" -lt "$(first_line "$write")" ] \
+            && [ "$(first_line "$write")" -lt "$(first_line "$validate")" ]; then
+            pass "$flag — klt erc exit $erc_exit goes on to one write of $report ('$prefix {status}' summary), then one validation, and nothing else; rc 0"
+        else
+            fail "$flag — klt erc exit $erc_exit: rc $RC, $(tally "$report" "$prefix" "$validate"), $(wc -l < "$CALL_LOG") call(s) in all; want rc 0, $calls calls, 1 write then 1 validation"
+        fi
+    done
+    run_gen_except "$erc" 3 "$flag"
+    if [ "$RC" -ne 0 ] && [ "$(count_calls "$erc")" = 1 ] \
+        && [ "$(count_writes "$report" "$prefix")" = 0 ] && [ "$(count_calls "$validate")" = 0 ]; then
+        pass "$flag — klt erc exit 3 stops the run before the write and the validation (rc $RC)"
+    else
+        fail "$flag — klt erc exit 3: rc $RC, $(tally "$report" "$prefix" "$validate"); want a nonzero rc and neither"
+    fi
+    run_gen_except "$validate" 1 "$flag"
+    if [ "$RC" -ne 0 ] && [ "$(count_writes "$report" "$prefix")" = 1 ] && [ "$(count_calls "$validate")" = 1 ] \
+        && [ "$(first_line "$write")" -lt "$(first_line "$validate")" ]; then
+        pass "$flag — a failing coverage validator stops the run after the write (rc $RC)"
+    else
+        fail "$flag — failing validator: rc $RC, $(tally "$report" "$prefix" "$validate"); want 1 write, then a nonzero rc"
+    fi
+    if [ "$flag" = "--macro-erc" ]; then
+        # $CALL_LOG still holds the run above: box check, klt erc, write, then
+        # the logged call of the failing validation.
+        if [ "$(first_line "$BOX")" -lt "$(first_line "$erc")" ]; then
+            pass "--macro-erc — the N-well box check runs before klt erc"
+        else
+            fail "--macro-erc — the N-well box check must run before klt erc"
+        fi
+        run_gen_except "$BOX" 1 "$flag"
+        if [ "$RC" -ne 0 ] && [ "$(count_calls "$BOX")" = 1 ] && [ "$(count_calls "$erc")" = 0 ] \
+            && [ "$(count_writes "$report" "$prefix")" = 0 ] && [ "$(count_calls "$validate")" = 0 ]; then
+            pass "--macro-erc — a failed N-well box check stops the run before all three steps (rc $RC)"
+        else
+            fail "--macro-erc — failed box check: rc $RC, $(count_calls "$erc") klt erc call(s), $(tally "$report" "$prefix" "$validate"); want a nonzero rc and none"
+        fi
+    fi
+done <<'EOF'
+--erc 3 layout/sram_256x32/sram_256x32_array.gds layout/sram_256x32/erc-supply-spec.json layout/reports/erc-array-supply.json status:
+--macro-erc 4 layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json layout/reports/erc-macro-supply.json erc-macro-supply:
+EOF
+# The steps have one call site each in the generator: the second inline copy
+# is what #972 removed, so a third supply ERC report must join the function
+# rather than paste the sequence again. Counted over code lines only; the
+# comments name the flags too.
+ERC_SITES="$(grep -v '^[[:space:]]*#' "$GEN" | grep -c -- '--omit-antenna-tables' || true)"
+VALIDATOR_SITES="$(grep -v '^[[:space:]]*#' "$GEN" | grep -c -- 'coverage_contract\.py' || true)"
+if [ "$ERC_SITES" = 1 ] && [ "$VALIDATOR_SITES" = 1 ]; then
+    pass "generate.sh runs klt erc and the coverage validator from one call site each"
+else
+    fail "generate.sh — $ERC_SITES klt erc and $VALIDATOR_SITES coverage-validator call site(s); want 1 each, in the shared function"
+fi
+
+echo "=== 11. committed reports untouched ==="
 AFTER="$(git -C "$REPO_ROOT" status --porcelain -- layout/reports)"
 if [ "$BEFORE" = "$AFTER" ]; then
     pass "git status --porcelain -- layout/reports unchanged (stubs never write committed reports)"

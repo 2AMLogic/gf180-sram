@@ -20,7 +20,7 @@
     },
     "5": {
       "file": "sim/signoff-sim-envelope.json",
-      "content_hash": "sha256:0dd3ecb282bbfe95828a05c9f8b58f96606f3e7f0f0c88dcbce5a21afa7353b2"
+      "content_hash": "sha256:52bb24cd7e046d6eb657cfe56150bb4e1cf09577c6a40a52069351944967617b"
     },
     "6": {
       "file": "sim/read-snm/mc/yield-reports/20260921-124232-cf5e975.relpath.json",
@@ -32,11 +32,11 @@
     },
     "8": {
       "file": "measurements/characterization.signoff.json",
-      "content_hash": "sha256:41e658bac5397d6aba56c58120155f642b48a61b00201d8d41d556cbfb9a9298"
+      "content_hash": "sha256:29e237206d8eaa30ea703cfbe4e18ce9bebcf8778842621ebceb6dbf10a38b82"
     },
     "9": {
       "file": "sim/testbenches.signoff.json",
-      "content_hash": "sha256:5179ce9995ff10a55dbb8f48f274a45b0fa33f1fdb3159d6d3a26e2d21b62c61"
+      "content_hash": "sha256:058e849247eeba4ef269cf3b62a3d35095a8fb33fd410390db35df92dcd89f3b"
     },
     "10": {
       "file": "repo-hygiene.signoff.json",

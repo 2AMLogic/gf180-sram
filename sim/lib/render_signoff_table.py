@@ -57,7 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # keep asserting a stale product after an axis change. Same order the
 # retired `run_corner_sweep.sh` launcher iterated (and `deck_adapter.py`
 # stages), so every record's corner ordering already matches this.
-from corner_matrix import PROCESSES, TEMPS, VDDS, corner_ids  # noqa: E402
+from corner_matrix import PROCESSES, TEMPS, VDDS, corner_id, corner_ids, corners  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402 (path-injected sibling import)
 
 CORNER_ORDER = corner_ids()
@@ -339,6 +339,61 @@ def load_evidence(repo_root: Path) -> CornerEvidence:
     return CornerEvidence(records, values)
 
 
+# `tb_write_margin.spice`'s trip-voltage search is a bisection over the
+# bit-line drive on [0, VDD]; this is its halving count, the bench's own
+# `let wtv_bits`. The resolution footnote is rendered from it, and
+# sim/lib/test_render_signoff_table.py reads the bench and fails when the two
+# differ -- the byte-identity gate cannot, since a regenerated footnote
+# always matches its generator (#963: the footnote described the `VDD/40`
+# linear scan long after the bench had stopped running one).
+WTV_BISECTION_BITS = 14
+
+# corner id -> its supply in volts, from the ratified axes.
+CORNER_VDD = {corner_id(p, t, v): float(v) for p, t, v in corners()}
+
+
+def write_margin_resolution_footnote(values: dict[str, float | None]) -> str:
+    """The summary's closing footnote: the resolution of the write-margin
+    bench's trip-voltage search, and where the smallest margin in `values`
+    (the write-margin family's measured_values()) sits against it.
+
+    Every number is derived -- the step from WTV_BISECTION_BITS and the
+    ratified supply axis, the smallest margin and its corner from `values`
+    -- so the footnote describes the record the table was rendered from.
+    The bench reports the last trial drive that still wrote the cell, which
+    makes a recorded WTV a lower bound on the trip point; a cell that never
+    wrote reports one step below zero, which is no trip point at all, so
+    such a value is named but not counted in steps."""
+    bits = WTV_BISECTION_BITS
+    low, high = min(VDDS, key=float), max(VDDS, key=float)
+
+    def step_mv(vdd: str) -> str:
+        return f"{float(vdd) / 2 ** bits * 1e3:.2f} mV at {vdd} V"
+
+    note = (
+        "Footnote on write-margin resolution: `tb_write_margin.spice` finds"
+        " the write trip voltage (WTV) by bisection over the bit-line drive"
+        f" on `[0, VDD]`: {bits} halvings (`wtv_bits = {bits}`), a search"
+        f" step of `VDD/2^{bits}` ({step_mv(low)}, {step_mv(high)}). It"
+        " records the last trial drive that still wrote the cell, or one"
+        " step below zero for a cell that did not write even with the bit"
+        " line at ground. A recorded WTV of zero or more is therefore less"
+        " than one step below the true trip point: the write margin is"
+        " understated, never overstated, and no corner's PASS verdict turns"
+        " on the resolution."
+    )
+    binding = binding_corner(values, True)
+    if binding is not None:
+        corner, worst = binding
+        note += f" The smallest margin in the table, {fmt_v(worst)} V at `{corner}`,"
+        if worst >= 0:
+            steps = worst / (CORNER_VDD[corner] / 2 ** bits)
+            note += f" is about {steps:,.0f} steps."
+        else:
+            note += " is that did-not-write value."
+    return note
+
+
 def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     """Render the signoff-summary Markdown for the records latest under
     repo_root -- the single derivation sim/signoff-summary.md commits and
@@ -527,19 +582,7 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
         f" definition): {overall}.**"
     )
     lines.append("")
-    lines.append(
-        "Footnote on write-margin resolution: issue #47 (WTV recorded at the"
-        " first *failing* sweep step rather than the last *succeeding* one)"
-        " was fixed in #54 and closed; the write-margin record cited above is"
-        " a post-fix re-run, so that off-by-one does not apply to any number"
-        " in this table. What remains is the search's inherent resolution:"
-        " `tb_write_margin.spice` sweeps the trip voltage on a `VDD/40` grid"
-        " (~0.074 V at 2.97 V, ~0.091 V at 3.63 V), so the true trip point"
-        " lies within one step above each recorded WTV and every write margin"
-        " above is optimistic by at most one step. That bound is ~17x smaller"
-        " than the smallest margin in the table, so no corner's PASS verdict"
-        " turns on it."
-    )
+    lines.append(write_margin_resolution_footnote(values["write-margin"]))
     lines.append("")
 
     return "\n".join(lines) + "\n"

@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -221,6 +222,22 @@ def test_build_stages_pulse_per_corner():
               ideal["x_gf180_sram_adapter"]["family"] == "write-margin"
               and [d["id"] for d in ideal["decks"]] == corner_ids()
               and "campaign" not in ideal["x_gf180_sram_adapter"])
+        committed = json.loads((REPO / fc.EXP_DIR / "requests" / "ideal_control.json").read_text())
+        check("ideal control builds the deck of record, not the live testbench (#950)",
+              ideal["x_gf180_sram_adapter"]["composed_deck_sha256"]
+              == committed["x_gf180_sram_adapter"]["composed_deck_sha256"],
+              (ideal["x_gf180_sram_adapter"]["composed_deck_sha256"],
+               committed["x_gf180_sram_adapter"]["composed_deck_sha256"]))
+        check("ideal control names and pins the frozen deck",
+              ideal["x_gf180_sram_adapter"]["testbench"] == fc.IDEAL_SNAPSHOT
+              and ideal["x_gf180_sram_adapter"]["testbench_sha256"] == _sha((REPO / fc.IDEAL_SNAPSHOT).read_bytes()))
+        deck = (Path(td) / "i" / ideal["decks"][0]["deck"]).read_bytes()
+        check("ideal control stages the frozen deck bytes",
+              _sha(deck) == committed["x_gf180_sram_adapter"]["composed_deck_sha256"]
+              and (Path(td) / "i" / ideal["decks"][0]["deck"]).parent.joinpath("design/netlist/bitcell_6t.spice").is_file())
+        live = da.compose_deck((REPO / "sim/write-margin/testbench/tb_write_margin.spice").read_text(encoding="utf-8"))
+        check("the live testbench has moved on (#950 ties VSS), which is why the control is frozen",
+              _sha(live.encode("utf-8")) != committed["x_gf180_sram_adapter"]["composed_deck_sha256"])
 
 
 # --------------------------------------------------------------------------
@@ -340,6 +357,8 @@ def test_reduce_fails_closed():
         g = fc.reduce_variant("floor", req, r, out)
         check("timeout is open, never a result", g["units"][uid]["status"] == "open"
               and g["units"][uid]["values"] == {} and g["infra_failures"])
+        check("an engine-level reason stands alone, with no klt unit status beside it",
+              g["units"][uid]["errors"] == ["engine timed out"], g["units"][uid]["errors"])
         r = copy.deepcopy(rep); r["units"][0]["exit_code"] = 1
         g = fc.reduce_variant("floor", req, r, out)
         check("engine exit is open", g["units"][uid]["status"] == "open")
@@ -415,6 +434,55 @@ def test_reduce_fails_closed():
               g["units"][uid]["errors"])
 
 
+def test_reduce_split_batch():
+    """A split batch reports the worker init per shard, so each unit is graded
+    against the shard that lists it; a unit id two shards both list has no one
+    worker to be graded against and is open."""
+    cids = ["ss_125c_2.97v", "ff_-40c_3.63v"]
+    lone, pinned = (f"floor_{c}" for c in cids)
+    prefix = "set num_threads=1\n"
+    worker = {"threads_per_worker": 1,
+              "ngspice_init": {"source": "thread_pin", "lines": ["set num_threads=1"],
+                               "sha256": "sha256:" + _sha(prefix.encode())}}
+    serial = {"ngspice_init": None}
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        req, out = _stub_pair(td, "floor", cids)
+        (out / pinned / ".spiceinit").write_text(prefix + da.SPICEINIT_TEXT)
+        rep = _report(req, out)
+
+        def reduce(*shards):
+            rep["environment"]["remote"].update(split=True, shards=list(shards))
+            return fc.reduce_variant("floor", req, rep, out)
+
+        def status(g):
+            return {uid: g["units"][uid]["status"] for uid in (lone, pinned)}
+
+        g = reduce({"unit_ids": [lone], **serial}, {"unit_ids": [pinned], **worker})
+        check("split batch: each unit graded against its own shard's init",
+              status(g) == {lone: "recorded", pinned: "recorded"} and g["coverage_errors"] == [],
+              (status(g), g["coverage_errors"]))
+        g = reduce({"unit_ids": [pinned], **serial}, {"unit_ids": [lone], **worker})
+        check("split batch: another shard's init does not bind a unit",
+              status(g) == {lone: "open", pinned: "open"}, status(g))
+        g = reduce({"unit_ids": [pinned], **worker})
+        check("split batch: a unit no shard lists is open",
+              status(g) == {lone: "open", pinned: "recorded"}, status(g))
+        # `lone` ran on a serial worker and its staged init says so; a second
+        # shard claiming the same id makes the assignment ambiguous, whichever
+        # shard is listed first.
+        for order, shards in (("first", ({"unit_ids": [lone], **serial}, {"unit_ids": [lone, pinned], **worker})),
+                              ("second", ({"unit_ids": [lone, pinned], **worker}, {"unit_ids": [lone], **serial}))):
+            g = reduce(*shards)
+            errors = g["units"][lone]["errors"]
+            check(f"split batch: a unit two shards list is open (its own shard listed {order})",
+                  status(g) == {lone: "open", pinned: "recorded"} and g["units"][lone]["values"] == {}
+                  and errors == [".spiceinit differs from the worker launch configuration"], (status(g), errors))
+            check(f"split batch: the doubly-listed unit is a coverage error (its own shard listed {order})",
+                  any("executed inputs do not match" in e and lone in e for e in g["coverage_errors"]),
+                  g["coverage_errors"])
+
+
 def test_ideal_control_and_rollup():
     cids = ["ss_125c_2.97v", "ff_-40c_3.63v"]
     with tempfile.TemporaryDirectory() as td:
@@ -469,6 +537,16 @@ def test_mint_refuses_coverage_errors_and_overwrite():
         p = subprocess.run([sys.executable, str(REPO / "sim/wordline-rc/farcell.py"), "mint", str(td / "bad.json")],
                            capture_output=True, text=True)
         check("mint refuses a reduction with coverage errors", p.returncode != 0 and "refusing to mint" in p.stderr, p.stderr)
+    # a record id needs the git sha: no repository, no mint (#985)
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        try:
+            with patch.dict(os.environ, GIT_DIR=str(td / "no-git")):
+                fc.mint(td / "unread.json", repo_root=td)
+            check("mint refuses without a git sha", False, "minted")
+        except SystemExit as e:
+            check("mint refusal names the git failure", "not a git repository" in str(e), str(e))
+        check("mint without a git sha writes nothing", not list(td.iterdir()))
     # the committed record is never overwritten
     committed = sorted((REPO / fc.EXP_DIR / "records").glob("20261222-102543-*.md"))
     if committed:

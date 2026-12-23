@@ -32,6 +32,9 @@
 .include './corner.inc'
 
 VVDD VDD 0 DC VDDC
+* Ties the flat-included DUT's `VSS` net to ground; without it the cell's
+* NMOS sources float (issue #950).
+VVSS VSS 0 DC 0
 
 * Bit-line switch model: closed (Ron) while the PRE control node is above
 * Vt, open (Roff) once precharge is released -- models a real precharge

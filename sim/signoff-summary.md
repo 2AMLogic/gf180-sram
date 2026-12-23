@@ -12,9 +12,9 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 
 - Read SNM: `sim/read-snm/records/20261117-122606-3aa0490.md`
 - Hold SNM: `sim/hold-snm/records/20261117-122607-3aa0490.md`
-- Write margin: `sim/write-margin/records/20261117-122609-3aa0490.md` (margin is `write_trip_voltage_v` (WTV) directly -- the minimum write-driver drive that still flips the cell)
-- Read access time: `sim/access-time/records/20261117-122724-3aa0490.md`
-- Write access time: `sim/access-time/records/20261117-122726-3aa0490.md`
+- Write margin: `sim/write-margin/records/20261222-140213-5fd05e0a.md` (margin is `write_trip_voltage_v` (WTV) directly -- the minimum write-driver drive that still flips the cell)
+- Read access time: `sim/access-time/records/20261222-140213-5fd05e0a.md`
+- Write access time: `sim/access-time/records/20261222-140214-5fd05e0a.md`
 
 ## Verdict rule (`spec/sram.md`, "### Signoff definition")
 
@@ -27,43 +27,43 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 
 | Corner | Read SNM (V) | Verdict | Hold SNM (V) | Verdict | Write margin (V) | Verdict | Read access time (s) | Verdict | Write access time (s) | Verdict | Row overall (SNM + margin) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| ff_-40c_2.97v | 0.264687 | PASS | 0.853046 | PASS | 1.695460 | PASS | 1.4094e-10 | RECORDED | 4.7116e-11 | RECORDED | PASS |
-| ff_-40c_3.30v | 0.262503 | PASS | 0.909126 | PASS | 1.891500 | PASS | 1.1791e-10 | RECORDED | 4.4605e-11 | RECORDED | PASS |
-| ff_-40c_3.63v | 0.259602 | PASS | 0.965199 | PASS | 2.087960 | PASS | 1.0357e-10 | RECORDED | 4.2459e-11 | RECORDED | PASS |
-| ff_25c_2.97v | 0.210573 | PASS | 0.816614 | PASS | 1.672980 | PASS | 1.4785e-10 | RECORDED | 5.0519e-11 | RECORDED | PASS |
-| ff_25c_3.30v | 0.205996 | PASS | 0.873619 | PASS | 1.870750 | PASS | 1.2610e-10 | RECORDED | 4.7849e-11 | RECORDED | PASS |
-| ff_25c_3.63v | 0.202005 | PASS | 0.930665 | PASS | 2.068910 | PASS | 1.1195e-10 | RECORDED | 4.5613e-11 | RECORDED | PASS |
-| ff_125c_2.97v | 0.143420 | PASS | 0.761125 | PASS | 1.640530 | PASS | 1.5703e-10 | RECORDED | 5.7246e-11 | RECORDED | PASS |
-| ff_125c_3.30v | 0.147533 | PASS | 0.820324 | PASS | 1.838120 | PASS | 1.3761e-10 | RECORDED | 5.3928e-11 | RECORDED | PASS |
-| ff_125c_3.63v | 0.160360 | PASS | 0.879850 | PASS | 2.036110 | PASS | 1.2389e-10 | RECORDED | 5.1521e-11 | RECORDED | PASS |
-| tt_-40c_2.97v | 0.342037 | PASS | 0.921044 | PASS | 1.738240 | PASS | 2.0899e-10 | RECORDED | 5.5771e-11 | RECORDED | PASS |
-| tt_-40c_3.30v | 0.345030 | PASS | 0.978421 | PASS | 1.935810 | PASS | 1.6117e-10 | RECORDED | 5.2198e-11 | RECORDED | PASS |
-| tt_-40c_3.63v | 0.347065 | PASS | 1.035891 | PASS | 2.132710 | PASS | 1.3429e-10 | RECORDED | 4.9423e-11 | RECORDED | PASS |
-| tt_25c_2.97v | 0.289197 | PASS | 0.884387 | PASS | 1.711050 | PASS | 2.1229e-10 | RECORDED | 6.0738e-11 | RECORDED | PASS |
-| tt_25c_3.30v | 0.289120 | PASS | 0.942795 | PASS | 1.910030 | PASS | 1.7014e-10 | RECORDED | 5.6764e-11 | RECORDED | PASS |
-| tt_25c_3.63v | 0.288792 | PASS | 1.001230 | PASS | 2.109230 | PASS | 1.4485e-10 | RECORDED | 5.3568e-11 | RECORDED | PASS |
-| tt_125c_2.97v | 0.222300 | PASS | 0.828578 | PASS | 1.677510 | PASS | 2.1819e-10 | RECORDED | 6.9354e-11 | RECORDED | PASS |
-| tt_125c_3.30v | 0.220417 | PASS | 0.889070 | PASS | 1.877400 | PASS | 1.8293e-10 | RECORDED | 6.4782e-11 | RECORDED | PASS |
-| tt_125c_3.63v | 0.219429 | PASS | 0.949915 | PASS | 2.077770 | PASS | 1.5948e-10 | RECORDED | 6.1280e-11 | RECORDED | PASS |
-| ss_-40c_2.97v | 0.417602 | PASS | 0.987397 | PASS | 1.769780 | PASS | 3.5718e-10 | RECORDED | 6.7146e-11 | RECORDED | PASS |
-| ss_-40c_3.30v | 0.425517 | PASS | 1.046025 | PASS | 1.972470 | PASS | 2.4039e-10 | RECORDED | 6.2505e-11 | RECORDED | PASS |
-| ss_-40c_3.63v | 0.433142 | PASS | 1.104843 | PASS | 2.172590 | PASS | 1.8532e-10 | RECORDED | 5.8880e-11 | RECORDED | PASS |
-| ss_25c_2.97v | 0.365830 | PASS | 0.950414 | PASS | 1.742410 | PASS | 3.3581e-10 | RECORDED | 7.3637e-11 | RECORDED | PASS |
-| ss_25c_3.30v | 0.370756 | PASS | 1.010217 | PASS | 1.943660 | PASS | 2.4585e-10 | RECORDED | 6.8305e-11 | RECORDED | PASS |
-| ss_25c_3.63v | 0.375427 | PASS | 1.070079 | PASS | 2.144230 | PASS | 1.9717e-10 | RECORDED | 6.4215e-11 | RECORDED | PASS |
-| ss_125c_2.97v | 0.300385 | PASS | 0.894282 | PASS | 1.706340 | PASS | 3.2326e-10 | RECORDED | 8.4931e-11 | RECORDED | PASS |
-| ss_125c_3.30v | 0.302829 | PASS | 0.956122 | PASS | 1.908220 | PASS | 2.5525e-10 | RECORDED | 7.8579e-11 | RECORDED | PASS |
-| ss_125c_3.63v | 0.305760 | PASS | 1.018300 | PASS | 2.109670 | PASS | 2.1346e-10 | RECORDED | 7.3752e-11 | RECORDED | PASS |
+| ff_-40c_2.97v | 0.264687 | PASS | 0.853046 | PASS | 1.540830 | PASS | 1.9204e-11 | RECORDED | 5.9428e-11 | RECORDED | PASS |
+| ff_-40c_3.30v | 0.262503 | PASS | 0.909126 | PASS | 1.788570 | PASS | 1.6226e-11 | RECORDED | 5.6868e-11 | RECORDED | PASS |
+| ff_-40c_3.63v | 0.259602 | PASS | 0.965199 | PASS | 2.046530 | PASS | 1.3637e-11 | RECORDED | 5.4939e-11 | RECORDED | PASS |
+| ff_25c_2.97v | 0.210573 | PASS | 0.816614 | PASS | 1.619510 | PASS | 2.1568e-11 | RECORDED | 6.3546e-11 | RECORDED | PASS |
+| ff_25c_3.30v | 0.205996 | PASS | 0.873619 | PASS | 1.873770 | PASS | 1.8578e-11 | RECORDED | 6.0582e-11 | RECORDED | PASS |
+| ff_25c_3.63v | 0.202005 | PASS | 0.930665 | PASS | 2.127400 | PASS | 1.5984e-11 | RECORDED | 5.8186e-11 | RECORDED | PASS |
+| ff_125c_2.97v | 0.143420 | PASS | 0.761125 | PASS | 1.721560 | PASS | 2.5124e-11 | RECORDED | 7.1159e-11 | RECORDED | PASS |
+| ff_125c_3.30v | 0.147533 | PASS | 0.820324 | PASS | 1.970650 | PASS | 2.2215e-11 | RECORDED | 6.7397e-11 | RECORDED | PASS |
+| ff_125c_3.63v | 0.160360 | PASS | 0.879850 | PASS | 2.214030 | PASS | 1.9616e-11 | RECORDED | 6.4483e-11 | RECORDED | PASS |
+| tt_-40c_2.97v | 0.342037 | PASS | 0.921044 | PASS | 1.415930 | PASS | 2.6283e-11 | RECORDED | 6.9494e-11 | RECORDED | PASS |
+| tt_-40c_3.30v | 0.345030 | PASS | 0.978421 | PASS | 1.627640 | PASS | 2.2927e-11 | RECORDED | 6.6092e-11 | RECORDED | PASS |
+| tt_-40c_3.63v | 0.347065 | PASS | 1.035891 | PASS | 1.855320 | PASS | 1.9978e-11 | RECORDED | 6.3516e-11 | RECORDED | PASS |
+| tt_25c_2.97v | 0.289197 | PASS | 0.884387 | PASS | 1.465780 | PASS | 2.8979e-11 | RECORDED | 7.4939e-11 | RECORDED | PASS |
+| tt_25c_3.30v | 0.289120 | PASS | 0.942795 | PASS | 1.696120 | PASS | 2.5569e-11 | RECORDED | 7.0878e-11 | RECORDED | PASS |
+| tt_25c_3.63v | 0.288792 | PASS | 1.001230 | PASS | 1.937080 | PASS | 2.2705e-11 | RECORDED | 6.7761e-11 | RECORDED | PASS |
+| tt_125c_2.97v | 0.222300 | PASS | 0.828578 | PASS | 1.544280 | PASS | 3.3157e-11 | RECORDED | 8.4865e-11 | RECORDED | PASS |
+| tt_125c_3.30v | 0.220417 | PASS | 0.889070 | PASS | 1.784950 | PASS | 2.9726e-11 | RECORDED | 7.9797e-11 | RECORDED | PASS |
+| tt_125c_3.63v | 0.219429 | PASS | 0.949915 | PASS | 2.027030 | PASS | 2.6845e-11 | RECORDED | 7.5886e-11 | RECORDED | PASS |
+| ss_-40c_2.97v | 0.417602 | PASS | 0.987397 | PASS | 1.337620 | PASS | 3.3878e-11 | RECORDED | 8.2828e-11 | RECORDED | PASS |
+| ss_-40c_3.30v | 0.425517 | PASS | 1.046025 | PASS | 1.521500 | PASS | 3.0087e-11 | RECORDED | 7.7996e-11 | RECORDED | PASS |
+| ss_-40c_3.63v | 0.433142 | PASS | 1.104843 | PASS | 1.714860 | PASS | 2.6901e-11 | RECORDED | 7.4563e-11 | RECORDED | PASS |
+| ss_25c_2.97v | 0.365830 | PASS | 0.950414 | PASS | 1.358830 | PASS | 3.6971e-11 | RECORDED | 9.0061e-11 | RECORDED | PASS |
+| ss_25c_3.30v | 0.370756 | PASS | 1.010217 | PASS | 1.558360 | PASS | 3.3147e-11 | RECORDED | 8.4332e-11 | RECORDED | PASS |
+| ss_25c_3.63v | 0.375427 | PASS | 1.070079 | PASS | 1.769800 | PASS | 2.9872e-11 | RECORDED | 8.0153e-11 | RECORDED | PASS |
+| ss_125c_2.97v | 0.300385 | PASS | 0.894282 | PASS | 1.399080 | PASS | 4.1715e-11 | RECORDED | 1.0299e-10 | RECORDED | PASS |
+| ss_125c_3.30v | 0.302829 | PASS | 0.956122 | PASS | 1.616360 | PASS | 3.7881e-11 | RECORDED | 9.5951e-11 | RECORDED | PASS |
+| ss_125c_3.63v | 0.305760 | PASS | 1.018300 | PASS | 1.841810 | PASS | 3.4579e-11 | RECORDED | 9.0651e-11 | RECORDED | PASS |
 
 ## Aggregate
 
 - Read SNM: 27/27 PASS (min 0.143420 V)
 - Hold SNM: 27/27 PASS (min 0.761125 V)
-- Write margin: 27/27 PASS (min 1.640530 V)
+- Write margin: 27/27 PASS (min 1.337620 V)
 - Read access time: 27/27 RECORDED
 - Write access time: 27/27 RECORDED
 
 **Overall signoff (read SNM + hold SNM + write margin, all 27 corner points, per `spec/sram.md`'s Signoff definition): PASS.**
 
-Footnote on write-margin resolution: issue #47 (WTV recorded at the first *failing* sweep step rather than the last *succeeding* one) was fixed in #54 and closed; the write-margin record cited above is a post-fix re-run, so that off-by-one does not apply to any number in this table. What remains is the search's inherent resolution: `tb_write_margin.spice` sweeps the trip voltage on a `VDD/40` grid (~0.074 V at 2.97 V, ~0.091 V at 3.63 V), so the true trip point lies within one step above each recorded WTV and every write margin above is optimistic by at most one step. That bound is ~17x smaller than the smallest margin in the table, so no corner's PASS verdict turns on it.
+Footnote on write-margin resolution: `tb_write_margin.spice` finds the write trip voltage (WTV) by bisection over the bit-line drive on `[0, VDD]`: 14 halvings (`wtv_bits = 14`), a search step of `VDD/2^14` (0.18 mV at 2.97 V, 0.22 mV at 3.63 V). It records the last trial drive that still wrote the cell, or one step below zero for a cell that did not write even with the bit line at ground. A recorded WTV of zero or more is therefore less than one step below the true trip point: the write margin is understated, never overstated, and no corner's PASS verdict turns on the resolution. The smallest margin in the table, 1.337620 V at `ss_-40c_2.97v`, is about 7,379 steps.
 

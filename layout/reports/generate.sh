@@ -122,6 +122,32 @@ commit_compact_extract() {
     --print "$prefix"'{status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
 }
 
+# --- the supply ERC report steps 5 and 0me share (issue #972) -------------
+# The array's (step 5) and the macro's (0me) supply ERC are the same three
+# steps over different inputs, so they have one owner here: the pinned
+# released klt (`signoff/klt-version`) runs `klt erc` with `--findings-only
+# --omit-antenna-tables`, commit_report commits the verbatim output, then
+# the coverage-contract validator (#635) reads the committed file -- one
+# call site, where each step used to be two to keep in sync.
+#   run_supply_erc <gds> <spec> <report-basename> <summary-prefix>
+# commits $OUT/<report-basename>.json and prints the caller's summary line
+# (`status: ` for the array, `erc-macro-supply: ` for the macro). klt erc
+# exits 4 when its overall status is not a clean antenna pass, which this
+# run's antenna half reads as not_checked by design, so 0 and 4 both go on
+# to the write; any other exit stops the run before it, and a validator
+# failure stops after it. The stage banner stays with each caller, and so
+# does 0me's N-well box check, which refuses the run before any of this.
+run_supply_erc() {
+  local gds="$1" spec="$2" name="$3" prefix="$4"
+  local klt_erc=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" klt)
+  "${klt_erc[@]}" erc "$gds" "$spec" --findings-only --omit-antenna-tables \
+    --format json > "$WORK/$name-raw.json" || test $? -eq 4
+  commit_report "$WORK/$name-raw.json" "$OUT/$name.json" \
+    --print "$prefix"'{status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
+  uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
+    python3 "$ROOT/scripts/ci/coverage_contract.py" "$OUT/$name.json"
+}
+
 # --- 0. column path (issue #205) -------------------------------------------
 # precharge_slice / io_slice are checked per cell (DRC, extract, LVS against
 # design/netlist/<cell>.spice), the 32-slice bands for DRC, and the bands
@@ -230,27 +256,22 @@ run_macro_native() {
 # keeps a stale macro ERC. Since issue #946 re-based the verdict of record on
 # the macro (spec/t1-verdict-scope-decision.md), item 11 cites
 # erc-macro-supply.json beside lvs-macro.json. The same discipline as step
-# 5's array ERC: the pinned released klt (`signoff/klt-version`),
-# `--findings-only --omit-antenna-tables`, verbatim tool output through
-# commit_report, then the coverage-contract validator. The spec's own
-# `_comment` derives every layer, label and tie from the committed macro GDS.
+# 5's array ERC, through the same function (issue #972): the pinned released
+# klt (`signoff/klt-version`), `--findings-only --omit-antenna-tables`,
+# verbatim tool output through commit_report, then the coverage-contract
+# validator. The spec's own `_comment` derives every layer, label and tie
+# from the committed macro GDS.
 # erc_finding_count counts erc.unconnected_net / erc.supply_short /
 # erc.missing_tie -- zero is the pass condition, not the top-level status
 # (not_checked: the antenna half is ungraded without --pdk; klt then exits 4).
 MACRO_ERC_SPEC=layout/macro/erc-supply-spec.json
 run_macro_erc() {
   hr "0me. macro ERC: supply + tie read of the committed macro GDS (klt erc, T1 item 11)"
-  local klt_erc=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" klt)
   # Check the fixed row boxes and re-derive the periphery boxes from the GDS.
   # Both sets must exclude drawn N-well before klt can use them as substrate.
   uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
     python3 "$ROOT/layout/macro/erc_periphery_boxes.py" "$MACRO_GDS" "$MACRO_ERC_SPEC"
-  "${klt_erc[@]}" erc "$MACRO_GDS" "$MACRO_ERC_SPEC" --findings-only --omit-antenna-tables \
-    --format json > "$WORK/erc-macro-supply-raw.json" || test $? -eq 4
-  commit_report "$WORK/erc-macro-supply-raw.json" "$OUT/erc-macro-supply.json" \
-    --print 'erc-macro-supply: {status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
-  uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
-    python3 "$ROOT/scripts/ci/coverage_contract.py" "$OUT/erc-macro-supply.json"
+  run_supply_erc "$MACRO_GDS" "$MACRO_ERC_SPEC" erc-macro-supply 'erc-macro-supply: '
 }
 
 # --- 0a. the 64 x 128 array (issue #327) -------------------------------------
@@ -399,16 +420,8 @@ hr "5. ERC: array supply + tie read vs erc-supply-spec.json (klt erc, T1 item 11
 # `layout/reports/pre-issue-635/`; the unabridged ~30 MB full run without
 # `--findings-only` is stored via `klt artifact` and pinned in
 # `layout/reports/erc-array-full.manifest.json`.)
-ERC_SPEC=layout/sram_256x32/erc-supply-spec.json
-KLT_ERC=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" klt)
-"${KLT_ERC[@]}" erc "$ARRAY_GDS" "$ERC_SPEC" --findings-only --omit-antenna-tables \
-  --format json > "$WORK/erc-array-supply-raw.json" || test $? -eq 4
-# (klt erc exits 4 when its overall status is not a clean antenna pass; this
-# run's antenna half reads not_checked by design -- see above.)
-commit_report "$WORK/erc-array-supply-raw.json" "$OUT/erc-array-supply.json" \
-  --print 'status: {status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
-uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
-  python3 "$ROOT/scripts/ci/coverage_contract.py" "$OUT/erc-array-supply.json"
+  ERC_SPEC=layout/sram_256x32/erc-supply-spec.json
+  run_supply_erc "$ARRAY_GDS" "$ERC_SPEC" erc-array-supply 'status: '
 }
 
 run_core_and_erc() {

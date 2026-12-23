@@ -24,7 +24,10 @@ row driver with the 2 ns write-pulse floor of
 record's pass criterion grades); `oper` drives it with that corner's own
 `wl_en` width from the `sim/macro-smoke` control-pulse record. `ideal` is
 `deck_adapter.build_request("write-margin", ...)`: the ratified bench, ideal
-wordline, unchanged -- the control for the waveform substitution.
+wordline, unchanged -- the control for the waveform substitution. Since
+#950 tied VSS in the live `tb_write_margin.spice`, that control builds from
+the frozen deck of record (`IDEAL_SNAPSHOT`), so it keeps the fixture the
+far-cell bench inherits.
 
 `reduce` grades the `klt sim` deck reports fail-closed (every requested unit
 present, deck bytes equal to the composed deck, each unit's staged inputs equal
@@ -90,6 +93,16 @@ WL_EN_RE = re.compile(r"\bwr_wl_en_width = ([0-9.eE+-]+)")
 
 # The ideal-wordline record the control replays: same deck, same pin.
 IDEAL_RECORD = "sim/write-margin/records/20261117-122609-3aa0490.md"
+
+# The control's deck, frozen. The far-cell bench inherits the ratified
+# write-margin bench's fixture as this collection took it -- bitcell VSS
+# untied -- so the control isolates the wordline alone. #950 ties VSS in
+# sim/write-margin/testbench/tb_write_margin.spice, so the control builds
+# from the committed composed deck of record 20261222-102543-e0cb0aa8 (the
+# circuit of IDEAL_RECORD's deck) instead of following the live testbench;
+# requests/ideal_control.json stays reproducible and the floor-versus-ideal
+# comparison is never silently re-based onto a different fixture.
+IDEAL_SNAPSHOT = f"{EXP_DIR}/netlist-snapshots/20261222-102543-e0cb0aa8.ideal.spice"
 
 VARIANTS = ("floor", "oper", "ideal")
 CAMPAIGN = "farcell-write-margin"
@@ -465,7 +478,8 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
     """Stage one unit dir per corner under `stage_dir`; return the request dict."""
     if variant == "ideal":
         return da.build_request(
-            "write-margin", stage_dir, pdk_dir=pdk_dir, repo_root=repo_root, corner_specs=corner_specs
+            "write-margin", stage_dir, pdk_dir=pdk_dir, repo_root=repo_root, corner_specs=corner_specs,
+            deck_source=IDEAL_SNAPSHOT,
         )
     if variant not in ("floor", "oper"):
         raise ValueError(f"variant must be one of {VARIANTS}, got {variant!r}")
@@ -539,60 +553,6 @@ def expected_corner_inc(cid: str) -> str:
     )
 
 
-def _unit_input_errors(run_dir: Path, meta: dict, uid: str, init_prefix, expected_inc: str) -> list[str]:
-    """The unit's staged `corner.inc`, `.spiceinit` and DUT inputs must hash to
-    what the request pinned (`corner.inc` as staged, with the one rewrite the
-    executing host makes to `$PDK_ROOT` undone)."""
-    pinned = [("corner.inc", _sha256(expected_inc.encode("utf-8")))]
-    pinned.append((da.SPICEINIT_NAME, meta.get("spiceinit_sha256")))
-    pinned += [(s["path"], s["sha256"]) for s in meta.get("staged_inputs", [])]
-    errors = []
-    for name, want in pinned:
-        path = run_dir / name
-        if not path.is_file():
-            errors.append(f"{name} missing from the run directory")
-            continue
-        data = path.read_bytes()
-        if name == da.SPICEINIT_NAME:
-            if init_prefix is None or not data.startswith(init_prefix):
-                errors.append(f"{name} differs from the worker launch configuration")
-                continue
-            data = data[len(init_prefix):]
-        if _sha256(data) != want and not (name == "corner.inc" and _sha256(tc._as_requested(data)) == want):
-            errors.append(f"{name} differs from the request")
-    return errors
-
-
-def _unit_failure_reasons(unit) -> list[str]:
-    reasons = da._unit_infra_reasons(unit)
-    if unit.get("status") != "pass":
-        diagnostics = [
-            f"{d.get('code')}: {d.get('message')}"
-            for d in unit.get("diagnostics", []) if d.get("severity") == "error"
-        ]
-        reasons.extend(diagnostics or [f"klt unit status {unit.get('status')!r}"])
-    if unit.get("exit_code") not in (None, 0):
-        reasons.append(f"engine exit code {unit['exit_code']}")
-    return reasons
-
-
-def _init_prefixes(report, request):
-    """`(default prefix or None, {unit id: prefix or None})`: the bytes klt
-    prepended to the staged init on the executing worker, per shard if split."""
-    environment = report.get("environment") or {}
-    threads = (request.get("options") or {}).get("threads_per_worker")
-    init_prefix = tc._worker_init_prefix(environment, threads)
-    remote = environment.get("remote") or {}
-    shard_prefixes = {}
-    if remote.get("split"):
-        init_prefix = None
-        for shard in remote.get("shards") or []:
-            prefix = tc._worker_init_prefix(shard, threads)
-            for uid in shard.get("unit_ids") or []:
-                shard_prefixes.setdefault(uid, prefix)
-    return init_prefix, shard_prefixes
-
-
 def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
     """Grade one variant's deck report fail-closed.
 
@@ -630,7 +590,7 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
     if report.get("status") != "pass":
         coverage.append(f"klt deck report status {report.get('status')!r}")
     base = Path(outdir)
-    init_prefix, shard_prefixes = _init_prefixes(report, request)
+    init_prefix, shard_prefixes = tc.worker_prefixes(report, request)
 
     infra, unbound, units = [], [], {}
     for uid in expected:
@@ -638,13 +598,14 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
         entry = {"status": "open", "values": {}, "errors": [], "pulse": pulse_of.get(uid)}
         if unit is None:
             entry["errors"].append("no unit in report")
-        elif reasons := _unit_failure_reasons(unit):
+        elif reasons := tc.unit_failure_reasons(unit):
             entry["errors"] += reasons
             infra += [{"id": uid, "reason": r} for r in reasons]
         else:
             run_dir = da._unit_stream_paths(base, unit, uid)[0].parent
-            input_errors = _unit_input_errors(run_dir, meta, uid, shard_prefixes.get(uid, init_prefix),
-                                              inc_of.get(uid) or expected_corner_inc(uid))
+            expected_inc = inc_of.get(uid) or expected_corner_inc(uid)
+            input_errors, _ = tc.staged_input_errors(run_dir, meta, _sha256(expected_inc.encode("utf-8")),
+                                                     shard_prefixes.get(uid, init_prefix))
             if input_errors:
                 entry["errors"] += input_errors
                 unbound.append(f"{uid} ({'; '.join(input_errors)})")
@@ -1044,9 +1005,9 @@ def mint(reduced_path, *, record_id=None, repo_root=REPO_ROOT, timestamp=None, a
     farcell_deck = da.compose_deck((root / TESTBENCH).read_text(encoding="utf-8"))
     if _sha256(farcell_deck.encode("utf-8")) != reduced["variants"]["floor"]["composed_deck_sha256"]:
         raise SystemExit("refusing to mint: the testbench no longer composes to the deck that ran")
-    ideal_deck = da.compose_deck((root / da.FAMILIES["write-margin"][0] / "testbench" / "tb_write_margin.spice").read_text(encoding="utf-8"))
+    ideal_deck = (root / IDEAL_SNAPSHOT).read_text(encoding="utf-8")
     if _sha256(ideal_deck.encode("utf-8")) != reduced["variants"]["ideal"]["composed_deck_sha256"]:
-        raise SystemExit("refusing to mint: tb_write_margin.spice no longer composes to the deck that ran")
+        raise SystemExit("refusing to mint: the frozen control deck no longer composes to the deck that ran")
     record.parent.mkdir(parents=True, exist_ok=True)
     snapshot_f.parent.mkdir(parents=True, exist_ok=True)
     corners_dir.mkdir(parents=True, exist_ok=True)

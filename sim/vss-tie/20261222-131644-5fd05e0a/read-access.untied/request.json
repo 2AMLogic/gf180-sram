@@ -1,0 +1,43 @@
+{
+  "engine": "ngspice",
+  "decks": [
+    {
+      "id": "ss_125c_2.97v",
+      "deck": "units/ss_125c_2.97v/tb_read_access_time.spice",
+      "timeout_s": 300,
+      "inputs": [
+        {
+          "path": "units/ss_125c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "timeout_s": 300
+  },
+  "x_gf180_sram_adapter": {
+    "family": "read-access",
+    "mode": "direct",
+    "testbench": "sim/access-time/netlist-snapshots/20261117-122724-3aa0490.spice",
+    "testbench_sha256": "5735fee24f0a84222b5ebab069e90c41b5ab97303b467da651bc5844a3f63ea4",
+    "composed_deck_sha256": "148803a789610804c2aca7731c692922d795c872c241cfd270f35225701df64c",
+    "corners": [
+      "ss_125c_2.97v"
+    ],
+    "corner_count": 1,
+    "spiceinit_sha256": "e1a1d1767609427159244035b5a761f1bf43df653e7cfd0cd40a6f762829dffc",
+    "full_grid": false,
+    "vss_ab": {
+      "leg": "untied",
+      "corner": "ss:125:2.97",
+      "probe": [
+        ".meas tran vss_pre find v(vss) at=1n",
+        ".meas tran vss_access_min min v(vss) from=1.1n to=5n",
+        ".meas tran vss_access_max max v(vss) from=1.1n to=5n",
+        ".meas tran vss_end find v(vss) at=5n"
+      ],
+      "source_deck_sha256": "5735fee24f0a84222b5ebab069e90c41b5ab97303b467da651bc5844a3f63ea4"
+    }
+  }
+}

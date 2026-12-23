@@ -11,8 +11,42 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-23
+
+- **PR #987**: refactor: share one record-identity lookup across evidence minters
+- **Issue #985** (closed): Use the shared record-identity helpers in the threshold record minter and drop its private copies
+- **PR #984**: refactor: share periphery device-row implant and well drawing
+- **Issue #983** (closed): Draw periphery device-row implants and wells from one engine function
+- **PR #982**: fix: share one run-directory rule across the deck-report reducers
+- **Issue #981** (closed): Use one run-directory rule in all three deck-report reducers
+
 ### 2026-12-22
 
+- **PR #978**: refactor: render the macro bench deck body from one function
+- **Issue #837** (closed): Render the macro bench deck body from one function in the smoke, pulse-width and timing generators
+- **PR #977**: refactor(reports): share the supply ERC steps between array and macro
+- **PR #975**: test: parse the timing and pulse records once in CheckerTest.setUp
+- **PR #973**: fix: validate yield reports before minting Monte Carlo records
+- **Issue #972** (closed): Share the supply ERC report steps between the array and macro
+- **Issue #971** (closed): Drop the duplicate timing and pulse record reads in CheckerTest.setUp
+- **Issue #969** (closed): Monte Carlo record minter writes a record and exits 0 when klt yield fails
+- **PR #970**: fix(sim): re-collect write-margin Monte Carlo on the grounded bench
+- **PR #967**: refactor: select the Liberty checker's four records once per run
+- **PR #965**: fix(measurements): scope the gf180mcuC correction to historical records
+- **Issue #963** (closed): Write-margin Monte Carlo yield and Cpk are still from the floating-VSS fixture
+- **Issue #964** (closed): Select the Liberty checker’s four record paths once per fresh run
+- **Issue #961** (closed): Correct the PDK variant attribution in the characterization report introduction
+- **PR #960**: fix(sim): tie the bitcell VSS to ground and re-collect the records
+- **PR #957**: docs(reports): re-quote macro DRC coverage, index macro supply ERC
+- **PR #959**: fix(sim): grade far-cell units with threshold_campaign's unit checks
+- **Issue #950** (closed): Bitcell testbenches never tie the cell's VSS to ground: write-margin and access-time cells float about 0.2 V at hot corners
+- **Issue #954** (closed): layout/reports/README.md misquotes the macro DRC coverage and omits erc-macro-supply.json, both now cited by the T1 verdict
+- **Issue #956** (closed): Reuse threshold_campaign's unit checks in the far-cell reducer instead of its three copies
+- **PR #952**: feat: re-base the T1 verdict of record on the assembled macro
+- **PR #953**: chore(loom): resync installed Loom to v0.20.165
+- **PR #951**: test(sim): record the far-cell write margin on the centre-fed wordline
+- **Issue #946** (closed): Re-base the T1 verdict of record on the assembled macro (items 2, 3, 4 and 11)
+- **Issue #848** (closed): Measure far-cell write margin on the centre-fed wordline
 - **PR #947**: docs: record the ruling that re-bases the T1 verdict on the macro
 - **PR #827**: Bump Repo Skills 0.29.20 -> 0.29.29
 - **PR #945**: chore(loom): resync installed Loom to v0.20.164
@@ -682,10 +716,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 ### 2026-10-26
 
 - **PR #270**: docs(sim): cite the tool-side tracker for the deck-mode executor blocker
-
-### 2026-10-23
-
-- **Issue #266** (closed): snm_extract.py over-reads SNM: vertical gap, not inscribed square
-- **PR #259**: ci: pin Node to 22.23.4 (Node 20 is end-of-life)
-- **Issue #258** (closed): security: pin CI Node to 22.23.4 (node-version 20 is end-of-life)
 
