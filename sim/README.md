@@ -238,7 +238,7 @@ sim/lib/deck_adapter.py families
 sim/lib/deck_adapter.py build read-snm --stage-dir /tmp/stage --request-out /tmp/stage/request.json
 sim/lib/deck_adapter.py build read-snm --corner tt:25:3.30 ...  # bounded: one corner
 sim/lib/deck_adapter.py reduce read-snm <klt-sim-report.json> \
-  --request /tmp/stage/request.json                             # caller-owned grading
+  --request /tmp/stage/request.json --outdir <run-dir>          # caller-owned grading
 ```
 
 * `build` stages the same per-corner scratch the retired launcher composed
