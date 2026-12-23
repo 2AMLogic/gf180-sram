@@ -132,7 +132,6 @@ from layout.periphery.engine import (  # noqa: E402
     HPAD,
     HVIA,
     IMP_ENC_COMP,
-    IMP_ENC_GATE,
     L_COMP,
     L_CONTACT,
     L_METAL1,
@@ -151,7 +150,6 @@ from layout.periphery.engine import (  # noqa: E402
     NCOLS,
     NETLIST_DIR,
     NW_ENC_NCOMP,
-    NW_ENC_PCOMP,
     RAIL_H,
     SLICE_W,
     STUB_W,
@@ -163,6 +161,7 @@ from layout.periphery.engine import (  # noqa: E402
     add_bottom_pin,
     bitcell,
     dff_chains,
+    draw_rows,
     emit_routes,
     flatten,
     layout_strip,
@@ -205,20 +204,6 @@ def draw_rails(ctx: Ctx) -> None:
         for j in rows:
             ctx.box(L_VIA1, x - HVIA, Y(j) - HVIA, x + HVIA, Y(j) + HVIA)
             ctx.router.noviablock.add((col, j))
-
-
-def draw_rows(ctx: Ctx) -> None:
-    for kind, side, ymin, ymax, rail_y in ctx.rows:
-        lp = L_NPLUS if kind == "N" else L_PPLUS
-        ctx.box(lp, 0.0, ymin - IMP_ENC_GATE, SLICE_W, ymax + IMP_ENC_GATE)
-        if kind == "P":
-            y0 = ymin - NW_ENC_PCOMP
-            y1 = ymax + NW_ENC_PCOMP
-            if side == "A":
-                y0 = min(y0, rail_y - 0.19 - NW_ENC_NCOMP)
-            else:
-                y1 = max(y1, rail_y + 0.19 + NW_ENC_NCOMP)
-            ctx.box(L_NWELL, 0.0, y0, SLICE_W, y1)
 
 
 # ---------------------------------------------------------------------------
@@ -288,7 +273,7 @@ def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
     ctx.router.rhi = top_row
     height = Y(top_row + 1)
     draw_rails(ctx)
-    draw_rows(ctx)
+    draw_rows(ctx, [(*row, 0.0, SLICE_W) for row in ctx.rows])
     for s in range(4):
         add_bl_stub(ctx, f"bl{s}", _bl_x(s), jl, 0.0, "right")
         add_bl_stub(ctx, f"blb{s}", _blb_x(s), jl, 0.0, "left")
@@ -352,7 +337,7 @@ def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
     ctx.router.rhi = top_row
     height = Y(jl + 1)
     draw_rails(ctx)
-    draw_rows(ctx)
+    draw_rows(ctx, [(*row, 0.0, SLICE_W) for row in ctx.rows])
     for s in range(4):
         add_bl_stub(ctx, f"bl{s}", _bl_x(s), jl, height, "right")
         add_bl_stub(ctx, f"blb{s}", _blb_x(s), jl, height, "left")
