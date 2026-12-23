@@ -2,8 +2,7 @@
 """Mint the threshold campaign's record tree under sim/<experiment>/mc/ (issue #856).
 
     mint_threshold_records.py --reduced <reduced.json>
-                                 [--record-id ID] [--git-sha SHA] [--klt-version V]
-                                 [--author agent-builder] [--timestamp ISO]
+                                 [--record-id ID] [--klt-version V]
 
 `threshold_campaign.py reduce` grades a deck report into per-draw outcomes;
 this mints the evidence from a reduction whose `overall` is `recorded`:
@@ -35,29 +34,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import deck_adapter as da  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
+from mint_corner_records import git_short_sha, klt_version, new_record_id  # noqa: E402
 
 REPO_ROOT = da.REPO_ROOT
 
 KIND_DOCS = (("mm", ""), ("nc", ".negative-control"), ("ctrl", ".determinism-control"))
 KIND_LABEL = {"mm": "mismatch", "nc": "negative control", "ctrl": "determinism control"}
-
-
-def short_git_sha(repo_root=REPO_ROOT):
-    return subprocess.run(
-        ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-
-
-def klt_version(klt="klt"):
-    return subprocess.run([klt, "--version"], check=True, capture_output=True, text=True).stdout.strip()
-
-
-def new_record_id(now=None, git_sha=None):
-    now = now or dt.datetime.now(dt.UTC)
-    return f"{now:%Y%m%d}-{now:%H%M%S}-{git_sha or short_git_sha()}", now
 
 
 def run_yield_threshold(records_path, report_stem, yield_dir, klt="klt"):
@@ -326,7 +308,7 @@ def mint(
     fam = tc.THRESHOLD_FAMILIES[family]
     for d in (yield_dir, raw_dir, records_dir, samples_dir):
         d.mkdir(parents=True, exist_ok=True)
-    if any((records_dir / f"{record_id}.md").exists() for _ in (0,)):
+    if (records_dir / f"{record_id}.md").exists():
         raise SystemExit(f"record {record_id} already exists; records are append-only")
 
     reports, texts = {}, {}
@@ -596,10 +578,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--reduced", required=True)
     ap.add_argument("--record-id")
-    ap.add_argument("--timestamp")
-    ap.add_argument("--git-sha")
     ap.add_argument("--klt-version", help="require --klt to report this version; refuse to mint otherwise")
-    ap.add_argument("--author", default="agent-builder")
     ap.add_argument("--klt", default="klt")
     ap.add_argument(
         "--submit-note",
@@ -610,9 +589,8 @@ def main(argv=None):
 
     reduced = json.loads(Path(args.reduced).read_text())
     now = dt.datetime.now(dt.UTC)
-    git_sha = args.git_sha or short_git_sha()
-    record_id, now = (args.record_id, now) if args.record_id else (*new_record_id(now, git_sha),)
-    timestamp = args.timestamp or f"{now:%Y-%m-%dT%H:%M:%SZ}"
+    git_sha = git_short_sha()
+    record_id = args.record_id or new_record_id(now=now, git_sha=git_sha)
     family = reduced["family"]
     exp_rel = tc.THRESHOLD_FAMILIES[family]["exp_dir"]
     exp_dir = REPO_ROOT / exp_rel
@@ -624,9 +602,9 @@ def main(argv=None):
         exp_dir / "mc" / "records",
         exp_dir / "mc" / "samples",
         record_id=record_id,
-        timestamp=timestamp,
+        timestamp=f"{now:%Y-%m-%dT%H:%M:%SZ}",
         git_sha=git_sha,
-        author=args.author,
+        author="agent-builder",
         expected_klt_ver=args.klt_version,
         klt=args.klt,
         submit_note=args.submit_note,

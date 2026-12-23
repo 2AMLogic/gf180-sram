@@ -47,6 +47,8 @@ an engine exit status, and never from an offline stub. Fail-closed rules:
   model/design file -- `pdk_identity()` propagates that status and
   message, #454) before anything is written -- an unpinned environment
   never mints;
+* the git short sha the record names must resolve, likewise before anything
+  is written -- no placeholder is minted (#985);
 * any existing artifact for the record id (record, snapshot, corners dir)
   makes the mint refuse: append-only means never overwrite.
 
@@ -142,19 +144,35 @@ FAMILY_CLAIMS = {
 }
 
 
+def _identity_line(argv: list[str]) -> str:
+    """The stripped stdout of a command a record's identity is read from. A
+    failure (or no output) refuses: a record is append-only, so a placeholder
+    minted into one would stay there."""
+    out = subprocess.run(argv, capture_output=True, text=True, check=False)
+    text = out.stdout.strip()
+    if out.returncode != 0 or not text:
+        raise SystemExit(
+            f"`{' '.join(argv)}` gave no identity to record "
+            f"(exit {out.returncode}): {out.stderr.strip()}"
+        )
+    return text
+
+
 def git_short_sha(repo_root: Path = REPO_ROOT) -> str:
-    out = subprocess.run(
-        ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
-        capture_output=True, text=True, check=False,
-    )
-    return out.stdout.strip() if out.returncode == 0 else "nogit"
+    return _identity_line(["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"])
 
 
-def new_record_id(repo_root: Path = REPO_ROOT) -> str:
+def klt_version(klt: str | None = None) -> str:
+    return _identity_line([klt or os.environ.get("KLT", "klt"), "--version"])
+
+
+def new_record_id(repo_root: Path = REPO_ROOT, *, now: datetime | None = None,
+                  git_sha: str | None = None) -> str:
     """`<YYYYMMDD>-<HHMMSS>-<short-git-sha>` -- the launcher's convention
-    (sim/README.md); sorts chronologically as a plain string."""
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    return f"{stamp}-{git_short_sha(repo_root)}"
+    (sim/README.md); sorts chronologically as a plain string. A caller that
+    also records the UTC time or the sha passes the values it records."""
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%d-%H%M%S")
+    return f"{stamp}-{git_sha or git_short_sha(repo_root)}"
 
 
 def pdk_identity() -> dict[str, str]:

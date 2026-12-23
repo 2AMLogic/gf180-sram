@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import stat
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -478,6 +480,44 @@ def test_mint_refuses_another_klt_version():
         del os.environ["KLT_CALLS"]
 
 
+def test_cli_mint_and_identity_refusals():
+    """The CLI mints from `--reduced` alone, with one time and one sha in the
+    record id and the record; a failing `klt --version` or `git rev-parse`
+    stops it before it writes anything (#985)."""
+    with tempfile.TemporaryDirectory() as td:
+        reduced, _request = _reduced_and_request(td)
+        path = Path(td) / "reduced.json"
+        path.write_text(json.dumps(reduced))
+        bad_klt = Path(td) / "klt-broken"
+        bad_klt.write_text("#!/bin/sh\necho stub version failure >&2\nexit 3\n")
+        bad_klt.chmod(0o755)
+        klt = _stub_klt(td)
+        root = Path(td) / "root"
+        with patch.object(mt, "REPO_ROOT", root):
+            for case, exe, env, needle in (
+                ("klt --version", bad_klt, {}, "stub version failure"),
+                ("git rev-parse", klt, {"GIT_DIR": str(Path(td) / "no-git")}, "not a git repository"),
+            ):
+                try:
+                    with patch.dict(os.environ, env):
+                        mt.main(["--reduced", str(path), "--klt", str(exe)])
+                    check(f"failing {case} refuses", False, "minted")
+                except SystemExit as e:
+                    check(f"failing {case} is named", needle in str(e), str(e))
+                check(f"failing {case} writes nothing", not root.exists())
+
+            with patch.dict(os.environ, KLT_CALLS=str(Path(td) / "calls.txt")):
+                check("cli mints", mt.main(["--reduced", str(path), "--klt", str(klt)]) == 0)
+        (record,) = root.glob("sim/sa-offset/mc/records/*.md")
+        rid = re.fullmatch(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-([0-9a-f]{7,})", record.stem)
+        check("record id format", rid is not None, record.stem)
+        if rid:
+            y, mo, d, h, mi, s, sha = rid.groups()
+            text = record.read_text()
+            check("record timestamp is the id's", f": {y}-{mo}-{d}T{h}:{mi}:{s}Z / agent-builder" in text)
+            check("record git sha is the id's", f"**git**: `{sha}`" in text)
+
+
 def test_gof_notes():
     level = {"stimulus": 0.1, "n": 40, "high": 1, "ci": [0.0, 0.13]}
     top = {"stimulus": 0.5, "n": 40, "high": 40, "ci": [0.91, 1.0]}
@@ -502,6 +542,7 @@ def main():
         test_mint_absent_corner_and_undetected_control,
         test_mint_replays_only_the_corners_that_ran,
         test_mint_refuses_another_klt_version,
+        test_cli_mint_and_identity_refusals,
         test_gof_notes,
     ):
         t()

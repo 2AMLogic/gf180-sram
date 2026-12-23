@@ -7,7 +7,8 @@ physical evidence and no stub value may be quoted as a measurement. What is
 under test is the minting CONTRACT: record format (including the PDK/Run
 lines folded in from the retired mint_records.py corner path at the #452
 consolidation), append-only refusals, fail-closed coverage rules, PDK
-identity resolution fail-closed on a drifted tree (#454), canonical
+identity resolution fail-closed on a drifted tree (#454), git and klt
+identity lookups that refuse rather than return a placeholder (#985), canonical
 Claim ownership (FAMILY_CLAIMS) built from the signoff selector's own
 fragments so the reader always finds what the writer minted (#831),
 SNM-family support, report-declared
@@ -21,7 +22,9 @@ import os
 import shutil
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -424,6 +427,61 @@ def test_pdk_identity_fail_closed():
             os.environ["GF180_PDK_PATH"] = saved_env
 
 
+def test_git_and_klt_identity_fail_closed():
+    """`git_short_sha()` and `klt_version()` refuse with the tool's own
+    stderr when the lookup fails, and when it exits 0 naming nothing: no
+    placeholder reaches an append-only record (#985)."""
+    with tempfile.TemporaryDirectory() as td:
+        klt = Path(td) / "klt"
+
+        def refusal(name, lookup):
+            try:
+                check(f"{name} refuses", False, f"returned {lookup()!r}")
+            except SystemExit as e:
+                return str(e.code)
+            return ""
+
+        with patch.dict(os.environ, GIT_DIR=str(Path(td) / "no-git")):
+            for name, lookup in (("git sha", mcr.git_short_sha), ("record id", mcr.new_record_id)):
+                msg = refusal(name, lookup)
+                check(f"{name} refusal carries git's stderr", "not a git repository" in msg, msg)
+        for name, body, needle in (
+            ("failing klt", "echo half-a-version; echo stub klt failure >&2; exit 3", "(exit 3): stub klt failure"),
+            ("silent klt", "exit 0", "gave no identity"),
+        ):
+            klt.write_text(f"#!/bin/sh\n{body}\n")
+            klt.chmod(0o755)
+            msg = refusal(name, lambda: mcr.klt_version(str(klt)))
+            check(f"{name} refusal says why", needle in msg, msg)
+        klt.write_text("#!/bin/sh\necho klt 0.0.0-stub\n")
+        check("klt version resolves", mcr.klt_version(str(klt)) == "klt 0.0.0-stub")
+    now = datetime(2026, 11, 17, 12, 0, 0, tzinfo=timezone.utc)
+    check("record id uses the caller's time and sha",
+          mcr.new_record_id(now=now, git_sha="deadbee") == "20261117-120000-deadbee")
+
+
+def test_mint_refuses_without_git_identity():
+    """A corner mint whose git lookup fails writes nothing (#985)."""
+    saved = stub_pdk()
+    try:
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud:
+            req = da.build_request(SCH_KEY, ud)
+            reduced = _graded(SCH_KEY, req, {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]})
+            _seed_exp_dir(td, SCH_KEY)
+            before = sorted(Path(td).rglob("*"))
+            try:
+                with patch.dict(os.environ, GIT_DIR=str(Path(td) / "no-git")):
+                    mcr.mint_record(SCH_KEY, reduced, req, report=reduced["_stub_report"],
+                                    unit_dir=Path(reduced["_stub_report_outdir"]),
+                                    exp_dir=td, record_id="20261117-120400-deadbee", claim="c")
+                check("corner mint refuses without a git sha", False, "minted")
+            except SystemExit as e:
+                check("corner mint names the git failure", "not a git repository" in str(e.code), str(e.code))
+            check("corner mint without a git sha writes nothing", sorted(Path(td).rglob("*")) == before)
+    finally:
+        restore_pdk(saved)
+
+
 def test_claim_ownership():
     """FAMILY_CLAIMS owns the ratified families' Claim strings: no claim
     mints the canonical one, a divergent claim refuses (the signoff rollup
@@ -717,10 +775,12 @@ def test_mint_source_line_endings():
     composes" -- while an LF source mints the committed composed bytes
     byte-identically. The fail-closed checks still fire around it: an LF
     experiment dir against a CRLF request differs, and a request whose
-    recorded sha the source does not compose to refuses."""
+    recorded sha the source does not compose to refuses. The scratch roots
+    are not git repositories, so the sha lookup is stubbed."""
     saved = stub_pdk()
     try:
-        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud:
+        with (tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud,
+              patch.object(mcr, "git_short_sha", lambda _root: "deadbee")):
             fixture_dir = Path(td)
             exp_rel = da.FAMILIES[SCH_KEY][0]
             lf_root = _eol_repo_root(fixture_dir / "lf-root", SCH_KEY, b"\n")
@@ -799,6 +859,8 @@ def main() -> int:
     test_mint_recorded()
     test_mint_refusals()
     test_pdk_identity_fail_closed()
+    test_git_and_klt_identity_fail_closed()
+    test_mint_refuses_without_git_identity()
     test_claim_ownership()
     test_claims_built_from_signoff_selector()
     test_mint_claimed_families()

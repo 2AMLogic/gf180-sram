@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -536,6 +537,16 @@ def test_mint_refuses_coverage_errors_and_overwrite():
         p = subprocess.run([sys.executable, str(REPO / "sim/wordline-rc/farcell.py"), "mint", str(td / "bad.json")],
                            capture_output=True, text=True)
         check("mint refuses a reduction with coverage errors", p.returncode != 0 and "refusing to mint" in p.stderr, p.stderr)
+    # a record id needs the git sha: no repository, no mint (#985)
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        try:
+            with patch.dict(os.environ, GIT_DIR=str(td / "no-git")):
+                fc.mint(td / "unread.json", repo_root=td)
+            check("mint refuses without a git sha", False, "minted")
+        except SystemExit as e:
+            check("mint refusal names the git failure", "not a git repository" in str(e), str(e))
+        check("mint without a git sha writes nothing", not list(td.iterdir()))
     # the committed record is never overwritten
     committed = sorted((REPO / fc.EXP_DIR / "records").glob("20261222-102543-*.md"))
     if committed:
