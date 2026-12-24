@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Threshold (binary-decision) Monte Carlo campaign: stage, reduce, mint.
+"""Threshold (binary-decision) Monte Carlo campaign: build, reduce, merge.
 
-    threshold_campaign.py build  --corner P:T:V ... --level V [V ...] --seed N
-                                   --stage-dir DIR --request-out FILE
-                                   [--n N] [--n-control N] [--n-nc N] [--nc-mismatch-scale K]
+    threshold_campaign.py build <family> --corner P:T:V ... --level V ... --seed N
+                                  --stage-dir DIR --request-out FILE
+                                  [--n N] [--n-control N] [--n-nc N] [--nc-mismatch-scale K]
     threshold_campaign.py reduce <request.json> <klt-sim-report.json> [--outdir DIR] [--json-out FILE]
     threshold_campaign.py merge <reduced.json>... --json-out FILE
-    threshold_campaign.py mint   <reduced.json> --exp-dir sim/sa-offset --klt-version V
-                                   [--record-id ID] [--note FILE]
+
+`<family>` is a key of `THRESHOLD_FAMILIES` (`sa-offset`): it selects the
+testbench and the experiment directory the records are minted under.
+`--corner` and `--level` take one value each and repeat. Minting is not a
+subcommand of this script; `sim/lib/mint_threshold_records.py` mints the
+record tree under `sim/<experiment>/mc/` from a reduction:
+
+    mint_threshold_records.py --reduced <reduced.json> [--record-id ID]
+                               [--klt-version V] [--klt KLT] [--submit-note TEXT]
 
 The sense-amp offset (issue #856) is never observed directly: each draw only
 reports which way the latch decided at the differential it was given. So the
