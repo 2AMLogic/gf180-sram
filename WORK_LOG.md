@@ -13,6 +13,11 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-24
 
+- **PR #996**: chore(loom): resync installed Loom to v0.20.176
+- **PR #949**: docs: record chip-level density closure with a fill-area estimate
+- **PR #962**: feat: re-collect macro timing and clock pulse on the committed netlist and regenerate the Liberty views
+- **Issue #861** (closed): Record chip-level density closure and the integrator obligations for the macro (8 native-deck density violations)
+- **Issue #939** (closed): Re-collect macro timing and minimum clock pulse on the committed netlist and regenerate the Liberty views
 - **Issue #285** (closed): T1 item 4 (LVS): re-run array LVS under pinned klt 0.8.0 so its input binds a committed file (input_verified is null)
 
 ### 2026-12-23
