@@ -43,7 +43,7 @@ smoke.py's exactly and the body is line-for-line `tb_macro_write_read.klt.spice`
 | `testbench/sram_256x32.noarray.spice` | copy of `sim/macro-smoke/testbench/`'s stripped DUT (same file, byte for byte) |
 | `requests/min_clk_<h>_<l>.json` | one 27-corner request per grid point (generated) |
 | [`../lib/test_min_clock_pulse.py`](../lib/test_min_clock_pulse.py) | offline grader tests and the scenario table used to build their stub reports (`npm test`) |
-| `corners/<record-id>/` | per-corner logs + the `klt-sim-report.json` per variant (append-only) |
+| `corners/<record-id>/` | per-corner logs + the `klt-sim-report.json` per variant (append-only) (committed up to the artifact store's adoption; a new run's are stored, not committed -- [manifests/README.md](../../manifests/README.md)) |
 | `records/` | append-only summary record |
 | `netlist-snapshots/<record-id>.<variant>.spice` | frozen body per variant, as actually run |
 

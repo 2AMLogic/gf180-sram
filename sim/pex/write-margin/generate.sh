@@ -71,16 +71,19 @@ run_leg() {
     --request "$scratch/$family/request.json" \
     --report "$scratch/report-$family.json" \
     --unit-dir "$scratch/out-$family" \
+    --corner-logs-to "$scratch/store-$family" \
     --claim "$claim" | tee "$scratch/mint-$family.log"
   id="$(record_id "$scratch/mint-$family.log")"
 
   # Post-step (issue #262): the leg's raw run outputs -- what the minted
   # record's Result rows were graded from -- are stored, not committed. The
-  # record id names the run, so the manifest sits beside its record.
-  # Staging and storing are one guarded group: any failure after the mint,
-  # a copy included, keeps scratch and disowns the record. The outdir carries
-  # inputs the repo already holds (the staged DUT, the composed deck the mint
-  # snapshots), hence --skip-committed.
+  # record id names the run, so the manifest sits beside its record. The
+  # per-corner logs are minted straight into this staging tree
+  # (--corner-logs-to): CI refuses a new corners/<id>/*.log as raw run
+  # output. Staging and storing are one guarded group: any failure after the
+  # mint, a copy included, keeps scratch and disowns the record. The outdir
+  # carries inputs the repo already holds (the staged DUT, the composed deck
+  # the mint snapshots), hence --skip-committed.
   {
     mkdir -p "$scratch/store-$family/out" &&
     cp "$scratch/$family/request.json" "$scratch/store-$family/request.json" &&

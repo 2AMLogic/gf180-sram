@@ -19,7 +19,7 @@ array is the reduced two-row form, the bit lines are 20 fF stand-ins, and the
 | `test_access_power.py` | offline grader tests (synthetic reports; no PDK, no ngspice) — runs in `npm test` |
 | `requests/access_power.json` | the `klt sim` request: 27 corners, two cycle-charge integrals, 32 functional `Q` probes |
 | `testbench/tb_access_power.klt.spice` | generated body — the macro-smoke circuit and stimulus, unchanged |
-| `corners/<record-id>/` | the returned `klt-sim-report.json` and `batch-receipt.json` |
+| `corners/<record-id>/` | the returned `klt-sim-report.json` and `batch-receipt.json` (committed up to the artifact store's adoption; a new run's are stored, not committed -- [manifests/README.md](../../manifests/README.md)) |
 | `netlist-snapshots/<record-id>.spice` | the body as actually run |
 | `records/<record-id>.md` | the append-only record (`sim/README.md` format) |
 

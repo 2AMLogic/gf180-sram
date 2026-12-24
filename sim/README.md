@@ -1085,7 +1085,26 @@ python3 scripts/store_artifacts.py --preflight
 python3 scripts/store_artifacts.py <family> <record-id> <run outdir> --note "what the run was"
 ```
 
-then commit the manifest and summary it writes.
+then commit the manifest and summary it writes. Nothing under the run's
+outdir is committed: `git grep`-able raw run output -- a `klt sim` report, a
+batch receipt, a unit tree file, a `.log`, anything under `mc/raw-logs/` --
+fails CI unless it is one of the paths already committed when the store was
+adopted (`scripts/ci/raw-run-output-baseline.txt`), and `.gitignore` skips
+the same names under `sim/`.
+
 `sim/pex/write-margin/generate.sh` does both steps itself, the preflight
 first, so a run that could not be stored refuses before the grid is spent.
 The writer fails closed and never falls back to committing bytes.
+
+Two flows do the staging for a by-hand run:
+
+- A `klt sim` report bench: `scripts/klt_sim_stored.sh <bench> <run-id>
+  <request.json> --note "what the run was"` runs the request on the batch
+  fleet into `.artifact-scratch/<bench>-<run-id>/`, stores the report, the
+  request as run and the outdir, and keeps the scratch copy of the report for
+  the family's `check-klt` grader. Commit the manifest, summary and record.
+- A deck-mode corner grid: pass `--corner-logs-to <staging tree>` to
+  `sim/lib/mint_corner_records.py`, then store that tree under the record
+  id. The per-corner logs are written there -- the same bytes the mint
+  would put under `corners/<record-id>/` -- and the record's Raw logs line
+  names the manifest instead.

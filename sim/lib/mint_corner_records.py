@@ -75,6 +75,7 @@ Usage:
     mint_corner_records.py <family> <reduced.json> --request REQUEST.json
                            --report REPORT.json --unit-dir DIR
                            [--claim TEXT] [--supersedes TEXT] [--exp-dir DIR]
+                           [--corner-logs-to DIR]
 
 `reduced.json` is `deck_adapter.py reduce ... --json-out`'s output;
 `--report` is the same `klt sim` report `reduce` graded (its `units[]`
@@ -237,6 +238,7 @@ def mint_record(
     supersedes="",
     repo_root=REPO_ROOT,
     timestamp=None,
+    corner_logs_to=None,
 ):
     """Write the three append-only artifacts; returns the record's Path.
 
@@ -248,6 +250,14 @@ def mint_record(
     parameters only so offline tests are deterministic; the CLI derives
     both from the clock/git. `claim` defaults to the family's canonical
     FAMILY_CLAIMS string; families outside FAMILY_CLAIMS must pass one.
+
+    `corner_logs_to` (issue #262) sends the per-corner logs -- raw run
+    output, which CI now refuses as a new commit -- under
+    `<corner_logs_to>/corners/<record-id>/` instead of the experiment's
+    `corners/`: the run's artifact-store staging tree. The record's Raw
+    logs line then names the manifest that will hold them. The log bytes and
+    every Result row are the same either way; only where the logs land and
+    that one link differ.
     """
     _exp_dir_default, tb_name, mode, staged_files = da.FAMILIES[family]
     kind, datafile, snm_label = da.parse_mode(mode)
@@ -334,7 +344,9 @@ def mint_record(
 
     record_md = exp / "records" / f"{record_id}.md"
     snapshot = exp / "netlist-snapshots" / f"{record_id}.spice"
-    corners_dir = exp / "corners" / record_id
+    # Stored, not committed (issue #262): with corner_logs_to the logs land
+    # under the run's artifact-store staging tree, not the experiment dir.
+    corners_dir = (exp if corner_logs_to is None else Path(corner_logs_to)) / "corners" / record_id
     for path in (record_md, snapshot, corners_dir):
         if path.exists():
             raise ValueError(f"append-only: {path} already exists -- records are never overwritten")
@@ -392,6 +404,14 @@ def mint_record(
 
     env = report.get("environment") or {}
     remote = env.get("remote") or {}
+    if corner_logs_to is None:
+        raw_logs_line = f"  - Raw logs: `{rel(corners_dir)}/`"
+    else:
+        raw_logs_line = (
+            "  - Raw logs: stored in the fleet artifact store, not committed (issue #262) -- "
+            f"`manifests/artifacts/{family}-{record_id}.manifest.json`, names "
+            f"`{family}/{record_id}/corners/<corner-id>.log` (manifests/README.md)"
+        )
     lines = [
         f"# Record {record_id}",
         "",
@@ -431,7 +451,7 @@ def mint_record(
         "- **Links**:",
         f"  - Testbench: `{rel(tb_path)}`",
         f"  - Netlist snapshot: `{rel(snapshot)}`",
-        f"  - Raw logs: `{rel(corners_dir)}/`",
+        raw_logs_line,
         f"- **Timestamp / author**: {ts}, agent-builder",
     ]
     lines.append(
@@ -476,6 +496,10 @@ def main(argv=None):
     ap.add_argument("--exp-dir",
                     help="experiment dir (default: the family's own under the repo root; "
                          "offline tests override)")
+    ap.add_argument("--corner-logs-to", default=None,
+                    help="write the per-corner logs under DIR/corners/<record-id>/ (the run's "
+                         "artifact-store staging tree) instead of the experiment's corners/, "
+                         "and link the record to the stored manifest (issue #262)")
     args = ap.parse_args(argv)
 
     reduced = json.loads(Path(args.reduced).read_text())
@@ -487,6 +511,7 @@ def main(argv=None):
         report=report,
         unit_dir=args.unit_dir, exp_dir=exp_dir,
         record_id=new_record_id(), claim=args.claim, supersedes=args.supersedes,
+        corner_logs_to=args.corner_logs_to,
     )
     print(f"record-id: {record_md.stem}")
     return 0

@@ -230,6 +230,71 @@ def test_mint_recorded():
         restore_pdk(saved)
 
 
+def test_mint_corner_logs_to_store():
+    """`corner_logs_to` (issue #262): the per-corner logs -- raw run output
+    CI refuses as a new commit -- land under the store staging tree with the
+    same bytes, the experiment dir gets no corners/, and the record differs
+    from a default mint in its one Raw logs line only: the same grading, so
+    the rollup is not weakened."""
+    saved = stub_pdk()
+    try:
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud:
+            req = da.build_request(SCH_KEY, ud)
+            values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}
+            reduced = _graded(SCH_KEY, req, values)
+            rid = "20261117-120000-deadbee"
+            out = {}
+
+            def mint(exp_sub, **kw):
+                exp = Path(td) / exp_sub
+                _seed_exp_dir(str(exp), SCH_KEY)
+                return exp, mcr.mint_record(
+                    SCH_KEY, reduced, req, report=reduced["_stub_report"],
+                    unit_dir=Path(reduced["_stub_report_outdir"]),
+                    exp_dir=exp, record_id=rid, claim="test claim",
+                    timestamp="2026-11-17T12:00:00Z", **kw)
+
+            exp_a, md_a = mint("a")
+            exp_b, md_b = mint("b", corner_logs_to=Path(td) / "store")
+            logs_a = sorted(p.name for p in (exp_a / "corners" / rid).iterdir())
+            logs_b = sorted(p.name for p in (Path(td) / "store" / "corners" / rid).iterdir())
+            check("same 27 corner logs", logs_a == logs_b and len(logs_a) == 27, f"{logs_a} vs {logs_b}")
+            for name in logs_a:
+                check(f"log bytes unchanged: {name}",
+                      (exp_a / "corners" / rid / name).read_bytes()
+                      == (Path(td) / "store" / "corners" / rid / name).read_bytes())
+            check("experiment dir gets no corners/",
+                  not (exp_b / "corners").exists(), str(sorted(p.name for p in exp_b.iterdir())))
+            a = md_a.read_text().splitlines()
+            b = md_b.read_text().splitlines()
+            diff = [(x, y) for x, y in zip(a, b) if x != y]
+            check("records differ in length by nothing", len(a) == len(b), f"{len(a)} vs {len(b)}")
+            check("records differ in the Raw logs line only", len(diff) == 1, str(diff))
+            check("Raw logs line names the stored manifest",
+                  len(diff) == 1 and diff[0][1] == (
+                      "  - Raw logs: stored in the fleet artifact store, not committed (issue #262) -- "
+                      f"`manifests/artifacts/{SCH_KEY}-{rid}.manifest.json`, names "
+                      f"`{SCH_KEY}/{rid}/corners/<corner-id>.log` (manifests/README.md)"),
+                  str(diff))
+            sys.path.insert(0, str(REPO / "sim" / "lib"))
+            sys.path.insert(0, str(REPO / "scripts" / "ci"))
+            import render_signoff_table as signoff
+            import check_evidence_format as cef
+            check("rollup parses the stored record the same",
+                  signoff.parse_record(md_a) == signoff.parse_record(md_b))
+            written = [p.relative_to(Path(td)).as_posix() for p in exp_b.rglob("*") if p.is_file()]
+            check("nothing minted into the experiment dir is raw run output",
+                  [p for p in written if cef.raw_run_output_kind("sim/x/" + p)] == [], str(written))
+            # append-only covers the redirected tree too
+            try:
+                mint("c", corner_logs_to=Path(td) / "store")
+                check("second mint into the same store tree refused", False, "minted")
+            except ValueError as exc:
+                check("second mint into the same store tree refused", "already exists" in str(exc), str(exc))
+    finally:
+        restore_pdk(saved)
+
+
 def test_mint_refusals():
     """Every fail-closed rule refuses with an error, writing nothing."""
     saved = stub_pdk()

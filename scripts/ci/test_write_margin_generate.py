@@ -130,7 +130,12 @@ if step == "reduce":
         sys.exit(1)
 elif step == "mint":
     record_id = {ids}[family]
-    print(f"Wrote 27 corner logs under sim/pex/write-margin/corners/{record_id}")
+    # the real minter writes the corner logs under --corner-logs-to (issue #262)
+    logs_dir = os.path.join(argv[argv.index("--corner-logs-to") + 1], "corners", record_id)
+    os.makedirs(logs_dir)
+    with open(os.path.join(logs_dir, "tt_25c_3.30v.log"), "w") as log:
+        log.write("RESULT: stub\\n")
+    print(f"Wrote 27 corner logs under " + argv[argv.index("--corner-logs-to") + 1])
     print(f"Wrote netlist snapshot: sim/pex/write-margin/netlist-snapshots/{record_id}.spice")
     print(f"Wrote record: sim/pex/write-margin/records/{record_id}.md")
     print("overall: recorded (27 corners, 0 open)")
@@ -251,6 +256,11 @@ class ControlFlow(Scratch):
         self.assertEqual([argv[-2:] for argv in mints],
                          [["--claim", CLAIM.format("SCHEMATIC")],
                           ["--claim", CLAIM.format("EXTRACTED")]])
+        # the per-corner logs are minted into the store staging tree, never
+        # the repo's corners/ (issue #262: raw run output is not committed)
+        for argv, store in zip(mints, self.python_calls_to(STORE)[1:]):
+            scratch = Path(store[3]).parent
+            self.assertEqual(argv[argv.index("--corner-logs-to") + 1], str(scratch / f"store-{argv[1]}"))
         self.assertEqual(self.python_calls_to("compare_records.py"),
                          [[COMPARE, RECORD_IDS[SCH], RECORD_IDS[EXT]]])
         stores = self.python_calls_to(STORE)
@@ -263,8 +273,10 @@ class ControlFlow(Scratch):
             self.assertIn(f"records/{RECORD_IDS[family]}.md", argv[5])
             self.assertNotIn(str(scratch), argv[5], "the note must not name the host scratch path")
         self.assertEqual(self.staged_trees(), {
-            SCH: ["klt-sim-report.json", "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
-            EXT: ["klt-sim-report.json", "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
+            SCH: [f"corners/{RECORD_IDS[SCH]}/tt_25c_3.30v.log", "klt-sim-report.json",
+                  "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
+            EXT: [f"corners/{RECORD_IDS[EXT]}/tt_25c_3.30v.log", "klt-sim-report.json",
+                  "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
         })
         banners = ["--- SCHEMATIC leg (pex-write-margin-schematic) ---",
                    f"record-id: {RECORD_IDS[SCH]}",
