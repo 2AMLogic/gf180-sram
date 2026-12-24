@@ -5,22 +5,26 @@
 __pycache__/
 .DS_Store
 
-# sim/ harness: per-corner ngspice logs under corners/ are committed evidence
-# (append-only record trail), so they escape the *.log rule. Same for the
-# per-sample Monte Carlo logs under mc/raw-logs/ -- they carry the seed and
-# recorded value of every individual MC draw, which is what makes a yield
-# report auditable rather than a summary to be taken on trust. `**` (not `*`)
-# between `sim/` and `corners/`/`mc/raw-logs/` so this also covers a nested
-# experiment directory such as sim/pex/write-margin/corners/ (issue #95's
-# by-hand PEX workflow), not just the one-level sim/<experiment>/corners/
-# layout every other experiment directory uses.
-!sim/**/corners/**/*.log
-!sim/**/mc/raw-logs/**/*.log
-# Same reasoning for sim/deck-parity/: a parity receipt's evidence IS the
-# engine's own stdout from the fleet run (and the extractor cross-check
-# output), committed alongside the klt sim report it is read with -- see
-# sim/deck-parity/README.md.
-!sim/deck-parity/**/*.log
+# Raw run output (issue #262) is stored in the fleet artifact store and
+# committed as a manifest (manifests/README.md), never as bytes. The *.log
+# rule above has no exception any more, and `klt sim`'s own outputs under
+# sim/ are ignored by name: report, batch bookkeeping, unit streams, the
+# Monte Carlo raw-log tree. What was committed before the store was adopted
+# (the per-corner `corners/*.log` and `mc/raw-logs/` trails included) stays
+# tracked; scripts/ci/raw-run-output-baseline.txt lists those paths, and
+# scripts/ci/check_evidence_format.py refuses any tracked raw run output
+# that is not listed there, however it got committed.
+sim/**/klt-sim-report.json
+sim/**/report.json
+sim/**/batch-*.json
+sim/**/set-manifest.json
+sim/**/shard-map*.json
+sim/**/unit.json
+sim/**/stdout.bin
+sim/**/stderr.bin
+sim/**/result-lines.txt
+sim/**/*_sweep.txt
+sim/**/mc/raw-logs/
 sim/build/
 # staging dir for evidence bytes on their way to the artifact store
 # (scripts/store_artifacts.py); bytes are never committed, see manifests/README.md

@@ -12,9 +12,12 @@ write-margin's bisection-search testbench (see ../README.md).
 
 Usage:
     ./compare_records.py <schematic-record-id> <extracted-record-id>
+        [<schematic-logs-dir> <extracted-logs-dir>]
 
 Reads sim/pex/write-margin/corners/<record-id>/<corner-id>.log for both
-record ids (written by run_corner_sweep.sh), extracts each corner's
+record ids (written by run_corner_sweep.sh) -- or, for a stored run whose logs
+are not committed (issue #262), from the two directories given: the
+`corners/` of each leg's store staging tree or fetched artifacts. Extracts each corner's
 `RESULT: write_trip_voltage_v = <value>` line, and writes a delta table to
 sim/pex/write-margin/delta/<schematic-id>_vs_<extracted-id>.md.
 """
@@ -36,8 +39,8 @@ EXPERIMENT_DIR = ROOT / "sim" / "pex" / "write-margin"
 RESULT_RE = re.compile(r"RESULT:\s*write_trip_voltage_v\s*=\s*([-\d.eE]+)")
 
 
-def read_wtv(record_id: str, corner_id: str) -> float | None:
-    log_path = EXPERIMENT_DIR / "corners" / record_id / f"{corner_id}.log"
+def read_wtv(logs_dir: Path, corner_id: str) -> float | None:
+    log_path = logs_dir / f"{corner_id}.log"
     if not log_path.is_file():
         return None
     text = log_path.read_text(encoding="utf-8", errors="replace")
@@ -48,19 +51,29 @@ def read_wtv(record_id: str, corner_id: str) -> float | None:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
+    if len(argv) not in (3, 5):
         print(
-            f"usage: {argv[0]} <schematic-record-id> <extracted-record-id>",
+            f"usage: {argv[0]} <schematic-record-id> <extracted-record-id>"
+            " [<schematic-logs-dir> <extracted-logs-dir>]",
             file=sys.stderr,
         )
         return 2
     schematic_id, extracted_id = argv[1], argv[2]
+    if len(argv) == 5:
+        sch_logs, ext_logs = Path(argv[3]), Path(argv[4])
+    else:
+        sch_logs, ext_logs = (EXPERIMENT_DIR / "corners" / i for i in argv[1:])
+    # A missing directory is a wrong invocation, not 27 OPEN corners.
+    for logs_dir in (sch_logs, ext_logs):
+        if not logs_dir.is_dir():
+            print(f"no corner logs directory: {logs_dir} -- no delta table written", file=sys.stderr)
+            return 1
 
     rows = []
     open_count = 0
     for corner_id in corner_ids():
-        sch_v = read_wtv(schematic_id, corner_id)
-        ext_v = read_wtv(extracted_id, corner_id)
+        sch_v = read_wtv(sch_logs, corner_id)
+        ext_v = read_wtv(ext_logs, corner_id)
         if sch_v is None or ext_v is None:
             open_count += 1
             rows.append((corner_id, sch_v, ext_v, None, "error"))

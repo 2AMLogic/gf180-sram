@@ -10,8 +10,10 @@ Index of checks (the numbers are cited by other docs; the detailed rules sit
 beside the code that enforces them):
 
   1. Every deliverable directory (DELIVERABLE_DIRS) carries a README.md.
-  2. No raw/scratch simulator artifacts are committed under the evidence
-     directories, except the RAW_ARTIFACT_ALLOW_GLOBS exceptions.
+  2. No raw run output is newly committed under the evidence directories:
+     every tracked file that is a `klt sim` report, a batch receipt, a unit
+     tree file, a run log or a raw/scratch simulator artifact must be
+     grandfathered in scripts/ci/raw-run-output-baseline.txt (issue #262).
   3. Relative markdown links between tracked docs resolve.
   4. `sim/signoff-summary.md` is in sync with its generator (DERIVED_FILES).
   5. `measurements/characterization-report.md` is in sync with its generator.
@@ -51,18 +53,37 @@ DELIVERABLE_DIRS = ["design", "sim", "layout", "views", "measurements", "signoff
 # append-only evidence") and are therefore subject to the raw-artifact check.
 EVIDENCE_DIRS = ["sim", "layout", "measurements"]
 
-# Extensions that are raw/scratch simulator output and must never be
-# committed, mirroring the *.raw / *.log / *.vcd / *.vvp rules in .gitignore.
+# Extensions that are raw/scratch simulator output, mirroring the
+# *.raw / *.log / *.vcd / *.vvp rules in .gitignore. Every one of them is
+# raw run output under check 2, whatever directory it sits in.
 RAW_ARTIFACT_EXTENSIONS = {".raw", ".log", ".vcd", ".vvp"}
 
-# The documented exceptions (see .gitignore): per-corner ngspice logs,
-# per-sample Monte Carlo logs, and a deck-mode parity receipt's engine streams
-# are committed append-only evidence.
-RAW_ARTIFACT_ALLOW_GLOBS = [
-    "sim/*/corners/**/*.log",
-    "sim/*/mc/raw-logs/**/*.log",
-    "sim/deck-parity/**/*.log",
-]
+# Raw run output (issue #262): what a run or its `klt sim` client wrote, as
+# opposed to the reduced records git is the append-only keeper of. New raw
+# output goes to the fleet artifact store through scripts/store_artifacts.py
+# (manifests/README.md); the output already committed when the store was
+# adopted is grandfathered by path in RAW_BASELINE and never rewritten.
+# Classified by name, because the name is what each writer fixes: `klt sim`
+# names its report, its batch bookkeeping and every unit's streams, and the
+# deck-mode minters name their per-corner logs.
+RAW_RUN_OUTPUT_NAMES = {
+    "klt-sim-report.json": "klt sim report",
+    "report.json": "klt sim report",
+    "unit.json": "unit tree",
+    "stdout.bin": "unit tree",
+    "stderr.bin": "unit tree",
+    "result-lines.txt": "unit tree",
+    "set-manifest.json": "batch bookkeeping",
+}
+RAW_RUN_OUTPUT_PREFIXES = {
+    "batch-": "batch bookkeeping",  # batch-receipt*.json, batch-set*.json, ...
+    "shard-map": "batch bookkeeping",
+}
+# The deck-mode engine's own sweep data file (`wrdata`) inside a unit.
+RAW_RUN_OUTPUT_SUFFIX = "_sweep.txt"
+# The retired Monte Carlo pool's per-sample log tree (logs and its summary).
+MC_RAW_LOGS_DIRS = ("mc", "raw-logs")
+RAW_BASELINE = "scripts/ci/raw-run-output-baseline.txt"
 
 # Markdown/doc files to link-check. Kept to design-relevant docs (not the
 # Loom-managed .loom/ or .claude/ trees, which are out of this issue's scope).
@@ -197,22 +218,91 @@ def check_readmes(tracked: set[str], errors: list[str]) -> None:
             )
 
 
-def check_raw_artifacts(tracked: set[str], errors: list[str]) -> None:
-    for path in sorted(tracked):
-        parts = path.split("/")
-        if not parts or parts[0] not in EVIDENCE_DIRS:
-            continue
-        ext = Path(path).suffix
-        if ext not in RAW_ARTIFACT_EXTENSIONS:
-            continue
-        if any(fnmatch.fnmatch(path, pattern) for pattern in RAW_ARTIFACT_ALLOW_GLOBS):
-            continue
+def raw_run_output_kind(path: str) -> str | None:
+    """Which kind of raw run output `path` is, or None if it is not one.
+
+    Only paths under the evidence directories classify; the name decides the
+    kind (see RAW_RUN_OUTPUT_NAMES). A `.raw`/`.log`/`.vcd`/`.vvp` is raw run
+    output wherever it sits under them, so no directory shape can exempt a
+    new one -- the grandfathering that lets the committed logs stand is the
+    baseline, not a glob.
+    """
+    parts = path.split("/")
+    if not parts or parts[0] not in EVIDENCE_DIRS:
+        return None
+    raw_logs = list(MC_RAW_LOGS_DIRS)
+    if any(parts[i : i + 2] == raw_logs for i in range(len(parts))):
+        return "Monte Carlo raw log tree"
+    name = parts[-1]
+    if name in RAW_RUN_OUTPUT_NAMES:
+        return RAW_RUN_OUTPUT_NAMES[name]
+    if name.endswith(".json"):
+        for prefix, kind in RAW_RUN_OUTPUT_PREFIXES.items():
+            if name.startswith(prefix):
+                return kind
+    if name.endswith(RAW_RUN_OUTPUT_SUFFIX):
+        return "unit tree"
+    if Path(name).suffix in RAW_ARTIFACT_EXTENSIONS:
+        return "raw/scratch simulator artifact"
+    return None
+
+
+def read_raw_baseline(root: Path = REPO_ROOT) -> set[str]:
+    """The grandfathered raw run output paths, from RAW_BASELINE.
+
+    A missing baseline reads as empty, which fails closed: every tracked raw
+    output is then reported as new, beside a single error naming the file.
+    """
+    path = root / RAW_BASELINE
+    if not path.is_file():
+        return set()
+    return {
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+
+
+def new_raw_output_message(path: str, kind: str) -> str:
+    return (
+        f"new raw run output committed: {path} ({kind}) -- raw run output "
+        "is stored in the fleet artifact store, not committed (issue #262): "
+        "stage it and run scripts/store_artifacts.py, then commit the "
+        "manifest and summary under manifests/artifacts/ (manifests/README.md). "
+        "Run output committed before the store was adopted is grandfathered "
+        f"by path in {RAW_BASELINE}; adding a line there is a decision, not a fix"
+    )
+
+
+def check_raw_run_outputs(
+    tracked: set[str], baseline: set[str], errors: list[str], *, root: Path = REPO_ROOT
+) -> None:
+    """Fail on any tracked raw run output the baseline does not grandfather.
+
+    Also on a baseline entry that is no longer tracked (committed evidence is
+    never removed) or that does not classify as raw run output, so the list
+    cannot rot into a blanket exemption, and on a missing baseline file.
+    """
+    if not (root / RAW_BASELINE).is_file():
         errors.append(
-            f"disallowed raw artifact committed: {path} (extension {ext!r}) "
-            "-- raw/scratch simulator output is not evidence; only "
-            + ", ".join(RAW_ARTIFACT_ALLOW_GLOBS)
-            + " are documented append-only exceptions (see .gitignore)"
+            f"{RAW_BASELINE} is missing: grandfathered raw run output "
+            "cannot be told from new"
         )
+    for path in sorted(tracked):
+        kind = raw_run_output_kind(path)
+        if kind is not None and path not in baseline:
+            errors.append(new_raw_output_message(path, kind))
+    for path in sorted(baseline):
+        if raw_run_output_kind(path) is None:
+            errors.append(
+                f"{RAW_BASELINE}: {path} is not raw run output; the baseline "
+                "lists grandfathered raw run output only"
+            )
+        elif path not in tracked:
+            errors.append(
+                f"{RAW_BASELINE}: {path} is no longer tracked; committed "
+                "evidence is append-only -- restore it rather than dropping the line"
+            )
 
 
 def resolve_glob(pattern: str, tracked: set[str]) -> list[str]:
@@ -746,7 +836,10 @@ def main() -> int:
     warnings: list[str] = []
 
     check_readmes(tracked, errors)
-    check_raw_artifacts(tracked, errors)
+    # Root looked up here, not defaulted in the helpers: the scratch-tree
+    # tests patch REPO_ROOT, and a default would bind the real one at import.
+    baseline = read_raw_baseline(REPO_ROOT)
+    check_raw_run_outputs(tracked, baseline, errors, root=REPO_ROOT)
     docs = load_link_check_docs(tracked)
     check_markdown_links(docs, errors)
     coverage = check_receipt_files_tables(docs, tracked, errors, warnings)
@@ -768,8 +861,9 @@ def main() -> int:
 
     print(
         f"evidence-format check passed: {len(tracked)} tracked files, "
-        f"{len(DELIVERABLE_DIRS)} deliverable READMEs present, no disallowed "
-        "raw artifacts, no broken relative doc links, every receipt "
+        f"{len(DELIVERABLE_DIRS)} deliverable READMEs present, no new raw "
+        f"run output ({len(baseline)} grandfathered), no broken relative "
+        "doc links, every receipt "
         '"Files in" table entry resolves to committed files '
         + files_table_coverage_clause(coverage)
         + ", "

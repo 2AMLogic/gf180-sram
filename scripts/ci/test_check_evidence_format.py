@@ -811,6 +811,15 @@ class ScratchRepoFixture(unittest.TestCase):
         )
         gate.start()
         self.addCleanup(gate.stop)
+        # The scratch tree's own (empty) raw-run-output baseline, written
+        # beside the gate but never tracked: the real one lists the real
+        # tree, and a scratch run must not see it.
+        self.set_baseline()
+
+    def set_baseline(self, *paths: str) -> None:
+        path = self.tmp / cef.RAW_BASELINE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# fixture baseline\n" + "".join(f"{p}\n" for p in paths), encoding="utf-8")
 
     def write(self, rel: str, text: str) -> None:
         path = self.tmp / rel
@@ -881,7 +890,7 @@ class SingleReadTest(ScratchRepoFixture):
         scope = cef.link_check_docs(set(self.tracked))
         for doc in (self.RECEIPT, self.UNREADABLE):
             self.assertIn(doc, scope)
-        self.assertEqual(self.read_counts(), Counter({doc: 1 for doc in scope}))
+        self.assertEqual(self.read_counts(), Counter({doc: 1 for doc in scope}) + Counter({cef.RAW_BASELINE: 1}))
 
     def test_unreadable_document_is_reported_once(self):
         self.assertEqual(self.rc, 1)
@@ -1088,7 +1097,7 @@ class SingleWalkTest(ScratchRepoFixture):
         )
         passed = (
             "evidence-format check passed: 9 tracked files, 6 deliverable "
-            "READMEs present, no disallowed raw artifacts, no broken relative "
+            "READMEs present, no new raw run output (0 grandfathered), no broken relative "
             "doc links, every receipt \"Files in\" table entry resolves to "
             "committed files (1 receipt \"Files in\" tables gated, 1 rows "
             "resolved)"
@@ -1208,6 +1217,234 @@ class EnumerationTest(unittest.TestCase):
     def test_docstring_and_success_message_enumerate_the_check(self):
         self.assertIn("Files in", cef.__doc__ or "")
         self.assertIn("Files in", inspect.getsource(cef.main))
+
+
+class RawRunOutputKindTest(unittest.TestCase):
+    """Check 2's classifier (issue #262): what counts as raw run output.
+
+    Pure helper over path strings: every name a run's writers fix classifies
+    under its kind, and a reduced record, a request, a snapshot or anything
+    outside the evidence directories does not.
+    """
+
+    def test_klt_sim_reports(self):
+        for path in (
+            "sim/macro-smoke/corners/20261222-033730-7051582/klt-sim-report.json",
+            "sim/deck-parity/20261221-pex-write-margin/pex-write-margin-schematic/report.json",
+            "layout/reports/klt-sim-report.json",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(cef.raw_run_output_kind(path), "klt sim report")
+
+    def test_batch_bookkeeping(self):
+        for name in (
+            "batch-receipt-klt-sim-6aaade7a8230.json",
+            "batch-receipt.json",
+            "batch-run-history.json",
+            "batch-set-b.json",
+            "batch-shards.json",
+            "batch-complete.json",
+            "shard-map.initial-submit.json",
+            "set-manifest.json",
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    cef.raw_run_output_kind(f"sim/macro-timing/corners/id/arc_a_r/{name}"),
+                    "batch bookkeeping",
+                )
+
+    def test_unit_tree_files(self):
+        for name in (
+            "unit.json",
+            "stdout.bin",
+            "stderr.bin",
+            "result-lines.txt",
+            "read_snm_sweep.txt",
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    cef.raw_run_output_kind(f"sim/deck-parity/20261115-full-grid/read-snm/tt_25c_3.30v/{name}"),
+                    "unit tree",
+                )
+
+    def test_logs_and_raw_dumps_wherever_they_sit(self):
+        for path in (
+            "sim/write-margin/corners/20261222-140345-5fd05e0a/tt_25c_3.30v.log",
+            "sim/deck-parity/20261114-tt_25c_3.30v/write-margin/stdout.log",
+            "sim/min-clock-pulse/corners/20261115-010427-185a422/local-stdout.log",
+            "sim/access-power/corners/id/unit/out.spice.raw",
+            "layout/reports/run.log",
+            "measurements/x.vcd",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    cef.raw_run_output_kind(path), "raw/scratch simulator artifact"
+                )
+
+    def test_monte_carlo_raw_log_tree(self):
+        for name in ("tt_25c_3.30v.log", "summary.json"):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    cef.raw_run_output_kind(f"sim/write-margin/mc/raw-logs/20261222-153210-bd8afa6f/{name}"),
+                    "Monte Carlo raw log tree",
+                )
+
+    def test_records_requests_and_snapshots_are_not_raw_output(self):
+        for path in (
+            "sim/macro-smoke/records/20261222-033730-7051582.md",
+            "sim/macro-smoke/netlist-snapshots/20261222-033730-7051582.spice",
+            "sim/macro-smoke/requests/ctrl_pulse.json",
+            "sim/deck-parity/20261221-pex-write-margin/pex-write-margin-schematic/reduced.json",
+            "sim/deck-parity/20261221-pex-write-margin/pex-write-margin-schematic/request.json",
+            "sim/deck-parity/20261221-pex-write-margin/pex-write-margin-schematic/tt_25c_3.30v/corner.inc",
+            "sim/pex/write-margin/corners/20261222-140345-5fd05e0a/inputs.json",
+            "sim/vss-tie/20261222-131644-5fd05e0a/write-margin.tied/deck.spice",
+            "sim/sa-offset/corners/20261221-233034-48a1ce9b/samples.tsv",
+            "sim/write-margin/mc/samples/20261222-153210-bd8afa6f.json",
+            "sim/write-margin/mc/yield-reports/20261222-153210-bd8afa6f.json",
+            "manifests/artifacts/bitcell-leakage-20261224-092138-be1ab6ca.manifest.json",
+            "scripts/ci/report.json",
+            "design/netlist/x.log",
+            "README.md",
+        ):
+            with self.subTest(path=path):
+                self.assertIsNone(cef.raw_run_output_kind(path))
+
+
+class RawRunOutputGateTest(unittest.TestCase):
+    """Check 2 over a tracked set and a baseline (issue #262): pure helper.
+
+    The output the baseline grandfathers passes; a `klt sim` report, a unit
+    tree file, a per-corner or per-sample log that is tracked and not in the
+    baseline fails naming the file and the store, with or without a manifest;
+    and the baseline itself cannot rot.
+    """
+
+    GRANDFATHERED = "sim/write-margin/corners/20261222-140345-5fd05e0a/tt_25c_3.30v.log"
+
+    def errors(self, tracked, baseline, root=None):
+        errors: list[str] = []
+        cef.check_raw_run_outputs(
+            set(tracked), set(baseline), errors, root=root or REPO
+        )
+        return errors
+
+    def test_grandfathered_output_passes(self):
+        self.assertEqual(
+            self.errors([self.GRANDFATHERED, "sim/write-margin/records/x.md"], [self.GRANDFATHERED]),
+            [],
+        )
+
+    def test_new_klt_sim_report_fails_with_or_without_a_manifest(self):
+        # Whether or not manifests/artifacts/ names the run changes nothing:
+        # the tracked bytes are what the gate sees.
+        path = "sim/macro-smoke/corners/20261224-033730-7051582/klt-sim-report.json"
+        tracked = [path, self.GRANDFATHERED, "manifests/artifacts/macro-smoke-x.manifest.json"]
+        errors = self.errors(tracked, [self.GRANDFATHERED])
+        self.assertEqual(errors, [cef.new_raw_output_message(path, "klt sim report")])
+        self.assertIn("scripts/store_artifacts.py", errors[0])
+        self.assertIn(cef.RAW_BASELINE, errors[0])
+
+    def test_each_kind_of_new_output_fails(self):
+        cases = {
+            "sim/macro-timing/corners/20261224-123250-f385d44c/arc_a_r/report.json": "klt sim report",
+            "sim/macro-timing/corners/20261224-123250-f385d44c/arc_a_r/batch-receipt-klt-sim-0.json": "batch bookkeeping",
+            "sim/min-clock-pulse/corners/20261224-123251-f385d44c/set-manifest.json": "batch bookkeeping",
+            "sim/deck-parity/20261224-x/read-snm/tt_25c_3.30v/stdout.bin": "unit tree",
+            "sim/deck-parity/20261224-x/read-snm/tt_25c_3.30v/read_snm_sweep.txt": "unit tree",
+            "sim/write-margin/corners/20261224-140345-5fd05e0a/tt_25c_3.30v.log": "raw/scratch simulator artifact",
+            "sim/deck-parity/20261224-x/read-snm/stdout.log": "raw/scratch simulator artifact",
+            "sim/write-margin/mc/raw-logs/20261224-153210-bd8afa6f/tt_25c_3.30v.log": "Monte Carlo raw log tree",
+            "sim/write-margin/mc/raw-logs/20261224-153210-bd8afa6f/summary.json": "Monte Carlo raw log tree",
+            "layout/reports/new/out.spice.raw": "raw/scratch simulator artifact",
+        }
+        errors = self.errors(list(cases), [])
+        self.assertEqual(sorted(errors), sorted(cef.new_raw_output_message(p, k) for p, k in cases.items()))
+
+    def test_stale_baseline_entry_fails(self):
+        errors = self.errors([], [self.GRANDFATHERED])
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith(f"{cef.RAW_BASELINE}: {self.GRANDFATHERED} is no longer tracked"), errors[0])
+
+    def test_baseline_entry_that_is_not_raw_output_fails(self):
+        errors = self.errors(["sim/write-margin/records/x.md"], ["sim/write-margin/records/x.md"])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("is not raw run output", errors[0])
+
+    def test_missing_baseline_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(cef.read_raw_baseline(root), set())
+            errors = self.errors([self.GRANDFATHERED], cef.read_raw_baseline(root), root=root)
+        self.assertEqual(
+            errors,
+            [
+                f"{cef.RAW_BASELINE} is missing: grandfathered raw run output cannot be told from new",
+                cef.new_raw_output_message(self.GRANDFATHERED, "raw/scratch simulator artifact"),
+            ],
+        )
+
+    def test_committed_tree_is_exactly_the_baseline(self):
+        """The gate passes on every file already tracked (issue #262): the
+        raw run output in the real tree is the baseline, no more, no less."""
+        tracked = set(cef.tracked_files())
+        baseline = cef.read_raw_baseline()
+        self.assertEqual({p for p in tracked if cef.raw_run_output_kind(p)}, baseline)
+        self.assertGreater(len(baseline), 2000)
+        self.assertEqual(self.errors(list(tracked), baseline), [])
+
+
+class StoredRunFixture(ScratchRepoFixture):
+    """A run recorded the issue #262 way -- its raw output stored in the
+    fleet artifact store, a manifest and the reduced record committed --
+    passes the whole gate with no broker; the same run with its raw output
+    committed fails on exactly that output.
+    """
+
+    RECEIPT = "sim/deck-parity/20261224-stored.md"
+    RECORD = "sim/read-snm/records/20261224-120000-abcdef0.md"
+    MANIFEST = "manifests/artifacts/deck-parity-20261224-stored.manifest.json"
+    SUMMARY = "manifests/artifacts/deck-parity-20261224-stored.summary.md"
+    RAW = (
+        "sim/deck-parity/20261224-stored/read-snm/report.json",
+        "sim/deck-parity/20261224-stored/read-snm/tt_25c_3.30v/stdout.bin",
+    )
+    RECEIPT_TEXT = (
+        "# Fixture receipt\n\n"
+        "The run's raw output is in the fleet artifact store "
+        f"([the manifest](../../{MANIFEST})); nothing under the run directory "
+        "is committed.\n\n"
+        "## Files in `20261224-stored/`\n\n"
+        "| File | What |\n"
+        "|---|---|\n"
+        "| `read-snm/report.json`, `read-snm/tt_25c_3.30v/stdout.bin` | stored in "
+        "the artifact store, not committed (none committed) |\n"
+    )
+
+    def run_stored_run(self, *committed_raw: str) -> tuple[int, str, str]:
+        self.write(self.RECEIPT, self.RECEIPT_TEXT)
+        self.write(self.MANIFEST, '{"schema_version": 1, "entries": []}\n')
+        self.write(self.SUMMARY, "# Stored evidence\n\nSee [the manifest](deck-parity-20261224-stored.manifest.json).\n")
+        self.write(self.RECORD, "# Record 20261224-120000-abcdef0\n\n- **Record ID**: 20261224-120000-abcdef0\n")
+        for rel in committed_raw:
+            self.write(rel, "{}\n")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            rc = cef.main()
+        return rc, stdout.getvalue(), stderr.getvalue()
+
+    def test_stored_run_passes_without_committed_bytes(self):
+        rc, stdout, stderr = self.run_stored_run()
+        self.assertEqual((rc, stderr), (0, ""))
+        self.assertIn("no new raw run output (0 grandfathered)", stdout)
+        self.assertIn("1 receipt \"Files in\" tables gated, 0 rows resolved, 1 exempt row skipped", stdout)
+
+    def test_the_same_run_with_committed_raw_output_fails(self):
+        rc, _stdout, stderr = self.run_stored_run(*self.RAW)
+        self.assertEqual(rc, 1)
+        for rel, kind in zip(self.RAW, ("klt sim report", "unit tree")):
+            self.assertIn(cef.new_raw_output_message(rel, kind), stderr)
+        self.assertNotIn("unresolved", stderr)
 
 
 if __name__ == "__main__":
