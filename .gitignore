@@ -22,6 +22,9 @@ __pycache__/
 # sim/deck-parity/README.md.
 !sim/deck-parity/**/*.log
 sim/build/
+# staging dir for evidence bytes on their way to the artifact store
+# (scripts/store_artifacts.py); bytes are never committed, see manifests/README.md
+.artifact-scratch/
 # synthesis / P&R scratch
 flow/build/
 # local klt install, created by the setup script — and any other local

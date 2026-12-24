@@ -11,6 +11,6 @@
     "test:route": "python3 views/route/gen_wrapper.py --check && python3 views/route/check_route.py",
     "test:guards": "./.loom/hooks/tests/test-guard-write-confinement-loopvar.sh && ./.loom/hooks/tests/test-guard-destructive-sed-branch.sh && ./.loom/hooks/tests/test-guard-write-confinement-keyword.sh && ./.loom/hooks/tests/test-guard-write-confinement-redir-cd.sh && ./.loom/hooks/tests/test-guard-worktree-unresolved-var-pdk-env.sh && ./.loom/hooks/tests/test-guard-rm-scope-unresolved-var-pdk-env.sh && ./.loom/hooks/tests/test-guard-worktree-unresolved-var-layout-klt.sh && ./.loom/hooks/tests/test-guard-rm-scope-unresolved-var-layout-klt.sh && ./.loom/hooks/tests/test-guard-worktree-unresolved-var-quoted.sh",
     "test": "python3 scripts/ci/run_python_tests.py",
-    "lint": "./scripts/ci/check-evidence-format.sh"
+    "lint": "./scripts/ci/check-evidence-format.sh && ./scripts/ci/check-artifact-manifests.sh"
   }
 }
