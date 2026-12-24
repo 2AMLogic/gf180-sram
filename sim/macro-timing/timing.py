@@ -92,7 +92,8 @@ from klt_bench import (  # noqa: E402
     read_word,
     report_label,
 )
-from record_markdown import RecordError, pulse_result_rows  # noqa: E402
+from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
+from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
 from smoke import FIRST_EDGE, M32, TRISE, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -1470,7 +1471,9 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     return "\n".join(out)
 
 
-PULSE_RECORD = HERE.parent / "min-clock-pulse" / "records" / "20261115-010427-185a422.md"
+# The pulse sweep's record of reference: the one shared pin (#939), resolved
+# against the repository root; the Liberty generator's default is the same path.
+PULSE_RECORD = REPO_ROOT / PULSE_RECORD_REL
 _PULSE_CODE_CELL = re.compile(r"`([^`]+)`")
 
 

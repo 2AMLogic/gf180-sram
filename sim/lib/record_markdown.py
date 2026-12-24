@@ -26,12 +26,22 @@ map and floor marker before using it.
 shape the reader relies on. ``views/check_liberty.py`` keeps a reader of its
 own (#731): it runs the generator as a subprocess and shares no parse with
 it, so a wrong read cannot pass by agreeing with itself.
+
+:data:`PULSE_RECORD` is the one pin to the pulse sweep's record of reference,
+repo-relative, that both generators resolve their default from (#939): the
+timing renderer's reused width table and the Liberty generator's
+``minimum_pulse_width`` tables are read from that one path, so a refreshed
+sweep moves both consumers with one edit and the generator's pulse-reuse
+equality check keeps holding between them.
 """
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PULSE_RECORD = "sim/min-clock-pulse/records/20261222-123251-f385d44c.md"
 
 
 class RecordError(ValueError):
