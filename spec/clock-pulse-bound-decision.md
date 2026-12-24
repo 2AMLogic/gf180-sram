@@ -86,9 +86,10 @@ The bench that closes this is `sim/clk-pattern` (issue #1006): each stated
 pair as one uniform clock, at exactly the corners whose pair it is, and
 8 ns / 6 ns at all 27 corners as a single bound for every corner. Its
 107 corner-runs went to the batch fleet on 2026-12-24 (`klt sim
---wait-for-capacity 600`, then per request with `--capacity-retries 3`) and
+--wait-for-capacity 600`, then per request with `--capacity-retries`) and
 every launch was refused for capacity (`batch_no_capacity`,
-`shared_vcpu_budget`) through 15:40 UTC; host policy allows no local grid.
+`shared_vcpu_budget`) from 14:52 to 16:30 UTC; host policy allows no local
+grid.
 Four single-corner local probes of its decks at `tt/3.300V/25C` passed and are
 stored
 (`manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.summary.md`);
