@@ -301,5 +301,34 @@ class GraderTest(unittest.TestCase):
         self.assertEqual(code, 1)
 
 
+class TestDecisionRecordSetupHold(unittest.TestCase):
+    """The Answer table's one-bound-for-all-corners setup/hold numbers are the
+    most demanding (largest) Liberty value over all 27 views, not one corner's."""
+
+    def test_answer_row_is_worst_case_over_the_views(self):
+        worst: dict = {}
+        views = sorted((REPO / "views" / "liberty").glob("*.lib"))
+        self.assertEqual(len(views), 27)
+        for view in views:
+            pin, kind = None, None
+            for line in view.read_text().splitlines():
+                if m := re.match(r"\s*(?:pin|bus)\s*\((\w+)", line):
+                    pin = m[1]
+                elif m := re.search(r"timing_type\s*:\s*(\w+)", line):
+                    kind = m[1].split("_")[0]
+                elif kind in ("setup", "hold") and (m := re.search(r'values\s*\("([^"]+)"', line)):
+                    key = (pin, kind)
+                    worst[key] = max(float(m[1]), worst.get(key, float("-inf")))
+        record = (REPO / "spec" / "clock-pulse-bound-decision.md").read_text()
+        row = next(l for l in record.splitlines() if l.startswith("| `CEN`, `GWEN`, `WEN`, `A`, `D`"))
+        clauses = re.findall(
+            r"setup at least (-?[\d.]+) ns and hold at least (-?[\d.]+) ns for ((?:`\w+`(?:, )?)+)", row)
+        stated = {}
+        for setup, hold, pins in clauses:
+            for pin in re.findall(r"`(\w+)`", pins):
+                stated[pin, "setup"], stated[pin, "hold"] = float(setup), float(hold)
+        self.assertEqual(stated, worst)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

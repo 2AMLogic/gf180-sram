@@ -34,7 +34,7 @@ since `70515821`, read at `e84795e5`):
 | The write at the minimum high width | the write completes at every corner; positive margin at the wordline pulse the macro produces at that width is **not shown** | the same record; section 3 |
 | An edge with `CEN` high | the per-corner minimums apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
-| `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner: setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.60 ns and hold at least 0.80 ns for `D`; setup at least -0.60 ns and hold at least 0.70 ns for `WEN` | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
+| `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
 
 Every number is the smallest width or the latest arrival that **passed** a
 sweep; none is a derived limit. Where a sweep stopped, the bound stops with
@@ -99,7 +99,8 @@ needs both phases shorter than 10 ns has no shown bound.
 ## 3. The wordline pulse at the minimum high width
 
 In `sram_ctrl`, `p` is high from the buffered clock's rise until the output
-of its 35-stage delay chain rises, or until the buffered clock falls,
+of its 35-stage inverting delay chain (`dn`) falls, or until the buffered clock
+falls,
 whichever comes first, and `wl_en` is `p AND delayed(p) AND en_q`. A shorter
 `CLK` high can therefore shorten the internal wordline pulse below the
 2.46 to 5.84 ns the control block produces on a 10 ns clock
@@ -119,6 +120,14 @@ produces at that width is not shown. `sim/clk-pattern`'s pair variants
 measure that pulse inside the macro in every active cycle (section 2 gives
 their state); the `tt/3.300V/25C` probes read 3.30 ns at a 6 ns high and
 3.62 ns at an 8 ns high.
+
+The two 4 ns / 4 ns corners are the most exposed. On the 10 ns clock of the
+control-block record `wl_en` ends (`wr_clk_to_wl_en` + `wr_wl_en_width`)
+3.82 ns after the edge at `ff/3.300V/-40C` and 3.56 ns at `ff/3.630V/-40C`,
+only 0.18 and 0.44 ns inside a 4 ns high. A 4 ns low also delayed the rise of
+`wl_en` in the probes (1.92 ns after the edge in `h06_l04` against 1.62 ns in
+`h08_l06`, at `tt`). The `wl_en` width at those two corners on a 4 ns / 4 ns
+clock is not measured.
 
 ## 4. Edges with `CEN` high
 
@@ -213,6 +222,10 @@ covers"):
   none: a cycle time is the sum of the arc and the `CLK → Q` delay of the
   consumer's own path, and is not stated here.
 - Setup/hold polarities listed above as unconstrained.
+- Device mismatch: every width and arc here is nominal-device. The sense latch
+  that a shortened access has to drive has a mismatch-driven input-referred
+  offset spread (`sim/sa-offset/mc/records/20261221-195243-52c52c32.md`), and no
+  Monte Carlo run varies the `CLK` width.
 
 ## Relation to the stale statements
 
