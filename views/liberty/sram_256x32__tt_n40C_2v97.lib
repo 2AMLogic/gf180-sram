@@ -4,16 +4,16 @@
  * none.
  *
  * Source of every number (append-only evidence; nothing is re-simulated or
- * extrapolated here): sim/macro-timing/records/20261207-161405-0f6deee1.md
+ * extrapolated here): sim/macro-timing/records/20261222-123250-f385d44c.md
  * (issue #559: the macro top netlist, design/netlist/sram_256x32.spice at
- * 8b483b6d, with a reduced array -- rows 0, 15 and 41 populated (128
+ * 70515821, with a reduced array -- rows 0, 15 and 41 populated (128
  * bitcell_6t each), a 20 fF stand-in per bit line for the other 61 rows, no
  * wire RC -- at schematic level with nominal devices);
- * sim/macro-timing/records/20261221-161745-b8267667.md (issue #838: the Q
+ * sim/macro-timing/records/20261222-143706-d6f81402.md (issue #838: the Q
  * transition times, on that netlist, array and read stimulus);
- * sim/min-clock-pulse/records/20261115-010427-185a422.md (issue #328: the
+ * sim/min-clock-pulse/records/20261222-123251-f385d44c.md (issue #328: the
  * external CLK high/low widths);
- * sim/macro-timing/records/20261221-162319-8bb55827.md (issue #840: D setup of
+ * sim/macro-timing/records/20261222-123920-f385d44c.md (issue #840: D setup of
  * a falling input and D hold of a rising input, on the same netlist, reduced
  * array, load, slew and offset grid); spec/macro-interface-decision.md (pin
  * widths, polarity, corner name);
@@ -282,12 +282,12 @@ library (sram_256x32__tt_n40C_2v97) {
         cell_rise (clk_to_q) {
           index_1 ("0.080");
           index_2 ("0.020, 0.100");
-          values ("3.424, 3.973");
+          values ("3.544, 4.093");
         }
         cell_fall (clk_to_q) {
           index_1 ("0.080");
           index_2 ("0.020, 0.100");
-          values ("3.390, 3.872");
+          values ("3.507, 3.989");
         }
         rise_transition (clk_to_q) {
           index_1 ("0.080");
@@ -297,7 +297,7 @@ library (sram_256x32__tt_n40C_2v97) {
         fall_transition (clk_to_q) {
           index_1 ("0.080");
           index_2 ("0.020, 0.100");
-          values ("0.296, 1.189");
+          values ("0.295, 1.188");
         }
       }
     }
