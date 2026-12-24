@@ -154,8 +154,9 @@ class DerivedConstantsTest(unittest.TestCase):
 
 
 class OPSSharedWithSmokeTest(unittest.TestCase):
-    """The OPS table and reduced_array are imported from smoke.py, not
-    copied (since #405; the access_power.py pattern).
+    """The OPS table is imported from smoke.py, not copied (since #405; the
+    access_power.py pattern), and since #837 the body, reduced array
+    included, is written by smoke.render_body().
 
     Decision: keep test_ops_table_identical / test_reduced_array_identical
     as cheap anchors -- they fail loudly if a local copy is ever
@@ -166,10 +167,13 @@ class OPSSharedWithSmokeTest(unittest.TestCase):
         self.assertEqual(pulse.OPS, smoke.OPS)
 
     def test_reduced_array_identical(self):
-        a, b = [], []
-        pulse.reduced_array(a.append)
-        smoke.reduced_array(b.append)
-        self.assertEqual(a, b)
+        """Every grid point's body carries smoke.reduced_array()'s own cards."""
+        ref = []
+        smoke.reduced_array(ref.append)
+        for high, low in pulse.grid_points():
+            body = pulse.gen_klt(high, low).splitlines()
+            a = body.index(ref[0])
+            self.assertEqual(body[a : a + len(ref)], ref, pulse.variant_tag(high, low))
 
     def test_h10_l10_body_is_the_macro_smoke_bench(self):
         """At (10, 10) the derived constants reproduce smoke.py's fixed ones,
@@ -213,6 +217,20 @@ class GenKltTest(unittest.TestCase):
                     p2 = d2 / p1.name
                     self.assertTrue(p2.exists(), p1.name)
                     self.assertEqual(p1.read_bytes(), p2.read_bytes(), p1.name)
+
+    def test_gen_all_regenerates_the_committed_files(self):
+        """Every committed body and request, and the DUT copy, is what
+        gen-klt writes today: the 9 decks behind the recorded sweep did not
+        move when their body became smoke.render_body()'s (#837)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tb, rq = Path(tmp) / "testbench", Path(tmp) / "requests"
+            pulse.gen_all(tb, rq)
+            for new, committed in ((tb, pulse.TB_DIR), (rq, pulse.REQ_DIR)):
+                self.assertEqual(
+                    {p.name: p.read_bytes() for p in new.iterdir()},
+                    {p.name: p.read_bytes() for p in committed.iterdir()},
+                    "run: python3 sim/min-clock-pulse/pulse.py gen-klt",
+                )
 
     def test_request_tracks_period(self):
         """Every .meas AT is this variant's edge(i)+SAMPLE and the tran ends

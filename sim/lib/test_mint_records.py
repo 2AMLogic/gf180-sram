@@ -21,7 +21,9 @@ Covered:
     `deck_adapter.MC_KEYS` default (#710);
   * the artifacts land under the experiment path `deck_adapter.FAMILIES`
     declares for the family (#806);
-  * the mc CLI offers exactly the claimed families at argparse (#446).
+  * the mc CLI offers exactly the claimed families at argparse (#446);
+  * a failing `klt --version` or `git rev-parse` refuses before anything is
+    written (#985).
 
 Run: `python3 sim/lib/test_mint_records.py` (in `npm test`).
 """
@@ -31,10 +33,12 @@ import contextlib
 import io
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402
@@ -125,13 +129,17 @@ def stub_mc_request(tmp: Path, key: str | None = "stub_v",
     return request_path, reduced_path, seed
 
 
-def install_stub_klt(tmp: Path, measurement_name: str = "stub_v@tt_25c_3.30v") -> Path:
+def install_stub_klt(tmp: Path, measurement_name: str = "stub_v@tt_25c_3.30v",
+                     *, fail_format: str = "", json_output: str | None = None) -> Path:
     shim = tmp / "klt-shim"
     shim.write_text(
         "#!/bin/sh\n"
         'if [ "$1" = "--version" ]; then echo "klt-stub 0.0.0"; exit 0; fi\n'
-        'for a in "$@"; do if [ "$a" = "json" ]; then cat <<\'EOT\'\n'
-        + canned_yield_json(measurement_name) + "\nEOT\nexit 0; fi; done\n"
+        'case "$2" in ../samples/*.json) test -f "$2" || exit 2 ;; *) exit 2 ;; esac\n'
+        f'if [ "$4" = "{fail_format}" ]; then echo "stub $4 failure" >&2; exit 1; fi\n'
+        'if [ "$4" = "json" ]; then cat <<\'EOT\'\n'
+        + (canned_yield_json(measurement_name) if json_output is None else json_output)
+        + "\nEOT\nexit 0; fi\n"
         'echo "stub text report"; exit 0\n'
     )
     shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
@@ -192,11 +200,79 @@ def test_mc_mint(tmp: Path) -> None:
     check("record Reproduce is the deck-mode path, not the retired CLI",
           "deck_adapter.py mc-build read-snm" in text
           and "run_mc_campaign.py --experiment" not in text)
+    # `klt sim` resolves each `decks[].deck` against the request file's own
+    # directory and mc-build writes them as `units/<id>/...` under the stage
+    # dir, so a request written beside the stage dir names decks that do not
+    # exist: the submit refuses it before anything runs.
+    staged = re.search(r"--stage-dir (\S+) --request-out (\S+)", text)
+    check("record Reproduce writes the request inside its stage dir",
+          staged is not None and staged.group(2).startswith(staged.group(1) + "/"),
+          staged.group(0) if staged else "no --stage-dir/--request-out line")
+    check("record Reproduce submits the request it wrote",
+          staged is not None and f"klt sim --batch-set {staged.group(2)} " in text)
     check("record carries the negative-control description",
           "sw_stat_mismatch=20" in text)
     check("record embeds the yield text report verbatim",
           "stub text report" in text)
     check("no absolute host path in the record", str(tmp) not in text)
+
+
+def test_mc_yield_failures(tmp: Path) -> None:
+    """A failed yield command or incomplete JSON must leave the ID available."""
+    tmp.mkdir()
+    request, reduced, _ = stub_mc_request(tmp)
+    family = "read-snm"
+    rid = "20270101-000001-abc0001"
+    saved = mint_records.pdk_identity
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    try:
+        for case, fail_format, report, expected_error in [
+            ("json-exit", "json", None, "stub json failure"),
+            ("text-exit", "text", None, "stub text failure"),
+            ("malformed", "", "{", "JSON"),
+            ("wrong-corner", "", canned_yield_json("stub_v@ff_25c_3.30v"), "stub_v@tt_25c_3.30v"),
+        ]:
+            repo = tmp / case
+            shim = install_stub_klt(tmp, fail_format=fail_format, json_output=report)
+            try:
+                mint_records.mint_mc(family, request, reduced, supersedes="", record_id=rid,
+                                     repo_root=repo, klt_bin=str(shim))
+            except SystemExit as exc:
+                check(f"{case} explains the failure", expected_error in str(exc), str(exc))
+            else:
+                check(f"{case} exits nonzero", False)
+            mc = repo / "sim" / family / "mc"
+            leftovers = [p for p in mc.rglob("*") if p.is_file() or p.name == rid]
+            check(f"{case} leaves no files or ID reservation", not leftovers, str(leftovers))
+    finally:
+        mint_records.pdk_identity = saved
+
+
+def test_mc_identity_failures(tmp: Path) -> None:
+    """A failing `klt --version` or `git rev-parse` stops the mint before it
+    writes anything, rather than recording a placeholder (#985)."""
+    tmp.mkdir()
+    request, reduced, _ = stub_mc_request(tmp)
+    good_klt = install_stub_klt(tmp)
+    bad_klt = tmp / "klt-broken"
+    bad_klt.write_text("#!/bin/sh\necho stub version failure >&2\nexit 3\n")
+    bad_klt.chmod(0o755)
+    with patch.object(mint_records, "pdk_identity", lambda: dict(STUB_PDK)):
+        for case, klt, env, expected_error in [
+            ("klt-version", bad_klt, {}, "stub version failure"),
+            ("git-sha", good_klt, {"GIT_DIR": str(tmp / "no-git")}, "not a git repository"),
+        ]:
+            repo = tmp / case
+            try:
+                with patch.dict(os.environ, env):
+                    mint_records.mint_mc("read-snm", request, reduced, supersedes="",
+                                         record_id="20270101-000001-abc0001",
+                                         repo_root=repo, klt_bin=str(klt))
+            except SystemExit as exc:
+                check(f"{case} failure is named", expected_error in str(exc), str(exc))
+            else:
+                check(f"{case} failure refuses", False, "minted")
+            check(f"{case} failure writes nothing", not repo.exists())
 
 
 def test_mc_default_key(tmp: Path) -> None:
@@ -443,6 +519,8 @@ def main() -> int:
         test_mc_default_key(tmp / "t5")
         test_mc_reused_id_preserves_evidence(tmp / "t4")
         test_mc_output_dir_follows_adapter(tmp / "t6")
+        test_mc_yield_failures(tmp / "yield-failures")
+        test_mc_identity_failures(tmp / "identity-failures")
         test_infra_accounted()
         test_mc_cli_claim_gating()
     if FAILURES:

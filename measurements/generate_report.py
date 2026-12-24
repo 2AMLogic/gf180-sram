@@ -207,6 +207,77 @@ def mc_summary(record: Path, text: str) -> dict:
     }
 
 
+def mc_anchor(text: str, sweep: dict[str, float | None]) -> dict:
+    """How one campaign sits against the 27-corner record for the same claim.
+
+    `text` is the campaign record, `sweep` that claim's per-corner values
+    from the 27-corner record (render_signoff_table's measured_values()).
+    Two things a campaign record cannot say about itself:
+
+    * whether its mismatch-off controls equal the sweep. The record's
+      `PINNED` verdict only says the control draws agreed with each other
+      (`sim/lib/mint_records.py` never reads a corner record), so a campaign
+      taken on a different fixture from the sweep still reads `PINNED`.
+      `differing` lists the sampled corners whose control is not the
+      sweep's value at the six significant figures the record prints
+      (`mint_records._fmt`) -- an unpinned control, or a corner the sweep
+      left open, differs;
+    * whether the sweep's limiting corner is one it sampled. The minimum
+      Cpk is a minimum over the sampled corners only."""
+    rows = parse_md_table(text, "## Determinism control")[2:]
+    corners = [row[0].strip("`") for row in rows]
+    differing = [
+        corner
+        for corner, row in zip(corners, rows)
+        if sweep.get(corner) is None or row[3] != f"{sweep[corner]:.6g}"
+    ]
+    limiting = signoff.binding_corner(sweep, True)
+    lowest_sampled = signoff.binding_corner(
+        {corner: sweep.get(corner) for corner in corners}, True
+    )
+    return {
+        "corners": corners,
+        "differing": differing,
+        "limiting": limiting,
+        "limiting_sampled": limiting is not None and limiting[0] in corners,
+        "lowest_sampled": lowest_sampled,
+    }
+
+
+def mc_anchor_notes(label: str, anchor: dict, sweep_record_id: str) -> list[str]:
+    """The sentences mc_anchor()'s result calls for under the summary
+    table: one when the controls do not all equal the 27-corner record,
+    one when that record's limiting corner was not sampled. An anchored
+    campaign that sampled the limiting corner gets none."""
+    notes = []
+    total = len(anchor["corners"])
+    fmt = signoff.fmt_v
+    if anchor["differing"]:
+        named = ", ".join(f"`{corner}`" for corner in anchor["differing"])
+        notes.append(
+            f"{label}: the mismatch-off controls equal the 27-corner record"
+            f" `{sweep_record_id}` at {total - len(anchor['differing'])} of"
+            f" {total} sampled corners (they differ at {named}). The yield and"
+            " Cpk in this row were therefore taken on a different fixture"
+            " from the 27-corner row for the same measurement."
+        )
+    if anchor["limiting"] is not None and not anchor["limiting_sampled"]:
+        corner, value = anchor["limiting"]
+        note = (
+            f"{label}: the limiting corner across all 27, `{corner}`"
+            f" ({fmt(value)} V), is not one of the {total} sampled corners,"
+            " so the minimum Cpk above does not describe it."
+        )
+        if anchor["lowest_sampled"] is not None:
+            low_corner, low_value = anchor["lowest_sampled"]
+            note += (
+                " The lowest 27-corner value among the sampled corners is"
+                f" {fmt(low_value)} V at `{low_corner}`."
+            )
+        notes.append(note)
+    return notes
+
+
 def embed_mc_record(record: Path, text: str) -> str:
     """Embed the source MC record verbatim through its warnings section
     (metadata + per-corner table + determinism control + negative control +
@@ -267,6 +338,12 @@ def main() -> int:
     mc_stats = {
         slug: mc_summary(record, text) for slug, (record, text) in mc_sources.items()
     }
+    # Each campaign against the 27-corner record for the same claim, from
+    # the record text and the corner values this report already holds.
+    mc_anchors = {
+        slug: mc_anchor(text, evidence.values[slug])
+        for slug, (_record, text) in mc_sources.items()
+    }
 
     lines: list[str] = []
     lines.append("# SRAM macro characterization report")
@@ -309,22 +386,30 @@ def main() -> int:
     )
     lines.append("")
     lines.append(
-        "**PDK-variant correction (2026-08-19, `spec/pdk-variant-decision.md`"
-        " -- resolves #86)**: every source record embedded below was run"
-        " against, and its own `PDK:` field cites, `gf180mcuC` -- those"
-        " per-record citations are historical and unchanged, per this"
-        " repo's append-only evidence convention (`sim/README.md`,"
-        " \"Append-only rule\"). This repo's ratified PDK-variant pin is now"
-        " `gf180mcuD` (`spec/pdk-variant-decision.md`), not `gf180mcuC`."
-        " That record shows directly -- not asserted -- that this"
-        " correction changes no number on this page: the SPICE device model"
-        " files every corner sweep and Monte Carlo campaign below actually"
-        " sources (`sm141064.ngspice`, `sm141064_mim.ngspice`,"
-        " `design.ngspice`, `smbb000149.ngspice`) are byte-identical between"
-        " `gf180mcuC` and `gf180mcuD`; the two variants differ only in"
-        " Metal5-scoped DRC/parasitic rules this repo's device-level"
-        " testbenches never exercise. A `gf180mcuD` re-run would reproduce"
-        " every value below unchanged."
+        "**PDK variant**: this repo's ratified PDK variant is `gf180mcuD`"
+        " (`spec/pdk-variant-decision.md` -- resolves #86). Each source"
+        " record in the provenance table below states the variant and"
+        " `open_pdks` revision of its own run in its `PDK` field; that"
+        " field is where to read a record's PDK."
+    )
+    lines.append("")
+    # Fixed text about records this report no longer selects. Everything it
+    # says of `gf180mcuC` stays inside this one paragraph, so the page never
+    # names a variant for the selected records that their own `PDK` fields
+    # do not (#961; sim/lib/test_generate_report.py holds it to that).
+    lines.append(
+        "**Historical PDK-variant correction (2026-08-19,"
+        " `spec/pdk-variant-decision.md`)**: that decision record changed"
+        " this repo's PDK variant from `gf180mcuC` to `gf180mcuD`. It covers"
+        " the records committed before that date, which it identifies as"
+        " `gf180mcuC` runs and which stay as written under this repo's"
+        " append-only evidence convention (`sim/README.md`, \"Append-only"
+        " rule\"). Its model-equivalence finding -- the SPICE device model"
+        " files those runs sourced are byte-identical between the two"
+        " variants, checked at `open_pdks`"
+        " `c6d73a35f524070e85faff4a6a9eef49553ebc2b` -- is what lets those"
+        " records stand without a re-run. Neither the correction nor the"
+        " finding is a statement about the records selected below."
     )
     lines.append("")
 
@@ -391,8 +476,9 @@ def main() -> int:
         " with -- not instead of -- the deterministic corner evidence"
         " above, per klayout-tools `docs/design-evidence-tiers.md` item 6."
         " Each campaign draws 200 mismatch samples, 4 determinism-control"
-        " samples (must reproduce the deterministic record for that campaign's fixture),"
-        " and 100 negative-control samples (a deliberately degraded"
+        " samples (mismatch off: they must reproduce the 27-corner record's"
+        " value at that corner, and the table counts the corners where they"
+        " do), and 100 negative-control samples (a deliberately degraded"
         " variant, which must show a detectably lower yield) per corner."
         " The [ratified yield decision](../spec/target-yield-decision.md)"
         " sets no numeric `target_yield` for these rows. It requires reporting"
@@ -402,9 +488,10 @@ def main() -> int:
     lines.append("")
     lines.append(
         "| Measurement | Corners sampled | Min Cpk | Min sigma-to-spec |"
-        " Negative control | Source record |"
+        " Negative control | Controls equal to the 27-corner record |"
+        " Source record |"
     )
-    lines.append("|---|---|---|---|---|---|")
+    lines.append("|---|---|---|---|---|---|---|")
     for slug, claim, label in MC_MEASUREMENTS:
         stats = mc_stats[slug]
         cpk = f"{stats['min_cpk']:.4f}" if stats["min_cpk"] is not None else "--"
@@ -414,32 +501,25 @@ def main() -> int:
             else "--"
         )
         nc = f"{stats['negative_control_detected']}/{stats['negative_control_total']} detected"
+        anchor = mc_anchors[slug]
+        sampled = len(anchor["corners"])
+        anchored = f"{sampled - len(anchor['differing'])}/{sampled}"
         lines.append(
             f"| {label} | {stats['n_corners']} | {cpk} | {sigma} | {nc} |"
-            f" `{rel(stats['record'])}` |"
+            f" {anchored} | `{rel(stats['record'])}` |"
         )
     lines.append("")
 
-    historical_wtv = mc_stats["write-margin"]["record_id"] == "20261117-124203-3aa0490"
-    if historical_wtv:
-        lines.append(
-            "The write-margin yield and Cpk come from the Monte Carlo campaign"
-            " with the bitcell VSS floating. Its nine mismatch-off controls match"
-            " [the untied WTV sweep 20261117-122609-3aa0490]"
-            "(../sim/write-margin/records/20261117-122609-3aa0490.md)."
-            " The grounded sweep in #950 measured deterministic WTV only."
-        )
-        lines.append("")
+    for slug, _claim, label in MC_MEASUREMENTS:
+        for note in mc_anchor_notes(
+            label, mc_anchors[slug], evidence.records[slug].path.stem
+        ):
+            lines.append(note)
+            lines.append("")
 
     for slug, _claim, label in MC_MEASUREMENTS:
         lines.append(f"### {label} -- Monte Carlo / yield detail")
         lines.append("")
-        if slug == "write-margin" and historical_wtv:
-            lines.append(
-                "The `PINNED` rows below refer to the floating-VSS fixture"
-                " in deterministic record `20261117-122609-3aa0490`."
-            )
-            lines.append("")
         record, text = mc_sources[slug]
         lines.append(embed_mc_record(record, text))
 

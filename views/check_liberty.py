@@ -48,7 +48,9 @@ Which record each role is read from follows one rule for validation and
 regeneration alike: a record flag overrides that role, and a role none is
 given for follows the coverage report's own citation of it -- relative to the
 repository root, or an absolute path for a scratch record -- for all four
-records, so the selected input and the cited input cannot diverge.
+records, so the selected input and the cited input cannot diverge. The rule
+is applied once per invocation: the coverage report is parsed once, and
+validation and both regenerations of a ``--fresh`` run read the one selection.
 
 Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 
@@ -68,6 +70,7 @@ import sys
 import tempfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -1221,6 +1224,58 @@ class DeliveredFiles(dict[Path, bytes]):
         ).read()
 
 
+class Selection(NamedTuple):
+    """One invocation's reading of the coverage report under an out-dir and
+    the record it selected for each of the four roles, by the key the report
+    cites the role under. `report` is the parsed report, or `None` beside
+    `unread`, the reason it could not be read. `records` holds every role's
+    record, or -- beside `unselected`, the reason a role without an override
+    has no citation to follow -- the overrides alone, `None` for every other
+    role."""
+
+    report: object
+    unread: Exception | None
+    records: dict[str, Path | None]
+    unselected: Exception | None
+
+
+def select_records(
+    out_dir: Path,
+    delivered: DeliveredFiles,
+    timing: Path | None = None,
+    pulse: Path | None = None,
+    slew: Path | None = None,
+    d_zero: Path | None = None,
+) -> Selection:
+    """Parse the coverage report under `out_dir` and select the record each
+    role is read from, once per invocation, for validation and regeneration
+    alike (issues #940, #964). A role's explicit override wins; every other
+    role follows the report's own citation of it, rooted at the repository
+    when relative and as written when absolute (a scratch record). The roles
+    are selected together: when one without an override has no citation to
+    follow, none is taken from the report."""
+    overrides = {
+        "timing_record": timing,
+        "pulse_record": pulse,
+        "slew_record": slew,
+        "d_zero_record": d_zero,
+    }
+    report = unread = unselected = None
+    try:
+        report = json.loads(delivered.text(out_dir / COVERAGE_REPORT))
+    except (OSError, ValueError) as exc:
+        unread = exc
+    records = overrides
+    try:
+        records = {
+            role: override or ROOT / report["sources"][role]
+            for role, override in overrides.items()
+        }
+    except (KeyError, TypeError) as exc:
+        unselected = exc
+    return Selection(report, unread, records, unselected)
+
+
 def validate_out_dir(
     out_dir: Path,
     timing: Path | None = None,
@@ -1239,18 +1294,21 @@ def validate_out_dir(
     cited as both the delay and the transition source -- is read once for
     both, each role still taking its own decks from that parse."""
     delivered = DeliveredFiles() if delivered is None else delivered
+    selection = select_records(out_dir, delivered, timing, pulse, slew, d_zero)
+    return validate_selected(out_dir, delivered, selection)
+
+
+def validate_selected(
+    out_dir: Path, delivered: DeliveredFiles, selection: Selection
+) -> tuple[list[str], str | None]:
+    """:func:`validate_out_dir` on one invocation's `selection`: the report
+    it parsed and the record it selected for each role."""
     report_path = out_dir / COVERAGE_REPORT
-    try:
-        report = json.loads(delivered.text(report_path))
-    except (OSError, ValueError) as exc:
-        return [f"{report_path}: {exc}"], None
+    if selection.unread is not None:
+        return [f"{report_path}: {selection.unread}"], None
+    report = selection.report
     sources = report.get("sources", {})
-    if not isinstance(sources, dict) or not {
-        "timing_record",
-        "pulse_record",
-        "slew_record",
-        "d_zero_record",
-    } <= set(sources):
+    if not isinstance(sources, dict) or not set(selection.records) <= set(sources):
         return [
             f"{report_path}: names no timing_record, slew_record, pulse_record and d_zero_record"
         ], None
@@ -1267,10 +1325,12 @@ def validate_out_dir(
 
     try:
         spec, (pins, directions) = spec_corners(), expected_pins()
-        timing_tables = parse(timing or ROOT / sources["timing_record"])
-        pulse_tables = parse(pulse or ROOT / sources["pulse_record"])
-        slew_tables = parse(slew or ROOT / sources["slew_record"])
-        d_zero_tables = parse(d_zero or ROOT / sources["d_zero_record"])
+        if selection.unselected is not None:
+            raise selection.unselected
+        timing_tables = parse(selection.records["timing_record"])
+        pulse_tables = parse(selection.records["pulse_record"])
+        slew_tables = parse(selection.records["slew_record"])
+        d_zero_tables = parse(selection.records["d_zero_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
@@ -1318,26 +1378,19 @@ def check_fresh(
     own citation, for all four alike (issue #940), so the selected input and
     the cited input cannot diverge."""
     delivered = DeliveredFiles() if delivered is None else delivered
+    selection = select_records(out_dir, delivered, timing, pulse, slew, d_zero)
+    return check_fresh_selected(out_dir, delivered, selection)
+
+
+def check_fresh_selected(
+    out_dir: Path, delivered: DeliveredFiles, selection: Selection
+) -> list[str]:
+    """:func:`check_fresh` on one invocation's `selection`: both generator
+    runs are given the record it selected for each role, under the flag that
+    is the role's own words. A role it selected none for -- no override, and
+    a missing or malformed report -- is left to the generator's default, and
+    the byte comparison fails on that report."""
     errors = []
-    selected = {
-        "--timing-record": timing,
-        "--pulse-record": pulse,
-        "--slew-record": slew,
-        "--d-zero-record": d_zero,
-    }
-    if None in selected.values():
-        # Follow the same cited records as validate_out_dir for every role not
-        # overridden: the report cites each under its flag's own words. The
-        # report's bytes are already cached during a --fresh CLI invocation.
-        try:
-            sources = json.loads(delivered.text(out_dir / COVERAGE_REPORT))["sources"]
-            selected = {
-                flag: override or ROOT / sources[flag[2:].replace("-", "_")]
-                for flag, override in selected.items()
-            }
-        except (OSError, ValueError, KeyError, TypeError):
-            # A missing or malformed report will fail the byte comparison.
-            pass
     with (
         tempfile.TemporaryDirectory() as first,
         tempfile.TemporaryDirectory() as second,
@@ -1345,9 +1398,9 @@ def check_fresh(
         runs = []
         for td in (first, second):
             cmd = [sys.executable, str(GENERATOR), "--out-dir", td]
-            for flag, override in selected.items():
-                if override is not None:
-                    cmd += [flag, str(override)]
+            for role, record in selection.records.items():
+                if record is not None:
+                    cmd += ["--" + role.replace("_", "-"), str(record)]
             proc = subprocess.run(cmd, capture_output=True, text=True)
             if proc.returncode != 0:
                 return [
@@ -1414,13 +1467,12 @@ def main(argv=None) -> int:
     )
     a = ap.parse_args(argv)
     delivered = DeliveredFiles()
-    errors, summary = validate_out_dir(
-        a.out_dir, a.timing_record, a.pulse_record, delivered, a.d_zero_record, slew=a.slew_record
+    selection = select_records(
+        a.out_dir, delivered, a.timing_record, a.pulse_record, a.slew_record, a.d_zero_record
     )
+    errors, summary = validate_selected(a.out_dir, delivered, selection)
     if a.fresh:
-        errors += check_fresh(
-            a.out_dir, a.timing_record, a.pulse_record, delivered, a.d_zero_record, slew=a.slew_record
-        )
+        errors += check_fresh_selected(a.out_dir, delivered, selection)
     for error in errors:
         print(f"FAIL: {error}")
     if errors:

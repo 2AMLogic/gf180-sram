@@ -16,7 +16,10 @@
 #   - a tracked gitlink (submodule): a clean submodule tree passes, a
 #     violation sorted after the gitlink is still reported (regression:
 #     $((10#-)) on the gitlink's size "-" used to abort enumeration and
-#     report PASS), and a truncated enumeration dies instead of passing.
+#     report PASS), and a truncated enumeration dies instead of passing,
+#   - a blob the gate cannot read (a corrupt one, a missing last one)
+#     dies with exit 2 instead of passing (issue #988),
+#   - a tracked .gitattributes NOT relabelling a binary as text.
 #
 # Fixtures and captured gate output live outside the repo under /tmp, at
 # $$-suffixed paths so concurrent runs cannot read each other's state;
@@ -64,6 +67,20 @@ expect_fail() {
         pass "$label"
     else
         fail "$label — failed as expected but output does not name '$want':"
+        sed 's/^/    /' "$OUT" >&2
+    fi
+}
+
+# expect_die <label> <fixture-dir> <expected-output-substring> [gate args...]
+# Exit 2 (no verdict), as opposed to expect_fail's "did not pass".
+expect_die() {
+    local label="$1" dir="$2" want="$3" rc=0
+    shift 3
+    (cd "$dir" && "$GATE" "$@" >"$OUT" 2>&1) || rc=$?
+    if (( rc == 2 )) && grep -qF -- "$want" "$OUT"; then
+        pass "$label"
+    else
+        fail "$label — want exit 2 naming '$want', got exit $rc; output:"
         sed 's/^/    /' "$OUT" >&2
     fi
 }
@@ -155,6 +172,11 @@ commit_fixture
 expect_ok "clean tree containing a tracked gitlink passes" "$FX" HEAD
 new_fixture
 git_add_submodule aaa-sub
+git config -f "$FX/.gitmodules" submodule.aaa-sub.ignore all
+commit_fixture
+expect_ok "clean tree whose .gitmodules ignores the gitlink passes" "$FX" HEAD
+new_fixture
+git_add_submodule aaa-sub
 mkdir -p "$FX/zzz-views"
 head -c $((9 * 1024 * 1024)) /dev/zero | tr '\0' 'a' > "$FX/zzz-views/huge.lef"
 commit_fixture
@@ -214,6 +236,41 @@ if (cd "$FX" && "$GATE" no-such-ref >/dev/null 2>&1); then
 else
     pass "nonexistent ref is rejected"
 fi
+
+echo "=== 10. unreadable blobs die instead of counting as text ==="
+# Regression (issue #988): a failed content read used to count as "text",
+# so a tracked binary the gate never read passed it.
+loose_object() { # loose_object <path>  (prints the object file of HEAD:<path>)
+    local oid
+    oid="$(git -C "$FX" rev-parse "HEAD:$1")"
+    echo "$FX/.git/objects/${oid:0:2}/${oid:2}"
+}
+new_fixture
+git -C "$FX" config core.looseCompression 0
+echo hello > "$FX/README.md"
+{ head -c 5000 /dev/zero | tr '\0' 'a'; printf '\0'; } > "$FX/lib.so"
+commit_fixture
+# Cut the (uncompressed) loose object before its NUL byte: the header, and
+# so ls-tree's size, still reads; the content read fails without having
+# produced the byte that makes the file binary.
+OBJ="$(loose_object lib.so)"
+chmod u+w "$OBJ"
+truncate -s 4096 "$OBJ"
+expect_die "binary whose content read fails dies" "$FX" "refusing to report a verdict on content that was not read" HEAD
+new_fixture
+echo a > "$FX/a.txt"
+echo z > "$FX/z.txt"
+commit_fixture
+OBJ="$(loose_object z.txt)"
+mv "$OBJ" "$FX/z-object.moved"
+expect_die "missing last blob dies and names path" "$FX" "z.txt has no readable size" HEAD
+
+echo "=== 11. a tracked .gitattributes cannot relabel a binary as text ==="
+new_fixture
+echo '*.so diff' > "$FX/.gitattributes"
+printf 'ELF\0' > "$FX/lib.so"
+commit_fixture
+expect_fail "binary with a 'diff' attribute still fires" "$FX" "lib.so is binary to Git" HEAD
 
 echo ""
 echo "repo-hygiene gate self-tests: $PASS passed, $FAIL failed"

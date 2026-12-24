@@ -424,25 +424,6 @@ def unit_failure_reasons(unit):
     return reasons
 
 
-def resolve_run_dir(report, outdir=None):
-    """The directory a deck report's relative unit streams resolve against:
-    `outdir` when given, else the report's own `outdir` while klt kept it a
-    string. A run directory outside the checkout is redacted to
-    `{"path": null, "scope": "external"}`, and such a report names none --
-    the working directory is not a stand-in for the run's, so refuse (issue
-    #886) rather than grade against whatever the caller happens to be in.
-    """
-    if outdir:
-        return outdir
-    declared = report.get("outdir")
-    if isinstance(declared, str) and declared:
-        return declared
-    raise ValueError(
-        f"the report names no run directory (outdir: {json.dumps(declared)}); "
-        "pass the run directory with --outdir DIR"
-    )
-
-
 def reduce_report(family, request, report, *, outdir=None):
     """Regroup a deck report into per-level `(index, seed, outcome)` draws.
 
@@ -460,7 +441,7 @@ def reduce_report(family, request, report, *, outdir=None):
     meta = request.get("x_gf180_sram_adapter") or {}
     manifest = meta.get("units") or []
     composed = meta.get("composed_deck_sha256") or None
-    base = Path(resolve_run_dir(report, outdir))
+    base = Path(da.resolve_run_dir(report, outdir))
 
     coverage_errors = []
     if meta.get("campaign") != CAMPAIGN or meta.get("family") != family:
@@ -709,7 +690,7 @@ def main(argv=None):
         print(f"not a {CAMPAIGN} request: {args.request}", file=sys.stderr)
         return 2
     try:
-        outdir = resolve_run_dir(report, args.outdir)
+        outdir = da.resolve_run_dir(report, args.outdir)
     except ValueError as exc:
         print(f"{args.report}: {exc}", file=sys.stderr)
         return 2

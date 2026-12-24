@@ -591,7 +591,9 @@ def test_reducer_direct():
         check("RESULT-ERROR preserved verbatim in reasons",
               all("RESULT-ERROR: write_trip_voltage -- x" in c["reasons"] for c in r["corners"]))
         check("RESULT-ERROR line is not a RESULT line", all(c["result_lines"] == [] for c in r["corners"]))
-    check("non-deck report => OPEN", da.reduce_report("write-margin", {"mode": "corners"})["overall"] == "OPEN")
+    with tempfile.TemporaryDirectory() as td:
+        check("non-deck report => OPEN",
+              da.reduce_report("write-margin", {"mode": "corners"}, outdir=td)["overall"] == "OPEN")
 
 
 def test_reducer_snm():
@@ -1034,6 +1036,13 @@ def _snm_cli(*argv):
     return p.returncode, p.stdout, p.stderr
 
 
+def _cli(*argv, cwd=None):
+    """deck_adapter.py as a real process: (exit status, stdout, stderr)."""
+    cmd = [sys.executable, "-X", "utf8", str(REPO / "sim/lib/deck_adapter.py"), *map(str, argv)]
+    p = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd)
+    return p.returncode, p.stdout, p.stderr
+
+
 def _snm_argv(paths, label):
     return (["--pair"] if len(paths) == 2 else []) + [*paths, label]
 
@@ -1250,7 +1259,8 @@ def test_mc_reduce_fails_closed():
         r = da.reduce_mc_report(fam, req, rep, outdir=rd)
         check("mc unexpected id => OPEN", r["overall"] == "OPEN" and any("unexpected" in e for e in r["coverage_errors"]))
     with tempfile.TemporaryDirectory() as rd:
-        check("mc non-deck report => OPEN", da.reduce_mc_report(fam, req, {"mode": "corners"})["overall"] == "OPEN")
+        check("mc non-deck report => OPEN",
+              da.reduce_mc_report(fam, req, {"mode": "corners"}, outdir=rd)["overall"] == "OPEN")
     with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
         sreq = _mc_build("read-snm", bd)
         sid = sreq["x_gf180_sram_adapter"]["units"][1]["id"]
@@ -1487,6 +1497,99 @@ def test_spiceinit_cli_matches_constant():
           out.stdout[:80].decode("utf-8", errors="replace"))
 
 
+def _decoy_cwd(root, rep):
+    """A working directory that is not the run's, holding a `RESULT:` stream
+    for every unit of `rep`: what the working directory must never stand in
+    for. NOT a measurement."""
+    for unit in rep["units"]:
+        d = root / unit["id"]
+        d.mkdir(parents=True)
+        (d / "stdout.bin").write_bytes(b"RESULT: write_trip_voltage_v = 9.99\n")
+    return root
+
+
+def _check_no_run_dir(verb, *argv, cwd, report, label):
+    rc, so, se = _cli(verb, *argv, report, cwd=cwd)
+    shown = so + se
+    check(f"{verb} {label} outdir => exit 2", rc == 2, f"rc={rc}")
+    check(f"{verb} {label} outdir => no traceback", "Traceback" not in shown, shown)
+    check(f"{verb} {label} outdir => diagnostic names --outdir DIR",
+          "--outdir DIR" in shown and str(report) in shown, shown)
+    check(f"{verb} {label} outdir => nothing reduced", "overall:" not in shown and "9.99" not in shown, shown)
+
+
+def test_redacted_outdir():
+    """klt rewrites a run directory outside the checkout to
+    `{"path": null, "scope": "external"}` (issue #886), and a report can
+    carry no `outdir` at all. Without `--outdir` such a report names no run
+    directory: `reduce` and `mc-reduce` must say so, name `--outdir DIR` and
+    exit 2 without a traceback -- never resolve the units' relative streams
+    against the working directory, which is not the run's. An explicit
+    directory, or a report that still carries its string path, reduces as
+    before."""
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "out"
+        rep = _stub_report("write-margin", out)
+        redacted = dict(rep, outdir={"path": None, "scope": "external"})
+        absent = {k: v for k, v in rep.items() if k != "outdir"}
+        report = Path(td) / "report.json"
+        cwd = _decoy_cwd(Path(td) / "cwd", rep)
+
+        for label, bad in (("redacted", redacted), ("absent", absent)):
+            report.write_text(json.dumps(bad))
+            _check_no_run_dir("reduce", "write-margin", cwd=cwd, report=report, label=label)
+
+        report.write_text(json.dumps(redacted))
+        rc, so, se = _cli("reduce", "write-margin", report, "--outdir", out)
+        check("reduce --outdir with redacted report => recorded", rc == 0 and "overall: recorded" in so, so + se)
+
+        report.write_text(json.dumps(rep))
+        rc, so, se = _cli("reduce", "write-margin", report, cwd=cwd)
+        check("reduce string outdir without --outdir => recorded", rc == 0 and "overall: recorded" in so, so + se)
+        check("reduce string outdir reads the run's streams, not the working directory's", "9.99" not in so, so)
+
+        for label, bad in (("redacted", redacted), ("absent", absent)):
+            try:
+                da.reduce_report("write-margin", bad)
+            except ValueError as exc:
+                check(f"reduce_report {label} outdir => names --outdir DIR", "--outdir DIR" in str(exc), str(exc))
+            else:
+                check(f"reduce_report {label} outdir => refuses", False, "accepted")
+        res = da.reduce_report("write-margin", rep)
+        check("reduce_report reads a string outdir", res["overall"] == "recorded", str(res["coverage_errors"]))
+
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd, tempfile.TemporaryDirectory() as dd:
+        req = _mc_build("write-margin", bd)
+        rep = _mc_stub("write-margin", req, rd)
+        redacted = dict(rep, outdir={"path": None, "scope": "external"})
+        absent = {k: v for k, v in rep.items() if k != "outdir"}
+        request, report = Path(rd) / "request.json", Path(rd) / "report.json"
+        request.write_text(json.dumps(req))
+        cwd = _decoy_cwd(Path(dd), rep)
+
+        for label, bad in (("redacted", redacted), ("absent", absent)):
+            report.write_text(json.dumps(bad))
+            _check_no_run_dir("mc-reduce", "write-margin", request, cwd=cwd, report=report, label=label)
+
+        report.write_text(json.dumps(redacted))
+        rc, so, se = _cli("mc-reduce", "write-margin", request, report, "--outdir", rd)
+        check("mc-reduce --outdir with redacted report => recorded", rc == 0 and "overall: recorded" in so, so + se)
+
+        report.write_text(json.dumps(rep))
+        rc, so, se = _cli("mc-reduce", "write-margin", request, report, cwd=cwd)
+        check("mc-reduce string outdir without --outdir => recorded", rc == 0 and "overall: recorded" in so, so + se)
+        check("mc-reduce string outdir reads the run's streams, not the working directory's", "9.99" not in so, so)
+
+        for label, bad in (("redacted", redacted), ("absent", absent)):
+            try:
+                da.reduce_mc_report("write-margin", req, bad)
+            except ValueError as exc:
+                check(f"reduce_mc_report {label} outdir => names --outdir DIR", "--outdir DIR" in str(exc), str(exc))
+            else:
+                check(f"reduce_mc_report {label} outdir => refuses", False, "accepted")
+        res = da.reduce_mc_report("write-margin", req, rep)
+        check("reduce_mc_report reads a string outdir", res["overall"] == "recorded", str(res["coverage_errors"]))
+
 
 def main():
     for t in (test_corner_matrix, test_corner_inc_shape,
@@ -1504,7 +1607,8 @@ def main():
               test_snm_decode_error_keeps_caller_diagnostics,
               test_mc_reduce_fails_closed, test_mc_paired_streams_unopened,
               test_unit_stream_containment,
-              test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant):
+              test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant,
+              test_redacted_outdir):
         t()
     if FAILURES:
         for f in FAILURES[:10]:

@@ -191,7 +191,7 @@ python3 sim/lib/deck_adapter.py build <family> [--corner tt:25:3.30] \
 klt sim [--batch-set <requests> ...] --backend batch --wait-for-capacity 600 \
   -o <out> --report-out <out>/report.json
 python3 sim/lib/deck_adapter.py reduce <family> <out>/report.json \
-  --request <scratch>/<family>/request.json
+  --request <scratch>/<family>/request.json --outdir <out>
 ```
 
 Note the request lands *inside* its `--stage-dir`: `klt sim` resolves a deck

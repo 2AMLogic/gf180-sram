@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tests for the characterization report's record selection (issues #664,
-#669), for each campaign record being read once (#729), and for each
+#669), for each campaign record being read once (#729), for each
 27-corner record's provenance timestamp coming from the bytes its
-selection read (#763).
+selection read (#763), and for the introduction naming the PDK variant
+the selected records cite (#961).
 
 No ngspice, no PDK, no fleet, no scratch tree: every test runs
 `generate_report.main()` -- the entry point
@@ -90,6 +91,8 @@ CORNER_HEADINGS = {
     "#### Source records": "embedded",
 }
 CITED_CORNER_RECORD = re.compile(r"`(sim/[^`|/]+/records/[^`|/]+\.md)`")
+PDK_VARIANT = re.compile(r"gf180mcu[A-D]")
+HISTORICAL_PARAGRAPH = "**Historical PDK-variant correction"
 ROW_FAMILIES = {
     label: family
     for labels in (generate_report.WORST_CASE_ROWS, generate_report.signoff.FAMILY_LABELS)
@@ -348,6 +351,197 @@ class ProvenanceDatesTheSelectedContents(Report):
             report = self.render(select)
         self.assertEqual(reopened, [])
         self.assertEqual(report, COMMITTED_REPORT.read_text())
+
+
+class IntroductionAgreesWithTheRecordsOnPdkVariant(Report):
+    """The introduction's PDK variant is the one the selected records cite
+    (#961). The introduction is fixed text, and the records it introduces
+    are replaced as claims are re-qualified: it went on saying that every
+    record cites `gf180mcuC` after all eight selected records cited
+    `gf180mcuD`, so one page named two variants for the same runs. The
+    introduction now sends the reader to each record's own `PDK` field and
+    keeps the 2026-08-19 correction in a paragraph labelled historical;
+    outside that paragraph it may name only the variant the selected
+    records cite."""
+
+    def selected_record_variants(self) -> dict[str, set[str]]:
+        """{record: the PDK variants its `PDK` field names} for the five
+        27-corner records and three campaign records the report selects."""
+        variants: dict[str, set[str]] = {}
+        for records_dir, claim in CORNER_LOOKUPS + MC_LOOKUPS:
+            record = SELECT_LATEST(records_dir, claim)
+            fields = generate_report.parse_fields(
+                generate_report.signoff.decode_record(record.data)
+            )
+            variants[generate_report.rel(record.path)] = set(
+                PDK_VARIANT.findall(fields.get("PDK", ""))
+            )
+        return variants
+
+    def test_each_selected_record_names_one_variant_in_its_pdk_field(self):
+        for record, variants in self.selected_record_variants().items():
+            with self.subTest(record=record):
+                self.assertEqual(len(variants), 1, variants)
+
+    def test_only_the_historical_paragraph_names_another_variant(self):
+        introduction = self.render(SELECT_LATEST).split("\n## ", 1)[0]
+        named = {
+            variant
+            for paragraph in introduction.split("\n\n")
+            if not paragraph.startswith(HISTORICAL_PARAGRAPH)
+            for variant in PDK_VARIANT.findall(paragraph)
+        }
+        cited = set().union(*self.selected_record_variants().values())
+        self.assertEqual(named, cited)
+
+
+def control_record(rows: list[tuple[str, str, str]]) -> str:
+    """A campaign record reduced to the one table mc_anchor() reads:
+    (corner, distinct control value(s) as the record prints them, verdict)."""
+    table = "\n".join(
+        f"| `{corner}` | 4 | 0 | {values} | {verdict} |"
+        for corner, values, verdict in rows
+    )
+    return (
+        "# MC/yield record `20990101-000000-0000000`\n"
+        "\n"
+        "## Determinism control (mismatch off)\n"
+        "\n"
+        "| Corner | N | errored | distinct value(s) (V) | verdict |\n"
+        "|---|---|---|---|---|\n"
+        f"{table}\n"
+        "\n"
+        "## Negative control\n"
+    )
+
+
+class ControlsAreComparedWithTheCornerRecord(unittest.TestCase):
+    """A campaign's `PINNED` verdict says only that its mismatch-off draws
+    agreed with each other; the minter never looks at the 27-corner record.
+    So a campaign could sit beside a deterministic row taken on a different
+    fixture and still read `PINNED` at every corner -- which is what the
+    write-margin row did once the bitcell VSS was grounded for the sweep
+    and not yet for the campaign (#963). The report makes the comparison
+    itself, from the two records it already cites, and says where the
+    27-corner limiting corner falls outside the sampled subset."""
+
+    SWEEP = {
+        "ff_125c_2.97v": 1.72156,
+        "ss_-40c_2.97v": 1.33762,
+        "ss_25c_2.97v": 1.35883,
+        "tt_-40c_3.63v": 2.035891,
+    }
+
+    def anchor(self, rows, sweep=None):
+        return generate_report.mc_anchor(
+            control_record(rows), self.SWEEP if sweep is None else sweep
+        )
+
+    def test_controls_equal_at_the_precision_the_record_prints(self):
+        anchor = self.anchor([
+            ("ff_125c_2.97v", "1.72156", "PINNED"),
+            # the record prints six significant figures of 2.035891
+            ("tt_-40c_3.63v", "2.03589", "PINNED"),
+        ])
+        self.assertEqual(anchor["corners"], ["ff_125c_2.97v", "tt_-40c_3.63v"])
+        self.assertEqual(anchor["differing"], [])
+
+    def test_a_pinned_control_on_another_fixture_differs(self):
+        anchor = self.anchor([
+            ("ff_125c_2.97v", "1.64053", "PINNED"),
+            ("ss_25c_2.97v", "1.35883", "PINNED"),
+        ])
+        self.assertEqual(anchor["differing"], ["ff_125c_2.97v"])
+
+    def test_an_unpinned_or_missing_control_differs(self):
+        anchor = self.anchor([
+            ("ff_125c_2.97v", "1.72156, 1.72157", "**NOT PINNED**"),
+            ("ss_25c_2.97v", "(none)", "PINNED"),
+        ])
+        self.assertEqual(anchor["differing"], ["ff_125c_2.97v", "ss_25c_2.97v"])
+
+    def test_a_corner_the_sweep_left_open_differs(self):
+        anchor = self.anchor(
+            [("ff_125c_2.97v", "1.72156", "PINNED")], sweep={"ff_125c_2.97v": None}
+        )
+        self.assertEqual(anchor["differing"], ["ff_125c_2.97v"])
+
+    def test_limiting_corner_outside_the_subset_is_reported_with_the_lowest_sampled(self):
+        anchor = self.anchor([
+            ("ff_125c_2.97v", "1.72156", "PINNED"),
+            ("ss_25c_2.97v", "1.35883", "PINNED"),
+        ])
+        self.assertEqual(anchor["limiting"], ("ss_-40c_2.97v", 1.33762))
+        self.assertFalse(anchor["limiting_sampled"])
+        self.assertEqual(anchor["lowest_sampled"], ("ss_25c_2.97v", 1.35883))
+
+    def test_limiting_corner_inside_the_subset(self):
+        anchor = self.anchor([
+            ("ss_-40c_2.97v", "1.33762", "PINNED"),
+            ("ss_25c_2.97v", "1.35883", "PINNED"),
+        ])
+        self.assertTrue(anchor["limiting_sampled"])
+        self.assertEqual(anchor["lowest_sampled"], anchor["limiting"])
+
+    def test_an_anchored_campaign_that_samples_the_limiting_corner_needs_no_note(self):
+        anchor = self.anchor([("ss_-40c_2.97v", "1.33762", "PINNED")])
+        self.assertEqual(
+            generate_report.mc_anchor_notes("Write margin", anchor, "RID"), []
+        )
+
+    def test_differing_controls_are_named_with_the_record_they_miss(self):
+        anchor = self.anchor([
+            ("ss_-40c_2.97v", "1.64053", "PINNED"),
+            ("ss_25c_2.97v", "1.35883", "PINNED"),
+        ])
+        (note,) = generate_report.mc_anchor_notes("Write margin", anchor, "RID")
+        self.assertIn("1 of 2 sampled corners", note)
+        self.assertIn("`RID`", note)
+        self.assertIn("`ss_-40c_2.97v`", note)
+        self.assertNotIn("`ss_25c_2.97v`", note)
+
+    def test_an_unsampled_limiting_corner_is_named_with_its_value(self):
+        anchor = self.anchor([
+            ("ff_125c_2.97v", "1.72156", "PINNED"),
+            ("ss_25c_2.97v", "1.35883", "PINNED"),
+        ])
+        (note,) = generate_report.mc_anchor_notes("Write margin", anchor, "RID")
+        self.assertIn("`ss_-40c_2.97v` (1.337620 V)", note)
+        self.assertIn("not one of the 2 sampled corners", note)
+        self.assertIn("minimum Cpk above does not describe it", note)
+        self.assertIn("1.358830 V at `ss_25c_2.97v`", note)
+
+
+class CommittedCampaignsStateTheirAnchor(Report):
+    """Over the committed records: the summary row of each campaign carries
+    the count the comparison gives, and the notes under the table are the
+    ones the comparison produces -- none hand-written, none keyed to a
+    record ID."""
+
+    def test_summary_rows_and_notes_follow_the_comparison(self):
+        report = self.render(SELECT_LATEST)
+        evidence = generate_report.signoff.load_evidence(generate_report.REPO_ROOT)
+        summary = report.split("## Monte Carlo / yield summary (9-corner subset)\n", 1)[1]
+        summary = summary.split("\n### ", 1)[0]
+        for (records_dir, claim), (slug, _claim, label) in zip(
+            MC_LOOKUPS, generate_report.MC_MEASUREMENTS
+        ):
+            record = SELECT_LATEST(records_dir, claim)
+            anchor = generate_report.mc_anchor(
+                generate_report.signoff.decode_record(record.data),
+                evidence.values[slug],
+            )
+            (row,) = [
+                ln for ln in summary.splitlines() if ln.startswith(f"| {label} |")
+            ]
+            total = len(anchor["corners"])
+            equal = total - len(anchor["differing"])
+            self.assertIn(f"| {equal}/{total} |", row)
+            for note in generate_report.mc_anchor_notes(
+                label, anchor, evidence.records[slug].path.stem
+            ):
+                self.assertIn(note, summary)
+        self.assertNotIn("floating", summary)
 
 
 if __name__ == "__main__":
