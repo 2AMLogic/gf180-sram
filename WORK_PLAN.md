@@ -5,24 +5,24 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-23T17:03:15Z (snapshot; compare against live labels)_
+_Generated: 2026-12-24T07:48:45Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#949**: docs: record chip-level density closure with a fill-area estimate *(held: champion merge-risk hold)*
+_None._
 
 ## Very Important
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#939**: Re-collect macro timing and minimum clock pulse on the committed netlist and regenerate the Liberty views
+_None._
 
 ## Important
 
 `loom:important`; taken before unlabelled work.
 
-- **#861**: Record chip-level density closure and the integrator obligations for the macro (8 native-deck density violations)
+_None._
 
 ## Ready
 
@@ -41,8 +41,6 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-- **#861**: Record chip-level density closure and the integrator obligations for the macro (8 native-deck density violations)
-- **#939**: Re-collect macro timing and minimum clock pulse on the committed netlist and regenerate the Liberty views
 
 ## PRs Awaiting Review
 
@@ -54,16 +52,13 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#949**: docs: record chip-level density closure with a fill-area estimate — closes #861 *(held: champion merge-risk hold)*
+- **#996**: chore(loom): resync installed Loom to v0.20.176
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
 - **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact) *(curated)*
-- **#285**: T1 item 4 (LVS): re-run array LVS under pinned klt 0.8.0 so its input binds a committed file (input_verified is null) *(curated)* *(held)*
-- **#861**: Record chip-level density closure and the integrator obligations for the macro (8 native-deck density violations) *(curated)*
-- **#939**: Re-collect macro timing and minimum clock pulse on the committed netlist and regenerate the Liberty views *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -71,6 +66,7 @@ Issues carrying `loom:curated`.
 - **#986**: Drop the unread full-array extraction (step 7) from the layout self-check *(hermit)* *(held)*
 - **#991**: Drop the unused --key and --limit-min overrides from mc-reduce *(hermit)* *(held)*
 - **#992**: Remove the Liberty checker's two test-only entry points (validate_out_dir, check_fresh) *(hermit)* *(held)*
+- **#995**: Replace the write-margin-only PEX delta script with the shared corner-record comparator *(hermit)* *(held)*
 
 ## Epics
 
@@ -80,15 +76,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
-| Very important | 1 |
-| Important | 1 |
+| Operator merge-risk holds | 0 |
+| Very important | 0 |
+| Important | 0 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 3 |
-| Held, no other bucket | 2 |
+| In Progress (`loom:building`) | 1 |
+| Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
-| Curated | 4 |
-| Architect / Hermit proposals | 4 |
+| Curated | 1 |
+| Architect / Hermit proposals | 5 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
