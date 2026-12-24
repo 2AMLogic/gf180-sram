@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "e4949bb9fec9d6d2f88e9058f7dc43cf88cad2a0bac16e0a25f00df2cadf8266",
+      "size": 6268,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1089+g2f405e20e83a",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "be1ab6ca9791feedf38be2d5c5fface30d60d1f9"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/e4/e4949bb9fec9d6d2f88e9058f7dc43cf88cad2a0bac16e0a25f00df2cadf8266",
+      "name": "bitcell-leakage/20261224-092138-be1ab6ca/klt-sim-report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "78e2abdb515b4e402a2a3a3b6325636ae321d3d37a6e0b2ac9cad791ce4a17fc",
+      "size": 814,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1089+g2f405e20e83a",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "be1ab6ca9791feedf38be2d5c5fface30d60d1f9"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/78/78e2abdb515b4e402a2a3a3b6325636ae321d3d37a6e0b2ac9cad791ce4a17fc",
+      "name": "bitcell-leakage/20261224-092138-be1ab6ca/request.json",
+      "media_type": "application/json"
+    }
+  ]
+}
