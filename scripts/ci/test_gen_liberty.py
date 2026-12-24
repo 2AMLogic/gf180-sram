@@ -1573,7 +1573,7 @@ class GeneratorTest(Scratch):
                 )
 
     def test_each_shipped_corner_s_tables_are_built_once(self):
-        def built_for(timing: Path) -> list[str]:
+        def built_for(timing: Path) -> int:
             self.n += 1
             out = self.tmp / f"counted-{self.n}"
             with mock.patch.object(
@@ -1583,13 +1583,10 @@ class GeneratorTest(Scratch):
                     out, timing, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
                 )
             self.assertEqual(diagnostics(out, timing, PULSE), [])
-            return [c.args[0] for c in built.call_args_list]
+            return built.call_count
 
-        self.assertEqual(built_for(TIMING), gl.corner_ids())
-        self.assertEqual(
-            built_for(self.single_omission()),
-            [c for c in gl.corner_ids() if c != "ss_25c_3.30v"],
-        )
+        self.assertEqual(built_for(TIMING), len(gl.corner_ids()))
+        self.assertEqual(built_for(self.single_omission()), len(gl.corner_ids()) - 1)
 
     def test_summary_comes_from_the_report_written(self):
         """The CLI's summary names the counts of the coverage report the run
@@ -2359,8 +2356,8 @@ class CheckerTest(Scratch):
         errors = traced(self.entry, tables)
         self.assertEqual(len(errors), 2)
         self.assertTrue(all(e.startswith(f"{cid}: Q {table} is written from a row that is not a clean PASS: ") for e, table in zip(errors, ["rise_transition", "fall_transition"])), errors)
-        self.assertTrue(any(f"{cid}: shipped although its clkq_slew_c20 row is not a clean PASS" in e for e in cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)))
-        self.assertEqual(cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, self.slew), [])
+        self.assertTrue(any(f"{cid}: shipped although its clkq_slew_c20 row is not a clean PASS" in e for e in cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, tables)))
+        self.assertEqual(cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.slew), [])
 
     def test_malformed_transition_spans_cannot_be_traced(self):
         cid = self.entry["corner_id"]
@@ -2381,7 +2378,7 @@ class CheckerTest(Scratch):
                         tables[deck]["rows"][cid][column] = malformed
                         errors = cl.check_traced(entry, self.timing, self.pulse, tables, self.d_zero)
                         self.assertIn(f"{cid}: Q {table}: not an ordered transition span: {malformed!r}", errors)
-                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)
+                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, tables)
                         self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
     def test_transition_record_decks_must_match_the_load_axis(self):

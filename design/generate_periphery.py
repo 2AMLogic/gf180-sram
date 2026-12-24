@@ -445,7 +445,7 @@ def ctrl():
     return c
 
 
-def top(array_pins):
+def top():
     ins = ["A[7:0]", "CEN", "GWEN", "CLK", "D[31:0]", "WEN[31:0]"]
     c = Cell("sram_256x32", ins, ["Q[31:0]"])
     V = dict(VDD="VDD", VSS="VSS")
@@ -541,7 +541,7 @@ def main(argv=None):
 
     cells = build()
     arr = array_cell()
-    t = top(None)
+    t = top()
     allcells = cells + [t]
     symcache = {}
     for cell in cells + [arr, t]:

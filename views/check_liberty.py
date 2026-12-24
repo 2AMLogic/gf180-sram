@@ -1140,13 +1140,7 @@ def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
     return errors
 
 
-def check_coverage(
-    report: dict,
-    lib_dir: Path,
-    timing: RecordTables,
-    pulse: dict[str, dict],
-    slew: RecordTables,
-) -> list[str]:
+def check_coverage(report: dict, lib_dir: Path, timing: RecordTables, slew: RecordTables) -> list[str]:
     """The report is the ratified matrix split once each into shipped corners
     with a file and omitted corners with their rows' own text."""
     errors = []
@@ -1334,7 +1328,7 @@ def validate_selected(
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
-    errors += check_coverage(report, out_dir / LIB_SUBDIR, timing_tables, pulse_tables, slew_tables)
+    errors += check_coverage(report, out_dir / LIB_SUBDIR, timing_tables, slew_tables)
     for entry in report.get("shipped", []):
         path = out_dir / str(entry.get("file", ""))
         try:

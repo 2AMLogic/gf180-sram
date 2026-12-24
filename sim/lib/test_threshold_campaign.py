@@ -132,7 +132,6 @@ def test_levels_rule():
 
 def test_plan_identity():
     cids, manifest = tc.plan(
-        "sa-offset",
         CORNERS,
         LEVELS,
         n=3,

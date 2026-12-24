@@ -506,8 +506,8 @@ def variant_request(variant: str, corner: str) -> dict:
     return req
 
 
-def generated_variants(root=HERE) -> dict:
-    """Every file `gen-variant` writes, keyed by path relative to `root`."""
+def generated_variants() -> dict:
+    """Every file `gen-variant` writes, keyed by path relative to the output directory."""
     out = {}
     for v in VARIANTS:
         out[f"{VARIANT_DIR}/{v}/sram_256x32.noarray.{v}.spice"] = variant_dut(v)
@@ -1062,7 +1062,7 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "gen-variant":
         drift = False
-        for rel, text in generated_variants(Path(a.out_dir)).items():
+        for rel, text in generated_variants().items():
             path = Path(a.out_dir) / rel
             if a.check:
                 same = path.is_file() and path.read_text() == text

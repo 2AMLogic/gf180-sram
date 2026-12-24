@@ -168,7 +168,6 @@ SCHEMA = "gf180-sram/liberty-coverage/2"
 CLKQ_LOAD_PF = {"clkq_c20": "0.020", "clkq_c100": "0.100"}
 # The transition decks (issue #838), in the delay decks' load order.
 SLEW_DECKS = ("clkq_slew_c20", "clkq_slew_c100")
-SLEW_TABLES = ("rise_transition", "fall_transition")
 ARC_TITLE = {
     "arc_a_r": "A (read, GWEN=1)",
     "arc_a_w": "A (write, GWEN=0)",
@@ -1002,7 +1001,7 @@ def number(text: str) -> str:
     return f"{d:f}" if d == d.to_integral() else f"{d.normalize():f}"
 
 
-def corner_tables(cid: str, entry: dict) -> list[dict]:
+def corner_tables(entry: dict) -> list[dict]:
     """Every table of one corner's cell as a flat, ordered list of entries
     {pin, timing_type, when, table, values, record, record_file, deck}: the
     shape the cell is written from and the coverage report records. `values`,
@@ -1428,7 +1427,7 @@ def generate_views(
             f"design/check_macro_pins.py: bus widths are no longer A 8, D/WEN/Q 32: {widths}"
         )
     area = lef_area(lef_path)
-    per_corner = {cid: corner_tables(cid, entry) for cid, entry in values.items()}
+    per_corner = {cid: corner_tables(entry) for cid, entry in values.items()}
     coverage = coverage_report(
         provenance, per_corner, missing, interface, area, sources, zero_unmeasured
     )

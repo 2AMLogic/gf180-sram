@@ -99,7 +99,6 @@ PROVENANCE_FIELDS = (
 
 # (kind, sw_stat_mismatch); None = the caller's --nc-mismatch-scale.
 KINDS = (("mm", 1.0), ("ctrl", 0.0), ("nc", None))
-KIND_COUNTS = {"mm": "n", "ctrl": "n_control", "nc": "n_nc"}
 
 
 def level_tag(level_index):
@@ -123,7 +122,7 @@ def parse_levels(texts):
     return levels
 
 
-def plan(family, corner_specs, levels, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0):
+def plan(corner_specs, levels, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0):
     """`(corner ids, manifest)` over corner x level x kind x sample.
 
     Corner ids are recorded before the samples expand, and every entry's seed
@@ -223,7 +222,6 @@ def build_request(
         model_file = f"$PDK_ROOT/{da.MODEL_REL}"
 
     cids, manifest = plan(
-        family,
         corner_specs,
         levels,
         n=n,

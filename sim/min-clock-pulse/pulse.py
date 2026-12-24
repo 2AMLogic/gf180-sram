@@ -42,7 +42,7 @@ artifact:
 
 Everything else is `sim/macro-smoke/smoke.py`'s own unchanged stimulus,
 imported rather than copied (the `sim/access-power/access_power.py` pattern,
-#394): its `OPS` table, `FIRST_EDGE`/`TRISE`/`BL_STANDIN_FF` constants and
+#394): its `OPS` table, `FIRST_EDGE`/`TRISE` constants and
 the circuit body itself, `render_body()` (#837) -- same reduced two-row
 array, same 20 fF bit-line stand-in, same 7 sampled words, so results stay
 comparable with the 10/10 ns baseline. `pwl()` stays local because it
@@ -91,9 +91,7 @@ from klt_bench import base_request, grade_ops_corner, q_probes  # noqa: E402
 # varies stays local: `derived()` and `pwl()` below, and the banner, clock
 # and stimulus `gen_klt()` hands to that body.
 from smoke import (  # noqa: E402  (path-injected import, as access_power.py does)
-    BL_STANDIN_FF,
     FIRST_EDGE,
-    M32,
     OPS,
     TRISE,
     op_bits,
