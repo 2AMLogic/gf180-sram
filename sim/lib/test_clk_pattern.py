@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Offline contract tests for sim/clk-pattern/pattern.py (#1006).
+
+The fixtures here are synthetic klt-sim reports built from SCENARIOS; no
+fixture result is a measurement. Pinned:
+
+- the stated per-corner minimum pair is the one the committed min-clock-pulse
+  record's Result table states (parsed from that record, all 27 rows), and
+  the four pair variants partition the matrix the way the bench claims;
+- the per-cycle clock and stimulus are pulse.py's rule at a uniform shape:
+  a 10/10 ns schedule reproduces the committed macro-smoke `V1CLK` card and
+  `pulse.pwl`'s stimulus, and a pair variant's times are `pulse.derived()`;
+- the `phase` and `idle` schedules are the ones the decision record
+  describes, every sampled op has a probe inside its own high phase, and no
+  input transition leaves the low phase before its edge;
+- gen-klt regenerates the committed bodies and requests byte for byte;
+- the grader: PASS / FAIL / OPEN, a repeated corner_id refused (#839), and
+  `fold-pairs` reporting a corner whose stated pair was not run as MISSING.
+
+Run: python3 sim/lib/test_clk_pattern.py   (or via `npm run test`)
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+LIB = Path(__file__).resolve().parent
+sys.path.insert(0, str(LIB))
+sys.path.insert(0, str(LIB.parent / "macro-smoke"))
+sys.path.insert(0, str(LIB.parent / "min-clock-pulse"))
+sys.path.insert(0, str(LIB.parent / "clk-pattern"))
+
+import pattern  # noqa: E402
+import pulse  # noqa: E402
+import smoke  # noqa: E402
+from klt_bench import matrix_keys, report_label  # noqa: E402
+from repo_root import find_repo_root  # noqa: E402
+
+REPO = find_repo_root(Path(__file__))
+MIN_PULSE_RECORD = REPO / "sim/min-clock-pulse/records/20261222-123251-f385d44c.md"
+MACRO_SMOKE_BODY = REPO / "sim/macro-smoke/testbench/tb_macro_write_read.klt.spice"
+ROW = re.compile(r"^\| `(?P<label>[^`]+)` \| (?P<high>[\d.]+) ns[^|]*\| `[^`]*` \| (?P<low>[\d.]+) ns[^|]*\| `[^`]*` \|$")
+
+
+def recorded_pairs() -> dict:
+    """label -> (high, low) from the committed record's Result table."""
+    pairs = {}
+    for line in MIN_PULSE_RECORD.read_text().splitlines():
+        m = ROW.match(line)
+        if m:
+            pairs[m["label"]] = (float(m["high"]), float(m["low"]))
+    return pairs
+
+
+def vclk(body: str) -> str:
+    return next(l for l in body.splitlines() if l.startswith("V1CLK "))
+
+
+def content_lines(text: str) -> list[str]:
+    return [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("*")]
+
+
+def without_tail(text: str) -> list[str]:
+    """Content lines minus `pattern.TAIL`, which render_body writes before
+    its final `.option` card."""
+    lines = content_lines(text)
+    return lines[: -len(pattern.TAIL) - 1] + [lines[-1]]
+
+
+class StatedPairTest(unittest.TestCase):
+    def test_matches_the_committed_record_row_by_row(self):
+        recorded = recorded_pairs()
+        self.assertEqual(len(recorded), 27)
+        for p, v, t in matrix_keys():
+            label = report_label(p, v, t)
+            self.assertEqual(pattern.stated_pair(label), recorded[label], label)
+
+    def test_pair_variants_partition_the_matrix(self):
+        labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
+        seen = []
+        for label in labels:
+            tag = pulse.variant_tag(*pattern.stated_pair(label))
+            self.assertIn(tag, pattern.PAIRS, label)
+            if tag != pattern.ENVELOPE:
+                seen.append(label)
+                self.assertIn(label, pattern.stated_corners(tag))
+        self.assertEqual(sorted(seen), sorted(set(seen)))
+        self.assertEqual(len(seen), 26)
+        self.assertEqual(pattern.stated_corners(pattern.ENVELOPE), ["ss/2.970V/125C"])  # its one tight corner; its request runs all 27
+        for tag, (high, low) in pattern.PAIRS.items():
+            self.assertEqual(tag, pulse.variant_tag(high, low))
+            for label in pattern.stated_corners(tag):
+                self.assertEqual(pattern.stated_pair(label), (high, low))
+
+    def test_requests_carry_the_stated_corners(self):
+        counts = {tag: len(pattern.request(tag)["corners"].get("units", [])) for tag in pattern.PAIRS}
+        self.assertEqual(counts, {"h06_l04": 20, "h04_l04": 2, "h08_l04": 4, "h08_l06": 27})
+        for tag in ("phase", "idle"):
+            block = pattern.request(tag)["corners"]
+            n = len(block["process"]) * len(block["supply_v"]["vvdd"]) * len(block["temperature_c"])
+            self.assertEqual(n, 27, tag)
+
+
+class ScheduleTest(unittest.TestCase):
+    def test_uniform_10_10_is_the_macro_smoke_clock_and_stimulus(self):
+        rises, setups = [pulse.edge(i, 20.0) for i in range(len(smoke.OPS))], [6.0] * len(smoke.OPS)
+        self.assertEqual(pattern.clk_card(rises, [10.0] * len(rises)), vclk(MACRO_SMOKE_BODY.read_text()))
+        for sig, values in smoke.op_bits(smoke.OPS).items():
+            self.assertEqual(pattern.pwl(values, rises, setups), pulse.pwl(values, 20.0, 6.0, "1"), sig)
+
+    def test_pair_timing_is_pulse_derived(self):
+        for tag, (high, low) in pattern.PAIRS.items():
+            tm = pattern.timing(tag)
+            d = pulse.derived(high, low)
+            self.assertEqual(tm["rises"], [pulse.edge(i, d["PERIOD"]) for i in range(len(smoke.OPS))])
+            self.assertEqual(tm["samples"][1:], [d["SAMPLE"]] * (len(smoke.OPS) - 1))
+            self.assertEqual(tm["setups"][1:], [d["SETUP"]] * (len(smoke.OPS) - 1))
+            self.assertEqual(tm["end"], pulse.edge(len(smoke.OPS) - 1, d["PERIOD"]) + d["PERIOD"])
+            body = pattern.body(tag)
+            self.assertEqual(vclk(body), vclk(pulse.gen_klt(high, low)))
+            self.assertEqual(without_tail(body), content_lines(pulse.gen_klt(high, low)))
+
+    def test_one_body_one_v1clk_and_the_probes(self):
+        for tag in pattern.tags():
+            body = pattern.body(tag)
+            self.assertEqual(sum(l.startswith("V1CLK ") for l in body.splitlines()), 1, tag)
+            self.assertEqual(content_lines(body)[-len(pattern.TAIL) - 1:-1], pattern.TAIL, tag)
+            self.assertEqual(content_lines(body)[-1], ".option method=gear reltol=2e-3 abstol=1e-12 itl4=100", tag)
+
+    def test_phase_alters_exactly_four_phases(self):
+        sched = pattern.schedule("phase")
+        altered = [i for i, s in enumerate(sched) if s != (pattern.NORMAL, pattern.NORMAL)]
+        self.assertEqual(altered, [2, 3, 4, 6])
+        self.assertEqual([sched[i] for i in altered], [(8.0, 10.0), (10.0, 6.0), (10.0, 100.0), (100.0, 10.0)])
+        self.assertEqual(pattern.ops_of("phase"), list(smoke.OPS))
+        card = vclk(pattern.body("phase"))
+        for want in ("45n 0 45.1n 1 53n 1 53.1n 0 63n 0", "73n 1 73.1n 0 79n 0", "89n 1 89.1n 0 189n 0", "209.1n 1 309n 1 309.1n 0 319n 0"):
+            self.assertIn(want, card)
+
+    def test_idle_cycles_are_cen_high_and_unsampled(self):
+        ops = pattern.ops_of("idle")
+        self.assertEqual(ops[:8], list(smoke.OPS[:8]))
+        self.assertEqual(ops[13:], [smoke.OPS[9], ("read 3C after idle", 0, 1, 0x3C, 0x00000000, smoke.M32, 0x12345678)])
+        for label, op in zip([c[0] for c in pattern.IDLE_CYCLES], ops[8:13]):
+            self.assertEqual(op, (label, 1, 0, 0xA7, 0x00000000, 0x00000000, None))
+        sched = pattern.schedule("idle")
+        self.assertEqual([sched[i][0] for i in range(8, 13)], [0.5, 1.0, 10.0, None, 3.0])
+        self.assertEqual([sched[i][1] for i in range(8, 13)], [10.0, 1.0, 10.0, 10.0, 10.0])
+        card = vclk(pattern.body("idle"))
+        self.assertNotIn("195.1n", card)  # the no-edge cycle leaves CLK low from 187.6n to 207.5n
+        self.assertIn("187.5n 1 187.6n 0 207.5n 0 207.6n 1 210.5n 1", card)
+
+    def test_idle_cycles_change_no_input(self):
+        bits = smoke.op_bits(pattern.ops_of("idle"))
+        for i in range(9, 13):
+            self.assertFalse(any(v[i] != v[i - 1] for v in bits.values()), i)  # the 1 ns low before op 10 carries no transition
+
+    def test_probe_inside_high_and_inputs_inside_low(self):
+        for tag in pattern.tags():
+            tm, sched = pattern.timing(tag), pattern.schedule(tag)
+            for i, (high, _) in enumerate(sched):
+                if pattern.ops_of(tag)[i][6] is not None:
+                    self.assertIsNotNone(high, (tag, i))
+                    self.assertLess(tm["samples"][i], high, (tag, i))
+                    self.assertGreater(tm["samples"][i], 0.0, (tag, i))
+                setup = tm["setups"][i]
+                low_before = sched[i - 1][1] if i else smoke.FIRST_EDGE
+                self.assertGreaterEqual(setup, 0.0, (tag, i))
+                self.assertLess(setup, low_before, (tag, i))
+                changes = any(v[i] != v[i - 1] for v in smoke.op_bits(pattern.ops_of(tag)).values())
+                if changes:
+                    self.assertGreater(setup, 0.0, (tag, i))
+                if high is None:
+                    self.assertIsNone(tm["rises"][i], (tag, i))
+                    self.assertIsNone(pattern.ops_of(tag)[i][6], (tag, i))
+
+    def test_wlen_probes_count_active_cycles(self):
+        names = [m["name"] for m in pattern.wlen_measures("h06_l04")]
+        self.assertEqual([n for n in names if n.startswith("wlen_")], [f"wlen_op{i}" for i in (1, 2, 3, 4, 5, 6, 7, 9)])
+        self.assertEqual([m["spice"] for m in pattern.wlen_measures("h06_l04") if m["name"] == "clk_to_wlen_op9"],
+                         [".meas tran clk_to_wlen_op9 trig v(d_clk) val=0.5 rise=10 targ v(d_wlen) val=0.5 rise=8"])
+        self.assertEqual([m["name"] for m in pattern.wlen_measures("idle") if m["name"].startswith("wlen_")][-1], "wlen_op14")
+
+
+class GenKltTest(unittest.TestCase):
+    def test_gen_all_regenerates_the_committed_files(self):
+        for p in pattern.gen_all():
+            self.assertTrue(p.exists(), p)
+
+    def test_gen_all_is_idempotent(self):
+        before = {t: pattern.body(t) for t in pattern.tags()}
+        pattern.gen_all()
+        self.assertEqual(before, {t: pattern.body(t) for t in pattern.tags()})
+        self.assertEqual(json.loads((pattern.REQ_DIR / "clkpat_idle.json").read_text()), pattern.request("idle"))
+
+
+def stub_corner(label: str, vdd: float, case: str, tag: str) -> dict:
+    process, temp = label.split("/")[0], int(label.split("/")[2][:-1])
+    measurements = []
+    if case != "E":
+        for i, op in enumerate(pattern.ops_of(tag)):
+            if op[6] is None:
+                continue
+            for bit in range(32):
+                value = vdd if (op[6] >> bit) & 1 else 0.0
+                if (i, bit) == (3, 0) and case == "F":
+                    value = 0.0 if (op[6] >> bit) & 1 else vdd
+                if (i, bit) == (3, 0) and case == "U":
+                    value = vdd / 2
+                measurements.append({"name": f"q{bit}_op{i}", "value": value, "unit": "V", "status": "pass"})
+        if tag in pattern.PAIRS:
+            for i in (1, 2, 3, 4, 5, 6, 7, 9):
+                measurements.append({"name": f"wlen_op{i}", "value": 2.5e-9, "unit": "s", "status": "pass"})
+                measurements.append({"name": f"clk_to_wlen_op{i}", "value": 1.5e-9, "unit": "s", "status": "pass"})
+    return {
+        "corner_id": label,
+        "process": process,
+        "supply_v": {"vvdd": vdd},
+        "temperature_c": temp,
+        "status": "error" if case == "E" else "pass",
+        "measurements": measurements,
+        "diagnostics": [],
+    }
+
+
+def fixture(tag: str, cases: dict) -> dict:
+    return {
+        "schema_version": 3,
+        "netlist": {"path": f"sim/clk-pattern/testbench/tb_clkpat_{tag}.klt.spice", "scope": "repo"},
+        "status": "pass",
+        "corners": [stub_corner(lbl, 3.3, case, tag) for lbl, case in cases.items()],
+    }
+
+
+class GraderTest(unittest.TestCase):
+    def run_cmd(self, cmd, reports):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out):
+            paths = []
+            for k, rep in enumerate(reports):
+                p = Path(d) / f"{k}.json"
+                p.write_text(json.dumps(rep))
+                paths.append(p)
+            code = pattern.main([cmd] + [str(p) for p in paths])
+        return code, out.getvalue()
+
+    def test_check_klt_pass_fail_open(self):
+        status = {"P": "PASS", "F": "FAIL", "U": "FAIL", "E": "OPEN"}
+        for case, code in (("P", 0), ("F", 1), ("U", 1), ("E", 2)):
+            with self.subTest(case=case):
+                code_got, out = self.run_cmd("check-klt", [fixture("phase", {"tt/3.300V/25C": case})])
+                self.assertEqual(code_got, code)
+                self.assertIn(f"RESULT: tt/3.300V/25C phase {status[case]} (", out)
+                self.assertIn(f"RESULT: phase = {status[case]} over 1 corners", out)
+
+    def test_check_klt_refuses_repeated_corner(self):
+        rep = fixture("idle", {"tt/3.300V/25C": "P"})
+        rep["corners"] *= 2
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code, out = self.run_cmd("check-klt", [rep])
+        self.assertEqual(code, 1)
+        self.assertNotIn("RESULT:", out)
+        self.assertIn("appears 2 times", err.getvalue())
+
+    def test_check_klt_uses_each_variants_ops(self):
+        rep = fixture("idle", {"tt/3.300V/25C": "P"})
+        for c in rep["corners"]:
+            c["measurements"] = [m for m in c["measurements"] if not m["name"].endswith("_op13")]
+        code, out = self.run_cmd("check-klt", [rep])
+        self.assertEqual(code, 2)  # the idle bench's own read (op13) is unmeasured -> OPEN
+
+    def test_fold_pairs_missing_not_inferred(self):
+        reps = [
+            fixture("h06_l04", {"ff/2.970V/-40C": "P"}),
+            fixture("h04_l04", {"ff/3.300V/-40C": "P"}),
+            fixture("h08_l04", {"ss/2.970V/25C": "P"}),
+            fixture("h08_l06", {"ss/2.970V/125C": "P"}),
+        ]
+        code, out = self.run_cmd("fold-pairs", reps)
+        self.assertEqual(code, 2)
+        self.assertIn("PAIR: ff/2.970V/-40C stated=(6,4) variant=h06_l04 PASS wlen_min=2.500ns", out)
+        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS wlen_min=2.500ns", out)
+        self.assertIn("PAIR: ss/2.970V/125C stated=(8,6) variant=h08_l06 PASS wlen_min=2.500ns", out)
+        self.assertIn("PAIR: tt/3.300V/25C stated=(6,4) variant=h06_l04 MISSING (not run at this corner)", out)
+        self.assertIn("0 FAIL, 23 OPEN or MISSING", out)
+        self.assertNotIn("h08_l06 PASS", "".join(l for l in out.splitlines() if "tt/3.300V/25C" in l))
+
+    def test_fold_pairs_fail_and_refuse_pattern_report(self):
+        reps = [fixture("h08_l04", {"ss/2.970V/25C": "F"}), fixture("h08_l06", {"ss/2.970V/125C": "E"})]
+        code, out = self.run_cmd("fold-pairs", reps)
+        self.assertEqual(code, 1)
+        self.assertIn("variant=h08_l04 FAIL", out)
+        self.assertIn("variant=h08_l06 OPEN", out)
+        code, out = self.run_cmd("fold-pairs", [fixture("phase", {"tt/3.300V/25C": "P"})])
+        self.assertEqual(code, 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
