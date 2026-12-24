@@ -140,3 +140,15 @@ Ratified spec and decision records for this block.
   no blockage, no keep-out; the Liberty views carry no fill effect) from what
   is not (fill's effect on timing and margins; the foundry's requirements).
   No geometry, view, committed report or ratified value changes.
+- [`clock-pulse-bound-decision.md`](clock-pulse-bound-decision.md) —
+  resolves #1006: states, for the macro as delivered, the minimum `CLK` high
+  and low width an integrator may apply per corner (the `sim/min-clock-pulse`
+  record, which the Liberty `min_pulse_width` tables already carry), and
+  that the Liberty `setup_rising` / `hold_rising` arcs are the input timing
+  bound, with the unconstrained polarities and measurement limits listed.
+  The two minimums applied together, the wordline pulse at the minimum high
+  width, a `CEN`-high edge on its own and a single altered phase between
+  normal cycles are each named as not shown; `sim/clk-pattern/` is the bench
+  that closes them, and its single-corner probes are stored. The
+  minimum-pulse row stays *recorded, no pass threshold*; no ratified value
+  changes.

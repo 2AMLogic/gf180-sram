@@ -234,6 +234,11 @@ to make a failing corner disappear.
   "recorded, no pass threshold" rows. Additive only: it adds the "Recorded
   quantities" subsection above and changes no corner, axis, or Signoff
   threshold.
+- `spec/clock-pulse-bound-decision.md` — resolves #1006, the decision record
+  (proposed) stating which measured `CLK` widths and Liberty setup/hold arcs
+  are the bound an integrator may design against. The minimum clock pulse
+  row stays recorded with no pass threshold; changes no corner, axis, or
+  Signoff threshold.
 - `README.md`, "Target specification (DRAFT...)" section — the pre-existing
   draft table this record ratifies and supersedes.
 - `libs.ref/gf180mcu_fd_ip_sram/` under `~/.volare/gf180mcu{A,B,C,D}`
