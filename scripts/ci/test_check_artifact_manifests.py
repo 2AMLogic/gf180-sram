@@ -326,7 +326,7 @@ class WriterTests(unittest.TestCase):
         self.assertEqual(chk.check(self.repo), 0)
         summary = mpath.with_name("bench-run1.summary.md").read_text()
         self.assertIn("| `bench/run1/report.json` | 19 |", summary)
-        self.assertIn("| `out/stderr.bin` | 0 |", summary)  # empty: listed, not stored
+        self.assertIn("| `bench/run1/out/stderr.bin` | 0 |", summary)  # empty: listed, not stored
         self.assertIn("a re-run of the committed request", summary)
         self.assertNotIn(str(self.staged), summary)  # no host path
         manifest = json.loads(mpath.read_text())
@@ -351,6 +351,30 @@ class WriterTests(unittest.TestCase):
         self.store()
         with self.assertRaisesRegex(store.NotStored, "append-only"):
             self.store()
+
+    def test_bytes_the_repo_holds_are_refused_before_the_put(self):
+        # untracked counts: a just-minted snapshot is about to be committed
+        (self.repo / "snapshot.spice").write_bytes(b'{"status": "pass"}\n')
+        with mock.patch.object(store, "put_files") as put:
+            with self.assertRaisesRegex(store.NotStored, "also committed as snapshot.spice"):
+                self.store()
+        put.assert_not_called()
+        self.assertFalse((self.repo / "manifests").exists())
+
+    def test_skip_committed_stores_the_rest_and_passes_the_checker(self):
+        (self.staged / "deck.spice").write_bytes(BLOB)
+        (self.repo / "deck.spice").write_bytes(BLOB)
+        subprocess.run(["git", "-C", str(self.repo), "add", "deck.spice"], check=True)
+        mpath = self.store(skip_committed=True)
+        manifest = json.loads(mpath.read_text())
+        self.assertEqual([e["name"] for e in manifest["entries"]], ["bench/run1/report.json"])
+        self.assertIn(f"`{SHA}` (not stored: in git as `deck.spice`)",
+                      mpath.with_name("bench-run1.summary.md").read_text())
+        self.assertEqual(chk.check(self.repo), 0)
+
+    def test_broker_address_is_scrubbed_from_errors(self):
+        message = store._klt_error("cannot connect to 127.0.0.1:1 (http://127.0.0.1:1)")
+        self.assertNotIn("127.0.0.1", message)
 
     def test_every_file_empty_is_not_stored(self):
         shutil.rmtree(self.staged / "out")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Store a run's evidence bytes in the artifact store; commit manifest + summary.
 
-    python3 scripts/store_artifacts.py <bench> <run-id> <staged-dir> [--note LINE ...]
+    python3 scripts/store_artifacts.py <bench> <run-id> <staged-dir> [--skip-committed] [--note LINE ...]
     python3 scripts/store_artifacts.py --preflight
 
 Every regular file under <staged-dir> is stored with `klt artifact put` under
@@ -17,6 +17,12 @@ as a post-step of a sim/signoff runner once the run's outputs are staged:
 `sim/pex/write-margin/generate.sh` stores each leg's raw run outputs right
 after its record is minted, and `--preflight` is the same check a runner does
 first, so a run that could not be stored refuses before it costs fleet time.
+
+A staged file whose bytes are also a file of the repo (tracked, or untracked
+and not git-ignored, such as a freshly minted netlist snapshot) would fail the
+checker once committed, so it is refused before anything is put. With
+`--skip-committed` such a file is instead left out of the store and listed in
+the summary beside the repo path that holds its bytes.
 
 Fail closed: if $KLT_ARTIFACT_BROKER is unset, `klt` lacks `artifact put` or
 is older than klayout-tools 7e3561f (it would write bucket-naming uris), the
@@ -43,7 +49,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_artifact_manifests import manifest_problems  # noqa: E402
+from check_artifact_manifests import (  # noqa: E402
+    committed_message, manifest_problems, sha256_of, tracked_blobs)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRATCH = ".artifact-scratch"
@@ -80,7 +87,12 @@ def _run(cmd, **kw):
 
 def _klt_error(stderr: str) -> str:
     """`code: message` from klt's JSON error envelope, else the last stderr line.
-    klt keeps presigned URLs out of every message, so this is safe to repeat."""
+    klt keeps presigned URLs out of every message; the broker's own address,
+    which a connection failure can carry, is scrubbed here."""
+    broker = os.environ.get("KLT_ARTIFACT_BROKER", "")
+    for secret in (broker, broker.split("://")[-1].split("/")[0]):
+        if secret:
+            stderr = stderr.replace(secret, "<broker>")
     try:
         err = json.loads(stderr)["error"]
         return f"{err.get('code', 'error')}: {err.get('message', '')}".strip(": ")
@@ -212,6 +224,28 @@ def stage_files(staged: Path) -> list[Path]:
     return files
 
 
+def committed_copies(files: list[Path], repo: Path) -> dict[Path, str]:
+    """{staged file: repo path holding the same bytes}. Untracked files count:
+    what a runner has just minted is about to be committed."""
+    try:
+        by_size = tracked_blobs(repo, untracked=True)
+    except RuntimeError as exc:
+        raise NotStored(f"cannot compare the staged files with the repo: {exc}") from exc
+    cache: dict[str, str] = {}
+    copies = {}
+    for f in files:
+        sha, size = sha256_file(f)
+        if size == 0:
+            continue
+        for cand in by_size.get(size, []):
+            if cand not in cache:
+                cache[cand] = sha256_of(repo / cand)
+            if cache[cand] == sha:
+                copies[f] = cand
+                break
+    return copies
+
+
 def put_files(klt: str, files: list[Path], staged: Path, prefix: str,
               tmp_manifest: Path, repo: Path) -> dict:
     """Store every file in chunks of PUT_CHUNK through one merged manifest in
@@ -274,7 +308,7 @@ def _verify_report(stdout: str) -> str:
 
 
 def summary_markdown(bench: str, run_id: str, manifest: dict, empty: list[str],
-                     notes=()) -> str:
+                     notes=(), skipped=()) -> str:
     entries = manifest["entries"]
     total = sum(e["size"] for e in entries)
     producer = entries[0]["producer"]
@@ -307,25 +341,39 @@ def summary_markdown(bench: str, run_id: str, manifest: dict, empty: list[str],
     ]
     lines += [f"| `{e['name']}` | {e['size']} | `{e['sha256']}` |" for e in entries]
     lines += [f"| `{name}` | 0 | `{EMPTY_SHA256}` (empty, not stored) |" for name in empty]
+    lines += [f"| `{name}` | {size} | `{sha}` (not stored: in git as `{path}`) |"
+              for name, size, sha, path in skipped]
     return "\n".join(lines) + "\n"
 
 
-def store(klt: str, bench: str, run_id: str, staged: Path, repo: Path, notes=()) -> Path:
+def store(klt: str, bench: str, run_id: str, staged: Path, repo: Path, notes=(),
+          skip_committed: bool = False) -> Path:
     manifest_path = repo / MANIFEST_DIR / f"{bench}-{run_id}.manifest.json"
     summary_path = manifest_path.with_name(f"{bench}-{run_id}.summary.md")
     if manifest_path.exists() or summary_path.exists():
         raise NotStored(f"{manifest_path.name} already exists; run ids are append-only")
     files = stage_files(staged)
-    empty = [f.relative_to(staged).as_posix() for f in files if f.stat().st_size == 0]
+    prefix = f"{bench}/{run_id}"
+
+    def logical(f: Path) -> str:
+        return f"{prefix}/{f.relative_to(staged).as_posix()}"
+
+    empty = [logical(f) for f in files if f.stat().st_size == 0]
+    copies = committed_copies(files, repo)
+    if copies and not skip_committed:
+        problems = [committed_message(logical(f), path) for f, path in copies.items()]
+        raise NotStored("; ".join(problems[:5]) + " (--skip-committed leaves such files out)")
+    skipped = [(logical(f), *reversed(sha256_file(f)), path) for f, path in copies.items()]
+    files = [f for f in files if f not in copies]
     with tempfile.TemporaryDirectory(prefix="artifact-manifest-") as tmp:
         tmp_manifest = Path(tmp) / "m.manifest.json"
-        manifest = put_files(klt, files, staged, f"{bench}/{run_id}", tmp_manifest, repo)
+        manifest = put_files(klt, files, staged, prefix, tmp_manifest, repo)
         verify_stored(klt, tmp_manifest, repo)
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         with manifest_path.open("xb") as out, tmp_manifest.open("rb") as src:
             shutil.copyfileobj(src, out)
         with summary_path.open("x", encoding="utf-8") as out:
-            out.write(summary_markdown(bench, run_id, manifest, empty, notes))
+            out.write(summary_markdown(bench, run_id, manifest, empty, notes, skipped))
     return manifest_path
 
 
@@ -338,6 +386,8 @@ def main(argv=None) -> int:
                     help="one summary bullet about the run (repeatable)")
     ap.add_argument("--preflight", action="store_true",
                     help="only check that a run could be stored from here; write nothing")
+    ap.add_argument("--skip-committed", action="store_true",
+                    help="leave out files whose bytes the repo already holds, instead of refusing")
     args = ap.parse_args(argv)
     if args.preflight:
         if args.bench or args.run_id or args.staged:
@@ -349,6 +399,8 @@ def main(argv=None) -> int:
                   f"(fail closed): {exc}", file=sys.stderr)
             return EXIT_NOT_STORED
         print("OK: artifact store reachable; klt writes artifact:<key> uris")
+        print("note: not checked here: a store refuses staged bytes the repo also holds "
+              "unless given --skip-committed")
         return EXIT_OK
     if not (args.bench and args.run_id and args.staged):
         ap.error("bench, run-id and staged-dir are required (or --preflight)")
@@ -363,7 +415,8 @@ def main(argv=None) -> int:
         return EXIT_USAGE
     try:
         klt = preflight()
-        manifest = store(klt, args.bench, args.run_id, staged, REPO_ROOT, args.note)
+        manifest = store(klt, args.bench, args.run_id, staged, REPO_ROOT, args.note,
+                         skip_committed=args.skip_committed)
     except NotStored as exc:
         print(f"EVIDENCE NOT STORED -- nothing written (fail closed): {exc}", file=sys.stderr)
         return EXIT_NOT_STORED

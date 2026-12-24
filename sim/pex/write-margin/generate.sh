@@ -77,18 +77,25 @@ run_leg() {
   # Post-step (issue #262): the leg's raw run outputs -- what the minted
   # record's Result rows were graded from -- are stored, not committed. The
   # record id names the run, so the manifest sits beside its record.
-  mkdir -p "$scratch/store-$family/out"
-  cp "$scratch/$family/request.json" "$scratch/store-$family/request.json"
-  cp "$scratch/reduced-$family.json" "$scratch/store-$family/reduced.json"
-  cp "$scratch/report-$family.json" "$scratch/store-$family/klt-sim-report.json"
-  cp -R "$scratch/out-$family/." "$scratch/store-$family/out/"
-  python3 scripts/store_artifacts.py "$family" "$id" "$scratch/store-$family" \
-    --note "raw run outputs behind sim/pex/write-margin/records/$id.md ($leg leg of the by-hand PEX write-margin workflow, issue #95)" || {
-      echo "record $id was minted but its raw run outputs are NOT stored: do NOT commit it." >&2
-      echo "once the store is back, store $scratch/store-$family as run '$id' (manifests/README.md), then commit both." >&2
-      keep_scratch=1
-      exit 10
-    }
+  # Staging and storing are one guarded group: any failure after the mint,
+  # a copy included, keeps scratch and disowns the record. The outdir carries
+  # inputs the repo already holds (the staged DUT, the composed deck the mint
+  # snapshots), hence --skip-committed.
+  {
+    mkdir -p "$scratch/store-$family/out" &&
+    cp "$scratch/$family/request.json" "$scratch/store-$family/request.json" &&
+    cp "$scratch/reduced-$family.json" "$scratch/store-$family/reduced.json" &&
+    cp "$scratch/report-$family.json" "$scratch/store-$family/klt-sim-report.json" &&
+    cp -R "$scratch/out-$family/." "$scratch/store-$family/out/" &&
+    python3 scripts/store_artifacts.py "$family" "$id" "$scratch/store-$family" --skip-committed \
+      --note "raw run outputs behind sim/pex/write-margin/records/$id.md ($leg leg of the by-hand PEX write-margin workflow, issue #95)"
+  } || {
+    echo "record $id was minted but its raw run outputs are NOT stored: do NOT commit it." >&2
+    echo "once the cause is fixed, store $scratch/store-$family as run '$id' with --skip-committed (manifests/README.md), then commit both." >&2
+    echo "if staging itself failed, re-stage first from request, reduced, report and out-$family under $scratch." >&2
+    keep_scratch=1
+    exit 10
+  }
 }
 
 # record_id <mint-log> -- echo the id the minter announced. The minter

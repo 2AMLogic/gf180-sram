@@ -83,9 +83,10 @@ if tool == "klt":
         # what the real client brings home: the report, and a unit tree
         # under -o holding each unit's raw streams
         out = argv[argv.index("-o") + 1]
-        os.makedirs(os.path.join(out, "tt_25c_3.30v"), exist_ok=True)
-        with open(os.path.join(out, "tt_25c_3.30v", "stdout.bin"), "w") as unit:
-            unit.write("RESULT: wtv_v = 0.5\\n")
+        if os.environ.get("WM_NO_OUTDIR") != "1":
+            os.makedirs(os.path.join(out, "tt_25c_3.30v"), exist_ok=True)
+            with open(os.path.join(out, "tt_25c_3.30v", "stdout.bin"), "w") as unit:
+                unit.write("RESULT: wtv_v = 0.5\\n")
         with open(argv[argv.index("--report-out") + 1], "w") as report:
             report.write("{}")
     sys.exit(0)
@@ -258,9 +259,9 @@ class ControlFlow(Scratch):
             argv = call[1:]
             scratch = Path(argv[2]).parent
             self.assertEqual(argv[:3], [family, RECORD_IDS[family], str(scratch / f"store-{family}")])
-            self.assertEqual(argv[3], "--note")
-            self.assertIn(f"records/{RECORD_IDS[family]}.md", argv[4])
-            self.assertNotIn(str(scratch), argv[4], "the note must not name the host scratch path")
+            self.assertEqual(argv[3:5], ["--skip-committed", "--note"])
+            self.assertIn(f"records/{RECORD_IDS[family]}.md", argv[5])
+            self.assertNotIn(str(scratch), argv[5], "the note must not name the host scratch path")
         self.assertEqual(self.staged_trees(), {
             SCH: ["klt-sim-report.json", "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
             EXT: ["klt-sim-report.json", "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
@@ -302,6 +303,12 @@ class ControlFlow(Scratch):
                 scratch = Path(self.python_calls_to(STORE)[1][3]).parent
                 self.assertTrue(scratch.is_dir(), "the staged bytes a store retry needs were removed")
                 self.assertIn(f"scratch kept for a store retry: {scratch}", run.stderr)
+
+    def test_failed_staging_keeps_scratch_and_disowns_the_record(self):
+        run = self.generate(NO_OUTDIR="1")
+        self.assert_stopped(run, 10, "mint:sch", "do NOT commit")
+        kept = run.stderr.split("scratch kept for a store retry: ")[1].strip()
+        self.assertTrue(Path(kept, f"report-{SCH}.json").is_file())
 
     def test_failed_preflight_stops_before_the_extraction(self):
         run = self.generate(FAIL_STEP="preflight", FAIL_FAMILY="", FAIL_EXIT="10")

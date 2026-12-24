@@ -110,10 +110,13 @@ def manifest_problems(manifest) -> list[str]:
     return problems
 
 
-def tracked_blobs(repo: Path) -> dict[int, list[str]]:
-    """{size: [path, ..]} of tracked regular files outside manifests/."""
+def tracked_blobs(repo: Path, untracked: bool = False) -> dict[int, list[str]]:
+    """{size: [path, ..]} of tracked regular files outside manifests/; with
+    `untracked`, also of files that could be committed next (untracked and
+    not git-ignored)."""
+    which = ["--cached", "--others", "--exclude-standard"] if untracked else []
     try:
-        out = subprocess.run(["git", "-C", str(repo), "ls-files", "-z"],
+        out = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", *which],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              check=True).stdout
     except (OSError, subprocess.CalledProcessError) as exc:
@@ -138,6 +141,11 @@ def sha256_of(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def committed_message(label: str, path: str) -> str:
+    return (f"stored object {label} is also committed as {path}; stored evidence "
+            "bytes must not be committed (no blob fallback)")
 
 
 def check(repo: Path) -> int:
@@ -182,10 +190,8 @@ def check(repo: Path) -> int:
                     if cand not in cache:
                         cache[cand] = sha256_of(repo / cand)
                     if cache[cand] == entry["sha256"]:
-                        errors.append(
-                            f"{rel}: stored object {entry.get('name', entry['sha256'])} "
-                            f"is also committed as {cand}; stored evidence bytes must "
-                            "not be committed (no blob fallback)")
+                        label = entry.get("name", entry["sha256"])
+                        errors.append(f"{rel}: {committed_message(label, cand)}")
     if errors:
         print(f"FAIL: {len(errors)} stored-evidence manifest problem(s):", file=sys.stderr)
         for e in errors:

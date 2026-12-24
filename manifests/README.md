@@ -13,7 +13,9 @@ already committed (including the append-only `corners/*.log` and
    (or any directory outside the repo). For a `klt sim` run they are the
    report, the request as run and everything under the run's outdir. A
    zero-byte file (an empty `stderr.bin`) is listed in the summary, not
-   stored: the store takes at least one byte.
+   stored: the store takes at least one byte. The store holds what was staged
+   and nothing else: an input that is not in that tree is attested only by
+   whatever hash the report or request records for it.
 2. From a fleet worker (`$KLT_ARTIFACT_BROKER` is set for agent sessions there):
 
    ```
@@ -29,6 +31,11 @@ already committed (including the append-only `corners/*.log` and
    `manifests/artifacts/<bench>-<run-id>.manifest.json` and
    `manifests/artifacts/<bench>-<run-id>.summary.md` (name, size, sha256 per
    object, plus the `--note` lines).
+
+   A staged file whose bytes the repo also holds (tracked, or untracked and
+   not ignored, such as a just-minted netlist snapshot) is refused before
+   anything is put. `--skip-committed` leaves such files out of the store and
+   lists them in the summary with the repo path that has the bytes.
 3. Commit those two files. Re-check or fetch them from a fleet worker:
 
    ```
