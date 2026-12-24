@@ -124,3 +124,19 @@ Ratified spec and decision records for this block.
   `signoff/` changes with the record. Whether #285 closes as superseded, and
   whether the block kind stays `analog`, are recorded as open for the
   operator.
+- [`density-fill-decision.md`](density-fill-decision.md) —
+  resolves #861: records that global density closure belongs to chip
+  integration (option `chip-level`), **auto-selected under `--yolo`
+  (confidence 85 %) and not an operator ruling** (attended `/fleet:decide`
+  round `20261222-r47`), and how to reverse it. The macro ships without fill
+  and keeps `layout/reports/drc-native-macro.json` with its eight die-wide
+  density violations visible. States the integrator's obligations (close
+  density at the die; native-deck density evidence for the completed die
+  before tape-out), the fill area available inside the macro footprint per
+  layer as a geometric estimate
+  ([`layout/reports/fill-area-macro.json`](../layout/reports/fill-area-macro.json),
+  measured by `layout/reports/fill_area.py` and bound to the GDS's sha256),
+  and the macro's fill restrictions, separating what is established (no fill,
+  no blockage, no keep-out; the Liberty views carry no fill effect) from what
+  is not (fill's effect on timing and margins; the foundry's requirements).
+  No geometry, view, committed report or ratified value changes.

@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "kind": "fill_area_estimate",
+  "summary": "Geometric estimate of the area inside the macro footprint available for dummy fill, per layer the PDK's density deck counts: the drawn coverage, and the bounding box less the regions the pinned PDK's fill scripts keep clear, under the same-layer spacing alone and under every keep-out of the script. Not a demonstrated density: no fill was placed and no DRC was run. Measured by layout/reports/fill_area.py for spec/density-fill-decision.md (issue #861).",
+  "file": {
+    "path": "layout/macro/sram_256x32.gds",
+    "scope": "repo",
+    "topcell": "sram_256x32"
+  },
+  "dbu_um": 0.001,
+  "bbox_um": {
+    "left": 0.0,
+    "bottom": -252.525,
+    "right": 676.53,
+    "top": 359.1
+  },
+  "area_um2": 413782.66,
+  "layers_drawn": [
+    "21/0",
+    "22/0",
+    "30/0",
+    "31/0",
+    "32/0",
+    "33/0",
+    "34/0",
+    "35/0",
+    "36/0",
+    "36/10",
+    "38/0",
+    "42/0",
+    "42/10"
+  ],
+  "marker_layers_drawn": [],
+  "pdk": {
+    "pin": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    "fill_scripts": "libs.tech/klayout/tech/scripts",
+    "assumptions": [
+      "Frame: the top cell's bounding box, the frame fill_all.rb gives its tiling processors ($chip).",
+      "eligible is the frame less the keep-outs named beside it, in um^2 and as a percentage of the frame; drawn_area_um2 is the merged coverage of the drawn and the dummy shapes, and density_percent that coverage over the frame.",
+      "same_layer clears the layer's own drawn shapes grown by the fill script's same-layer spacing, and nothing else: an upper bound.",
+      "pdk_fill_script clears every fill_region term of the script that fills the layer, each named by the script's own variable and the rule it comments it with. grown: the layer grown by the value. ring: a band of the value's width around the layer (the layer grown by it, less the layer shrunk by it). comp20: the layer sized by um10 in x, then in y, then sized back by um10 in x, then in y, corner-cutting as the script does (mode 2), then grown by the value.",
+      "Not applied: each script's 26 um scribe-line margin (space_to_scribe_line), which belongs to a die edge and not to the macro's boundary, and fill_comp.rb's tile-border term.",
+      "fill_metal.rb clears the metal below and the metal above each fill unless its $MetalN_ignore_active switch is set; fill_all.rb sets none, so both are cleared here.",
+      "Not modelled: the fill pattern's own pitch and cell size, whether each eligible region is wide enough for a whole fill cell, min-area and every other DRC rule on fill shapes, and any fill flow other than the PDK's scripts.",
+      "A geometric estimate of where fill geometry may go, not a demonstrated density: no fill was placed and no DRC was run."
+    ]
+  },
+  "layers": [
+    {
+      "name": "COMP",
+      "drawn": "22/0",
+      "dummy": "22/4",
+      "density_rules": [
+        "DCF.1b",
+        "DCF.1d"
+      ],
+      "fill_script": "fill_comp.rb",
+      "drawn_area_um2": 43973.11,
+      "dummy_area_um2": 0.0,
+      "density_percent": 10.6271,
+      "eligible": {
+        "same_layer": {
+          "area_um2": 148513.18,
+          "percent": 35.8916,
+          "keep_outs": [
+            "22/0 grown 3.5 um (space_to_COMP)"
+          ]
+        },
+        "pdk_fill_script": {
+          "area_um2": 143748.37,
+          "percent": 34.7401,
+          "keep_outs": [
+            "22/0 comp20 3.5 um (space_to_COMP, DCF.1a, DCF.4)",
+            "30/0 grown 1.5 um (space_to_Poly2, DCF.5)",
+            "21/0 ring 1.3 um (space_to_Nwell, DCF.6a)",
+            "12/0 ring 4 um (space_to_DNWELL, DCF.6b)",
+            "204/0 ring 1.3 um (space_to_LVPWELL, DCF.6c)",
+            "55/0 ring 1.3 um (space_to_Dualgate, DCF.6d)",
+            "110/5 grown 3.5 um (space_to_RES_MK, DCF.8a)",
+            "37/0 grown 7 um (space_to_Pad, DCF.9)",
+            "111/5 grown 3.5 um (space_to_NDMY, DCF.11a)",
+            "151/5 grown 3 um (space_to_IND_MK, DCF.12)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Poly2",
+      "drawn": "30/0",
+      "dummy": "30/4",
+      "density_rules": [
+        "PL.8"
+      ],
+      "fill_script": "fill_poly2.rb",
+      "drawn_area_um2": 35860.45,
+      "dummy_area_um2": 0.0,
+      "density_percent": 8.6665,
+      "eligible": {
+        "same_layer": {
+          "area_um2": 145857.69,
+          "percent": 35.2498,
+          "keep_outs": [
+            "30/0 grown 5 um (space_to_Poly2)"
+          ]
+        },
+        "pdk_fill_script": {
+          "area_um2": 44912.0,
+          "percent": 10.854,
+          "keep_outs": [
+            "22/0 comp20 3.2 um (space_to_COMP, DPF.1a, DPF.4)",
+            "30/0 grown 5 um (space_to_Poly2, DPF.5)",
+            "21/0 ring 1 um (space_to_Nwell, DPF.6a)",
+            "12/0 ring 2 um (space_to_DNWELL, DPF.6b)",
+            "204/0 ring 1 um (space_to_LVPWELL, DPF.6c)",
+            "55/0 ring 1 um (space_to_Dualgate, DPF.6d)",
+            "110/5 grown 19.7 um (space_to_RES_MK, DPF.8)",
+            "37/0 grown 6.7 um (space_to_Pad, DPF.9)",
+            "111/5 grown 29.7 um (space_to_NDMY, DPF.11)",
+            "34/0 grown 2 um (space_to_Metal1, DPF.12)",
+            "36/0 grown 2 um (space_to_Metal2, DPF.13)",
+            "151/5 grown 3 um (space_to_IND_MK, DPF.14)",
+            "122/5 grown 3 um (space_to_MTPMK, DPF.16)",
+            "152/5 grown 8 um (space_to_PMNDMY, DPF.19)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Metal1",
+      "drawn": "34/0",
+      "dummy": "34/4",
+      "density_rules": [
+        "M1.4"
+      ],
+      "fill_script": "fill_metal.rb",
+      "drawn_area_um2": 88267.99,
+      "dummy_area_um2": 0.0,
+      "density_percent": 21.332,
+      "eligible": {
+        "same_layer": {
+          "area_um2": 153655.62,
+          "percent": 37.1344,
+          "keep_outs": [
+            "34/0 grown 2 um (space_to_Metal)"
+          ]
+        },
+        "pdk_fill_script": {
+          "area_um2": 49259.84,
+          "percent": 11.9048,
+          "keep_outs": [
+            "34/0 grown 2 um (space_to_Metal, DM.3)",
+            "30/0 grown 2 um (space_to_previous_Metal, DM.5, DM.7)",
+            "36/0 grown 2 um (space_to_subsequent_Metal, DM.4, DM.6)",
+            "75/0 grown 6 um (space_to_FuseTop, DM.8)",
+            "220/0 grown 6 um (space_to_POLYFUSE, DM.8)",
+            "96/1 grown 6 um (space_to_FUSEWINDOW_D, DM.8)",
+            "152/5 grown 6 um (space_to_PMNDMY, DM.8)",
+            "122/5 grown 6 um (space_to_MTPMK, DM.8)",
+            "173/5 grown 6 um (space_to_OTP_MK, DM.8)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Metal2",
+      "drawn": "36/0",
+      "dummy": "36/4",
+      "density_rules": [
+        "M2.4"
+      ],
+      "fill_script": "fill_metal.rb",
+      "drawn_area_um2": 59543.37,
+      "dummy_area_um2": 0.0,
+      "density_percent": 14.39,
+      "eligible": {
+        "same_layer": {
+          "area_um2": 56814.06,
+          "percent": 13.7304,
+          "keep_outs": [
+            "36/0 grown 2 um (space_to_Metal)"
+          ]
+        },
+        "pdk_fill_script": {
+          "area_um2": 40578.02,
+          "percent": 9.8066,
+          "keep_outs": [
+            "36/0 grown 2 um (space_to_Metal, DM.3)",
+            "34/0 grown 2 um (space_to_previous_Metal, DM.5, DM.7)",
+            "42/0 grown 2 um (space_to_subsequent_Metal, DM.4, DM.6)",
+            "75/0 grown 6 um (space_to_FuseTop, DM.8)",
+            "220/0 grown 6 um (space_to_POLYFUSE, DM.8)",
+            "96/1 grown 6 um (space_to_FUSEWINDOW_D, DM.8)",
+            "152/5 grown 6 um (space_to_PMNDMY, DM.8)",
+            "122/5 grown 6 um (space_to_MTPMK, DM.8)",
+            "173/5 grown 6 um (space_to_OTP_MK, DM.8)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Metal3",
+      "drawn": "42/0",
+      "dummy": "42/4",
+      "density_rules": [
+        "M3.4"
+      ],
+      "fill_script": "fill_metal.rb",
+      "drawn_area_um2": 9539.97,
+      "dummy_area_um2": 0.0,
+      "density_percent": 2.3056,
+      "eligible": {
+        "same_layer": {
+          "area_um2": 347639.23,
+          "percent": 84.0149,
+          "keep_outs": [
+            "42/0 grown 2 um (space_to_Metal)"
+          ]
+        },
+        "pdk_fill_script": {
+          "area_um2": 43784.23,
+          "percent": 10.5815,
+          "keep_outs": [
+            "42/0 grown 2 um (space_to_Metal, DM.3)",
+            "36/0 grown 2 um (space_to_previous_Metal, DM.5, DM.7)",
+            "46/0 grown 2 um (space_to_subsequent_Metal, DM.4, DM.6)",
+            "75/0 grown 6 um (space_to_FuseTop, DM.8)",
+            "220/0 grown 6 um (space_to_POLYFUSE, DM.8)",
+            "96/1 grown 6 um (space_to_FUSEWINDOW_D, DM.8)",
+            "152/5 grown 6 um (space_to_PMNDMY, DM.8)",
+            "122/5 grown 6 um (space_to_MTPMK, DM.8)",
+            "173/5 grown 6 um (space_to_OTP_MK, DM.8)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Metal4",
+      "drawn": "46/0",
+      "dummy": "46/4",
+      "density_rules": [
+        "M4.4"
+      ],
+      "fill_script": "fill_metal.rb",
+      "drawn_area_um2": 0.0,
+      "dummy_area_um2": 0.0,
+      "density_percent": 0.0,
+      "eligible": {
+        "same_layer": {
+          "area_um2": 413782.66,
+          "percent": 100.0,
+          "keep_outs": [
+            "46/0 grown 2 um (space_to_Metal)"
+          ]
+        },
+        "pdk_fill_script": {
+          "area_um2": 347639.23,
+          "percent": 84.0149,
+          "keep_outs": [
+            "46/0 grown 2 um (space_to_Metal, DM.3)",
+            "42/0 grown 2 um (space_to_previous_Metal, DM.5, DM.7)",
+            "81/0 grown 2 um (space_to_subsequent_Metal, DM.4, DM.6)",
+            "75/0 grown 6 um (space_to_FuseTop, DM.8)",
+            "220/0 grown 6 um (space_to_POLYFUSE, DM.8)",
+            "96/1 grown 6 um (space_to_FUSEWINDOW_D, DM.8)",
+            "152/5 grown 6 um (space_to_PMNDMY, DM.8)",
+            "122/5 grown 6 um (space_to_MTPMK, DM.8)",
+            "173/5 grown 6 um (space_to_OTP_MK, DM.8)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Metal5",
+      "drawn": "81/0",
+      "dummy": "81/4",
+      "density_rules": [
+        "M5.4",
+        "MT.3"
+      ],
+      "fill_script": "fill_metal.rb",
+      "drawn_area_um2": 0.0,
+      "dummy_area_um2": 0.0,
+      "density_percent": 0.0,
+      "eligible": {
+        "same_layer": {
+          "area_um2": 413782.66,
+          "percent": 100.0,
+          "keep_outs": [
+            "81/0 grown 2 um (space_to_Metal)"
+          ]
+        },
+        "pdk_fill_script": {
+          "area_um2": 413782.66,
+          "percent": 100.0,
+          "keep_outs": [
+            "81/0 grown 2 um (space_to_Metal, DM.3)",
+            "46/0 grown 2 um (space_to_previous_Metal, DM.5, DM.7)",
+            "none (space_to_subsequent_Metal, DM.4, DM.6)",
+            "75/0 grown 6 um (space_to_FuseTop, DM.8)",
+            "220/0 grown 6 um (space_to_POLYFUSE, DM.8)",
+            "96/1 grown 6 um (space_to_FUSEWINDOW_D, DM.8)",
+            "152/5 grown 6 um (space_to_PMNDMY, DM.8)",
+            "122/5 grown 6 um (space_to_MTPMK, DM.8)",
+            "173/5 grown 6 um (space_to_OTP_MK, DM.8)"
+          ]
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "generator": "layout/reports/fill_area.py",
+    "input": {
+      "path": "layout/macro/sram_256x32.gds",
+      "content_hash": "sha256:ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe"
+    }
+  }
+}

@@ -72,6 +72,16 @@ every asserted substrate region tapped to its supply ([macro DRC report](layout/
 [macro supply ERC](layout/reports/erc-macro-supply.json) — see `layout/README.md`
 "The macro" for what each rests on).
 
+**For an integrator: the macro ships without fill, and global density closure
+is yours.** The PDK's own DRC deck reports eight die-wide density minimums on
+the macro ([native-deck report](layout/reports/drc-native-macro.json)); they
+are kept visible, not waived, and the completed die needs native-deck density
+evidence before tape-out. The macro declares no fill blockage, so a
+chip-level fill run does not stay out of its footprint unless you make it.
+[`spec/density-fill-decision.md`](spec/density-fill-decision.md) states what
+that obliges, the fill area available inside the footprint per layer, and
+what is and is not known about fill's effect on the macro.
+
 **Built agent-native.** Every specification, decision record, testbench, and
 line of documentation here is produced by AI agents working from a ratified
 spec and an append-only evidence trail — not human-authored work that agents
@@ -184,6 +194,7 @@ pinned PDK revision, a released `klt`) are stated in the linked section.
 | PVT corner simulations | `sim/lib/deck_adapter.py build` + `klt sim --batch-set` (batch fleet; single-point probes `--backend local`) | [`sim/README.md`](sim/README.md) § "Cold-start invocation" |
 | Monte Carlo / yield | `sim/lib/deck_adapter.py mc-build` + `klt sim` + `mc-reduce` | [`sim/README.md`](sim/README.md) § "Running a campaign" |
 | Layout, DRC, LVS, extraction | `./layout/verify.sh` (`--quick` for a subset) | [`layout/README.md`](layout/README.md) § "Reproducing and re-checking" |
+| Fill-area estimate inside the macro footprint | `uv run --with klayout==0.30.12 python3 layout/reports/fill_area.py --output layout/reports/fill-area-macro.json` (read-only on the committed GDS; no PDK) | [`layout/reports/README.md`](layout/reports/README.md) § "Fill area inside the macro footprint"; [`spec/density-fill-decision.md`](spec/density-fill-decision.md) |
 | LEF abstract | `./views/verify.sh` | [`views/README.md`](views/README.md) § "Reproducing and re-checking" |
 | Liberty timing views | `python3 views/gen_liberty.py` + `python3 views/check_liberty.py --fresh` (no PDK; CI runs the check as `npm run test:liberty`) | [`views/README.md`](views/README.md) § "Reproducing and re-checking" |
 | Behavioural Verilog model for RTL simulation | `./views/check_model.sh` checks the macro pins and runs the self-checking Icarus bench | [`views/README.md`](views/README.md#the-behavioural-verilog-model-sram_256x32v-issue-468) |
