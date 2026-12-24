@@ -11,8 +11,13 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-24
+
+- **Issue #285** (closed): T1 item 4 (LVS): re-run array LVS under pinned klt 0.8.0 so its input binds a committed file (input_verified is null)
+
 ### 2026-12-23
 
+- **Issue #974** (closed): Write-margin negative control: 40% of its draws are excluded on the grounded bench
 - **PR #990**: perf: classify tracked binaries in one git pass in the hygiene gate
 - **Issue #988** (closed): Read tracked binaries in one git pass in the repo-hygiene gate
 - **PR #987**: refactor: share one record-identity lookup across evidence minters
