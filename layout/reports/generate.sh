@@ -42,6 +42,10 @@
 # run (~30 MB, retaining all 16,640 `gates[]` and all 49,920/16,640 per-level
 # antenna coverage records) exceeds the 8 MiB tracked-tree cap and is archived
 # via `klt artifact` in `layout/reports/erc-array-full.manifest.json`.
+#
+# What this script commits is the reduced, graded record of each run; the
+# unabridged tool output it leaves under $WORK is raw run output and is never
+# committed (issue #262: layout/reports/README.md "Stored evidence").
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

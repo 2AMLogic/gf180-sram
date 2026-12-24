@@ -62,12 +62,24 @@ repo.
   the reducer's grading, the unit tree) right after the leg's record is
   minted, under the record id. A store failure exits 10, keeps the scratch
   tree for a retry and says not to commit the minted record.
+- `sim/pex/access-time/generate.sh` checks the store before its two `klt
+  pex` grids, runs them into `.artifact-scratch/pex-access-time-<run-id>/`,
+  stores each bench's outdir and the requests as run, and installs the two
+  re-minted `*.pex.json` reports into `reports/` only once the store has
+  them ([../sim/pex/README.md](../sim/pex/README.md), "Stored evidence for
+  new runs").
 - The by-hand deck-mode flow ends with the same store step
   ([sim/README.md](../sim/README.md), "Stored evidence for new runs").
 - [`../layout/reports/erc-array-full.manifest.json`](../layout/reports/erc-array-full.manifest.json)
   predates this directory: the unabridged array ERC report was stored by hand
   the same way and is cited from the signoff manifest
   ([layout/reports/README.md](../layout/reports/README.md), "Item 11").
+- `layout/reports/` is classified rather than wired in: its committed `klt`
+  reports are the reduced graded records that CI's `klt signoff` job
+  re-grades, so they stay committed and are re-minted in place, and a run's
+  unabridged tool output is raw run output that never reaches git
+  ([layout/reports/README.md](../layout/reports/README.md), "Stored
+  evidence"). The one unabridged report kept on record is that array ERC.
 
 ## CI
 
@@ -90,9 +102,13 @@ the runner's control flow, store steps included, is
 `result-lines.txt`, `*_sweep.txt`), a `.log`, a `.raw`/`.vcd`/`.vvp`, or anything
 under `mc/raw-logs/`, unless the path is listed in
 `scripts/ci/raw-run-output-baseline.txt`. The baseline is the raw output that
-was already committed when the store was adopted (2175 paths at `cf4576fa`):
+was already committed when the store was adopted (2175 paths at `cf4576fa`),
+each line in `sha256sum`'s form with the hash of its committed bytes:
 manifest-forward only, it is never added to for a new run, and an entry that
-is no longer tracked fails too. `.gitignore` ignores the same names under
+is no longer tracked or whose bytes have changed fails too. The hash is what
+makes "never rewritten" hold for a file a generator still names: such a run
+must store its output, not overwrite the committed file. `.gitignore`
+ignores the same names under
 `sim/`, so a plain `git add` skips them; the check is the backstop for a
 forced add. A run recorded the stored way -- manifest, summary and reduced
 record committed, raw output not -- passes it without the broker
@@ -116,6 +132,13 @@ record committed, raw output not -- passes it without the broker
   copy of the report for the family's own `check-klt` grader; commit the
   manifest, summary and the record. Its control flow is
   `python3 scripts/ci/test_klt_sim_stored.py`.
+- **`klt pex`** (`sim/pex/access-time`): `./sim/pex/access-time/generate.sh`
+  checks the store first, runs both benches into
+  `.artifact-scratch/pex-access-time-<run-id>/`, stores each bench's outdir
+  and the requests as run, then re-mints the two `*.pex.json` reports in
+  `reports/`. Commit the manifest, summary and the two reports, after
+  `./signoff/regenerate.sh` re-pins item 7's citation. Its control flow is
+  `python3 scripts/ci/test_pex_access_time_generate.py`.
 - **Monte Carlo** (`mc-build` / `klt sim` / `mc-reduce`): the same by-hand
   step over the run's outdir and report. `sim/write-margin/mc/raw-logs/`
   and the deck-parity receipt trees are pre-store committed bytes and stay

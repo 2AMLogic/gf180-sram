@@ -929,6 +929,31 @@ on the minting host does not ship, and the same deck through
 The curated-deck reports above are the re-minted evidence for those two
 layouts.
 
+## Stored evidence: what stays committed, what goes to the store (issue #262)
+
+New run output goes to the fleet artifact store; git keeps a manifest and a
+summary per run ([`../manifests/README.md`](../../manifests/README.md)). For
+this directory the rule was asked to say which files it treats as raw run
+output. The answer: none of the reports. Everything `generate.sh` commits
+here is a reduced, graded record, and it stays committed.
+
+| Output | Where it goes | Why |
+|---|---|---|
+| Every report `generate.sh` writes through [`commit_report.py`](commit_report.py): the `drc-*`, `lvs-*`, `extract-*` and `erc-*-supply` reports in the table above | Committed, re-minted in place | They are the evidence the T1 signoff grades: items 3, 4 and 11 cite the macro reports by path and content hash ([`../signoff/README.md`](../../signoff/README.md)), and CI's `klt signoff` job re-grades them from the committed bytes with no artifact broker. Each is already the reduced form of what the tool printed -- `commit_report.py` drops the bulk `devices[]`/`nets[]` arrays (~18 MB per array extraction) and scrubs every host path before anything is written ("Provenance hygiene" above). They are snapshots of the layout as it stands, meant to change on a re-mint ("Freshness note" above). |
+| `fill-area-macro.json`, `drc-foundry-bitcell.json`, `pre-issue-635/` | Committed | Reduced or hand-maintained records not written by `generate.sh`: a geometric estimate, the foundry macro survey and a historical baseline. |
+| The unabridged tool output a run leaves in its scratch directory: each report before `commit_report.py` reduces it (the `devices[]`/`nets[]` arrays, the full ERC tables), the scratch extracted netlists, the materialized native deck | Never committed; reproducible, and stored only where it must be kept | This is the flow's raw run output. `generate.sh` writes it under a `mktemp -d` tree that is removed on exit, so a re-run commits no raw bytes. The committed report keeps every count and the `netlist_sha256`/`content_hash` that pin what was dropped, and `generate.sh` reproduces the unabridged form from the committed GDS and the pinned deck. The one unabridged report kept on record is the ~30 MB array ERC, stored by hand and pinned by [`erc-array-full.manifest.json`](erc-array-full.manifest.json) ("Item 11" above); anything else that must be kept unabridged is stored the same way with [`../scripts/store_artifacts.py`](../../scripts/store_artifacts.py), never committed. |
+
+CI enforces the split rather than trusting it. The `evidence-format` job's
+raw-run-output check (check 2 of
+[`../scripts/ci/check_evidence_format.py`](../../scripts/ci/check_evidence_format.py))
+refuses a `klt sim` report, a `batch-*.json`, a `.log` or a `.raw` anywhere
+under `layout/` unless its path is grandfathered in
+[`../scripts/ci/raw-run-output-baseline.txt`](../../scripts/ci/raw-run-output-baseline.txt),
+and no `layout/` path is: a run that tried to leave raw bytes here would
+fail. The 8 MiB tracked-blob cap of
+[`../scripts/ci/check-repo-hygiene.sh`](../../scripts/ci/check-repo-hygiene.sh)
+bounds what an unabridged report could ever be.
+
 ## References
 
 - `layout/README.md` -- the layout this directory verifies, its scope, and
@@ -944,3 +969,6 @@ layouts.
 - Issues #109 and #340 -- the provenance-hygiene rule these reports follow
   (#109 ratified it; #340 gave it one implementation and the CI guard
   described in "Provenance hygiene: one scrub path" above).
+- Issue #262 and [`../../manifests/README.md`](../../manifests/README.md) -- the
+  artifact store: which of this directory's outputs are committed graded
+  records and which are stored raw run output ("Stored evidence" above).
