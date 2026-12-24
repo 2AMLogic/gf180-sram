@@ -259,6 +259,22 @@ class GraderTest(unittest.TestCase):
                 self.assertIn(f"RESULT: tt/3.300V/25C phase {status[case]} (", out)
                 self.assertIn(f"RESULT: phase = {status[case]} over 1 corners", out)
 
+    def test_pair_wlen_is_graded_against_2ns(self):
+        for width, status, code in ((2.0e-9, "PASS", 0), (1.9e-9, "FAIL", 1), (None, "OPEN", 2)):
+            with self.subTest(width=width):
+                rep = fixture("h04_l04", {"ff/3.630V/-40C": "P"})
+                m = next(m for m in rep["corners"][0]["measurements"] if m["name"] == "wlen_op3")
+                m["value"] = width
+                got, out = self.run_cmd("check-klt", [rep])
+                self.assertEqual(got, code)
+                self.assertIn(f"RESULT: ff/3.630V/-40C h04_l04 {status} (", out)
+                _, out = self.run_cmd("fold-pairs", [rep])
+                self.assertIn(f"variant=h04_l04 {status}", out)
+
+    def test_check_klt_fail_outranks_a_later_open(self):
+        reps = [fixture("phase", {"tt/3.300V/25C": "F"}), fixture("idle", {"tt/3.300V/25C": "E"})]
+        self.assertEqual(self.run_cmd("check-klt", reps)[0], 1)
+
     def test_check_klt_refuses_repeated_corner(self):
         rep = fixture("idle", {"tt/3.300V/25C": "P"})
         rep["corners"] *= 2

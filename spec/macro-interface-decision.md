@@ -313,6 +313,7 @@ That was true of the netlist it describes. The sense path exists,
 `sim/macro-timing` measured the arcs on it (#559, #840; re-collected on the
 current netlist by #939), and the 27 Liberty views carry them.
 `spec/clock-pulse-bound-decision.md` names those arcs as the setup/hold bound
-and states the minimum `CLK` high and low widths (`sim/min-clock-pulse`). What
+and states the `CLK` high and low widths shown at a 20 fF bit-line stand-in
+(`sim/min-clock-pulse`), which are not a bound at the layout-derived load. What
 the sentence forbids still holds: no minimum cycle time or clock-to-`Q` target
 is ratified. No pin, width, corner or name changes.

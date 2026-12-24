@@ -141,9 +141,10 @@ Ratified spec and decision records for this block.
   is not (fill's effect on timing and margins; the foundry's requirements).
   No geometry, view, committed report or ratified value changes.
 - [`clock-pulse-bound-decision.md`](clock-pulse-bound-decision.md) —
-  resolves #1006: states, for the macro as delivered, the minimum `CLK` high
-  and low width an integrator may apply per corner (the `sim/min-clock-pulse`
-  record, which the Liberty `min_pulse_width` tables already carry), and
+  for #1006: states, for the macro as delivered, the `CLK` high and low
+  widths shown per corner (the `sim/min-clock-pulse` record, which the Liberty
+  `min_pulse_width` tables already carry) at a 20 fF bit-line stand-in, not as
+  a bound an integrator may design against, and
   that the Liberty `setup_rising` / `hold_rising` arcs are the input timing
   bound, with the unconstrained polarities and measurement limits listed.
   The two minimums applied together, the wordline pulse at the minimum high

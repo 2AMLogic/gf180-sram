@@ -29,7 +29,10 @@ The pair variants also measure the `wl_en` pulse the macro produces in every
 active cycle (`wlen_<op>`, the width at VDD/2) and the `CLK` rise to its rise
 (`clk_to_wlen_<op>`): a stated minimum `CLK` high must leave a wordline pulse
 at least as long as the 2 ns the ratified write margin is measured against
-(`spec/write-pulse-width-decision.md`).
+(`spec/write-pulse-width-decision.md`). Both graders enforce that on a pair
+variant: a shortest `wl_en` under 2 ns is FAIL, and a width that was not
+measured leaves the corner OPEN. The bit lines carry the 20 fF stand-in, so no
+result here speaks to the layout-derived load.
 
 `klt sim`'s corner axes are PVT only, so each variant is one generated body +
 one request, the `sim/wordline-rc/` shape.
@@ -83,6 +86,7 @@ DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
 
 NORMAL = 10.0  # ns: the ratified operating point's high and low width
 STRETCH = 100.0  # ns: a stretched phase, ten normal phases
+WLEN_MIN = 2.0  # ns: the wordline pulse the ratified write margin is measured at
 
 # The minimum (high, low) pair sim/min-clock-pulse/records/20261222-123251-f385d44c.md
 # states per corner, as the four distinct pairs of its Result table. The
@@ -369,6 +373,8 @@ def grade_report(report) -> tuple[str, dict]:
         v = grade_ops_corner(c, ops_of(tag))
         v["klt_status"] = c.get("status", "?")
         v["wl"] = widths(tag, c)
+        if tag in PAIRS:
+            v["status"] = grade_widths(tag, v["status"], v["wl"])
         verdicts[c["corner_id"]] = v
     return tag, verdicts
 
@@ -380,10 +386,22 @@ def widths(tag: str, corner) -> dict:
     return {k: (None if vals.get(k) is None else vals[k] * 1e9) for k in vals if k.startswith(("wlen_", "clk_to_wlen_"))}
 
 
+def grade_widths(tag: str, status: str, wl: dict) -> str:
+    """A pair variant's verdict with its `wl_en` widths applied to the word
+    verdict: any width under WLEN_MIN is FAIL; else a PASS with a width
+    missing is OPEN."""
+    got = [wl.get(m["name"]) for m in wlen_measures(tag) if m["name"].startswith("wlen_")]
+    if any(x is not None and x < WLEN_MIN for x in got):
+        return FAIL
+    if status == PASS and any(x is None for x in got):
+        return OPEN
+    return status
+
+
 def check_klt(reports) -> int:
     """Grade each report; print RESULT lines per corner and per report. Exit
     1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
-    worst = 0
+    any_fail = any_open = False
     for path in reports:
         try:
             tag, verdicts = grade_report(path)
@@ -402,8 +420,9 @@ def check_klt(reports) -> int:
             if v["wl"]:
                 print("WL: " + json.dumps({"corner": cid, "variant": tag, **v["wl"]}))
         print(f"RESULT: {tag} = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(verdicts)} corners")
-        worst = max(worst, 1 if fail else 2 if open_ else 0)
-    return worst
+        any_fail |= bool(fail)
+        any_open |= bool(open_)
+    return 1 if any_fail else 2 if any_open else 0
 
 
 def fold_pairs(reports) -> int:

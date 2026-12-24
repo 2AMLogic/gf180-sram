@@ -101,6 +101,7 @@ itself.
 The table above carries the minimum clock pulse as "not yet measured", as of
 its own date (`68654da`). `sim/min-clock-pulse` has measured it since, on the
 current netlist in `records/20261222-123251-f385d44c.md`, and
-`spec/clock-pulse-bound-decision.md` states which `CLK` widths are the bound
-an integrator may apply. The dated table is left as written. The row's form
+`spec/clock-pulse-bound-decision.md` states which `CLK` widths that sweep
+showed, at its 20 fF bit-line stand-in only; none is a bound at the
+layout-derived load. The dated table is left as written. The row's form
 does not change: still recorded, no pass threshold, no Signoff criterion.

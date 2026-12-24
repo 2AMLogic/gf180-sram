@@ -8,8 +8,9 @@ reduced-array macro bench (its `OPS`, `reduced_array()` and 20 fF bit-line
 stand-in, imported through `sim/min-clock-pulse/pulse.py`): the two widths
 applied together, one altered phase between normal cycles, and a runt `CLK`
 pulse on a `CEN`-high cycle. Functional pass/fail plus the internal `wl_en`
-pulse width; **no pass threshold, no cycle-time claim**, and nothing here
-edits a ratified row.
+pulse width (graded on the pair variants against 2 ns, see "Grading"); **no
+`CLK` width threshold, no cycle-time claim**, and nothing here edits a ratified
+row.
 
 ## Variants
 
@@ -44,13 +45,18 @@ en_q`, and `p` falls when the buffered clock falls, so a shorter `CLK` high
 can shorten the wordline pulse; the decision record compares the shortest of
 these widths with the 2 ns the ratified write margin is measured against.
 
+The bit lines carry the 20 fF stand-in, not the layout-derived load
+(`sim/pex/bitline-load/`), so no result here shows a width at that load.
+
 ## Grading
 
 `check-klt <report>...` grades each report per corner with the shared OPS
 walker (`klt_bench.grade_ops_corner`, the `sim/min-clock-pulse` rule): a bit
 is defined within 20 % of a rail, a corner passes only if every sampled word
 matches and no bit is undefined, and a corner `klt sim` did not measure is
-OPEN, never FAIL. `idle` is graded against its own ops table. A report that
+OPEN, never FAIL. On a pair variant the wordline pulse is graded too: a
+`wl_en` width under 2 ns is FAIL, and a passing corner missing a width is OPEN.
+`idle` is graded against its own ops table. A report that
 repeats a `corner_id` is refused (exit 1, no RESULT line), as in `pulse.py`.
 
 `fold-pairs <report>...` takes the pair reports and prints one `PAIR:` line
