@@ -329,6 +329,19 @@ class TestDecisionRecordSetupHold(unittest.TestCase):
                 stated[pin, "setup"], stated[pin, "hold"] = float(setup), float(hold)
         self.assertEqual(stated, worst)
 
+    def test_answer_rows_name_their_gaps(self):
+        """The Answer table is read on its own, so each row carries its gap."""
+        record = (REPO / "spec" / "clock-pulse-bound-decision.md").read_text()
+        rows = {l.split("|")[1].strip(): l for l in record.splitlines() if l.startswith("| ")}
+        for phase in ("high", "low"):
+            row = rows[f"`CLK` {phase} width, per corner"]
+            self.assertIn("20 fF", row)
+            self.assertIn("not shown at the layout-derived", row)
+        row = next(r for k, r in rows.items() if k.startswith("`CEN`, `GWEN`, `WEN`"))
+        for gap in ("`CEN` rise in setup", "`CEN` fall in hold",
+                    "`WEN` rise in setup", "`WEN` fall in hold"):
+            self.assertIn(gap, row)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

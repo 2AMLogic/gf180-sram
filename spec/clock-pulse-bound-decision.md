@@ -28,13 +28,13 @@ since `70515821`, read at `e84795e5`):
 
 | An integrator may apply | The bound | Evidence |
 |---|---|---|
-| `CLK` high width, per corner | 4, 6 or 8 ns: the per-corner table below | `sim/min-clock-pulse/records/20261222-123251-f385d44c.md` (27 corners); the Liberty `min_pulse_width` `rise_constraint` of that corner |
-| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C` | the same record; the Liberty `fall_constraint` |
+| `CLK` high width, per corner | 4, 6 or 8 ns: the per-corner table below, shown with a 20 fF bit-line stand-in; **not shown at the layout-derived bit-line load** (section 1) | `sim/min-clock-pulse/records/20261222-123251-f385d44c.md` (27 corners); the Liberty `min_pulse_width` `rise_constraint` of that corner |
+| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, shown with the same 20 fF stand-in; **not shown at the layout-derived load** (section 1) | the same record; the Liberty `fall_constraint` |
 | The two together, per corner | **not shown, not claimed**: no run applies a corner's high and low minimum at the same time. Each width is shown with the other phase at 10 ns | the same record; section 2 |
 | The write at the minimum high width | the write completes at every corner; positive margin at the wordline pulse the macro produces at that width is **not shown** | the same record; section 3 |
 | An edge with `CEN` high | the per-corner minimums apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
-| `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
+| `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
 
 Every number is the smallest width or the latest arrival that **passed** a
 sweep; none is a derived limit. Where a sweep stopped, the bound stops with
@@ -72,6 +72,20 @@ brackets at 25 of 27 corners and sits at the floor at 2; the low minimum
 brackets at 1 corner and sits at the floor at 26. **No width below 4 ns is
 claimed on either phase, and nothing between the grid points is claimed**: a
 "4 ns" bound means 4 ns was shown to pass, not that 3 ns fails.
+
+**The load these widths were shown at, which is lighter than the layout's.**
+Every run of the sweep loads each bit line with a 20 fF stand-in for the rows
+the reduced array leaves out. The extraction of the macro layout
+(`sim/pex/bitline-load/`) puts 51.576794 fF of wire plus 61 off access devices
+on a line. At that load `sim/macro-smoke/records/20261222-033529-7051582.md`
+passes all 27 corners on a 10 ns / 10 ns clock, and measures the latch slower:
+at `ff/3.300V/-40C` the stored bit's side crosses half of VDD 0.199 to 0.200 ns
+(stored 0) and 0.164 ns (stored 1) after `s_en`, against 0.054 to 0.055 ns and
+0.031 to 0.032 ns at the stand-in. No record sweeps the `CLK` width at the
+layout-derived load. **So no width in the table above, high or low, is shown at
+that load**, and a minimum there may be longer. The 4 ns high at the two
+`ff`/-40 C corners is the most exposed (section 3). Closing this takes the
+width sweep re-run at the layout-derived load.
 
 ## 2. The two widths applied together
 
@@ -127,7 +141,8 @@ control-block record `wl_en` ends (`wr_clk_to_wl_en` + `wr_wl_en_width`)
 only 0.18 and 0.44 ns inside a 4 ns high. A 4 ns low also delayed the rise of
 `wl_en` in the probes (1.92 ns after the edge in `h06_l04` against 1.62 ns in
 `h08_l06`, at `tt`). The `wl_en` width at those two corners on a 4 ns / 4 ns
-clock is not measured.
+clock is not measured, and neither is it at the layout-derived bit-line load
+(section 1).
 
 ## 4. Edges with `CEN` high
 
@@ -209,6 +224,8 @@ covers"):
 
 ## Not covered
 
+- Any `CLK` width at the layout-derived bit-line load (section 1): every width
+  here was swept with the 20 fF stand-in.
 - Any `CLK` width below 4 ns on either phase, and any width between the 2 ns
   grid points.
 - The upper end of the pulse-width claim: the longest uniform phases swept
@@ -282,6 +299,9 @@ itself.
   to 5 (issue #1006), and
   `manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.summary.md` —
   its four single-corner local probes.
+- `sim/pex/bitline-load/README.md`,
+  `sim/macro-smoke/records/20261222-033529-7051582.md` — the layout-derived
+  bit-line load and the macro's read at it on a 10 ns / 10 ns clock.
 - `sim/macro-smoke/records/20261222-033730-7051582.md` — the control block's
   pulse widths on a 10 ns clock.
 - `sim/write-margin/records/20261222-140213-5fd05e0a.md`,

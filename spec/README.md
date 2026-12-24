@@ -148,7 +148,8 @@ Ratified spec and decision records for this block.
   bound, with the unconstrained polarities and measurement limits listed.
   The two minimums applied together, the wordline pulse at the minimum high
   width, a `CEN`-high edge on its own and a single altered phase between
-  normal cycles are each named as not shown; `sim/clk-pattern/` is the bench
-  that closes them, and its single-corner probes are stored. The
+  normal cycles are each named as not shown, as is every width at the
+  layout-derived bit-line load (the sweep used a 20 fF stand-in);
+  `sim/clk-pattern/` is the bench that closes the clock-shape items, and its single-corner probes are stored. The
   minimum-pulse row stays *recorded, no pass threshold*; no ratified value
   changes.
