@@ -13,6 +13,13 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-24
 
+- **PR #1004**: feat(evidence): pin grandfathered raw bytes by hash; store the klt pex access-time run
+- **PR #1002**: feat(evidence): refuse new raw run output in CI; store the klt sim benches and corner logs
+- **PR #1001**: refactor: remove parameters, constants and imports nothing reads
+- **PR #999**: feat(artifacts): wire the artifact store into the write-margin runner; first stored run, verified live
+- **PR #264**: feat: store new evidence bytes in the artifact store, commit manifests only
+- **Issue #262** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
+- **Issue #1000** (closed): Remove parameters, constants and imports that nothing reads
 - **PR #996**: chore(loom): resync installed Loom to v0.20.176
 - **PR #949**: docs: record chip-level density closure with a fill-area estimate
 - **PR #962**: feat: re-collect macro timing and clock pulse on the committed netlist and regenerate the Liberty views
