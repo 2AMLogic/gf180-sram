@@ -97,7 +97,6 @@ reaches the left and right edges.
 Run from the repo root::
 
     uv run --with klayout python3 views/gen_socket.py               # both descriptors
-    uv run --with klayout python3 views/gen_socket.py --target macro
 
 Writes ``views/sram_256x32_array.socket.json`` (or ``--out``'s target) and
 ``views/sram_256x32.socket.json`` (or ``--macro-out``'s target) with a
@@ -160,12 +159,12 @@ def _serialize_base_pin(
     }
 
 
-def build_descriptor(array_gen, rows: int, cols: int) -> dict:
+def build_descriptor(array_gen) -> dict:
     import klayout.db as kdb
 
     bitcell = array_gen.bitcell
 
-    layout = array_gen.build(rows=rows, cols=cols)
+    layout = array_gen.build()
     top = layout.cell(array_gen.TOP_CELL)
     dbu = layout.dbu
 
@@ -260,14 +259,6 @@ def write_descriptor(descriptor: dict, path: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--target",
-        choices=("all", "array", "macro"),
-        default="all",
-        help="which descriptor to write (default: both)",
-    )
-    parser.add_argument("--rows", type=int, default=None, help="default: the array generator's own ROWS (256)")
-    parser.add_argument("--cols", type=int, default=None, help="default: the array generator's own COLS (32)")
-    parser.add_argument(
         "-o",
         "--out",
         default=os.path.join(_HERE, "sram_256x32_array.socket.json"),
@@ -280,17 +271,13 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if args.target in ("all", "array"):
-        array_gen = load_module("sram_array_generate", "layout/sram_256x32/generate.py")
-        rows = args.rows if args.rows is not None else array_gen.ROWS
-        cols = args.cols if args.cols is not None else array_gen.COLS
-        write_descriptor(build_descriptor(array_gen, rows, cols), args.out)
+    array_gen = load_module("sram_array_generate", "layout/sram_256x32/generate.py")
+    write_descriptor(build_descriptor(array_gen), args.out)
 
-    if args.target in ("all", "macro"):
-        descriptor = build_macro_descriptor(
-            os.path.join(ROOT, MACRO_GDS), os.path.join(ROOT, MACRO_MODEL)
-        )
-        write_descriptor(descriptor, args.macro_out)
+    descriptor = build_macro_descriptor(
+        os.path.join(ROOT, MACRO_GDS), os.path.join(ROOT, MACRO_MODEL)
+    )
+    write_descriptor(descriptor, args.macro_out)
 
 
 if __name__ == "__main__":
