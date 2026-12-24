@@ -143,9 +143,9 @@ corner does not make the rule.
 
 ## 5. A single short or stretched phase between normal cycles
 
-The minimum-pulse sweep and section 2 both use one uniform clock. A clock
-handover is more likely to produce one altered phase between normal 10 ns
-cycles.
+The minimum-pulse sweep uses one uniform clock for the whole run. A clock
+handover is more likely to produce one altered phase between otherwise
+normal 10 ns cycles.
 
 **Not covered.** Every run behind sections 1 to 4 uses one uniform clock for
 the whole transient. A clock handover that alters one phase between normal
@@ -201,9 +201,9 @@ covers"):
 
 - Any `CLK` width below 4 ns on either phase, and any width between the 2 ns
   grid points.
-- The upper end of the uniform-clock claim: the longest uniform phases swept
-  are 14 ns high and 10 ns low. A uniform clock slower than that is covered
-  only by section 5's single 100 ns phases.
+- The upper end of the pulse-width claim: the longest uniform phases swept
+  are 14 ns high and 10 ns low. A uniform clock slower than that, and any
+  single phase stretched beyond it, was not run.
 - The two minimums applied together (section 2), the wordline pulse at the
   minimum high width (section 3), a `CEN`-high edge on its own (section 4)
   and a single altered phase between normal cycles (section 5).
