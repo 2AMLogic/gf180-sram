@@ -767,7 +767,7 @@ RESULT_KEYS = WAVEFORM_KEYS + ((WTV_KEY, "V"), (VDD_KEY, "V"))
 IDEAL_KEYS = ((WTV_KEY, "V"), (VDD_KEY, "V"))
 
 
-def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str, repo_root=REPO_ROOT,
+def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str,
                   klt_version: str | None = None) -> str:
     corners = reduced["corners"]
     verdict = reduced["verdict"]
@@ -1001,7 +1001,7 @@ def mint(reduced_path, *, record_id=None, repo_root=REPO_ROOT, timestamp=None, a
     if not reduced["verdict"]["coverage_ok"]:
         raise SystemExit("refusing to mint: the reduction has coverage errors or infrastructure failures")
     ts = timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    text = render_record(reduced, record_id, timestamp=ts, author=author, repo_root=root)
+    text = render_record(reduced, record_id, timestamp=ts, author=author)
     farcell_deck = da.compose_deck((root / TESTBENCH).read_text(encoding="utf-8"))
     if _sha256(farcell_deck.encode("utf-8")) != reduced["variants"]["floor"]["composed_deck_sha256"]:
         raise SystemExit("refusing to mint: the testbench no longer composes to the deck that ran")

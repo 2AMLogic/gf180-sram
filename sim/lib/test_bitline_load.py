@@ -1499,7 +1499,7 @@ class VariantTest(unittest.TestCase):
     def test_gen_variant_check_and_write(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            for rel, text in bl.generated_variants(root).items():
+            for rel, text in bl.generated_variants().items():
                 path = root / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text)

@@ -50,7 +50,6 @@ import klayout.db as kdb
 from layout.common import (
     ARRAY_LAYER_NAMES,
     L_METAL3,
-    L_METAL3_LBL,
     L_VIA2,
     ROOT,
     load_module,

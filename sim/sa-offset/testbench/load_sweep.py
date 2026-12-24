@@ -114,7 +114,7 @@ def corner_specs(wanted):
 def manifest(specs):
     """The planned units: corner x level, one mismatch-off draw each."""
     return tc.plan(
-        FAMILY, specs, tc.parse_levels(LEVELS), n=0, n_control=1, n_nc=0, seed=876
+        specs, tc.parse_levels(LEVELS), n=0, n_control=1, n_nc=0, seed=876
     )[1]
 
 
@@ -195,7 +195,7 @@ def reduce_arm(request, base, arm, specs):
     if meta["composed_deck_sha256"] != hashlib.sha256(expected.encode()).hexdigest():
         raise ValueError(f"{arm}: request does not match the generated arm")
     _, planned = tc.plan(
-        FAMILY, specs, tc.parse_levels(LEVELS), n=0, n_control=1, n_nc=0, seed=876
+        specs, tc.parse_levels(LEVELS), n=0, n_control=1, n_nc=0, seed=876
     )
     requested = [
         {k: v for k, v in unit.items() if k != "corner_inc_sha256"}
