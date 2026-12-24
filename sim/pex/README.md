@@ -218,7 +218,12 @@ staged into every unit at its repo-relative path (the testbench's
 reduce` → `sim/lib/mint_corner_records.py` reproduces the launcher's
 scratch directory, grid, grading and append-only record format. A leg
 mints only when its full-grid grading is `recorded` (an OPEN grid refuses
-rather than minting partially-open evidence). The **parity receipt** is
+rather than minting partially-open evidence). Each leg then stores its raw
+run outputs (the `klt sim` report, the request as run, the reducer's
+grading and the unit tree) in the fleet artifact store under its record id,
+after an artifact-store preflight that runs before the extraction, so a run
+that could not be stored refuses before anything is spent (issue #262,
+[`manifests/README.md`](../../manifests/README.md)). The **parity receipt** is
 [`sim/deck-parity/20261221-pex-write-margin.md`](../deck-parity/20261221-pex-write-margin.md)
 (#437 criterion 4, operator-authorized 2026-12-20): one bounded live run per
 leg at `tt_25c_3.30v` through `generate.sh`'s own step-2 command line, and

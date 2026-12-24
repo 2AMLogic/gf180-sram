@@ -8,11 +8,13 @@ Never contacts a broker.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -164,6 +166,198 @@ class WriterFailClosedTests(unittest.TestCase):
         self.assertIsNotNone(store.staged_problem(store.REPO_ROOT / "sim"))
         with tempfile.TemporaryDirectory() as t:
             self.assertIsNone(store.staged_problem(Path(t)))
+
+
+# A stand-in for a current klt: `artifact put` writes a real manifest for the
+# files it is given, the uri-scheme probe is refused offline as a current klt
+# refuses it, and `verify` answers as FAKE_KLT_VERIFY says ("ok", "missing" or
+# "refused"). FAKE_KLT_PUT_LIE=1 makes put record a size that is not the
+# file's. Never opens a socket.
+FAKE_KLT = '''#!{python}
+import hashlib
+import json
+import os
+import sys
+
+argv = sys.argv[1:]
+mode = os.environ.get("FAKE_KLT_VERIFY", "ok")
+
+if argv[:2] == ["artifact", "verify"]:
+    if "--broker" in argv:
+        error = {"schema_version": 1, "error": {"command": "artifact verify",
+                 "code": "invalid_manifest",
+                 "problems": ["uri is not artifact:<key>"]}}
+        sys.stderr.write(json.dumps(error))
+        sys.exit(1)
+    with open(argv[2]) as fh:
+        manifest = json.load(fh)
+    if mode == "refused":
+        sys.stderr.write(json.dumps({"schema_version": 1, "error": {
+            "code": "broker_refused", "message": "not_granted"}}))
+        sys.exit(1)
+    entries = []
+    for e in manifest["entries"]:
+        if e.get("name") == "probe" or mode == "missing":
+            status = "missing"
+        else:
+            status = "ok"
+        entries.append({"sha256": e["sha256"], "name": e.get("name"), "size": e["size"],
+                         "status": status})
+    failed = sum(e["status"] != "ok" for e in entries)
+    print(json.dumps({"schema_version": 1, "status": "failed" if failed else "ok",
+                      "entry_count": len(entries), "failed_count": failed,
+                      "entries": entries}))
+    sys.exit(3 if failed else 0)
+
+if argv[1] != "put":
+    sys.exit(2)
+flag, i = {}, 2
+files = []
+while i < len(argv):
+    a = argv[i]
+    if a == "--help":
+        sys.exit(0)
+    if a.startswith("--"):
+        flag[a] = argv[i + 1]
+        i += 2
+    else:
+        files.append(a)
+        i += 1
+manifest = {"schema_version": 1, "entries": []}
+try:
+    with open(flag["--manifest"]) as fh:
+        manifest = json.load(fh)
+except (OSError, ValueError):
+    pass
+root = os.path.realpath(flag["--name-root"])
+for f in files:
+    with open(f, "rb") as fh:
+        data = fh.read()
+    sha = hashlib.sha256(data).hexdigest()
+    rel = os.path.relpath(os.path.realpath(f), root)
+    entry = {"sha256": sha, "size": len(data) + int(os.environ.get("FAKE_KLT_PUT_LIE", "0")),
+              "kind": "evidence",
+              "producer": {"tool": "klt", "version": "0", "loom.repo": "o/r", "commit": None},
+              "uri": "artifact:evidence/o__r/%s/%s" % (sha[:2], sha),
+              "name": "%s/%s" % (flag["--name-prefix"], rel)}
+    manifest["entries"] = [e for e in manifest["entries"]
+                           if (e["sha256"], e.get("name")) != (sha, entry["name"])]
+    manifest["entries"].append(entry)
+with open(flag["--manifest"], "w") as fh:
+    json.dump(manifest, fh, indent=2)
+print(json.dumps({"schema_version": 1, "status": "stored"}))
+'''
+
+
+class WriterTests(unittest.TestCase):
+    """store_artifacts.py against a fake klt: no broker is contacted."""
+
+    def setUp(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.klt = tmp / "klt"
+        self.klt.write_text(FAKE_KLT.replace("{python}", sys.executable))
+        self.klt.chmod(0o755)
+        self.repo = tmp / "repo"
+        self.staged = tmp / "staged" / "run"
+        (self.staged / "out").mkdir(parents=True)
+        (self.staged / "report.json").write_bytes(b'{"status": "pass"}\n')
+        (self.staged / "out" / "stderr.bin").write_bytes(b"")
+        env = {"PATH": os.environ.get("PATH", ""), "KLT_ARTIFACT_BROKER": "http://127.0.0.1:1",
+               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+               "HOME": str(tmp)}
+        patcher = mock.patch.dict(os.environ, env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.make_git_repo(self.repo, "https://github.com/o/r.git")
+
+    @staticmethod
+    def make_git_repo(repo, url):
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+
+    def store(self, verify="ok", put_lie=False, **kw):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FAKE_KLT_")}
+        env["FAKE_KLT_VERIFY"] = verify
+        if put_lie:
+            env["FAKE_KLT_PUT_LIE"] = "1"
+        with mock.patch.dict(os.environ, env, clear=True):
+            return store.store(str(self.klt), "bench", "run1", self.staged, self.repo, **kw)
+
+    def test_preflight_passes_for_a_current_klt(self):
+        self.assertEqual(store.preflight(str(self.klt), self.repo), str(self.klt))
+
+    def test_older_klt_is_refused_before_the_broker(self):
+        with mock.patch.object(store, "check_klt_uri_scheme",
+                               side_effect=store.NotStored("older")) as gate, \
+             mock.patch.object(store, "probe_broker") as probe:
+            with self.assertRaises(store.NotStored):
+                store.preflight(str(self.klt), self.repo)
+        gate.assert_called_once()
+        probe.assert_not_called()
+
+    def test_scheme_gate_refuses_a_klt_that_accepts_a_legacy_uri(self):
+        old = self.klt.with_name("klt-old")
+        old.write_text("#!/bin/sh\nexit 1\n")
+        old.chmod(0o755)
+        with self.assertRaisesRegex(store.NotStored, "older than klayout-tools 7e3561f"):
+            store.check_klt_uri_scheme(str(old))
+        store.check_klt_uri_scheme(str(self.klt))
+
+    def test_broker_probe_fails_closed_on_refusal(self):
+        with mock.patch.dict(os.environ, {"FAKE_KLT_VERIFY": "refused"}):
+            with self.assertRaisesRegex(store.NotStored, "unreachable or refused"):
+                store.probe_broker(str(self.klt), self.repo)
+
+    def test_repo_name_from_env_or_origin(self):
+        urls = ["https://github.com/2AMLogic/gf180-sram.git", "git@github.com:2AMLogic/gf180-sram.git",
+                "ssh://git@github.com/2AMLogic/gf180-sram"]
+        for n, url in enumerate(urls):
+            with self.subTest(url=url):
+                repo = self.staged.parent / f"remote-{n}"
+                self.make_git_repo(repo, url)
+                self.assertEqual(store.repo_name(repo), "2AMLogic/gf180-sram")
+        self.assertEqual(store.repo_name(self.repo, {"KLT_ARTIFACT_REPO": "a/b"}), "a/b")
+
+    def test_store_installs_a_checked_manifest_and_summary(self):
+        mpath = self.store(notes=["a re-run of the committed request"])
+        self.assertEqual(mpath.name, "bench-run1.manifest.json")
+        self.assertEqual(chk.check(self.repo), 0)
+        summary = mpath.with_name("bench-run1.summary.md").read_text()
+        self.assertIn("| `bench/run1/report.json` | 19 |", summary)
+        self.assertIn("| `out/stderr.bin` | 0 |", summary)  # empty: listed, not stored
+        self.assertIn("a re-run of the committed request", summary)
+        self.assertNotIn(str(self.staged), summary)  # no host path
+        manifest = json.loads(mpath.read_text())
+        self.assertEqual([e["name"] for e in manifest["entries"]], ["bench/run1/report.json"])
+        self.assertNotIn(str(self.staged), mpath.read_text())
+
+    def test_verify_failure_installs_nothing(self):
+        with self.assertRaisesRegex(store.NotStored, "verify failed"):
+            self.store(verify="missing")
+        self.assertFalse((self.repo / "manifests").exists())
+
+    def test_manifest_that_disagrees_with_the_files_installs_nothing(self):
+        with self.assertRaisesRegex(store.NotStored, "does not match the file's"):
+            self.store(put_lie=True)
+        self.assertFalse((self.repo / "manifests").exists())
+
+    def test_symlink_and_existing_run_id_refused(self):
+        (self.staged / "link").symlink_to(self.staged / "report.json")
+        with self.assertRaisesRegex(store.NotStored, "symlink"):
+            self.store()
+        (self.staged / "link").unlink()
+        self.store()
+        with self.assertRaisesRegex(store.NotStored, "append-only"):
+            self.store()
+
+    def test_every_file_empty_is_not_stored(self):
+        shutil.rmtree(self.staged / "out")
+        (self.staged / "report.json").write_bytes(b"")
+        with self.assertRaisesRegex(store.NotStored, "every staged file is empty"):
+            self.store()
+        self.assertFalse((self.repo / "manifests").exists())
 
 
 if __name__ == "__main__":
