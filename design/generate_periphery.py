@@ -320,7 +320,7 @@ def io_slice():
     ins = (
         [f"csel{s}" for s in range(MUX)]
         + [f"cseln{s}" for s in range(MUX)]
-        + ["d_in", "wen_in", "clk", "q_clk", "s_en", "wl_en_n", "wpn"]
+        + ["d_in", "wen_in", "clk", "q_clk", "s_en", "wl_en", "wpn"]
     )
     io = [f"bl{s}" for s in range(MUX)] + [f"blb{s}" for s in range(MUX)]
     c = Cell("io_slice", ins, ["q_out"], inouts=io + ["VDD", "VSS"])
@@ -330,14 +330,15 @@ def io_slice():
     c.x("Xfd", "dff", d="d_in", clk="clk", q="dq", qb="dqb", VDD="VDD", VSS="VSS")
     c.x("Xfw", "dff", d="wen_in", clk="clk", q="wq", qb="wqb", VDD="VDD", VSS="VSS")
     c.x("Xwd", "wdrv", d="dq", wen="wq", wpn="wpn", bl="mbl", blb="mblb", VDD="VDD", VSS="VSS")
-    c.x("Xsa", "sa_latch", s_en="s_en", eqn="wl_en_n", bl="mbl", blb="mblb", VDD="VDD", VSS="VSS")
+    c.x("Xsa", "sa_latch", s_en="s_en", eqn="wl_en", bl="mbl", blb="mblb", VDD="VDD", VSS="VSS")
     c.x("Xfq", "dff", d="mbl", clk="q_clk", q="q_out", qb="qnc", VDD="VDD", VSS="VSS")
     c.doc = (
         "One I/O slice (periphery record rows 3, 5-8, 10): 4 transmission-gate\n"
         "pass gates per bit line onto one shared pair (mbl/mblb) that feeds one\n"
         "latch sense amp and one write driver; D/WEN input flops on rising clk;\n"
         "Q register (flop clocked by q_clk, a read-only strobe, so Q holds\n"
-        "across writes and idle cycles)."
+        "across writes and idle cycles). The latch pull-ups' gate (sa_latch\n"
+        "eqn) is wl_en: off during an access, on in idle."
     )
     return c
 
@@ -399,7 +400,7 @@ def ctrl():
     outs = (
         [f"aq{k}" for k in range(8)]
         + [f"aqb{k}" for k in range(8)]
-        + ["clk_buf", "wl_en", "wl_en_n", "s_en", "q_clk", "wpn"]
+        + ["clk_buf", "wl_en", "s_en", "q_clk", "wpn"]
     )
     c = Cell("sram_ctrl", ins, outs)
     V = dict(VDD="VDD", VSS="VSS")
@@ -437,7 +438,9 @@ def ctrl():
         "end is set by the delay path, not by the CLK falling edge. s_en\n"
         "(read only) fires N_BL stages after wl_en; q_clk (read only) strobes\n"
         "the Q registers N_QCLK stages after s_en; wpn is the active-low\n"
-        "write pulse (write only)."
+        "write pulse (write only). Xwe2 inverts wl_en onto the internal net\n"
+        "wl_en_n, which drives no port: it is the load wl_en carried when the\n"
+        "pulse timing was characterised and is kept so that timing stands."
     )
     return c
 
@@ -451,7 +454,7 @@ def top(array_pins):
     for k in range(8):
         ctrl_pins[f"aq{k}"] = f"aq{k}"
         ctrl_pins[f"aqb{k}"] = f"aqb{k}"
-    for n in ("clk_buf", "wl_en", "wl_en_n", "s_en", "q_clk", "wpn"):
+    for n in ("clk_buf", "wl_en", "s_en", "q_clk", "wpn"):
         ctrl_pins[n] = n
     c.x("Xctrl", "sram_ctrl", **ctrl_pins, **V)
     rp = {f"aq{k}": f"aq{k}" for k in range(2, 8)}
@@ -479,7 +482,7 @@ def top(array_pins):
             sl[f"blb{s}"] = f"BLB{MUX * i + s}"
             sl[f"cseln{s}"] = f"cseln{s}"
         sl.update(d_in=f"D[{i}]", wen_in=f"WEN[{i}]", clk="clk_buf", q_clk="q_clk", s_en="s_en",
-                  wl_en_n="wl_en_n", wpn="wpn", q_out=f"Q[{i}]")
+                  wl_en="wl_en", wpn="wpn", q_out=f"Q[{i}]")
         c.x(f"Xpc{i}", "precharge_slice", **pc, **V)
         c.x(f"Xio{i}", "io_slice", **sl, **V)
     c.doc = (

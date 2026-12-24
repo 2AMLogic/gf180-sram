@@ -1,0 +1,53 @@
+{
+  "issue": 855,
+  "klt_release": "0.10.9",
+  "klt_version": "0.10.9",
+  "openroad_version": "26Q3-1510-g6cb3f2b704",
+  "pdk": "gf180mcuD",
+  "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "threads": 2,
+  "wall_time_s": {
+    "place_and_route": 81.0,
+    "drc": 115.3
+  },
+  "inputs": {
+    "views/sram_256x32.lef": "310bbe855e7a0e55b5f7e93e7094b0dd34b208f64abbfdc3133934118e71ec70",
+    "layout/macro/sram_256x32.gds": "ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe",
+    "views/liberty/sram_256x32__tt_025C_3v30.lib": "dc7a98498ef3ed34e2a0410a07a61beba6a9547f5db0de4de117736f746b5165",
+    "views/route/sram_256x32_wrap.v": "88e505bc541355b6378beccdfa1c86216ecde20c0e069bbf0852ab204ed25984",
+    "views/route/par_sram_256x32_wrap.json": "b920ec5df18632af7b1882807041508822f8b33afba0fc10bf0c81586f21c709"
+  },
+  "outputs": {
+    "views/route/sram_256x32_wrap.def": "6a6304279b29a9508d4724a091759795dcfe0809f1f5929f7cc4b2f5576eb919",
+    "views/route/reports/sram_256x32_wrap.place-and-route.json": "b8a2112a3defadc086a749c3d6aac64feb3fa3f53d40e2f556f25b24e0a98286",
+    "views/route/reports/sram_256x32_wrap.drc.json": "45d0951cf545cbed41011cfdeab8ed44f2782b2de035fb5f65d51363a519524b"
+  },
+  "lateral_clearance": {
+    "macro": "sram_256x32",
+    "outline_um": [
+      65.52,
+      110.88,
+      742.05,
+      722.505
+    ],
+    "left": {
+      "neighbour_nwell_reach_past_outline_um": 0.69,
+      "macro_nwell_margin_um": 3.6,
+      "macro_comp_margin_um": 3.76,
+      "nwell_to_nwell_um": 2.91,
+      "macro_comp_to_neighbour_nwell_um": 3.07,
+      "macro_nwell_to_neighbour_comp_um": 6.2
+    },
+    "right": {
+      "neighbour_nwell_reach_past_outline_um": 0.74,
+      "macro_nwell_margin_um": 3.6,
+      "macro_comp_margin_um": 3.76,
+      "nwell_to_nwell_um": 2.86,
+      "macro_comp_to_neighbour_nwell_um": 3.02,
+      "macro_nwell_to_neighbour_comp_um": 6.15
+    }
+  },
+  "merged_gds_sha256": {
+    "place_and_route": "195ce38c6bc1f0bb42b7f55fefa7395fcf22df62b6ac396bc2b472fffb0deed2"
+  }
+}

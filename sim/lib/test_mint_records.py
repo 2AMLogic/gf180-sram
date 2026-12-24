@@ -1,0 +1,536 @@
+#!/usr/bin/env python3
+"""sim/lib/test_mint_records.py -- offline contract tests for the Monte
+Carlo record minter (#272, #452).
+
+`mint_records.py` owns the Monte Carlo path (`mint_mc`) since the #452
+consolidation; deterministic corner records are minted by
+`sim/lib/mint_corner_records.py`'s single minter (whose own contract is
+pinned by test_mint_corner_records.py). These tests pin, with stub
+artifacts -- the same stub-report discipline test_deck_adapter.py
+documents -- the MC contract. They are contract checks, **not** physical
+evidence: nothing here ran ngspice.
+
+Covered:
+  * mc minting rebuilds the sample-set document from the reducer's
+    measurements, writes per-draw raw logs (seed + value, or the OPEN
+    reason), summary.json, and renders the record from the `klt yield`
+    report a stub `klt` emits (KLT/--klt injectable, so CI needs no real
+    klt and no PDK: pdk_identity is stubbed too);
+  * the minter's measurement default is the adapter's key table: a grading
+    without a `key` mints every claimed family's artifacts under its
+    `deck_adapter.MC_KEYS` default (#710);
+  * the artifacts land under the experiment path `deck_adapter.FAMILIES`
+    declares for the family (#806);
+  * the mc CLI offers exactly the claimed families at argparse (#446);
+  * a failing `klt --version` or `git rev-parse` refuses before anything is
+    written (#985).
+
+Run: `python3 sim/lib/test_mint_records.py` (in `npm test`).
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import re
+import stat
+import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import deck_adapter  # noqa: E402
+import mint_records  # noqa: E402
+
+FAILURES: list[str] = []
+
+STUB_PDK = {
+    "variant": "gf180mcuD", "version": "f6eeac7" + "0" * 33,
+    "design_inc_rel": "libs.tech/ngspice/design.ngspice",
+    "model_file_rel": "libs.tech/ngspice/sm141064.ngspice",
+}
+
+
+def check(name: str, cond: bool, detail: str = "") -> None:
+    if not cond:
+        FAILURES.append(f"{name}: {detail}")
+
+
+def canned_yield_json(measurement_name: str = "stub_v@tt_25c_3.30v") -> str:
+    """The `klt yield` JSON the stub `klt` emits, naming one measurement."""
+    return json.dumps({
+        "payload": {
+            "status": "reported",
+            "warnings": ["stub run-level warning"],
+            "measurements": [{
+                "name": measurement_name, "unit": "V",
+                "yield": {"empirical": {"confidence_interval": {"low": 0.98}}},
+                "capability": {"cpk": 4.0, "sigma_to_spec": 12.0},
+                "distribution": {"mean": 0.25, "stddev": 0.02},
+                "sample_size": {"verdict": "sufficient"},
+                "negative_control": {"verdict": "detected"},
+            }],
+        }
+    })
+
+
+def stub_mc_request(tmp: Path, key: str | None = "stub_v",
+                    family: str = "read-snm") -> tuple[Path, dict, str]:
+    """A stub `mc-build` request and `mc-reduce` grading for one family.
+    `key=None` leaves the grading without a `key` and names its samples by
+    the adapter's own default for the family (`deck_adapter.MC_KEYS`) -- the
+    shape that exercises the minter's default lookup."""
+    cid = "tt_25c_3.30v"
+    seed = mint_records.deck_adapter.mc.derive_seed(1, cid, "mm", 0)
+    sample_key = key or deck_adapter.MC_KEYS[family]
+    request = {
+        "engine": "ngspice", "decks": [], "options": {},
+        "x_gf180_sram_adapter": {
+            "campaign": "monte-carlo", "family": family,
+            "mode": deck_adapter.format_mc_mode(*deck_adapter.mc_mode(family)),
+            "key": deck_adapter.MC_KEYS[family],
+            "testbench": f"{family}/testbench/tb.spice",
+            "testbench_sha256": "a" * 64, "composed_deck_sha256": "b" * 64,
+            "base_seed": 1, "corners": [cid],
+            "n_mismatch": 2, "n_determinism_control": 1, "n_negative_control": 1,
+            "nc_mismatch_scale": 20.0, "nc_vdd": None, "spiceinit_sha256": "c" * 64,
+            "units": [],
+        },
+    }
+    reduced = {
+        "family": family, "mode": request["x_gf180_sram_adapter"]["mode"],
+        **({"key": key} if key else {}),
+        "expected_units": 4,
+        "expected_deck_sha256": "b" * 64, "coverage_errors": [], "infra_failures": [],
+        "batches": {
+            cid: {
+                "mm": {"seed_labels": ["s1", "s2"],
+                       "samples": [(0, {sample_key: 0.25}, []), (1, {}, ["RESULT-ERROR: not bistable"])]},
+                "ctrl": {"seed_labels": ["s3"],
+                         "samples": [(0, {sample_key: 0.249999}, [])]},
+                "nc": {"seed_labels": ["s4"],
+                       "samples": [(0, {sample_key: -0.001}, [])]},
+            },
+        },
+        "measurements": [{
+            "name": sample_key + "@" + cid, "unit": "V",
+            "samples": [0.25], "errored": 1,
+            "limits": {"min": 0.0}, "source_corners": [cid],
+            "negative_control": {"samples": [-0.001], "errored": 0,
+                                 "description": "known-bad variant: sw_stat_mismatch=20"},
+        }],
+    }
+    request_path = tmp / "mc-request.json"
+    request_path.write_text(json.dumps(request))
+    reduced_path = tmp / "mc-reduced.json"
+    reduced_path.write_text(json.dumps(reduced))
+    return request_path, reduced_path, seed
+
+
+def install_stub_klt(tmp: Path, measurement_name: str = "stub_v@tt_25c_3.30v",
+                     *, fail_format: str = "", json_output: str | None = None) -> Path:
+    shim = tmp / "klt-shim"
+    shim.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "--version" ]; then echo "klt-stub 0.0.0"; exit 0; fi\n'
+        'case "$2" in ../samples/*.json) test -f "$2" || exit 2 ;; *) exit 2 ;; esac\n'
+        f'if [ "$4" = "{fail_format}" ]; then echo "stub $4 failure" >&2; exit 1; fi\n'
+        'if [ "$4" = "json" ]; then cat <<\'EOT\'\n'
+        + (canned_yield_json(measurement_name) if json_output is None else json_output)
+        + "\nEOT\nexit 0; fi\n"
+        'echo "stub text report"; exit 0\n'
+    )
+    shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
+    return shim
+
+
+def test_mc_mint(tmp: Path) -> None:
+    family = "read-snm"
+    cid = "tt_25c_3.30v"
+    tb = tmp / "repo3" / "sim" / family / "testbench" / deck_adapter.FAMILIES[family][1]
+    tb.parent.mkdir(parents=True)
+    tb.write_text("* stub\n")
+    request_path, reduced_path, _seed = stub_mc_request(tmp)
+    shim = install_stub_klt(tmp)
+    os.environ["KLT"] = str(shim)
+    saved = mint_records.pdk_identity
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    try:
+        record = mint_records.mint_mc(
+            family, request_path, reduced_path,
+            supersedes="20260921-124232-cf5e975 (unpinned environment, #272 re-qualification)",
+            record_id="20270101-000001-abc0001", repo_root=tmp / "repo3",
+            now=mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc),
+            klt_bin=str(shim),
+        )
+    finally:
+        mint_records.pdk_identity = saved
+        os.environ.pop("KLT", None)
+
+    mc = tmp / "repo3" / "sim" / family / "mc"
+    sample_doc = json.loads((mc / "samples" / "20270101-000001-abc0001.json").read_text())
+    check("sample doc keeps the reducer's measurements verbatim",
+          sample_doc["measurements"] == json.loads(reduced_path.read_text())["measurements"])
+    prov = sample_doc["provenance"]
+    check("sample doc pins the PDK by identity",
+          prov["pdk"]["variant"] == "gf180mcuD" and "f6eeac7" in prov["pdk"]["version"])
+    check("sample doc discloses the pinned engine environment",
+          "environment-pin-decision" in prov["engine_environment"])
+
+    raw = (mc / "raw-logs" / "20270101-000001-abc0001" / f"{cid}.log").read_text()
+    check("raw log records the seed and value of every draw",
+          "sample 0 seed=s1: RESULT: stub_v = 0.25" in raw)
+    check("raw log records the OPEN reason, not a coerced value",
+          "sample 1 seed=s2: OPEN -- RESULT-ERROR: not bistable" in raw)
+    summary = json.loads((mc / "raw-logs" / "20270101-000001-abc0001" / "summary.json").read_text())
+    check("summary tallies errored draws per corner",
+          summary["corners"][0]["mm_n_ok"] == 1 and summary["corners"][0]["mm_n_errored"] == 1)
+    check("determinism control collapses to a distinct-value list",
+          summary["corners"][0]["det_distinct_values"] == [0.249999])
+
+    text = record.read_text()
+    check("record carries the yield table row from the report",
+          "| `tt_25c_3.30v` | 1 | 1 | 0.25 | 0.02 | 0.98 | 4 | 12 | sufficient | detected |" in text)
+    check("record determinism-control row",
+          "| `tt_25c_3.30v` | 1 | 0 | 0.249999 | PINNED |" in text)
+    check("record Supersedes line verbatim",
+          "- **Supersedes**: 20260921-124232-cf5e975 (unpinned environment, #272 re-qualification)" in text)
+    check("record Reproduce is the deck-mode path, not the retired CLI",
+          "deck_adapter.py mc-build read-snm" in text
+          and "run_mc_campaign.py --experiment" not in text)
+    # `klt sim` resolves each `decks[].deck` against the request file's own
+    # directory and mc-build writes them as `units/<id>/...` under the stage
+    # dir, so a request written beside the stage dir names decks that do not
+    # exist: the submit refuses it before anything runs.
+    staged = re.search(r"--stage-dir (\S+) --request-out (\S+)", text)
+    check("record Reproduce writes the request inside its stage dir",
+          staged is not None and staged.group(2).startswith(staged.group(1) + "/"),
+          staged.group(0) if staged else "no --stage-dir/--request-out line")
+    check("record Reproduce submits the request it wrote",
+          staged is not None and f"klt sim --batch-set {staged.group(2)} " in text)
+    check("record carries the negative-control description",
+          "sw_stat_mismatch=20" in text)
+    check("record embeds the yield text report verbatim",
+          "stub text report" in text)
+    check("no absolute host path in the record", str(tmp) not in text)
+
+
+def test_mc_yield_failures(tmp: Path) -> None:
+    """A failed yield command or incomplete JSON must leave the ID available."""
+    tmp.mkdir()
+    request, reduced, _ = stub_mc_request(tmp)
+    family = "read-snm"
+    rid = "20270101-000001-abc0001"
+    saved = mint_records.pdk_identity
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    try:
+        for case, fail_format, report, expected_error in [
+            ("json-exit", "json", None, "stub json failure"),
+            ("text-exit", "text", None, "stub text failure"),
+            ("malformed", "", "{", "JSON"),
+            ("wrong-corner", "", canned_yield_json("stub_v@ff_25c_3.30v"), "stub_v@tt_25c_3.30v"),
+        ]:
+            repo = tmp / case
+            shim = install_stub_klt(tmp, fail_format=fail_format, json_output=report)
+            try:
+                mint_records.mint_mc(family, request, reduced, supersedes="", record_id=rid,
+                                     repo_root=repo, klt_bin=str(shim))
+            except SystemExit as exc:
+                check(f"{case} explains the failure", expected_error in str(exc), str(exc))
+            else:
+                check(f"{case} exits nonzero", False)
+            mc = repo / "sim" / family / "mc"
+            leftovers = [p for p in mc.rglob("*") if p.is_file() or p.name == rid]
+            check(f"{case} leaves no files or ID reservation", not leftovers, str(leftovers))
+    finally:
+        mint_records.pdk_identity = saved
+
+
+def test_mc_identity_failures(tmp: Path) -> None:
+    """A failing `klt --version` or `git rev-parse` stops the mint before it
+    writes anything, rather than recording a placeholder (#985)."""
+    tmp.mkdir()
+    request, reduced, _ = stub_mc_request(tmp)
+    good_klt = install_stub_klt(tmp)
+    bad_klt = tmp / "klt-broken"
+    bad_klt.write_text("#!/bin/sh\necho stub version failure >&2\nexit 3\n")
+    bad_klt.chmod(0o755)
+    with patch.object(mint_records, "pdk_identity", lambda: dict(STUB_PDK)):
+        for case, klt, env, expected_error in [
+            ("klt-version", bad_klt, {}, "stub version failure"),
+            ("git-sha", good_klt, {"GIT_DIR": str(tmp / "no-git")}, "not a git repository"),
+        ]:
+            repo = tmp / case
+            try:
+                with patch.dict(os.environ, env):
+                    mint_records.mint_mc("read-snm", request, reduced, supersedes="",
+                                         record_id="20270101-000001-abc0001",
+                                         repo_root=repo, klt_bin=str(klt))
+            except SystemExit as exc:
+                check(f"{case} failure is named", expected_error in str(exc), str(exc))
+            else:
+                check(f"{case} failure refuses", False, "minted")
+            check(f"{case} failure writes nothing", not repo.exists())
+
+
+def test_mc_default_key(tmp: Path) -> None:
+    """The minter's measurement default is the adapter's key table
+    (deck_adapter.MC_KEYS), never a mode lookup (#710): a grading that
+    carries no `key` mints every artifact of every claimed family under
+    that family's adapter default -- the sample-set provenance, the
+    per-draw raw logs, summary.json and the record's yield rows."""
+    saved = mint_records.pdk_identity
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    try:
+        for family in sorted(mint_records.MC_CLAIMS):
+            home = tmp / f"dk-{family}"
+            home.mkdir(parents=True)
+            cid = "tt_25c_3.30v"
+            default_key = deck_adapter.MC_KEYS[family]
+            request_path, reduced_path, _seed = stub_mc_request(home, key=None, family=family)
+            check(f"{family} stub grading carries no key", "key" not in json.loads(reduced_path.read_text()))
+            shim = install_stub_klt(home, f"{default_key}@{cid}")
+            record = mint_records.mint_mc(
+                family, request_path, reduced_path, supersedes="", record_id="20270101-000001-abc0001",
+                repo_root=home / "repo",
+                now=mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc),
+                klt_bin=str(shim),
+            )
+            mc = home / "repo" / "sim" / family / "mc"
+            rid = "20270101-000001-abc0001"
+            prov = json.loads((mc / "samples" / f"{rid}.json").read_text())["provenance"]
+            check(f"{family} sample doc provenance key is the adapter default", prov["key"] == default_key,
+                  prov["key"])
+            raw = (mc / "raw-logs" / rid / f"{cid}.log").read_text()
+            check(f"{family} raw log names the adapter default key",
+                  f"sample 0 seed=s1: RESULT: {default_key} = 0.25" in raw, raw[:200])
+            summary = json.loads((mc / "raw-logs" / rid / "summary.json").read_text())
+            check(f"{family} summary key is the adapter default", summary["key"] == default_key, summary["key"])
+            check(f"{family} record yield row is keyed by the adapter default",
+                  f"| `{cid}` | 1 | 1 | 0.25 | 0.02 | 0.98 | 4 | 12 | sufficient | detected |"
+                  in record.read_text())
+    finally:
+        mint_records.pdk_identity = saved
+
+
+def test_mc_output_dir_follows_adapter(tmp: Path) -> None:
+    """The minter places every artifact under the experiment path
+    `deck_adapter.FAMILIES` declares for the family (#806) -- the table
+    `mc-build` stages the testbench from, never a second copy of the
+    directory name. A moved directory moves the artifacts with it; the
+    summary keeps the bare experiment name and the Reproduce block's
+    `mc-build` command keeps the family key."""
+    family = "read-snm"
+    cid = "tt_25c_3.30v"
+    moved = "sim/moved-snm"
+    repo = tmp / "repo"
+    repo.mkdir(parents=True)
+    saved_families = deck_adapter.FAMILIES[family]
+    saved_pdk = mint_records.pdk_identity
+    deck_adapter.FAMILIES[family] = (moved, *saved_families[1:])
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    try:
+        request_path, reduced_path, _seed = stub_mc_request(tmp, family=family)
+        shim = install_stub_klt(tmp, f"stub_v@{cid}")
+        rid = "20270101-000001-abc0001"
+        record = mint_records.mint_mc(
+            family, request_path, reduced_path, supersedes="", record_id=rid,
+            repo_root=repo, now=mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc),
+            klt_bin=str(shim),
+        )
+        mc = repo / moved / "mc"
+        check("record lands under the adapter's experiment path",
+              record == mc / "records" / f"{rid}.md", str(record))
+        check("sample doc lands under the adapter's experiment path",
+              (mc / "samples" / f"{rid}.json").is_file())
+        check("raw logs land under the adapter's experiment path",
+              (mc / "raw-logs" / rid / f"{cid}.log").is_file())
+        check("nothing is minted under the family key", not (repo / "sim" / family).exists())
+        summary = json.loads((mc / "raw-logs" / rid / "summary.json").read_text())
+        check("summary keeps the bare experiment name", summary["experiment"] == "moved-snm",
+              summary["experiment"])
+        check("summary keeps the family key", summary["family"] == family, summary["family"])
+        text = record.read_text()
+        check("Reproduce mc-build names the family key",
+              f"deck_adapter.py mc-build {family} \\" in text)
+        check("deterministic-records link names the bare experiment name",
+              "`sim/moved-snm/records/`" in text)
+    finally:
+        deck_adapter.FAMILIES[family] = saved_families
+        mint_records.pdk_identity = saved_pdk
+
+
+def test_infra_accounted() -> None:
+    """Infra failures mint only when every one is a counted negative-control
+    errored draw; any mm/ctrl failure or unaccounted nc failure aborts."""
+    for family, corner, side in [
+        ("read-snm", "ff:25:3.30", "R"),
+        ("write-margin", "tt:25:3", None),
+        ("read-snm", "tt:25.5:3.30", "R"),
+    ]:
+        units = deck_adapter.mc_plan(family, [corner], n=1, n_control=1, n_nc=2, seed=1)
+        request = {"x_gf180_sram_adapter": {"units": units}}
+        cid = units[0]["corner_id"]
+        errored = (0, {}, ["timed out"])
+        batches = {
+            cid: {
+                "mm": {"samples": [errored]},
+                "ctrl": {"samples": [errored]},
+                "nc": {"samples": [errored, (1, {"k": -0.5}, [])]},
+            }
+        }
+        accounted = [
+            {"id": deck_adapter.mc_unit_id(cid, "nc", 0, side), "reason": "timed out"}
+        ]
+        out = mint_records._check_infra_accounted(
+            request, {"batches": batches, "infra_failures": accounted}
+        )
+        check(f"{cid} counted nc failure classifies", out == accounted)
+
+        # The other unit shape refers to the same errored draw but belongs
+        # to a different manifest (paired SNM versus direct write margin).
+        other_side = "R" if side is None else None
+        for name, kind, index, unit_side in [
+            ("nc draw without errors", "nc", 1, side),
+            ("mm failure", "mm", 0, side),
+            ("ctrl failure", "ctrl", 0, side),
+            ("id absent from manifest", "nc", 0, other_side),
+        ]:
+            uid = deck_adapter.mc_unit_id(cid, kind, index, unit_side)
+            infra = accounted + [{"id": uid, "reason": "timed out"}]
+            try:
+                mint_records._check_infra_accounted(
+                    request, {"batches": batches, "infra_failures": infra}
+                )
+            except SystemExit as exc:
+                check(
+                    f"{cid} {name} names rejected id", repr(uid) in str(exc), str(exc)
+                )
+            else:
+                check(f"{cid} {name} aborts", False)
+
+
+def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
+    """#528: a retry under an already-used record ID is refused before any
+    artifact is opened for writing, so every byte of the first mint survives.
+    A partial set from an earlier run also occupies the ID; a fresh ID works."""
+    family = "read-snm"
+    repo = tmp / "repo"
+    tb = repo / "sim" / family / "testbench" / deck_adapter.FAMILIES[family][1]
+    tb.parent.mkdir(parents=True)
+    tb.write_text("* stub\n")
+    request_path, reduced_path, _seed = stub_mc_request(tmp)
+    shim = install_stub_klt(tmp)
+    saved = mint_records.pdk_identity
+    mint_records.pdk_identity = lambda: dict(STUB_PDK)
+    now = mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc)
+
+    def mint(rid: str):
+        return mint_records.mint_mc(family, request_path, reduced_path, supersedes="",
+                                    record_id=rid, repo_root=repo, now=now,
+                                    klt_bin=str(shim))
+
+    def snapshot() -> dict:
+        return {str(p.relative_to(repo)): p.read_bytes()
+                for p in sorted((repo / "sim").rglob("*")) if p.is_file()
+                and "testbench" not in p.parts}
+
+    try:
+        mint("20270101-000001-abc0001")
+        before = snapshot()
+        check("first mint wrote artifacts", len(before) >= 5, str(len(before)))
+
+        # Same request shape, different measurement (0.25 -> 0.50).
+        red = json.loads(reduced_path.read_text())
+        for batches in red["batches"].values():
+            batches["mm"]["samples"][0] = [0, {"stub_v": 0.50}, []]
+        red["measurements"][0]["samples"] = [0.50]
+        reduced_path.write_text(json.dumps(red))
+        refused = False
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                mint("20270101-000001-abc0001")
+        except SystemExit as exc:
+            refused = "already exists" in str(exc)
+        check("reused ID is refused", refused)
+        check("reused ID leaves every byte of the first mint intact",
+              snapshot() == before)
+
+        # Incomplete set from an earlier run (no record, no log dir) occupies the ID.
+        partial = repo / "sim" / family / "mc" / "samples" / "20270101-000002-abc0001.json"
+        partial.write_text("{}\n")
+        refused = False
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                mint("20270101-000002-abc0001")
+        except SystemExit:
+            refused = True
+        check("partial artifact set occupies the ID", refused)
+        check("partial artifact untouched", partial.read_text() == "{}\n")
+
+        mint("20270101-000003-abc0001")
+        check("fresh ID still succeeds",
+              (repo / "sim" / family / "mc" / "records" / "20270101-000003-abc0001.md").exists())
+    finally:
+        mint_records.pdk_identity = saved
+
+
+def test_mc_cli_claim_gating() -> None:
+    """Every MC_CLAIMS family resolves in MC_KEYS, the mc CLI offers
+    exactly the claimed families at argparse, and an unclaimed family is
+    refused with a readable 'invalid choice' -- never a bare KeyError
+    inside mint_mc (#446)."""
+    for family in mint_records.MC_CLAIMS:
+        check(f"mc claimed family {family} resolves in MC_KEYS",
+              family in deck_adapter.MC_KEYS)
+    for family in sorted(deck_adapter.MC_KEYS):
+        if family in mint_records.MC_CLAIMS:
+            continue
+        err = io.StringIO()
+        refused = False
+        try:
+            with contextlib.redirect_stderr(err):
+                mint_records.main(["mc", family, "--request", "nonexistent.json",
+                                   "--reduced", "nonexistent.json"])
+        except SystemExit:
+            refused = "invalid choice" in err.getvalue()
+        except Exception:
+            refused = False
+        check(f"mc CLI refuses unclaimed family {family} before mint_mc",
+              refused)
+    for family in sorted(mint_records.MC_CLAIMS):
+        offered = False
+        try:
+            mint_records.main(["mc", family, "--request", "nonexistent.json",
+                               "--reduced", "nonexistent.json"])
+        except SystemExit:
+            offered = False
+        except Exception:
+            offered = True
+        check(f"mc CLI still offers claimed family {family}", offered)
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        test_mc_mint(tmp / "t3")
+        test_mc_default_key(tmp / "t5")
+        test_mc_reused_id_preserves_evidence(tmp / "t4")
+        test_mc_output_dir_follows_adapter(tmp / "t6")
+        test_mc_yield_failures(tmp / "yield-failures")
+        test_mc_identity_failures(tmp / "identity-failures")
+        test_infra_accounted()
+        test_mc_cli_claim_gating()
+    if FAILURES:
+        print(f"\n{len(FAILURES)} failure(s):")
+        for f in FAILURES:
+            print(f"  - {f}")
+        return 1
+    print("\nall mint_records contract checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

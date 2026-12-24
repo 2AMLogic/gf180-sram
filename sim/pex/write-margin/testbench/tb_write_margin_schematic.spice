@@ -30,14 +30,19 @@
 .include './corner.inc'
 
 VVDD VDD 0 DC VDDC
+* Ties the DUT's `VSS` pin to ground. Both legs connect that pin to a
+* top-level `VSS` net that no other card drove, so until issue #950 the net
+* floated and `.options rshunt` below was its only path to ground.
+VVSS VSS 0 DC 0
 
 * klt extract --parasitics lands the extracted sibling's substrate-coupling
 * capacitance on an internal, un-pinned `vsubs` node with no DC path to any
 * reference (see sim/pex/access-time/testbench/tb_write_access_time.pex.spice's
 * header for the full explanation and sim/pex/README.md's "New finding"
 * section). Declared unconditionally on both legs for a byte-identical
-* testbench body pair -- confirmed harmless here (no floating nodes on the
-* schematic leg).
+* testbench body pair. This leg's DUT has no `vsubs`; the one node it kept
+* off a singular matrix here was the untied `VSS`, which `VVSS` above now
+* grounds, so the shunt no longer carries the cell's source current.
 .options rshunt=1e12
 
 * DUT: exactly one more `.include` line beyond corner.inc's own (matching

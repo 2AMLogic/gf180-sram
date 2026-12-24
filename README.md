@@ -12,24 +12,65 @@ closed (#103, #108, #109, #110), plus the passing item-11 power-delivery ERC
 gap (`sim/pex/README.md`). The machine grader now reads 11/11, tier T1 (`signoff/`; issue #159
 closed the item-11 tooling gap with `ties[]` and a compound ERC + LVS
 citation under the released klt 0.6.0; items 1, 9 and 10 cite artifact-anchored
-generic wrappers since the 0.8.0 re-grade, issue #277; item 2 cites
-`layout/layout.signoff.json`, an artifact-anchored envelope binding the array
-GDS with a regeneration claim, issue #284).
+generic wrappers since the 0.8.0 re-grade, issue #277; item 2 cites an
+artifact-anchored envelope with a regeneration claim, issue #284).
+
+**Since 2026-12-22 the graded T1 claim binds the macro that ships** (issue
+#946, on the operator's ruling recorded in
+[`spec/t1-verdict-scope-decision.md`](spec/t1-verdict-scope-decision.md)):
+items 2, 3, 4 and 11 of the verdict of record grade the assembled macro,
+`layout/macro/sram_256x32.gds`, and the reports minted on it, not the 256 x 32
+array core. The count is unchanged at 11/11, tier T1; read it with four
+disclosures:
+
+- **The macro LVS keeps the bitcell hierarchical.** The 8,192 bitcells are
+  black boxes in the macro compare; their 49,152 transistors are compared
+  once, by `layout/reports/lvs-bitcell.json`.
+- **The macro LVS reference hash is a scratch stub's.** `lvs-macro.json`
+  hashes a scratch copy of `design/netlist/sram_256x32.spice` with
+  `.subckt bitcell_6t` replaced by a pin-only stub, not the committed
+  netlist (the report's `_note` names the committed netlist's sha256). The
+  layout hash is the committed GDS's own.
+- **The macro DRC is the curated deck, with its unmodeled rules disclosed.**
+  `drc-macro.json` is `status: clean` having checked 51 rules, with 744
+  unmodeled; the PDK's native deck on the same bytes reports 8 violations,
+  all die-level density minimums on a macro that carries no fill (issue
+  #861).
+- **The grader pin is not every mint's klt.** The T1 pin is `klt` 0.8.0; the
+  macro LVS was minted by the released 0.10.1 and the macro DRC by a
+  development build. The pinned release grades the four re-based items `met`
+  with their inputs verified, so the pin did not move.
+
+The array core's reports stay committed as dated evidence. Row by row:
+[`signoff/README.md`](signoff/README.md).
 
 **Status: spec ratified; bitcell and 256 x 32 array are DRC-clean and
 LVS-clean (`status: match` for both — see `layout/README.md`'s "Status
 (2026-08-16)" section), and 27-corner PVT signoff has passed (read SNM +
 hold SNM + write margin, all 27 corner points — see
-`sim/signoff-summary.md`'s Overall signoff line). A generated LEF abstract
-of the array core now exists (`views/sram_256x32_array.lef`, `klt
-socket-check` clean on outline + all 322 pins) — see `views/README.md` for
-its coverage and the two tool/design gaps it surfaced. Liberty timing views
-have not been generated yet. The block's T1 checklist state is graded
+`sim/signoff-summary.md`'s Overall signoff line). Generated LEF abstracts
+cover the 109-pin 1RW macro and the 322-pin array core. Both pass
+`klt socket-check` on outline and pins. The macro's Liberty timing views are
+generated too, as of 2026-12-07 (issue #200): 27 NLDM views under
+[`views/liberty/`](views/liberty/), one per ratified corner, every value
+traced to a recorded `sim/` result. See [the LEF verification
+results](views/README.md) and [the Liberty timing
+views](views/README.md#the-liberty-timing-views-liberty-issue-200). The
+block's T1 checklist state is graded
 mechanically — the `klt signoff` block manifest at
 [`signoff/block-manifest.json`](signoff/block-manifest.json) is the verdict
 of record, re-graded on every PR (see
 [`signoff/README.md`](signoff/README.md)); the 2026-08-22 hand-read in
 `spec/` is retained as a dated audit snapshot only.**
+
+The assembled 1RW macro GDS is committed at `layout/macro/sram_256x32.gds`.
+Its DRC report records zero violations on the gf180mcu deck, its LVS
+report matches `design/netlist/sram_256x32.spice` with the bitcell kept
+hierarchical on both sides, and its supply ERC is clean, every N-well and
+every asserted substrate region tapped to its supply ([macro DRC report](layout/reports/drc-macro.json),
+[macro LVS report](layout/reports/lvs-macro.json),
+[macro supply ERC](layout/reports/erc-macro-supply.json) — see `layout/README.md`
+"The macro" for what each rests on).
 
 **Built agent-native.** Every specification, decision record, testbench, and
 line of documentation here is produced by AI agents working from a ratified
@@ -84,11 +125,10 @@ corners, with the per-corner pass/fail synthesis against `spec/sram.md`'s
 positive-margin signoff requirement complete — overall verdict PASS, see
 `sim/signoff-summary.md`); array assembled and DRC/LVS-clean (256 x 32
 array, `status: match` LVS, see `layout/README.md`'s "Status (2026-08-16)"
-section); LEF abstract generated for the array core (`views/README.md`'s
-"Status (2026-09-09)" section — `klt socket-check` clean, a real `.lef`
-committed, and two tool/design gaps filed from pointing `klt lef-abstract`
-at a real block for the first time). Liberty timing views have not been
-generated yet; shuttle seat and measured silicon remain future steps.**
+section); full macro GDS assembled with clean DRC and matching LVS; macro
+and array-core LEF abstracts generated and checked; Liberty timing views
+generated for all 27 ratified corners and checked (as of 2026-12-07, issue
+#200). A shuttle seat and measured silicon are the remaining steps.**
 
 ## Macro ceiling, and where this block sits relative to it
 
@@ -141,10 +181,12 @@ pinned PDK revision, a released `klt`) are stated in the linked section.
 | Result | How to reproduce | Documented in |
 |---|---|---|
 | Schematics and netlists | `design/generate_array.py`, then `xschem` batch netlisting | [`design/README.md`](design/README.md) § "Regenerating the netlists" |
-| PVT corner simulations | `sim/lib/run_corner_sweep.sh` per testbench | [`sim/README.md`](sim/README.md) § "Cold-start invocation" |
-| Monte Carlo / yield | `sim/lib/run_mc_campaign.py` | [`sim/README.md`](sim/README.md) § "Running a campaign" |
+| PVT corner simulations | `sim/lib/deck_adapter.py build` + `klt sim --batch-set` (batch fleet; single-point probes `--backend local`) | [`sim/README.md`](sim/README.md) § "Cold-start invocation" |
+| Monte Carlo / yield | `sim/lib/deck_adapter.py mc-build` + `klt sim` + `mc-reduce` | [`sim/README.md`](sim/README.md) § "Running a campaign" |
 | Layout, DRC, LVS, extraction | `./layout/verify.sh` (`--quick` for a subset) | [`layout/README.md`](layout/README.md) § "Reproducing and re-checking" |
 | LEF abstract | `./views/verify.sh` | [`views/README.md`](views/README.md) § "Reproducing and re-checking" |
+| Liberty timing views | `python3 views/gen_liberty.py` + `python3 views/check_liberty.py --fresh` (no PDK; CI runs the check as `npm run test:liberty`) | [`views/README.md`](views/README.md) § "Reproducing and re-checking" |
+| Behavioural Verilog model for RTL simulation | `./views/check_model.sh` checks the macro pins and runs the self-checking Icarus bench | [`views/README.md`](views/README.md#the-behavioural-verilog-model-sram_256x32v-issue-468) |
 | Characterization report | `python3 measurements/generate_report.py > measurements/characterization-report.md` | [`measurements/README.md`](measurements/README.md) |
 | Signoff tier verdict | `./signoff/regenerate.sh` | [`signoff/README.md`](signoff/README.md) |
 
@@ -155,7 +197,9 @@ spec/          ratified spec + decision records
 design/        bitcell and periphery schematics
 sim/           testbenches + PVT corner results (ngspice)
 layout/        GDS + DRC/LVS reports (klayout-tools driven)
-views/         generated LEF / Liberty abstracts
+views/         macro and array-core LEF abstracts, the macro's 27 Liberty
+                timing views (liberty/), its behavioural Verilog model, and a
+                one-macro place-and-route wrapper check (route/)
 measurements/  aggregated characterization report (schematic-level today;
                silicon measurements supersede it after tape-out)
 signoff/       block manifest + committed `klt signoff` tier report — the

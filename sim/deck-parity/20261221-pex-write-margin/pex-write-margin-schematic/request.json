@@ -1,0 +1,38 @@
+{
+  "engine": "ngspice",
+  "decks": [
+    {
+      "id": "tt_25c_3.30v",
+      "deck": "units/tt_25c_3.30v/tb_write_margin_schematic.spice",
+      "timeout_s": 300,
+      "inputs": [
+        {
+          "path": "units/tt_25c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "timeout_s": 300
+  },
+  "x_gf180_sram_adapter": {
+    "family": "pex-write-margin-schematic",
+    "mode": "direct",
+    "testbench": "sim/pex/write-margin/testbench/tb_write_margin_schematic.spice",
+    "testbench_sha256": "4f321b2570b32b8877d170575532fec5c80eec90ba8a9cca5f2e080c548fe9ad",
+    "composed_deck_sha256": "d9ac051daadf7fd5b0d6ff4a3bc3206e9538a24a9a532f4b71af31415c5aa216",
+    "corners": [
+      "tt_25c_3.30v"
+    ],
+    "corner_count": 1,
+    "spiceinit_sha256": "e1a1d1767609427159244035b5a761f1bf43df653e7cfd0cd40a6f762829dffc",
+    "full_grid": false,
+    "staged_inputs": [
+      {
+        "path": "sim/pex/access-time/dut/bitcell_6t_subckt.spice",
+        "sha256": "fdaca12870325b40c631063a9e47496219d74b99b3d2fd47fa31adc664e77b23"
+      }
+    ]
+  }
+}

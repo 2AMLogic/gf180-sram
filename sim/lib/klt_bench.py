@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""Single owner for the `klt sim` request skeleton and the Q-word grading rule
+shared by the three benches that run on the macro-smoke netlist (#388):
+`sim/macro-smoke/smoke.py`, `sim/access-power/access_power.py` and
+`sim/min-clock-pulse/pulse.py`.
+
+#331 gave the corner *axes* a single owner (`corner_matrix.py`) because four
+copies had drifted; the code that consumes those axes drifts the same way one
+layer up. Before this module each bench re-listed the request skeleton
+(`engine`, `models.lib`, the `corners` block, `netlist_source`,
+`options.timeout_s`) and re-implemented the same defined-bit rule, so a change
+to the 20%/80% rail rule or the per-unit timeout had to be made in three
+places, and a missed copy silently redefined "PASS" for one bench only.
+
+The defined-bit rule the three copies graded by (pulse.py's grader called it
+"the smoke.py rule"): a
+measured Q bit is *defined* iff its voltage is strictly outside the 20% to 80%
+band of that corner's own VDD -- `v < 0.2*VDD` or `v > 0.8*VDD`, so a probe
+landing exactly on 0.2*VDD or 0.8*VDD is undefined. A defined bit reads `1`
+iff `v > VDD/2`; an unmeasured bit (no value in the report) is counted
+separately and contributes 0 to the word, so the caller can fail closed
+(OPEN) instead of grading a partial word.
+
+The loop around that rule -- per corner, gather each sampled word's probes
+out of the report's `measurements`, grade them against the OPS table and roll
+the corner to OPEN > FAIL > PASS -- was copied between `smoke.py` and
+`pulse.py` until #521 took it too (`grade_ops_corner`), which also puts the
+parse side of `q_probes`' `q{b}_op{i}` naming beside its emit side.
+
+The report side of the corner matrix is here too (#582). Two graders join a
+`klt sim` report back to the ratified matrix -- access power, to assert the
+report is complete, and macro timing, to print every matrix row collected or
+not -- and each keyed that join its own way: access power on the numeric
+axes at millivolt precision with duplicate tracking, macro timing on a
+two-decimal supply string with last-wins. The disagreement mattered: a
+report carrying one corner twice graded PASS or OPEN in macro timing by row
+order alone, and a 3.301 V row filled the 3.300 V one, where access power
+called both OPEN. `corner_key`, `matrix_keys` and `index_corners` are now
+the one join; a corner the report carries more than once stays visible in
+the index as several rows under one key, for each grader to fail closed on.
+
+The label a report corner carries (`corner_id`, `ff/2.970V/-40C`) is spelled
+here too (#611). Access power names an absent corner by it and macro timing
+looks a reused record's rows up by it, and each hand-built it from the axes
+-- one with the temperature as a number, one with the matrix's text -- so
+they agreed only while the text temperatures were integer strings.
+`report_label` is the one spelling, for either type of axis.
+
+The temperature axis is joined on the number a report carries (#841). The
+key used to take `int(temperature_c)`, which drops a fraction toward zero:
+a row measured at 25.75 C keyed as the 25 C corner and one at -40.5 C as
+the -40 C corner, so each graded as a ratified corner that had not been
+measured -- and beside the real row, the pair read as a duplicate. An
+integer-valued temperature is one value however it is typed (25, 25.0, the
+matrix's `'25'`); any other is its own key and its own label, off the grid.
+
+The words behind a verdict are handed out too (#843). `grade_ops_corner`
+returned only counts, so a record that wanted to show the words it graded --
+or even say how many there were -- retyped them by hand, and the 27-corner
+macro-smoke record says "8 sampled words" where its report holds seven.
+`ops_words` is the per-word loop that verdict is the sum of; a grader prints
+its rows (`smoke.py check-klt --words`) instead of a count of its own.
+
+That sum is a function of the rows on their own (#890). The grader held the
+rows for its `--words` lines and coverage counts, then called
+`grade_ops_corner` for the verdict printed beside them -- a second walk of
+every probe (6,048 bit reads per 27-corner report) for rows it already had.
+`grade_ops_words` is the four-field rollup by itself: `grade_ops_corner` is
+`ops_words` then that, the entry point for a grader with no use for the rows
+(`pulse.py`, `timing.py`), and a grader that holds them calls it directly, so
+what it prints and what it grades are one reading of the corner.
+
+The mask that exclusion is made with is handed out with the rows (#895). The
+layout-load grader (`bl_load.py`) tallied its sampled bits and its wrong bits
+by direction from a second reconstruction of every word, in a row type of its
+own, beside a verdict `grade_ops_corner` took from the first. `ops_words` now
+carries `unknown_bits`, the mask of a row's unmeasured bits, so that grader
+reads its counts off the rows it rolled up by `grade_ops_words`: the tally
+beside a verdict cannot disagree with it, and each sampled word is rebuilt
+once there too.
+
+Consumers import via the `sys.path.insert` sibling-import pattern
+(`sim/lib/repo_root.py` sets the precedent), then call:
+
+    base_request(netlist, tran_args, measurements)  # the request skeleton
+    q_probes(samples)                               # the FIND v(Q[b]) emitter
+    level(v, vdd)                                   # one measured sample's rail level
+    read_word(bit_values, vdd)                      # one 32-bit word + counts
+    grade_ops_corner(corner, ops)                   # one corner's OPS verdict
+    ops_words(corner, ops)                          # that verdict's per-word rows
+    grade_ops_words(words)                          # those rows, rolled up
+    corner_key(corner)                              # a report corner's identity
+    matrix_keys()                                   # every ratified corner's
+    index_corners(corners)                          # a report's corners, grouped
+    report_label(process, vdd, temp)                # a report corner's label
+
+Generated artifacts are unaffected by construction: each bench's committed
+request JSON and testbench must regenerate byte-identically (pinned by the
+bench's own offline test plus `sim/lib/test_corner_matrix.py`), which is what
+sharing the skeleton instead of copying it buys.
+"""
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The ratified corner matrix has a single owner, sim/lib/corner_matrix.py
+# (#331). The `corners` block every macro-netlist request declares is derived
+# from it rather than hand-listed, so every bench sweeps exactly the matrix
+# the deck adapter's requests sweep.
+from corner_matrix import LIB_SECTION, PROCESSES, TEMPS, VDDS, corners as ratified_corners  # noqa: E402
+
+# The model library every macro-netlist request points at, and the per-unit
+# simulator timeout it allows. Held once here because a change made in one
+# bench's copy and missed in another silently redefined that bench's run.
+MODELS_LIB = "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+TIMEOUT_S = 1500
+
+_WORD_BITS = 32
+
+
+def corners_block() -> dict:
+    """The ratified 27-corner matrix as a request's `corners` block. The
+    owner holds every axis point as the spec's literal label (see
+    corner_matrix's "Axis element type"); `klt sim` wants the two numeric
+    axes as JSON numbers, so they are converted here, at the shared consumer
+    boundary (each bench previously did the conversion itself)."""
+    return {
+        "process": [{"name": p, "sections": [LIB_SECTION[p]]} for p in PROCESSES],
+        "supply_v": {"vvdd": [float(v) for v in VDDS]},
+        "temperature_c": [int(t) for t in TEMPS],
+    }
+
+
+def base_request(netlist: str, tran_args: str, measurements: list) -> dict:
+    """The `klt sim` request skeleton the three macro-netlist benches share.
+
+    `netlist` is the request's relative path to its generated body,
+    `tran_args` the transient analysis arguments (each bench derives its own
+    end time), `measurements` the bench's own `.meas` list -- this module
+    owns only what was previously copied three times. Bench-specific extras
+    (access-power's sharding block) are added by the bench after the call.
+    Keys are inserted in the order the committed request JSONs serialise
+    (json.dumps preserves dict insertion order), so switching a bench to this
+    helper is byte-identical for its committed request.
+    """
+    return {
+        "netlist": netlist,
+        "engine": "ngspice",
+        "models": {"lib": MODELS_LIB},
+        "corners": corners_block(),
+        "analysis": {"kind": "tran", "args": tran_args},
+        "measurements": measurements,
+        "netlist_source": "schematic",
+        "options": {"timeout_s": TIMEOUT_S},
+    }
+
+
+def q_probes(samples):
+    """The `.meas tran ... FIND v(Q[b]) AT=` emitter: 32 measurements (one per
+    Q bit) per sample. `samples` is an iterable of (name_suffix, at_ns); each
+    yields the measurements named `q{b}_{name_suffix}`, in sample order then
+    bit order, exactly as the benches previously emitted them inline."""
+    return [
+        {
+            "name": f"q{b}_{suffix}",
+            "spice": f".meas tran q{b}_{suffix} FIND v(Q[{b}]) AT={at:g}n",
+            "unit": "V",
+        }
+        for suffix, at in samples
+        for b in range(_WORD_BITS)
+    ]
+
+
+def level(v: float, vdd: float) -> str:
+    """Classify a measured voltage against its corner's supply. Both limits are mid."""
+    if v > 0.8 * vdd:
+        return "high"
+    if v < 0.2 * vdd:
+        return "low"
+    return "mid"
+
+
+def read_word(bit_values, vdd: float) -> tuple:
+    """Rebuild one 32-bit Q word from that corner's own probes, graded against
+    that corner's own VDD. Returns (word, undefined_bits, unmeasured_bits).
+
+    `bit_values` is the 32 probe voltages in bit order, `None` where the
+    report carries no value. A measured bit is undefined when its level is
+    `mid`. An unmeasured bit contributes 0 to the word and is
+    counted in `unmeasured_bits` so the caller can fail closed (OPEN), never
+    silently grade a partial word.
+    """
+    word = undefined = unmeasured = 0
+    for b, v in enumerate(bit_values):
+        if v is None:
+            unmeasured += 1
+            continue
+        if level(v, vdd) == "mid":
+            undefined += 1
+        word |= (1 if v > vdd / 2 else 0) << b
+    return word, undefined, unmeasured
+
+
+def measurement_values(corner, *, allow_nonfinite=()) -> dict:
+    """Index scalar samples by exact name. Duplicate names and malformed values are unmeasured.
+
+    By default only finite values are available. Names in `allow_nonfinite`
+    also retain infinities and NaNs for callers that grade them as failures.
+    """
+    vals = {}
+    for m in corner.get("measurements") or []:
+        if not isinstance(m, dict) or not isinstance(m.get("name"), str):
+            continue
+        name = m["name"]
+        raw = m.get("value")
+        if name in vals or isinstance(raw, bool):
+            vals[name] = None
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            vals[name] = None
+        else:
+            vals[name] = value if math.isfinite(value) or name in allow_nonfinite else None
+    return vals
+
+
+def ops_word_probes(corner, ops):
+    """Yield the op index, expected word and requested Q voltages in bit order."""
+    vals = measurement_values(corner)
+    for i, op in enumerate(ops):
+        if op[6] is not None:
+            yield i, op[6], [vals.get(f"q{b}_op{i}") for b in range(_WORD_BITS)]
+
+
+def ops_words(corner, ops) -> list[dict]:
+    """The per-word rows `grade_ops_corner` is the rollup of (#843): one per
+    sampled OPS row (`ops[i][6]` not None), in OPS order, each read against
+    that corner's own VDD.
+
+    A row is `op` (the OPS row index), `expected`, `got` (the word `read_word`
+    rebuilds from the row's 32 probes), `undefined_bits`, `unmeasured_bits`,
+    `unknown_bits` -- the mask of those unmeasured bits, the one `bad` is
+    judged under -- and `bad`, the last the very condition the corner verdict
+    counts, so a grader that prints the words behind a verdict (smoke.py
+    `check-klt --words`) prints rows that cannot disagree with it. An
+    unmeasured bit is never held against the word: that is the corner's OPEN,
+    not this word's FAIL; a grader that counts a corner's wrong bits by
+    direction (bl_load.py) leaves the same bits out by the same mask. A
+    corner with no measurements still yields a row per sampled OPS row, every
+    bit unmeasured."""
+    vdd = corner["supply_v"]["vvdd"]
+    words = []
+    for i, expected, probes in ops_word_probes(corner, ops):
+        got, undefined, unmeasured = read_word(probes, vdd)
+        unknown_bits = sum(1 << b for b, value in enumerate(probes) if value is None)
+        words.append(
+            {
+                "op": i,
+                "expected": expected,
+                "got": got,
+                "undefined_bits": undefined,
+                "unmeasured_bits": unmeasured,
+                "unknown_bits": unknown_bits,
+                "bad": bool(undefined or (got ^ expected) & ~unknown_bits),
+            }
+        )
+    return words
+
+
+def grade_ops_words(words) -> dict:
+    """One corner's verdict as the rollup of `ops_words`' rows (#890).
+
+    Takes the rows, not the corner, so it reads no probe of its own: a
+    grader that already holds them -- smoke.py `check-klt`, which prints
+    them under `--words` and counts its coverage from them -- rolls them up
+    where they stand instead of walking the corner a second time for the
+    verdict printed beside them.
+
+    Returns `status`, `words_bad`, `unmeasured_bits` and `undefined_bits`,
+    each count a sum over the rows. The status is OPEN if any sampled bit is
+    unmeasured, else FAIL if any word is bad, else PASS; no rows at all
+    (an OPS table with nothing sampled) sum to PASS with nothing counted."""
+    bad = sum(w["bad"] for w in words)
+    missing = sum(w["unmeasured_bits"] for w in words)
+    und_total = sum(w["undefined_bits"] for w in words)
+    return {
+        "status": "OPEN" if missing else "FAIL" if bad else "PASS",
+        "words_bad": bad,
+        "unmeasured_bits": missing,
+        "undefined_bits": und_total,
+    }
+
+
+def grade_ops_corner(corner, ops) -> dict:
+    """Grade one report corner against a bench's OPS table: the per-corner
+    loop around `read_word` (#521). `ops` is smoke.py's row shape --
+    `ops[i][6]` is the word Q must read after cycle i, or None for a cycle Q
+    is not sampled in -- and the corner's probes are the `q{b}_op{i}`
+    measurements `q_probes` emits, read against that corner's own VDD.
+
+    Returns `status`, `words_bad`, `unmeasured_bits` and `undefined_bits`.
+    A word is bad if any measured bit is undefined or differs from the
+    expected bit. The status is OPEN if any sampled bit is unmeasured, else
+    FAIL if any word is bad, else PASS. A corner with no measurements is
+    OPEN. `ops_words` over this corner once, rolled up by `grade_ops_words`;
+    the entry point for a grader that has no use for the rows themselves."""
+    return grade_ops_words(ops_words(corner, ops))
+
+
+# The decimals of the supply axis: the matrix's own resolution (`3.30`), so a
+# report's 3.3, 3.30 or 3.3000000001 are one corner and 3.301 is another.
+_SUPPLY_DECIMALS = 3
+
+
+def _temperature(value):
+    """A temperature as the corner index holds it: the number itself, with an
+    integer-valued one as an `int`, so a report's 25 and 25.0 and the matrix's
+    `'25'` are one value that prints as `25`. Never rounded or truncated, and
+    with no tolerance band (unlike the supply): `int()` drops the fraction
+    toward zero, which keyed a 25.75 C row as the 25 C corner and a -40.5 C
+    row as the -40 C one, each filling a ratified corner nothing had measured
+    (#841)."""
+    t = float(value)
+    return int(t) if t.is_integer() else t
+
+
+def corner_key(corner) -> tuple:
+    """A report corner's identity on the ratified axes, as `klt sim` reports
+    them: `(process, vvdd rounded to the millivolt, temperature_c)`, the
+    temperature exactly as reported (`_temperature`). Only the three axis
+    fields take part -- not the `corner_id` label, which the reports spell as
+    `ff/2.970V/-40C` and the repo as `ff_-40c_2.97v`, and not the
+    measurements."""
+    return (corner["process"], round(float(corner["supply_v"]["vvdd"]), _SUPPLY_DECIMALS), _temperature(corner["temperature_c"]))
+
+
+def report_label(process, vdd, temp) -> str:
+    """The label `klt sim` reports a corner's `corner_id` as: `ff/2.970V/-40C`
+    -- process, supply to the millivolt, temperature. `corner_key`'s three
+    fields spelled, for a grader that prints or matches a report row by its
+    label. Takes the axes as either caller holds them: a `corner_key`'s
+    numbers (`3.3`, `-40`) or the matrix's own text (`'3.30'`, `'-40'`).
+    The temperature is spelled as `klt sim` spells one -- an integer-valued
+    one without a fraction, any other in full (`tt/3.300V/25.75C`) -- so an
+    off-grid row's label is never a ratified corner's (#841).
+    Not `corner_matrix.corner_id`, the repo's own and different id
+    (`ff_-40c_2.97v`)."""
+    return f"{process}/{float(vdd):.3f}V/{_temperature(temp)}C"
+
+
+def matrix_keys() -> list:
+    """`corner_key` of every ratified corner, in the matrix owner's own order
+    (`corner_matrix.corners()`): the keys a complete report carries, one per
+    entry of `corner_matrix.corner_ids()` in the same positions."""
+    return [(p, round(float(v), _SUPPLY_DECIMALS), _temperature(t)) for p, t, v in ratified_corners()]
+
+
+def index_corners(corners) -> dict:
+    """A report's corners grouped by `corner_key`: `{key: [corner, ...]}` in
+    first-seen order. Every copy is kept, so a corner the report carries more
+    than once is a key with two or more rows -- for the caller to fail closed
+    on -- rather than one row that happens to be whichever copy came last.
+    A key outside `matrix_keys()` is a corner the report should not carry:
+    an off-grid supply or temperature is its own key, never a ratified row's."""
+    index = {}
+    for c in corners or []:
+        index.setdefault(corner_key(c), []).append(c)
+    return index

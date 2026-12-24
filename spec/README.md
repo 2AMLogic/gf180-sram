@@ -96,3 +96,31 @@ Ratified spec and decision records for this block.
   operator's preferred candidate (2026-10-19), with its cost and its unresolved
   write-waveform margin concern, and a later validation matrix. One corner, a
   Builder-stated criterion, no timing qualified, no ratified value changed.
+- [`area-clock-pulse-power-decision.md`](area-clock-pulse-power-decision.md) —
+  resolves #293: carries bitcell/per-bit/macro area, minimum clock pulse and
+  power as "recorded, no pass threshold" rows. Array-core area is derived from
+  the LEF/GDS (24.08 µm² bitcell, 24.16 µm²/bit core, no periphery); macro
+  area, minimum pulse and power are "not yet measured". Proposed, not
+  ratified; no existing row, corner or Signoff threshold changes.
+- [`environment-pin-decision.md`](environment-pin-decision.md) — resolves
+  #389: records the operator ruling (2026-11-17) that future sim campaigns,
+  deterministic and Monte Carlo, standardize on the pinned `hs a` ngspice
+  environment (options `b` unpinned and `c` per-record-family declined). The
+  2026-08 deterministic records are unchanged; the 2026-09-21 MC sample-sets
+  are kept append-only, annotated unpinned by
+  [`sim/deck-parity/20261117-mc-unpinned-environment-annotation.md`](../sim/deck-parity/20261117-mc-unpinned-environment-annotation.md),
+  and re-qualified under the pin via #272. Evidence: PR #386's receipt
+  `sim/deck-parity/20261116-mc-9corner.md`. No `sim/` evidence is edited.
+- [`t1-verdict-scope-decision.md`](t1-verdict-scope-decision.md) —
+  resolves #858: records the operator ruling (rjwalters, 2026-12-22,
+  `/fleet:decide` round `20261222-r47`, option `a`) that the T1 verdict of
+  record (`signoff/block-manifest.json`) is re-based on the assembled macro,
+  `layout/macro/sram_256x32.gds`, not the 256 x 32 array core that the
+  2026-10-02 grant was scoped to. Names the layout items 2, 3, 4 and 11 are
+  to bind and the two disclosures the re-based claim carries: the
+  hierarchical-bitcell macro LVS with a scratch-stub reference hash, and the
+  curated DRC deck with its unmodeled rules disclosed beside the native
+  deck's 8 density findings. The re-base itself is #946's; nothing under
+  `signoff/` changes with the record. Whether #285 closes as superseded, and
+  whether the block kind stays `analog`, are recorded as open for the
+  operator.

@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
-# Regenerate the socket descriptor + LEF abstract and re-run every check
-# views/README.md reports a number for. Run from the repo root:
+# Regenerate the socket descriptors + LEF abstracts (the storage-array core's
+# and the full 1RW macro's), the Liberty timing views, re-run every check
+# views/README.md reports a number for, and re-run the PDK-free behavioural
+# model check (issue #468). Run from the repo root:
 #
 #     ./views/verify.sh
 #
 # Mirrors layout/verify.sh's own "regenerate, diff, re-check" shape. This is
 # a *views self-check*, not a substitute for reading views/README.md's own
 # "Pin geometry" section on what geometry_source: synthesized/none mean here.
+# Steps 1-5 use the PDK (step 4, views/check_lef.py, needs only the klayout
+# module). Step 6 (views/check_model.sh) is PDK-free. Step 7 uses python3
+# for the repository parser, uvx for klt, and openroad plus the PDK's tech
+# LEF for OpenSTA. SKIP_LIBERTY_STA=1 skips only the OpenSTA read.
+# Step 8 uses python3 to check the committed route of one macro instance
+# (views/route/, issue #855). Run views/route/run.sh to regenerate the route.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,64 +24,162 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 PY="uv run --with klayout python3"
-# Released klt pinned the same way signoff/regenerate.sh pins it -- never the
-# klt already on the host.
-KLT_VERSION="0.8.0"
+# Released klt from a repo pin, never the klt already on the host: the repo
+# pin (signoff/klt-version) for socket-check, and views/klt-lef-version for
+# lef-abstract, whose 0.8.0 output wrote FOREIGN <macro> 0 0 for a block not
+# drawn at the origin (klayout-tools#9153).
+KLT_VERSION="$(cat "$ROOT/signoff/klt-version")"
 KLT="uvx --from klayout-tools==$KLT_VERSION klt"
-
-ARRAY_GDS=layout/sram_256x32/sram_256x32_array.gds
-SOCKET=views/sram_256x32_array.socket.json
-LEF=views/sram_256x32_array.lef
-SOCKET_REPORT=views/reports/sram_256x32_array.socket-check.json
-LEF_REPORT=views/reports/sram_256x32_array.lef-abstract.json
+LEF_KLT_VERSION="$(cat "$ROOT/views/klt-lef-version")"
+LEF_KLT="uvx --from klayout-tools==$LEF_KLT_VERSION klt"
 CELL_LIBRARY=gf180mcu_fd_sc_mcu9t5v0
 PDK_VARIANT=gf180mcuD
 
 hr() { printf '\n=== %s ===\n' "$1"; }
 
-hr "1. regenerate the socket descriptor (determinism: must not change)"
-$PY views/gen_socket.py
-if git diff --quiet -- "$SOCKET"; then
-  echo "PASS: regenerated socket is byte-identical to the committed descriptor"
+# The two committed views: the storage-array core (issue #120) and the full
+# 1RW macro abstracted from layout/macro/sram_256x32.gds (issue #199).
+ARRAY=sram_256x32_array
+MACRO=sram_256x32
+
+# Every verdict a klt lef-abstract report must carry for its LEF to be an
+# abstract a router can use: every declared pin found on drawn metal (an
+# unroutable pin has no PORT at all), the file's own structural self-check,
+# and the supply-pin verdict. Exits 1 naming anything that does not hold.
+require_abstract_verdicts() { # report label
+  python3 - "$1" "$2" <<'EOF'
+import json
+import sys
+
+report = json.load(open(sys.argv[1]))
+problems = []
+if report["unroutable_pins"]:
+    problems.append(f"unroutable_pins is not empty: {report['unroutable_pins']}")
+undrawn = [pin["name"] for pin in report["pins"] if pin["geometry_source"] != "drawn"]
+if undrawn:
+    problems.append(f"{len(undrawn)} pin(s) not drawn, e.g. {undrawn[:6]}")
+if report["warnings"]:
+    problems.append(f"warnings: {report['warnings'][:3]}")
+if report["self_check"]["status"] != "pass":
+    problems.append(f"self_check: {report['self_check']}")
+if report["power_pins"]["status"] != "pass":
+    problems.append(f"power_pins: {report['power_pins']}")
+print(f"{sys.argv[2]}: {report['pin_count']} pins, {report['obs_shape_count']} OBS shapes, "
+      f"unroutable_pins {report['unroutable_pins']}, self_check {report['self_check']['status']}, "
+      f"power_pins {report['power_pins']['status']}")
+for problem in problems:
+    print("FAIL: " + problem)
+sys.exit(1 if problems else 0)
+EOF
+}
+
+# klt socket-check + klt lef-abstract of one committed view, each re-run and
+# the LEF compared byte for byte. The descriptor itself was regenerated in
+# step 1.
+check_view() { # step name gds pin_count
+  local step=$1 name=$2 gds=$3 pins=$4
+  local socket="views/$name.socket.json" lef="views/$name.lef"
+
+  hr "$step. $name: klt socket-check (released klt $KLT_VERSION)"
+  $KLT socket-check "$gds" --socket "$socket" --format json > "$WORK/$name.socket-check.json"
+  local status
+  status="$(python3 -c "import json, sys; print(json.load(sys.stdin)['status'])" \
+    < "$WORK/$name.socket-check.json")"
+  if [ "$status" != "pass" ]; then
+    echo "FAIL: klt socket-check status=$status (expected pass)"
+    exit 1
+  fi
+  echo "PASS: klt socket-check status=pass (outline + all $pins pins)"
+
+  hr "$step. $name: klt lef-abstract (released klt $LEF_KLT_VERSION)"
+  $LEF_KLT lef-abstract "$gds" \
+    --socket "$socket" \
+    --macro-name "$name" \
+    --cell-library "$CELL_LIBRARY" \
+    --class BLOCK \
+    --pdk "$PDK_VARIANT" \
+    --format json \
+    -o "$WORK/$name.regen.lef" > "$WORK/$name.lef-abstract.json"
+  echo "wrote $WORK/$name.regen.lef"
+  require_abstract_verdicts "$WORK/$name.lef-abstract.json" "$name"
+
+  if diff -q "$WORK/$name.regen.lef" "$lef" >/dev/null; then
+    echo "PASS: regenerated LEF is byte-identical to the committed $lef"
+  else
+    echo "FAIL: regenerated LEF differs from the committed $lef"
+    diff "$WORK/$name.regen.lef" "$lef" | head -60
+    exit 1
+  fi
+}
+
+hr "1. regenerate the socket descriptors in scratch (determinism: must match the checkout)"
+# Generate into $WORK so the descriptors under test are never overwritten.
+$PY views/gen_socket.py \
+  --out "$WORK/$ARRAY.socket.json" \
+  --macro-out "$WORK/$MACRO.socket.json"
+for name in "$ARRAY" "$MACRO"; do
+  socket="views/$name.socket.json"
+  if cmp -s "$WORK/$name.socket.json" "$socket"; then
+    echo "PASS: regenerated $socket is byte-identical to the committed descriptor"
+  else
+    echo "FAIL: regenerated $socket differs from the committed descriptor"
+    diff "$WORK/$name.socket.json" "$socket" | head -60
+    exit 1
+  fi
+done
+
+check_view 2 "$ARRAY" layout/sram_256x32/sram_256x32_array.gds 322
+check_view 3 "$MACRO" layout/macro/sram_256x32.gds 109
+
+hr "4. $MACRO: the LEF against the GDS, the #198 pin list and the model (views/check_lef.py)"
+# Independently compare the delivered FOREIGN offset with the GDS lower-left,
+# the pin set with the ratified interface, each DIRECTION against
+# views/sram_256x32.v, and every PIN + OBS coordinate against the drawn metal
+# with the GDS origin subtracted. No PDK.
+$PY views/check_lef.py
+
+hr "5. $MACRO: the committed reports carry the verdicts just regenerated"
+# The two reports under views/reports/ carry host-specific provenance (klt and
+# klayout versions, PDK content hashes, the resolved tech LEF path) that is
+# expected to vary by install, so they are not diffed. Everything else in them
+# must equal this run's.
+python3 views/compare_reports.py \
+  "$WORK/$MACRO.socket-check.json" "views/reports/$MACRO.socket-check.json" \
+  "$WORK/$MACRO.lef-abstract.json" "views/reports/$MACRO.lef-abstract.json"
+
+hr "6. behavioural model (PDK-free): pin check + self-checking Icarus bench"
+./views/check_model.sh
+
+hr "7. Liberty timing views: regenerate (twice), check with klt, and read in OpenSTA"
+# views/check_liberty.py --fresh regenerates the views twice, requires both
+# runs and the committed files to be byte-identical, and reads every file
+# back with its own Liberty parser (also in CI: npm run test:liberty).
+# klt reads the same files beside the macro LEF and must reject both controls.
+# OpenSTA reads each view
+# beside the macro LEF and must use the view's numbers in its timing checks
+# (needs openroad on PATH and the PDK's tech LEF; SKIP_LIBERTY_STA=1 skips).
+python3 views/check_liberty.py --fresh
+python3 views/check_liberty_klt.py
+if [[ "${SKIP_LIBERTY_STA:-0}" == "1" ]]; then
+  echo "SKIP: SKIP_LIBERTY_STA=1 -- the OpenSTA read of the Liberty views was not run"
 else
-  echo "FAIL: regenerated socket differs from the committed descriptor"
-  git diff --stat -- "$SOCKET"
-  exit 1
+  python3 views/check_liberty_sta.py
 fi
 
-hr "2. klt socket-check (released klt $KLT_VERSION)"
-$KLT socket-check "$ARRAY_GDS" --socket "$SOCKET" --format json > "$WORK/socket-check.json"
-cat "$WORK/socket-check.json"
-SOCKET_STATUS="$(python3 -c "import json; print(json.load(open('$WORK/socket-check.json'))['status'])")"
-if [ "$SOCKET_STATUS" != "pass" ]; then
-  echo "FAIL: klt socket-check status=$SOCKET_STATUS (expected pass)"
-  exit 1
-fi
-echo "PASS: klt socket-check status=pass (outline + all 322 pins)"
-
-hr "3. klt lef-abstract (released klt $KLT_VERSION)"
-$KLT lef-abstract "$ARRAY_GDS" \
-  --socket "$SOCKET" \
-  --macro-name sram_256x32_array \
-  --cell-library "$CELL_LIBRARY" \
-  --class BLOCK \
-  --pdk "$PDK_VARIANT" \
-  --format json \
-  -o "$WORK/regen.lef" > "$WORK/regen.lef-abstract.json"
-echo "wrote $WORK/regen.lef"
-
-if diff -q "$WORK/regen.lef" "$LEF" >/dev/null; then
-  echo "PASS: regenerated LEF is byte-identical to the committed $LEF"
-else
-  echo "FAIL: regenerated LEF differs from the committed $LEF"
-  diff "$WORK/regen.lef" "$LEF" | head -60
-  exit 1
-fi
+hr "8. routed wrapper (PDK-free): the committed route of one $MACRO instance"
+# views/route/ holds one $MACRO instance placed and routed against this LEF
+# (issue #855). This reads the committed DEF and reports and requires them to
+# describe the LEF and GDS checked above; a regenerated LEF or GDS makes the
+# route stale, and views/route/run.sh -- not this script -- re-runs it, with
+# its own released klt (views/route/klt-release).
+python3 views/route/gen_wrapper.py --check
+python3 views/route/check_route.py
 
 echo
 echo "All views/ checks passed."
-echo "(The two committed reports under views/reports/ carry host-specific"
+echo "(The committed LEF reports under views/reports/ carry host-specific"
 echo " provenance -- klt/klayout versions, PDK content hashes -- that is"
-echo " expected to vary by install; only the .lef and .socket.json above"
-echo " are checked byte-identical, matching layout/verify.sh's convention"
-echo " of not diffing JSON reports.)"
+echo " expected to vary by install. The .lef and .socket.json files, and the"
+echo " Liberty views with their coverage report, are checked byte-identical;"
+echo " the $MACRO reports are compared in step 5; the $ARRAY reports are"
+echo " not.)"

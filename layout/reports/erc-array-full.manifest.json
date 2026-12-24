@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "43d929886dfa854ed202f1a2acb527e6a2bdbeb4138c04d6fffbad43fa452199",
+      "size": 30339633,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.8.0",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "0a253a53f803234ce774bf50989fe09b9bd545b5"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/43/43d929886dfa854ed202f1a2acb527e6a2bdbeb4138c04d6fffbad43fa452199",
+      "name": "layout/reports/erc-array-full.json",
+      "media_type": "application/json"
+    }
+  ]
+}

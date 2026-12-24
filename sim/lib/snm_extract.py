@@ -79,8 +79,8 @@ never silently coerced to a passing number.
 Usage:
     snm_extract.py <data-file> <label>
         Single-curve / self-composed mode (unchanged since this script's
-        original version) -- used by sim/lib/run_corner_sweep.sh for the
-        deterministic 27-corner PVT claim.
+        original version) -- used by the retired sim/lib/run_corner_sweep.sh
+        launcher for the deterministic 27-corner PVT claim.
 
     snm_extract.py --pair <data-file-1> <data-file-2> <label>
         Two-curve mode -- used by sim/lib/run_mc_campaign.py for the
@@ -90,6 +90,7 @@ Usage:
 """
 from __future__ import annotations
 
+import os
 import sys
 
 Point = tuple[float, float]
@@ -136,29 +137,6 @@ def interp(pts: Curve, x: float) -> float:
     if x1 == x0:
         return y0
     return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-
-
-def solve_inverse(pts: Curve, target_y: float) -> float:
-    """Find x such that interp(pts, x) == target_y, via bisection.
-
-    Assumes `pts` (sorted ascending by x) is monotonic in y -- true for any
-    single-stage CMOS inverter's VTC. Bisection only ever evaluates the
-    well-behaved forward `interp`, so it is immune to the flat-tail
-    pathology a sorted-and-swapped inverse table hits (see module
-    docstring).
-    """
-    lo, hi = pts[0][0], pts[-1][0]
-    y_lo, y_hi = pts[0][1], pts[-1][1]
-    decreasing = y_lo >= y_hi
-    for _ in range(80):
-        mid = (lo + hi) / 2
-        y_mid = interp(pts, mid)
-        above = y_mid >= target_y
-        if above == decreasing:
-            lo = mid
-        else:
-            hi = mid
-    return (lo + hi) / 2
 
 
 def find_crossings(pts1: Curve, pts2: Curve | None = None) -> list[float]:
@@ -351,6 +329,34 @@ def snm(pts1: Curve, pts2: Curve | None = None) -> tuple[float, float]:
     return lo_gap, hi_gap
 
 
+class InsufficientSweepPointsError(ValueError):
+    """A sweep has fewer than five data points."""
+
+
+def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
+    """Read, validate and sort the sweep file(s) behind one measurement.
+
+    The one sweep preparation every caller shares -- this CLI's
+    single-file and `--pair` modes and the deck adapter's reducer
+    (sim/lib/deck_adapter.py) -- so sweep acceptance cannot drift between
+    them: every file is read with `read_xy`, a curve with fewer than five
+    points is refused, and each accepted curve is sorted ascending by
+    input voltage (`wrdata` writes the sweeps monotone in Vin, but
+    acceptance never relies on it). Returns the curves in `paths` order.
+
+    Raises InsufficientSweepPointsError for a too-short curve, carrying
+    the diagnostic each caller reports as a RESULT-ERROR. Read errors
+    propagate to the caller, including OSError and UnicodeDecodeError.
+    """
+    filenames = [os.fspath(path) for path in paths]
+    pts = [read_xy(path) for path in filenames]
+    if any(len(p) < 5 for p in pts):
+        raise InsufficientSweepPointsError(f"fewer than 5 data points in {' or '.join(filenames)}")
+    for p in pts:
+        p.sort(key=lambda pt: pt[0])
+    return pts
+
+
 def _run(pts1: Curve, pts2: Curve | None, label: str) -> int:
     try:
         lo, hi = snm(pts1, pts2)
@@ -364,32 +370,33 @@ def _run(pts1: Curve, pts2: Curve | None, label: str) -> int:
     return 0
 
 
+def _extract(paths: list[str], label: str) -> int:
+    """Grade one measurement from its sweep file(s): prepare, then score.
+
+    A too-short sweep is a RESULT-ERROR (exit 1). Read errors propagate
+    and appear as tracebacks.
+    """
+    try:
+        pts = prepare_sweeps(paths)
+    except InsufficientSweepPointsError as exc:
+        print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
+        return 1
+    return _run(pts[0], pts[1] if len(pts) > 1 else None, label)
+
+
 def main() -> int:
     args = sys.argv[1:]
     if args and args[0] == "--pair":
         if len(args) != 4:
             print("usage: snm_extract.py --pair <data-file-1> <data-file-2> <label>", file=sys.stderr)
             return 2
-        path1, path2, label = args[1], args[2], args[3]
-        pts1, pts2 = read_xy(path1), read_xy(path2)
-        if len(pts1) < 5 or len(pts2) < 5:
-            print(f"RESULT-ERROR: {label} -- fewer than 5 data points in {path1} or {path2}", file=sys.stderr)
-            return 1
-        pts1.sort(key=lambda p: p[0])
-        pts2.sort(key=lambda p: p[0])
-        return _run(pts1, pts2, label)
+        return _extract([args[1], args[2]], args[3])
 
     if len(args) < 2:
         print("usage: snm_extract.py <data-file> <label>", file=sys.stderr)
         print("       snm_extract.py --pair <data-file-1> <data-file-2> <label>", file=sys.stderr)
         return 2
-    data_path, label = args[0], args[1]
-    pts = read_xy(data_path)
-    if len(pts) < 5:
-        print(f"RESULT-ERROR: {label} -- fewer than 5 data points in {data_path}", file=sys.stderr)
-        return 1
-    pts.sort(key=lambda p: p[0])
-    return _run(pts, None, label)
+    return _extract([args[0]], args[1])
 
 
 if __name__ == "__main__":

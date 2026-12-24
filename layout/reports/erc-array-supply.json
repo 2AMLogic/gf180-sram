@@ -1,227 +1,64 @@
 {
-  "schema_version": 1,
-  "status": "not_checked",
-  "erc_status": "clean",
-  "file": "layout/sram_256x32/sram_256x32_array.gds",
+  "schema_version": 2,
+  "file": {
+    "path": "layout/sram_256x32/sram_256x32_array.gds",
+    "scope": "repo"
+  },
   "spec": "layout/sram_256x32/erc-supply-spec.json",
   "pdk": null,
-  "findings_only": false,
+  "findings_only": true,
   "gate_role": "poly2",
   "gate_count": 16640,
-  "gates": [
+  "antenna_tables_omitted": true,
+  "gates": [],
+  "nets": [
     {
-      "gate_id": "gate0",
-      "net": "WL0",
-      "gate_area_um2": 4.3008,
-      "antenna_verdict": "unchecked",
-      "levels": [
-        {
-          "layer": "poly2",
-          "step_area_um2": 57.5202,
-          "cumulative_area_um2": 57.5202,
-          "antenna_ratio": 13.374302,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal1",
-          "step_area_um2": 0.1554,
-          "cumulative_area_um2": 57.6756,
-          "antenna_ratio": 13.410435,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal2",
-          "step_area_um2": 0.0,
-          "cumulative_area_um2": 57.6756,
-          "antenna_ratio": 13.410435,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal3",
-          "step_area_um2": 0.0,
-          "cumulative_area_um2": 57.6756,
-          "antenna_ratio": 13.410435,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        }
-      ]
+      "name": "VDD",
+      "matched_islands": 1,
+      "expected_islands": 1,
+      "roles": [],
+      "unlabelled_islands": null,
+      "unlabelled_area_um2": null,
+      "unlabelled_bbox": null,
+      "unlabelled_allowed_islands": null
     },
     {
-      "gate_id": "gate1",
-      "net": null,
-      "gate_area_um2": 0.1624,
-      "antenna_verdict": "unchecked",
-      "levels": [
-        {
-          "layer": "poly2",
-          "step_area_um2": 1.0328,
-          "cumulative_area_um2": 1.0328,
-          "antenna_ratio": 6.359606,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal1",
-          "step_area_um2": 1.2024,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal2",
-          "step_area_um2": 0.0,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal3",
-          "step_area_um2": 0.0,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        }
-      ]
-    },
-    {
-      "gate_id": "gate2",
-      "net": null,
-      "gate_area_um2": 0.1624,
-      "antenna_verdict": "unchecked",
-      "levels": [
-        {
-          "layer": "poly2",
-          "step_area_um2": 1.0328,
-          "cumulative_area_um2": 1.0328,
-          "antenna_ratio": 6.359606,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal1",
-          "step_area_um2": 1.2024,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal2",
-          "step_area_um2": 0.0,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal3",
-          "step_area_um2": 0.0,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        }
-      ]
-    },
-    {
-      "gate_id": "gate3",
-      "net": null,
-      "gate_area_um2": 0.1624,
-      "antenna_verdict": "unchecked",
-      "levels": [
-        {
-          "layer": "poly2",
-          "step_area_um2": 1.0328,
-          "cumulative_area_um2": 1.0328,
-          "antenna_ratio": 6.359606,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal1",
-          "step_area_um2": 1.2024,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal2",
-          "step_area_um2": 0.0,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal3",
-          "step_area_um2": 0.0,
-          "cumulative_area_um2": 2.2352,
-          "antenna_ratio": 13.763547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        }
-      ]
+      "name": "VSS",
+      "matched_islands": 1,
+      "expected_islands": 1,
+      "roles": [],
+      "unlabelled_islands": null,
+      "unlabelled_area_um2": null,
+      "unlabelled_bbox": null,
+      "unlabelled_allowed_islands": null
     }
   ],
-  "erc_finding_count": 0,
   "erc_findings": [],
+  "erc_finding_count": 0,
+  "erc_status": "clean",
+  "status": "not_checked",
   "coverage": {
     "scope": "antenna",
     "schema_version": 1,
     "known": true,
-    "checked": [
-      "<0 entries omitted as bulk -- see _note>"
-    ],
+    "checked": [],
     "skipped": [
-      "<49920 entries omitted as bulk -- see _note>"
+      {
+        "id": "antenna:[]",
+        "reason": "findings_only"
+      }
     ],
     "inapplicable": [
-      "<16640 entries omitted as bulk -- see _note>"
+      {
+        "id": "antenna:[\"gate_reference_level\"]",
+        "reason": "gate_reference_level"
+      }
     ],
     "unknown": [],
     "nothing_checked": true,
     "nothing_checked_reasons": [
-      "gate_reference_level",
-      "missing_antenna_pdk"
+      "findings_only",
+      "gate_reference_level"
     ]
   },
   "erc_coverage": {
@@ -16882,12 +16719,23 @@
     "checked_by_assertion": [],
     "checked_by_well_assertion": [
       "erc.missing_tie:[\"substrate_tie\"]"
+    ],
+    "layers_in_stream_without_declaration": [],
+    "well_assertion_coverage": [
+      {
+        "id": "erc.missing_tie:[\"substrate_tie\"]",
+        "tap_layer": "22/0",
+        "drawn_tap_area_um2": 32971.1616,
+        "uncovered_tap_area_um2": 13808.4352,
+        "uncovered_tap_fraction": 0.418803,
+        "extent_uncovered_fraction": 0.366855
+      }
     ]
   },
   "ties_disclosure": null,
   "provenance": {
-    "klt_version": "0.6.0",
-    "klayout_version": "0.30.12",
+    "klt_version": "0.8.0",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
     "input": {
@@ -16897,7 +16745,19 @@
     "spec": {
       "content_hash": "sha256:f4ff77864ba651480443d950f4a89e06e2108c8e809301c76a0ae6a179b9c7a1"
     },
-    "devices": []
-  },
-  "_note": "gates[] is truncated to its first 4 of 16640 entries (verbatim; ~29.7 MB unabridged at this array size: 16640 gate nets x 4 stackup levels, every antenna_verdict reading \"unchecked\") so the envelope stays recognizable to klt signoff (top-level gates list + gate_role) -- gate_count is the true total. The antenna `coverage` row arrays are collapsed (0 checked, 49920 skipped all reason missing_antenna_pdk, 16640 inapplicable all reason gate_reference_level); its scalar summary is kept. `erc_coverage` (the connectivity half: which ERC work was checked, skipped, or inapplicable -- including each declared ties[] entry) is kept in full, as are status, erc_status, erc_findings, erc_finding_count, ties_disclosure and provenance (input content_hash matching the committed GDS; spec content_hash). Full output reproducible via layout/reports/generate.sh step 5."
+    "devices": [],
+    "net_exclusions": [],
+    "label_layers": [
+      {
+        "name": "Metal1",
+        "label_layer": "34/10",
+        "label_text_count": 320
+      },
+      {
+        "name": "Metal3",
+        "label_layer": "42/10",
+        "label_text_count": 2
+      }
+    ]
+  }
 }

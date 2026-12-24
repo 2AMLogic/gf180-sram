@@ -1,0 +1,3607 @@
+#!/usr/bin/env python3
+"""Tests for views/gen_liberty.py and views/check_liberty.py (issue #200).
+
+Both run on the committed records (no PDK, no klt, no ngspice): the generator
+reads ``sim/macro-timing/records/20261207-161405-0f6deee1.md``,
+``sim/macro-timing/records/20261221-161745-b8267667.md``,
+``sim/min-clock-pulse/records/20261115-010427-185a422.md`` and the
+``arc_d_zero`` record ``sim/macro-timing/records/20261221-162319-8bb55827.md``
+into a scratch directory, and every test but the first changes one thing in a
+record, a generated Liberty file or the coverage report and asserts the one
+rule that must catch it:
+
+* the generator writes all 27 corners from the committed records, writes the
+  same bytes twice, and writes the conservative end of each bracket, the last
+  CLK-to-Q crossing and the smallest passing pulse width;
+* each shipped corner's tables are built once, in matrix order, and its
+  Liberty file and the coverage report are both written from that one list;
+* the Liberty files are written at the coverage report's own paths: the output
+  loop has no filename template of its own, so the report never names a file
+  the run did not write, and a corner that stops shipping leaves no stale
+  file (#709);
+* the corner matrix is materialized once per record table -- one ordered id
+  list per timing table, one numeric-axes lookup per pulse table -- and never
+  once per row (#603);
+* only the polarity a deck exercised gets a constraint, and each ``when``
+  selects the mode its deck measured;
+* ``D`` carries a falling setup and a rising hold table only from a clean
+  PASS row of the ``arc_d_zero`` record (issue #840): a corner whose row is
+  not collected or open still ships, without the two tables and with both
+  listed as ``unmeasured`` with the cells of its own row, every other table
+  unchanged; a record of another DUT revision, reduced array, exercised
+  transition or shape fails the run; and the checker rejects a table that is
+  neither written nor listed, one that is both, a listing its row
+  contradicts, a reason the row does not carry and a table cited to the
+  record of another deck;
+* a corner lacking a clean PASS row for one deck is omitted with the cells of
+  its own row, never dropped and never back-filled; the first timing record
+  (no 100 fF deck, 73 not-collected rows) ships nothing and says why, and so
+  does a transition record whose deck ran with an ambiguous edge or not at
+  all;
+* the ``Q`` transitions (issue #838) are the transition record's own numbers,
+  the largest paired edge of each corner's row at each load, cited to that
+  record -- which must state the timing record's circuit and the levels the
+  columns are read at -- and never to a delay cell;
+* a record whose shape changed -- a duplicated or missing corner, a renamed
+  column, a summary that disagrees with its table, an empty bracket, a deck
+  that no longer exercises the pinned transition, a missing provenance line --
+  fails the run rather than feeding a wrong number;
+* the pulse table must be exactly the ratified matrix (#585): a duplicated
+  row, an off-grid supply, a missing row, a minimum its own map contradicts
+  and a misstated floor marker each fail, and the timing record's reused copy
+  must agree with the pulse record;
+* the checker reads the pulse record's ``Result`` table, the section the
+  generator reads, and only under the pulse header: the same intact table
+  under another heading supplies no citation (#731);
+* the generator and the timing renderer take the pulse record's rows from
+  one reader, ``sim/lib/record_markdown.py``: the table under another
+  heading supplies none to either (#772);
+* the cell ``area`` is the delivered LEF's ``SIZE`` read through the one LEF
+  reader, ``views/lef_syntax.py`` (issue #901): the real ``--lef`` option
+  writes the same 28 files, byte for byte, from a copy whose ``SIZE`` is
+  wrapped across lines and commented, and a LEF without a ``SIZE``, with a
+  malformed one, with an unclosed ``MACRO`` or with another cell's ``MACRO``
+  fails the run in the generator's own error path;
+* the checker, which reads the Liberty back with its own parser, rejects a
+  file that does not parse, is not ASCII, states an attribute twice in one
+  group (one rule from the library down to each table, a diagnostic naming
+  the group and the attribute; the library's two supply maps are two
+  attributes), carries the wrong library name, corner, operating
+  conditions, pins, directions, ``when``, timing type, table shape or a
+  repeated table; a value that differs from the coverage
+  report, is in one but not the other, or is not the conservative end of a
+  clean PASS row the record actually holds; a table whose two index axes are
+  not the coverage report's, each axis to its own; a coverage report that is
+  not the ratified matrix, ships a file it does not have, omits a corner for
+  text its row does not carry or ships one whose row is not clean; and a
+  committed view that differs from a fresh regeneration;
+* the freshness check compares what the generator writes -- the files
+  directly in ``liberty/`` and the coverage report -- so a backup kept
+  elsewhere under the out-dir never fails it, while an extra file in
+  ``liberty/`` still does (#736);
+* each CLI builds its summary from the coverage report it wrote or validated:
+  the generator never reads the text back and the checker reads it once, so a
+  report replaced in between is never what the counts come from (#670);
+* fresh mode opens each delivered file once per invocation: the coverage
+  report and the Liberty texts are parsed from the bytes compared with the
+  regeneration, so a view whose clean bytes are put back after its parse
+  still fails that comparison (#716);
+* the checker parses each record once per validation: one cited as both the
+  delay and the transition source is read once for the two roles, each still
+  taking its own decks from that one parse, and each distinct source once
+  (#908);
+* the generator reads each selected record once per run: one cited as both
+  the delay and the transition source is read and split once, the transition
+  role taking its decks from the delay role's text, and each distinct source
+  once (#922);
+* the four characterization records are resolved once per run and cited as
+  they were selected (issue #940): a renamed pulse record and a scratch
+  ``arc_d_zero`` record are named in the coverage report and every Liberty
+  header by the path the generator read, inside the checkout relative to the
+  repository root and outside it absolute, and the checker's ``--fresh`` run
+  on the out-dir alone follows those citations for all four roles, an
+  explicit record flag still winning over the citation;
+* the checker parses the delivered coverage report and selects the four
+  records once per invocation (issue #964): validation parses the records
+  both regenerations of a ``--fresh`` run are given, the roles are selected
+  together -- an override first, then the report's citation, and none from
+  the report when a role without an override has no citation to follow --
+  and one invocation running both checks keeps each one's diagnostic of a
+  missing report;
+* the generator reads the selected decks of both records through one reader
+  (#913): ``collect()`` asks it once per source, for that source's own decks;
+  two distinct headings naming one selected deck fail with the
+  duplicate-deck diagnostic in either record, and a transition deck's
+  heading states the load its deck name ends in, as a delay deck's must;
+* the Liberty corner naming rule and the reader of the decision record's
+  corner table have one owner, ``views/liberty_corner.py``: both commands
+  read them from there and neither keeps a copy of its own, both projections
+  of the one read return the rule's name, supply and partner text for every
+  corner, and each, and each CLI, rejects a row whose Liberty name or
+  voltage column leaves the rule and a table with an extra, duplicated or
+  partner-less row; the checker still reports a coverage entry whose corner
+  id is not a corner (#690, #714);
+* the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
+  (when the PDK is installed), with their tabs, comments, ``memory()``
+  groups, omitted semicolons and multi-row values;
+* OpenSTA (``views/check_liberty_sta.py``, when ``openroad`` and the PDK are
+  installed) reads a view, uses its numbers, and refuses a changed number, a
+  changed ``Q`` transition (the slew OpenSTA propagates to the output port
+  is read against the table) or a pin missing from the Liberty but present
+  in the LEF; it uses the rising-``D`` hold number of ``arc_d_zero`` in write
+  mode, and at a corner that lists the deck's tables as unmeasured it reports
+  no check for them.
+
+Run: python3 scripts/ci/test_gen_liberty.py   (or via `npm run test`)
+"""
+
+from __future__ import annotations
+
+import copy
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, redirect_stdout
+from decimal import Decimal
+from pathlib import Path
+from unittest import mock
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parents[2]
+
+sys.path.insert(0, str(ROOT / "views"))
+
+import check_liberty as cl  # noqa: E402
+import check_liberty_sta as st  # noqa: E402
+import gen_liberty as gl  # noqa: E402
+import lef_syntax  # noqa: E402
+import liberty_corner as lc  # noqa: E402
+
+TIMING = ROOT / gl.TIMING_RECORD
+FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
+PULSE = ROOT / gl.PULSE_RECORD
+SLEW = ROOT / gl.SLEW_RECORD
+D_ZERO = ROOT / gl.D_ZERO_RECORD
+FOUNDRY_LIBS = Path.home() / ".ciel/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/lib"
+try:
+    HAS_STA = bool(shutil.which("openroad")) and st.tech_lef(None).is_file()
+except SystemExit:
+    HAS_STA = False
+
+# views/sram_256x32.lef's SIZE 676.530 BY 611.625 um: the macro's 3.6 um margin
+# inside its left and right edges included (issue #867).
+AREA = "413782.6612"
+
+
+def generate(
+    out: Path, timing: Path, pulse: Path, slew: Path, d_zero: Path | None = None
+) -> subprocess.CompletedProcess:
+    """One run of the generator's CLI; `d_zero` overrides the committed
+    `arc_d_zero` record, which the generator reads when none is given."""
+    return subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "views/gen_liberty.py"),
+            "--out-dir",
+            str(out),
+            "--timing-record",
+            str(timing),
+            "--pulse-record",
+            str(pulse),
+            "--slew-record",
+            str(slew),
+        ]
+        + ([] if d_zero is None else ["--d-zero-record", str(d_zero)]),
+        capture_output=True,
+        text=True,
+    )
+
+
+def cli(module, *argv) -> tuple[int, str]:
+    """``(exit status, stdout)`` of one in-process run of a CLI's ``main``."""
+    said = io.StringIO()
+    with redirect_stdout(said):
+        rc = module.main([str(a) for a in argv])
+    return rc, said.getvalue()
+
+
+def decoded_header(text: str) -> str:
+    """Unwrap the Liberty header and decode its percent-encoded citations."""
+    lines = text[: text.index(" */")].splitlines()[1:]
+    return unquote(" ".join(line[3:] for line in lines))
+
+
+@contextmanager
+def read_opens(
+    select: Callable[[Path], bool], swapped: tuple[Path, bytes] | None = None
+) -> Iterator[list[Path]]:
+    """While the block runs, the paths `select` accepts among the files
+    opened through ``read_text`` or ``read_bytes``, in order. `swapped` is
+    ``(path, clean bytes)``: the path has the clean bytes written back just
+    before its second open, so a checker that opens it again finds them and
+    one that keeps its first read does not."""
+    opens: list[Path] = []
+    read_text, read_bytes = Path.read_text, Path.read_bytes
+
+    def opened(self: Path, read, *args, **kwargs):
+        if swapped is not None and self == swapped[0] and opens.count(self) == 1:
+            swapped[0].write_bytes(swapped[1])
+        if select(self):
+            opens.append(self)
+        return read(self, *args, **kwargs)
+
+    with (
+        mock.patch.object(
+            Path, "read_text", lambda self, *a, **k: opened(self, read_text, *a, **k)
+        ),
+        mock.patch.object(
+            Path, "read_bytes", lambda self, *a, **k: opened(self, read_bytes, *a, **k)
+        ),
+    ):
+        yield opens
+
+
+@contextmanager
+def delivered_opens(
+    out: Path, swapped: tuple[Path, bytes] | None = None
+) -> Iterator[list[Path]]:
+    """While the block runs, every file under `out` opened through
+    ``read_text`` or ``read_bytes``; `swapped` as in :func:`read_opens`."""
+    with read_opens(lambda p: p.is_relative_to(out), swapped) as opens:
+        yield opens
+
+
+@contextmanager
+def coverage_reads(out: Path) -> Iterator[list[Path]]:
+    """While the block runs, every open of the coverage report delivered
+    under `out` (a regeneration's own scratch copy is not it)."""
+    with read_opens(lambda p: p == out / gl.COVERAGE_REPORT) as reads:
+        yield reads
+
+
+@contextmanager
+def coverage_parses(report: dict) -> Iterator[list[dict]]:
+    """While the block runs, one entry per ``json.loads`` in this process
+    whose result is `report`, a delivered coverage report: the checker's own
+    parses of it (a regeneration runs in its own process and reads nothing
+    delivered)."""
+    parses: list[dict] = []
+    loads = json.loads
+
+    def parsed(*args, **kwargs):
+        result = loads(*args, **kwargs)
+        if result == report:
+            parses.append(result)
+        return result
+
+    with mock.patch.object(json, "loads", parsed):
+        yield parses
+
+
+@contextmanager
+def regenerations() -> Iterator[list[tuple[dict[str, str], dict[str, bytes]]]]:
+    """While the block runs, one entry per generator subprocess the checker
+    ran: the record each flag gave it, and the bytes it wrote by their path
+    under its scratch out-dir."""
+    runs: list[tuple[dict[str, str], dict[str, bytes]]] = []
+    run = subprocess.run
+
+    def ran(cmd, *args, **kwargs):
+        proc = run(cmd, *args, **kwargs)
+        if cmd[1] == str(cl.GENERATOR):
+            flags = dict(zip(cmd[2::2], cmd[3::2], strict=True))
+            scratch = Path(flags.pop("--out-dir"))
+            runs.append((flags, files_under(scratch)))
+        return proc
+
+    with mock.patch.object(subprocess, "run", ran):
+        yield runs
+
+
+def files_under(directory: Path) -> dict[str, bytes]:
+    """The bytes of every file under `directory`, by its path inside it."""
+    return {
+        p.relative_to(directory).as_posix(): p.read_bytes()
+        for p in sorted(directory.rglob("*"))
+        if p.is_file()
+    }
+
+
+class Scratch(unittest.TestCase):
+    """A scratch directory, and `rewritten`: a copy of a record with edits
+    applied once each (within one deck's section when asked), written into
+    the scratch directory -- never beside the append-only record itself."""
+
+    def setUp(self):
+        # Scratch records exercise absolute citations. Tests for relative
+        # citations create their own directory inside ROOT.
+        parent = Path(tempfile.gettempdir()).resolve()
+        self._tmp = tempfile.TemporaryDirectory(
+            dir=ROOT.parent if parent.is_relative_to(ROOT) else parent
+        )
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.n = 0
+
+    def rewritten(
+        self,
+        src: Path,
+        edits: list[tuple[str, str]],
+        section: tuple[str, str] | None = None,
+    ) -> Path:
+        text = src.read_text()
+        a, b = (
+            (text.index(section[0]), text.index(section[1]))
+            if section
+            else (0, len(text))
+        )
+        body = text[a:b]
+        for old, new in edits:
+            if body.count(old) != 1:
+                raise AssertionError(
+                    f"{src.name}: {old!r} occurs {body.count(old)} times where one was expected"
+                )
+            body = body.replace(old, new, 1)
+        self.n += 1
+        dest = self.tmp / f"mutated-{self.n}-{src.name}"
+        dest.write_text(text[:a] + body + text[b:])
+        return dest
+
+    def gen(
+        self,
+        timing: Path = TIMING,
+        pulse: Path = PULSE,
+        slew: Path = SLEW,
+        name: str = "out",
+        d_zero: Path | None = None,
+    ) -> Path:
+        out = self.tmp / name
+        proc = generate(out, timing, pulse, slew, d_zero)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return out
+
+    def assert_fails(
+        self,
+        timing: Path,
+        pulse: Path,
+        *words: str,
+        slew: Path = SLEW,
+        d_zero: Path | None = None,
+    ) -> None:
+        self.n += 1
+        out = self.tmp / f"must-fail-{self.n}"
+        proc = generate(out, timing, pulse, slew, d_zero)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        for word in words:
+            self.assertIn(word, proc.stdout)
+        self.assertFalse(out.exists())
+
+    def d_zero_without(
+        self, cid: str = "ss_25c_3.30v", sweep: str | None = None
+    ) -> Path:
+        """The committed `arc_d_zero` record with `cid`'s sweep not collected
+        and the summary agreeing or, given `sweep`, still measured with that
+        status where `complete` stood: either way the row is not a clean
+        PASS, so the corner ships without the deck's two tables."""
+        row = d_zero_row(cid)
+        if sweep is not None:
+            return self.rewritten(
+                D_ZERO, [(row, row.replace("| complete |", f"| {sweep} |"))], ARC_D_ZERO
+            )
+        mutated = self.rewritten(
+            D_ZERO,
+            [
+                (
+                    row,
+                    f"| `{cid}` | not collected (lost_shard) | not collected | not collected |",
+                )
+            ],
+            ARC_D_ZERO,
+        )
+        return self.rewritten(
+            mutated,
+            [("| 27 / 27 | pass 27 |", "| 26 / 27 | pass 26, not collected 1 |")],
+        )
+
+    def single_omission(self) -> Path:
+        """The committed record with `ss_25c_3.30v`'s `arc_wen` sweep not
+        collected and the summary agreeing: 26 corners ship, that one is
+        omitted with the cells of its own row."""
+        cid = "ss_25c_3.30v"
+        mutated = self.rewritten(
+            TIMING,
+            [
+                (
+                    f"| `{cid}` | complete | -0.50 < T_su <= -0.40 ns | +0.50 < T_h <= +0.60 ns |",
+                    f"| `{cid}` | not collected (lost_shard) | not collected | not collected |",
+                ),
+            ],
+            (ARC_WEN, "#### `arc_a_r`"),
+        )
+        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | 15 + 12 | pass 27 | 165 |"
+        return self.rewritten(
+            mutated,
+            [
+                (
+                    summary,
+                    summary.replace(
+                        "27 / 27 | 15 + 12 | pass 27",
+                        "26 / 27 | 15 + 11 | pass 26, not collected 1",
+                    ),
+                )
+            ],
+        )
+
+
+def coverage(out: Path) -> dict:
+    return json.loads((out / gl.COVERAGE_REPORT).read_text())
+
+
+def diagnostics(
+    out: Path,
+    timing: Path,
+    pulse: Path,
+    d_zero: Path | None = None,
+    slew: Path | None = None,
+) -> list[str]:
+    """The checker's diagnostics for the views under `out`, without the PASS
+    line a clean run pairs with them; `d_zero` and `slew` override the
+    `arc_d_zero` and transition records the coverage report names."""
+    return cl.validate_out_dir(out, timing, pulse, d_zero=d_zero, slew=slew)[0]
+
+
+ARC_D, ARC_WEN = "#### `arc_d`", "#### `arc_wen`"
+# The `arc_d_zero` record's per-corner table (issue #840), and the row and
+# the two values `tt_25c_3.30v` takes from it: the closed ends of its falling
+# setup and rising hold brackets.
+ARC_D_ZERO = ("#### `arc_d_zero`", "Raw pass/fail maps of `arc_d_zero`")
+D_ZERO_ROW = "| `tt_25c_3.30v` | complete | -0.50 < T_su <= -0.40 ns | +0.40 < T_h <= +0.50 ns |"
+D_FALL_SETUP, D_RISE_HOLD = "-0.40", "0.50"
+D_BLOCK, A_BLOCK = ("    bus (D)", "    bus (WEN)"), ("    bus (A)", "    pin (CEN)")
+WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
+D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
+WEN_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        rise_constraint'
+# `WEN` hold with the polarity no deck exercised added in front of its own
+# (a value no table of the file has, so the text is not `D`'s hold group).
+WEN_HOLD_ADDED = WEN_HOLD.replace(
+    "rise_constraint",
+    'fall_constraint (scalar) {\n          values ("9.99");\n        }\n        rise_constraint',
+)
+# The end of `D`'s rising setup table, where its falling one begins.
+D_SETUP_END = 'values ("-0.40");\n        }\n        fall_constraint (scalar) {'
+TWICE = D_SETUP_END.replace(
+    'values ("-0.40");\n        }',
+    'values ("-0.40");\n        }\n        rise_constraint (scalar) {\n          values ("-0.40");\n        }',
+)
+D_HOLD_GROUP = (
+    '      timing () {\n        related_pin : "CLK";\n        '
+    + D_HOLD
+    + ' (scalar) {\n          values ("0.50");\n        }\n        rise_constraint (scalar) {\n          values ("'
+    + D_RISE_HOLD
+    + '");\n        }\n      }\n'
+)
+
+
+def d_zero_row(cid: str) -> str:
+    """`cid`'s row of the committed `arc_d_zero` per-corner table."""
+    text = D_ZERO.read_text()
+    table = text[text.index(ARC_D_ZERO[0]) : text.index(ARC_D_ZERO[1])]
+    return next(
+        line for line in table.splitlines() if line.startswith(f"| `{cid}` |")
+    )
+
+
+def d_zero_tables(entry: dict) -> list[dict]:
+    """The tables of one coverage entry written from the `arc_d_zero` deck."""
+    return [t for t in entry["tables"] if gl.D_ZERO_DECK in t["deck"]]
+
+
+A_READ_SETUP = 'when : "!CEN & GWEN";\n        rise_constraint (scalar) {\n          values ("0.00");\n        }\n        fall_constraint (scalar) {\n          values ("0.00");'
+A_VALUES_TWICE = A_READ_SETUP.replace(
+    'rise_constraint (scalar) {\n          values ("0.00");',
+    'rise_constraint (scalar) {\n          values ("0.00");\n          values ("999");',
+)
+# The PASS line the checker's CLI prints, by shipped and omitted counts, and
+# what `--fresh` appends to it.
+PASS_LINE = (
+    "PASS: {0} Liberty views parse, carry the 109-pin interface, their corner's own operating "
+    "conditions and every required timing check, and trace every value to a clean PASS row of "
+    "their record; {1} corner(s) omitted with the record's own text\n"
+)
+FRESH = "; a regeneration is byte-identical\n"
+
+
+class GeneratorTest(Scratch):
+    def test_committed_records_ship_every_corner_and_the_checker_passes(self):
+        out = self.gen()
+        report = coverage(out)
+        names = sorted(p.name for p in (out / gl.LIB_SUBDIR).glob("*.lib"))
+        self.assertEqual(
+            names,
+            sorted(f"sram_256x32__{gl.liberty_corner(c)}.lib" for c in gl.corner_ids()),
+        )
+        self.assertEqual(
+            (
+                report["shipped_count"],
+                report["omitted_count"],
+                report["ratified_corners"],
+            ),
+            (27, 0, 27),
+        )
+        self.assertEqual(diagnostics(out, TIMING, PULSE), [])
+        self.assertEqual(
+            report["sources"],
+            {
+                "timing_record": gl.TIMING_RECORD,
+                "slew_record": gl.SLEW_RECORD,
+                "pulse_record": gl.PULSE_RECORD,
+                "d_zero_record": gl.D_ZERO_RECORD,
+                "interface_decision": gl.INTERFACE_DECISION,
+                "lef": gl.LEF,
+            },
+        )
+
+    def test_output_is_deterministic_and_fresh(self):
+        out = self.gen()
+        self.assertEqual(cl.check_fresh(out, TIMING, PULSE), [])
+        lib = out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib"
+        lib.write_text(
+            lib.read_text().replace(
+                'values ("3.622, 4.185")', 'values ("3.622, 4.186")'
+            )
+        )
+        self.assertEqual(
+            cl.check_fresh(out, TIMING, PULSE),
+            ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
+        )
+        again = self.gen(name="again")
+        lib.write_text((again / gl.LIB_SUBDIR / lib.name).read_text())
+        (out / gl.COVERAGE_REPORT).unlink()
+        self.assertEqual(
+            cl.check_fresh(out, TIMING, PULSE),
+            [
+                "reports/sram_256x32.liberty-coverage.json is generated but not under "
+                + str(out)
+            ],
+        )
+        # One invocation running both checks keeps each one's diagnostic of
+        # the missing report: validation's read failure, then the generated
+        # file the regeneration finds no delivered copy of (#964).
+        missing = out / gl.COVERAGE_REPORT
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (
+                1,
+                f"FAIL: {missing}: [Errno 2] No such file or directory: '{missing}'\n"
+                f"FAIL: {gl.COVERAGE_REPORT} is generated but not under {out}\n"
+                "FAIL: 2 Liberty view check(s) failed\n",
+            ),
+        )
+        (out / gl.COVERAGE_REPORT).write_bytes((again / gl.COVERAGE_REPORT).read_bytes())
+        for backup in (
+            "backups/sram_256x32.liberty-coverage.json",
+            f"backups/{gl.LIB_SUBDIR}/old.lib",
+        ):
+            with self.subTest(backup=backup):
+                stale = out / backup
+                stale.parent.mkdir(parents=True, exist_ok=True)
+                stale.write_text("stale\n")
+                self.assertEqual(cl.check_fresh(out, TIMING, PULSE), [])
+        (out / gl.LIB_SUBDIR / "old.lib").write_text("stale\n")
+        self.assertEqual(
+            cl.check_fresh(out, TIMING, PULSE),
+            ["liberty/old.lib is under " + str(out) + " but no longer generated"],
+        )
+
+    def test_fresh_mode_reads_each_delivered_file_once(self):
+        """`--fresh` opens each delivered file once per invocation: the
+        coverage report and every Liberty text are parsed from the bytes the
+        comparison with the regeneration uses, so a view edited before the
+        run still fails that comparison when its clean bytes are put back
+        before a second open (#716). The coverage JSON is parsed once per
+        invocation as well, and the records it cites are selected once
+        (#964): validation parses the four records both regenerations are
+        given, and the two regenerations write the same bytes."""
+        lib = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
+        records = {
+            "--timing-record": str(TIMING),
+            "--pulse-record": str(PULSE),
+            "--slew-record": str(SLEW),
+            "--d-zero-record": str(D_ZERO),
+        }
+        for edited in (False, True):
+            with self.subTest(edited=edited):
+                out = self.gen(name=f"fresh-{edited}")
+                generated, report = files_under(out), coverage(out)
+                clean = generated[lib]
+                want = (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH)
+                if edited:
+                    (out / lib).write_bytes(clean + b"\n")
+                    want = (
+                        1,
+                        f"FAIL: {lib} differs from a fresh regeneration\n"
+                        "FAIL: 1 Liberty view check(s) failed\n",
+                    )
+                with (
+                    delivered_opens(
+                        out, (out / lib, clean) if edited else None
+                    ) as opens,
+                    coverage_parses(report) as parses,
+                    regenerations() as runs,
+                    mock.patch.object(
+                        cl, "record_tables", wraps=cl.record_tables
+                    ) as validated,
+                ):
+                    rc, said = cli(cl, "--out-dir", out, "--fresh")
+                self.assertEqual(
+                    sorted(opens), sorted(p for p in out.rglob("*") if p.is_file())
+                )
+                self.assertEqual((rc, said), want)
+                self.assertEqual(len(parses), 1)
+                self.assertEqual(
+                    [str(c.args[0]) for c in validated.call_args_list],
+                    list(records.values()),
+                )
+                self.assertEqual(runs, [(records, generated)] * 2)
+
+    def test_the_four_records_are_selected_together(self):
+        """One selection serves both checks (#964): a role's override wins,
+        every other role follows the report's citation -- rooted at the
+        checkout when relative, as written when absolute -- and when a role
+        without an override has no citation to follow, or the report cannot
+        be read, none is taken from the report: the overrides stand alone,
+        and validation says which of the three it met."""
+        out, scratch = self.tmp / "selected", self.tmp / "scratch.md"
+        report = out / gl.COVERAGE_REPORT
+        report.parent.mkdir(parents=True)
+        sources = {
+            "timing_record": gl.TIMING_RECORD,
+            "pulse_record": str(scratch),
+            "slew_record": gl.SLEW_RECORD,
+            "d_zero_record": gl.D_ZERO_RECORD,
+        }
+
+        def selected(**overrides: Path) -> cl.Selection:
+            report.write_text(json.dumps({"sources": sources}))
+            return cl.select_records(out, cl.DeliveredFiles(), **overrides)
+
+        self.assertEqual(
+            selected(slew=D_ZERO),
+            cl.Selection(
+                {"sources": sources},
+                None,
+                {
+                    "timing_record": TIMING,
+                    "pulse_record": scratch,
+                    "slew_record": D_ZERO,
+                    "d_zero_record": D_ZERO,
+                },
+                None,
+            ),
+        )
+        alone = {
+            "timing_record": None,
+            "pulse_record": None,
+            "slew_record": D_ZERO,
+            "d_zero_record": None,
+        }
+        cases = (
+            (
+                ...,
+                KeyError,
+                f"{report}: names no timing_record, slew_record, pulse_record and d_zero_record",
+            ),
+            (
+                5,
+                TypeError,
+                "cannot read the ratified interface or the records: unsupported operand "
+                f"type(s) for /: '{type(ROOT).__name__}' and 'int'",
+            ),
+        )
+        for uncited, reason, diagnostic in cases:
+            with self.subTest(uncited=uncited):
+                kept = sources.pop("pulse_record")
+                if uncited is not ...:
+                    sources["pulse_record"] = uncited
+                selection = selected(slew=D_ZERO)
+                self.assertEqual(selection.records, alone)
+                self.assertIsInstance(selection.unselected, reason)
+                self.assertIsNone(selection.unread)
+                self.assertEqual(
+                    cl.validate_out_dir(out, slew=D_ZERO), ([diagnostic], None)
+                )
+                # The role's own override makes its citation unnecessary.
+                selection = selected(pulse=PULSE)
+                self.assertEqual(
+                    selection.records,
+                    {
+                        "timing_record": TIMING,
+                        "pulse_record": PULSE,
+                        "slew_record": SLEW,
+                        "d_zero_record": D_ZERO,
+                    },
+                )
+                self.assertIsNone(selection.unselected)
+                sources["pulse_record"] = kept
+        report.unlink()
+        selection = cl.select_records(out, cl.DeliveredFiles(), slew=D_ZERO)
+        self.assertEqual(selection.records, alone)
+        self.assertIsNone(selection.report)
+        self.assertIsInstance(selection.unread, FileNotFoundError)
+        self.assertEqual(
+            cl.validate_out_dir(out, slew=D_ZERO),
+            ([f"{report}: {selection.unread}"], None),
+        )
+
+    def test_values_are_the_conservative_end_of_the_record(self):
+        out = self.gen()
+        text = (out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib").read_text()
+        self.assertIn('values ("3.622, 4.185");', text)
+        self.assertIn('values ("3.590, 4.093");', text)
+        d = text[text.index("    bus (D)") : text.index("    bus (WEN)")]
+        self.assertEqual(d.count("values ("), 4)
+        self.assertIn(
+            'when : "!CEN & !GWEN";\n        rise_constraint (scalar) {\n          values ("-0.40");\n        }\n'
+            f'        fall_constraint (scalar) {{\n          values ("{D_FALL_SETUP}");',
+            d,
+        )
+        self.assertIn(
+            'when : "!CEN & !GWEN";\n        fall_constraint (scalar) {\n          values ("0.50");\n        }\n'
+            f'        rise_constraint (scalar) {{\n          values ("{D_RISE_HOLD}");',
+            d,
+        )
+        clk = text[text.index("    pin (CLK)") : text.index("    bus (D)")]
+        self.assertIn('rise_constraint (scalar) {\n          values ("6.00");', clk)
+        self.assertIn('fall_constraint (scalar) {\n          values ("4.00");', clk)
+        slow = (out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib").read_text()
+        self.assertIn('rise_constraint (scalar) {\n          values ("8.00");', slow)
+        self.assertIn('fall_constraint (scalar) {\n          values ("6.00");', slow)
+        self.assertIn('values ("5.845, 6.691");', slow)
+        a = slow[slow.index("    bus (A)") : slow.index("    pin (CEN)")]
+        self.assertEqual(a.count('when : "!CEN & GWEN";'), 2)
+        self.assertEqual(a.count('when : "!CEN & !GWEN";'), 2)
+        self.assertEqual(a.count('values ("0.75");'), 4)
+        for lib in (out / gl.LIB_SUBDIR).glob("*.lib"):
+            self.assertTrue(lib.read_text().isascii(), lib.name)
+
+    def test_transition_tables_are_the_slowest_edge_of_the_transition_record(self):
+        """`rise_transition` / `fall_transition` are the transition record's
+        own numbers: each value is the largest paired transition of its
+        corner's row at that load, cited to that very cell, that deck and the
+        transition record -- never to a delay cell, and the Liberty file
+        carries them on the read-mode Q arc at the delay tables' indexes."""
+        out = self.gen()
+        record = cl.record_tables(SLEW)
+        report = coverage(out)
+        self.assertEqual(report["characterization"]["transition_threshold"], "10 % and 90 % of the corner's own VDD, the same Q bit's own edge in one read")
+        self.assertEqual(report["characterization"]["written_end"]["transition"], "largest 10-90 % transition, slowest bit and read")
+        for entry in report["shipped"]:
+            cid = entry["corner_id"]
+            text = (out / entry["file"]).read_text()
+            q = text[text.index("    bus (Q)") : text.index("    pg_pin (VDD)")]
+            self.assertEqual(q.count("timing () {"), 1, cid)
+            for table, column in cl.SLEW_COLUMNS.items():
+                t = next(t for t in entry["tables"] if t["table"] == table)
+                self.assertEqual(
+                    (t["pin"], t["timing_type"], t["when"], t["record_file"], t["deck"], t["index_1"], t["index_2"]),
+                    ("Q", "rising_edge", gl.CLKQ_WHEN, "slew_record", list(gl.SLEW_DECKS), [gl.INPUT_SLEW_NS], list(gl.CLKQ_LOAD_PF.values())),
+                    (cid, table),
+                )
+                self.assertEqual(len(t["values"]), 2)
+                for value, cell, deck in zip(t["values"], t["record"], t["deck"], strict=True):
+                    row = record[deck]["rows"][cid]
+                    self.assertEqual(cell, row[column], (cid, table, deck))
+                    lo, hi = cell.split("..")
+                    self.assertLessEqual(Decimal(lo), Decimal(hi))
+                    self.assertEqual(Decimal(value), Decimal(hi), (cid, table, deck))
+                self.assertIn(f'{table} (clk_to_q) {{\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("' + ", ".join(t["values"]) + '");', q)
+                self.assertNotIn(f"{table} (scalar)", q)
+        tt = (out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib").read_text()
+        self.assertIn('rise_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.377, 1.581");', tt)
+        self.assertIn('fall_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.320, 1.273");', tt)
+        self.assertNotIn("zero slew", tt)
+
+    def test_transition_override_is_cited_in_both_artifacts(self):
+        """A changed measured value must trace to the selected record, even
+        when the checker receives only the output directory."""
+        mutated = self.rewritten(SLEW, [("0.377..0.377", "0.377..0.400")])
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            local = Path(directory) / "transition-record.md"
+            shutil.copyfile(mutated, local)
+            for record, citation in (
+                (mutated, str(mutated.resolve())),
+                (local, local.relative_to(ROOT).as_posix()),
+            ):
+                with self.subTest(record=record):
+                    out = self.gen(slew=record)
+                    report = coverage(out)
+                    self.assertEqual(report["sources"]["slew_record"], citation)
+                    for entry in report["shipped"]:
+                        header = decoded_header((out / entry["file"]).read_text(encoding="ascii"))
+                        self.assertIn(citation, header)
+                        self.assertNotIn(gl.SLEW_RECORD, header)
+                    tt = next(e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v")
+                    rise = next(t for t in tt["tables"] if t["table"] == "rise_transition")
+                    self.assertEqual(rise["values"], ["0.400", "1.581"])
+                    self.assertIn('values ("0.400, 1.581");', (out / tt["file"]).read_text())
+                    self.assertEqual(cli(cl, "--out-dir", out), (0, PASS_LINE.format(27, 0)))
+                    self.assertEqual(
+                        cli(cl, "--out-dir", out, "--fresh"),
+                        (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+                    )
+
+    def test_a_corner_with_bad_edges_is_omitted_with_its_own_cells(self):
+        """Collection can pass even when the grader finds bad edges. Keep the
+        collection summary intact and require coverage of the actual grade."""
+        cid = "ff_-40c_2.97v"
+        row = cl.record_tables(SLEW)["clkq_slew_c20"]["rows"][cid]
+        text = "| " + " | ".join(row) + " |"
+        clean = "| 160/160 | 0 | 0 | 0 | PASS |"
+        self.assertTrue(text.endswith(clean), text)
+        decks = ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")
+        cases = (
+            ("| 159/160 | 1 | 0 | 0 | FAIL |", "edges paired 159/160 | ambiguous edges 1"),
+            ("| 158/160 | 0 | 2 | 0 | FAIL |", "edges paired 158/160 | missing crossings 2"),
+        )
+        for broken, reason in cases:
+            with self.subTest(reason=reason):
+                mutated = self.rewritten(SLEW, [(text, text.replace(clean, broken))], decks)
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                omitted, = report["omitted"]
+                self.assertEqual(omitted["corner_id"], cid)
+                self.assertEqual(omitted["missing"], {"clkq_slew_c20": f"verdict FAIL | {reason}"})
+                self.assertFalse((out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(cid)}.lib").exists())
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+
+    def test_short_paired_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
+        cid = "ss_25c_3.30v"
+        deck = "clkq_slew_c20"
+        row = cl.record_tables(SLEW)[deck]["rows"][cid]
+        text = "| " + " | ".join(row) + " |"
+        for count in ("159/159", "0/0"):
+            with self.subTest(count=count):
+                mutated = self.rewritten(SLEW, [(text, text.replace("160/160", count))])
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                omitted, = report["omitted"]
+                self.assertEqual(omitted["corner_id"], cid)
+                self.assertEqual(omitted["missing"], {deck: f"edges paired {count}"})
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+                errors = diagnostics(ROOT / "views", TIMING, PULSE, slew=mutated)
+                self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
+    def test_malformed_transition_spans_omit_the_corner(self):
+        cid = "tt_25c_3.30v"
+        for deck in gl.SLEW_DECKS:
+            row = cl.record_tables(SLEW)[deck]["rows"][cid]
+            text = "| " + " | ".join(row) + " |"
+            for column in (2, 3):
+                for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
+                    with self.subTest(deck=deck, column=column, malformed=malformed):
+                        cells = row.copy()
+                        cells[column] = malformed
+                        mutated = self.rewritten(SLEW, [(text, "| " + " | ".join(cells) + " |")])
+                        out = self.gen(slew=mutated)
+                        report = coverage(out)
+                        self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                        omitted, = report["omitted"]
+                        self.assertEqual(omitted["corner_id"], cid)
+                        self.assertEqual(omitted["missing"], {deck: f"{gl.SLEW_HEAD[column]} {malformed}"})
+                        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+
+    def test_a_transition_record_of_another_circuit_fails_the_run(self):
+        """The transitions are written onto the delay arc only because they
+        were measured on the delay record's circuit: a transition record that
+        states another DUT, or no longer states the levels and the pairing
+        the transition columns are read by, fails the generator."""
+        self.assert_fails(TIMING, PULSE, "states the circuit", "design/netlist/sram_256x32.spice at 00000000", slew=self.rewritten(SLEW, [("at `8b483b6d`", "at `00000000`")]))
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            "no longer states",
+            "10 %, 50 % and 90 % of each corner's own VDD",
+            slew=self.rewritten(SLEW, [("10 %, 50 % and 90 % of each corner's own VDD", "10 %, 50 % and 90 % of VDD")]),
+        )
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            "no longer states",
+            "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
+            slew=self.rewritten(SLEW, [("the 90 % crossing of one bit's own edge minus that edge's 10 % crossing", "a 20-80 % transition")]),
+        )
+        summary = "| `clkq_slew_c20` | Q transition, Q load 20 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 182 |"
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            "clkq_slew_c20 reads",
+            "27 rows, 27 with values",
+            slew=self.rewritten(SLEW, [(summary, summary.replace("27 / 27 | pass 27", "26 / 27 | pass 26, not collected 1"))]),
+        )
+        head = "| " + " | ".join(cl.SLEW_HEAD) + " |"
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            "header is",
+            slew=self.rewritten(SLEW, [(head, head.replace("Q rise transition (ns)", "Q rise slew (ns)"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")),
+        )
+
+    def test_transition_record_preserves_reduced_array_population(self):
+        for old, new, expected in (
+            ("128 `bitcell_6t` each", "64 `bitcell_6t` each", "64 bitcell_6t each"),
+            ("other 61 rows", "other 29 rows", "other 29 rows"),
+        ):
+            with self.subTest(new=new):
+                mutated = self.rewritten(SLEW, [(old, new)])
+                self.assert_fails(
+                    TIMING, PULSE, "states the circuit", expected, slew=mutated
+                )
+                errors = cl.check_fresh(ROOT / "views", TIMING, PULSE, slew=mutated)
+                self.assertTrue(any("states the circuit" in e for e in errors), errors)
+
+    def test_mixed_records_read_each_deck_from_its_selected_source(self):
+        """One collection may contain both delay and transition tables.
+        Each source may also carry older measurements of the other kind.
+        The generator reads a record both roles select once, and each distinct
+        source once (#922); the checker parses it once, and each distinct
+        source once (#908)."""
+
+        def generated(timing: Path, slew: Path) -> Path:
+            """The out-dir of one in-process generator run on `timing` and
+            `slew`, which read each of the two selected sources once, in that
+            order, and split each once: a record both roles select is read
+            and split once for the two."""
+            sources = [timing] if timing == slew else [timing, slew]
+            out = self.tmp / "out"
+            with (
+                read_opens(lambda p: p in sources) as read,
+                mock.patch.object(gl, "read_sections", wraps=gl.read_sections) as split,
+            ):
+                gl.generate_views(
+                    out, timing, PULSE, slew, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+                )
+            self.assertEqual(read, sources)
+            self.assertEqual(
+                [c.args[1] for c in split.call_args_list],
+                [s.name for s in sources] + [D_ZERO.name],
+            )
+            return out
+
+        def checked(out: Path, *records: Path) -> tuple[int, str]:
+            """``(exit status, stdout)`` of the checker's `--fresh` run on `out`,
+            which parsed exactly `records`, once each and in this order."""
+            with mock.patch.object(
+                cl, "record_tables", wraps=cl.record_tables
+            ) as parsed:
+                result = cli(cl, "--out-dir", out, "--fresh")
+            self.assertEqual([c.args[0] for c in parsed.call_args_list], list(records))
+            return result
+
+        timing, slew = TIMING.read_text(), SLEW.read_text()
+        slew_summary = slew[
+            slew.index("### Decks and collection"):slew.index("### Characterization conditions")
+        ]
+        summary = [
+            line.replace(" | pass 27 |", " | 27 | pass 27 |")
+            for line in slew_summary.splitlines()
+            if line.startswith("| `clkq_slew_")
+        ]
+        transition = next(
+            line for line in slew.splitlines() if line.startswith("- **Transition**")
+        )
+        slew_tables = slew[
+            slew.index("#### `clkq_slew_c20`"):slew.index("### Collection note")
+        ]
+        mixed = self.tmp / "mixed.md"
+        mixed.write_text(
+            timing.replace(
+                "\n\nCorners measured per deck",
+                "\n" + "\n".join(summary) + "\n\nCorners measured per deck",
+            )
+            .replace("- **Loads**", transition + "\n- **Loads**")
+            .replace("#### Exercised patterns", slew_tables + "#### Exercised patterns")
+        )
+        baseline = coverage(self.gen(name="baseline"))
+        out = generated(mixed, mixed)
+        report = coverage(out)
+        self.assertEqual(report["shipped"], baseline["shipped"])
+        self.assertEqual(report["sources"]["timing_record"], str(mixed))
+        self.assertEqual(report["sources"]["slew_record"], str(mixed))
+        self.assertEqual(
+            checked(out, mixed, PULSE, D_ZERO),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+        )
+
+        # The timing record holds a bad slew row; the slew record holds the
+        # campaign's incomplete 20 fF delay table. Neither is authoritative
+        # for those decks when the other record is selected.
+        cid = "ff_-40c_2.97v"
+        row = "| " + " | ".join(cl.record_tables(SLEW)["clkq_slew_c20"]["rows"][cid]) + " |"
+        bad_slew = self.rewritten(mixed, [(row, row.replace("160/160", "159/160"))])
+        old_timing = FIRST_TIMING.read_text()
+        old_delay = old_timing[
+            old_timing.index("#### `clkq_c20`"):old_timing.index("#### Exercised patterns")
+        ]
+        complete_delay = timing[
+            timing.index("#### `clkq_c20`"):timing.index("#### `clkq_c100`")
+        ]
+        delay_summary = next(line for line in timing.splitlines() if line.startswith("| `clkq_c20` | CLK-to-Q"))
+        incomplete_summary = delay_summary.replace(
+            "27 / 27 | 24 + 3 | pass 27", "24 / 27 | 24 + 0 | pass 24, not collected 3"
+        )
+        bad_delay = self.rewritten(
+            mixed, [(complete_delay, old_delay), (delay_summary, incomplete_summary)]
+        )
+        out = generated(bad_slew, bad_delay)
+        report = coverage(out)
+        self.assertEqual(report["shipped"], baseline["shipped"])
+        self.assertEqual(
+            checked(out, bad_slew, PULSE, bad_delay, D_ZERO),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+        )
+
+        # Switching which mixed record supplies each kind makes the same
+        # four short rows authoritative. Coverage and its checker must
+        # follow the selected record in omissions too.
+        out = generated(bad_delay, bad_slew)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (23, 4))
+        omitted = {e["corner_id"]: e["missing"] for e in report["omitted"]}
+        self.assertEqual(omitted[cid], {"clkq_slew_c20": "edges paired 159/160"})
+        self.assertEqual(set(omitted) - {cid}, {"tt_-40c_3.63v", "tt_25c_3.63v", "tt_125c_3.63v"})
+        self.assertTrue(all("clkq_c20" in missing for c, missing in omitted.items() if c != cid))
+        self.assertEqual(
+            checked(out, bad_delay, PULSE, bad_slew, D_ZERO),
+            (0, PASS_LINE.format(23, 4).rstrip("\n") + FRESH),
+        )
+
+        # An arc may exist in both records; its trace still names the
+        # source designated for setup/hold.
+        entry = copy.deepcopy(report["shipped"][0])
+        constraint = next(t for t in entry["tables"] if t["deck"] == ["arc_d"])
+        constraint["record_file"] = "slew_record"
+        errors = cl.check_traced(
+            entry, cl.record_tables(bad_delay), cl.record_tables(PULSE),
+            cl.record_tables(bad_slew), cl.record_tables(D_ZERO),
+        )
+        self.assertEqual(len(errors), 1)
+        self.assertIn("cites arc_d in slew_record, which is not the record of that deck", errors[0])
+
+        # A missing table cannot be supplied by the other selected record.
+        timing_without = self.rewritten(
+            mixed, [("#### `clkq_c100`", "#### `clkq_c999`")]
+        )
+        slew_without = self.rewritten(
+            mixed, [("#### `clkq_slew_c100`", "#### `clkq_slew_c999`")]
+        )
+        out = self.gen(timing=timing_without, slew=slew_without)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+        for entry in report["omitted"]:
+            self.assertEqual(entry["missing"], {
+                "clkq_c100": "no `clkq_c100` table in the record (pass 27)",
+                "clkq_slew_c100": "no `clkq_slew_c100` table in the record (pass 27)",
+            })
+        self.assertEqual(
+            cli(cl, "--out-dir", out, "--fresh"),
+            (0, PASS_LINE.format(0, 27).rstrip("\n") + FRESH),
+        )
+
+    def test_transition_record_with_incompatible_conditions_is_refused(self):
+        cases = (
+            ("0.1 ns linear ramps", "0.5 ns linear ramps", "0.1 ns linear ramps"),
+            ("0.1 ns linear ramps", "10.1 ns linear ramps", "0.1 ns linear ramps"),
+            ("about 0.08 ns 10-90 %", "about 0.40 ns 10-90 %", "0.08 ns 10-90 %"),
+            ("`CLK` 10 ns high / 10 ns low", "`CLK` 8 ns high / 12 ns low", "10 ns high / 10 ns low"),
+            ("no wire RC.", "with extracted wire RC.", "no wire RC"),
+        )
+        for old, new, expected in cases:
+            with self.subTest(new=new):
+                mutated = self.rewritten(SLEW, [(old, new)])
+                self.assert_fails(TIMING, PULSE, expected, slew=mutated)
+
+    def test_the_transition_record_can_state_both_polarities(self):
+        """Corrected wording is accepted alongside the append-only record."""
+        corrected = self.rewritten(SLEW, [(
+            "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
+            "the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall)",
+        )])
+        out = self.gen(slew=corrected)
+        expected = coverage(self.gen(name="original"))
+        expected["sources"]["slew_record"] = str(corrected.resolve())
+        self.assertEqual(coverage(out), expected)
+        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=corrected), [])
+
+    def test_a_transition_deck_without_a_table_omits_every_corner_and_says_so(self):
+        """A transition record that ran one of its decks and not the other
+        ships nothing: every corner is omitted for the deck that has no
+        table, with the record's own summary status, and the checker accepts
+        the omission. The timing record given as the transition record is no
+        transition record at all: it states no transition thresholds."""
+        text = SLEW.read_text()
+        a, b = text.index("#### `clkq_slew_c100`"), text.index("### Collection note")
+        self.n += 1
+        cut = self.tmp / f"mutated-{self.n}-{SLEW.name}"
+        cut.write_text(text[:a] + text[b:])
+        summary = "| `clkq_slew_c100` | Q transition, Q load 100 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 187 |"
+        cases = (
+            (summary.replace("27 / 27 | pass 27 | 187", "0 / 27 | not run | 0"), "no `clkq_slew_c100` table in the record (not run)"),
+            ("", "`clkq_slew_c100` is not in the record"),
+        )
+        for summary_row, reason in cases:
+            with self.subTest(reason=reason):
+                mutated = self.rewritten(cut, [(summary + "\n", summary_row + "\n" if summary_row else "")])
+                out = self.gen(slew=mutated)
+                report = coverage(out)
+                self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+                self.assertEqual(len(list((out / gl.LIB_SUBDIR).glob("*.lib"))), 0)
+                for entry in report["omitted"]:
+                    self.assertEqual(entry["missing"], {"clkq_slew_c100": reason})
+                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+                other_reason = next(r for _, r in cases if r != reason)
+                omitted = report["omitted"][0]
+                omitted["missing"]["clkq_slew_c100"] = other_reason
+                self.assertEqual(
+                    cl.check_omitted(omitted, cl.record_tables(TIMING), cl.record_tables(mutated)),
+                    [f"{omitted['corner_id']}: omitted for clkq_slew_c100 as absent, but the reason is {other_reason!r}"],
+                )
+        self.assert_fails(TIMING, PULSE, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD", slew=TIMING)
+
+    def test_only_the_exercised_polarity_carries_a_constraint(self):
+        out = self.gen()
+        lib = cl.parse_liberty(
+            (out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib").read_text(), "tt"
+        )[0]
+        cell = lib.sub("cell")[0]
+        groups = {
+            g.arg: {
+                (t.attr("timing_type"), t.attr("when")): [s.name for s in t.groups]
+                for t in g.sub("timing")
+            }
+            for g in cell.groups
+            if g.name in ("pin", "bus")
+        }
+        self.assertEqual(
+            groups["D"],
+            {
+                ("setup_rising", "!CEN & !GWEN"): ["rise_constraint", "fall_constraint"],
+                ("hold_rising", "!CEN & !GWEN"): ["fall_constraint", "rise_constraint"],
+            },
+        )
+        self.assertEqual(
+            groups["WEN"],
+            {
+                ("setup_rising", "!CEN & !GWEN"): ["fall_constraint"],
+                ("hold_rising", "!CEN & !GWEN"): ["rise_constraint"],
+            },
+        )
+        self.assertEqual(
+            groups["CEN"],
+            {
+                ("setup_rising", "GWEN"): ["fall_constraint"],
+                ("hold_rising", "GWEN"): ["rise_constraint"],
+                ("setup_rising", "!GWEN"): ["fall_constraint"],
+                ("hold_rising", "!GWEN"): ["rise_constraint"],
+            },
+        )
+        self.assertEqual(
+            groups["GWEN"],
+            {
+                ("setup_rising", "!CEN"): ["rise_constraint", "fall_constraint"],
+                ("hold_rising", "!CEN"): ["fall_constraint", "rise_constraint"],
+            },
+        )
+        self.assertEqual(
+            groups["A"],
+            {
+                ("setup_rising", "!CEN & GWEN"): ["rise_constraint", "fall_constraint"],
+                ("hold_rising", "!CEN & GWEN"): ["rise_constraint", "fall_constraint"],
+                ("setup_rising", "!CEN & !GWEN"): [
+                    "rise_constraint",
+                    "fall_constraint",
+                ],
+                ("hold_rising", "!CEN & !GWEN"): ["rise_constraint", "fall_constraint"],
+            },
+        )
+        self.assertEqual(
+            groups["Q"],
+            {
+                ("rising_edge", "!CEN & GWEN"): [
+                    "cell_rise",
+                    "cell_fall",
+                    "rise_transition",
+                    "fall_transition",
+                ]
+            },
+        )
+        self.assertEqual(
+            groups["CLK"],
+            {("min_pulse_width", None): ["rise_constraint", "fall_constraint"]},
+        )
+        self.assertEqual(cell.attr("area"), AREA)
+        self.assertEqual(lib.attr("nom_voltage"), "3.3")
+        self.assertEqual(lib.attr("nom_temperature"), "25")
+
+    def test_corner_without_a_clean_row_is_omitted_with_its_own_cells(self):
+        cid = "ss_25c_3.30v"
+        mutated = self.single_omission()
+        out = self.gen(mutated)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+        self.assertEqual([o["corner_id"] for o in report["omitted"]], [cid])
+        self.assertEqual(
+            report["omitted"][0]["missing"],
+            {"arc_wen": "sweep not collected (lost_shard)"},
+        )
+        self.assertFalse(
+            (out / gl.LIB_SUBDIR / "sram_256x32__ss_025C_3v30.lib").exists()
+        )
+        self.assertEqual(diagnostics(out, mutated, PULSE), [])
+
+    def test_d_zero_brackets_are_written_from_their_own_record(self):
+        """Every corner whose `arc_d_zero` row is a clean PASS carries the
+        deck's two tables -- `D` setup of a fall, `D` hold of a rise -- each
+        the closed end of that row's cell, cited to that record, and lists
+        nothing as unmeasured (issue #840)."""
+        report = coverage(self.gen())
+        d_zero = cl.record_tables(D_ZERO)
+        for entry in report["shipped"]:
+            cid = entry["corner_id"]
+            with self.subTest(cid):
+                row = d_zero[gl.D_ZERO_DECK]["rows"][cid]
+                self.assertEqual(row[1], "complete", row)
+                self.assertEqual(entry["unmeasured"], [])
+                self.assertEqual(
+                    [
+                        (
+                            t["pin"],
+                            t["timing_type"],
+                            t["when"],
+                            t["table"],
+                            t["record_file"],
+                            t["sweep"],
+                            t["record"],
+                        )
+                        for t in d_zero_tables(entry)
+                    ],
+                    [
+                        (
+                            "D",
+                            "setup_rising",
+                            "!CEN & !GWEN",
+                            "fall_constraint",
+                            "d_zero_record",
+                            ["setup"],
+                            [row[2]],
+                        ),
+                        (
+                            "D",
+                            "hold_rising",
+                            "!CEN & !GWEN",
+                            "rise_constraint",
+                            "d_zero_record",
+                            ["hold"],
+                            [row[3]],
+                        ),
+                    ],
+                )
+                for t, cell in zip(d_zero_tables(entry), row[2:]):
+                    self.assertEqual(t["values"], [str(cl.conservative(cell))])
+        entry = next(
+            e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v"
+        )
+        self.assertEqual(d_zero_row("tt_25c_3.30v"), D_ZERO_ROW)
+        self.assertEqual(
+            [t["values"] for t in d_zero_tables(entry)],
+            [[D_FALL_SETUP], [D_RISE_HOLD]],
+        )
+
+    def test_corner_without_a_clean_d_zero_row_ships_without_its_tables(self):
+        """A corner whose `arc_d_zero` row is not a clean PASS -- not
+        collected, or measured with an open sweep -- still ships: its file
+        carries no falling-`D` setup and no rising-`D` hold table, its header
+        says so, and its coverage entry lists both as unmeasured with the
+        cells of its own row. Nothing else moves: every other table of that
+        corner and every other corner's entry are what the committed record
+        gives (issue #840). The header and the report cite the scratch record
+        the run read (#940), so the checker follows them to it."""
+        cid = "ss_25c_3.30v"
+        baseline = coverage(self.gen(name="baseline"))
+        cases = {
+            "not collected": (
+                self.d_zero_without(cid),
+                "sweep not collected (lost_shard)",
+            ),
+            "open sweep": (
+                self.d_zero_without(cid, "open (precondition misses 1)"),
+                "sweep open (precondition misses 1)",
+            ),
+        }
+        for name, (mutated, reason) in cases.items():
+            with self.subTest(name):
+                out = self.gen(d_zero=mutated, name=name.replace(" ", "-"))
+                report = coverage(out)
+                self.assertEqual(
+                    (report["shipped_count"], report["omitted_count"]), (27, 0)
+                )
+                entry = next(e for e in report["shipped"] if e["corner_id"] == cid)
+                self.assertEqual(
+                    entry["unmeasured"],
+                    [
+                        {
+                            "pin": "D",
+                            "timing_type": timing_type,
+                            "when": "!CEN & !GWEN",
+                            "table": table,
+                            "record_file": "d_zero_record",
+                            "deck": "arc_d_zero",
+                            "sweep": sweep,
+                            "reason": reason,
+                        }
+                        for timing_type, table, sweep in (
+                            ("setup_rising", "fall_constraint", "setup"),
+                            ("hold_rising", "rise_constraint", "hold"),
+                        )
+                    ],
+                )
+                self.assertEqual(d_zero_tables(entry), [])
+                was = {e["corner_id"]: e for e in baseline["shipped"]}
+                self.assertEqual(
+                    entry["tables"],
+                    [t for t in was[cid]["tables"] if t not in d_zero_tables(was[cid])],
+                )
+                self.assertEqual(
+                    [e for e in report["shipped"] if e["corner_id"] != cid],
+                    [e for e in baseline["shipped"] if e["corner_id"] != cid],
+                )
+                text = (out / entry["file"]).read_text()
+                d = text[text.index("    bus (D)") : text.index("    bus (WEN)")]
+                self.assertEqual(
+                    (d.count("rise_constraint"), d.count("fall_constraint")), (1, 1)
+                )
+                header = decoded_header(text)
+                self.assertIn(
+                    "a D fall (setup) or rise (hold), or a WEN rise (setup) or fall (hold) -- the D fall (setup) "
+                    f"and rise (hold) brackets of {mutated.resolve()} are not a clean measurement at this corner "
+                    "and are listed as unmeasured in the coverage report",
+                    header,
+                )
+                self.assertNotIn("D carries both polarities", header)
+                self.assertEqual(report["sources"]["d_zero_record"], str(mutated.resolve()))
+                self.assertEqual(diagnostics(out, TIMING, PULSE, mutated), [])
+                self.assertEqual(cl.check_fresh(out, TIMING, PULSE, d_zero=mutated), [])
+                self.assertEqual(
+                    cli(cl, "--out-dir", out, "--fresh"),
+                    (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+                )
+                # Against the committed record, selected explicitly over the
+                # citation the report carries and whose row for this corner is
+                # a clean PASS, the same views are a bracket left out.
+                self.assertIn(
+                    f"{cid}: arc_d_zero is listed as unmeasured although its row is a clean PASS: "
+                    f"{[c.strip() for c in d_zero_row(cid).strip('|').split('|')][1:]}",
+                    diagnostics(out, TIMING, PULSE, D_ZERO),
+                )
+
+    def test_selected_records_are_cited_in_both_artifacts(self):
+        """The report retains all four non-ASCII record paths for --fresh.
+        Each Liberty header cites the same paths in reversible ASCII,
+        including the supplemental D citation for an unmeasured corner.
+        An explicit D override still takes precedence over the report.
+        """
+        cid = "ss_25c_3.30v"
+        scratch = self.d_zero_without(cid, "open (precondition misses 1)")
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            for parent in (self.tmp, Path(directory)):
+                with self.subTest(parent=parent):
+                    # A literal percent escape must also survive decoding.
+                    selected = {}
+                    for role, source, filename in (
+                        ("timing", TIMING, "délai.md"),
+                        ("slew", SLEW, "montée.md"),
+                        ("pulse", PULSE, "pulsé%20.md"),
+                        ("d_zero", scratch, "données.md"),
+                    ):
+                        selected[role] = parent / filename
+                        shutil.copyfile(source, selected[role])
+                    out = self.gen(**selected)
+                    report = coverage(out)
+                    self.assertEqual(
+                        (report["shipped_count"], report["omitted_count"]), (27, 0)
+                    )
+                    for role, path in selected.items():
+                        expected = path if parent == self.tmp else path.relative_to(ROOT)
+                        self.assertEqual(report["sources"][f"{role}_record"], str(expected))
+                    entry = next(e for e in report["shipped"] if e["corner_id"] == cid)
+                    self.assertEqual(d_zero_tables(entry), [])
+                    self.assertEqual(len(entry["unmeasured"]), 2)
+                    for e in report["shipped"]:
+                        text = (out / e["file"]).read_text(encoding="ascii")
+                        header = decoded_header(text)
+                        for role, issue in (
+                            ("timing_record", 559),
+                            ("slew_record", 838),
+                            ("pulse_record", 328),
+                            ("d_zero_record", 840),
+                        ):
+                            self.assertIn(
+                                f"{report['sources'][role]} (issue #{issue}:", header
+                            )
+                        self.assertNotIn(gl.PULSE_RECORD, text)
+                        self.assertNotIn(gl.D_ZERO_RECORD, text)
+                        if e["corner_id"] == cid:
+                            self.assertIn(
+                                f"and rise (hold) brackets of {report['sources']['d_zero_record']} "
+                                "are not a clean measurement at this corner and are listed as "
+                                "unmeasured in the coverage report",
+                                header,
+                            )
+                    self.assertEqual(
+                        cli(cl, "--out-dir", out, "--fresh"),
+                        (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
+                    )
+                    rc, said = cli(
+                        cl, "--out-dir", out, "--fresh", "--d-zero-record", D_ZERO
+                    )
+                    self.assertEqual(rc, 1)
+                    for word in (
+                        (
+                            f"{cid}: arc_d_zero is listed as unmeasured although its row is a clean PASS: "
+                            f"{[c.strip() for c in d_zero_row(cid).strip('|').split('|')][1:]}"
+                        ),
+                        "is not a cell of its own row",
+                        f"{gl.LIB_SUBDIR}/sram_256x32__ss_025C_3v30.lib differs from a fresh regeneration",
+                        f"{gl.COVERAGE_REPORT} differs from a fresh regeneration",
+                    ):
+                        self.assertIn(word, said)
+
+    def test_d_zero_record_of_another_shape_or_circuit_is_refused(self):
+        """The `arc_d_zero` record is read as defensively as the timing
+        record: one measured on another DUT revision or reduced array, one
+        that no longer states the transitions its tables are written for, a
+        summary that miscounts its table, a missing or duplicated corner, a
+        renamed column and a missing table each fail the run, writing nothing
+        (issue #840)."""
+        cid, row = "tt_25c_3.30v", d_zero_row("tt_25c_3.30v")
+        cases = {
+            "another DUT revision": (
+                [("`design/netlist/sram_256x32.spice` at `8b483b6d`", "`design/netlist/sram_256x32.spice` at `0badc0de`")],
+                None,
+                ("measured on", "0badc0de", "not on the timing record's"),
+            ),
+            "another reduced array": (
+                [("rows 0, 15 and 41 populated", "rows 0 and 41 populated")],
+                None,
+                ("RecordError",),
+            ),
+            "setup transition no longer stated": (
+                [("setup: `D[i]` falls `1 -> 0`", "setup: `D[i]` rises `0 -> 1`")],
+                None,
+                ("no longer states 'setup: `D[i]` falls `1 -> 0`'",),
+            ),
+            "captured level no longer stated": (
+                [("a captured bit reads back 0", "a captured bit reads back 1")],
+                None,
+                ("no longer states 'a captured bit reads back 0'",),
+            ),
+            "summary miscounts the table": (
+                [("| 27 / 27 | pass 27 |", "| 26 / 27 | pass 26, not collected 1 |")],
+                None,
+                ("arc_d_zero reads", "its table has 27 rows, 27 with values"),
+            ),
+            "corner missing": ([(row + "\n", "")], ARC_D_ZERO, (cid,)),
+            "corner twice": ([(row + "\n", row + "\n" + row + "\n")], ARC_D_ZERO, (cid,)),
+            "column renamed": (
+                [("D (write, capturing 0): T_su", "D (write): T_su")],
+                ARC_D_ZERO,
+                ("arc_d_zero",),
+            ),
+            "table missing": (
+                [("#### `arc_d_zero`", "#### `arc_d_none`")],
+                None,
+                ("no `arc_d_zero` section",),
+            ),
+        }
+        for name, (edits, section, words) in cases.items():
+            with self.subTest(name):
+                self.assert_fails(
+                    TIMING,
+                    PULSE,
+                    "FAIL",
+                    *words,
+                    d_zero=self.rewritten(D_ZERO, edits, section),
+                )
+
+    def test_each_shipped_corner_s_tables_are_built_once(self):
+        def built_for(timing: Path) -> list[str]:
+            self.n += 1
+            out = self.tmp / f"counted-{self.n}"
+            with mock.patch.object(
+                gl, "corner_tables", wraps=gl.corner_tables
+            ) as built:
+                gl.generate_views(
+                    out, timing, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+                )
+            self.assertEqual(diagnostics(out, timing, PULSE), [])
+            return [c.args[0] for c in built.call_args_list]
+
+        self.assertEqual(built_for(TIMING), gl.corner_ids())
+        self.assertEqual(
+            built_for(self.single_omission()),
+            [c for c in gl.corner_ids() if c != "ss_25c_3.30v"],
+        )
+
+    def test_summary_comes_from_the_report_written(self):
+        """The CLI's summary names the counts of the coverage report the run
+        wrote: the text is never read back for them, on the committed records
+        or on a fixture with an omitted corner."""
+        for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
+            with self.subTest(timing.name):
+                out = self.tmp / f"summary-{counts[0]}"
+                with coverage_reads(out) as reads:
+                    rc, said = cli(
+                        gl,
+                        "--out-dir",
+                        out,
+                        "--timing-record",
+                        timing,
+                        "--pulse-record",
+                        PULSE,
+                    )
+                self.assertEqual(reads, [])
+                self.assertEqual(
+                    (rc, said),
+                    (
+                        0,
+                        f"wrote {counts[0]} Liberty views under {out / gl.LIB_SUBDIR}: "
+                        f"{counts[0]} shipped, {counts[1]} omitted\n",
+                    ),
+                )
+
+    def test_generate_views_returns_the_written_paths_and_summary(self):
+        """`generate_views` is one run's written paths and summary line: every
+        shipped corner's Liberty file, then the coverage report, and the
+        counts the CLI prints."""
+        out = self.tmp / "out"
+        written, summary = gl.generate_views(
+            out, TIMING, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+        )
+        self.assertEqual(
+            written,
+            [
+                out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(c)}.lib"
+                for c in gl.corner_ids()
+            ]
+            + [out / gl.COVERAGE_REPORT],
+        )
+        self.assertEqual(
+            summary,
+            f"wrote 27 Liberty views under {out / gl.LIB_SUBDIR}: 27 shipped, 0 omitted",
+        )
+
+    def test_liberty_files_are_written_at_the_coverage_report_s_paths(self):
+        """The output loop walks the coverage report's own `shipped` entries:
+        each Liberty file is written at its entry's `file` path, so a changed
+        filename template moves the files and the report together instead of
+        leaving the report naming files the run never wrote (#709)."""
+        built = gl.coverage_report
+
+        def renamed(*args) -> dict:
+            report = built(*args)
+            for entry in report["shipped"]:
+                name = entry["liberty_corner"]
+                entry["file"] = f"{gl.LIB_SUBDIR}/{gl.MACRO}_{name}.lib"
+            return report
+
+        out = self.tmp / "renamed"
+        with mock.patch.object(gl, "coverage_report", renamed):
+            written, _summary = gl.generate_views(
+                out, TIMING, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+            )
+        renamed_to = [
+            f"{gl.LIB_SUBDIR}/{gl.MACRO}_{gl.liberty_corner(c)}.lib"
+            for c in gl.corner_ids()
+        ]
+        report = coverage(out)
+        self.assertEqual([e["file"] for e in report["shipped"]], renamed_to)
+        self.assertEqual(
+            written,
+            [out / f for f in renamed_to] + [out / gl.COVERAGE_REPORT],
+        )
+        self.assertEqual(
+            sorted(
+                p.relative_to(out).as_posix()
+                for p in (out / gl.LIB_SUBDIR).glob("*.lib")
+            ),
+            sorted(renamed_to),
+        )
+
+    def test_a_corner_that_stops_shipping_leaves_no_stale_file(self):
+        """A run into a directory an earlier run filled removes every Liberty
+        file it did not write this time: 27 shipped, then 26, then none."""
+        out = self.gen()
+        lib_dir = out / gl.LIB_SUBDIR
+        self.assertEqual(len(list(lib_dir.glob("*.lib"))), 27)
+        self.gen(self.single_omission(), name="out")
+        self.assertEqual(
+            sorted(p.name for p in lib_dir.glob("*.lib")),
+            sorted(
+                f"sram_256x32__{gl.liberty_corner(c)}.lib"
+                for c in gl.corner_ids()
+                if c != "ss_25c_3.30v"
+            ),
+        )
+        no_deck = self.rewritten(
+            TIMING,
+            [
+                (
+                    "#### `clkq_c100` -- Q load 100 fF per bit",
+                    "#### `clkq_c999` -- Q load 999 fF per bit",
+                )
+            ],
+        )
+        self.gen(no_deck, name="out")
+        self.assertEqual(list(lib_dir.glob("*.lib")), [])
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+
+    def test_the_corner_matrix_is_built_once_per_table(self):
+        """`collect()` materializes the matrix once per table it reads -- one
+        numeric-axes lookup for the pulse record, one ordered id list per
+        timing table -- and once more to walk the corners, never once per
+        row (#603)."""
+        with mock.patch.object(
+            gl, "corners", wraps=gl.corners
+        ) as axes, mock.patch.object(
+            gl, "corner_ids", wraps=gl.corner_ids
+        ) as ids:
+            gl.collect(TIMING, PULSE, SLEW)
+        self.assertEqual(axes.call_count, 2)
+        self.assertEqual(ids.call_count, 1 + len(gl.REQUIRED_DECKS))
+
+    def test_each_source_s_decks_are_read_by_one_reader(self):
+        """`collect()` reads each source's selected decks through one reader
+        (#913): once per source, under that source's own name, for its own
+        decks -- the delay and constraint decks of the timing record, the
+        transition decks of the transition record -- whichever of the other
+        kind's tables a source also carries."""
+        with mock.patch.object(gl, "deck_tables", wraps=gl.deck_tables) as read:
+            gl.collect(TIMING, PULSE, SLEW)
+        self.assertEqual(
+            [(c.args[1], c.args[2]) for c in read.call_args_list],
+            [(SLEW.name, gl.SLEW_DECKS), (TIMING.name, gl.TIMING_DECKS)],
+        )
+
+    def test_a_noted_bracket_is_not_a_clean_pass(self):
+        cid = "ff_25c_3.63v"
+        mutated = self.rewritten(
+            TIMING,
+            [
+                (
+                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns |",
+                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns [unmeasured at +0.4] |",
+                )
+            ],
+            (ARC_D, ARC_WEN),
+        )
+        out = self.gen(mutated)
+        report = coverage(out)
+        self.assertEqual([o["corner_id"] for o in report["omitted"]], [cid])
+        self.assertEqual(
+            report["omitted"][0]["missing"],
+            {"arc_d": "D (write): T_su -0.40 < T_su <= -0.30 ns [unmeasured at +0.4]"},
+        )
+        self.assertEqual(diagnostics(out, mutated, PULSE), [])
+
+    def test_a_deck_without_a_table_omits_every_corner_and_says_so(self):
+        mutated = self.rewritten(
+            TIMING,
+            [
+                (
+                    "#### `clkq_c100` -- Q load 100 fF per bit",
+                    "#### `clkq_c999` -- Q load 999 fF per bit",
+                )
+            ],
+        )
+        out = self.gen(mutated)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+        self.assertEqual(
+            report["omitted"][0]["missing"],
+            {"clkq_c100": "no `clkq_c100` table in the record (pass 27)"},
+        )
+        self.assertEqual(list((out / gl.LIB_SUBDIR).glob("*.lib")), [])
+        self.assertEqual(diagnostics(out, mutated, PULSE), [])
+
+    def test_first_record_ships_nothing_and_names_every_missing_deck(self):
+        out = self.gen(FIRST_TIMING)
+        report = coverage(out)
+        self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
+        by = {o["corner_id"]: o["missing"] for o in report["omitted"]}
+        self.assertEqual(
+            by["ff_-40c_2.97v"],
+            {"clkq_c100": "no `clkq_c100` table in the record (not run)"},
+        )
+        self.assertEqual(
+            set(by["tt_-40c_3.30v"]), {"clkq_c100", "arc_d", "arc_wen", "arc_gwen_r"}
+        )
+        self.assertEqual(
+            by["tt_-40c_3.30v"]["arc_d"], "sweep not collected (lost_shard)"
+        )
+        self.assertEqual(diagnostics(out, FIRST_TIMING, PULSE), [])
+
+    def test_a_record_whose_shape_changed_fails_the_run(self):
+        row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
+        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | 15 + 12 | pass 27 | 165 |"
+        cases = {
+            "duplicated corner": (
+                [(row, row + "\n" + row)],
+                (ARC_WEN, "#### `arc_a_r`"),
+                "appears twice",
+            ),
+            "missing corner": (
+                [(row + "\n", "")],
+                (ARC_WEN, "#### `arc_a_r`"),
+                "no row for ff_-40c_2.97v",
+            ),
+            "renamed column": (
+                [
+                    (
+                        "| Corner | sweep | WEN (write, per-bit): T_su |",
+                        "| Corner | sweep | WEN (write, per-bit): setup |",
+                    )
+                ],
+                (ARC_WEN, "#### `arc_a_r`"),
+                "header is",
+            ),
+            "off-matrix corner": (
+                [(row, row.replace("`ff_-40c_2.97v`", "`ff_25c_3.99v`"))],
+                (ARC_WEN, "#### `arc_a_r`"),
+                "not a ratified corner id",
+            ),
+            "summary disagrees": (
+                [(summary, summary.replace("pass 27", "pass 26"))],
+                None,
+                "its table has 27 rows, 27 with values, 27 passing",
+            ),
+            "empty bracket": (
+                [(row, row.replace("<= -0.30 ns", "<= -0.40 ns"))],
+                (ARC_WEN, "#### `arc_a_r`"),
+                "bracket is empty",
+            ),
+            "deck exercises another polarity": (
+                [("setup: `D[i]` rises `0 -> 1`", "setup: `D[i]` falls `1 -> 0`")],
+                None,
+                "no longer states",
+            ),
+            "exercised row renamed": (
+                [("| `D` (write) | setup:", "| `Dx` (write) | setup:")],
+                None,
+                "unknown arc row",
+            ),
+            "provenance line changed": (
+                [
+                    (
+                        "`design/netlist/sram_256x32.spice` at `8b483b6d`",
+                        "`design/netlist/sram_256x32.spice` at 8b483b6d",
+                    )
+                ],
+                None,
+                "netlist provenance",
+            ),
+            "conditions changed": (
+                [("0.1 ns linear ramps", "0.2 ns linear ramps")],
+                None,
+                "no longer states",
+            ),
+            "cell count changed": (
+                [(row, row + " extra |")],
+                (ARC_WEN, "#### `arc_a_r`"),
+                "cells, header has",
+            ),
+            "deck section twice": (
+                [
+                    (
+                        "#### Exercised patterns (what each setup / hold bracket covers)",
+                        "#### `arc_d`",
+                    )
+                ],
+                None,
+                "appears twice",
+            ),
+            "deck heading disagrees": (
+                [
+                    (
+                        "#### `clkq_c20` -- Q load 20 fF per bit",
+                        "#### `clkq_c20` -- Q load 40 fF per bit",
+                    )
+                ],
+                None,
+                "disagrees with its deck name",
+            ),
+        }
+        for name, (edits, section, word) in cases.items():
+            with self.subTest(name):
+                self.assert_fails(self.rewritten(TIMING, edits, section), PULSE, word)
+
+    def test_two_sections_naming_one_selected_deck_fail_as_a_duplicate(self):
+        """Two distinct headings naming one selected deck -- not the repeated
+        heading `read_sections` refuses ("deck section twice" above) -- fail
+        with the duplicate-deck diagnostic in either record, even where the
+        second heading also states another load (#913)."""
+        c100 = "#### `clkq_c100` -- Q load 100 fF per bit"
+        s100 = "#### `clkq_slew_c100` -- Q load 100 fF per bit"
+        timing = self.rewritten(
+            TIMING, [(c100, "#### `clkq_c20` -- Q load 40 fF per bit\n\n" + c100)]
+        )
+        slew = self.rewritten(
+            SLEW, [(s100, "#### `clkq_slew_c20` -- Q load 40 fF per bit\n\n" + s100)]
+        )
+        self.assert_fails(timing, PULSE, f"{TIMING.name}: deck clkq_c20 has two sections")
+        self.assert_fails(
+            TIMING, PULSE, f"{SLEW.name}: deck clkq_slew_c20 has two sections", slew=slew
+        )
+
+    def test_a_transition_deck_heading_must_state_its_own_load(self):
+        """The load a CLK-to-Q heading states is read from the final `_c` of
+        its deck name for the transition decks as for the delay decks (#913);
+        the delay family is the "deck heading disagrees" case of the shape
+        test."""
+        mutated = self.rewritten(
+            SLEW,
+            [
+                (
+                    "#### `clkq_slew_c20` -- Q load 20 fF per bit",
+                    "#### `clkq_slew_c20` -- Q load 40 fF per bit",
+                )
+            ],
+        )
+        self.assert_fails(
+            TIMING,
+            PULSE,
+            f"{SLEW.name}: section '`clkq_slew_c20` -- Q load 40 fF per bit' disagrees with its deck name",
+            slew=mutated,
+        )
+
+    def test_a_bracket_of_the_other_sweep_is_not_a_clean_pass(self):
+        row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
+        mutated = self.rewritten(
+            TIMING, [(row, row.replace("T_su", "T_h"))], (ARC_WEN, "#### `arc_a_r`")
+        )
+        report = coverage(self.gen(mutated))
+        self.assertEqual([o["corner_id"] for o in report["omitted"]], ["ff_-40c_2.97v"])
+        self.assertEqual(
+            report["omitted"][0]["missing"],
+            {"arc_wen": "WEN (write, per-bit): T_su -0.40 < T_h <= -0.30 ns"},
+        )
+        self.assertEqual(diagnostics(self.tmp / "out", mutated, PULSE), [])
+
+    def test_pulse_table_must_be_exactly_the_ratified_matrix(self):
+        row = "| `ff/2.970V/-40C` | 6 ns | `4:F 6:P 8:P 10:P 12:P 14:P` | 4 ns (grid floor) | `4:P 6:P 8:P 10:P` |"
+        cases = {
+            "duplicated row": ([(row, row + "\n" + row)], "duplicate pulse row"),
+            "off-grid supply": (
+                [(row, row.replace("`ff/2.970V/-40C`", "`ff/2.976V/-40C`"))],
+                "not on the ratified matrix",
+            ),
+            "wrong process axis": (
+                [(row, row.replace("`ff/2.970V/-40C`", "`ff/2.970V/-40F`"))],
+                "corner cell is not",
+            ),
+            "missing row": ([(row + "\n", "")], "no pulse row for ff_-40c_2.97v"),
+            "minimum contradicts map": (
+                [(row, row.replace("| 6 ns |", "| 4 ns |"))],
+                "does not follow from its map",
+            ),
+            "non-monotonic map": (
+                [
+                    (
+                        row,
+                        row.replace(
+                            "`4:F 6:P 8:P 10:P 12:P 14:P`",
+                            "`4:F 6:P 8:F 10:P 12:P 14:P`",
+                        ),
+                    )
+                ],
+                "does not follow from its map",
+            ),
+            "floor marker misstated": (
+                [(row, row.replace("4 ns (grid floor)", "4 ns"))],
+                "misstates the grid floor",
+            ),
+            "renamed column": (
+                [
+                    (
+                        "| Corner | min CLK high (ns) | high-axis map |",
+                        "| Corner | min CLK high | high-axis map |",
+                    )
+                ],
+                "header is",
+            ),
+        }
+        for name, (edits, word) in cases.items():
+            with self.subTest(name):
+                self.assert_fails(TIMING, self.rewritten(PULSE, edits), word)
+
+    def test_reused_pulse_table_must_agree_with_the_pulse_record(self):
+        row = "| `ss_125c_2.97v` | 8 ns | `4:F 6:F 8:P 10:P 12:P 14:P` | 6 ns | `4:F 6:P 8:P 10:P` |"
+        self.assert_fails(
+            self.rewritten(TIMING, [(row, row.replace("| 8 ns |", "| 6 ns |"))]),
+            PULSE,
+            "reused pulse row ss_125c_2.97v",
+        )
+
+    def test_pulse_rows_come_only_from_the_result_section(self):
+        """The generator and the timing renderer read the pulse sweep's rows
+        through one reader (#772): with ``Result`` renamed, every row sits
+        under another heading and supplies none."""
+        self.assert_fails(
+            TIMING, self.rewritten(PULSE, [("### Result", "### Appendix")]), "no 'Result' section"
+        )
+
+    def test_higher_level_heading_ends_pulse_result(self):
+        header = "| Corner | min CLK high (ns) |"
+        for heading in ("# Appendix", "## Appendix"):
+            with self.subTest(heading=heading):
+                pulse = self.rewritten(PULSE, [(header, f"{heading}\n\n{header}")])
+                self.assert_fails(TIMING, pulse, "Result: no markdown table")
+
+
+class CornerNameTest(Scratch):
+    """The Liberty corner naming rule and the reader of the decision record's
+    corner table have one owner, ``views/liberty_corner.py`` (#690, #714):
+    both commands read them from there, both projections of the one read
+    return the rule's name and supply for every corner with the partner text
+    as the generator writes it, and each rejects a row that leaves the rule
+    or a table that is not the ratified matrix, in its own error class."""
+
+    ROW = "| `tt_25c_3.30v` | `tt_025C_3v30` | 3.30 |"
+    TABLE_ROW = ROW + " `tt_025C_3v30` (0 mV) |"
+    NOT_THE_MATRIX = (
+        (
+            "extra row",
+            TABLE_ROW + "\n| `tt_25c_3.31v` | `tt_025C_3v31` | 3.31 | none |",
+            "row tt_25c_3.31v is not a corner of the ratified matrix",
+        ),
+        ("partner cell cut", ROW, "row tt_25c_3.30v is not a four-column row"),
+        ("partner cell blank", ROW + " |", "row tt_25c_3.30v is not a four-column row"),
+        (
+            "partner shifted into a fifth column",
+            TABLE_ROW.replace("3.30 | ", "3.30 | | "),
+            "row tt_25c_3.30v is not a four-column row",
+        ),
+        ("duplicate row", TABLE_ROW + "\n" + TABLE_ROW, "row tt_25c_3.30v appears twice"),
+        (
+            "padded duplicate",
+            TABLE_ROW + "\n" + TABLE_ROW.replace("| `tt", "|  `tt", 1),
+            "row tt_25c_3.30v appears twice",
+        ),
+        (
+            "unrecognized id",
+            TABLE_ROW + "\n" + TABLE_ROW.replace("tt_25c_3.30v", "typo"),
+            "row typo is not a corner of the ratified matrix",
+        ),
+    )
+
+    def test_both_commands_read_the_one_naming_rule(self):
+        self.assertIs(gl.liberty_corner, lc.liberty_corner)
+        self.assertIs(cl.liberty_corner, lc.liberty_corner)
+        self.assertEqual(lc.corner_parts("tt_-40c_3.30v"), ("tt", "-40", "3.30"))
+        self.assertEqual(lc.liberty_corner("tt_-40c_3.30v"), "tt_n40C_3v30")
+        with self.assertRaises(lc.CornerNameError):
+            lc.corner_parts("tt_25c_3.30x")
+        for module in (gl, cl):
+            self.assertFalse(
+                hasattr(module, "LIB_TEMP") or hasattr(module, "_CORNER_PARTS"),
+                module.__name__,
+            )
+
+    def test_both_readers_return_the_rule_for_every_corner(self):
+        want = {
+            cid: (lc.liberty_corner(cid), lc.corner_parts(cid)[2])
+            for cid in gl.corner_ids()
+        }
+        table = lc.corner_table(ROOT / gl.INTERFACE_DECISION)
+        self.assertEqual(
+            {cid: (row["liberty"], row["volt"]) for cid, row in table.items()}, want
+        )
+        self.assertEqual(gl.interface_mapping(ROOT / gl.INTERFACE_DECISION), table)
+        self.assertEqual(
+            cl.spec_corners(),
+            {name: (cid, vdd) for cid, (name, vdd) in want.items()},
+        )
+        self.assertEqual(
+            {cid: row["partner"] for cid, row in table.items() if row["partner"] != "none"},
+            {
+                "ff_-40c_3.63v": "`ff_n40C_3v60` (+30 mV)",
+                "ff_125c_3.63v": "`ff_125C_3v60` (+30 mV)",
+                "tt_25c_3.30v": "`tt_025C_3v30` (0 mV)",
+                "ss_-40c_2.97v": "`ss_n40C_3v00` (-30 mV)",
+                "ss_125c_2.97v": "`ss_125C_3v00` (-30 mV)",
+            },
+        )
+
+    def assert_table_rejected(self, table: Path, word: str) -> None:
+        """The shared reader rejects `table` naming `word`, and each command's
+        projection carries the same message in its own error class."""
+        with self.assertRaisesRegex(lc.CornerTableError, word) as shared:
+            lc.corner_table(table)
+        with self.assertRaisesRegex(gl.RecordError, word) as generator:
+            gl.interface_mapping(table)
+        with mock.patch.object(cl, "DECISION", table):
+            with self.assertRaisesRegex(cl.LibertyError, word) as checker:
+                cl.spec_corners()
+        for raised in (generator, checker):
+            self.assertEqual(str(raised.exception), str(shared.exception))
+
+    def test_each_reader_rejects_a_row_that_leaves_the_rule(self):
+        for name, row in (
+            ("temperature token", self.ROW.replace("tt_025C_3v30", "tt_25C_3v30")),
+            ("voltage column", self.ROW.replace("| 3.30 |", "| 3.63 |")),
+        ):
+            with self.subTest(name):
+                self.assert_table_rejected(
+                    self.rewritten(ROOT / gl.INTERFACE_DECISION, [(self.ROW, row)]),
+                    "row tt_25c_3.30v names",
+                )
+
+    def test_corner_table_accepts_markdown_cell_padding(self):
+        spec = ROOT / gl.INTERFACE_DECISION
+        padded = self.TABLE_ROW.replace("| ", "|   ").replace(" |", "   |")
+        table = self.rewritten(spec, [(self.TABLE_ROW, padded)])
+        self.assertEqual(lc.corner_table(table), lc.corner_table(spec))
+
+    def test_row_in_another_table_cannot_supply_a_missing_corner(self):
+        other_row = "| `tt_025C_3v30` | 3.30 V |"
+        table = self.rewritten(
+            ROOT / gl.INTERFACE_DECISION,
+            [(self.TABLE_ROW + "\n", ""), (other_row, other_row + "\n" + self.TABLE_ROW)],
+        )
+        self.assert_table_rejected(table, "no corner-table row for tt_25c_3.30v")
+
+    def test_the_shared_reader_rejects_a_table_that_is_not_the_matrix(self):
+        """Before #714 the generator took an extra row and a duplicate, and
+        the checker took a row with no partner cell: two grammars, two
+        matrix checks. One read validates every row against the ratified matrix."""
+        for name, row, word in self.NOT_THE_MATRIX:
+            with self.subTest(name):
+                self.assert_table_rejected(
+                    self.rewritten(ROOT / gl.INTERFACE_DECISION, [(self.TABLE_ROW, row)]),
+                    word,
+                )
+
+    def test_each_cli_fails_on_a_table_that_is_not_the_matrix(self):
+        """The generator CLI shipped all 27 views over a 28-row table. Now
+        each malformed table fails the run before a view is written, and the
+        checker CLI reports it as the interface it cannot read."""
+        out = self.gen()
+        for name, row, word in self.NOT_THE_MATRIX:
+            with self.subTest(name):
+                table = self.rewritten(
+                    ROOT / gl.INTERFACE_DECISION, [(self.TABLE_ROW, row)]
+                )
+                target = self.tmp / f"must-fail-{self.n}"
+                rc, said = cli(
+                    gl, "--out-dir", target, "--interface-decision", table
+                )
+                self.assertEqual(rc, 1, said)
+                self.assertIn(f"FAIL: RecordError: {table.name}: {word}", said)
+                self.assertFalse(target.exists())
+                with mock.patch.object(cl, "DECISION", table):
+                    rc, said = cli(cl, "--out-dir", out)
+                self.assertEqual(rc, 1, said)
+                self.assertIn(
+                    f"FAIL: cannot read the ratified interface or the records: "
+                    f"{table.name}: {word}",
+                    said,
+                )
+
+
+class LefAreaTest(Scratch):
+    """The cell ``area`` is the delivered LEF's ``SIZE``, read through the one
+    LEF reader, ``views/lef_syntax.py`` (issue #901), as the two LEF checks
+    read the abstract (#875): the generator keeps a projection of that read,
+    so a formatting change the reader accepts cannot fail every view, and a
+    LEF no area can be taken from fails the run in its own error path."""
+
+    SIZE = "  SIZE 676.5300 BY 611.6250 ;"
+    NOT_AN_AREA = (
+        ("no SIZE", [(SIZE + "\n", "")], "MACRO sram_256x32 has no SIZE"),
+        (
+            "SIZE not 'SIZE w BY h'",
+            [(SIZE, "  SIZE 676.5300 611.6250 ;")],
+            "SIZE outside a MACRO or not 'SIZE w BY h'",
+        ),
+        (
+            "unclosed MACRO",
+            [("END sram_256x32\n", "")],
+            "unclosed block at the end of the file",
+        ),
+        (
+            "another cell's MACRO",
+            [
+                ("MACRO sram_256x32\n", "MACRO sram_256x32_array\n"),
+                ("END sram_256x32\n", "END sram_256x32_array\n"),
+            ],
+            "expected one MACRO sram_256x32 in the LEF, found 0",
+        ),
+    )
+
+    def test_the_area_is_a_projection_of_the_shared_reader(self):
+        self.assertIs(gl.parse_lef, lef_syntax.parse_lef)
+        self.assertIs(gl.LefError, lef_syntax.LefError)
+        with mock.patch.object(gl, "parse_lef", wraps=lef_syntax.parse_lef) as parse:
+            self.assertEqual(gl.lef_area(ROOT / gl.LEF), AREA)
+        # Decimal keeps the text the file wrote, so the area is the exact
+        # product; skip_obs leaves every obstruction unread
+        self.assertEqual(parse.call_count, 1)
+        self.assertEqual(parse.call_args.kwargs, {"number": Decimal, "skip_obs": True})
+
+    def test_a_size_wrapped_across_lines_and_commented_writes_the_same_views(self):
+        """The real ``--lef`` option: a copy of the committed LEF whose only
+        change is a ``SIZE`` split over two lines with a comment on the first
+        writes the same 27 views and coverage report, byte for byte."""
+        committed, wrapped = self.tmp / "committed", self.tmp / "wrapped"
+        for out, lef in (
+            (committed, ROOT / gl.LEF),
+            (
+                wrapped,
+                self.rewritten(
+                    ROOT / gl.LEF, [(self.SIZE, "  SIZE 676.5300 # width\n    BY 611.6250 ;")]
+                ),
+            ),
+        ):
+            rc, said = cli(gl, "--out-dir", out, "--lef", lef)
+            self.assertEqual(rc, 0, said)
+        written = sorted(
+            p.relative_to(committed).as_posix() for p in committed.rglob("*") if p.is_file()
+        )
+        self.assertEqual(len(written), 1 + len(gl.corner_ids()))
+        self.assertEqual(
+            written,
+            sorted(p.relative_to(wrapped).as_posix() for p in wrapped.rglob("*") if p.is_file()),
+        )
+        for rel in written:
+            self.assertEqual((wrapped / rel).read_bytes(), (committed / rel).read_bytes(), rel)
+        self.assertEqual(
+            coverage(wrapped)["cell"],
+            {"name": gl.MACRO, "area_um2": AREA, "area_source": f"{gl.LEF} SIZE"},
+        )
+
+    def test_a_lef_no_area_can_be_read_from_fails_the_run(self):
+        """Each fails through ``RecordError``, the generator's own failure,
+        naming the LEF and the reason, before a view is written. A regex over
+        the first 200 lines took the last three as an area."""
+        target = self.tmp / "must-fail"
+        for name, edits, word in self.NOT_AN_AREA:
+            with self.subTest(name):
+                lef = self.rewritten(ROOT / gl.LEF, edits)
+                rc, said = cli(gl, "--out-dir", target, "--lef", lef)
+                self.assertEqual(rc, 1, said)
+                self.assertIn(f"FAIL: RecordError: {lef}: {word}", said)
+                self.assertFalse(target.exists())
+
+
+class CheckerTest(Scratch):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._baseline_tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._baseline_tmp.cleanup)
+        cls.baseline = Path(cls._baseline_tmp.name) / "out"
+        proc = generate(cls.baseline, TIMING, PULSE, SLEW)
+        if proc.returncode != 0:
+            raise AssertionError(
+                "the baseline generator failed: "
+                f"{proc.stdout.strip()} {proc.stderr.strip()}"
+            )
+
+    def setUp(self):
+        super().setUp()
+        self.out = self.tmp / "out"
+        shutil.copytree(self.baseline, self.out)
+        self.spec, (self.pins, self.directions) = cl.spec_corners(), cl.expected_pins()
+        self.timing, self.pulse, self.slew = (
+            cl.record_tables(TIMING),
+            cl.record_tables(PULSE),
+            cl.record_tables(SLEW),
+        )
+        self.d_zero = cl.record_tables(D_ZERO)
+        self.report = coverage(self.out)
+        self.entry = next(
+            s for s in self.report["shipped"] if s["corner_id"] == "tt_25c_3.30v"
+        )
+        self.path = self.out / self.entry["file"]
+        self.text = self.path.read_text()
+
+    def errors_for(self, text: str, entry: dict | None = None) -> list[str]:
+        entry = entry or self.entry
+        return cl.check_lib(
+            text, self.path, entry, AREA, self.spec, self.pins, self.directions
+        )
+
+    def block(self, start: str, end: str) -> str:
+        return self.text[self.text.index(start) : self.text.index(end)]
+
+    def test_generated_file_passes(self):
+        self.assertEqual(self.errors_for(self.text), [])
+        self.assertEqual(
+            cl.check_traced(self.entry, self.timing, self.pulse, self.slew, self.d_zero), []
+        )
+        self.assertEqual(cl.check_unmeasured(self.entry, self.d_zero), [])
+        self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
+
+    def test_a_view_without_its_transition_tables_is_rejected(self):
+        """A view that drops a `Q` transition table, states it as a scalar or
+        changes its number fails the read: the transition is a required table
+        of the read-mode `Q` arc, held to the coverage report like any other."""
+        q = self.block("    bus (Q)", "    pg_pin (VDD)")
+        group = '        rise_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.377, 1.581");\n        }\n'
+        self.assertEqual(q.count(group), 1)
+        missing = self.text.replace(group, "", 1)
+        scalar = self.text.replace("rise_transition (clk_to_q) {", "rise_transition (scalar) {", 1)
+        changed = self.text.replace('values ("0.377, 1.581");', 'values ("0.378, 1.581");', 1)
+        for name, text in (("missing", missing), ("scalar", scalar), ("changed", changed)):
+            with self.subTest(name):
+                errors = self.errors_for(text)
+                self.assertTrue(errors, "the checker accepted the fault")
+                self.assertLessEqual(len(errors), 6, errors)
+        for message in (
+            "Q has no rising_edge timing carrying ['rise_transition']",
+            "rise_transition of Q rising_edge ('!CEN & GWEN') is in the coverage report but not in the file",
+        ):
+            self.assertTrue(any(message in e for e in self.errors_for(missing)), message)
+        self.assertTrue(any("rise_transition (scalar) carries" in e for e in self.errors_for(scalar)))
+        self.assertTrue(
+            any(
+                "rise_transition of Q rising_edge ('!CEN & GWEN') reads [0.378, 1.581], the coverage report says [0.377, 1.581]" in e
+                for e in self.errors_for(changed)
+            )
+        )
+        self.assertIn("Not in this file because it was not measured: pin capacitances", self.text)
+        self.assertNotIn("rise_transition/fall_transition", self.text)
+
+    def test_transition_values_come_from_the_transition_record(self):
+        """A `Q` transition is traced to the transition record's own row, by
+        the checker's own reading: a table cited from the timing record, a
+        value below the cited cell's largest end, a delay deck's row cited in
+        a transition's place and a transition row that is not a clean PASS
+        each fail."""
+        cid = self.entry["corner_id"]
+        rise = next(t for t in self.entry["tables"] if t["table"] == "rise_transition")
+        row = self.slew["clkq_slew_c20"]["rows"][cid]
+        self.assertEqual(
+            (rise["record_file"], rise["deck"], rise["record"][0]),
+            ("slew_record", ["clkq_slew_c20", "clkq_slew_c100"], row[cl.SLEW_COLUMNS["rise_transition"]]),
+        )
+        self.assertNotIn("clkq_slew_c20", self.timing)
+
+        def traced(entry, tables=None):
+            return cl.check_traced(entry, self.timing, self.pulse, tables or self.slew, self.d_zero)
+
+        wrong = copy.deepcopy(self.entry)
+        next(t for t in wrong["tables"] if t["table"] == "rise_transition")["record_file"] = "timing_record"
+        self.assertEqual(traced(wrong), [f"{cid}: Q rise_transition requires slew_record for the Q transition, got 'timing_record'"])
+        low = copy.deepcopy(self.entry)
+        t = next(t for t in low["tables"] if t["table"] == "rise_transition")
+        t["values"][0] = str(Decimal(t["values"][0]) - Decimal("0.001"))
+        cell = t["record"][0]
+        self.assertEqual(len(traced(low)), 1)
+        self.assertTrue(traced(low)[0].startswith(f"{cid}: Q rise_transition writes {t['values'][0]}, but the conservative end of '{cell}' is "), traced(low))
+        other = copy.deepcopy(self.entry)
+        t = next(t for t in other["tables"] if t["table"] == "rise_transition")
+        delay = self.timing["clkq_c20"]["rows"][cid][cl.CLKQ_COLUMNS["cell_rise"]]
+        t["deck"][0], t["record"][0], t["values"][0] = "clkq_c20", delay, delay.split("..")[1]
+        self.assertEqual(traced(other), [f"{cid}: Q rise_transition requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF, got {t['deck']} at {t['index_2']}"])
+        text = "| " + " | ".join(row) + " |"
+        broken = self.rewritten(SLEW, [(text, text.replace("| 160/160 | 0 | 0 | 0 | PASS |", "| 157/160 | 3 | 0 | 0 | FAIL |"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`"))
+        tables = cl.record_tables(broken)
+        errors = traced(self.entry, tables)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all(e.startswith(f"{cid}: Q {table} is written from a row that is not a clean PASS: ") for e, table in zip(errors, ["rise_transition", "fall_transition"])), errors)
+        self.assertTrue(any(f"{cid}: shipped although its clkq_slew_c20 row is not a clean PASS" in e for e in cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)))
+        self.assertEqual(cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, self.slew), [])
+
+    def test_malformed_transition_spans_cannot_be_traced(self):
+        cid = self.entry["corner_id"]
+        for table, column in cl.SLEW_COLUMNS.items():
+            for i, deck in enumerate(gl.SLEW_DECKS):
+                for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
+                    with self.subTest(table=table, deck=deck, malformed=malformed):
+                        entry = copy.deepcopy(self.entry)
+                        t = next(t for t in entry["tables"] if t["table"] == table)
+                        old_values = ", ".join(t["values"])
+                        t["record"][i], t["values"][i] = malformed, "0.277"
+                        # The coverage and Liberty agree with the bogus record,
+                        # including the endpoint the old delay parser selected.
+                        start = self.text.index(f"{table} (clk_to_q)")
+                        text = self.text[:start] + self.text[start:].replace(old_values, ", ".join(t["values"]), 1)
+                        self.assertEqual(self.errors_for(text, entry), [])
+                        tables = cl.record_tables(SLEW)
+                        tables[deck]["rows"][cid][column] = malformed
+                        errors = cl.check_traced(entry, self.timing, self.pulse, tables, self.d_zero)
+                        self.assertIn(f"{cid}: Q {table}: not an ordered transition span: {malformed!r}", errors)
+                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.pulse, tables)
+                        self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
+    def test_transition_record_decks_must_match_the_load_axis(self):
+        for table in ("rise_transition", "fall_transition"):
+            for swap_axis in (False, True):
+                with self.subTest(table=table, swap_axis=swap_axis):
+                    entry = copy.deepcopy(self.entry)
+                    t = next(t for t in entry["tables"] if t["table"] == table)
+                    # Keep the file and coverage in agreement. Only the
+                    # independent check against the measured loads can fail.
+                    fields = ("index_2",) if swap_axis else ("values", "record", "deck")
+                    old = ", ".join(t[fields[0]])
+                    for field in fields:
+                        t[field].reverse()
+                    start = self.text.index(f"{table} (clk_to_q)")
+                    text = self.text[:start] + self.text[start:].replace(old, ", ".join(t[fields[0]]), 1)
+                    self.assertEqual(self.errors_for(text, entry), [])
+                    errors = cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero)
+                    self.assertEqual(len(errors), 1, errors)
+                    self.assertIn(f"{table} requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF", errors[0])
+
+    def test_each_d_zero_table_is_written_or_listed_as_unmeasured(self):
+        """A shipped corner accounts for the two `arc_d_zero` tables exactly
+        once each: written and traced to that record, or listed as unmeasured
+        with cells of its own row there. A table in neither place -- the
+        silent way to lose a bracket -- fails, as does one in both, a listing
+        the row contradicts, a reason the row does not carry, and a table
+        cited to the record of another deck (issue #840)."""
+
+        def unmeasured(entry: dict, d_zero: Path = D_ZERO) -> list[str]:
+            return cl.check_unmeasured(entry, cl.record_tables(d_zero))
+
+        fall, rise = d_zero_tables(self.entry)
+        dropped = copy.deepcopy(self.entry)
+        dropped["tables"].remove(fall)
+        self.assertEqual(
+            unmeasured(dropped),
+            [
+                "tt_25c_3.30v: fall_constraint of D setup_rising is neither written nor listed as unmeasured: "
+                "the arc_d_zero bracket is unaccounted for"
+            ],
+        )
+        report = copy.deepcopy(self.report)
+        entry = next(s for s in report["shipped"] if s["corner_id"] == "tt_25c_3.30v")
+        entry["tables"] = [t for t in entry["tables"] if t not in (fall, rise)]
+        text = self.text.replace(
+            f'        fall_constraint (scalar) {{\n          values ("{D_FALL_SETUP}");\n        }}\n      }}',
+            "      }",
+            1,
+        ).replace(
+            f'        rise_constraint (scalar) {{\n          values ("{D_RISE_HOLD}");\n        }}\n      }}\n    }}\n    bus (WEN)',
+            "      }\n    }\n    bus (WEN)",
+            1,
+        )
+        self.assertEqual(self.errors_for(text, entry), [])
+        self.path.write_text(text)
+        (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(report))
+        self.assertEqual(
+            diagnostics(self.out, TIMING, PULSE),
+            [
+                f"tt_25c_3.30v: {table} of D {kind} is neither written nor listed as unmeasured: "
+                "the arc_d_zero bracket is unaccounted for"
+                for table, kind in (
+                    ("fall_constraint", "setup_rising"),
+                    ("rise_constraint", "hold_rising"),
+                )
+            ],
+        )
+        listed = [
+            {
+                "pin": "D",
+                "timing_type": t["timing_type"],
+                "when": t["when"],
+                "table": t["table"],
+                "record_file": "d_zero_record",
+                "deck": "arc_d_zero",
+                "sweep": t["sweep"][0],
+                "reason": "sweep not collected (lost_shard)",
+            }
+            for t in (fall, rise)
+        ]
+        clean = [c.strip() for c in D_ZERO_ROW.strip("|").split("|")][1:]
+        self.assertEqual(
+            unmeasured({**self.entry, "unmeasured": listed}),
+            [
+                "tt_25c_3.30v: fall_constraint of D setup_rising is both written and listed as unmeasured",
+                "tt_25c_3.30v: rise_constraint of D hold_rising is both written and listed as unmeasured",
+                f"tt_25c_3.30v: arc_d_zero is listed as unmeasured although its row is a clean PASS: {clean}",
+            ]
+            + [
+                f"tt_25c_3.30v: `unmeasured` {table} of D {kind} gives ['sweep not collected (lost_shard)'], "
+                f"which is not a cell of its own row {clean}"
+                for table, kind in (
+                    ("fall_constraint", "setup_rising"),
+                    ("rise_constraint", "hold_rising"),
+                )
+            ],
+        )
+        not_collected = self.d_zero_without("tt_25c_3.30v")
+        lost = ["not collected (lost_shard)", "not collected", "not collected"]
+        self.assertEqual(unmeasured({**entry, "unmeasured": listed}, not_collected), [])
+        self.assertEqual(
+            unmeasured(
+                {**entry, "unmeasured": [{**listed[0], "reason": "sweep complete"}, listed[1]]},
+                not_collected,
+            ),
+            [
+                "tt_25c_3.30v: `unmeasured` fall_constraint of D setup_rising gives ['sweep complete'], "
+                f"which is not a cell of its own row {lost}"
+            ],
+        )
+        self.assertEqual(
+            unmeasured({**entry, "unmeasured": [{**listed[0], "reason": ""}, listed[1]]}, not_collected),
+            [
+                "tt_25c_3.30v: `unmeasured` fall_constraint of D setup_rising gives ['<no reason>'], "
+                f"which is not a cell of its own row {lost}"
+            ],
+        )
+        self.assertEqual(
+            unmeasured({**entry, "unmeasured": [listed[0], listed[0]]}, not_collected),
+            [
+                "tt_25c_3.30v: `unmeasured` lists ('D', 'setup_rising', '!CEN & !GWEN', 'fall_constraint'), "
+                "which is not one arc_d_zero table, once",
+                "tt_25c_3.30v: rise_constraint of D hold_rising is neither written nor listed as unmeasured: "
+                "the arc_d_zero bracket is unaccounted for",
+            ],
+        )
+        self.assertEqual(
+            unmeasured({**entry, "unmeasured": [{**listed[0], "deck": "arc_d"}, listed[1]]}, not_collected),
+            [
+                "tt_25c_3.30v: `unmeasured` fall_constraint of D setup_rising does not name the setup sweep "
+                "of arc_d_zero in d_zero_record"
+            ],
+        )
+        without = {k: v for k, v in self.entry.items() if k != "unmeasured"}
+        self.assertEqual(
+            unmeasured(without),
+            [
+                "tt_25c_3.30v: shipped without an `unmeasured` list (the arc_d_zero tables it does not carry)"
+            ],
+        )
+        # A table cites the record its deck is in, and no other.
+        moved = copy.deepcopy(self.entry)
+        d_zero_tables(moved)[0]["record_file"] = "timing_record"
+        next(
+            t for t in moved["tables"] if t["pin"] == "D" and t["deck"] == ["arc_d"]
+        )["record_file"] = "d_zero_record"
+        self.assertEqual(
+            cl.check_traced(moved, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "tt_25c_3.30v: D rise_constraint cites arc_d in d_zero_record, which is not the record of that deck",
+                "tt_25c_3.30v: D fall_constraint cites arc_d_zero in timing_record, which is not the record of that deck",
+            ],
+        )
+        wrong = copy.deepcopy(self.entry)
+        d_zero_tables(wrong)[0]["values"] = ["-9.99"]
+        self.assertEqual(
+            cl.check_traced(wrong, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                f"tt_25c_3.30v: D fall_constraint writes -9.99, but the conservative end of {fall['record'][0]!r} "
+                f"is {D_FALL_SETUP}"
+            ],
+        )
+
+    def test_pass_line_comes_from_the_validated_report(self):
+        """`validate_out_dir` pairs an empty diagnostic list with the PASS line
+        built from the one coverage report the checks read: the CLI prints it
+        with that report's counts, on the committed records or on a fixture
+        with an omitted corner, with or without `--fresh`, and reads no second
+        copy for them."""
+        for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
+            with self.subTest(timing.name):
+                out = self.gen(timing, name=f"summary-{counts[0]}")
+                self.assertEqual(
+                    cl.validate_out_dir(out, timing, PULSE),
+                    ([], PASS_LINE.format(*counts).rstrip("\n")),
+                )
+                with coverage_reads(out) as reads:
+                    rc, said = cli(
+                        cl,
+                        "--out-dir",
+                        out,
+                        "--timing-record",
+                        timing,
+                        "--pulse-record",
+                        PULSE,
+                    )
+                self.assertEqual(
+                    (rc, said, len(reads)), (0, PASS_LINE.format(*counts), 1)
+                )
+        out = self.gen(name="summary-fresh")
+        with coverage_reads(out) as reads:
+            rc, said = cli(cl, "--out-dir", out, "--fresh")
+        self.assertEqual(
+            (rc, said, len(reads)),
+            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH, 1),
+        )
+
+    def test_no_pass_line_beside_a_diagnostic(self):
+        """A failed check and every early return pair their diagnostics with
+        no PASS line; the CLI prints the diagnostics alone."""
+        lib, report = self.path, self.out / gl.COVERAGE_REPORT
+        kept = report.read_text()
+        lib.write_text(
+            self.text.replace('values ("3.622, 4.185")', 'values ("3.622, 4.186")')
+        )
+        self.assertEqual(
+            cl.validate_out_dir(self.out, TIMING, PULSE),
+            (diagnostics(self.out, TIMING, PULSE), None),
+        )
+        with coverage_reads(self.out) as reads:
+            rc, said = cli(
+                cl,
+                "--out-dir",
+                self.out,
+                "--timing-record",
+                TIMING,
+                "--pulse-record",
+                PULSE,
+            )
+        self.assertEqual(
+            (rc, said, len(reads)),
+            (
+                1,
+                "FAIL: sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge "
+                "('!CEN & GWEN') reads [3.622, 4.186], the coverage report says [3.622, 4.185]\n"
+                "FAIL: 1 Liberty view check(s) failed\n",
+                1,
+            ),
+        )
+        report.write_text("{")
+        cases = [cl.validate_out_dir(self.out, TIMING, PULSE)]
+        report.write_text(kept.replace('"timing_record":', '"no_record":'))
+        cases.append(cl.validate_out_dir(self.out, TIMING, PULSE))
+        report.write_text(kept)
+        cases.append(cl.validate_out_dir(self.out, self.tmp / "absent.md", PULSE))
+        cases.append(cl.validate_out_dir(self.tmp / "absent"))
+        self.assertEqual([summary for _errors, summary in cases], [None] * 4)
+        self.assertTrue(all(errors for errors, _summary in cases), cases)
+
+    def in_block(self, block: tuple[str, str], old: str, new: str) -> str:
+        """The file with `old` replaced by `new` once, inside one pin/bus block."""
+        text = self.block(*block)
+        self.assertEqual(text.count(old), 1, old)
+        return self.text.replace(text, text.replace(old, new, 1))
+
+    def test_each_fault_is_caught_with_a_readable_report(self):
+        clk, wen = (
+            self.block("    pin (CLK)", "    bus (D)"),
+            self.block("    bus (WEN)", "    bus (Q)"),
+        )
+        faults = {
+            "missing semicolon": (
+                self.text,
+                "nom_temperature : 25;",
+                "nom_temperature : 25",
+            ),
+            "unclosed group": (
+                self.text,
+                "      pg_type : primary_ground;\n    }\n  }\n}",
+                "      pg_type : primary_ground;\n  }\n}",
+            ),
+            "non-ascii": (self.text, "supply 3.30 V.", "supply 3.30 V \u2212 text."),
+            "library name": (
+                self.text,
+                "library (sram_256x32__tt_025C_3v30) {",
+                "library (sram_256x32__tt_025C_3v63) {",
+            ),
+            "nom_voltage": (self.text, "nom_voltage : 3.3;", "nom_voltage : 3.6;"),
+            "nom_temperature": (
+                self.text,
+                "nom_temperature : 25;",
+                "nom_temperature : 125;",
+            ),
+            "operating conditions": (
+                self.text,
+                "    temperature : 25;",
+                "    temperature : 125;",
+            ),
+            "voltage map": (
+                self.text,
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 0);",
+            ),
+            "slew threshold": (
+                self.text,
+                "slew_upper_threshold_pct_rise : 90.000;",
+                "slew_upper_threshold_pct_rise : 50.000;",
+            ),
+            "area": (self.text, f"area : {AREA};", "area : 1;"),
+            "missing bus": (self.text, wen, ""),
+            "extra pin": (
+                self.text,
+                "    pg_pin (VDD) {",
+                "    pin (FOO) {\n      direction : input;\n    }\n    pg_pin (VDD) {",
+            ),
+            "wrong direction": (
+                self.text,
+                "      bus_type : DATA_BUS;\n      direction : output;",
+                "      bus_type : DATA_BUS;\n      direction : input;",
+            ),
+            "clock not declared": (self.text, "      clock : true;\n", ""),
+            "unknown timing type": (
+                self.text,
+                'timing_type : hold_rising;\n        when : "GWEN";',
+                'timing_type : recovery_rising;\n        when : "GWEN";',
+            ),
+            "when names no pin": (
+                self.in_block(D_BLOCK, D_HOLD, D_HOLD.replace("!GWEN", "!WEN[0]")),
+                D_HOLD.replace("!GWEN", "!WEN[0]"),
+                "",
+            ),
+            "related pin missing": (
+                self.text,
+                'related_pin : "CLK";\n        timing_type : min_pulse_width;',
+                'related_pin : "CLKK";\n        timing_type : min_pulse_width;',
+            ),
+            "repeated table": (self.in_block(D_BLOCK, D_SETUP_END, TWICE), TWICE, ""),
+            "not a number": (
+                self.text,
+                A_READ_SETUP,
+                A_READ_SETUP.replace(
+                    'fall_constraint (scalar) {\n          values ("0.00");',
+                    'fall_constraint (scalar) {\n          values ("n/a");',
+                ),
+            ),
+            "table shape": (
+                self.text,
+                'index_2 ("0.020, 0.100");\n          values ("3.622, 4.185");',
+                'index_2 ("0.020, 0.100");\n          values ("3.622");',
+            ),
+            "unknown attribute": (
+                self.text,
+                "      clock : true;",
+                "      clock : true;\n      capacitance : 0.01;",
+            ),
+            "unexercised polarity added": (
+                self.in_block(WEN_BLOCK, WEN_HOLD, WEN_HOLD_ADDED),
+                WEN_HOLD_ADDED,
+                "",
+            ),
+            "repeated timing group": (
+                self.in_block(D_BLOCK, D_HOLD_GROUP, D_HOLD_GROUP * 2),
+                D_HOLD_GROUP * 2,
+                "",
+            ),
+            "missing clock pulse width": (
+                self.text,
+                clk,
+                clk.replace("        timing_type : min_pulse_width;\n", ""),
+            ),
+            "timing_sense on a check": (
+                self.text,
+                'timing_type : setup_rising;\n        when : "!CEN & GWEN";',
+                'timing_type : setup_rising;\n        timing_sense : positive_unate;\n        when : "!CEN & GWEN";',
+            ),
+            "repeated library attribute": (
+                self.text,
+                "nom_voltage : 3.3;",
+                "nom_voltage : 9;\n  nom_voltage : 3.3;",
+            ),
+            "repeated table values": (self.text, A_READ_SETUP, A_VALUES_TWICE),
+            "repeated voltage map": (
+                self.text,
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+            ),
+        }
+        for name, (text, old, new) in faults.items():
+            with self.subTest(name):
+                self.assertEqual(text.count(old), 1)
+                errors = self.errors_for(text.replace(old, new, 1))
+                self.assertTrue(errors, "the checker accepted the fault")
+                self.assertLessEqual(len(errors), 6, errors)
+
+    def test_each_rule_names_itself(self):
+        def one(text: str, message: str) -> None:
+            errors = self.errors_for(text)
+            self.assertTrue(any(message in e for e in errors), (message, errors))
+
+        one(
+            self.text.replace("nom_voltage : 3.3;", "nom_voltage : 3.6;"),
+            "nom_voltage is '3.6', expected 3.30",
+        )
+        one(self.text.replace("      clock : true;\n", ""), "CLK is not declared clock")
+        one(
+            self.text.replace("    temperature : 25;", "    temperature : 125;"),
+            "operating_conditions 'tt_025C_3v30' is not 25 C and 3.30 V",
+        )
+        one(
+            self.text.replace(f"area : {AREA};", "area : 1;"),
+            f"cell area is '1', the coverage report says {AREA}",
+        )
+        bad_when = D_HOLD.replace("!GWEN", "!WEN[0]")
+        one(
+            self.in_block(D_BLOCK, D_HOLD, bad_when),
+            "when '!CEN & !WEN[0]' is not a boolean expression over declared pins",
+        )
+        one(
+            self.in_block(D_BLOCK, D_SETUP_END, TWICE),
+            "D setup_rising timing carries tables ['rise_constraint', 'rise_constraint', 'fall_constraint']",
+        )
+        one(
+            self.in_block(D_BLOCK, D_HOLD_GROUP, D_HOLD_GROUP * 2),
+            "D hold_rising timing repeats fall_constraint",
+        )
+        errors = self.errors_for(
+            self.text.replace(self.block("    bus (WEN)", "    bus (Q)"), "")
+        )
+        self.assertTrue(
+            any(
+                "pins differ from the ratified interface: missing ['WEN[0]'" in e
+                for e in errors
+            ),
+            errors,
+        )
+        self.assertTrue(
+            any("WEN has no setup_rising timing" in e for e in errors), errors
+        )
+        one(
+            self.in_block(WEN_BLOCK, WEN_HOLD, WEN_HOLD_ADDED),
+            "fall_constraint of WEN hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
+        )
+        one(
+            self.text.replace(
+                "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
+            ),
+            "library (sram_256x32__tt_025C_3v30) repeats nom_voltage",
+        )
+        one(
+            self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+            "bus (A) / timing () / rise_constraint (scalar) repeats values",
+        )
+        one(
+            self.text.replace(
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+            ),
+            "library (sram_256x32__tt_025C_3v30) repeats voltage_map (VDD)",
+        )
+
+    def repeated(self, text: str) -> list[str]:
+        return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
+
+    def test_an_attribute_stated_twice_in_one_group_is_rejected_once(self):
+        """One rule reads every group, the library down to a table: each
+        attribute a group states twice is one diagnostic naming the groups
+        from the library down and the attribute, in file order -- in the
+        groups a local check used to read (a pin, a timing group) and in
+        those none did (the library, an operating condition, a template, a
+        type, a table). The library's two supply maps are two attributes,
+        and the rule alone rejects each conflicting attribute of #711."""
+        lib = "library (sram_256x32__tt_025C_3v30)"
+        cell = f"{lib} / cell (sram_256x32)"
+        where = f"{self.path.name} ({self.entry['corner_id']})"
+        index = 'cell_rise (clk_to_q) {\n          index_1 ("0.080");'
+        q_block = ("    bus (Q)", "    pg_pin (VDD)")
+        twice_pin = self.in_block(
+            D_BLOCK,
+            "      direction : input;",
+            "      direction : input;\n      direction : input;",
+        )
+        twice_timing = self.in_block(
+            D_BLOCK,
+            D_HOLD_GROUP,
+            D_HOLD_GROUP.replace(
+                'related_pin : "CLK";',
+                'related_pin : "CLK";\n        related_pin : "CLK";',
+            ),
+        )
+        cases = {
+            "library, thrice": (
+                self.text.replace(
+                    "nom_voltage : 3.3;",
+                    "nom_voltage : 9;\n  nom_voltage : 9;\n  nom_voltage : 3.3;",
+                ),
+                f"{lib} repeats nom_voltage",
+            ),
+            "operating condition": (
+                self.text.replace(
+                    "    temperature : 25;",
+                    "    temperature : 125;\n    temperature : 25;",
+                ),
+                f"{lib} / operating_conditions (tt_025C_3v30) repeats temperature",
+            ),
+            "template": (
+                self.text.replace(
+                    "    variable_1 : input_net_transition;",
+                    "    variable_1 : total_output_net_capacitance;\n"
+                    "    variable_1 : input_net_transition;",
+                ),
+                f"{lib} / lu_table_template (clk_to_q) repeats variable_1",
+            ),
+            "type": (
+                self.text.replace(
+                    "    bit_width : 32;", "    bit_width : 8;\n    bit_width : 32;"
+                ),
+                f"{lib} / type (DATA_BUS) repeats bit_width",
+            ),
+            "pin": (twice_pin, f"{cell} / bus (D) repeats direction"),
+            "timing group": (
+                twice_timing,
+                f"{cell} / bus (D) / timing () repeats related_pin",
+            ),
+            "table": (
+                self.in_block(
+                    q_block,
+                    index,
+                    index.replace(
+                        'index_1 ("0.080");',
+                        'index_1 ("0.080");\n          index_1 ("0.080");',
+                    ),
+                ),
+                f"{cell} / bus (Q) / timing () / cell_rise (clk_to_q) repeats index_1",
+            ),
+            "simple and complex of one name": (
+                self.text.replace(
+                    "  capacitive_load_unit (1, pf);",
+                    "  capacitive_load_unit (1, pf);\n  capacitive_load_unit : 1;",
+                ),
+                f"{lib} repeats capacitive_load_unit",
+            ),
+            "two maps naming no supply": (
+                self.text.replace(
+                    "  voltage_map (VSS, 0);",
+                    "  voltage_map ();\n  voltage_map ();\n  voltage_map (VSS, 0);",
+                ),
+                f"{lib} repeats voltage_map ()",
+            ),
+        }
+        self.assertIn("  voltage_map (VDD, 3.3);\n  voltage_map (VSS, 0);", self.text)
+        self.assertEqual(self.repeated(self.text), [])
+        a_table = f"{cell} / bus (A) / timing () / rise_constraint (scalar)"
+        vdd_twice = self.text.replace(
+            "voltage_map (VDD, 3.3);",
+            "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+        )
+        issues = {
+            "nom_voltage": (
+                self.text.replace(
+                    "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
+                ),
+                f"{lib} repeats nom_voltage",
+            ),
+            "values": (
+                self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+                f"{a_table} repeats values",
+            ),
+            "VDD map": (vdd_twice, f"{lib} repeats voltage_map (VDD)"),
+        }
+        for name, (text, message) in (cases | issues).items():
+            with self.subTest(name):
+                self.assertEqual(self.repeated(text), [message])
+                self.assertIn(f"{where}: {message}", self.errors_for(text))
+        for name, (text, message) in issues.items():
+            with self.subTest(name):
+                self.assertEqual(self.errors_for(text), [f"{where}: {message}"])
+        self.assertEqual(
+            self.repeated(vdd_twice.replace(A_READ_SETUP, A_VALUES_TWICE)),
+            [f"{lib} repeats voltage_map (VDD)", f"{a_table} repeats values"],
+        )
+
+    def test_coverage_axes_must_be_json_arrays(self):
+        rise = next(t for t in self.entry["tables"] if t["table"] == "cell_rise")
+        for field in ("index_1", "index_2"):
+            # Iterating this object would yield exactly the expected coordinates.
+            malformed = dict.fromkeys(rise[field], "invalid")
+            with self.subTest(field), mock.patch.dict(rise, {field: malformed}):
+                self.assertEqual(
+                    self.errors_for(self.text),
+                    [
+                        "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): coverage entry "
+                        "('Q', 'rising_edge', '!CEN & GWEN', 'cell_rise') "
+                        "requires JSON arrays for index_1 and index_2"
+                    ],
+                )
+
+    def test_a_coverage_entry_that_is_no_corner_is_reported_as_such(self):
+        """A shipped entry whose corner id is not a corner of the decision
+        record's table is reported in one line, before anything else in the
+        file is read (#690)."""
+        for bad in ("zz", "tt_25c", "tt_25c_3.30x", None, 7):
+            with self.subTest(bad):
+                self.assertEqual(
+                    self.errors_for(self.text, {**self.entry, "corner_id": bad}),
+                    [
+                        (
+                            f"{self.path.name} ({bad}): the coverage entry does not name "
+                            "a corner of the decision record's table"
+                        )
+                    ],
+                )
+
+    def test_values_must_match_the_coverage_report_and_the_record(self):
+        changed = self.text.replace('values ("-0.40");', 'values ("-0.50");', 1)
+        self.assertTrue(
+            any(
+                "rise_constraint of D setup_rising ('!CEN & !GWEN') reads [-0.50], the coverage report says [-0.40]"
+                in e
+                for e in self.errors_for(changed)
+            ),
+            self.errors_for(changed),
+        )
+        intact, moved = "[0.080] x [0.020, 0.100]", "[0.080, 0.020] x [0.100]"
+        rule = "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge is indexed "
+        moved_file = self.text.replace(
+            'index_1 ("0.080");\n          index_2 ("0.020, 0.100");',
+            'index_1 ("0.080, 0.020");\n          index_2 ("0.100");',
+            1,
+        )
+        self.assertEqual(
+            self.errors_for(moved_file),
+            [rule + f"{moved}, the coverage report says {intact}"],
+        )
+        report = copy.deepcopy(self.report)
+        entry = next(s for s in report["shipped"] if s["corner_id"] == "tt_25c_3.30v")
+        rise = next(
+            t for t in entry["tables"] if t["pin"] == "Q" and t["table"] == "cell_rise"
+        )
+        rise["index_1"], rise["index_2"] = ["0.080", "0.020"], ["0.100"]
+        self.assertEqual(
+            self.errors_for(self.text, entry),
+            [rule + f"{intact}, the coverage report says {moved}"],
+        )
+        rise["index_1"], rise["index_2"] = ["0.080"], ["0.020", "0.100"]
+        table = next(
+            t
+            for t in entry["tables"]
+            if t["pin"] == "D" and t["table"] == "rise_constraint"
+        )
+        table["values"] = ["-0.50"]
+        self.assertEqual(self.errors_for(changed, entry), [])
+        self.assertEqual(
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "tt_25c_3.30v: D rise_constraint writes -0.50, but the conservative end of '-0.50 < T_su <= -0.40 ns' is -0.40"
+            ],
+        )
+        table["values"], table["record"] = ["-0.40"], ["-0.40 < T_su <= -0.30 ns"]
+        self.assertEqual(
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "tt_25c_3.30v: D rise_constraint cites '-0.40 < T_su <= -0.30 ns', which is not one cell of its arc_d row"
+            ],
+        )
+        table["values"], table["record"] = ["0.50"], ["+0.40 < T_h <= +0.50 ns"]
+        self.assertEqual(
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "tt_25c_3.30v: D rise_constraint is a setup arc written from '+0.40 < T_h <= +0.50 ns'"
+            ],
+        )
+        table["deck"] = ["arc_a_r"]
+        self.assertEqual(
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "tt_25c_3.30v: D rise_constraint cites '+0.40 < T_h <= +0.50 ns', which is not one cell of its arc_a_r row"
+            ],
+        )
+        table["deck"] = ["arc_zz"]
+        self.assertEqual(
+            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "tt_25c_3.30v: D rise_constraint cites arc_zz, which has no row for this corner in the timing record"
+            ],
+        )
+        slow = copy.deepcopy(
+            next(s for s in self.report["shipped"] if s["corner_id"] == "ss_125c_2.97v")
+        )
+        self.assertEqual(cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero), [])
+        slow["tables"][-1]["record_corner"] = ["ff/2.970V/-40C"]
+        self.assertEqual(
+            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "ss_125c_2.97v: CLK fall_constraint cites '6 ns' on the low axis, which is not that cell of pulse row "
+                "['`ff/2.970V/-40C`', '6 ns', '`4:F 6:P 8:P 10:P 12:P 14:P`', '4 ns (grid floor)', '`4:P 6:P 8:P 10:P`']"
+            ],
+        )
+        slow["tables"][-1]["record_corner"] = ["zz/9.999V/0C"]
+        self.assertEqual(
+            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "ss_125c_2.97v: CLK fall_constraint cites the pulse row 'zz/9.999V/0C', which the pulse record does not have"
+            ],
+        )
+        slow = copy.deepcopy(
+            next(s for s in self.report["shipped"] if s["corner_id"] == "ss_125c_2.97v")
+        )
+        slow["tables"][-1]["record"] = ["4 ns (grid floor)"]
+        self.assertEqual(
+            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
+            [
+                "ss_125c_2.97v: CLK fall_constraint cites '4 ns (grid floor)' on the low axis, which is not that cell of pulse row "
+                "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:F 6:P 8:P 10:P`']",
+                "ss_125c_2.97v: CLK fall_constraint writes 6.00, but the conservative end of '4 ns (grid floor)' is 4",
+            ],
+        )
+        bad_map = self.rewritten(
+            PULSE,
+            [
+                (
+                    "| `ss/2.970V/125C` | 8 ns | `4:F 6:F 8:P 10:P 12:P 14:P` | 6 ns | `4:F 6:P 8:P 10:P` |",
+                    "| `ss/2.970V/125C` | 8 ns | `4:F 6:F 8:P 10:P 12:P 14:P` | 6 ns | `4:P 6:P 8:P 10:P` |",
+                )
+            ],
+        )
+        self.assert_fails(TIMING, bad_map, "does not follow from its map")
+        errors = [
+            e
+            for e in diagnostics(self.out, TIMING, bad_map)
+            if "whose width does not follow" in e
+        ]
+        self.assertEqual(
+            errors,
+            [
+                "ss_125c_2.97v: CLK fall_constraint is written from a pulse axis whose width does not follow from its map: "
+                "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:P 6:P 8:P 10:P`']"
+            ],
+        )
+
+    def test_pulse_values_come_from_the_record_s_result_table(self):
+        """The checker reads the pulse record's ``Result`` table -- the
+        section the generator reads -- and only under the pulse header: the
+        same intact table under another heading, a ``Result`` table without
+        the header, or the table left past a ``#`` / ``##`` heading that ends
+        the ``Result`` section, supplies no row, so every pulse citation of
+        every shipped view fails (#731, #882)."""
+        missing = [
+            f"{s['corner_id']}: {t['pin']} {t['table']} cites the pulse row "
+            f"{t['record_corner'][0]!r}, which the pulse record does not have"
+            for s in self.report["shipped"]
+            for t in s["tables"]
+            if t["record_file"] == "pulse_record"
+        ]
+        self.assertEqual(len(missing), 54)
+        self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
+        head = (
+            "| Corner | min CLK high (ns) | high-axis map | "
+            "min CLK low (ns) | low-axis map |"
+        )
+        for name, (old, new) in {
+            "result table under another heading": ("### Result", "### Appendix"),
+            "level-one heading before the result table": (
+                head,
+                f"# Appendix\n\n{head}",
+            ),
+            "level-two heading before the result table": (
+                head,
+                f"## Appendix\n\n{head}",
+            ),
+            "indented heading before the result table": (
+                head,
+                f"  ## Appendix\n\n{head}",
+            ),
+            "three-space indent before the heading": (
+                head,
+                f"   ## Appendix\n\n{head}",
+            ),
+            "tab after the heading marker": (head, f"#\tAppendix\n\n{head}"),
+            "bare heading marker": (head, f"##\n\n{head}"),
+            "result table without the pulse header": (
+                head,
+                head.replace("min CLK high (ns)", "minimum CLK high (ns)"),
+            ),
+        }.items():
+            with self.subTest(name):
+                record = self.rewritten(PULSE, [(old, new)])
+                self.assertEqual(diagnostics(self.out, TIMING, record), missing)
+                rc, said = cli(cl, "--out-dir", self.out, "--pulse-record", record)
+                self.assertEqual(
+                    (rc, said.splitlines()[-1]),
+                    (1, "FAIL: 54 Liberty view check(s) failed"),
+                )
+
+    def test_clkq_citations_follow_their_edge_even_when_both_measurements_match(self):
+        rise, fall = "3.622..3.622", "3.590..3.590"
+        equal = self.rewritten(
+            TIMING, [(f"| {rise} | {fall} |", f"| {fall} | {fall} |")]
+        )
+        out = self.gen(equal)
+        with self.subTest("rise table cites the fall column"):
+            error = (
+                f"tt_25c_3.30v: Q cell_rise cites {fall!r}, "
+                f"but the CLK-to-Q rise (ns) column of clkq_c20 contains {rise!r}"
+            )
+            self.assertEqual(diagnostics(out, TIMING, PULSE), [error])
+        with self.subTest("both columns contain the same measurement"):
+            self.assertEqual(diagnostics(out, equal, PULSE), [])
+
+    def test_clkq_tables_reject_valid_pulse_citations(self):
+        pulse = next(
+            t
+            for t in self.entry["tables"]
+            if t["pin"] == "CLK" and t["deck"] == ["high"]
+        )
+        q_block = self.block("    bus (Q)", "    pg_pin (VDD)")
+        changed = q_block
+        expected = []
+        for name in ("cell_rise", "cell_fall"):
+            table = next(
+                t
+                for t in self.entry["tables"]
+                if t["pin"] == "Q" and t["table"] == name
+            )
+            old_values = ", ".join(table["values"])
+            count = len(table["values"])
+            table.update(
+                record_file=pulse["record_file"],
+                **{
+                    field: pulse[field] * count
+                    for field in ("values", "record", "deck", "record_corner", "map")
+                },
+            )
+            pulse_values = ", ".join(table["values"])
+            changed = changed.replace(
+                f'values ("{old_values}")', f'values ("{pulse_values}")'
+            )
+            expected.append(
+                f"tt_25c_3.30v: Q {name} requires timing_record for CLK-to-Q, got 'pulse_record'"
+            )
+
+        self.path.write_text(self.text.replace(q_block, changed))
+        (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(self.report))
+        self.assertEqual(diagnostics(self.out, TIMING, PULSE), expected)
+
+    def test_clkq_trace_requires_the_expected_header_and_row_width(self):
+        for name, old, new in (
+            (
+                "swapped column titles",
+                "CLK-to-Q rise (ns) | CLK-to-Q fall (ns)",
+                "CLK-to-Q fall (ns) | CLK-to-Q rise (ns)",
+            ),
+            ("short row", "3.622..3.622 | 3.590..3.590 |", "3.622..3.622 |"),
+        ):
+            with self.subTest(name):
+                timing = self.rewritten(
+                    TIMING, [(old, new)], ("#### `clkq_c20`", "#### `clkq_c100`")
+                )
+                self.assertIn(
+                    "tt_25c_3.30v: Q cell_rise requires a clkq_c20 row "
+                    "with the expected CLK-to-Q columns",
+                    diagnostics(self.out, timing, PULSE),
+                )
+
+    def test_shipped_corner_whose_record_row_is_not_clean(self):
+        cid = "ff_25c_3.63v"
+        mutated = self.rewritten(
+            TIMING,
+            [
+                (
+                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns |",
+                    f"| `{cid}` | open (precondition misses 1) | -0.40 < T_su <= -0.30 ns |",
+                )
+            ],
+            (ARC_D, ARC_WEN),
+        )
+        errors = diagnostics(self.out, mutated, PULSE)
+        self.assertIn(
+            f"{cid}: shipped although its arc_d row is not a clean PASS: ['open (precondition misses 1)', '-0.40 < T_su <= -0.30 ns', "
+            "'+0.30 < T_h <= +0.40 ns']",
+            errors,
+        )
+        self.assertTrue(all(e.startswith(cid) for e in errors), errors)
+
+    def test_each_timing_row_s_verdict_is_read_once(self):
+        """The coverage pass and the value trace share one clean-PASS verdict
+        per timing table and corner of the parsed record: the classifier runs
+        once per row of the record, never once more per traced value, and a
+        record parsed anew -- a fixture override, or another parse of the same
+        file -- is read afresh (#680)."""
+        rows = (len(gl.REQUIRED_DECKS) + len([gl.D_ZERO_DECK])) * len(gl.corner_ids())
+        classifier, asked = cl.row_is_clean, []
+
+        def counted(table: dict, row: list[str]) -> bool:
+            asked.append((id(table), row[0]))
+            return classifier(table, row)
+
+        cid = "ff_25c_3.63v"
+        mutated = self.rewritten(
+            TIMING,
+            [
+                (
+                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns |",
+                    f"| `{cid}` | open (precondition misses 1) | -0.40 < T_su <= -0.30 ns |",
+                )
+            ],
+            (ARC_D, ARC_WEN),
+        )
+        with mock.patch.object(cl, "row_is_clean", counted):
+            for timing in (TIMING, mutated):
+                with self.subTest(timing.name):
+                    asked.clear()
+                    diagnostics(self.out, timing, PULSE)
+                    self.assertEqual((len(asked), len(set(asked))), (rows, rows))
+            asked.clear()
+            first, second = cl.record_tables(TIMING), cl.record_tables(TIMING)
+            self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
+            self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
+            self.assertEqual(len(asked), 1)
+            self.assertTrue(second.is_clean(second["arc_d"], "tt_25c_3.30v"))
+            self.assertEqual(len(asked), 2)
+
+    def test_coverage_faults(self):
+        errors = diagnostics(self.out, TIMING, PULSE)
+        self.assertEqual(errors, [])
+        report = copy.deepcopy(self.report)
+        first = report["shipped"].pop(0)
+        report["omitted"].append(
+            {
+                **first,
+                "missing": {
+                    "arc_d": "sweep complete | D (write): T_su -0.40 < T_su <= -0.30 ns"
+                },
+            }
+        )
+
+        def write():
+            (self.out / gl.COVERAGE_REPORT).write_text(
+                json.dumps(report, indent=2) + "\n"
+            )
+
+        write()
+        errors = diagnostics(self.out, TIMING, PULSE)
+        row = "['`ff_-40c_2.97v`', 'complete', '-0.40 < T_su <= -0.30 ns', '+0.30 < T_h <= +0.40 ns']"
+        self.assertEqual(
+            [e for e in errors if "omitted" in e],
+            [
+                f"{first['corner_id']}: omitted for arc_d although its row is a clean PASS: {row}"
+            ],
+            errors,
+        )
+        report["omitted"][-1]["missing"] = {
+            "arc_d": "sweep complete | D (write): T_su invented"
+        }
+        write()
+        self.assertEqual(
+            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
+            [
+                f"{first['corner_id']}: omitted for arc_d with 'D (write): T_su invented', which is not a cell of its own row {row}",
+                f"{first['corner_id']}: omitted for arc_d although its row is a clean PASS: {row}",
+            ],
+        )
+        report["omitted"][-1]["missing"] = {"arc_q": "sweep complete"}
+        write()
+        self.assertEqual(
+            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
+            [
+                f"{first['corner_id']}: omitted for arc_q as absent, but the reason is 'sweep complete'"
+            ],
+        )
+        report["omitted"][-1]["missing"] = {"arc_d": "sweep complete"}
+        write()
+        self.assertEqual(
+            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
+            [
+                f"{first['corner_id']}: omitted for arc_d although its row is a clean PASS: {row}"
+            ],
+        )
+        report["shipped"].insert(0, copy.deepcopy(report["shipped"][0]))
+        write()
+        errors = diagnostics(self.out, TIMING, PULSE)
+        self.assertIn("coverage is not every ratified corner exactly once", errors)
+        self.assertTrue(
+            any(
+                "liberty/ holds 27 files, the coverage report ships 27" in e
+                for e in errors
+            ),
+            errors,
+        )
+        report = copy.deepcopy(self.report)
+        gone = report["shipped"].pop(0)
+        (self.out / gone["file"]).unlink()
+        report["omitted"].append({k: v for k, v in gone.items() if k != "tables"})
+        write()
+        errors = diagnostics(self.out, TIMING, PULSE)
+        self.assertTrue(any("omitted without a reason" in e for e in errors), errors)
+        (self.out / gl.LIB_SUBDIR / "sram_256x32__zz_000C_0v00.lib").write_text(
+            self.text
+        )
+        self.assertTrue(
+            any(
+                "liberty/ holds 27 files, the coverage report ships 26" in e
+                for e in diagnostics(self.out, TIMING, PULSE)
+            )
+        )
+
+    def test_omitted_and_unmeasured_reasons_are_matched_by_one_loop(self):
+        """Before #885 the checker matched a reason's parts against its row
+        twice: inline for an omitted corner, in `row_cells_quoted` for an
+        unmeasured table. Both now go through that one loop and keep their own
+        diagnostics: a part under no column title, or with a cell the row does
+        not carry, is reported in each path with the caller's message; a part
+        under two column titles is read under the longer one, and none is a
+        cell of a row narrower than its head; and an empty reason is one
+        invalid part for an omitted corner but `<no reason>` for an unmeasured
+        table."""
+        cid, deck = "tt_25c_3.30v", cl.D_ZERO_DECK
+        row = [
+            f"`{cid}`",
+            "open",
+            "-0.40 < T_su <= -0.30 ns",
+            "+0.30 < T_h <= +0.40 ns",
+        ]
+        setup, hold = row[2:]
+        tables = cl.RecordTables()
+        tables[deck] = {
+            "head": ["Corner", "sweep", "D", "D (write)"],
+            "rows": {cid: row},
+        }
+        keys = list(cl.D_ZERO_TABLES)
+
+        def omitted(reason: object) -> list[str]:
+            return cl.check_omitted({"corner_id": cid, "missing": {deck: reason}}, tables, cl.RecordTables())
+
+        def unmeasured(reason: object) -> list[str]:
+            return cl.check_unmeasured(
+                {
+                    "corner_id": cid,
+                    "tables": [],
+                    "unmeasured": [
+                        {
+                            "pin": k[0],
+                            "timing_type": k[1],
+                            "when": k[2],
+                            "table": k[3],
+                            "record_file": "d_zero_record",
+                            "deck": deck,
+                            "sweep": cl.D_ZERO_TABLES[k],
+                            "reason": reason,
+                        }
+                        for k in keys
+                    ],
+                },
+                tables,
+            )
+
+        def omitted_errors(bad: list[str]) -> list[str]:
+            return [
+                f"{cid}: omitted for {deck} with {part!r}, which is not a cell of its own row {row}"
+                for part in bad
+            ]
+
+        def unmeasured_errors(gives: list[str]) -> list[str]:
+            return [] if not gives else [
+                f"{cid}: `unmeasured` {k[3]} of {k[0]} {k[1]} gives {gives}, "
+                f"which is not a cell of its own row {row[1:]}"
+                for k in keys
+            ]
+
+        for name, reason, bad in (
+            ("an empty reason", "", [""]),
+            ("a part under no column title", "invented: open", ["invented: open"]),
+            ("a cell the row does not carry", "sweep complete", ["sweep complete"]),
+            ("the longer of two titles it is under", f"D (write) {hold}", []),
+            ("the shorter title alone", f"D {setup}", []),
+            ("its own cells", f"sweep open | D {setup} | D (write) {hold}", []),
+        ):
+            with self.subTest(name):
+                self.assertEqual(omitted(reason), omitted_errors(bad))
+                self.assertEqual(
+                    unmeasured(reason),
+                    unmeasured_errors(bad if reason else ["<no reason>"]),
+                )
+        self.assertEqual(omitted(None), [f"{cid}: omitted for {deck} without a reason"])
+        self.assertEqual(unmeasured(None), unmeasured_errors(["<no reason>"]))
+        row.pop()
+        for part in ("sweep open", f"D (write) {hold}"):
+            with self.subTest("a row narrower than its head", part=part):
+                self.assertEqual(omitted(part), omitted_errors([part]))
+                self.assertEqual(unmeasured(part), unmeasured_errors([part]))
+
+    def test_parser_reads_vendor_liberty(self):
+        text = '/* c */ library (l /* in */ ) {\n  // line\n  a : "x\\"y";\n  cap (1, pf);\n  lu (t) {\n    values ( \\\n      "1, 2", \\\n      "3, 4" )\n  }\n  g (n) { b : 1.5; }\n}\n'
+        lib = cl.parse_liberty(text, "t")[0]
+        self.assertEqual((lib.name, lib.arg), ("library", "l"))
+        self.assertEqual(lib.attrs, [("a", 'x"y')])
+        self.assertEqual(lib.calls, [("cap", ["1", "pf"])])
+        self.assertEqual(
+            [(g.name, g.arg) for g in lib.groups], [("lu", "t"), ("g", "n")]
+        )
+        self.assertEqual(lib.groups[0].calls, [("values", ["1, 2", "3, 4"])])
+        self.assertEqual(lib.groups[1].attrs, [("b", "1.5")])
+        self.assertEqual(
+            cl.numbers(", ".join(lib.groups[0].call("values"))), [1, 2, 3, 4]
+        )
+        self.assertEqual(
+            cl.parse_liberty("library (l) { g (a) { v (1, 2) } }", "t")[0]
+            .groups[0]
+            .calls,
+            [("v", ["1", "2"])],
+        )
+        self.assertEqual(
+            cl.parse_liberty("library (l) {\r\n  a\\ \r\n  : 1;\r\n}", "t")[0].attrs,
+            [("a", "1")],
+        )
+        for bad in (
+            "library (l) { a : 1 }",
+            "library (l) { a 1; }",
+            "library l { }",
+            "library (l) { g (a, b) { } }",
+            "",
+            "library (l) { a : ; }",
+            "library (l) { a : 1; } }",
+            "library (l) { g (a; }",
+            "library (l) { a : 1; # x }",
+        ):
+            with self.subTest(bad), self.assertRaises(cl.LibertyError):
+                cl.parse_liberty(bad, "t")
+        with self.assertRaisesRegex(
+            cl.LibertyError,
+            r"t line 2: g takes at most one argument, found \['a', 'b'\]",
+        ):
+            cl.parse_liberty("library (l) {\n  g (a, b) { }\n}", "t")
+        with self.assertRaisesRegex(
+            cl.LibertyError,
+            r"t line 2: expected a name or value, found '\"x\\\\\\ny\"'",
+        ):
+            cl.parse_liberty('library (l) {\n  a : "x\\\ny";\n}', "t")
+        with self.assertRaisesRegex(cl.LibertyError, "not a number list: '1, x'"):
+            cl.numbers("1, x")
+
+    @unittest.skipUnless(FOUNDRY_LIBS.is_dir(), "the gf180mcu PDK is not installed")
+    def test_parser_reads_the_foundry_sram_liberty(self):
+        libs = sorted(FOUNDRY_LIBS.glob("*.lib"))
+        self.assertEqual(len(libs), 60)
+        for path in libs:
+            top = cl.parse_liberty(path.read_text(), path.name)
+            self.assertEqual([g.name for g in top], ["library"], path.name)
+            self.assertEqual(top[0].arg, path.stem)
+            cells = top[0].sub("cell")
+            self.assertEqual(len(cells), 1, path.name)
+            q = next(b for b in cells[0].groups if b.name == "bus" and b.arg == "Q")
+            rise = next(
+                s for t in q.sub("timing") for s in t.groups if s.name == "cell_rise"
+            )
+            self.assertEqual(
+                len(cl.numbers(", ".join(rise.call("values")))), 49, path.name
+            )
+
+
+@unittest.skipUnless(HAS_STA, "openroad or the PDK's tech LEF is not available")
+class OpenStaTest(Scratch):
+    def sta(self, out: Path, report: dict) -> tuple[int, str]:
+        path = out / "one.json"
+        path.write_text(json.dumps(report))
+        said = io.StringIO()
+        with redirect_stdout(said):
+            rc = st.main(
+                ["--lib-dir", str(out / gl.LIB_SUBDIR), "--coverage", str(path)]
+            )
+        return rc, said.getvalue()
+
+    def test_opensta_reads_the_view_and_uses_its_numbers(self):
+        out = self.gen()
+        report = coverage(out)
+        report["shipped"] = [
+            s for s in report["shipped"] if s["corner_id"] == "ss_125c_2.97v"
+        ]
+        rc, said = self.sta(out, report)
+        self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
+        self.assertIn(
+            "beside the macro LEF (no pin mismatch, no error, no warning) and used the views' numbers "
+            "in 41 timing checks, the propagated Q slew included",
+            said,
+        )
+        self.assertNotIn("STA-1210", said)
+
+    def test_the_propagated_q_slew_is_the_measured_table(self):
+        """OpenSTA's own slew on the output port is the view's transition
+        table: a rise and a fall at each load are read against it, and a
+        table value altered in the file fails the read with the value
+        OpenSTA used."""
+        out = self.gen()
+        report = coverage(out)
+        report["shipped"] = [
+            s for s in report["shipped"] if s["corner_id"] == "ss_125c_2.97v"
+        ]
+        lib = out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib"
+        slews = {
+            t["table"]: t["values"]
+            for t in report["shipped"][0]["tables"]
+            if t["table"].endswith("_transition")
+        }
+        self.assertEqual(
+            slews, {"rise_transition": ["0.567", "2.366"], "fall_transition": ["0.487", "1.923"]}
+        )
+        self.assertIn("rise_transition (clk_to_q) {", lib.read_text())
+        lib.write_text(
+            lib.read_text().replace('values ("0.567, 2.366");', 'values ("0.500, 2.366");', 1)
+        )
+        rc, said = self.sta(out, report)
+        self.assertEqual(rc, 1, said)
+        self.assertIn(
+            "FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states 0.567",
+            said,
+        )
+        self.assertNotIn("Q fall slew at 20 fF", said)
+
+
+    def test_opensta_reports_no_check_where_the_d_zero_tables_are_unmeasured(self):
+        """At a corner whose `arc_d_zero` row is not a clean PASS the view
+        carries no falling-`D` setup and no rising-`D` hold table: OpenSTA
+        reads it, reports no check for those two edges in write mode, and
+        the corner passes only because its coverage entry lists both as
+        unmeasured (issue #840)."""
+        cid = "ss_125c_2.97v"
+        out = self.gen(d_zero=self.d_zero_without(cid))
+        report = coverage(out)
+        report["shipped"] = [s for s in report["shipped"] if s["corner_id"] == cid]
+        (entry,) = report["shipped"]
+        self.assertEqual(
+            (len(entry["unmeasured"]), d_zero_tables(entry)), (2, [])
+        )
+        rc, said = self.sta(out, report)
+        self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
+        self.assertIn("used the views' numbers in 41 timing checks", said)
+        entry["unmeasured"] = []
+        rc, said = self.sta(out, report)
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            [line for line in said.splitlines() if "where measured" in line],
+            [
+                "FAIL: ss_125C_2v97: write: D setup fall, where measured: the coverage entry neither carries "
+                "fall_constraint of D setup_rising nor lists it as unmeasured",
+                "FAIL: ss_125C_2v97: write: D hold rise, where measured: the coverage entry neither carries "
+                "rise_constraint of D hold_rising nor lists it as unmeasured",
+            ],
+        )
+
+    def test_a_changed_number_or_a_missing_pin_fails_the_read(self):
+        out = self.gen()
+        report = coverage(out)
+        report["shipped"] = [
+            s for s in report["shipped"] if s["corner_id"] == "ss_125c_2.97v"
+        ]
+        lib = out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib"
+        text = lib.read_text()
+        lib.write_text(text.replace('values ("8.00");', 'values ("6.00");', 1))
+        rc, said = self.sta(out, report)
+        self.assertEqual(rc, 1)
+        self.assertIn(
+            "ss_125C_2v97: read: CLK high width: OpenSTA used 6.0000, the view states 8.00",
+            said,
+        )
+        # The rising-`D` hold table of `arc_d_zero` (issue #840) is one of the
+        # numbers OpenSTA must use in write mode: 0.80 ns at this corner,
+        # beside `arc_d`'s 0.70 ns for a falling `D`.
+        d = text[text.index("    bus (D)") : text.index("    bus (WEN)")]
+        rising_hold = 'rise_constraint (scalar) {\n          values ("0.80");'
+        self.assertEqual(d.count(rising_hold), 1)
+        lib.write_text(
+            text.replace(d, d.replace(rising_hold, rising_hold.replace("0.80", "0.90")))
+        )
+        rc, said = self.sta(out, report)
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            [line for line in said.splitlines() if "where measured" in line],
+            [
+                "FAIL: ss_125C_2v97: write: D hold rise, where measured: OpenSTA used 0.9000, the view states 0.80"
+            ],
+        )
+        lib.write_text(
+            text.replace(
+                text[text.index("    bus (WEN)") : text.index("    bus (Q)")], ""
+            )
+        )
+        rc, said = self.sta(out, report)
+        self.assertEqual(rc, 1)
+        self.assertIn(
+            "ss_125C_2v97: [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
+            said,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

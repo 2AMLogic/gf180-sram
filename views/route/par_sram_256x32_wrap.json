@@ -1,0 +1,45 @@
+{
+  "_comment": "Issue #855: place and route one sram_256x32 instance, with one standard cell on each of its 107 signal pins, against the committed LEF abstract. Run by views/route/run.sh from the repository root; see views/route/README.md.",
+  "schema": "klt.place_and_route.request/1",
+  "engine": "openroad",
+  "netlist": "sram_256x32_wrap.v",
+  "hdl_toplevel": "sram_256x32_wrap",
+  "pdk": {
+    "cell_library": "gf180mcu_fd_sc_mcu9t5v0",
+    "corner": "tt_025C_3v30",
+    "sweep_corners": ["tt_025C_3v30"]
+  },
+  "floorplan": {
+    "method": "explicit",
+    "die_area_um": [0, 0, 800.8, 750.96],
+    "core_area_um": [10.08, 10.08, 790.72, 740.88],
+    "site": "GF018hv5v_green_sc9"
+  },
+  "io": {
+    "layer_h": "Metal3",
+    "layer_v": "Metal2",
+    "pin_constraints": [
+      { "pins": ["clk", "a[*]", "cen", "gwen", "d[*]", "wen[*]", "q[*]"], "edge": "south" }
+    ]
+  },
+  "macros": [
+    {
+      "instance": "u_sram",
+      "lef": "../sram_256x32.lef",
+      "gds": "../../layout/macro/sram_256x32.gds",
+      "lib": { "tt_025C_3v30": "../liberty/sram_256x32__tt_025C_3v30.lib" },
+      "x_um": 65.52,
+      "y_um": 110.88,
+      "orientation": "R0",
+      "halo": 2.0,
+      "keepout": 10.08
+    }
+  ],
+  "power": { "preset": "gf180mcu_9t_6M" },
+  "constraints": { "clock_port": "clk", "clock_period_ns": 20.0 },
+  "seed": 1,
+  "threads": 2,
+  "stage_timeout_s": 3600,
+  "target_stage": "route",
+  "portable_paths": true
+}

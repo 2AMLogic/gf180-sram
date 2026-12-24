@@ -37,4 +37,4 @@ storage-scheme URI into this repo.
 `artifact:<key>` URIs, rejects any bucket-scheme or cloud-ARN text, and fails if a
 stored object's bytes (by sha256) are also tracked in git. It does not contact
 the broker, so it proves the schema, not the hashes; `klt artifact verify` does
-that. Unit tests: `python3 scripts/tests/test_check_artifact_manifests.py`.
+that. Unit tests: `python3 scripts/ci/test_check_artifact_manifests.py`.

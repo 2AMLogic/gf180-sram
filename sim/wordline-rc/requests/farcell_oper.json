@@ -1,0 +1,634 @@
+{
+  "engine": "ngspice",
+  "decks": [
+    {
+      "id": "oper_ff_-40c_2.97v",
+      "deck": "units/oper_ff_-40c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_-40c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ff_-40c_3.30v",
+      "deck": "units/oper_ff_-40c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_-40c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ff_-40c_3.63v",
+      "deck": "units/oper_ff_-40c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_-40c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ff_25c_2.97v",
+      "deck": "units/oper_ff_25c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_25c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ff_25c_3.30v",
+      "deck": "units/oper_ff_25c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_25c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ff_25c_3.63v",
+      "deck": "units/oper_ff_25c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_25c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ff_125c_2.97v",
+      "deck": "units/oper_ff_125c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_125c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ff_125c_3.30v",
+      "deck": "units/oper_ff_125c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_125c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ff_125c_3.63v",
+      "deck": "units/oper_ff_125c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ff_125c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_-40c_2.97v",
+      "deck": "units/oper_tt_-40c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_-40c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_-40c_3.30v",
+      "deck": "units/oper_tt_-40c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_-40c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_-40c_3.63v",
+      "deck": "units/oper_tt_-40c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_-40c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_25c_2.97v",
+      "deck": "units/oper_tt_25c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_25c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_25c_3.30v",
+      "deck": "units/oper_tt_25c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_25c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_25c_3.63v",
+      "deck": "units/oper_tt_25c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_25c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_125c_2.97v",
+      "deck": "units/oper_tt_125c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_125c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_125c_3.30v",
+      "deck": "units/oper_tt_125c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_125c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_tt_125c_3.63v",
+      "deck": "units/oper_tt_125c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_tt_125c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_-40c_2.97v",
+      "deck": "units/oper_ss_-40c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_-40c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_-40c_3.30v",
+      "deck": "units/oper_ss_-40c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_-40c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_-40c_3.63v",
+      "deck": "units/oper_ss_-40c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_-40c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_25c_2.97v",
+      "deck": "units/oper_ss_25c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_25c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_25c_3.30v",
+      "deck": "units/oper_ss_25c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_25c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_25c_3.63v",
+      "deck": "units/oper_ss_25c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_25c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_125c_2.97v",
+      "deck": "units/oper_ss_125c_2.97v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_125c_2.97v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_125c_3.30v",
+      "deck": "units/oper_ss_125c_3.30v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_125c_3.30v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "oper_ss_125c_3.63v",
+      "deck": "units/oper_ss_125c_3.63v/tb_write_margin_farcell.spice",
+      "timeout_s": 900,
+      "inputs": [
+        {
+          "path": "units/oper_ss_125c_3.63v/.spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "timeout_s": 900
+  },
+  "x_gf180_sram_adapter": {
+    "campaign": "farcell-write-margin",
+    "family": "write-margin",
+    "variant": "oper",
+    "mode": "direct",
+    "testbench": "sim/wordline-rc/testbench/tb_write_margin_farcell.spice",
+    "testbench_sha256": "531ab633c45b7aeb50b36b914e08e9f5cfd69a5c925b752311263f875a3d51e5",
+    "composed_deck_sha256": "bf902344f07c83334f02136184be908b8607f3b4e3e7d467c63051ea15f3eaff",
+    "corners": [
+      "ff_-40c_2.97v",
+      "ff_-40c_3.30v",
+      "ff_-40c_3.63v",
+      "ff_25c_2.97v",
+      "ff_25c_3.30v",
+      "ff_25c_3.63v",
+      "ff_125c_2.97v",
+      "ff_125c_3.30v",
+      "ff_125c_3.63v",
+      "tt_-40c_2.97v",
+      "tt_-40c_3.30v",
+      "tt_-40c_3.63v",
+      "tt_25c_2.97v",
+      "tt_25c_3.30v",
+      "tt_25c_3.63v",
+      "tt_125c_2.97v",
+      "tt_125c_3.30v",
+      "tt_125c_3.63v",
+      "ss_-40c_2.97v",
+      "ss_-40c_3.30v",
+      "ss_-40c_3.63v",
+      "ss_25c_2.97v",
+      "ss_25c_3.30v",
+      "ss_25c_3.63v",
+      "ss_125c_2.97v",
+      "ss_125c_3.30v",
+      "ss_125c_3.63v"
+    ],
+    "corner_count": 27,
+    "spiceinit_sha256": "e1a1d1767609427159244035b5a761f1bf43df653e7cfd0cd40a6f762829dffc",
+    "full_grid": true,
+    "operating_widths": {
+      "ff_-40c_2.97v": "2.9n",
+      "ff_-40c_3.30v": "2.64n",
+      "ff_-40c_3.63v": "2.46n",
+      "ff_125c_2.97v": "4.24n",
+      "ff_125c_3.30v": "3.86n",
+      "ff_125c_3.63v": "3.56n",
+      "ff_25c_2.97v": "3.42n",
+      "ff_25c_3.30v": "3.14n",
+      "ff_25c_3.63v": "2.9n",
+      "ss_-40c_2.97v": "4.02n",
+      "ss_-40c_3.30v": "3.58n",
+      "ss_-40c_3.63v": "3.26n",
+      "ss_125c_2.97v": "5.84n",
+      "ss_125c_3.30v": "5.2n",
+      "ss_125c_3.63v": "4.74n",
+      "ss_25c_2.97v": "4.78n",
+      "ss_25c_3.30v": "4.24n",
+      "ss_25c_3.63v": "3.86n",
+      "tt_-40c_2.97v": "3.38n",
+      "tt_-40c_3.30v": "3.06n",
+      "tt_-40c_3.63v": "2.8n",
+      "tt_125c_2.97v": "4.94n",
+      "tt_125c_3.30v": "4.46n",
+      "tt_125c_3.63v": "4.06n",
+      "tt_25c_2.97v": "4n",
+      "tt_25c_3.30v": "3.62n",
+      "tt_25c_3.63v": "3.32n"
+    },
+    "staged_inputs": [
+      {
+        "path": "design/netlist/bitcell_6t.spice",
+        "sha256": "0aacf0fabbf45867a1add8ff520e44d941375e817262096bbced81fa92a4948c"
+      },
+      {
+        "path": "design/netlist/rowdrv.spice",
+        "sha256": "55784da72e7b07b222f82e44e929e051251e42bac46da2ec84b04ca1e9adee18"
+      },
+      {
+        "path": "sim/wordline-rc/dut/wl_row_64.r15.ported.spice",
+        "sha256": "d6769e0bf6e3b8b05315c932a0b0ea3939348023d2a3a332fceda36747bfe8e4"
+      }
+    ],
+    "units": [
+      {
+        "id": "oper_ff_-40c_2.97v",
+        "corner_id": "ff_-40c_2.97v",
+        "process": "ff",
+        "temp": "-40",
+        "vdd": "2.97",
+        "pulse": "2.9n",
+        "corner_inc_sha256": "736938e50e9a8f64f5b847be91d7b2f7ffb252dcc3b2cc83790994199d278cc5"
+      },
+      {
+        "id": "oper_ff_-40c_3.30v",
+        "corner_id": "ff_-40c_3.30v",
+        "process": "ff",
+        "temp": "-40",
+        "vdd": "3.30",
+        "pulse": "2.64n",
+        "corner_inc_sha256": "19afe22c9875349a77a71383642413a5b609b5c9e0848e27d579332b2475ed0f"
+      },
+      {
+        "id": "oper_ff_-40c_3.63v",
+        "corner_id": "ff_-40c_3.63v",
+        "process": "ff",
+        "temp": "-40",
+        "vdd": "3.63",
+        "pulse": "2.46n",
+        "corner_inc_sha256": "fdd4bc49bcc8d46ec0cda24ccd9fd6fb9a6b87a49c36f9ee904680e5ae61f439"
+      },
+      {
+        "id": "oper_ff_25c_2.97v",
+        "corner_id": "ff_25c_2.97v",
+        "process": "ff",
+        "temp": "25",
+        "vdd": "2.97",
+        "pulse": "3.42n",
+        "corner_inc_sha256": "dce9052f1e0e3fadd6b017bb78e8a5fc4940fa693d7c9a9d99b7145d21fd6919"
+      },
+      {
+        "id": "oper_ff_25c_3.30v",
+        "corner_id": "ff_25c_3.30v",
+        "process": "ff",
+        "temp": "25",
+        "vdd": "3.30",
+        "pulse": "3.14n",
+        "corner_inc_sha256": "48f43f3fd0fb40dea1f18019b19545dc5ad35ef97539ba75b2c9cb24a02e8220"
+      },
+      {
+        "id": "oper_ff_25c_3.63v",
+        "corner_id": "ff_25c_3.63v",
+        "process": "ff",
+        "temp": "25",
+        "vdd": "3.63",
+        "pulse": "2.9n",
+        "corner_inc_sha256": "01fb55290176cff8d24712faaf8575b0afc9c62985e3dc8b06eb6646554ce790"
+      },
+      {
+        "id": "oper_ff_125c_2.97v",
+        "corner_id": "ff_125c_2.97v",
+        "process": "ff",
+        "temp": "125",
+        "vdd": "2.97",
+        "pulse": "4.24n",
+        "corner_inc_sha256": "566f52bcd813c106d2e5ddb98d464a97d6f3297886aa67fb2c85cc004ee698ab"
+      },
+      {
+        "id": "oper_ff_125c_3.30v",
+        "corner_id": "ff_125c_3.30v",
+        "process": "ff",
+        "temp": "125",
+        "vdd": "3.30",
+        "pulse": "3.86n",
+        "corner_inc_sha256": "81e88c1b1ea2e4fddac3347b677e09a06c3be5ec94f19ba379e3546faa900352"
+      },
+      {
+        "id": "oper_ff_125c_3.63v",
+        "corner_id": "ff_125c_3.63v",
+        "process": "ff",
+        "temp": "125",
+        "vdd": "3.63",
+        "pulse": "3.56n",
+        "corner_inc_sha256": "5c265fa6271d55c7a0b620bd06fe16fccca7d4b441fe342075060f6748d43f96"
+      },
+      {
+        "id": "oper_tt_-40c_2.97v",
+        "corner_id": "tt_-40c_2.97v",
+        "process": "tt",
+        "temp": "-40",
+        "vdd": "2.97",
+        "pulse": "3.38n",
+        "corner_inc_sha256": "25753dbcf326964e360ce643621f283f952ad347e4dd93f79b16b8a5b0d94271"
+      },
+      {
+        "id": "oper_tt_-40c_3.30v",
+        "corner_id": "tt_-40c_3.30v",
+        "process": "tt",
+        "temp": "-40",
+        "vdd": "3.30",
+        "pulse": "3.06n",
+        "corner_inc_sha256": "1663b84ae6bbd36e778d67ec7f82cf56eff7dcaa04fcca5f903271c3a27805ea"
+      },
+      {
+        "id": "oper_tt_-40c_3.63v",
+        "corner_id": "tt_-40c_3.63v",
+        "process": "tt",
+        "temp": "-40",
+        "vdd": "3.63",
+        "pulse": "2.8n",
+        "corner_inc_sha256": "af55f791fbb6d5424320125dac8037e75c25d2151c07f811feea91293dc05bb5"
+      },
+      {
+        "id": "oper_tt_25c_2.97v",
+        "corner_id": "tt_25c_2.97v",
+        "process": "tt",
+        "temp": "25",
+        "vdd": "2.97",
+        "pulse": "4n",
+        "corner_inc_sha256": "743869ad4739203c1334fc7a812d7103c65ccdec796587be165135d5da76250e"
+      },
+      {
+        "id": "oper_tt_25c_3.30v",
+        "corner_id": "tt_25c_3.30v",
+        "process": "tt",
+        "temp": "25",
+        "vdd": "3.30",
+        "pulse": "3.62n",
+        "corner_inc_sha256": "8c8dde38e9bd7308016af75f2a6a67ac2e8fa387fa253c5c9b386e82107ca5c0"
+      },
+      {
+        "id": "oper_tt_25c_3.63v",
+        "corner_id": "tt_25c_3.63v",
+        "process": "tt",
+        "temp": "25",
+        "vdd": "3.63",
+        "pulse": "3.32n",
+        "corner_inc_sha256": "5841855dbb5eaec0af3ed361e9592802f5e5a166990131b997d0bdfbe031fa46"
+      },
+      {
+        "id": "oper_tt_125c_2.97v",
+        "corner_id": "tt_125c_2.97v",
+        "process": "tt",
+        "temp": "125",
+        "vdd": "2.97",
+        "pulse": "4.94n",
+        "corner_inc_sha256": "4bff94f869b7e02467ed31453b386537e808a3e1f57ea82a9bdd3e77d19017a6"
+      },
+      {
+        "id": "oper_tt_125c_3.30v",
+        "corner_id": "tt_125c_3.30v",
+        "process": "tt",
+        "temp": "125",
+        "vdd": "3.30",
+        "pulse": "4.46n",
+        "corner_inc_sha256": "5ed725593dc39d6618728ad217b88029af376e6b63207638c73f715a9de64f48"
+      },
+      {
+        "id": "oper_tt_125c_3.63v",
+        "corner_id": "tt_125c_3.63v",
+        "process": "tt",
+        "temp": "125",
+        "vdd": "3.63",
+        "pulse": "4.06n",
+        "corner_inc_sha256": "5414e5f67e7b97eff73a5f822f1e4638b0ab3b872a8c649f8c8c07970ec7cf94"
+      },
+      {
+        "id": "oper_ss_-40c_2.97v",
+        "corner_id": "ss_-40c_2.97v",
+        "process": "ss",
+        "temp": "-40",
+        "vdd": "2.97",
+        "pulse": "4.02n",
+        "corner_inc_sha256": "b432028a3ccc86396b26bd9cd49dfcbed73caf97aecb8e06f5151ef096da1490"
+      },
+      {
+        "id": "oper_ss_-40c_3.30v",
+        "corner_id": "ss_-40c_3.30v",
+        "process": "ss",
+        "temp": "-40",
+        "vdd": "3.30",
+        "pulse": "3.58n",
+        "corner_inc_sha256": "6ea8dcc10d87bc6b2bd5804695694d2c0f489982ee6558d79373293c9b614e58"
+      },
+      {
+        "id": "oper_ss_-40c_3.63v",
+        "corner_id": "ss_-40c_3.63v",
+        "process": "ss",
+        "temp": "-40",
+        "vdd": "3.63",
+        "pulse": "3.26n",
+        "corner_inc_sha256": "f91c6b6cfa327b388548b0c4ab6fcc98ddbcf035d1cfaf968503ee6305a66a9f"
+      },
+      {
+        "id": "oper_ss_25c_2.97v",
+        "corner_id": "ss_25c_2.97v",
+        "process": "ss",
+        "temp": "25",
+        "vdd": "2.97",
+        "pulse": "4.78n",
+        "corner_inc_sha256": "cd60df62e8934a81e9a583be1090b5343d38cbad8121023142fb03ded0cb2cf4"
+      },
+      {
+        "id": "oper_ss_25c_3.30v",
+        "corner_id": "ss_25c_3.30v",
+        "process": "ss",
+        "temp": "25",
+        "vdd": "3.30",
+        "pulse": "4.24n",
+        "corner_inc_sha256": "8e9db4aefe11be6daa36ba52dff7e0730e2b850ecac4d50302f0aaf889459aa4"
+      },
+      {
+        "id": "oper_ss_25c_3.63v",
+        "corner_id": "ss_25c_3.63v",
+        "process": "ss",
+        "temp": "25",
+        "vdd": "3.63",
+        "pulse": "3.86n",
+        "corner_inc_sha256": "86aa84987b4cdd1523bc5f2ddef1e683f92890eb9659d8a05e1713e06da007e0"
+      },
+      {
+        "id": "oper_ss_125c_2.97v",
+        "corner_id": "ss_125c_2.97v",
+        "process": "ss",
+        "temp": "125",
+        "vdd": "2.97",
+        "pulse": "5.84n",
+        "corner_inc_sha256": "fbd296e317f4e357fd9b7f064813cda9b1550b40116d3d94f9f1207a375008f1"
+      },
+      {
+        "id": "oper_ss_125c_3.30v",
+        "corner_id": "ss_125c_3.30v",
+        "process": "ss",
+        "temp": "125",
+        "vdd": "3.30",
+        "pulse": "5.2n",
+        "corner_inc_sha256": "84958b182b45aa5f5d9b002e6b2355f43d10ba719f5fe4b5c3eaa584ae023485"
+      },
+      {
+        "id": "oper_ss_125c_3.63v",
+        "corner_id": "ss_125c_3.63v",
+        "process": "ss",
+        "temp": "125",
+        "vdd": "3.63",
+        "pulse": "4.74n",
+        "corner_inc_sha256": "7fb3ab9e453f1606a784d1b6bbd8d84255f296ab6e17f4f13b1965b5e92effa0"
+      }
+    ]
+  }
+}

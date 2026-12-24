@@ -19,23 +19,20 @@
 # checklist and item 11's grading rules itself, so no `--tiers-doc` is
 # passed and the report's `source_doc` is the bundled checklist. Grading
 # with the same distribution CI grades with (.github/workflows/ci.yml
-# `signoff` job) is what makes the committed report byte-reproducible;
-# keep this pin and that pin in sync.
+# `signoff` job) is what makes the committed report byte-reproducible.
 set -euo pipefail
-
-# Keep in sync with the `signoff` job's pip install in
-# .github/workflows/ci.yml.
-KLT_VERSION="0.8.0"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+
+KLT_VERSION="$(cat "$ROOT/signoff/klt-version")"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 # 0. The grading venv (the pinned registry wheel, which also brings the
-#    `klayout` module the layout generator needs). Created first because
-#    step 1b regenerates the array GDS with it.
+#    `klayout` module the layout generators need). Created first because
+#    step 1b regenerates the array and macro GDS with it.
 python3 -m venv "$WORK/venv"
 "$WORK/venv/bin/pip" install --quiet "klayout-tools==$KLT_VERSION"
 
@@ -45,8 +42,8 @@ python3 -m venv "$WORK/venv"
 #    names either one `source` file (item 8) or an anchored
 #    `provenance.input.paths` set (items 1, 9, 10), whose combined digest is
 #    klt's input_set_digest: sha256 over "<hex>  <path>\n" lines sorted
-#    bytewise by path. The block manifest pins the same hash (the wrapper's
-#    own provenance.input.content_hash).
+#    bytewise by path. The block manifest picks the refreshed hash up in
+#    step 1c.
 python3 - <<'EOF'
 import hashlib
 import json
@@ -64,8 +61,6 @@ def sha(path):
     return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
 
 
-manifest_path = pathlib.Path("signoff/block-manifest.json")
-manifest = json.loads(manifest_path.read_text())
 for item, wrapper in wrappers.items():
     path = pathlib.Path(wrapper)
     doc = json.loads(path.read_text())
@@ -82,86 +77,90 @@ for item, wrapper in wrappers.items():
         digest = sha(doc["source"])
     input_block["content_hash"] = f"sha256:{digest}"
     path.write_text(json.dumps(doc, indent=2) + "\n")
-    assert manifest["evidence"][item]["file"] == wrapper
-    manifest["evidence"][item]["content_hash"] = f"sha256:{digest}"
-manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 EOF
 
-# 1b. Item 2 (Layout) cites layout/layout.signoff.json, an artifact-anchored
-#     generic envelope binding the committed array GDS. Its regeneration claim
-#     is minted here from a real run: the generator writes into the $WORK
-#     scratch dir and the *regenerated* output is what gets hashed, never the
-#     committed file, so the claim cannot be self-fulfilling. If the generator
-#     stops reproducing the committed stream byte-for-byte, regenerated_hash
-#     differs from the bound input hash and the grader reports stale_artifact.
-#     `generator` is echoed by klt, never executed by it.
+# 1b. Item 2 (Layout) cites layout/macro/layout.signoff.json, an
+#     artifact-anchored generic envelope binding the committed macro GDS
+#     (issue #946 re-based the verdict of record on the assembled macro:
+#     spec/t1-verdict-scope-decision.md). Its regeneration claim is minted
+#     here from a real run: the generator writes into the $WORK scratch dir
+#     (through its own -o) and the *regenerated* output is what gets hashed,
+#     never the committed file, so the claim cannot be self-fulfilling. If
+#     the generator stops reproducing the committed stream byte-for-byte,
+#     regenerated_hash differs from the bound input hash and the grader
+#     reports stale_artifact. `generator` is echoed by klt, never executed
+#     by it.
+#     The array envelope layout/layout.signoff.json (issue #284) is no longer
+#     cited by the manifest; its claim is still minted the same way, so the
+#     file stays a true record of the array generator it names.
 "$WORK/venv/bin/python" layout/sram_256x32/generate.py -o "$WORK/regen_array.gds" >/dev/null
-python3 - "$WORK/regen_array.gds" <<'EOF'
+"$WORK/venv/bin/python" layout/macro/generate.py -o "$WORK/regen_macro.gds" >/dev/null
+python3 - "$WORK" <<'EOF'
 import hashlib
 import json
 import pathlib
 import sys
 
-regen = f"sha256:{hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()}"
-gds = "layout/sram_256x32/sram_256x32_array.gds"
-committed = f"sha256:{hashlib.sha256(pathlib.Path(gds).read_bytes()).hexdigest()}"
+work = pathlib.Path(sys.argv[1])
 
-path = pathlib.Path("layout/layout.signoff.json")
-doc = json.loads(path.read_text())
-doc["provenance"]["input"] = {"path": gds, "content_hash": committed}
-doc["provenance"]["regeneration"] = {
-    "generator": "python3 layout/sram_256x32/generate.py",
-    "regenerated_hash": regen,
+
+def sha(path):
+    return f"sha256:{hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()}"
+
+
+# envelope -> (bound GDS, generator command, scratch output of the run above)
+envelopes = {
+    "layout/macro/layout.signoff.json": (
+        "layout/macro/sram_256x32.gds",
+        "python3 layout/macro/generate.py",
+        "regen_macro.gds",
+    ),
+    "layout/layout.signoff.json": (
+        "layout/sram_256x32/sram_256x32_array.gds",
+        "python3 layout/sram_256x32/generate.py",
+        "regen_array.gds",
+    ),
 }
-path.write_text(json.dumps(doc, indent=2) + "\n")
+for envelope, (gds, generator, regen_name) in envelopes.items():
+    path = pathlib.Path(envelope)
+    doc = json.loads(path.read_text())
+    doc["provenance"]["input"] = {"path": gds, "content_hash": sha(gds)}
+    doc["provenance"]["regeneration"] = {
+        "generator": generator,
+        "regenerated_hash": sha(work / regen_name),
+    }
+    path.write_text(json.dumps(doc, indent=2) + "\n")
+EOF
+
+# 1c. Re-pin every manifest citation from the cited file's own
+#     provenance.input.content_hash (per part for item 11's list), so a
+#     re-minted report is never re-pinned by hand: the manifest only ever
+#     relays a pin the cited file already records. A cited file that records
+#     none (item 6's yield report) is left as it is.
+python3 - <<'EOF'
+import json
+import pathlib
 
 manifest_path = pathlib.Path("signoff/block-manifest.json")
 manifest = json.loads(manifest_path.read_text())
-assert manifest["evidence"]["2"]["file"] == "layout/layout.signoff.json"
-manifest["evidence"]["2"]["content_hash"] = committed
+for entry in manifest["evidence"].values():
+    for citation in entry if isinstance(entry, list) else [entry]:
+        cited = json.loads(pathlib.Path(citation["file"]).read_text())
+        provenance = cited.get("provenance") or {}
+        own_pin = (provenance.get("input") or {}).get("content_hash")
+        if own_pin:
+            citation["content_hash"] = own_pin
 manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 EOF
 
-# 2. Grade the block manifest with the pinned registry wheel. Exit code 3 is
-#    `klt signoff`'s documented "ran successfully, but at least one T1 item
-#    is unmet" -- expected for this block today -- so only the other exit
-#    codes (1 = bad manifest/unparseable doc, 2 = usage error) are failures.
-
-# The *identity* of the grading build matters as much as its version string:
-# a `uv tool install git+...` snapshot or a full-checkout install of the
-# same version can grade differently (observed live under the old 0.5.0
-# pin: an 11-item-era full-repo install under the name "0.5.0"). The
-# released registry wheel reports the git tag it was built from -- assert it.
-python3 - "$WORK" "$KLT_VERSION" <<'EOF'
-import json
-import subprocess
-import sys
-
-venv_bin, version = sys.argv[1], sys.argv[2]
-info = json.loads(subprocess.run(
-    [f"{venv_bin}/venv/bin/klt", "version", "--format", "json"],
-    capture_output=True, text=True, check=True).stdout)
-if info.get("package_version") != version or info.get("git_tag") != f"v{version}" \
-        or info.get("is_release") is not True:
-    print(f"FATAL: grading klt is not the released {version} registry wheel -- "
-          f"got package_version={info.get('package_version')} "
-          f"git_tag={info.get('git_tag')} is_release={info.get('is_release')}. "
-          "A same-version snapshot/full-checkout install grades differently "
-          "(e.g. its bundled checklist or grading rules may differ from "
-          "the release's); refusing to grade with it.", file=sys.stderr)
-    sys.exit(1)
-EOF
-
-set +e
-"$WORK/venv/bin/klt" signoff \
-    --manifest signoff/block-manifest.json \
-    --format json > signoff/signoff-report.json
-SIGNOFF_RC=$?
-set -e
-if [ "$SIGNOFF_RC" -ne 0 ] && [ "$SIGNOFF_RC" -ne 3 ]; then
-    echo "FATAL: klt signoff exited $SIGNOFF_RC (not a rendered tier report)" >&2
-    exit "$SIGNOFF_RC"
-fi
+# 2. Grade the block manifest with the pinned registry wheel. The release
+#    identity check (package version, v<version> tag, strict Boolean
+#    is_release) and the grading invocation (exit 0/3 = rendered report) are
+#    the one contract shared with CI, scripts/ci/signoff_grader.py. The report
+#    lands in $WORK first, so a failed grade never truncates the committed one.
+python3 "$ROOT/scripts/ci/signoff_grader.py" --klt "$WORK/venv/bin/klt" \
+    > "$WORK/signoff-report.json"
+mv "$WORK/signoff-report.json" signoff/signoff-report.json
 
 python3 - "$KLT_VERSION" <<'EOF'
 import json

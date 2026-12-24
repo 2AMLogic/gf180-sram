@@ -1,46 +1,48 @@
 # Work Plan
 
-Prioritized roadmap generated automatically from current GitHub label state by
-the Guide role's document maintenance phase. Everything between the markers
-below is machine-generated and overwritten wholesale on each update; do not
-hand-edit that region.
+Loom Guide generates this backlog snapshot from GitHub labels. Each update
+replaces the section between the markers. For project milestones and priorities,
+see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
+_Generated: 2026-12-23T17:03:15Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
-Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a human merge decision is missing.
+Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#264**: feat: store new evidence bytes in the artifact store, commit manifests only
-- **#273**: chore(pdk): default remaining scripts to ~/.ciel and add dated re-pin entries
-- **#289**: fix(sim): find repo root by .git marker instead of parents[2]
+- **#949**: docs: record chip-level density closure with a fill-area estimate *(held: champion merge-risk hold)*
 
 ## Very Important
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-_None._
+- **#939**: Re-collect macro timing and minimum clock pulse on the committed netlist and regenerate the Liberty views
 
 ## Important
 
 `loom:important`; taken before unlabelled work.
 
-- **#173**: Re-pin open_pdks to f6eeac7 (ciel) — fleet retires volare c6d73a3
-- **#230**: Retire hand-rolled local ngspice corner/MC grid launchers in favour of klt sim
-- **#247**: Assemble the sram_256x32 macro GDS with pins, macro DRC and LVS
+- **#861**: Record chip-level density closure and the integrator obligations for the macro (8 native-deck density violations)
 
 ## Ready
 
-Human-approved issues ready for implementation (`loom:issue`).
+Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#230**: Retire hand-rolled local ngspice corner/MC grid launchers in favour of klt sim
+_None._
+
+## Issues with Open PRs (Not Dispatchable)
+
+`loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
+
+_None._
 
 ## In Progress
 
 Issues currently being built (`loom:building`).
 
-- **#173**: Re-pin open_pdks to f6eeac7 (ciel) — fleet retires volare c6d73a3
 - **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-- **#287**: Signoff scripts default repo root to parents[2], wrong if relocated deeper than sim/lib/
+- **#861**: Record chip-level density closure and the integrator obligations for the macro (8 native-deck density violations)
+- **#939**: Re-collect macro timing and minimum clock pulse on the committed netlist and regenerate the Liberty views
 
 ## PRs Awaiting Review
 
@@ -50,28 +52,25 @@ _None._
 
 ## Approved (Awaiting Merge)
 
-PRs that passed review and are queued for Champion auto-merge (`loom:pr`).
+PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#264**: feat: store new evidence bytes in the artifact store, commit manifests only
-- **#273**: chore(pdk): default remaining scripts to ~/.ciel and add dated re-pin entries
-- **#289**: fix(sim): find repo root by .git marker instead of parents[2]
+- **#949**: docs: record chip-level density closure with a fill-area estimate — closes #861 *(held: champion merge-risk hold)*
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#160**: T1 item 6: make the klt yield report's samples path resolve from any working directory *(curated)*
-- **#173**: Re-pin open_pdks to f6eeac7 (ciel) — fleet retires volare c6d73a3 *(curated)*
-- **#206**: Assemble macro-level GDS with ratified pins; macro DRC and LVS *(curated)*
-- **#230**: Retire hand-rolled local ngspice corner/MC grid launchers in favour of klt sim *(curated)*
-- **#247**: Assemble the sram_256x32 macro GDS with pins, macro DRC and LVS *(curated)*
 - **#262**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact) *(curated)*
-- **#285**: T1 item 4 (LVS): re-run array LVS under pinned klt 0.8.0 so its input binds a committed file (input_verified is null) *(curated)*
-- **#287**: Signoff scripts default repo root to parents[2], wrong if relocated deeper than sim/lib/ *(curated)*
+- **#285**: T1 item 4 (LVS): re-run array LVS under pinned klt 0.8.0 so its input binds a committed file (input_verified is null) *(curated)* *(held)*
+- **#861**: Record chip-level density closure and the integrator obligations for the macro (8 native-deck density violations) *(curated)*
+- **#939**: Re-collect macro timing and minimum clock pulse on the committed netlist and regenerate the Liberty views *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-- **#252**: Consolidate duplicated layout-generator helpers (_load, save_options) *(hermit)*
+- **#958**: Include the one checked-in macro DUT netlist from the timing and pulse-width decks and drop the two copies *(hermit)* *(held)*
+- **#986**: Drop the unread full-array extraction (step 7) from the layout self-check *(hermit)* *(held)*
+- **#991**: Drop the unused --key and --limit-min overrides from mc-reduce *(hermit)* *(held)*
+- **#992**: Remove the Liberty checker's two test-only entry points (validate_out_dir, check_fresh) *(hermit)* *(held)*
 
 ## Epics
 
@@ -81,14 +80,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
-| Very important | 0 |
-| Important | 3 |
-| Ready (`loom:issue`) | 1 |
+| Operator merge-risk holds | 1 |
+| Very important | 1 |
+| Important | 1 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 3 |
+| Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 3 |
-| Curated | 8 |
-| Architect / Hermit proposals | 1 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 4 |
+| Architect / Hermit proposals | 4 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

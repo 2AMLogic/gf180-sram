@@ -4,7 +4,7 @@ DIVIDERCHAR "/" ;
 
 MACRO sram_256x32_array
   CLASS BLOCK ;
-  FOREIGN sram_256x32_array 0 0 ;
+  FOREIGN sram_256x32_array 0.0000 0.0000 ;
   ORIGIN 0 0 ;
   SIZE 143.1500 BY 1382.4000 ;
   PIN BL0

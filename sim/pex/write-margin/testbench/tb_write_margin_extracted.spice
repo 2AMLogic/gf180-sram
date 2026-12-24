@@ -15,6 +15,8 @@
 .include './corner.inc'
 
 VVDD VDD 0 DC VDDC
+* Ties the DUT's `VSS` pin to ground -- see ./tb_write_margin_schematic.spice.
+VVSS VSS 0 DC 0
 
 * See ./tb_write_margin_schematic.spice's header for why this is needed on
 * the extracted leg (an internal, un-pinned `vsubs` substrate-coupling

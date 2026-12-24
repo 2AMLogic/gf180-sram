@@ -1,8 +1,14 @@
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "engine": "klayout",
-  "layout": "layout/periphery/control/sram_ctrl.gds",
-  "reference": "design/netlist/sram_ctrl.spice",
+  "layout": {
+    "path": "layout/periphery/control/sram_ctrl.gds",
+    "scope": "repo"
+  },
+  "reference": {
+    "path": "design/netlist/sram_ctrl.spice",
+    "scope": "repo"
+  },
   "top": "sram_ctrl",
   "reference_top": "SRAM_CTRL",
   "reference_conversion": {
@@ -14,7 +20,7 @@
   "options": {
     "combine_devices": false,
     "combine_devices_per_circuit": null,
-    "combine_devices_max_attempts": 5,
+    "combine_devices_max_attempts": 25,
     "flatten_layout": false,
     "flatten_reference": true,
     "netgen_setup": null,
@@ -24,6 +30,7 @@
     "anchor_top_level_pins": null,
     "strict_top_level_pin_count": false,
     "compare_mos_flavour": false,
+    "ignore_mos_bulk": false,
     "supply_nets": [
       "GND",
       "VCC",
@@ -32,7 +39,8 @@
       "VPWR",
       "VSS"
     ],
-    "finfet_bulk": null
+    "finfet_bulk": null,
+    "normalize_stacks": false
   },
   "hints_applied": null,
   "constant_nets_applied": null,
@@ -45,6 +53,9 @@
     "instance_count": 0,
     "expected_nets": null,
     "unchecked_expected_pins": [],
+    "excluded_pins": [],
+    "well_pin_method": null,
+    "substrate_pin_method": null,
     "findings": [],
     "finding_count": 0
   },
@@ -53,10 +64,73 @@
     "reason": null,
     "device_classes": [],
     "device_count": 0,
+    "inspected_count": 356,
     "findings": [],
     "finding_count": 0
   },
-  "device_parameter_coverage": [],
+  "top_level_pin_anchoring": {
+    "enabled": false,
+    "anchored_pin_count": 0
+  },
+  "device_parameter_coverage": [
+    {
+      "class": "nfet",
+      "device_kind": "mos",
+      "layout_devices": 178,
+      "reference_devices": 178,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    },
+    {
+      "class": "pfet",
+      "device_kind": "mos",
+      "layout_devices": 178,
+      "reference_devices": 178,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    }
+  ],
+  "mismatches_omitted": false,
   "mismatch_count": 2,
   "error_count": 0,
   "category_counts": {
@@ -76,11 +150,22 @@
       "matched": 356
     },
     "pins": {
-      "layout": 35,
-      "reference": 35,
-      "matched": 35
+      "layout": 34,
+      "reference": 34,
+      "matched": 34
     }
   },
+  "pin_set_difference": {
+    "deck_synthesized_layout_pins": [],
+    "layout_only_pins": [],
+    "layout_only_pins_count": 0,
+    "layout_only_pins_truncated": false,
+    "reference_only_pins": [],
+    "reference_only_pins_count": 0,
+    "reference_only_pins_truncated": false
+  },
+  "ignored_layers": [],
+  "warnings": [],
   "device_classes": [
     "nfet",
     "pfet",
@@ -100,23 +185,35 @@
     "cap_pmos_06v0_b",
     "resistor",
     "diode_nd2ps_06v0",
-    "diode_pd2nw_06v0"
+    "diode_pd2nw_06v0",
+    "diode_nd2ps_03v3",
+    "diode_pd2nw_03v3",
+    "sc_diode"
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.12",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "6a4a01b0c6870d90d3565bee8071efda0a14a93d06666b06dbb13a8ca9527e92",
-    "reference_sha256": "ac64d49ea6b53c80cd1f5913ff69df9b61082e39944abdba0931b9108f5d9962",
+    "layout_sha256": "7a220404078cacbce11e1a58e0f9d7d65b58b5483147a51dc86e29f30445796d",
+    "reference_sha256": "f9152adc0c6fdaf549f0f2c08b9c223c8deac893f7fd686885311e4618ae89d2",
+    "reference_netlist_closure": [
+      {
+        "path": "design/netlist/sram_ctrl.spice",
+        "scope": "repo",
+        "sha256": "f9152adc0c6fdaf549f0f2c08b9c223c8deac893f7fd686885311e4618ae89d2"
+      }
+    ],
     "extracted_netlist": null
   },
   "provenance": {
-    "klt_version": "0.7.1.dev2397+ge984d6a9bbb5",
-    "klayout_version": "0.30.12",
+    "klt_version": "0.10.11.dev116+g72919b52fe22",
+    "klt_git_commit": "72919b52fe224268ca88fc8307cce7d5667628fd",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@72919b52fe224268ca88fc8307cce7d5667628fd",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
+      "content_hash": "sha256:51626a28a93bbd1af90cb9d1192bbff85cb3d090e713038301eed79ed408b334",
       "released": false,
       "options": {
         "metal_top": "9K",
@@ -131,7 +228,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:6a4a01b0c6870d90d3565bee8071efda0a14a93d06666b06dbb13a8ca9527e92",
+      "content_hash": "sha256:7a220404078cacbce11e1a58e0f9d7d65b58b5483147a51dc86e29f30445796d",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -171,857 +268,3935 @@
   "net_correspondence": [
     {
       "layout": "A0",
+      "layout_id": 91,
+      "layout_structural_id": "$253.s,$75.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.885,
+          "bottom": 113.64,
+          "right": 6.105,
+          "top": 113.86
+        }
+      },
       "reference": "A0",
+      "reference_id": 0,
+      "reference_structural_id": "XFA0.XTM.N.d,XFA0.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "A1",
+      "layout_id": 0,
+      "layout_structural_id": "$269.s,$91.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 23.435,
+          "bottom": 113.64,
+          "right": 23.655,
+          "top": 113.86
+        }
+      },
       "reference": "A1",
+      "reference_id": 1,
+      "reference_structural_id": "XFA1.XTM.N.d,XFA1.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "A2",
+      "layout_id": 109,
+      "layout_structural_id": "$101.s,$279.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.885,
+          "bottom": 125.34,
+          "right": 6.105,
+          "top": 125.56
+        }
+      },
       "reference": "A2",
+      "reference_id": 2,
+      "reference_structural_id": "XFA2.XTM.N.d,XFA2.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "A3",
+      "layout_id": 6,
+      "layout_structural_id": "$111.s,$289.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 23.435,
+          "bottom": 125.34,
+          "right": 23.655,
+          "top": 125.56
+        }
+      },
       "reference": "A3",
+      "reference_id": 3,
+      "reference_structural_id": "XFA3.XTM.N.d,XFA3.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "A4",
+      "layout_id": 125,
+      "layout_structural_id": "$121.s,$299.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.885,
+          "bottom": 137.04,
+          "right": 6.105,
+          "top": 137.26
+        }
+      },
       "reference": "A4",
+      "reference_id": 4,
+      "reference_structural_id": "XFA4.XTM.N.d,XFA4.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "A5",
+      "layout_id": 1,
+      "layout_structural_id": "$131.s,$309.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 23.435,
+          "bottom": 137.04,
+          "right": 23.655,
+          "top": 137.26
+        }
+      },
       "reference": "A5",
+      "reference_id": 5,
+      "reference_structural_id": "XFA5.XTM.N.d,XFA5.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "A6",
+      "layout_id": 144,
+      "layout_structural_id": "$141.s,$319.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.885,
+          "bottom": 148.74,
+          "right": 6.105,
+          "top": 148.96
+        }
+      },
       "reference": "A6",
+      "reference_id": 6,
+      "reference_structural_id": "XFA6.XTM.N.d,XFA6.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "A7",
+      "layout_id": 2,
+      "layout_structural_id": "$151.s,$329.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 23.435,
+          "bottom": 148.74,
+          "right": 23.655,
+          "top": 148.96
+        }
+      },
       "reference": "A7",
+      "reference_id": 7,
+      "reference_structural_id": "XFA7.XTM.N.d,XFA7.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aq0",
+      "layout_id": 96,
+      "layout_structural_id": "$264.s,$265.g,$86.s,$87.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.855,
+          "bottom": 113.32,
+          "right": 17.235,
+          "top": 120.03
+        }
+      },
       "reference": "AQ0",
+      "reference_id": 11,
+      "reference_structural_id": "XFA0.XNS.N.d,XFA0.XNS.P.d,XFA0.XSF.N.g,XFA0.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aq1",
+      "layout_id": 103,
+      "layout_structural_id": "$274.s,$275.g,$96.s,$97.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 34.405,
+          "bottom": 113.32,
+          "right": 34.785,
+          "top": 120.03
+        }
+      },
       "reference": "AQ1",
+      "reference_id": 12,
+      "reference_structural_id": "XFA1.XNS.N.d,XFA1.XNS.P.d,XFA1.XSF.N.g,XFA1.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aq2",
+      "layout_id": 113,
+      "layout_structural_id": "$106.s,$107.g,$284.s,$285.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.855,
+          "bottom": 125.02,
+          "right": 17.235,
+          "top": 131.73
+        }
+      },
       "reference": "AQ2",
+      "reference_id": 13,
+      "reference_structural_id": "XFA2.XNS.N.d,XFA2.XNS.P.d,XFA2.XSF.N.g,XFA2.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aq3",
+      "layout_id": 120,
+      "layout_structural_id": "$116.s,$117.g,$294.s,$295.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 34.405,
+          "bottom": 125.02,
+          "right": 34.785,
+          "top": 131.73
+        }
+      },
       "reference": "AQ3",
+      "reference_id": 14,
+      "reference_structural_id": "XFA3.XNS.N.d,XFA3.XNS.P.d,XFA3.XSF.N.g,XFA3.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aq4",
+      "layout_id": 131,
+      "layout_structural_id": "$126.s,$127.g,$304.s,$305.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.855,
+          "bottom": 136.72,
+          "right": 17.235,
+          "top": 143.43
+        }
+      },
       "reference": "AQ4",
+      "reference_id": 15,
+      "reference_structural_id": "XFA4.XNS.N.d,XFA4.XNS.P.d,XFA4.XSF.N.g,XFA4.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aq5",
+      "layout_id": 137,
+      "layout_structural_id": "$136.s,$137.g,$314.s,$315.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 34.405,
+          "bottom": 136.72,
+          "right": 34.785,
+          "top": 143.43
+        }
+      },
       "reference": "AQ5",
+      "reference_id": 16,
+      "reference_structural_id": "XFA5.XNS.N.d,XFA5.XNS.P.d,XFA5.XSF.N.g,XFA5.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aq6",
+      "layout_id": 148,
+      "layout_structural_id": "$146.s,$147.g,$324.s,$325.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.855,
+          "bottom": 148.42,
+          "right": 17.235,
+          "top": 155.13
+        }
+      },
       "reference": "AQ6",
+      "reference_id": 17,
+      "reference_structural_id": "XFA6.XNS.N.d,XFA6.XNS.P.d,XFA6.XSF.N.g,XFA6.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aq7",
+      "layout_id": 155,
+      "layout_structural_id": "$156.s,$157.g,$334.s,$335.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 34.405,
+          "bottom": 148.42,
+          "right": 34.785,
+          "top": 155.13
+        }
+      },
       "reference": "AQ7",
+      "reference_id": 18,
+      "reference_structural_id": "XFA7.XNS.N.d,XFA7.XNS.P.d,XFA7.XSF.N.g,XFA7.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aqb0",
+      "layout_id": 97,
+      "layout_structural_id": "$265.d,$266.s,$87.d,$88.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 17.585,
+          "bottom": 113.64,
+          "right": 17.805,
+          "top": 113.86
+        }
+      },
       "reference": "AQB0",
+      "reference_id": 19,
+      "reference_structural_id": "XFA0.XSF.N.d,XFA0.XSF.P.d,XFA0.XTSF.N.d,XFA0.XTSF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aqb1",
+      "layout_id": 104,
+      "layout_structural_id": "$275.d,$276.s,$97.d,$98.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 35.135,
+          "bottom": 113.64,
+          "right": 35.355,
+          "top": 113.86
+        }
+      },
       "reference": "AQB1",
+      "reference_id": 20,
+      "reference_structural_id": "XFA1.XSF.N.d,XFA1.XSF.P.d,XFA1.XTSF.N.d,XFA1.XTSF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aqb2",
+      "layout_id": 114,
+      "layout_structural_id": "$107.d,$108.s,$285.d,$286.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 17.585,
+          "bottom": 125.34,
+          "right": 17.805,
+          "top": 125.56
+        }
+      },
       "reference": "AQB2",
+      "reference_id": 21,
+      "reference_structural_id": "XFA2.XSF.N.d,XFA2.XSF.P.d,XFA2.XTSF.N.d,XFA2.XTSF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aqb3",
+      "layout_id": 121,
+      "layout_structural_id": "$117.d,$118.s,$295.d,$296.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 35.135,
+          "bottom": 125.34,
+          "right": 35.355,
+          "top": 125.56
+        }
+      },
       "reference": "AQB3",
+      "reference_id": 22,
+      "reference_structural_id": "XFA3.XSF.N.d,XFA3.XSF.P.d,XFA3.XTSF.N.d,XFA3.XTSF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aqb4",
+      "layout_id": 130,
+      "layout_structural_id": "$127.d,$128.s,$305.d,$306.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 17.585,
+          "bottom": 137.04,
+          "right": 17.805,
+          "top": 137.26
+        }
+      },
       "reference": "AQB4",
+      "reference_id": 23,
+      "reference_structural_id": "XFA4.XSF.N.d,XFA4.XSF.P.d,XFA4.XTSF.N.d,XFA4.XTSF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aqb5",
+      "layout_id": 138,
+      "layout_structural_id": "$137.d,$138.s,$315.d,$316.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 35.135,
+          "bottom": 137.04,
+          "right": 35.355,
+          "top": 137.26
+        }
+      },
       "reference": "AQB5",
+      "reference_id": 24,
+      "reference_structural_id": "XFA5.XSF.N.d,XFA5.XSF.P.d,XFA5.XTSF.N.d,XFA5.XTSF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aqb6",
+      "layout_id": 149,
+      "layout_structural_id": "$147.d,$148.s,$325.d,$326.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 17.585,
+          "bottom": 148.74,
+          "right": 17.805,
+          "top": 148.96
+        }
+      },
       "reference": "AQB6",
+      "reference_id": 25,
+      "reference_structural_id": "XFA6.XSF.N.d,XFA6.XSF.P.d,XFA6.XTSF.N.d,XFA6.XTSF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "aqb7",
+      "layout_id": 156,
+      "layout_structural_id": "$157.d,$158.s,$335.d,$336.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 35.135,
+          "bottom": 148.74,
+          "right": 35.355,
+          "top": 148.96
+        }
+      },
       "reference": "AQB7",
+      "reference_id": 26,
+      "reference_structural_id": "XFA7.XSF.N.d,XFA7.XSF.P.d,XFA7.XTSF.N.d,XFA7.XTSF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "CEN",
+      "layout_id": 139,
+      "layout_structural_id": "$161.s,$339.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.885,
+          "bottom": 160.44,
+          "right": 6.105,
+          "top": 160.66
+        }
+      },
       "reference": "CEN",
+      "reference_id": 8,
+      "reference_structural_id": "XFCEN.XTM.N.d,XFCEN.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
-      "layout": "\\$166",
+      "layout": "\\$165",
+      "layout_id": 163,
+      "layout_structural_id": "$166.s,$167.g,$344.s,$345.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.855,
+          "bottom": 160.12,
+          "right": 17.235,
+          "top": 166.83
+        }
+      },
       "reference": "CENQ",
+      "reference_id": 35,
+      "reference_structural_id": "XFCEN.XNS.N.d,XFCEN.XNS.P.d,XFCEN.XSF.N.g,XFCEN.XSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "CLK",
+      "layout_id": 5,
+      "layout_structural_id": "$236.g,$59.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.205,
+          "bottom": 88.62,
+          "right": 3.585,
+          "top": 95.98
+        }
+      },
       "reference": "CLK",
+      "reference_id": 10,
+      "reference_structural_id": "XCB1.N.g,XCB1.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
-      "layout": "\\$60",
+      "layout": "\\$61",
+      "layout_id": 59,
+      "layout_structural_id": "$215.g,$236.s,$37.g,$59.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.205,
+          "bottom": 34.02,
+          "right": 3.585,
+          "top": 62.18
+        }
+      },
       "reference": "CLKB",
+      "reference_id": 34,
+      "reference_structural_id": "XCB1.N.d,XCB1.P.d,XCB2.N.g,XCB2.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "clk_buf",
+      "layout_id": 4,
+      "layout_structural_id": "$109.g,$119.g,$129.g,$139.g,$149.g,$159.g,$169.g,$17.g,$195.g,$215.s,$238.g,$248.g,$267.g,$277.g,$287.g,$297.g,$307.g,$317.g,$327.g,$337.g,$347.g,$37.s,$61.g,$70.g,$89.g,$99.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.095,
+          "bottom": 14.52,
+          "right": 3.695,
+          "top": 19.28
+        }
+      },
       "reference": "CLK_BUF",
+      "reference_id": 27,
+      "reference_structural_id": "XCB2.N.d,XCB2.P.d,XDP0.N.g,XDP0.P.g,XFA0.XCKB.N.g,XFA0.XCKB.P.g,XFA1.XCKB.N.g,XFA1.XCKB.P.g,XFA2.XCKB.N.g,XFA2.XCKB.P.g,XFA3.XCKB.N.g,XFA3.XCKB.P.g,XFA4.XCKB.N.g,XFA4.XCKB.P.g,XFA5.XCKB.N.g,XFA5.XCKB.P.g,XFA6.XCKB.N.g,XFA6.XCKB.P.g,XFA7.XCKB.N.g,XFA7.XCKB.P.g,XFCEN.XCKB.N.g,XFCEN.XCKB.P.g,XFGW.XCKB.N.g,XFGW.XCKB.P.g,XPN.N0.g,XPN.P0.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": true
     },
     {
-      "layout": "\\$13",
-      "reference": "DB1",
-      "pin": false
-    },
-    {
-      "layout": "\\$14",
-      "reference": "DB2",
-      "pin": false
-    },
-    {
-      "layout": "\\$15",
-      "reference": "DB3",
-      "pin": false
-    },
-    {
-      "layout": "\\$16",
-      "reference": "DB4",
-      "pin": false
-    },
-    {
       "layout": "\\$17",
-      "reference": "DB5",
+      "layout_id": 15,
+      "layout_structural_id": "$185.s,$186.g,$7.s,$8.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.095,
+          "bottom": 4.77,
+          "right": 16.695,
+          "top": 9.53
+        }
+      },
+      "reference": "DB1",
+      "reference_id": 86,
+      "reference_structural_id": "XDB0.N.d,XDB0.P.d,XDB1.N.g,XDB1.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
-      "layout": "\\$7",
-      "reference": "DD1",
-      "pin": false
-    },
-    {
-      "layout": "\\$8",
-      "reference": "DD2",
-      "pin": false
-    },
-    {
-      "layout": "\\$9",
-      "reference": "DD3",
-      "pin": false
-    },
-    {
-      "layout": "\\$10",
-      "reference": "DD4",
-      "pin": false
-    },
-    {
-      "layout": "\\$11",
-      "reference": "DD5",
-      "pin": false
-    },
-    {
-      "layout": "\\$69",
-      "reference": "DN",
-      "pin": false
-    },
-    {
-      "layout": "\\$24",
-      "reference": "DP1",
-      "pin": false
-    },
-    {
-      "layout": "\\$32",
-      "reference": "DP10",
-      "pin": false
-    },
-    {
-      "layout": "\\$33",
-      "reference": "DP11",
-      "pin": false
-    },
-    {
-      "layout": "\\$34",
-      "reference": "DP12",
-      "pin": false
-    },
-    {
-      "layout": "\\$35",
-      "reference": "DP13",
-      "pin": false
-    },
-    {
-      "layout": "\\$36",
-      "reference": "DP14",
-      "pin": false
-    },
-    {
-      "layout": "\\$37",
-      "reference": "DP15",
-      "pin": false
-    },
-    {
-      "layout": "\\$38",
-      "reference": "DP16",
-      "pin": false
-    },
-    {
-      "layout": "\\$39",
-      "reference": "DP17",
-      "pin": false
-    },
-    {
-      "layout": "\\$40",
-      "reference": "DP18",
-      "pin": false
-    },
-    {
-      "layout": "\\$42",
-      "reference": "DP19",
-      "pin": false
-    },
-    {
-      "layout": "\\$25",
-      "reference": "DP2",
-      "pin": false
-    },
-    {
-      "layout": "\\$43",
-      "reference": "DP20",
-      "pin": false
-    },
-    {
-      "layout": "\\$45",
-      "reference": "DP21",
-      "pin": false
-    },
-    {
-      "layout": "\\$58",
-      "reference": "DP22",
-      "pin": false
-    },
-    {
-      "layout": "\\$46",
-      "reference": "DP23",
-      "pin": false
-    },
-    {
-      "layout": "\\$47",
-      "reference": "DP24",
-      "pin": false
-    },
-    {
-      "layout": "\\$48",
-      "reference": "DP25",
-      "pin": false
-    },
-    {
-      "layout": "\\$49",
-      "reference": "DP26",
-      "pin": false
-    },
-    {
-      "layout": "\\$50",
-      "reference": "DP27",
-      "pin": false
-    },
-    {
-      "layout": "\\$51",
-      "reference": "DP28",
-      "pin": false
-    },
-    {
-      "layout": "\\$52",
-      "reference": "DP29",
-      "pin": false
-    },
-    {
-      "layout": "\\$26",
-      "reference": "DP3",
-      "pin": false
-    },
-    {
-      "layout": "\\$53",
-      "reference": "DP30",
-      "pin": false
-    },
-    {
-      "layout": "\\$54",
-      "reference": "DP31",
-      "pin": false
-    },
-    {
-      "layout": "\\$55",
-      "reference": "DP32",
-      "pin": false
-    },
-    {
-      "layout": "\\$56",
-      "reference": "DP33",
-      "pin": false
-    },
-    {
-      "layout": "\\$57",
-      "reference": "DP34",
-      "pin": false
-    },
-    {
-      "layout": "\\$41",
-      "reference": "DP4",
-      "pin": false
-    },
-    {
-      "layout": "\\$27",
-      "reference": "DP5",
-      "pin": false
-    },
-    {
-      "layout": "\\$28",
-      "reference": "DP6",
-      "pin": false
-    },
-    {
-      "layout": "\\$29",
-      "reference": "DP7",
-      "pin": false
-    },
-    {
-      "layout": "\\$30",
-      "reference": "DP8",
-      "pin": false
-    },
-    {
-      "layout": "\\$31",
-      "reference": "DP9",
+      "layout": "\\$18",
+      "layout_id": 16,
+      "layout_structural_id": "$186.d,$187.g,$8.d,$9.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 18.695,
+          "bottom": 4.77,
+          "right": 19.295,
+          "top": 9.53
+        }
+      },
+      "reference": "DB2",
+      "reference_id": 87,
+      "reference_structural_id": "XDB1.N.d,XDB1.P.d,XDB2.N.g,XDB2.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$19",
-      "reference": "DQ1",
+      "layout_id": 17,
+      "layout_structural_id": "$10.g,$187.s,$188.g,$9.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 19.995,
+          "bottom": 4.77,
+          "right": 20.595,
+          "top": 9.53
+        }
+      },
+      "reference": "DB3",
+      "reference_id": 88,
+      "reference_structural_id": "XDB2.N.d,XDB2.P.d,XDB3.N.g,XDB3.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$20",
-      "reference": "DQ2",
+      "layout_id": 18,
+      "layout_structural_id": "$10.d,$11.g,$188.d,$189.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.595,
+          "bottom": 4.77,
+          "right": 23.195,
+          "top": 9.53
+        }
+      },
+      "reference": "DB4",
+      "reference_id": 89,
+      "reference_structural_id": "XDB3.N.d,XDB3.P.d,XDB4.N.g,XDB4.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$21",
-      "reference": "DQ3",
+      "layout_id": 19,
+      "layout_structural_id": "$11.s,$12.g,$189.s,$190.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 23.895,
+          "bottom": 4.77,
+          "right": 24.495,
+          "top": 9.53
+        }
+      },
+      "reference": "DB5",
+      "reference_id": 90,
+      "reference_structural_id": "XDB4.N.d,XDB4.P.d,XDB5.N.g,XDB5.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
-      "layout": "\\$78",
-      "reference": "EN_Q",
-      "pin": false
-    },
-    {
-      "layout": "GWEN",
-      "reference": "GWEN",
-      "pin": true
-    },
-    {
-      "layout": "\\$86",
-      "reference": "GWQ",
-      "pin": false
-    },
-    {
-      "layout": "\\$79",
-      "reference": "GWQB",
-      "pin": false
-    },
-    {
-      "layout": "\\$6",
-      "reference": "P",
+      "layout": "\\$11",
+      "layout_id": 9,
+      "layout_structural_id": "$1.s,$179.s,$180.g,$2.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.395,
+          "bottom": 4.77,
+          "right": 4.995,
+          "top": 9.53
+        }
+      },
+      "reference": "DD1",
+      "reference_id": 78,
+      "reference_structural_id": "XDD0.N.d,XDD0.P.d,XDD1.N.g,XDD1.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$12",
-      "reference": "P_D",
-      "pin": false
-    },
-    {
-      "layout": "\\$71",
-      "reference": "P_N",
-      "pin": false
-    },
-    {
-      "layout": "q_clk",
-      "reference": "Q_CLK",
-      "pin": true
-    },
-    {
-      "layout": "\\$64",
-      "reference": "Q_CLK_I",
-      "pin": false
-    },
-    {
-      "layout": "\\$83",
-      "reference": "RD_Q",
-      "pin": false
-    },
-    {
-      "layout": "\\$23",
-      "reference": "S_D",
-      "pin": false
-    },
-    {
-      "layout": "s_en",
-      "reference": "S_EN",
-      "pin": true
-    },
-    {
-      "layout": "\\$80",
-      "reference": "S_EN_I",
-      "pin": false
-    },
-    {
-      "layout": "VDD",
-      "reference": "VDD",
-      "pin": true
-    },
-    {
-      "layout": "VSS",
-      "reference": "VSS",
-      "pin": true
-    },
-    {
-      "layout": "\\$77",
-      "reference": "WL_D2",
-      "pin": false
-    },
-    {
-      "layout": "wl_en",
-      "reference": "WL_EN",
-      "pin": true
-    },
-    {
-      "layout": "\\$65",
-      "reference": "WL_EN_I",
-      "pin": false
-    },
-    {
-      "layout": "wl_en_n",
-      "reference": "WL_EN_N",
-      "pin": true
-    },
-    {
-      "layout": "wpn",
-      "reference": "WPN",
-      "pin": true
-    },
-    {
-      "layout": "\\$70",
-      "reference": "WR_Q",
-      "pin": false
-    },
-    {
-      "layout": "\\$67",
-      "reference": "W_N",
-      "pin": false
-    },
-    {
-      "layout": "\\$61",
-      "reference": "W_P",
-      "pin": false
-    },
-    {
-      "layout": "\\$89",
-      "reference": "XFA0_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$90",
-      "reference": "XFA0_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$92",
-      "reference": "XFA0_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$93",
-      "reference": "XFA0_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$94",
-      "reference": "XFA0_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$95",
-      "reference": "XFA0_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$98",
-      "reference": "XFA1_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$99",
-      "reference": "XFA1_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$100",
-      "reference": "XFA1_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$101",
-      "reference": "XFA1_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$102",
-      "reference": "XFA1_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$103",
-      "reference": "XFA1_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$107",
-      "reference": "XFA2_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$108",
-      "reference": "XFA2_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$110",
-      "reference": "XFA2_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$111",
-      "reference": "XFA2_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$112",
-      "reference": "XFA2_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$113",
-      "reference": "XFA2_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$116",
-      "reference": "XFA3_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$117",
-      "reference": "XFA3_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$118",
-      "reference": "XFA3_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$119",
-      "reference": "XFA3_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$106",
-      "reference": "XFA3_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$120",
-      "reference": "XFA3_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$125",
-      "reference": "XFA4_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$126",
-      "reference": "XFA4_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$127",
-      "reference": "XFA4_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$128",
-      "reference": "XFA4_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$129",
-      "reference": "XFA4_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$130",
-      "reference": "XFA4_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$133",
-      "reference": "XFA5_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$134",
-      "reference": "XFA5_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$135",
-      "reference": "XFA5_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$136",
-      "reference": "XFA5_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$124",
-      "reference": "XFA5_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$137",
-      "reference": "XFA5_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$142",
-      "reference": "XFA6_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$144",
-      "reference": "XFA6_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$147",
-      "reference": "XFA6_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$145",
-      "reference": "XFA6_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$146",
-      "reference": "XFA6_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$148",
-      "reference": "XFA6_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$151",
-      "reference": "XFA7_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$152",
-      "reference": "XFA7_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$153",
-      "reference": "XFA7_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$154",
-      "reference": "XFA7_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$141",
-      "reference": "XFA7_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$140",
-      "reference": "XFA7_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$161",
-      "reference": "XFCEN_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$162",
-      "reference": "XFCEN_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$163",
-      "reference": "XFCEN_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$164",
-      "reference": "XFCEN_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$158",
-      "reference": "XFCEN_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$165",
-      "reference": "XFCEN_S",
-      "pin": false
-    },
-    {
-      "layout": "\\$167",
-      "reference": "XFGW_CKB",
-      "pin": false
-    },
-    {
-      "layout": "\\$169",
-      "reference": "XFGW_CKP",
-      "pin": false
-    },
-    {
-      "layout": "\\$170",
-      "reference": "XFGW_M",
-      "pin": false
-    },
-    {
-      "layout": "\\$171",
-      "reference": "XFGW_MF",
-      "pin": false
-    },
-    {
-      "layout": "\\$159",
-      "reference": "XFGW_NM",
-      "pin": false
-    },
-    {
-      "layout": "\\$160",
-      "reference": "XFGW_S",
+      "layout_id": 10,
+      "layout_structural_id": "$180.d,$181.g,$2.d,$3.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.995,
+          "bottom": 4.77,
+          "right": 7.595,
+          "top": 9.53
+        }
+      },
+      "reference": "DD2",
+      "reference_id": 79,
+      "reference_structural_id": "XDD1.N.d,XDD1.P.d,XDD2.N.g,XDD2.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$13",
+      "layout_id": 11,
+      "layout_structural_id": "$181.s,$182.g,$3.s,$4.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.295,
+          "bottom": 4.77,
+          "right": 8.895,
+          "top": 9.53
+        }
+      },
+      "reference": "DD3",
+      "reference_id": 80,
+      "reference_structural_id": "XDD2.N.d,XDD2.P.d,XDD3.N.g,XDD3.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$14",
+      "layout_id": 12,
+      "layout_structural_id": "$182.d,$183.g,$4.d,$5.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 10.895,
+          "bottom": 4.77,
+          "right": 11.495,
+          "top": 9.53
+        }
+      },
+      "reference": "DD4",
+      "reference_id": 81,
+      "reference_structural_id": "XDD3.N.d,XDD3.P.d,XDD4.N.g,XDD4.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$15",
+      "layout_id": 13,
+      "layout_structural_id": "$183.s,$184.g,$5.s,$6.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 12.195,
+          "bottom": 4.77,
+          "right": 12.795,
+          "top": 9.53
+        }
+      },
+      "reference": "DD5",
+      "reference_id": 82,
+      "reference_structural_id": "XDD4.N.d,XDD4.P.d,XDD5.N.g,XDD5.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$72",
+      "layout_id": 70,
+      "layout_structural_id": "$231.s,$239.g,$53.s,$62.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.705,
+          "bottom": 88.62,
+          "right": 10.085,
+          "top": 95.98
+        }
+      },
+      "reference": "DN",
+      "reference_id": 75,
+      "reference_structural_id": "XDP34.N.d,XDP34.P.d,XPN.N1.g,XPN.P1.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$27",
+      "layout_id": 25,
+      "layout_structural_id": "$17.s,$18.g,$195.s,$196.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.395,
+          "bottom": 14.52,
+          "right": 4.995,
+          "top": 19.28
+        }
+      },
+      "reference": "DP1",
+      "reference_id": 41,
+      "reference_structural_id": "XDP0.N.d,XDP0.P.d,XDP1.N.g,XDP1.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$36",
+      "layout_id": 34,
+      "layout_structural_id": "$204.d,$205.g,$26.d,$27.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.595,
+          "bottom": 14.52,
+          "right": 23.195,
+          "top": 19.28
+        }
+      },
+      "reference": "DP10",
+      "reference_id": 50,
+      "reference_structural_id": "XDP10.N.g,XDP10.P.g,XDP9.N.d,XDP9.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$37",
+      "layout_id": 35,
+      "layout_structural_id": "$205.s,$206.g,$27.s,$28.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 23.895,
+          "bottom": 14.52,
+          "right": 24.495,
+          "top": 19.28
+        }
+      },
+      "reference": "DP11",
+      "reference_id": 51,
+      "reference_structural_id": "XDP10.N.d,XDP10.P.d,XDP11.N.g,XDP11.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$38",
+      "layout_id": 36,
+      "layout_structural_id": "$206.d,$207.g,$28.d,$29.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 26.495,
+          "bottom": 14.52,
+          "right": 27.095,
+          "top": 19.28
+        }
+      },
+      "reference": "DP12",
+      "reference_id": 52,
+      "reference_structural_id": "XDP11.N.d,XDP11.P.d,XDP12.N.g,XDP12.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$39",
+      "layout_id": 37,
+      "layout_structural_id": "$207.s,$208.g,$29.s,$30.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 27.795,
+          "bottom": 14.52,
+          "right": 28.395,
+          "top": 19.28
+        }
+      },
+      "reference": "DP13",
+      "reference_id": 53,
+      "reference_structural_id": "XDP12.N.d,XDP12.P.d,XDP13.N.g,XDP13.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$40",
+      "layout_id": 38,
+      "layout_structural_id": "$208.d,$209.g,$30.d,$31.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 30.395,
+          "bottom": 14.52,
+          "right": 30.995,
+          "top": 19.28
+        }
+      },
+      "reference": "DP14",
+      "reference_id": 54,
+      "reference_structural_id": "XDP13.N.d,XDP13.P.d,XDP14.N.g,XDP14.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$41",
+      "layout_id": 39,
+      "layout_structural_id": "$209.s,$210.g,$31.s,$32.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 31.695,
+          "bottom": 14.52,
+          "right": 32.295,
+          "top": 19.28
+        }
+      },
+      "reference": "DP15",
+      "reference_id": 55,
+      "reference_structural_id": "XDP14.N.d,XDP14.P.d,XDP15.N.g,XDP15.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$42",
+      "layout_id": 40,
+      "layout_structural_id": "$210.d,$211.g,$32.d,$33.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 34.295,
+          "bottom": 14.52,
+          "right": 34.895,
+          "top": 19.28
+        }
+      },
+      "reference": "DP16",
+      "reference_id": 56,
+      "reference_structural_id": "XDP15.N.d,XDP15.P.d,XDP16.N.g,XDP16.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$43",
+      "layout_id": 41,
+      "layout_structural_id": "$211.s,$212.g,$33.s,$34.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 35.595,
+          "bottom": 14.52,
+          "right": 36.195,
+          "top": 19.28
+        }
+      },
+      "reference": "DP17",
+      "reference_id": 57,
+      "reference_structural_id": "XDP16.N.d,XDP16.P.d,XDP17.N.g,XDP17.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$44",
+      "layout_id": 42,
+      "layout_structural_id": "$212.d,$213.g,$34.d,$35.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.095,
+          "bottom": 24.27,
+          "right": 3.695,
+          "top": 29.03
+        }
+      },
+      "reference": "DP18",
+      "reference_id": 58,
+      "reference_structural_id": "XDP17.N.d,XDP17.P.d,XDP18.N.g,XDP18.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$45",
+      "layout_id": 43,
+      "layout_structural_id": "$213.s,$214.g,$35.s,$36.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.395,
+          "bottom": 24.27,
+          "right": 4.995,
+          "top": 29.03
+        }
+      },
+      "reference": "DP19",
+      "reference_id": 59,
+      "reference_structural_id": "XDP18.N.d,XDP18.P.d,XDP19.N.g,XDP19.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$28",
+      "layout_id": 26,
+      "layout_structural_id": "$18.d,$19.g,$196.d,$197.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.995,
+          "bottom": 14.52,
+          "right": 7.595,
+          "top": 19.28
+        }
+      },
+      "reference": "DP2",
+      "reference_id": 42,
+      "reference_structural_id": "XDP1.N.d,XDP1.P.d,XDP2.N.g,XDP2.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$46",
+      "layout_id": 44,
+      "layout_structural_id": "$214.d,$217.g,$36.d,$39.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.995,
+          "bottom": 24.27,
+          "right": 7.595,
+          "top": 29.03
+        }
+      },
+      "reference": "DP20",
+      "reference_id": 60,
+      "reference_structural_id": "XDP19.N.d,XDP19.P.d,XDP20.N.g,XDP20.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$47",
+      "layout_id": 45,
+      "layout_structural_id": "$217.s,$218.g,$39.s,$40.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.295,
+          "bottom": 24.27,
+          "right": 8.895,
+          "top": 29.03
+        }
+      },
+      "reference": "DP21",
+      "reference_id": 61,
+      "reference_structural_id": "XDP20.N.d,XDP20.P.d,XDP21.N.g,XDP21.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$48",
+      "layout_id": 46,
+      "layout_structural_id": "$218.d,$219.g,$40.d,$41.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 10.895,
+          "bottom": 24.27,
+          "right": 11.495,
+          "top": 29.03
+        }
+      },
+      "reference": "DP22",
+      "reference_id": 62,
+      "reference_structural_id": "XDP21.N.d,XDP21.P.d,XDP22.N.g,XDP22.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$49",
+      "layout_id": 47,
+      "layout_structural_id": "$219.s,$220.g,$41.s,$42.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 12.195,
+          "bottom": 24.27,
+          "right": 12.795,
+          "top": 29.03
+        }
+      },
+      "reference": "DP23",
+      "reference_id": 63,
+      "reference_structural_id": "XDP22.N.d,XDP22.P.d,XDP23.N.g,XDP23.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$50",
+      "layout_id": 48,
+      "layout_structural_id": "$220.d,$221.g,$42.d,$43.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 14.795,
+          "bottom": 24.27,
+          "right": 15.395,
+          "top": 29.03
+        }
+      },
+      "reference": "DP24",
+      "reference_id": 64,
+      "reference_structural_id": "XDP23.N.d,XDP23.P.d,XDP24.N.g,XDP24.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$51",
+      "layout_id": 49,
+      "layout_structural_id": "$221.s,$222.g,$43.s,$44.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.095,
+          "bottom": 24.27,
+          "right": 16.695,
+          "top": 29.03
+        }
+      },
+      "reference": "DP25",
+      "reference_id": 65,
+      "reference_structural_id": "XDP24.N.d,XDP24.P.d,XDP25.N.g,XDP25.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$52",
+      "layout_id": 50,
+      "layout_structural_id": "$222.d,$223.g,$44.d,$45.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 18.695,
+          "bottom": 24.27,
+          "right": 19.295,
+          "top": 29.03
+        }
+      },
+      "reference": "DP26",
+      "reference_id": 66,
+      "reference_structural_id": "XDP25.N.d,XDP25.P.d,XDP26.N.g,XDP26.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$53",
+      "layout_id": 51,
+      "layout_structural_id": "$223.s,$224.g,$45.s,$46.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 19.995,
+          "bottom": 24.27,
+          "right": 20.595,
+          "top": 29.03
+        }
+      },
+      "reference": "DP27",
+      "reference_id": 67,
+      "reference_structural_id": "XDP26.N.d,XDP26.P.d,XDP27.N.g,XDP27.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$54",
+      "layout_id": 52,
+      "layout_structural_id": "$224.d,$225.g,$46.d,$47.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.595,
+          "bottom": 24.27,
+          "right": 23.195,
+          "top": 29.03
+        }
+      },
+      "reference": "DP28",
+      "reference_id": 68,
+      "reference_structural_id": "XDP27.N.d,XDP27.P.d,XDP28.N.g,XDP28.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$55",
+      "layout_id": 53,
+      "layout_structural_id": "$225.s,$226.g,$47.s,$48.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 23.895,
+          "bottom": 24.27,
+          "right": 24.495,
+          "top": 29.03
+        }
+      },
+      "reference": "DP29",
+      "reference_id": 69,
+      "reference_structural_id": "XDP28.N.d,XDP28.P.d,XDP29.N.g,XDP29.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$29",
+      "layout_id": 27,
+      "layout_structural_id": "$19.s,$197.s,$198.g,$20.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.295,
+          "bottom": 14.52,
+          "right": 8.895,
+          "top": 19.28
+        }
+      },
+      "reference": "DP3",
+      "reference_id": 43,
+      "reference_structural_id": "XDP2.N.d,XDP2.P.d,XDP3.N.g,XDP3.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$56",
+      "layout_id": 54,
+      "layout_structural_id": "$226.d,$227.g,$48.d,$49.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 26.495,
+          "bottom": 24.27,
+          "right": 27.095,
+          "top": 29.03
+        }
+      },
+      "reference": "DP30",
+      "reference_id": 70,
+      "reference_structural_id": "XDP29.N.d,XDP29.P.d,XDP30.N.g,XDP30.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$57",
+      "layout_id": 55,
+      "layout_structural_id": "$227.s,$228.g,$49.s,$50.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 27.795,
+          "bottom": 24.27,
+          "right": 28.395,
+          "top": 29.03
+        }
+      },
+      "reference": "DP31",
+      "reference_id": 71,
+      "reference_structural_id": "XDP30.N.d,XDP30.P.d,XDP31.N.g,XDP31.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$58",
+      "layout_id": 56,
+      "layout_structural_id": "$228.d,$229.g,$50.d,$51.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 30.395,
+          "bottom": 24.27,
+          "right": 30.995,
+          "top": 29.03
+        }
+      },
+      "reference": "DP32",
+      "reference_id": 72,
+      "reference_structural_id": "XDP31.N.d,XDP31.P.d,XDP32.N.g,XDP32.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$59",
+      "layout_id": 57,
+      "layout_structural_id": "$229.s,$230.g,$51.s,$52.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 31.695,
+          "bottom": 24.27,
+          "right": 32.295,
+          "top": 29.03
+        }
+      },
+      "reference": "DP33",
+      "reference_id": 73,
+      "reference_structural_id": "XDP32.N.d,XDP32.P.d,XDP33.N.g,XDP33.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$60",
+      "layout_id": 58,
+      "layout_structural_id": "$230.d,$231.g,$52.d,$53.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 34.295,
+          "bottom": 24.27,
+          "right": 34.895,
+          "top": 29.03
+        }
+      },
+      "reference": "DP34",
+      "reference_id": 74,
+      "reference_structural_id": "XDP33.N.d,XDP33.P.d,XDP34.N.g,XDP34.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$30",
+      "layout_id": 28,
+      "layout_structural_id": "$198.d,$199.g,$20.d,$21.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 10.895,
+          "bottom": 14.52,
+          "right": 11.495,
+          "top": 19.28
+        }
+      },
+      "reference": "DP4",
+      "reference_id": 44,
+      "reference_structural_id": "XDP3.N.d,XDP3.P.d,XDP4.N.g,XDP4.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$31",
+      "layout_id": 29,
+      "layout_structural_id": "$199.s,$200.g,$21.s,$22.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 12.195,
+          "bottom": 14.52,
+          "right": 12.795,
+          "top": 19.28
+        }
+      },
+      "reference": "DP5",
+      "reference_id": 45,
+      "reference_structural_id": "XDP4.N.d,XDP4.P.d,XDP5.N.g,XDP5.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$32",
+      "layout_id": 30,
+      "layout_structural_id": "$200.d,$201.g,$22.d,$23.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 14.795,
+          "bottom": 14.52,
+          "right": 15.395,
+          "top": 19.28
+        }
+      },
+      "reference": "DP6",
+      "reference_id": 46,
+      "reference_structural_id": "XDP5.N.d,XDP5.P.d,XDP6.N.g,XDP6.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$33",
+      "layout_id": 31,
+      "layout_structural_id": "$201.s,$202.g,$23.s,$24.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.095,
+          "bottom": 14.52,
+          "right": 16.695,
+          "top": 19.28
+        }
+      },
+      "reference": "DP7",
+      "reference_id": 47,
+      "reference_structural_id": "XDP6.N.d,XDP6.P.d,XDP7.N.g,XDP7.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$34",
+      "layout_id": 32,
+      "layout_structural_id": "$202.d,$203.g,$24.d,$25.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 18.695,
+          "bottom": 14.52,
+          "right": 19.295,
+          "top": 19.28
+        }
+      },
+      "reference": "DP8",
+      "reference_id": 48,
+      "reference_structural_id": "XDP7.N.d,XDP7.P.d,XDP8.N.g,XDP8.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$35",
+      "layout_id": 33,
+      "layout_structural_id": "$203.s,$204.g,$25.s,$26.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 19.995,
+          "bottom": 14.52,
+          "right": 20.595,
+          "top": 19.28
+        }
+      },
+      "reference": "DP9",
+      "reference_id": 49,
+      "reference_structural_id": "XDP8.N.d,XDP8.P.d,XDP9.N.g,XDP9.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$22",
+      "layout_id": 20,
+      "layout_structural_id": "$13.s,$14.g,$191.s,$192.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 27.795,
+          "bottom": 4.77,
+          "right": 28.395,
+          "top": 9.53
+        }
+      },
+      "reference": "DQ1",
+      "reference_id": 93,
+      "reference_structural_id": "XDQ0.N.d,XDQ0.P.d,XDQ1.N.g,XDQ1.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$23",
+      "layout_id": 21,
+      "layout_structural_id": "$14.d,$15.g,$192.d,$193.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 30.395,
+          "bottom": 4.77,
+          "right": 30.995,
+          "top": 9.53
+        }
+      },
+      "reference": "DQ2",
+      "reference_id": 94,
+      "reference_structural_id": "XDQ1.N.d,XDQ1.P.d,XDQ2.N.g,XDQ2.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$24",
+      "layout_id": 22,
+      "layout_structural_id": "$15.s,$16.g,$193.s,$194.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 31.695,
+          "bottom": 4.77,
+          "right": 32.295,
+          "top": 9.53
+        }
+      },
+      "reference": "DQ3",
+      "reference_id": 95,
+      "reference_structural_id": "XDQ2.N.d,XDQ2.P.d,XDQ3.N.g,XDQ3.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$86",
+      "layout_id": 84,
+      "layout_structural_id": "$167.d,$168.s,$247.g,$255.g,$261.g,$345.d,$346.s,$69.g,$78.g,$84.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.405,
+          "bottom": 100.97,
+          "right": 8.785,
+          "top": 108.33
+        }
+      },
+      "reference": "EN_Q",
+      "reference_id": 36,
+      "reference_structural_id": "XFCEN.XSF.N.d,XFCEN.XSF.P.d,XFCEN.XTSF.N.d,XFCEN.XTSF.P.d,XRD.N0.g,XRD.P0.g,XWEN.N2.g,XWEN.P2.g,XWR.N0.g,XWR.P0.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "GWEN",
+      "layout_id": 3,
+      "layout_structural_id": "$171.s,$349.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 23.435,
+          "bottom": 160.44,
+          "right": 23.655,
+          "top": 160.66
+        }
+      },
+      "reference": "GWEN",
+      "reference_id": 9,
+      "reference_structural_id": "XFGW.XTM.N.d,XFGW.XTM.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "\\$79",
+      "layout_id": 77,
+      "layout_structural_id": "$176.s,$177.g,$256.g,$354.s,$355.g,$79.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.705,
+          "bottom": 100.97,
+          "right": 10.085,
+          "top": 108.33
+        }
+      },
+      "reference": "GWQ",
+      "reference_id": 37,
+      "reference_structural_id": "XFGW.XNS.N.d,XFGW.XNS.P.d,XFGW.XSF.N.g,XFGW.XSF.P.g,XRD.N1.g,XRD.P1.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$80",
+      "layout_id": 78,
+      "layout_structural_id": "$177.d,$178.s,$262.g,$355.d,$356.s,$85.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 14.905,
+          "bottom": 100.97,
+          "right": 15.285,
+          "top": 108.33
+        }
+      },
+      "reference": "GWQB",
+      "reference_id": 38,
+      "reference_structural_id": "XFGW.XSF.N.d,XFGW.XSF.P.d,XFGW.XTSF.N.d,XFGW.XTSF.P.d,XWR.N1.g,XWR.P1.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$9",
+      "layout_id": 7,
+      "layout_structural_id": "$1.g,$179.g,$237.s,$245.g,$60.s,$67.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.095,
+          "bottom": 4.77,
+          "right": 3.695,
+          "top": 9.53
+        }
+      },
+      "reference": "P",
+      "reference_id": 77,
+      "reference_structural_id": "XDD0.N.g,XDD0.P.g,XP.N.d,XP.P.d,XWEN.N0.g,XWEN.P0.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$16",
+      "layout_id": 14,
+      "layout_structural_id": "$184.d,$246.g,$6.d,$68.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 21.405,
+          "bottom": 88.62,
+          "right": 21.785,
+          "top": 95.98
+        }
+      },
+      "reference": "P_D",
+      "reference_id": 83,
+      "reference_structural_id": "XDD5.N.d,XDD5.P.d,XWEN.N1.g,XWEN.P1.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$70",
+      "layout_id": 68,
+      "layout_structural_id": "$237.g,$238.d,$239.s,$60.g,$61.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.805,
+          "bottom": 88.62,
+          "right": 6.185,
+          "top": 95.98
+        }
+      },
+      "reference": "P_N",
+      "reference_id": 76,
+      "reference_structural_id": "XP.N.g,XP.P.g,XPN.N0.d,XPN.P0.d,XPN.P1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "q_clk",
+      "layout_id": 66,
+      "layout_structural_id": "$235.d,$57.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.135,
+          "bottom": 67.49,
+          "right": 9.355,
+          "top": 67.71
+        }
+      },
+      "reference": "Q_CLK",
+      "reference_id": 30,
+      "reference_structural_id": "XQ1.N.d,XQ1.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "\\$67",
+      "layout_id": 65,
+      "layout_structural_id": "$235.g,$241.d,$242.s,$57.g,$63.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.405,
+          "bottom": 67.17,
+          "right": 8.785,
+          "top": 83.63
+        }
+      },
+      "reference": "Q_CLK_I",
+      "reference_id": 97,
+      "reference_structural_id": "XQ1.N.g,XQ1.P.g,XQN.N0.d,XQN.P0.d,XQN.P1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$78",
+      "layout_id": 76,
+      "layout_structural_id": "$252.g,$257.d,$74.g,$77.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.805,
+          "bottom": 100.97,
+          "right": 6.185,
+          "top": 108.33
+        }
+      },
+      "reference": "RD_Q",
+      "reference_id": 39,
+      "reference_structural_id": "XRD.NO.d,XRD.PO.d,XSN.N2.g,XSN.P2.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$25",
+      "layout_id": 23,
+      "layout_structural_id": "$16.d,$194.d,$242.g,$64.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 13.605,
+          "bottom": 88.62,
+          "right": 13.985,
+          "top": 95.98
+        }
+      },
+      "reference": "S_D",
+      "reference_id": 96,
+      "reference_structural_id": "XDQ3.N.d,XDQ3.P.d,XQN.N1.g,XQN.P1.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "s_en",
+      "layout_id": 8,
+      "layout_structural_id": "$13.g,$191.g,$234.s,$241.g,$56.s,$63.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 12.305,
+          "bottom": 88.62,
+          "right": 12.685,
+          "top": 95.98
+        }
+      },
+      "reference": "S_EN",
+      "reference_id": 29,
+      "reference_structural_id": "XDQ0.N.g,XDQ0.P.g,XQN.N0.g,XQN.P0.g,XS1.N.d,XS1.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "\\$81",
+      "layout_id": 79,
+      "layout_structural_id": "$234.g,$250.d,$251.s,$252.d,$56.g,$72.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 7.105,
+          "bottom": 67.17,
+          "right": 7.485,
+          "top": 83.63
+        }
+      },
+      "reference": "S_EN_I",
+      "reference_id": 92,
+      "reference_structural_id": "XS1.N.g,XS1.P.g,XSN.N0.d,XSN.P0.d,XSN.P1.d,XSN.P2.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "VDD",
+      "layout_id": 24,
+      "layout_structural_id": "$179.b,$179.d,$180.b,$180.s,$181.b,$181.d,$182.b,$182.s,$183.b,$183.d,$184.b,$184.s,$185.b,$185.d,$186.b,$186.s,$187.b,$187.d,$188.b,$188.s,$189.b,$189.d,$190.b,$190.s,$191.b,$191.d,$192.b,$192.s,$193.b,$193.d,$194.b,$194.s,$195.b,$195.d,$196.b,$196.s,$197.b,$197.d,$198.b,$198.s,$199.b,$199.d,$200.b,$200.s,$201.b,$201.d,$202.b,$202.s,$203.b,$203.d,$204.b,$204.s,$205.b,$205.d,$206.b,$206.s,$207.b,$207.d,$208.b,$208.s,$209.b,$209.d,$210.b,$210.s,$211.b,$211.d,$212.b,$212.s,$213.b,$213.d,$214.b,$214.s,$215.b,$215.d,$216.b,$216.s,$217.b,$217.d,$218.b,$218.s,$219.b,$219.d,$220.b,$220.s,$221.b,$221.d,$222.b,$222.s,$223.b,$223.d,$224.b,$224.s,$225.b,$225.d,$226.b,$226.s,$227.b,$227.d,$228.b,$228.s,$229.b,$229.d,$230.b,$230.s,$231.b,$231.d,$232.b,$232.d,$233.b,$233.s,$234.b,$234.d,$235.b,$235.s,$236.b,$236.d,$237.b,$237.d,$238.b,$238.s,$239.b,$239.d,$240.b,$240.d,$241.b,$241.s,$242.b,$242.d,$243.b,$243.s,$244.b,$244.d,$245.b,$245.s,$246.b,$246.d,$247.b,$247.s,$248.b,$248.d,$249.b,$249.s,$250.b,$250.s,$251.b,$251.d,$252.b,$252.s,$253.b,$254.b,$255.b,$255.s,$256.b,$256.d,$257.b,$257.s,$258.b,$258.d,$259.b,$259.s,$260.b,$261.b,$261.s,$262.b,$262.d,$263.b,$263.s,$264.b,$264.d,$265.b,$265.s,$266.b,$267.b,$267.d,$268.b,$268.s,$269.b,$270.b,$271.b,$271.d,$272.b,$272.s,$273.b,$274.b,$274.d,$275.b,$275.s,$276.b,$277.b,$277.d,$278.b,$278.s,$279.b,$280.b,$281.b,$281.d,$282.b,$282.s,$283.b,$284.b,$284.d,$285.b,$285.s,$286.b,$287.b,$287.d,$288.b,$288.s,$289.b,$290.b,$291.b,$291.d,$292.b,$292.s,$293.b,$294.b,$294.d,$295.b,$295.s,$296.b,$297.b,$297.d,$298.b,$298.s,$299.b,$300.b,$301.b,$301.d,$302.b,$302.s,$303.b,$304.b,$304.d,$305.b,$305.s,$306.b,$307.b,$307.d,$308.b,$308.s,$309.b,$310.b,$311.b,$311.d,$312.b,$312.s,$313.b,$314.b,$314.d,$315.b,$315.s,$316.b,$317.b,$317.d,$318.b,$318.s,$319.b,$320.b,$321.b,$321.d,$322.b,$322.s,$323.b,$324.b,$324.d,$325.b,$325.s,$326.b,$327.b,$327.d,$328.b,$328.s,$329.b,$330.b,$331.b,$331.d,$332.b,$332.s,$333.b,$334.b,$334.d,$335.b,$335.s,$336.b,$337.b,$337.d,$338.b,$338.s,$339.b,$340.b,$341.b,$341.d,$342.b,$342.s,$343.b,$344.b,$344.d,$345.b,$345.s,$346.b,$347.b,$347.d,$348.b,$348.s,$349.b,$350.b,$351.b,$351.d,$352.b,$352.s,$353.b,$354.b,$354.d,$355.b,$355.s,$356.b",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.985,
+          "bottom": 10.29,
+          "right": 2.205,
+          "top": 10.51
+        }
+      },
+      "reference": "VDD",
+      "reference_id": 32,
+      "reference_structural_id": "XCB1.P.b,XCB1.P.s,XCB2.P.b,XCB2.P.s,XDB0.P.b,XDB0.P.s,XDB1.P.b,XDB1.P.s,XDB2.P.b,XDB2.P.s,XDB3.P.b,XDB3.P.s,XDB4.P.b,XDB4.P.s,XDB5.P.b,XDB5.P.s,XDD0.P.b,XDD0.P.s,XDD1.P.b,XDD1.P.s,XDD2.P.b,XDD2.P.s,XDD3.P.b,XDD3.P.s,XDD4.P.b,XDD4.P.s,XDD5.P.b,XDD5.P.s,XDP0.P.b,XDP0.P.s,XDP1.P.b,XDP1.P.s,XDP10.P.b,XDP10.P.s,XDP11.P.b,XDP11.P.s,XDP12.P.b,XDP12.P.s,XDP13.P.b,XDP13.P.s,XDP14.P.b,XDP14.P.s,XDP15.P.b,XDP15.P.s,XDP16.P.b,XDP16.P.s,XDP17.P.b,XDP17.P.s,XDP18.P.b,XDP18.P.s,XDP19.P.b,XDP19.P.s,XDP2.P.b,XDP2.P.s,XDP20.P.b,XDP20.P.s,XDP21.P.b,XDP21.P.s,XDP22.P.b,XDP22.P.s,XDP23.P.b,XDP23.P.s,XDP24.P.b,XDP24.P.s,XDP25.P.b,XDP25.P.s,XDP26.P.b,XDP26.P.s,XDP27.P.b,XDP27.P.s,XDP28.P.b,XDP28.P.s,XDP29.P.b,XDP29.P.s,XDP3.P.b,XDP3.P.s,XDP30.P.b,XDP30.P.s,XDP31.P.b,XDP31.P.s,XDP32.P.b,XDP32.P.s,XDP33.P.b,XDP33.P.s,XDP34.P.b,XDP34.P.s,XDP4.P.b,XDP4.P.s,XDP5.P.b,XDP5.P.s,XDP6.P.b,XDP6.P.s,XDP7.P.b,XDP7.P.s,XDP8.P.b,XDP8.P.s,XDP9.P.b,XDP9.P.s,XDQ0.P.b,XDQ0.P.s,XDQ1.P.b,XDQ1.P.s,XDQ2.P.b,XDQ2.P.s,XDQ3.P.b,XDQ3.P.s,XFA0.XCKB.P.b,XFA0.XCKB.P.s,XFA0.XCKP.P.b,XFA0.XCKP.P.s,XFA0.XMF.P.b,XFA0.XMF.P.s,XFA0.XNM.P.b,XFA0.XNM.P.s,XFA0.XNS.P.b,XFA0.XNS.P.s,XFA0.XSF.P.b,XFA0.XSF.P.s,XFA0.XTM.P.b,XFA0.XTMF.P.b,XFA0.XTS.P.b,XFA0.XTSF.P.b,XFA1.XCKB.P.b,XFA1.XCKB.P.s,XFA1.XCKP.P.b,XFA1.XCKP.P.s,XFA1.XMF.P.b,XFA1.XMF.P.s,XFA1.XNM.P.b,XFA1.XNM.P.s,XFA1.XNS.P.b,XFA1.XNS.P.s,XFA1.XSF.P.b,XFA1.XSF.P.s,XFA1.XTM.P.b,XFA1.XTMF.P.b,XFA1.XTS.P.b,XFA1.XTSF.P.b,XFA2.XCKB.P.b,XFA2.XCKB.P.s,XFA2.XCKP.P.b,XFA2.XCKP.P.s,XFA2.XMF.P.b,XFA2.XMF.P.s,XFA2.XNM.P.b,XFA2.XNM.P.s,XFA2.XNS.P.b,XFA2.XNS.P.s,XFA2.XSF.P.b,XFA2.XSF.P.s,XFA2.XTM.P.b,XFA2.XTMF.P.b,XFA2.XTS.P.b,XFA2.XTSF.P.b,XFA3.XCKB.P.b,XFA3.XCKB.P.s,XFA3.XCKP.P.b,XFA3.XCKP.P.s,XFA3.XMF.P.b,XFA3.XMF.P.s,XFA3.XNM.P.b,XFA3.XNM.P.s,XFA3.XNS.P.b,XFA3.XNS.P.s,XFA3.XSF.P.b,XFA3.XSF.P.s,XFA3.XTM.P.b,XFA3.XTMF.P.b,XFA3.XTS.P.b,XFA3.XTSF.P.b,XFA4.XCKB.P.b,XFA4.XCKB.P.s,XFA4.XCKP.P.b,XFA4.XCKP.P.s,XFA4.XMF.P.b,XFA4.XMF.P.s,XFA4.XNM.P.b,XFA4.XNM.P.s,XFA4.XNS.P.b,XFA4.XNS.P.s,XFA4.XSF.P.b,XFA4.XSF.P.s,XFA4.XTM.P.b,XFA4.XTMF.P.b,XFA4.XTS.P.b,XFA4.XTSF.P.b,XFA5.XCKB.P.b,XFA5.XCKB.P.s,XFA5.XCKP.P.b,XFA5.XCKP.P.s,XFA5.XMF.P.b,XFA5.XMF.P.s,XFA5.XNM.P.b,XFA5.XNM.P.s,XFA5.XNS.P.b,XFA5.XNS.P.s,XFA5.XSF.P.b,XFA5.XSF.P.s,XFA5.XTM.P.b,XFA5.XTMF.P.b,XFA5.XTS.P.b,XFA5.XTSF.P.b,XFA6.XCKB.P.b,XFA6.XCKB.P.s,XFA6.XCKP.P.b,XFA6.XCKP.P.s,XFA6.XMF.P.b,XFA6.XMF.P.s,XFA6.XNM.P.b,XFA6.XNM.P.s,XFA6.XNS.P.b,XFA6.XNS.P.s,XFA6.XSF.P.b,XFA6.XSF.P.s,XFA6.XTM.P.b,XFA6.XTMF.P.b,XFA6.XTS.P.b,XFA6.XTSF.P.b,XFA7.XCKB.P.b,XFA7.XCKB.P.s,XFA7.XCKP.P.b,XFA7.XCKP.P.s,XFA7.XMF.P.b,XFA7.XMF.P.s,XFA7.XNM.P.b,XFA7.XNM.P.s,XFA7.XNS.P.b,XFA7.XNS.P.s,XFA7.XSF.P.b,XFA7.XSF.P.s,XFA7.XTM.P.b,XFA7.XTMF.P.b,XFA7.XTS.P.b,XFA7.XTSF.P.b,XFCEN.XCKB.P.b,XFCEN.XCKB.P.s,XFCEN.XCKP.P.b,XFCEN.XCKP.P.s,XFCEN.XMF.P.b,XFCEN.XMF.P.s,XFCEN.XNM.P.b,XFCEN.XNM.P.s,XFCEN.XNS.P.b,XFCEN.XNS.P.s,XFCEN.XSF.P.b,XFCEN.XSF.P.s,XFCEN.XTM.P.b,XFCEN.XTMF.P.b,XFCEN.XTS.P.b,XFCEN.XTSF.P.b,XFGW.XCKB.P.b,XFGW.XCKB.P.s,XFGW.XCKP.P.b,XFGW.XCKP.P.s,XFGW.XMF.P.b,XFGW.XMF.P.s,XFGW.XNM.P.b,XFGW.XNM.P.s,XFGW.XNS.P.b,XFGW.XNS.P.s,XFGW.XSF.P.b,XFGW.XSF.P.s,XFGW.XTM.P.b,XFGW.XTMF.P.b,XFGW.XTS.P.b,XFGW.XTSF.P.b,XP.P.b,XP.P.s,XPN.P0.b,XPN.P0.s,XPN.P1.b,XPN.P1.s,XQ1.P.b,XQ1.P.s,XQN.P0.b,XQN.P0.s,XQN.P1.b,XQN.P1.s,XRD.P0.b,XRD.P0.s,XRD.P1.b,XRD.P1.s,XRD.PO.b,XRD.PO.s,XS1.P.b,XS1.P.s,XSN.P0.b,XSN.P0.s,XSN.P1.b,XSN.P1.s,XSN.P2.b,XSN.P2.s,XW1.P.b,XW1.P.s,XW2.P.b,XW2.P.s,XWE1.P.b,XWE1.P.s,XWE2.P.b,XWE2.P.s,XWEN.P0.b,XWEN.P0.s,XWEN.P1.b,XWEN.P1.s,XWEN.P2.b,XWEN.P2.s,XWN.P0.b,XWN.P0.s,XWN.P1.b,XWN.P1.s,XWR.P0.b,XWR.P0.s,XWR.P1.b,XWR.P1.s,XWR.PO.b,XWR.PO.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "VSS",
+      "layout_id": 170,
+      "layout_structural_id": "$1.b,$1.d,$10.b,$10.s,$100.b,$100.s,$101.b,$102.b,$103.b,$103.d,$104.b,$104.s,$105.b,$106.b,$106.d,$107.b,$107.s,$108.b,$109.b,$109.d,$11.b,$11.d,$110.b,$110.s,$111.b,$112.b,$113.b,$113.d,$114.b,$114.s,$115.b,$116.b,$116.d,$117.b,$117.s,$118.b,$119.b,$119.d,$12.b,$12.s,$120.b,$120.s,$121.b,$122.b,$123.b,$123.d,$124.b,$124.s,$125.b,$126.b,$126.d,$127.b,$127.s,$128.b,$129.b,$129.d,$13.b,$13.d,$130.b,$130.s,$131.b,$132.b,$133.b,$133.d,$134.b,$134.s,$135.b,$136.b,$136.d,$137.b,$137.s,$138.b,$139.b,$139.d,$14.b,$14.s,$140.b,$140.s,$141.b,$142.b,$143.b,$143.d,$144.b,$144.s,$145.b,$146.b,$146.d,$147.b,$147.s,$148.b,$149.b,$149.d,$15.b,$15.d,$150.b,$150.s,$151.b,$152.b,$153.b,$153.d,$154.b,$154.s,$155.b,$156.b,$156.d,$157.b,$157.s,$158.b,$159.b,$159.d,$16.b,$16.s,$160.b,$160.s,$161.b,$162.b,$163.b,$163.d,$164.b,$164.s,$165.b,$166.b,$166.d,$167.b,$167.s,$168.b,$169.b,$169.d,$17.b,$17.d,$170.b,$170.s,$171.b,$172.b,$173.b,$173.d,$174.b,$174.s,$175.b,$176.b,$176.d,$177.b,$177.s,$178.b,$18.b,$18.s,$19.b,$19.d,$2.b,$2.s,$20.b,$20.s,$21.b,$21.d,$22.b,$22.s,$23.b,$23.d,$24.b,$24.s,$25.b,$25.d,$26.b,$26.s,$27.b,$27.d,$28.b,$28.s,$29.b,$29.d,$3.b,$3.d,$30.b,$30.s,$31.b,$31.d,$32.b,$32.s,$33.b,$33.d,$34.b,$34.s,$35.b,$35.d,$36.b,$36.s,$37.b,$37.d,$38.b,$38.s,$39.b,$39.d,$4.b,$4.s,$40.b,$40.s,$41.b,$41.d,$42.b,$42.s,$43.b,$43.d,$44.b,$44.s,$45.b,$45.d,$46.b,$46.s,$47.b,$47.d,$48.b,$48.s,$49.b,$49.d,$5.b,$5.d,$50.b,$50.s,$51.b,$51.d,$52.b,$52.s,$53.b,$53.d,$54.b,$54.d,$55.b,$55.s,$56.b,$56.d,$57.b,$57.s,$58.b,$58.d,$59.b,$59.d,$6.b,$6.s,$60.b,$60.d,$61.b,$62.b,$62.d,$63.b,$64.b,$64.d,$65.b,$66.b,$66.d,$67.b,$68.b,$69.b,$69.d,$7.b,$7.d,$70.b,$70.d,$71.b,$71.s,$72.b,$73.b,$74.b,$74.d,$75.b,$76.b,$77.b,$77.s,$78.b,$79.b,$79.d,$8.b,$8.s,$80.b,$80.d,$81.b,$81.s,$82.b,$83.b,$83.s,$84.b,$85.b,$85.d,$86.b,$86.d,$87.b,$87.s,$88.b,$89.b,$89.d,$9.b,$9.d,$90.b,$90.s,$91.b,$92.b,$93.b,$93.d,$94.b,$94.s,$95.b,$96.b,$96.d,$97.b,$97.s,$98.b,$99.b,$99.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.335,
+          "bottom": 3.79,
+          "right": 1.555,
+          "top": 4.01
+        }
+      },
+      "reference": "VSS",
+      "reference_id": 33,
+      "reference_structural_id": "XCB1.N.b,XCB1.N.s,XCB2.N.b,XCB2.N.s,XDB0.N.b,XDB0.N.s,XDB1.N.b,XDB1.N.s,XDB2.N.b,XDB2.N.s,XDB3.N.b,XDB3.N.s,XDB4.N.b,XDB4.N.s,XDB5.N.b,XDB5.N.s,XDD0.N.b,XDD0.N.s,XDD1.N.b,XDD1.N.s,XDD2.N.b,XDD2.N.s,XDD3.N.b,XDD3.N.s,XDD4.N.b,XDD4.N.s,XDD5.N.b,XDD5.N.s,XDP0.N.b,XDP0.N.s,XDP1.N.b,XDP1.N.s,XDP10.N.b,XDP10.N.s,XDP11.N.b,XDP11.N.s,XDP12.N.b,XDP12.N.s,XDP13.N.b,XDP13.N.s,XDP14.N.b,XDP14.N.s,XDP15.N.b,XDP15.N.s,XDP16.N.b,XDP16.N.s,XDP17.N.b,XDP17.N.s,XDP18.N.b,XDP18.N.s,XDP19.N.b,XDP19.N.s,XDP2.N.b,XDP2.N.s,XDP20.N.b,XDP20.N.s,XDP21.N.b,XDP21.N.s,XDP22.N.b,XDP22.N.s,XDP23.N.b,XDP23.N.s,XDP24.N.b,XDP24.N.s,XDP25.N.b,XDP25.N.s,XDP26.N.b,XDP26.N.s,XDP27.N.b,XDP27.N.s,XDP28.N.b,XDP28.N.s,XDP29.N.b,XDP29.N.s,XDP3.N.b,XDP3.N.s,XDP30.N.b,XDP30.N.s,XDP31.N.b,XDP31.N.s,XDP32.N.b,XDP32.N.s,XDP33.N.b,XDP33.N.s,XDP34.N.b,XDP34.N.s,XDP4.N.b,XDP4.N.s,XDP5.N.b,XDP5.N.s,XDP6.N.b,XDP6.N.s,XDP7.N.b,XDP7.N.s,XDP8.N.b,XDP8.N.s,XDP9.N.b,XDP9.N.s,XDQ0.N.b,XDQ0.N.s,XDQ1.N.b,XDQ1.N.s,XDQ2.N.b,XDQ2.N.s,XDQ3.N.b,XDQ3.N.s,XFA0.XCKB.N.b,XFA0.XCKB.N.s,XFA0.XCKP.N.b,XFA0.XCKP.N.s,XFA0.XMF.N.b,XFA0.XMF.N.s,XFA0.XNM.N.b,XFA0.XNM.N.s,XFA0.XNS.N.b,XFA0.XNS.N.s,XFA0.XSF.N.b,XFA0.XSF.N.s,XFA0.XTM.N.b,XFA0.XTMF.N.b,XFA0.XTS.N.b,XFA0.XTSF.N.b,XFA1.XCKB.N.b,XFA1.XCKB.N.s,XFA1.XCKP.N.b,XFA1.XCKP.N.s,XFA1.XMF.N.b,XFA1.XMF.N.s,XFA1.XNM.N.b,XFA1.XNM.N.s,XFA1.XNS.N.b,XFA1.XNS.N.s,XFA1.XSF.N.b,XFA1.XSF.N.s,XFA1.XTM.N.b,XFA1.XTMF.N.b,XFA1.XTS.N.b,XFA1.XTSF.N.b,XFA2.XCKB.N.b,XFA2.XCKB.N.s,XFA2.XCKP.N.b,XFA2.XCKP.N.s,XFA2.XMF.N.b,XFA2.XMF.N.s,XFA2.XNM.N.b,XFA2.XNM.N.s,XFA2.XNS.N.b,XFA2.XNS.N.s,XFA2.XSF.N.b,XFA2.XSF.N.s,XFA2.XTM.N.b,XFA2.XTMF.N.b,XFA2.XTS.N.b,XFA2.XTSF.N.b,XFA3.XCKB.N.b,XFA3.XCKB.N.s,XFA3.XCKP.N.b,XFA3.XCKP.N.s,XFA3.XMF.N.b,XFA3.XMF.N.s,XFA3.XNM.N.b,XFA3.XNM.N.s,XFA3.XNS.N.b,XFA3.XNS.N.s,XFA3.XSF.N.b,XFA3.XSF.N.s,XFA3.XTM.N.b,XFA3.XTMF.N.b,XFA3.XTS.N.b,XFA3.XTSF.N.b,XFA4.XCKB.N.b,XFA4.XCKB.N.s,XFA4.XCKP.N.b,XFA4.XCKP.N.s,XFA4.XMF.N.b,XFA4.XMF.N.s,XFA4.XNM.N.b,XFA4.XNM.N.s,XFA4.XNS.N.b,XFA4.XNS.N.s,XFA4.XSF.N.b,XFA4.XSF.N.s,XFA4.XTM.N.b,XFA4.XTMF.N.b,XFA4.XTS.N.b,XFA4.XTSF.N.b,XFA5.XCKB.N.b,XFA5.XCKB.N.s,XFA5.XCKP.N.b,XFA5.XCKP.N.s,XFA5.XMF.N.b,XFA5.XMF.N.s,XFA5.XNM.N.b,XFA5.XNM.N.s,XFA5.XNS.N.b,XFA5.XNS.N.s,XFA5.XSF.N.b,XFA5.XSF.N.s,XFA5.XTM.N.b,XFA5.XTMF.N.b,XFA5.XTS.N.b,XFA5.XTSF.N.b,XFA6.XCKB.N.b,XFA6.XCKB.N.s,XFA6.XCKP.N.b,XFA6.XCKP.N.s,XFA6.XMF.N.b,XFA6.XMF.N.s,XFA6.XNM.N.b,XFA6.XNM.N.s,XFA6.XNS.N.b,XFA6.XNS.N.s,XFA6.XSF.N.b,XFA6.XSF.N.s,XFA6.XTM.N.b,XFA6.XTMF.N.b,XFA6.XTS.N.b,XFA6.XTSF.N.b,XFA7.XCKB.N.b,XFA7.XCKB.N.s,XFA7.XCKP.N.b,XFA7.XCKP.N.s,XFA7.XMF.N.b,XFA7.XMF.N.s,XFA7.XNM.N.b,XFA7.XNM.N.s,XFA7.XNS.N.b,XFA7.XNS.N.s,XFA7.XSF.N.b,XFA7.XSF.N.s,XFA7.XTM.N.b,XFA7.XTMF.N.b,XFA7.XTS.N.b,XFA7.XTSF.N.b,XFCEN.XCKB.N.b,XFCEN.XCKB.N.s,XFCEN.XCKP.N.b,XFCEN.XCKP.N.s,XFCEN.XMF.N.b,XFCEN.XMF.N.s,XFCEN.XNM.N.b,XFCEN.XNM.N.s,XFCEN.XNS.N.b,XFCEN.XNS.N.s,XFCEN.XSF.N.b,XFCEN.XSF.N.s,XFCEN.XTM.N.b,XFCEN.XTMF.N.b,XFCEN.XTS.N.b,XFCEN.XTSF.N.b,XFGW.XCKB.N.b,XFGW.XCKB.N.s,XFGW.XCKP.N.b,XFGW.XCKP.N.s,XFGW.XMF.N.b,XFGW.XMF.N.s,XFGW.XNM.N.b,XFGW.XNM.N.s,XFGW.XNS.N.b,XFGW.XNS.N.s,XFGW.XSF.N.b,XFGW.XSF.N.s,XFGW.XTM.N.b,XFGW.XTMF.N.b,XFGW.XTS.N.b,XFGW.XTSF.N.b,XP.N.b,XP.N.s,XPN.N0.b,XPN.N1.b,XPN.N1.s,XQ1.N.b,XQ1.N.s,XQN.N0.b,XQN.N1.b,XQN.N1.s,XRD.N0.b,XRD.N1.b,XRD.N1.s,XRD.NO.b,XRD.NO.s,XS1.N.b,XS1.N.s,XSN.N0.b,XSN.N1.b,XSN.N2.b,XSN.N2.s,XW1.N.b,XW1.N.s,XW2.N.b,XW2.N.s,XWE1.N.b,XWE1.N.s,XWE2.N.b,XWE2.N.s,XWEN.N0.b,XWEN.N1.b,XWEN.N2.b,XWEN.N2.s,XWN.N0.b,XWN.N1.b,XWN.N1.s,XWR.N0.b,XWR.N1.b,XWR.N1.s,XWR.NO.b,XWR.NO.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "\\$83",
+      "layout_id": 81,
+      "layout_structural_id": "$12.d,$190.d,$251.g,$73.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 100.97,
+          "right": 4.885,
+          "top": 108.33
+        }
+      },
+      "reference": "WL_D2",
+      "reference_id": 91,
+      "reference_structural_id": "XDB5.N.d,XDB5.P.d,XSN.N1.g,XSN.P1.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "wl_en",
+      "layout_id": 62,
+      "layout_structural_id": "$185.g,$232.s,$233.g,$243.g,$250.g,$54.s,$55.g,$65.g,$7.g,$72.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.205,
+          "bottom": 100.97,
+          "right": 3.585,
+          "top": 108.33
+        }
+      },
+      "reference": "WL_EN",
+      "reference_id": 28,
+      "reference_structural_id": "XDB0.N.g,XDB0.P.g,XSN.N0.g,XSN.P0.g,XWE1.N.d,XWE1.P.d,XWE2.N.g,XWE2.P.g,XWN.N0.g,XWN.P0.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "\\$65",
+      "layout_id": 63,
+      "layout_structural_id": "$232.g,$245.d,$246.s,$247.d,$54.g,$67.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.205,
+          "bottom": 67.17,
+          "right": 3.585,
+          "top": 83.63
+        }
+      },
+      "reference": "WL_EN_I",
+      "reference_id": 84,
+      "reference_structural_id": "XWE1.N.g,XWE1.P.g,XWEN.N0.d,XWEN.P0.d,XWEN.P1.d,XWEN.P2.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$66",
+      "layout_id": 64,
+      "layout_structural_id": "$233.d,$55.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.235,
+          "bottom": 67.49,
+          "right": 5.455,
+          "top": 67.71
+        }
+      },
+      "reference": "WL_EN_N",
+      "reference_id": 85,
+      "reference_structural_id": "XWE2.N.d,XWE2.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "wpn",
+      "layout_id": 60,
+      "layout_structural_id": "$216.d,$38.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.235,
+          "bottom": 34.34,
+          "right": 5.455,
+          "top": 34.56
+        }
+      },
+      "reference": "WPN",
+      "reference_id": 31,
+      "reference_structural_id": "XW2.N.d,XW2.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "\\$75",
+      "layout_id": 73,
+      "layout_structural_id": "$244.g,$263.d,$66.g,$83.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 17.505,
+          "bottom": 88.62,
+          "right": 17.885,
+          "top": 95.98
+        }
+      },
+      "reference": "WR_Q",
+      "reference_id": 40,
+      "reference_structural_id": "XWN.N1.g,XWN.P1.g,XWR.NO.d,XWR.PO.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$69",
+      "layout_id": 67,
+      "layout_structural_id": "$240.g,$243.d,$244.s,$58.g,$65.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 11.005,
+          "bottom": 67.17,
+          "right": 11.385,
+          "top": 83.63
+        }
+      },
+      "reference": "W_N",
+      "reference_id": 98,
+      "reference_structural_id": "XW1.N.g,XW1.P.g,XWN.N0.d,XWN.P0.d,XWN.P1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$63",
+      "layout_id": 61,
+      "layout_structural_id": "$216.g,$240.s,$38.g,$58.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 34.02,
+          "right": 4.885,
+          "top": 62.18
+        }
+      },
+      "reference": "W_P",
+      "reference_id": 99,
+      "reference_structural_id": "XW1.N.d,XW1.P.d,XW2.N.g,XW2.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$92",
+      "layout_id": 90,
+      "layout_structural_id": "$248.s,$249.g,$254.g,$260.g,$70.s,$71.g,$75.g,$88.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 113.32,
+          "right": 4.885,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA0_CKB",
+      "reference_id": 100,
+      "reference_structural_id": "XFA0.XCKB.N.d,XFA0.XCKB.P.d,XFA0.XCKP.N.g,XFA0.XCKP.P.g,XFA0.XTM.N.g,XFA0.XTMF.P.g,XFA0.XTS.P.g,XFA0.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$94",
+      "layout_id": 92,
+      "layout_structural_id": "$249.d,$253.g,$266.g,$71.d,$76.g,$82.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.455,
+          "bottom": 118.11,
+          "right": 6.835,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA0_CKP",
+      "reference_id": 101,
+      "reference_structural_id": "XFA0.XCKP.N.d,XFA0.XCKP.P.d,XFA0.XTM.P.g,XFA0.XTMF.N.g,XFA0.XTS.N.g,XFA0.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$95",
+      "layout_id": 93,
+      "layout_structural_id": "$253.d,$254.s,$259.g,$75.d,$76.s,$81.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 11.655,
+          "bottom": 113.32,
+          "right": 12.035,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA0_M",
+      "reference_id": 102,
+      "reference_structural_id": "XFA0.XNM.N.g,XFA0.XNM.P.g,XFA0.XTM.N.s,XFA0.XTM.P.s,XFA0.XTMF.N.s,XFA0.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$96",
+      "layout_id": 94,
+      "layout_structural_id": "$254.d,$258.s,$76.d,$80.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.485,
+          "bottom": 113.64,
+          "right": 8.705,
+          "top": 113.86
+        }
+      },
+      "reference": "XFA0_MF",
+      "reference_id": 104,
+      "reference_structural_id": "XFA0.XMF.N.d,XFA0.XMF.P.d,XFA0.XTMF.N.d,XFA0.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$90",
+      "layout_id": 88,
+      "layout_structural_id": "$258.g,$259.d,$260.s,$80.g,$81.d,$82.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 10.355,
+          "bottom": 113.32,
+          "right": 10.735,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA0_NM",
+      "reference_id": 103,
+      "reference_structural_id": "XFA0.XMF.N.g,XFA0.XMF.P.g,XFA0.XNM.N.d,XFA0.XNM.P.d,XFA0.XTS.N.d,XFA0.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$97",
+      "layout_id": 95,
+      "layout_structural_id": "$260.d,$264.g,$266.d,$82.d,$86.g,$88.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 15.555,
+          "bottom": 113.32,
+          "right": 15.935,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA0_S",
+      "reference_id": 105,
+      "reference_structural_id": "XFA0.XNS.N.g,XFA0.XNS.P.g,XFA0.XTS.N.s,XFA0.XTS.P.s,XFA0.XTSF.N.s,XFA0.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$100",
+      "layout_id": 98,
+      "layout_structural_id": "$267.s,$268.g,$270.g,$273.g,$89.s,$90.g,$91.g,$98.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.055,
+          "bottom": 113.32,
+          "right": 22.435,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA1_CKB",
+      "reference_id": 106,
+      "reference_structural_id": "XFA1.XCKB.N.d,XFA1.XCKB.P.d,XFA1.XCKP.N.g,XFA1.XCKP.P.g,XFA1.XTM.N.g,XFA1.XTMF.P.g,XFA1.XTS.P.g,XFA1.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$101",
+      "layout_id": 99,
+      "layout_structural_id": "$268.d,$269.g,$276.g,$90.d,$92.g,$95.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 24.005,
+          "bottom": 118.11,
+          "right": 24.385,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA1_CKP",
+      "reference_id": 107,
+      "reference_structural_id": "XFA1.XCKP.N.d,XFA1.XCKP.P.d,XFA1.XTM.P.g,XFA1.XTMF.N.g,XFA1.XTS.N.g,XFA1.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$102",
+      "layout_id": 100,
+      "layout_structural_id": "$269.d,$270.s,$272.g,$91.d,$92.s,$94.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 29.205,
+          "bottom": 113.32,
+          "right": 29.585,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA1_M",
+      "reference_id": 108,
+      "reference_structural_id": "XFA1.XNM.N.g,XFA1.XNM.P.g,XFA1.XTM.N.s,XFA1.XTM.P.s,XFA1.XTMF.N.s,XFA1.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$103",
+      "layout_id": 101,
+      "layout_structural_id": "$270.d,$271.s,$92.d,$93.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 26.035,
+          "bottom": 113.64,
+          "right": 26.255,
+          "top": 113.86
+        }
+      },
+      "reference": "XFA1_MF",
+      "reference_id": 110,
+      "reference_structural_id": "XFA1.XMF.N.d,XFA1.XMF.P.d,XFA1.XTMF.N.d,XFA1.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$91",
+      "layout_id": 89,
+      "layout_structural_id": "$271.g,$272.d,$273.s,$93.g,$94.d,$95.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 27.905,
+          "bottom": 113.32,
+          "right": 28.285,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA1_NM",
+      "reference_id": 109,
+      "reference_structural_id": "XFA1.XMF.N.g,XFA1.XMF.P.g,XFA1.XNM.N.d,XFA1.XNM.P.d,XFA1.XTS.N.d,XFA1.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$104",
+      "layout_id": 102,
+      "layout_structural_id": "$273.d,$274.g,$276.d,$95.d,$96.g,$98.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 33.105,
+          "bottom": 113.32,
+          "right": 33.485,
+          "top": 120.03
+        }
+      },
+      "reference": "XFA1_S",
+      "reference_id": 111,
+      "reference_structural_id": "XFA1.XNS.N.g,XFA1.XNS.P.g,XFA1.XTS.N.s,XFA1.XTS.P.s,XFA1.XTSF.N.s,XFA1.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$110",
+      "layout_id": 108,
+      "layout_structural_id": "$100.g,$101.g,$108.g,$277.s,$278.g,$280.g,$283.g,$99.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 125.02,
+          "right": 4.885,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA2_CKB",
+      "reference_id": 112,
+      "reference_structural_id": "XFA2.XCKB.N.d,XFA2.XCKB.P.d,XFA2.XCKP.N.g,XFA2.XCKP.P.g,XFA2.XTM.N.g,XFA2.XTMF.P.g,XFA2.XTS.P.g,XFA2.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$107",
+      "layout_id": 105,
+      "layout_structural_id": "$100.d,$102.g,$105.g,$278.d,$279.g,$286.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.455,
+          "bottom": 129.81,
+          "right": 6.835,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA2_CKP",
+      "reference_id": 113,
+      "reference_structural_id": "XFA2.XCKP.N.d,XFA2.XCKP.P.d,XFA2.XTM.P.g,XFA2.XTMF.N.g,XFA2.XTS.N.g,XFA2.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$112",
+      "layout_id": 110,
+      "layout_structural_id": "$101.d,$102.s,$104.g,$279.d,$280.s,$282.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 11.655,
+          "bottom": 125.02,
+          "right": 12.035,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA2_M",
+      "reference_id": 114,
+      "reference_structural_id": "XFA2.XNM.N.g,XFA2.XNM.P.g,XFA2.XTM.N.s,XFA2.XTM.P.s,XFA2.XTMF.N.s,XFA2.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$113",
+      "layout_id": 111,
+      "layout_structural_id": "$102.d,$103.s,$280.d,$281.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.485,
+          "bottom": 125.34,
+          "right": 8.705,
+          "top": 125.56
+        }
+      },
+      "reference": "XFA2_MF",
+      "reference_id": 116,
+      "reference_structural_id": "XFA2.XMF.N.d,XFA2.XMF.P.d,XFA2.XTMF.N.d,XFA2.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$108",
+      "layout_id": 106,
+      "layout_structural_id": "$103.g,$104.d,$105.s,$281.g,$282.d,$283.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 10.355,
+          "bottom": 125.02,
+          "right": 10.735,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA2_NM",
+      "reference_id": 115,
+      "reference_structural_id": "XFA2.XMF.N.g,XFA2.XMF.P.g,XFA2.XNM.N.d,XFA2.XNM.P.d,XFA2.XTS.N.d,XFA2.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$114",
+      "layout_id": 112,
+      "layout_structural_id": "$105.d,$106.g,$108.d,$283.d,$284.g,$286.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 15.555,
+          "bottom": 125.02,
+          "right": 15.935,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA2_S",
+      "reference_id": 117,
+      "reference_structural_id": "XFA2.XNS.N.g,XFA2.XNS.P.g,XFA2.XTS.N.s,XFA2.XTS.P.s,XFA2.XTSF.N.s,XFA2.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$117",
+      "layout_id": 115,
+      "layout_structural_id": "$109.s,$110.g,$111.g,$118.g,$287.s,$288.g,$290.g,$293.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.055,
+          "bottom": 125.02,
+          "right": 22.435,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA3_CKB",
+      "reference_id": 118,
+      "reference_structural_id": "XFA3.XCKB.N.d,XFA3.XCKB.P.d,XFA3.XCKP.N.g,XFA3.XCKP.P.g,XFA3.XTM.N.g,XFA3.XTMF.P.g,XFA3.XTS.P.g,XFA3.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$118",
+      "layout_id": 116,
+      "layout_structural_id": "$110.d,$112.g,$115.g,$288.d,$289.g,$296.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 24.005,
+          "bottom": 129.81,
+          "right": 24.385,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA3_CKP",
+      "reference_id": 119,
+      "reference_structural_id": "XFA3.XCKP.N.d,XFA3.XCKP.P.d,XFA3.XTM.P.g,XFA3.XTMF.N.g,XFA3.XTS.N.g,XFA3.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$119",
+      "layout_id": 117,
+      "layout_structural_id": "$111.d,$112.s,$114.g,$289.d,$290.s,$292.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 29.205,
+          "bottom": 125.02,
+          "right": 29.585,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA3_M",
+      "reference_id": 120,
+      "reference_structural_id": "XFA3.XNM.N.g,XFA3.XNM.P.g,XFA3.XTM.N.s,XFA3.XTM.P.s,XFA3.XTMF.N.s,XFA3.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$120",
+      "layout_id": 118,
+      "layout_structural_id": "$112.d,$113.s,$290.d,$291.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 26.035,
+          "bottom": 125.34,
+          "right": 26.255,
+          "top": 125.56
+        }
+      },
+      "reference": "XFA3_MF",
+      "reference_id": 122,
+      "reference_structural_id": "XFA3.XMF.N.d,XFA3.XMF.P.d,XFA3.XTMF.N.d,XFA3.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$109",
+      "layout_id": 107,
+      "layout_structural_id": "$113.g,$114.d,$115.s,$291.g,$292.d,$293.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 27.905,
+          "bottom": 125.02,
+          "right": 28.285,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA3_NM",
+      "reference_id": 121,
+      "reference_structural_id": "XFA3.XMF.N.g,XFA3.XMF.P.g,XFA3.XNM.N.d,XFA3.XNM.P.d,XFA3.XTS.N.d,XFA3.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$121",
+      "layout_id": 119,
+      "layout_structural_id": "$115.d,$116.g,$118.d,$293.d,$294.g,$296.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 33.105,
+          "bottom": 125.02,
+          "right": 33.485,
+          "top": 131.73
+        }
+      },
+      "reference": "XFA3_S",
+      "reference_id": 123,
+      "reference_structural_id": "XFA3.XNS.N.g,XFA3.XNS.P.g,XFA3.XTS.N.s,XFA3.XTS.P.s,XFA3.XTSF.N.s,XFA3.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$125",
+      "layout_id": 123,
+      "layout_structural_id": "$119.s,$120.g,$121.g,$128.g,$297.s,$298.g,$300.g,$303.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 136.72,
+          "right": 4.885,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA4_CKB",
+      "reference_id": 124,
+      "reference_structural_id": "XFA4.XCKB.N.d,XFA4.XCKB.P.d,XFA4.XCKP.N.g,XFA4.XCKP.P.g,XFA4.XTM.N.g,XFA4.XTMF.P.g,XFA4.XTS.P.g,XFA4.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$126",
+      "layout_id": 124,
+      "layout_structural_id": "$120.d,$122.g,$125.g,$298.d,$299.g,$306.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.455,
+          "bottom": 141.51,
+          "right": 6.835,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA4_CKP",
+      "reference_id": 125,
+      "reference_structural_id": "XFA4.XCKP.N.d,XFA4.XCKP.P.d,XFA4.XTM.P.g,XFA4.XTMF.N.g,XFA4.XTS.N.g,XFA4.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$128",
+      "layout_id": 126,
+      "layout_structural_id": "$121.d,$122.s,$124.g,$299.d,$300.s,$302.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 11.655,
+          "bottom": 136.72,
+          "right": 12.035,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA4_M",
+      "reference_id": 126,
+      "reference_structural_id": "XFA4.XNM.N.g,XFA4.XNM.P.g,XFA4.XTM.N.s,XFA4.XTM.P.s,XFA4.XTMF.N.s,XFA4.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$129",
+      "layout_id": 127,
+      "layout_structural_id": "$122.d,$123.s,$300.d,$301.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.485,
+          "bottom": 137.04,
+          "right": 8.705,
+          "top": 137.26
+        }
+      },
+      "reference": "XFA4_MF",
+      "reference_id": 128,
+      "reference_structural_id": "XFA4.XMF.N.d,XFA4.XMF.P.d,XFA4.XTMF.N.d,XFA4.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$130",
+      "layout_id": 128,
+      "layout_structural_id": "$123.g,$124.d,$125.s,$301.g,$302.d,$303.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 10.355,
+          "bottom": 136.72,
+          "right": 10.735,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA4_NM",
+      "reference_id": 127,
+      "reference_structural_id": "XFA4.XMF.N.g,XFA4.XMF.P.g,XFA4.XNM.N.d,XFA4.XNM.P.d,XFA4.XTS.N.d,XFA4.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$131",
+      "layout_id": 129,
+      "layout_structural_id": "$125.d,$126.g,$128.d,$303.d,$304.g,$306.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 15.555,
+          "bottom": 136.72,
+          "right": 15.935,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA4_S",
+      "reference_id": 129,
+      "reference_structural_id": "XFA4.XNS.N.g,XFA4.XNS.P.g,XFA4.XTS.N.s,XFA4.XTS.P.s,XFA4.XTSF.N.s,XFA4.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$134",
+      "layout_id": 132,
+      "layout_structural_id": "$129.s,$130.g,$131.g,$138.g,$307.s,$308.g,$310.g,$313.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.055,
+          "bottom": 136.72,
+          "right": 22.435,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA5_CKB",
+      "reference_id": 130,
+      "reference_structural_id": "XFA5.XCKB.N.d,XFA5.XCKB.P.d,XFA5.XCKP.N.g,XFA5.XCKP.P.g,XFA5.XTM.N.g,XFA5.XTMF.P.g,XFA5.XTS.P.g,XFA5.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$135",
+      "layout_id": 133,
+      "layout_structural_id": "$130.d,$132.g,$135.g,$308.d,$309.g,$316.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 24.005,
+          "bottom": 141.51,
+          "right": 24.385,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA5_CKP",
+      "reference_id": 131,
+      "reference_structural_id": "XFA5.XCKP.N.d,XFA5.XCKP.P.d,XFA5.XTM.P.g,XFA5.XTMF.N.g,XFA5.XTS.N.g,XFA5.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$136",
+      "layout_id": 134,
+      "layout_structural_id": "$131.d,$132.s,$134.g,$309.d,$310.s,$312.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 29.205,
+          "bottom": 136.72,
+          "right": 29.585,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA5_M",
+      "reference_id": 132,
+      "reference_structural_id": "XFA5.XNM.N.g,XFA5.XNM.P.g,XFA5.XTM.N.s,XFA5.XTM.P.s,XFA5.XTMF.N.s,XFA5.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$137",
+      "layout_id": 135,
+      "layout_structural_id": "$132.d,$133.s,$310.d,$311.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 26.035,
+          "bottom": 137.04,
+          "right": 26.255,
+          "top": 137.26
+        }
+      },
+      "reference": "XFA5_MF",
+      "reference_id": 134,
+      "reference_structural_id": "XFA5.XMF.N.d,XFA5.XMF.P.d,XFA5.XTMF.N.d,XFA5.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$124",
+      "layout_id": 122,
+      "layout_structural_id": "$133.g,$134.d,$135.s,$311.g,$312.d,$313.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 27.905,
+          "bottom": 136.72,
+          "right": 28.285,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA5_NM",
+      "reference_id": 133,
+      "reference_structural_id": "XFA5.XMF.N.g,XFA5.XMF.P.g,XFA5.XNM.N.d,XFA5.XNM.P.d,XFA5.XTS.N.d,XFA5.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$138",
+      "layout_id": 136,
+      "layout_structural_id": "$135.d,$136.g,$138.d,$313.d,$314.g,$316.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 33.105,
+          "bottom": 136.72,
+          "right": 33.485,
+          "top": 143.43
+        }
+      },
+      "reference": "XFA5_S",
+      "reference_id": 135,
+      "reference_structural_id": "XFA5.XNS.N.g,XFA5.XNS.P.g,XFA5.XTS.N.s,XFA5.XTS.P.s,XFA5.XTSF.N.s,XFA5.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$144",
+      "layout_id": 142,
+      "layout_structural_id": "$139.s,$140.g,$141.g,$148.g,$317.s,$318.g,$320.g,$323.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 148.42,
+          "right": 4.885,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA6_CKB",
+      "reference_id": 136,
+      "reference_structural_id": "XFA6.XCKB.N.d,XFA6.XCKB.P.d,XFA6.XCKP.N.g,XFA6.XCKP.P.g,XFA6.XTM.N.g,XFA6.XTMF.P.g,XFA6.XTS.P.g,XFA6.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$145",
+      "layout_id": 143,
+      "layout_structural_id": "$140.d,$142.g,$145.g,$318.d,$319.g,$326.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.455,
+          "bottom": 153.21,
+          "right": 6.835,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA6_CKP",
+      "reference_id": 137,
+      "reference_structural_id": "XFA6.XCKP.N.d,XFA6.XCKP.P.d,XFA6.XTM.P.g,XFA6.XTMF.N.g,XFA6.XTS.N.g,XFA6.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$147",
+      "layout_id": 145,
+      "layout_structural_id": "$141.d,$142.s,$144.g,$319.d,$320.s,$322.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 11.655,
+          "bottom": 148.42,
+          "right": 12.035,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA6_M",
+      "reference_id": 138,
+      "reference_structural_id": "XFA6.XNM.N.g,XFA6.XNM.P.g,XFA6.XTM.N.s,XFA6.XTM.P.s,XFA6.XTMF.N.s,XFA6.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$148",
+      "layout_id": 146,
+      "layout_structural_id": "$142.d,$143.s,$320.d,$321.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.485,
+          "bottom": 148.74,
+          "right": 8.705,
+          "top": 148.96
+        }
+      },
+      "reference": "XFA6_MF",
+      "reference_id": 140,
+      "reference_structural_id": "XFA6.XMF.N.d,XFA6.XMF.P.d,XFA6.XTMF.N.d,XFA6.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$142",
+      "layout_id": 140,
+      "layout_structural_id": "$143.g,$144.d,$145.s,$321.g,$322.d,$323.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 10.355,
+          "bottom": 148.42,
+          "right": 10.735,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA6_NM",
+      "reference_id": 139,
+      "reference_structural_id": "XFA6.XMF.N.g,XFA6.XMF.P.g,XFA6.XNM.N.d,XFA6.XNM.P.d,XFA6.XTS.N.d,XFA6.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$149",
+      "layout_id": 147,
+      "layout_structural_id": "$145.d,$146.g,$148.d,$323.d,$324.g,$326.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 15.555,
+          "bottom": 148.42,
+          "right": 15.935,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA6_S",
+      "reference_id": 141,
+      "reference_structural_id": "XFA6.XNS.N.g,XFA6.XNS.P.g,XFA6.XTS.N.s,XFA6.XTS.P.s,XFA6.XTSF.N.s,XFA6.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$152",
+      "layout_id": 150,
+      "layout_structural_id": "$149.s,$150.g,$151.g,$158.g,$327.s,$328.g,$330.g,$333.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.055,
+          "bottom": 148.42,
+          "right": 22.435,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA7_CKB",
+      "reference_id": 142,
+      "reference_structural_id": "XFA7.XCKB.N.d,XFA7.XCKB.P.d,XFA7.XCKP.N.g,XFA7.XCKP.P.g,XFA7.XTM.N.g,XFA7.XTMF.P.g,XFA7.XTS.P.g,XFA7.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$153",
+      "layout_id": 151,
+      "layout_structural_id": "$150.d,$152.g,$155.g,$328.d,$329.g,$336.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 24.005,
+          "bottom": 153.21,
+          "right": 24.385,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA7_CKP",
+      "reference_id": 143,
+      "reference_structural_id": "XFA7.XCKP.N.d,XFA7.XCKP.P.d,XFA7.XTM.P.g,XFA7.XTMF.N.g,XFA7.XTS.N.g,XFA7.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$154",
+      "layout_id": 152,
+      "layout_structural_id": "$151.d,$152.s,$154.g,$329.d,$330.s,$332.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 29.205,
+          "bottom": 148.42,
+          "right": 29.585,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA7_M",
+      "reference_id": 144,
+      "reference_structural_id": "XFA7.XNM.N.g,XFA7.XNM.P.g,XFA7.XTM.N.s,XFA7.XTM.P.s,XFA7.XTMF.N.s,XFA7.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$155",
+      "layout_id": 153,
+      "layout_structural_id": "$152.d,$153.s,$330.d,$331.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 26.035,
+          "bottom": 148.74,
+          "right": 26.255,
+          "top": 148.96
+        }
+      },
+      "reference": "XFA7_MF",
+      "reference_id": 146,
+      "reference_structural_id": "XFA7.XMF.N.d,XFA7.XMF.P.d,XFA7.XTMF.N.d,XFA7.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$143",
+      "layout_id": 141,
+      "layout_structural_id": "$153.g,$154.d,$155.s,$331.g,$332.d,$333.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 27.905,
+          "bottom": 148.42,
+          "right": 28.285,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA7_NM",
+      "reference_id": 145,
+      "reference_structural_id": "XFA7.XMF.N.g,XFA7.XMF.P.g,XFA7.XNM.N.d,XFA7.XNM.P.d,XFA7.XTS.N.d,XFA7.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$156",
+      "layout_id": 154,
+      "layout_structural_id": "$155.d,$156.g,$158.d,$333.d,$334.g,$336.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 33.105,
+          "bottom": 148.42,
+          "right": 33.485,
+          "top": 155.13
+        }
+      },
+      "reference": "XFA7_S",
+      "reference_id": 147,
+      "reference_structural_id": "XFA7.XNS.N.g,XFA7.XNS.P.g,XFA7.XTS.N.s,XFA7.XTS.P.s,XFA7.XTSF.N.s,XFA7.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$160",
+      "layout_id": 158,
+      "layout_structural_id": "$159.s,$160.g,$161.g,$168.g,$337.s,$338.g,$340.g,$343.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 4.505,
+          "bottom": 160.12,
+          "right": 4.885,
+          "top": 166.83
+        }
+      },
+      "reference": "XFCEN_CKB",
+      "reference_id": 148,
+      "reference_structural_id": "XFCEN.XCKB.N.d,XFCEN.XCKB.P.d,XFCEN.XCKP.N.g,XFCEN.XCKP.P.g,XFCEN.XTM.N.g,XFCEN.XTMF.P.g,XFCEN.XTS.P.g,XFCEN.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$161",
+      "layout_id": 159,
+      "layout_structural_id": "$160.d,$162.g,$165.g,$338.d,$339.g,$346.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.455,
+          "bottom": 164.91,
+          "right": 6.835,
+          "top": 166.83
+        }
+      },
+      "reference": "XFCEN_CKP",
+      "reference_id": 149,
+      "reference_structural_id": "XFCEN.XCKP.N.d,XFCEN.XCKP.P.d,XFCEN.XTM.P.g,XFCEN.XTMF.N.g,XFCEN.XTS.N.g,XFCEN.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$162",
+      "layout_id": 160,
+      "layout_structural_id": "$161.d,$162.s,$164.g,$339.d,$340.s,$342.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 11.655,
+          "bottom": 160.12,
+          "right": 12.035,
+          "top": 166.83
+        }
+      },
+      "reference": "XFCEN_M",
+      "reference_id": 150,
+      "reference_structural_id": "XFCEN.XNM.N.g,XFCEN.XNM.P.g,XFCEN.XTM.N.s,XFCEN.XTM.P.s,XFCEN.XTMF.N.s,XFCEN.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$163",
+      "layout_id": 161,
+      "layout_structural_id": "$162.d,$163.s,$340.d,$341.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.485,
+          "bottom": 160.44,
+          "right": 8.705,
+          "top": 160.66
+        }
+      },
+      "reference": "XFCEN_MF",
+      "reference_id": 152,
+      "reference_structural_id": "XFCEN.XMF.N.d,XFCEN.XMF.P.d,XFCEN.XTMF.N.d,XFCEN.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$159",
+      "layout_id": 157,
+      "layout_structural_id": "$163.g,$164.d,$165.s,$341.g,$342.d,$343.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 10.355,
+          "bottom": 160.12,
+          "right": 10.735,
+          "top": 166.83
+        }
+      },
+      "reference": "XFCEN_NM",
+      "reference_id": 151,
+      "reference_structural_id": "XFCEN.XMF.N.g,XFCEN.XMF.P.g,XFCEN.XNM.N.d,XFCEN.XNM.P.d,XFCEN.XTS.N.d,XFCEN.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$164",
+      "layout_id": 162,
+      "layout_structural_id": "$165.d,$166.g,$168.d,$343.d,$344.g,$346.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 15.555,
+          "bottom": 160.12,
+          "right": 15.935,
+          "top": 166.83
+        }
+      },
+      "reference": "XFCEN_S",
+      "reference_id": 153,
+      "reference_structural_id": "XFCEN.XNS.N.g,XFCEN.XNS.P.g,XFCEN.XTS.N.s,XFCEN.XTS.P.s,XFCEN.XTSF.N.s,XFCEN.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$166",
+      "layout_id": 164,
+      "layout_structural_id": "$169.s,$170.g,$171.g,$178.g,$347.s,$348.g,$350.g,$353.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.055,
+          "bottom": 160.12,
+          "right": 22.435,
+          "top": 166.83
+        }
+      },
+      "reference": "XFGW_CKB",
+      "reference_id": 154,
+      "reference_structural_id": "XFGW.XCKB.N.d,XFGW.XCKB.P.d,XFGW.XCKP.N.g,XFGW.XCKP.P.g,XFGW.XTM.N.g,XFGW.XTMF.P.g,XFGW.XTS.P.g,XFGW.XTSF.N.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$167",
+      "layout_id": 165,
+      "layout_structural_id": "$170.d,$172.g,$175.g,$348.d,$349.g,$356.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 24.005,
+          "bottom": 164.91,
+          "right": 24.385,
+          "top": 166.83
+        }
+      },
+      "reference": "XFGW_CKP",
+      "reference_id": 155,
+      "reference_structural_id": "XFGW.XCKP.N.d,XFGW.XCKP.P.d,XFGW.XTM.P.g,XFGW.XTMF.N.g,XFGW.XTS.N.g,XFGW.XTSF.P.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$168",
+      "layout_id": 166,
+      "layout_structural_id": "$171.d,$172.s,$174.g,$349.d,$350.s,$352.g",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 29.205,
+          "bottom": 160.12,
+          "right": 29.585,
+          "top": 166.83
+        }
+      },
+      "reference": "XFGW_M",
+      "reference_id": 156,
+      "reference_structural_id": "XFGW.XNM.N.g,XFGW.XNM.P.g,XFGW.XTM.N.s,XFGW.XTM.P.s,XFGW.XTMF.N.s,XFGW.XTMF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$169",
+      "layout_id": 167,
+      "layout_structural_id": "$172.d,$173.s,$350.d,$351.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 26.035,
+          "bottom": 160.44,
+          "right": 26.255,
+          "top": 160.66
+        }
+      },
+      "reference": "XFGW_MF",
+      "reference_id": 158,
+      "reference_structural_id": "XFGW.XMF.N.d,XFGW.XMF.P.d,XFGW.XTMF.N.d,XFGW.XTMF.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$170",
+      "layout_id": 168,
+      "layout_structural_id": "$173.g,$174.d,$175.s,$351.g,$352.d,$353.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 27.905,
+          "bottom": 160.12,
+          "right": 28.285,
+          "top": 166.83
+        }
+      },
+      "reference": "XFGW_NM",
+      "reference_id": 157,
+      "reference_structural_id": "XFGW.XMF.N.g,XFGW.XMF.P.g,XFGW.XNM.N.d,XFGW.XNM.P.d,XFGW.XTS.N.d,XFGW.XTS.P.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$171",
+      "layout_id": 169,
+      "layout_structural_id": "$175.d,$176.g,$178.d,$353.d,$354.g,$356.d",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 33.105,
+          "bottom": 160.12,
+          "right": 33.485,
+          "top": 166.83
+        }
+      },
+      "reference": "XFGW_S",
+      "reference_id": 159,
+      "reference_structural_id": "XFGW.XNS.N.g,XFGW.XNS.P.g,XFGW.XTS.N.s,XFGW.XTS.P.s,XFGW.XTSF.N.s,XFGW.XTSF.P.s",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$71",
+      "layout_id": 69,
+      "layout_structural_id": "$61.d,$62.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.135,
+          "bottom": 88.94,
+          "right": 9.355,
+          "top": 89.16
+        }
+      },
       "reference": "XPN_S1",
+      "reference_id": 164,
+      "reference_structural_id": "XPN.N0.s,XPN.N1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$73",
+      "layout_id": 71,
+      "layout_structural_id": "$63.d,$64.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 13.035,
+          "bottom": 88.94,
+          "right": 13.255,
+          "top": 89.16
+        }
+      },
       "reference": "XQN_S1",
-      "pin": false
-    },
-    {
-      "layout": "\\$84",
-      "reference": "XRD_NB",
+      "reference_id": 165,
+      "reference_structural_id": "XQN.N0.s,XQN.N1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$85",
-      "reference": "XRD_S1",
-      "pin": false
-    },
-    {
-      "layout": "\\$81",
-      "reference": "XSN_S1",
-      "pin": false
-    },
-    {
-      "layout": "\\$82",
-      "reference": "XSN_S2",
-      "pin": false
-    },
-    {
-      "layout": "\\$75",
-      "reference": "XWEN_S1",
-      "pin": false
-    },
-    {
-      "layout": "\\$76",
-      "reference": "XWEN_S2",
-      "pin": false
-    },
-    {
-      "layout": "\\$74",
-      "reference": "XWN_S1",
+      "layout_id": 83,
+      "layout_structural_id": "$255.d,$256.s,$257.g,$77.g,$78.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 11.005,
+          "bottom": 100.97,
+          "right": 11.385,
+          "top": 108.33
+        }
+      },
+      "reference": "XRD_NB",
+      "reference_id": 160,
+      "reference_structural_id": "XRD.N0.d,XRD.NO.g,XRD.P0.d,XRD.P1.d,XRD.PO.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$87",
-      "reference": "XWR_NB",
+      "layout_id": 85,
+      "layout_structural_id": "$78.d,$79.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 9.135,
+          "bottom": 101.29,
+          "right": 9.355,
+          "top": 101.51
+        }
+      },
+      "reference": "XRD_S1",
+      "reference_id": 161,
+      "reference_structural_id": "XRD.N0.s,XRD.N1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$82",
+      "layout_id": 80,
+      "layout_structural_id": "$72.d,$73.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 3.935,
+          "bottom": 101.29,
+          "right": 4.155,
+          "top": 101.51
+        }
+      },
+      "reference": "XSN_S1",
+      "reference_id": 169,
+      "reference_structural_id": "XSN.N0.s,XSN.N1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$84",
+      "layout_id": 82,
+      "layout_structural_id": "$73.d,$74.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 5.235,
+          "bottom": 101.29,
+          "right": 5.455,
+          "top": 101.51
+        }
+      },
+      "reference": "XSN_S2",
+      "reference_id": 170,
+      "reference_structural_id": "XSN.N1.s,XSN.N2.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$76",
+      "layout_id": 74,
+      "layout_structural_id": "$67.d,$68.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 20.835,
+          "bottom": 88.94,
+          "right": 21.055,
+          "top": 89.16
+        }
+      },
+      "reference": "XWEN_S1",
+      "reference_id": 167,
+      "reference_structural_id": "XWEN.N0.s,XWEN.N1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$77",
+      "layout_id": 75,
+      "layout_structural_id": "$68.d,$69.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 22.135,
+          "bottom": 88.94,
+          "right": 22.355,
+          "top": 89.16
+        }
+      },
+      "reference": "XWEN_S2",
+      "reference_id": 168,
+      "reference_structural_id": "XWEN.N1.s,XWEN.N2.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$74",
+      "layout_id": 72,
+      "layout_structural_id": "$65.d,$66.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.935,
+          "bottom": 88.94,
+          "right": 17.155,
+          "top": 89.16
+        }
+      },
+      "reference": "XWN_S1",
+      "reference_id": 166,
+      "reference_structural_id": "XWN.N0.s,XWN.N1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     },
     {
       "layout": "\\$88",
+      "layout_id": 86,
+      "layout_structural_id": "$261.d,$262.s,$263.g,$83.g,$84.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 16.205,
+          "bottom": 100.97,
+          "right": 16.585,
+          "top": 108.33
+        }
+      },
+      "reference": "XWR_NB",
+      "reference_id": 162,
+      "reference_structural_id": "XWR.N0.d,XWR.NO.g,XWR.P0.d,XWR.P1.d,XWR.PO.g",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "\\$89",
+      "layout_id": 87,
+      "layout_structural_id": "$84.d,$85.s",
+      "layout_circuit": "sram_ctrl",
+      "layout_anchor": {
+        "cell": "sram_ctrl",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 14.335,
+          "bottom": 101.29,
+          "right": 14.555,
+          "top": 101.51
+        }
+      },
       "reference": "XWR_S1",
+      "reference_id": 163,
+      "reference_structural_id": "XWR.N0.s,XWR.N1.d",
+      "reference_circuit": "SRAM_CTRL",
+      "reference_anchor": null,
       "pin": false
     }
   ]

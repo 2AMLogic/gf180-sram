@@ -1,0 +1,83 @@
+{
+  "closed": true,
+  "declared_hosts": 9,
+  "fingerprint": "7e39b2bfbdfc3b591b4da0f0977af89ca997f0f64a7df221d5557feeebe647fe",
+  "from_start": true,
+  "jobs": [
+    {
+      "job_id": "klt-sim-1d88e53c7f44",
+      "launched": true,
+      "launched_at": "2026-12-21T16:18:19.758157+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:25:08.268235+00:00"
+      }
+    },
+    {
+      "job_id": "klt-sim-8c8a4bf5fa86",
+      "launched": true,
+      "launched_at": "2026-12-21T16:18:19.360456+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:27:15.602170+00:00"
+      }
+    },
+    {
+      "job_id": "klt-sim-c0b00e2de98d",
+      "launched": true,
+      "launched_at": "2026-12-21T16:18:19.317938+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:26:13.883481+00:00"
+      }
+    },
+    {
+      "job_id": "klt-sim-cb0c99bc2b09",
+      "launched": true,
+      "launched_at": "2026-12-21T16:25:38.714081+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:33:28.788937+00:00"
+      }
+    },
+    {
+      "job_id": "klt-sim-3a0d7f2cd952",
+      "launched": true,
+      "launched_at": "2026-12-21T16:27:01.988234+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:35:52.574068+00:00"
+      }
+    },
+    {
+      "job_id": "klt-sim-38946d6f9080",
+      "launched": true,
+      "launched_at": "2026-12-21T16:27:50.337351+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:35:38.447063+00:00"
+      }
+    },
+    {
+      "job_id": "klt-sim-6b4c3ddfb05c",
+      "launched": true,
+      "launched_at": "2026-12-21T16:33:53.927008+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:41:08.550237+00:00"
+      }
+    },
+    {
+      "job_id": "klt-sim-fe98e8dca62f",
+      "launched": true,
+      "launched_at": "2026-12-21T16:36:03.305853+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:43:20.260316+00:00"
+      }
+    },
+    {
+      "job_id": "klt-sim-12b4310e42ea",
+      "launched": true,
+      "launched_at": "2026-12-21T16:36:18.416341+00:00",
+      "terminal_states": {
+        "done": "2026-12-21T16:44:05.103658+00:00"
+      }
+    }
+  ],
+  "observed_rounds": 1,
+  "request_sha256": "e21e68be2c4d140f13cdb25ab9075654c9cd6384f6ef93e7485dc8f7cf249f51",
+  "schema_version": 1
+}

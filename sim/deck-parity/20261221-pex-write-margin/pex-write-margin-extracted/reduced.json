@@ -1,0 +1,27 @@
+{
+  "family": "pex-write-margin-extracted",
+  "mode": "direct",
+  "expected": [
+    "tt_25c_3.30v"
+  ],
+  "expected_deck_sha256": "09cde823ae42fb810f494d92e21fd2473f1122546407cbaf6048c2c337f83e60",
+  "coverage_errors": [],
+  "corners": [
+    {
+      "id": "tt_25c_3.30v",
+      "status": "recorded",
+      "reasons": [],
+      "results": {
+        "write_trip_voltage_v": 1.8778,
+        "write_vdd_v": 3.3
+      },
+      "result_lines": [
+        "RESULT: write_trip_voltage_v = 1.8778",
+        "RESULT: write_vdd_v = 3.3"
+      ],
+      "engine_exit_code": 0,
+      "deck_sha256": "09cde823ae42fb810f494d92e21fd2473f1122546407cbaf6048c2c337f83e60"
+    }
+  ],
+  "overall": "recorded"
+}

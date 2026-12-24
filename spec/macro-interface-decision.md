@@ -162,7 +162,8 @@ The `sim/` corner id (`ff_-40c_2.97v`) is a separate, already-used evidence
 label and does not change. The table below maps the two so a Liberty corner
 is traceable to its `sim/` record row.
 
-The macro cell name is not decided here.
+The macro cell name, the `<macro>` of that rule, is `sram_256x32`, decided in
+the 2026-12-21 addendum below (#847).
 
 ### The 27 corners and the logic-library voltage offset
 
@@ -244,3 +245,62 @@ consumer which corners can be paired with logic-library timing.
 - `gf180mcu_fd_ip_sram__sram256x8m8wm1` Verilog / LEF / Liberty under
   `~/.volare/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/`, and the
   `gf180mcu_fd_sc_mcu{7,9}t5v0` Liberty corner files.
+
+
+## Addendum 2026-10-27 — open_pdks re-pin to `f6eeac7` (issue #173)
+
+The PDK revision cited in the PDK path citations above (`c6d73a35f524070e85faff4a6a9eef49553ebc2b`,
+`~/.volare`) is left as written; it is a true statement about the tree it was
+read from. The repo pin is now `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`
+(ciel 2.6.1, `~/.ciel`), defined once in `sim/lib/pdk_pin.txt` and enforced by
+`sim/lib/pdk_env.sh`; see the addendum in `spec/pdk-variant-decision.md`.
+Anything here read from `~/.volare` should be re-read from `~/.ciel`
+when next relied on. Re-qualification of the records is tracked on #272.
+
+## Addendum 2026-12-21 — macro cell name (issue #847)
+
+The macro cell name was left open by "Liberty corner names" above. It is
+decided here, as the name the shipped views already carry. Ratification follows
+this record's own status line: the operator's approval of the pull request that
+adds this addendum is the ratification act. The addendum amends no ratified
+item in `spec/sram.md` and changes no pin, width or corner.
+
+1. **The macro cell name is `sram_256x32`.** It is the GDS top cell
+   (`layout/macro/sram_256x32.gds`), the LEF `MACRO` (`views/sram_256x32.lef`),
+   the behavioural Verilog module (`views/sram_256x32.v`) and the Liberty
+   `cell (...)` in every file under `views/liberty/`. The Liberty
+   `library (...)` name keeps the corner-qualified stem the rule above already
+   decides: the master name is its prefix, so each file declares
+   `library (sram_256x32__<corner>)` and `cell (sram_256x32)`. This addendum
+   does not change that corner rule.
+2. **This repo ships no prefixed alias.** A consumer that instantiates the
+   block under another name (for example `gf180_sram_256x32`) maps that name to
+   the `sram_256x32` master on its own side.
+
+Checked on `main` @ `6f436e1a`, 2026-12-21. The LEF declares `MACRO
+sram_256x32` and the model `module sram_256x32`. Each of the 27 files under
+`views/liberty/` declares `cell (sram_256x32)` and a `library (...)` name
+equal to its own file stem, `sram_256x32__<corner>`. For example,
+`views/liberty/sram_256x32__tt_025C_3v30.lib` declares
+`library (sram_256x32__tt_025C_3v30)` at line 46 and `cell (sram_256x32)` at
+line 92.
+
+Two alternatives were rejected:
+
+- **Renaming to `gf180_sram_256x32`.** It would change the GDS top cell, the
+  LEF, the Verilog module, the 27 Liberty files (file stem, `library` and
+  `cell`) and the three macro reports under `views/reports/`
+  (`sram_256x32.lef-abstract.json`, `sram_256x32.liberty-coverage.json`,
+  `sram_256x32.socket-check.json`), then require re-running verification, for a
+  prefix that appears nowhere in this tree and comes from one consumer's own
+  decision record. If the operator wants the prefix, that is a separate
+  regeneration issue.
+- **Shipping both names (alias LEF and Liberty).** It would double the views
+  to generate and verify, and nobody has asked for it.
+
+The name was first fixed in a Curator comment on #199 (2026-12-06). #278
+reported the second consumer, `gf180-jpeg-codec`#31, whose place and route
+stopped at `LEF master gf180_sram_256x32 not found`; #278 closed as not
+planned on 2026-10-28. Which name that consumer's netlist uses today was not
+re-checked for this addendum. The consumer-side mapping (a wrapper module or a
+netlist rewrite) belongs to the consumer's repository.

@@ -1,0 +1,757 @@
+{
+  "netlist": "../../testbench/tb_macro_timing_arc_cen_w.klt.spice",
+  "engine": "ngspice",
+  "models": {
+    "lib": "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+  },
+  "corners": {
+    "units": [
+      {
+        "process": {
+          "name": "ss",
+          "sections": [
+            "ss"
+          ]
+        },
+        "supply_v": {
+          "vvdd": 3.3
+        },
+        "temperature_c": -40
+      },
+      {
+        "process": {
+          "name": "ss",
+          "sections": [
+            "ss"
+          ]
+        },
+        "supply_v": {
+          "vvdd": 3.63
+        },
+        "temperature_c": -40
+      },
+      {
+        "process": {
+          "name": "ss",
+          "sections": [
+            "ss"
+          ]
+        },
+        "supply_v": {
+          "vvdd": 2.97
+        },
+        "temperature_c": 25
+      },
+      {
+        "process": {
+          "name": "ss",
+          "sections": [
+            "ss"
+          ]
+        },
+        "supply_v": {
+          "vvdd": 3.3
+        },
+        "temperature_c": 25
+      },
+      {
+        "process": {
+          "name": "ss",
+          "sections": [
+            "ss"
+          ]
+        },
+        "supply_v": {
+          "vvdd": 3.63
+        },
+        "temperature_c": 25
+      },
+      {
+        "process": {
+          "name": "ss",
+          "sections": [
+            "ss"
+          ]
+        },
+        "supply_v": {
+          "vvdd": 2.97
+        },
+        "temperature_c": 125
+      },
+      {
+        "process": {
+          "name": "ss",
+          "sections": [
+            "ss"
+          ]
+        },
+        "supply_v": {
+          "vvdd": 3.3
+        },
+        "temperature_c": 125
+      },
+      {
+        "process": {
+          "name": "ss",
+          "sections": [
+            "ss"
+          ]
+        },
+        "supply_v": {
+          "vvdd": 3.63
+        },
+        "temperature_c": 125
+      }
+    ]
+  },
+  "analysis": {
+    "kind": "tran",
+    "args": "0.02n 345n"
+  },
+  "measurements": [
+    {
+      "name": "q0_op6",
+      "spice": ".meas tran q0_op6 FIND v(Q[0]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q1_op6",
+      "spice": ".meas tran q1_op6 FIND v(Q[1]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q2_op6",
+      "spice": ".meas tran q2_op6 FIND v(Q[2]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q3_op6",
+      "spice": ".meas tran q3_op6 FIND v(Q[3]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q4_op6",
+      "spice": ".meas tran q4_op6 FIND v(Q[4]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q5_op6",
+      "spice": ".meas tran q5_op6 FIND v(Q[5]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q6_op6",
+      "spice": ".meas tran q6_op6 FIND v(Q[6]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q7_op6",
+      "spice": ".meas tran q7_op6 FIND v(Q[7]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q8_op6",
+      "spice": ".meas tran q8_op6 FIND v(Q[8]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q9_op6",
+      "spice": ".meas tran q9_op6 FIND v(Q[9]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q10_op6",
+      "spice": ".meas tran q10_op6 FIND v(Q[10]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q11_op6",
+      "spice": ".meas tran q11_op6 FIND v(Q[11]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q12_op6",
+      "spice": ".meas tran q12_op6 FIND v(Q[12]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q13_op6",
+      "spice": ".meas tran q13_op6 FIND v(Q[13]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q14_op6",
+      "spice": ".meas tran q14_op6 FIND v(Q[14]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q15_op6",
+      "spice": ".meas tran q15_op6 FIND v(Q[15]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q16_op6",
+      "spice": ".meas tran q16_op6 FIND v(Q[16]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q17_op6",
+      "spice": ".meas tran q17_op6 FIND v(Q[17]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q18_op6",
+      "spice": ".meas tran q18_op6 FIND v(Q[18]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q19_op6",
+      "spice": ".meas tran q19_op6 FIND v(Q[19]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q20_op6",
+      "spice": ".meas tran q20_op6 FIND v(Q[20]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q21_op6",
+      "spice": ".meas tran q21_op6 FIND v(Q[21]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q22_op6",
+      "spice": ".meas tran q22_op6 FIND v(Q[22]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q23_op6",
+      "spice": ".meas tran q23_op6 FIND v(Q[23]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q24_op6",
+      "spice": ".meas tran q24_op6 FIND v(Q[24]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q25_op6",
+      "spice": ".meas tran q25_op6 FIND v(Q[25]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q26_op6",
+      "spice": ".meas tran q26_op6 FIND v(Q[26]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q27_op6",
+      "spice": ".meas tran q27_op6 FIND v(Q[27]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q28_op6",
+      "spice": ".meas tran q28_op6 FIND v(Q[28]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q29_op6",
+      "spice": ".meas tran q29_op6 FIND v(Q[29]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q30_op6",
+      "spice": ".meas tran q30_op6 FIND v(Q[30]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q31_op6",
+      "spice": ".meas tran q31_op6 FIND v(Q[31]) AT=134n",
+      "unit": "V"
+    },
+    {
+      "name": "q0_op10",
+      "spice": ".meas tran q0_op10 FIND v(Q[0]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q1_op10",
+      "spice": ".meas tran q1_op10 FIND v(Q[1]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q2_op10",
+      "spice": ".meas tran q2_op10 FIND v(Q[2]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q3_op10",
+      "spice": ".meas tran q3_op10 FIND v(Q[3]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q4_op10",
+      "spice": ".meas tran q4_op10 FIND v(Q[4]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q5_op10",
+      "spice": ".meas tran q5_op10 FIND v(Q[5]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q6_op10",
+      "spice": ".meas tran q6_op10 FIND v(Q[6]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q7_op10",
+      "spice": ".meas tran q7_op10 FIND v(Q[7]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q8_op10",
+      "spice": ".meas tran q8_op10 FIND v(Q[8]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q9_op10",
+      "spice": ".meas tran q9_op10 FIND v(Q[9]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q10_op10",
+      "spice": ".meas tran q10_op10 FIND v(Q[10]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q11_op10",
+      "spice": ".meas tran q11_op10 FIND v(Q[11]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q12_op10",
+      "spice": ".meas tran q12_op10 FIND v(Q[12]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q13_op10",
+      "spice": ".meas tran q13_op10 FIND v(Q[13]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q14_op10",
+      "spice": ".meas tran q14_op10 FIND v(Q[14]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q15_op10",
+      "spice": ".meas tran q15_op10 FIND v(Q[15]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q16_op10",
+      "spice": ".meas tran q16_op10 FIND v(Q[16]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q17_op10",
+      "spice": ".meas tran q17_op10 FIND v(Q[17]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q18_op10",
+      "spice": ".meas tran q18_op10 FIND v(Q[18]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q19_op10",
+      "spice": ".meas tran q19_op10 FIND v(Q[19]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q20_op10",
+      "spice": ".meas tran q20_op10 FIND v(Q[20]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q21_op10",
+      "spice": ".meas tran q21_op10 FIND v(Q[21]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q22_op10",
+      "spice": ".meas tran q22_op10 FIND v(Q[22]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q23_op10",
+      "spice": ".meas tran q23_op10 FIND v(Q[23]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q24_op10",
+      "spice": ".meas tran q24_op10 FIND v(Q[24]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q25_op10",
+      "spice": ".meas tran q25_op10 FIND v(Q[25]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q26_op10",
+      "spice": ".meas tran q26_op10 FIND v(Q[26]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q27_op10",
+      "spice": ".meas tran q27_op10 FIND v(Q[27]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q28_op10",
+      "spice": ".meas tran q28_op10 FIND v(Q[28]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q29_op10",
+      "spice": ".meas tran q29_op10 FIND v(Q[29]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q30_op10",
+      "spice": ".meas tran q30_op10 FIND v(Q[30]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q31_op10",
+      "spice": ".meas tran q31_op10 FIND v(Q[31]) AT=214n",
+      "unit": "V"
+    },
+    {
+      "name": "q0_op13",
+      "spice": ".meas tran q0_op13 FIND v(Q[0]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q1_op13",
+      "spice": ".meas tran q1_op13 FIND v(Q[1]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q2_op13",
+      "spice": ".meas tran q2_op13 FIND v(Q[2]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q3_op13",
+      "spice": ".meas tran q3_op13 FIND v(Q[3]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q4_op13",
+      "spice": ".meas tran q4_op13 FIND v(Q[4]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q5_op13",
+      "spice": ".meas tran q5_op13 FIND v(Q[5]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q6_op13",
+      "spice": ".meas tran q6_op13 FIND v(Q[6]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q7_op13",
+      "spice": ".meas tran q7_op13 FIND v(Q[7]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q8_op13",
+      "spice": ".meas tran q8_op13 FIND v(Q[8]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q9_op13",
+      "spice": ".meas tran q9_op13 FIND v(Q[9]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q10_op13",
+      "spice": ".meas tran q10_op13 FIND v(Q[10]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q11_op13",
+      "spice": ".meas tran q11_op13 FIND v(Q[11]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q12_op13",
+      "spice": ".meas tran q12_op13 FIND v(Q[12]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q13_op13",
+      "spice": ".meas tran q13_op13 FIND v(Q[13]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q14_op13",
+      "spice": ".meas tran q14_op13 FIND v(Q[14]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q15_op13",
+      "spice": ".meas tran q15_op13 FIND v(Q[15]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q16_op13",
+      "spice": ".meas tran q16_op13 FIND v(Q[16]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q17_op13",
+      "spice": ".meas tran q17_op13 FIND v(Q[17]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q18_op13",
+      "spice": ".meas tran q18_op13 FIND v(Q[18]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q19_op13",
+      "spice": ".meas tran q19_op13 FIND v(Q[19]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q20_op13",
+      "spice": ".meas tran q20_op13 FIND v(Q[20]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q21_op13",
+      "spice": ".meas tran q21_op13 FIND v(Q[21]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q22_op13",
+      "spice": ".meas tran q22_op13 FIND v(Q[22]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q23_op13",
+      "spice": ".meas tran q23_op13 FIND v(Q[23]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q24_op13",
+      "spice": ".meas tran q24_op13 FIND v(Q[24]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q25_op13",
+      "spice": ".meas tran q25_op13 FIND v(Q[25]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q26_op13",
+      "spice": ".meas tran q26_op13 FIND v(Q[26]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q27_op13",
+      "spice": ".meas tran q27_op13 FIND v(Q[27]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q28_op13",
+      "spice": ".meas tran q28_op13 FIND v(Q[28]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q29_op13",
+      "spice": ".meas tran q29_op13 FIND v(Q[29]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q30_op13",
+      "spice": ".meas tran q30_op13 FIND v(Q[30]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q31_op13",
+      "spice": ".meas tran q31_op13 FIND v(Q[31]) AT=274n",
+      "unit": "V"
+    },
+    {
+      "name": "q0_op16",
+      "spice": ".meas tran q0_op16 FIND v(Q[0]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q1_op16",
+      "spice": ".meas tran q1_op16 FIND v(Q[1]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q2_op16",
+      "spice": ".meas tran q2_op16 FIND v(Q[2]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q3_op16",
+      "spice": ".meas tran q3_op16 FIND v(Q[3]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q4_op16",
+      "spice": ".meas tran q4_op16 FIND v(Q[4]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q5_op16",
+      "spice": ".meas tran q5_op16 FIND v(Q[5]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q6_op16",
+      "spice": ".meas tran q6_op16 FIND v(Q[6]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q7_op16",
+      "spice": ".meas tran q7_op16 FIND v(Q[7]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q8_op16",
+      "spice": ".meas tran q8_op16 FIND v(Q[8]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q9_op16",
+      "spice": ".meas tran q9_op16 FIND v(Q[9]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q10_op16",
+      "spice": ".meas tran q10_op16 FIND v(Q[10]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q11_op16",
+      "spice": ".meas tran q11_op16 FIND v(Q[11]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q12_op16",
+      "spice": ".meas tran q12_op16 FIND v(Q[12]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q13_op16",
+      "spice": ".meas tran q13_op16 FIND v(Q[13]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q14_op16",
+      "spice": ".meas tran q14_op16 FIND v(Q[14]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q15_op16",
+      "spice": ".meas tran q15_op16 FIND v(Q[15]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q16_op16",
+      "spice": ".meas tran q16_op16 FIND v(Q[16]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q17_op16",
+      "spice": ".meas tran q17_op16 FIND v(Q[17]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q18_op16",
+      "spice": ".meas tran q18_op16 FIND v(Q[18]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q19_op16",
+      "spice": ".meas tran q19_op16 FIND v(Q[19]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q20_op16",
+      "spice": ".meas tran q20_op16 FIND v(Q[20]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q21_op16",
+      "spice": ".meas tran q21_op16 FIND v(Q[21]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q22_op16",
+      "spice": ".meas tran q22_op16 FIND v(Q[22]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q23_op16",
+      "spice": ".meas tran q23_op16 FIND v(Q[23]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q24_op16",
+      "spice": ".meas tran q24_op16 FIND v(Q[24]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q25_op16",
+      "spice": ".meas tran q25_op16 FIND v(Q[25]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q26_op16",
+      "spice": ".meas tran q26_op16 FIND v(Q[26]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q27_op16",
+      "spice": ".meas tran q27_op16 FIND v(Q[27]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q28_op16",
+      "spice": ".meas tran q28_op16 FIND v(Q[28]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q29_op16",
+      "spice": ".meas tran q29_op16 FIND v(Q[29]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q30_op16",
+      "spice": ".meas tran q30_op16 FIND v(Q[30]) AT=334n",
+      "unit": "V"
+    },
+    {
+      "name": "q31_op16",
+      "spice": ".meas tran q31_op16 FIND v(Q[31]) AT=334n",
+      "unit": "V"
+    }
+  ],
+  "netlist_source": "schematic",
+  "options": {
+    "timeout_s": 1500
+  }
+}

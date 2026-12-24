@@ -2,8 +2,9 @@
 """Render an explicit per-corner, per-metric PASS/FAIL signoff table.
 
 Closes the one remaining gap the 2026-08-17 curator pass on issue #25
-identified against the five append-only evidence records `run_corner_sweep.sh`
-already produced under `sim/*/records/` (read SNM, hold SNM, write margin,
+identified against the five append-only evidence records the (since-retired,
+#230 cutover) `run_corner_sweep.sh` launcher produced under `sim/*/records/`
+(read SNM, hold SNM, write margin,
 read access time, write access time -- all covering the ratified
 process x temperature x voltage PVT matrix, `spec/sram.md` "Corner set",
 27 distinct corner points): those records list raw measured values plus a
@@ -42,54 +43,157 @@ superseded by a fresh sweep.
 """
 from __future__ import annotations
 
+import io
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Ratified PVT matrix, spec/sram.md "Corner set" -- process x temperature x
+# voltage. Imported from its single owner (#331), never re-derived here: the
+# "Note on corner count" paragraph below renders the axis product into the
+# committed sim/signoff-summary.md, so a private copy would let that artifact
+# keep asserting a stale product after an axis change. Same order the
+# retired `run_corner_sweep.sh` launcher iterated (and `deck_adapter.py`
+# stages), so every record's corner ordering already matches this.
+from corner_matrix import PROCESSES, TEMPS, VDDS, corner_id, corner_ids, corners  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402 (path-injected sibling import)
 
-# Ratified PVT matrix, spec/sram.md "Corner set" -- process x temperature x
-# voltage, 3x3x3 = 27 points. Same order sim/lib/run_corner_sweep.sh
-# iterates so every record's corner ordering already matches this.
-PROCESSES = ["ff", "tt", "ss"]
-TEMPS = ["-40", "25", "125"]
-VDDS = ["2.97", "3.30", "3.63"]
-CORNER_ORDER = [
-    f"{p}_{t}c_{v}v" for p in PROCESSES for t in TEMPS for v in VDDS
-]
+CORNER_ORDER = corner_ids()
+
+# The five characterization families' append-only evidence, in one place:
+# family -> (records dir relative to sim/, Claim substring, recorded metric
+# key, unit). render() renders its verdicts from these,
+# sim/lib/mint_sim_envelope.py mints its envelope from them (#128), and
+# measurements/generate_report.py derives its worst-case rows from them --
+# one owner so the three consumers cannot drift into reading different
+# records, different metrics, or mislabelling a metric's unit.
+RECORD_CLAIMS = {
+    "read-snm": ("read-snm/records", "read SNM", "read_snm_v", "V"),
+    "hold-snm": ("hold-snm/records", "hold SNM", "hold_snm_v", "V"),
+    "write-margin": ("write-margin/records", "write margin", "write_trip_voltage_v", "V"),
+    "read-access": ("access-time/records", "read access time", "read_access_time_s", "s"),
+    "write-access": ("access-time/records", "write access time", "write_access_time_s", "s"),
+}
+
+# Which of those families `spec/sram.md`'s "### Signoff definition"
+# bounds: read SNM, hold SNM, and write margin must be strictly > 0 V at
+# every corner, while the two access-time families are record-only (a
+# measured value is RECORDED, never PASS/FAIL). render()'s verdict rule,
+# mint_sim_envelope.py's limits/worst-case rollup, and
+# measurements/generate_report.py's worst-case rows all branch on this one
+# set, so the consumers cannot disagree about which rows take a threshold
+# verdict.
+BOUNDED_FAMILIES = frozenset({"read-snm", "hold-snm", "write-margin"})
+
+# The complement: families that are deliberately record-only. Omission from
+# BOUNDED_FAMILIES is the *correct* default for these, which is exactly why a
+# new family forgotten there would be silently rendered RECORDED instead of
+# taking the threshold verdict (#490). So every family must be classified
+# explicitly in one of the two sets, enforced at import below.
+RECORD_ONLY_FAMILIES = frozenset({"read-access", "write-access"})
+
+
+def check_family_classification(claims, bounded, record_only) -> None:
+    """Raise unless `bounded` and `record_only` partition `claims`."""
+    both = sorted(bounded & record_only)
+    unclassified = sorted(set(claims) - bounded - record_only)
+    unknown = sorted((bounded | record_only) - set(claims))
+    problems = []
+    if both:
+        problems.append(f"in both BOUNDED_FAMILIES and RECORD_ONLY_FAMILIES: {both}")
+    if unclassified:
+        problems.append(
+            f"RECORD_CLAIMS families in neither BOUNDED_FAMILIES nor "
+            f"RECORD_ONLY_FAMILIES: {unclassified}"
+        )
+    if unknown:
+        problems.append(f"classified but absent from RECORD_CLAIMS: {unknown}")
+    if problems:
+        raise AssertionError("; ".join(problems))
+
+
+def check_claim_units(claims, formatters) -> None:
+    """Raise unless every claim tuple's unit (its 4th field) has a
+    formatter. fmt_value() short-circuits to "--" on a None value, so a
+    unit missing from UNIT_FORMATTERS could otherwise sit silent until a
+    real value first renders (#493)."""
+    missing = sorted({claim[3] for claim in claims.values()} - set(formatters))
+    if missing:
+        raise AssertionError(
+            f"RECORD_CLAIMS units with no UNIT_FORMATTERS entry: {missing}"
+        )
+
+
+check_family_classification(RECORD_CLAIMS, BOUNDED_FAMILIES, RECORD_ONLY_FAMILIES)
+
+# Display labels for the per-family lines and per-corner table columns
+# render() emits (Source records, the per-corner header, and Aggregate),
+# indexed by RECORD_CLAIMS family: every render() loop iterates
+# RECORD_CLAIMS and looks its label up here, so a family added to
+# RECORD_CLAIMS without a label is a loud KeyError, never a short section
+# or a header that disagrees with the body (#488).
+FAMILY_LABELS = {
+    "read-snm": "Read SNM",
+    "hold-snm": "Hold SNM",
+    "write-margin": "Write margin",
+    "read-access": "Read access time",
+    "write-access": "Write access time",
+}
 
 RESULT_RE = re.compile(r"RESULT:\s*(\w+)\s*=\s*([-+0-9.eE]+)\s*;?")
 ROW_RE = re.compile(r"^\s*-\s*\*\*(\S+)\*\*:\s*(.*)$")
 
 
-def latest_record_for_claim(records_dir: Path, claim_substring: str) -> Path:
+def decode_record(data: bytes) -> str:
+    """A record's bytes as `Path.read_text()` returns the file's: the
+    default text encoding, errors strict, universal newlines."""
+    return io.TextIOWrapper(io.BytesIO(data)).read()
+
+
+class SelectedRecord(NamedTuple):
+    """What latest_record_for_claim() returns: the record it chose, and the
+    bytes it read to recognize that record's Claim line (#729). Every
+    consumer that needs the selected record's content -- the per-corner
+    parse, the digests, the embedded text -- takes these bytes rather than
+    opening the path again, so the Claim check and what is derived from the
+    record cannot come from different versions of one path."""
+
+    path: Path
+    data: bytes
+
+
+def latest_record_for_claim(records_dir: Path, claim_substring: str) -> SelectedRecord:
     """Return the most recent record file (by <record-id> filename, which
     sorts chronologically -- see sim/README.md's <record-id> convention)
-    under records_dir whose Claim line contains claim_substring."""
-    candidates = []
+    under records_dir whose Claim line contains claim_substring, together
+    with the bytes it was read as."""
+    # <record-id> = <YYYYMMDD>-<HHMMSS>-<short-sha> sorts chronologically as
+    # a plain string, so the scan runs oldest to newest and the last match
+    # it keeps is the lexicographically-last (= most recent) one.
+    latest: SelectedRecord | None = None
     for path in sorted(records_dir.glob("*.md")):
-        text = path.read_text()
-        for line in text.splitlines():
+        data = path.read_bytes()
+        for line in decode_record(data).splitlines():
             if line.startswith("- **Claim**:") and claim_substring in line:
-                candidates.append(path)
+                latest = SelectedRecord(path, data)
                 break
-    if not candidates:
+    if latest is None:
         raise SystemExit(
             f"no record under {records_dir} has a Claim containing "
             f"{claim_substring!r}"
         )
-    # <record-id> = <YYYYMMDD>-<HHMMSS>-<short-sha> sorts chronologically as
-    # a plain string; take the lexicographically-last (= most recent).
-    return sorted(candidates)[-1]
+    return latest
 
 
-def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
-    """Parse a record's per-corner Result rows into
-    {corner_id: {key: value, ...}} or {corner_id: "OPEN"} for an open
-    result."""
+def parse_record_text(text: str) -> dict[str, dict[str, float] | str]:
+    """parse_record()'s per-corner Result-row parse over a record's text
+    (decode_record() output), for a caller that already holds the record's
+    bytes -- the ones latest_record_for_claim() read (#729), which
+    sim/lib/mint_sim_envelope.py hashes too (#675)."""
     per_corner: dict[str, dict[str, float] | str] = {}
-    for line in path.read_text().splitlines():
+    for line in text.splitlines():
         m = ROW_RE.match(line)
         if not m:
             continue
@@ -105,6 +209,51 @@ def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
     return per_corner
 
 
+def parse_record(path: Path) -> dict[str, dict[str, float] | str]:
+    """Parse a record's per-corner Result rows into
+    {corner_id: {key: value, ...}} or {corner_id: "OPEN"} for an open
+    result."""
+    return parse_record_text(decode_record(path.read_bytes()))
+
+
+def measured_values(
+    parsed: dict[str, dict[str, float] | str], key: str
+) -> dict[str, float | None]:
+    """One family's per-corner measured value from parse_record() output:
+    {corner_id: value}, with None wherever the corner has no valid
+    measurement (an OPEN result, or no line for `key`). The one shape every
+    rollup -- render(), the minted sim envelope, the characterization
+    report's worst-case rows -- reads a family through, and the only input
+    binding_corner() takes."""
+    return {
+        corner: vals.get(key) if isinstance(vals, dict) else None
+        for corner, vals in parsed.items()
+    }
+
+
+def binding_corner(
+    values: dict[str, float | None], bounded: bool
+) -> tuple[str, float] | None:
+    """The corner a family's rollup binds at, or None when nothing was
+    measured (#647).
+
+    Walks the ratified corner order over `values` (the measured_values()
+    shape) and keeps the minimum for a bounded family -- the tightest
+    margin -- or the maximum for a record-only one -- the slowest access
+    time. Only ratified corners with a numeric value are candidates, and
+    equal values keep the first one. None comes back when no candidate
+    exists, so a whole-family OPEN record never reaches min()/max() with
+    nothing to compare and the caller decides what to report."""
+    best: tuple[str, float] | None = None
+    for corner in CORNER_ORDER:
+        value = values.get(corner)
+        if value is None:
+            continue
+        if best is None or (value < best[1] if bounded else value > best[1]):
+            best = (corner, value)
+    return best
+
+
 def fmt_v(x: float) -> str:
     return f"{x:.6f}"
 
@@ -113,10 +262,27 @@ def fmt_s(x: float) -> str:
     return f"{x:.4e}"
 
 
+# unit -> formatter; an unknown unit is a loud KeyError, never a time.
+UNIT_FORMATTERS = {"V": fmt_v, "s": fmt_s}
+
+# Import-time enforcement, same contract as check_family_classification's
+# call above: every RECORD_CLAIMS unit must have a formatter here, so a
+# third unit added to the claims is caught at import (and thus at any
+# render or report generation), not at first use (#493).
+check_claim_units(RECORD_CLAIMS, UNIT_FORMATTERS)
+
+
+#: `spec/sram.md` "### Signoff definition": read SNM, hold SNM, and write
+#: margin must be strictly positive at every one of the 27 corners -- the
+#: limit verdict_threshold() compares against, and the minted sim envelope's
+#: `limits.min` with its margins measured from it (#824).
+BOUNDED_LIMIT_MIN = 0.0
+
+
 def verdict_threshold(value: float | None) -> str:
     if value is None:
         return "OPEN"
-    return "PASS" if value > 0 else "FAIL"
+    return "PASS" if value > BOUNDED_LIMIT_MIN else "FAIL"
 
 
 def verdict_recorded(value: float | None) -> str:
@@ -129,90 +295,165 @@ def default_repo_root() -> Path:
     return find_repo_root(Path(__file__))
 
 
-def main() -> int:
-    repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else default_repo_root()
+def fmt_value(value: float | None, unit: str) -> str:
+    return "--" if value is None else UNIT_FORMATTERS[unit](value)
+
+
+class CornerEvidence(NamedTuple):
+    """What the corner rollups read from the append-only records, resolved
+    once per document (#669): `records` maps each RECORD_CLAIMS family to
+    the SelectedRecord its claim selection chose, and `values` maps each
+    family to that record's per-corner measured value for the family's
+    metric (the measured_values() shape).
+
+    Each record keeps the bytes its selection read (#729), so a consumer
+    that takes anything else from a record -- render()'s citation, the
+    sim envelope's digests (mint_sim_envelope.py), the characterization
+    report's provenance timestamp (#763) -- reads it off the path or the
+    bytes it was given, never off a reopen of the path."""
+
+    records: dict[str, SelectedRecord]
+    values: dict[str, dict[str, float | None]]
+
+
+def load_evidence(repo_root: Path) -> CornerEvidence:
+    """Select and parse every RECORD_CLAIMS family's latest record under
+    repo_root/sim: one claim selection and one per-corner parse per family,
+    the parse over the bytes the selection read (#729), so the consumers
+    that share the result -- render(), the minted sim envelope's values and
+    digests (mint_sim_envelope.py), and measurements/generate_report.py's
+    worst-case table and embedded signoff section -- cannot each land on a
+    different record of the same claim."""
     sim_dir = repo_root / "sim"
+    # The five records come from RECORD_CLAIMS (see its comment): same
+    # (records dir, Claim substring) pairs render() has always resolved, now
+    # shared with mint_sim_envelope.py and measurements/generate_report.py.
+    records: dict[str, SelectedRecord] = {}
+    values: dict[str, dict[str, float | None]] = {}
+    for family, (records_rel, claim, metric, _unit) in RECORD_CLAIMS.items():
+        selected = latest_record_for_claim(sim_dir / records_rel, claim)
+        records[family] = selected
+        values[family] = measured_values(
+            parse_record_text(decode_record(selected.data)), metric
+        )
+    return CornerEvidence(records, values)
 
-    read_snm_record = latest_record_for_claim(sim_dir / "read-snm" / "records", "read SNM")
-    hold_snm_record = latest_record_for_claim(sim_dir / "hold-snm" / "records", "hold SNM")
-    write_margin_record = latest_record_for_claim(sim_dir / "write-margin" / "records", "write margin")
-    read_at_record = latest_record_for_claim(sim_dir / "access-time" / "records", "read access time")
-    write_at_record = latest_record_for_claim(sim_dir / "access-time" / "records", "write access time")
 
-    read_snm = parse_record(read_snm_record)
-    hold_snm = parse_record(hold_snm_record)
-    write_margin = parse_record(write_margin_record)
-    read_at = parse_record(read_at_record)
-    write_at = parse_record(write_at_record)
+# `tb_write_margin.spice`'s trip-voltage search is a bisection over the
+# bit-line drive on [0, VDD]; this is its halving count, the bench's own
+# `let wtv_bits`. The resolution footnote is rendered from it, and
+# sim/lib/test_render_signoff_table.py reads the bench and fails when the two
+# differ -- the byte-identity gate cannot, since a regenerated footnote
+# always matches its generator (#963: the footnote described the `VDD/40`
+# linear scan long after the bench had stopped running one).
+WTV_BISECTION_BITS = 14
 
-    rows = []
-    metric_pass_counts = {
-        "read_snm": [0, 0],  # [pass, total]
-        "hold_snm": [0, 0],
-        "write_margin": [0, 0],
-    }
-    metric_recorded_counts = {
-        "read_access_time": [0, 0],
-        "write_access_time": [0, 0],
-    }
+# corner id -> its supply in volts, from the ratified axes.
+CORNER_VDD = {corner_id(p, t, v): float(v) for p, t, v in corners()}
+
+
+def write_margin_resolution_footnote(values: dict[str, float | None]) -> str:
+    """The summary's closing footnote: the resolution of the write-margin
+    bench's trip-voltage search, and where the smallest margin in `values`
+    (the write-margin family's measured_values()) sits against it.
+
+    Every number is derived -- the step from WTV_BISECTION_BITS and the
+    ratified supply axis, the smallest margin and its corner from `values`
+    -- so the footnote describes the record the table was rendered from.
+    The bench reports the last trial drive that still wrote the cell, which
+    makes a recorded WTV a lower bound on the trip point; a cell that never
+    wrote reports one step below zero, which is no trip point at all, so
+    such a value is named but not counted in steps."""
+    bits = WTV_BISECTION_BITS
+    low, high = min(VDDS, key=float), max(VDDS, key=float)
+
+    def step_mv(vdd: str) -> str:
+        return f"{float(vdd) / 2 ** bits * 1e3:.2f} mV at {vdd} V"
+
+    note = (
+        "Footnote on write-margin resolution: `tb_write_margin.spice` finds"
+        " the write trip voltage (WTV) by bisection over the bit-line drive"
+        f" on `[0, VDD]`: {bits} halvings (`wtv_bits = {bits}`), a search"
+        f" step of `VDD/2^{bits}` ({step_mv(low)}, {step_mv(high)}). It"
+        " records the last trial drive that still wrote the cell, or one"
+        " step below zero for a cell that did not write even with the bit"
+        " line at ground. A recorded WTV of zero or more is therefore less"
+        " than one step below the true trip point: the write margin is"
+        " understated, never overstated, and no corner's PASS verdict turns"
+        " on the resolution."
+    )
+    binding = binding_corner(values, True)
+    if binding is not None:
+        corner, worst = binding
+        note += f" The smallest margin in the table, {fmt_v(worst)} V at `{corner}`,"
+        if worst >= 0:
+            steps = worst / (CORNER_VDD[corner] / 2 ** bits)
+            note += f" is about {steps:,.0f} steps."
+        else:
+            note += " is that did-not-write value."
+    return note
+
+
+def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
+    """Render the signoff-summary Markdown for the records latest under
+    repo_root -- the single derivation sim/signoff-summary.md commits and
+    measurements/generate_report.py embeds in-process.
+
+    `evidence` is what load_evidence() resolved for repo_root. A document
+    that also cites those records elsewhere passes the one resolution it
+    already made, so its sections cannot disagree about which record is
+    latest for a claim (#669); None (the standalone renderer) loads them
+    here."""
+    records, values = load_evidence(repo_root) if evidence is None else evidence
+
+    # Per-family working state, all keyed (and therefore ordered) by
+    # RECORD_CLAIMS: the per-corner measured value, its verdict, and the
+    # [verdicted, total] counter the Aggregate section reports. Bounded
+    # families (BOUNDED_FAMILIES) take the strictly-> 0 V threshold
+    # verdict; the two access-time families are record-only.
+    counts: dict[str, list[int]] = {family: [0, 0] for family in RECORD_CLAIMS}
     all_pass = True
 
+    rows = []
     for corner in CORNER_ORDER:
-        rs = read_snm.get(corner)
-        hs = hold_snm.get(corner)
-        wm = write_margin.get(corner)
-        rat = read_at.get(corner)
-        wat = write_at.get(corner)
+        corner_values = {
+            family: values[family].get(corner) for family in RECORD_CLAIMS
+        }
+        verdicts = {
+            family: (
+                verdict_threshold(corner_values[family])
+                if family in BOUNDED_FAMILIES
+                else verdict_recorded(corner_values[family])
+            )
+            for family in RECORD_CLAIMS
+        }
+        for family, verdict in verdicts.items():
+            counts[family][1] += 1
+            if verdict in ("PASS", "RECORDED"):
+                counts[family][0] += 1
 
-        rs_v = rs.get("read_snm_v") if isinstance(rs, dict) else None
-        hs_v = hs.get("hold_snm_v") if isinstance(hs, dict) else None
-        if isinstance(wm, dict) and "write_trip_voltage_v" in wm:
-            wm_v: float | None = wm["write_trip_voltage_v"]
-        else:
-            wm_v = None
-        rat_v = rat.get("read_access_time_s") if isinstance(rat, dict) else None
-        wat_v = wat.get("write_access_time_s") if isinstance(wat, dict) else None
-
-        rs_verdict = verdict_threshold(rs_v)
-        hs_verdict = verdict_threshold(hs_v)
-        wm_verdict = verdict_threshold(wm_v)
-        rat_verdict = verdict_recorded(rat_v)
-        wat_verdict = verdict_recorded(wat_v)
-
-        metric_pass_counts["read_snm"][1] += 1
-        metric_pass_counts["hold_snm"][1] += 1
-        metric_pass_counts["write_margin"][1] += 1
-        metric_recorded_counts["read_access_time"][1] += 1
-        metric_recorded_counts["write_access_time"][1] += 1
-        if rs_verdict == "PASS":
-            metric_pass_counts["read_snm"][0] += 1
-        if hs_verdict == "PASS":
-            metric_pass_counts["hold_snm"][0] += 1
-        if wm_verdict == "PASS":
-            metric_pass_counts["write_margin"][0] += 1
-        if rat_verdict == "RECORDED":
-            metric_recorded_counts["read_access_time"][0] += 1
-        if wat_verdict == "RECORDED":
-            metric_recorded_counts["write_access_time"][0] += 1
-
-        if rs_verdict != "PASS" or hs_verdict != "PASS" or wm_verdict != "PASS":
+        if any(
+            verdicts[family] != "PASS"
+            for family in RECORD_CLAIMS
+            if family in BOUNDED_FAMILIES
+        ):
             all_pass = False
 
-        row_overall = "PASS" if rs_verdict == hs_verdict == wm_verdict == "PASS" else "FAIL"
+        row_overall = (
+            "PASS"
+            if all(
+                verdicts[family] == "PASS"
+                for family in RECORD_CLAIMS
+                if family in BOUNDED_FAMILIES
+            )
+            else "FAIL"
+        )
 
         rows.append(
             {
                 "corner": corner,
-                "rs_v": rs_v,
-                "rs_verdict": rs_verdict,
-                "hs_v": hs_v,
-                "hs_verdict": hs_verdict,
-                "wm_v": wm_v,
-                "wm_verdict": wm_verdict,
-                "rat_v": rat_v,
-                "rat_verdict": rat_verdict,
-                "wat_v": wat_v,
-                "wat_verdict": wat_verdict,
+                "values": corner_values,
+                "verdicts": verdicts,
                 "row_overall": row_overall,
             }
         )
@@ -246,11 +487,15 @@ def main() -> int:
     lines.append("")
     lines.append("## Source records")
     lines.append("")
-    lines.append(f"- Read SNM: `{rel(read_snm_record)}`")
-    lines.append(f"- Hold SNM: `{rel(hold_snm_record)}`")
-    lines.append(f"- Write margin: `{rel(write_margin_record)}` (margin is `write_trip_voltage_v` (WTV) directly -- the minimum write-driver drive that still flips the cell)")
-    lines.append(f"- Read access time: `{rel(read_at_record)}`")
-    lines.append(f"- Write access time: `{rel(write_at_record)}`")
+    for family in RECORD_CLAIMS:
+        label = FAMILY_LABELS[family]
+        entry = f"- {label}: `{rel(records[family].path)}`"
+        if family == "write-margin":
+            entry += (
+                " (margin is `write_trip_voltage_v` (WTV) directly -- the minimum"
+                " write-driver drive that still flips the cell)"
+            )
+        lines.append(entry)
     lines.append("")
     lines.append(
         "## Verdict rule (`spec/sram.md`, \"### Signoff definition\")"
@@ -272,9 +517,12 @@ def main() -> int:
     lines.append(
         f"**Note on corner count**: the table below has {len(CORNER_ORDER)}"
         " rows, one per distinct `process x temperature x voltage`"
-        " combination actually swept by `sim/lib/run_corner_sweep.sh`"
-        f" (`{len(PROCESSES)} x {len(TEMPS)} x {len(VDDS)} ="
-        f" {len(CORNER_ORDER)}`), matching every one of the five source"
+        " combination in the ratified corner matrix"
+        f" `sim/lib/corner_matrix.py` (`{len(PROCESSES)} x {len(TEMPS)} x"
+        f" {len(VDDS)} = {len(CORNER_ORDER)}`; the committed records were"
+        " swept by the `run_corner_sweep.sh` launcher that #230's deck-mode"
+        " cutover retired, over this same matrix), matching every one of the"
+        " five source"
         " records above (each has exactly this many `- **<corner-id>**:`"
         " rows) and `spec/sram.md`'s \"Corner set\" section. That section"
         " computed the same product as \"9 corners\" until #53 corrected"
@@ -289,47 +537,43 @@ def main() -> int:
     lines.append("")
     lines.append("## Per-corner results")
     lines.append("")
-    lines.append(
-        "| Corner | Read SNM (V) | Verdict | Hold SNM (V) | Verdict |"
-        " Write margin (V) | Verdict | Read access time (s) | Verdict |"
-        " Write access time (s) | Verdict | Row overall (SNM + margin) |"
-    )
-    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    header = ["Corner"]
+    for family, (_records_rel, _claim, _metric, unit) in RECORD_CLAIMS.items():
+        header.append(f"{FAMILY_LABELS[family]} ({unit})")
+        header.append("Verdict")
+    header.append("Row overall (SNM + margin)")
+    lines.append("| " + " | ".join(header) + " |")
+    lines.append("|" + "---|" * len(header))
     for r in rows:
-        lines.append(
-            "| {corner} | {rs_v} | {rs_verdict} | {hs_v} | {hs_verdict} |"
-            " {wm_v} | {wm_verdict} | {rat_v} | {rat_verdict} | {wat_v} |"
-            " {wat_verdict} | {row_overall} |".format(
-                corner=r["corner"],
-                rs_v=fmt_v(r["rs_v"]) if r["rs_v"] is not None else "--",
-                rs_verdict=r["rs_verdict"],
-                hs_v=fmt_v(r["hs_v"]) if r["hs_v"] is not None else "--",
-                hs_verdict=r["hs_verdict"],
-                wm_v=fmt_v(r["wm_v"]) if r["wm_v"] is not None else "--",
-                wm_verdict=r["wm_verdict"],
-                rat_v=fmt_s(r["rat_v"]) if r["rat_v"] is not None else "--",
-                rat_verdict=r["rat_verdict"],
-                wat_v=fmt_s(r["wat_v"]) if r["wat_v"] is not None else "--",
-                wat_verdict=r["wat_verdict"],
-                row_overall=r["row_overall"],
-            )
-        )
+        cells = [r["corner"]]
+        for family, (_records_rel, _claim, _metric, unit) in RECORD_CLAIMS.items():
+            cells.append(fmt_value(r["values"][family], unit))
+            cells.append(r["verdicts"][family])
+        cells.append(r["row_overall"])
+        lines.append("| " + " | ".join(cells) + " |")
     lines.append("")
     lines.append("## Aggregate")
     lines.append("")
-    rs_pass, rs_total = metric_pass_counts["read_snm"]
-    hs_pass, hs_total = metric_pass_counts["hold_snm"]
-    wm_pass, wm_total = metric_pass_counts["write_margin"]
-    rat_rec, rat_total = metric_recorded_counts["read_access_time"]
-    wat_rec, wat_total = metric_recorded_counts["write_access_time"]
-    min_rs = min((r["rs_v"] for r in rows if r["rs_v"] is not None), default=None)
-    min_hs = min((r["hs_v"] for r in rows if r["hs_v"] is not None), default=None)
-    min_wm = min((r["wm_v"] for r in rows if r["wm_v"] is not None), default=None)
-    lines.append(f"- Read SNM: {rs_pass}/{rs_total} PASS (min {fmt_v(min_rs) if min_rs is not None else 'n/a'} V)")
-    lines.append(f"- Hold SNM: {hs_pass}/{hs_total} PASS (min {fmt_v(min_hs) if min_hs is not None else 'n/a'} V)")
-    lines.append(f"- Write margin: {wm_pass}/{wm_total} PASS (min {fmt_v(min_wm) if min_wm is not None else 'n/a'} V)")
-    lines.append(f"- Read access time: {rat_rec}/{rat_total} RECORDED")
-    lines.append(f"- Write access time: {wat_rec}/{wat_total} RECORDED")
+    for family in RECORD_CLAIMS:
+        label = FAMILY_LABELS[family]
+        verdicted, total = counts[family]
+        if family in BOUNDED_FAMILIES:
+            unit = RECORD_CLAIMS[family][3]
+            fmt = UNIT_FORMATTERS[unit]
+            worst = min(
+                (
+                    r["values"][family]
+                    for r in rows
+                    if r["values"][family] is not None
+                ),
+                default=None,
+            )
+            lines.append(
+                f"- {label}: {verdicted}/{total} PASS"
+                f" (min {fmt(worst) if worst is not None else 'n/a'} {unit})"
+            )
+        else:
+            lines.append(f"- {label}: {verdicted}/{total} RECORDED")
     lines.append("")
     overall = "PASS" if all_pass else "FAIL"
     lines.append(
@@ -338,22 +582,15 @@ def main() -> int:
         f" definition): {overall}.**"
     )
     lines.append("")
-    lines.append(
-        "Footnote on write-margin resolution: issue #47 (WTV recorded at the"
-        " first *failing* sweep step rather than the last *succeeding* one)"
-        " was fixed in #54 and closed; the write-margin record cited above is"
-        " a post-fix re-run, so that off-by-one does not apply to any number"
-        " in this table. What remains is the search's inherent resolution:"
-        " `tb_write_margin.spice` sweeps the trip voltage on a `VDD/40` grid"
-        " (~0.074 V at 2.97 V, ~0.091 V at 3.63 V), so the true trip point"
-        " lies within one step above each recorded WTV and every write margin"
-        " above is optimistic by at most one step. That bound is ~17x smaller"
-        " than the smallest margin in the table, so no corner's PASS verdict"
-        " turns on it."
-    )
+    lines.append(write_margin_resolution_footnote(values["write-margin"]))
     lines.append("")
 
-    sys.stdout.write("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else default_repo_root()
+    sys.stdout.write(render(repo_root))
     return 0
 
 
