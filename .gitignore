@@ -25,6 +25,11 @@ sim/**/stderr.bin
 sim/**/result-lines.txt
 sim/**/*_sweep.txt
 sim/**/mc/raw-logs/
+# `klt pex`'s --outdir tree (extracted netlist, generated testbench and
+# request copies, batch bookkeeping): committed only where it predates the
+# store; sim/pex/access-time/generate.sh runs it into .artifact-scratch/
+# and stores it (issue #262)
+sim/**/klt-pex-artifacts/
 sim/build/
 # staging dir for evidence bytes on their way to the artifact store
 # (scripts/store_artifacts.py); bytes are never committed, see manifests/README.md

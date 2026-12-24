@@ -19,6 +19,7 @@ Run: python3 scripts/ci/test_check_evidence_format.py   (or via `npm run test`)
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import inspect
 import io
 import shutil
@@ -817,9 +818,15 @@ class ScratchRepoFixture(unittest.TestCase):
         self.set_baseline()
 
     def set_baseline(self, *paths: str) -> None:
+        """Pin each path to the bytes it holds in the scratch tree right now,
+        the way the real baseline pins the committed bytes."""
         path = self.tmp / cef.RAW_BASELINE
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# fixture baseline\n" + "".join(f"{p}\n" for p in paths), encoding="utf-8")
+        path.write_text(
+            "# fixture baseline\n"
+            + "".join(f"{cef.sha256_of(self.tmp / p)}  {p}\n" for p in paths),
+            encoding="utf-8",
+        )
 
     def write(self, rel: str, text: str) -> None:
         path = self.tmp / rel
@@ -1097,7 +1104,8 @@ class SingleWalkTest(ScratchRepoFixture):
         )
         passed = (
             "evidence-format check passed: 9 tracked files, 6 deliverable "
-            "READMEs present, no new raw run output (0 grandfathered), no broken relative "
+            "READMEs present, no new raw run output (0 grandfathered, bytes "
+            "as pinned), no broken relative "
             "doc links, every receipt \"Files in\" table entry resolves to "
             "committed files (1 receipt \"Files in\" tables gated, 1 rows "
             "resolved)"
@@ -1314,24 +1322,57 @@ class RawRunOutputKindTest(unittest.TestCase):
 class RawRunOutputGateTest(unittest.TestCase):
     """Check 2 over a tracked set and a baseline (issue #262): pure helper.
 
-    The output the baseline grandfathers passes; a `klt sim` report, a unit
-    tree file, a per-corner or per-sample log that is tracked and not in the
-    baseline fails naming the file and the store, with or without a manifest;
-    and the baseline itself cannot rot.
+    The output the baseline grandfathers passes while it holds its pinned
+    bytes; a `klt sim` report, a unit tree file, a per-corner or per-sample
+    log that is tracked and not in the baseline fails naming the file and the
+    store, with or without a manifest; a grandfathered file whose bytes moved
+    fails the same way -- the path alone cannot tell the committed bytes from
+    a re-run's; and the baseline itself cannot rot.
     """
 
-    GRANDFATHERED = "sim/write-margin/corners/20261222-140345-5fd05e0a/tt_25c_3.30v.log"
+    # A real grandfathered per-corner log, so the pin is the committed bytes.
+    GRANDFATHERED = "sim/access-time/corners/20260817-011948-4448966/tt_25c_3.30v.log"
+    # The four batch receipts sim/pex/access-time/generate.sh used to
+    # overwrite in place at a tracked path (issue #262).
+    PEX_RECEIPTS = tuple(
+        f"sim/pex/access-time/reports/klt-pex-artifacts/{name}/00-{name}.request/"
+        f"{side}/batch-receipt.json"
+        for name in ("read-access-time", "write-access-time")
+        for side in ("extracted", "schematic")
+    )
 
     def errors(self, tracked, baseline, root=None):
         errors: list[str] = []
         cef.check_raw_run_outputs(
-            set(tracked), set(baseline), errors, root=root or REPO
+            set(tracked), dict(baseline), errors, root=root or REPO
         )
         return errors
 
+    @staticmethod
+    def pins(root, *paths):
+        """A baseline pinning each path to the bytes it holds under `root`."""
+        return {path: cef.sha256_of(Path(root) / path) for path in paths}
+
+    @classmethod
+    def written_baseline(cls, root, pins):
+        """`pins` as the baseline file under `root`, read back the way the
+        gate reads it."""
+        path = root / cef.RAW_BASELINE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(f"{sha}  {rel}\n" for rel, sha in pins.items()), encoding="utf-8")
+        return cef.read_raw_baseline(root)
+
+    @classmethod
+    def scratch_file(cls, root, rel, text):
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
     def test_grandfathered_output_passes(self):
+        baseline = self.pins(REPO, self.GRANDFATHERED)
         self.assertEqual(
-            self.errors([self.GRANDFATHERED, "sim/write-margin/records/x.md"], [self.GRANDFATHERED]),
+            self.errors([self.GRANDFATHERED, "sim/write-margin/records/x.md"], baseline),
             [],
         )
 
@@ -1339,8 +1380,9 @@ class RawRunOutputGateTest(unittest.TestCase):
         # Whether or not manifests/artifacts/ names the run changes nothing:
         # the tracked bytes are what the gate sees.
         path = "sim/macro-smoke/corners/20261224-033730-7051582/klt-sim-report.json"
+        baseline = self.pins(REPO, self.GRANDFATHERED)
         tracked = [path, self.GRANDFATHERED, "manifests/artifacts/macro-smoke-x.manifest.json"]
-        errors = self.errors(tracked, [self.GRANDFATHERED])
+        errors = self.errors(tracked, baseline)
         self.assertEqual(errors, [cef.new_raw_output_message(path, "klt sim report")])
         self.assertIn("scripts/store_artifacts.py", errors[0])
         self.assertIn(cef.RAW_BASELINE, errors[0])
@@ -1358,24 +1400,26 @@ class RawRunOutputGateTest(unittest.TestCase):
             "sim/write-margin/mc/raw-logs/20261224-153210-bd8afa6f/summary.json": "Monte Carlo raw log tree",
             "layout/reports/new/out.spice.raw": "raw/scratch simulator artifact",
         }
-        errors = self.errors(list(cases), [])
+        errors = self.errors(list(cases), {})
         self.assertEqual(sorted(errors), sorted(cef.new_raw_output_message(p, k) for p, k in cases.items()))
 
     def test_stale_baseline_entry_fails(self):
-        errors = self.errors([], [self.GRANDFATHERED])
+        baseline = self.pins(REPO, self.GRANDFATHERED)
+        errors = self.errors([], baseline)
         self.assertEqual(len(errors), 1)
         self.assertTrue(errors[0].startswith(f"{cef.RAW_BASELINE}: {self.GRANDFATHERED} is no longer tracked"), errors[0])
 
     def test_baseline_entry_that_is_not_raw_output_fails(self):
-        errors = self.errors(["sim/write-margin/records/x.md"], ["sim/write-margin/records/x.md"])
+        record = "sim/write-margin/records/x.md"
+        errors = self.errors([record], {record: "0" * 64})
         self.assertEqual(len(errors), 1)
         self.assertIn("is not raw run output", errors[0])
 
     def test_missing_baseline_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            self.assertEqual(cef.read_raw_baseline(root), set())
-            errors = self.errors([self.GRANDFATHERED], cef.read_raw_baseline(root), root=root)
+            self.assertEqual(cef.read_raw_baseline(root), {})
+            errors = self.errors([self.GRANDFATHERED], {}, root=root)
         self.assertEqual(
             errors,
             [
@@ -1384,13 +1428,77 @@ class RawRunOutputGateTest(unittest.TestCase):
             ],
         )
 
+    def test_changed_grandfathered_bytes_fail(self):
+        """A re-run that overwrites a grandfathered file at its tracked path
+        fails: the gate compares the pinned hash, not just the path."""
+        for path in self.PEX_RECEIPTS:
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                committed = self.scratch_file(root, path, '{"job_id": "klt-sim-old"}\n')
+                baseline = self.written_baseline(root, self.pins(root, path))
+                self.assertEqual(self.errors([path], baseline, root), [])
+                committed.write_text('{"job_id": "klt-sim-new"}\n', encoding="utf-8")
+                found = cef.sha256_of(committed)
+                errors = self.errors([path], baseline, root)
+                self.assertEqual(errors, [cef.changed_raw_output_message(path, baseline[path], found)])
+                # what the failure tells the author to do
+                self.assertIn("scripts/store_artifacts.py", errors[0])
+                self.assertIn(f"git checkout -- {path}", errors[0])
+                self.assertIn("re-pinning the line is a decision, not a fix", errors[0])
+                self.assertIn(f"pinned {baseline[path][:12]}, found {found[:12]}", errors[0])
+
+    def test_baseline_line_without_a_hash_is_reported(self):
+        """The pre-pin line form (a bare path) grandfathers nothing silently."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.scratch_file(root, self.GRANDFATHERED, "RESULT: stub\n")
+            baseline_file = root / cef.RAW_BASELINE
+            baseline_file.parent.mkdir(parents=True)
+            for line in (self.GRANDFATHERED, f"not-a-hash  {self.GRANDFATHERED}"):
+                with self.subTest(line=line):
+                    baseline_file.write_text(f"{line}\n", encoding="utf-8")
+                    baseline = cef.read_raw_baseline(root)
+                    self.assertEqual(set(baseline), {self.GRANDFATHERED})
+                    self.assertEqual(
+                        self.errors([self.GRANDFATHERED], baseline, root),
+                        [f"{cef.RAW_BASELINE}: {self.GRANDFATHERED} pins no content "
+                         "hash; a line is `<sha256>  <path>`"],
+                    )
+
+    def test_unreadable_grandfathered_file_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            committed = self.scratch_file(root, self.GRANDFATHERED, "RESULT: stub\n")
+            baseline = self.written_baseline(root, self.pins(root, self.GRANDFATHERED))
+            committed.unlink()
+            errors = self.errors([self.GRANDFATHERED], baseline, root)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(
+            errors[0].startswith(
+                f"{cef.RAW_BASELINE}: {self.GRANDFATHERED} is tracked but its "
+                "bytes cannot be read"
+            ),
+            errors[0],
+        )
+
+    def test_real_baseline_is_one_hash_per_line(self):
+        with open(REPO / cef.RAW_BASELINE, encoding="utf-8") as f:
+            entries = [ln for ln in f.read().splitlines() if ln.strip() and not ln.startswith("#")]
+        self.assertEqual(len(entries), 2175)
+        for line in entries:
+            with self.subTest(line=line[:80]):
+                self.assertRegex(line, cef.RAW_BASELINE_LINE_RE)
+
     def test_committed_tree_is_exactly_the_baseline(self):
         """The gate passes on every file already tracked (issue #262): the
-        raw run output in the real tree is the baseline, no more, no less."""
+        raw run output in the real tree is the baseline, no more, no less,
+        and every grandfathered file still holds its pinned bytes."""
         tracked = set(cef.tracked_files())
         baseline = cef.read_raw_baseline()
-        self.assertEqual({p for p in tracked if cef.raw_run_output_kind(p)}, baseline)
+        self.assertEqual({p for p in tracked if cef.raw_run_output_kind(p)}, set(baseline))
         self.assertGreater(len(baseline), 2000)
+        for path in self.PEX_RECEIPTS:
+            self.assertEqual(baseline[path], cef.sha256_of(REPO / path))
         self.assertEqual(self.errors(list(tracked), baseline), [])
 
 
@@ -1436,7 +1544,7 @@ class StoredRunFixture(ScratchRepoFixture):
     def test_stored_run_passes_without_committed_bytes(self):
         rc, stdout, stderr = self.run_stored_run()
         self.assertEqual((rc, stderr), (0, ""))
-        self.assertIn("no new raw run output (0 grandfathered)", stdout)
+        self.assertIn("no new raw run output (0 grandfathered, bytes as pinned)", stdout)
         self.assertIn("1 receipt \"Files in\" tables gated, 0 rows resolved, 1 exempt row skipped", stdout)
 
     def test_the_same_run_with_committed_raw_output_fails(self):
@@ -1445,6 +1553,25 @@ class StoredRunFixture(ScratchRepoFixture):
         for rel, kind in zip(self.RAW, ("klt sim report", "unit tree")):
             self.assertIn(cef.new_raw_output_message(rel, kind), stderr)
         self.assertNotIn("unresolved", stderr)
+
+    def test_a_rewritten_grandfathered_file_fails_the_whole_gate(self):
+        """A grandfathered raw file passes while it holds its pinned bytes;
+        the same tree fails on exactly that file once a re-run has
+        overwritten it (issue #262: the gate compares content, not path)."""
+        receipt = RawRunOutputGateTest.PEX_RECEIPTS[0]
+        committed, rerun = '{"job_id": "klt-sim-old"}\n', '{"job_id": "klt-sim-new"}\n'
+        self.write(receipt, committed)
+        self.set_baseline(receipt)
+        rc, stdout, stderr = self.run_stored_run()
+        self.assertEqual((rc, stderr), (0, ""))
+        self.assertIn("no new raw run output (1 grandfathered, bytes as pinned)", stdout)
+        self.write(receipt, rerun)
+        rc, _stdout, stderr = self.run_stored_run()
+        self.assertEqual(rc, 1)
+        self.assertEqual(stderr.count("  - "), 1, stderr)
+        self.assertIn(cef.changed_raw_output_message(
+            receipt, hashlib.sha256(committed.encode()).hexdigest(),
+            hashlib.sha256(rerun.encode()).hexdigest()), stderr)
 
 
 if __name__ == "__main__":

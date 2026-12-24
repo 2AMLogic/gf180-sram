@@ -93,11 +93,16 @@ no machine-specific path committed).
 
 `access-time/generate.sh` runs `klt pex layout/bitcell/sram_bitcell_6t.gds
 <request> --deck gf180mcu --pdk $PDK --pdk-root $PDK_ROOT` for both
-measurements and writes `access-time/reports/{read,write}-access-time.pex.json`
+measurements and re-mints `access-time/reports/{read,write}-access-time.pex.json`
 (the full `klt pex` JSON envelope: `delta[]`, `provenance`, `pin_count_mismatch:
-null`) plus `access-time/reports/klt-pex-artifacts/<name>/` (the
-extracted-side netlist and generated testbench copy `klt pex` itself wrote,
-kept for inspection).
+null`) in place. Everything else the run writes -- the extracted netlist, the
+generated testbench and request copies and the batch bookkeeping under each
+bench's `--outdir`, which earlier runs committed under
+`access-time/reports/klt-pex-artifacts/<name>/` "for inspection" -- goes to
+the fleet artifact store under a run id, and git keeps only its manifest and
+summary under `manifests/artifacts/` (issue #262; see "Stored evidence for
+new runs" below). That committed `klt-pex-artifacts/` tree predates the
+store and stays exactly as it is.
 
 ### `.options rshunt` -- a new finding beyond #23's own three
 
@@ -173,6 +178,46 @@ baseline preserved at `pre-issue-103/access-time/reports/*.pex.json`
 (both directions were `27/27 pass` before and after the bitcell fix) -- the
 shift is confined to the `delta_pct` magnitudes above, from the wider
 `CO_ENC_M1` M1 straps.
+
+### Stored evidence for new runs (issue #262)
+
+A re-run of `access-time/generate.sh` commits two things and stores a
+third:
+
+| Output | Where it goes | Why |
+|---|---|---|
+| `reports/{read,write}-access-time.pex.json` | committed, re-minted in place | The graded records. T1 item 7 cites `read-access-time.pex.json` and the signoff manifest pins it by path and content hash ([`../../signoff/README.md`](../../signoff/README.md)), so CI's `klt signoff` job must be able to read it without the artifact broker. A re-mint is followed by `./signoff/regenerate.sh`, which re-pins the citation. |
+| `manifests/artifacts/pex-access-time-<run-id>.manifest.json` and `.summary.md` | committed | The store's record of the run: name, size and sha256 of every stored object ([`../../manifests/README.md`](../../manifests/README.md)). |
+| Everything under each bench's `--outdir` (`extracted-netlist.spice`, the `00-<name>.request.*` copies, the per-side `batch-receipt.json`, any unit tree), plus the requests as run | stored, never committed | What `klt pex` wrote besides its report: run output, which nothing grades. A request, or an extracted netlist that re-extracts byte-identically to the committed one, is listed in the summary as "not stored: in git as `<path>`" instead of being stored twice. |
+
+The run goes in order. The store preflight comes first, so a run that could
+not be stored stops before the two 27-corner grids are spent. Then `klt pex`
+runs once per bench into the git-ignored
+`.artifact-scratch/pex-access-time-<run-id>/` (`store/` for what the store
+takes, `reports/` for the two reports pending). Then the store. Only then
+are the reports installed into `reports/`. A store failure exits 10 with the
+committed reports untouched and the run directory kept for the retry it
+names; there is no fallback to committing bytes.
+`scripts/ci/test_pex_access_time_generate.py` pins this control flow under
+stubbed tools.
+
+Two consequences for the committed report. It is still exactly the bytes
+`klt pex` wrote (#492: nothing is rewritten after the fact), so its
+`netlist.path` names the extracted netlist where the run wrote it,
+`.artifact-scratch/pex-access-time-<run-id>/store/klt-pex-artifacts/<name>/extracted-netlist.spice`
+-- repo-relative (`scope: repo`) but git-ignored. The bytes are in the
+store: the manifest entry whose sha256 is the report's own
+`extraction.netlist_sha256`.
+
+The `klt-pex-artifacts/` tree committed under `reports/` is the pre-store
+output and stays as it is (manifest-forward only: nothing committed is
+moved, deleted or rewritten). CI pins it:
+[`../../scripts/ci/raw-run-output-baseline.txt`](../../scripts/ci/raw-run-output-baseline.txt)
+lists its four `batch-receipt.json`, like every other grandfathered raw run
+output, with the sha256 of the committed bytes, and the `evidence-format`
+job fails on a changed hash. Before #262 a re-run of this script overwrote
+those four tracked files with new bytes, and a gate that compared paths
+only let it through.
 
 ## `write-margin/` -- by-hand extraction workflow (closed)
 
@@ -553,7 +598,8 @@ re-graded the signoff manifest in the same change so
   PDK-relative and no longer embeds a host `.volare` path) -- the same
   scratch-artifact class `pre-issue-103/` and `pre-issue-498/` already
   carry; CI's provenance-hygiene gate covers `layout/` and `views/`, not
-  `sim/` testbench-run evidence.
+  `sim/` testbench-run evidence. Since issue #262 a new run stores those
+  copies instead of committing them ("Stored evidence for new runs" above).
 
 ## `generate.sh` / `extracted-netlist/` / `extract-report.json`
 
@@ -570,7 +616,7 @@ superseded for simulation purposes by
 ```bash
 ./sim/pex/generate.sh                 # regenerates extract-report.json + extracted-netlist/ (unbound, R/C-summary only)
 ./sim/pex/access-time/dut/generate.sh # regenerates the schematic SUBCKT DUT wrapper
-./sim/pex/access-time/generate.sh     # regenerates read/write access-time klt pex reports
+./sim/pex/access-time/generate.sh     # re-mints the read/write access-time klt pex reports; stores the run's raw output
 ./sim/pex/write-margin/generate.sh    # regenerates the by-hand write-margin schematic-vs-extracted delta (mints new append-only records)
 ```
 

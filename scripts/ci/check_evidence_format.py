@@ -13,7 +13,9 @@ beside the code that enforces them):
   2. No raw run output is newly committed under the evidence directories:
      every tracked file that is a `klt sim` report, a batch receipt, a unit
      tree file, a run log or a raw/scratch simulator artifact must be
-     grandfathered in scripts/ci/raw-run-output-baseline.txt (issue #262).
+     grandfathered in scripts/ci/raw-run-output-baseline.txt, and a
+     grandfathered file must still hold the bytes it is pinned there with
+     (issue #262).
   3. Relative markdown links between tracked docs resolve.
   4. `sim/signoff-summary.md` is in sync with its generator (DERIVED_FILES).
   5. `measurements/characterization-report.md` is in sync with its generator.
@@ -31,6 +33,7 @@ that shape.
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import re
 import subprocess
@@ -62,10 +65,10 @@ RAW_ARTIFACT_EXTENSIONS = {".raw", ".log", ".vcd", ".vvp"}
 # opposed to the reduced records git is the append-only keeper of. New raw
 # output goes to the fleet artifact store through scripts/store_artifacts.py
 # (manifests/README.md); the output already committed when the store was
-# adopted is grandfathered by path in RAW_BASELINE and never rewritten.
-# Classified by name, because the name is what each writer fixes: `klt sim`
-# names its report, its batch bookkeeping and every unit's streams, and the
-# deck-mode minters name their per-corner logs.
+# adopted is grandfathered by path and content hash in RAW_BASELINE and never
+# rewritten. Classified by name, because the name is what each writer fixes:
+# `klt sim` names its report, its batch bookkeeping and every unit's streams,
+# and the deck-mode minters name their per-corner logs.
 RAW_RUN_OUTPUT_NAMES = {
     "klt-sim-report.json": "klt sim report",
     "report.json": "klt sim report",
@@ -84,6 +87,12 @@ RAW_RUN_OUTPUT_SUFFIX = "_sweep.txt"
 # The retired Monte Carlo pool's per-sample log tree (logs and its summary).
 MC_RAW_LOGS_DIRS = ("mc", "raw-logs")
 RAW_BASELINE = "scripts/ci/raw-run-output-baseline.txt"
+# A baseline line, in sha256sum's form: the pinned content hash of the
+# grandfathered file, two spaces, its repo-relative path. The hash is what
+# keeps a generator that still names a grandfathered path from overwriting it:
+# the path alone cannot tell the committed bytes from a re-run's.
+RAW_BASELINE_LINE_RE = re.compile(r"^([0-9a-f]{64})  (\S.*)$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Markdown/doc files to link-check. Kept to design-relevant docs (not the
 # Loom-managed .loom/ or .claude/ trees, which are out of this issue's scope).
@@ -247,20 +256,30 @@ def raw_run_output_kind(path: str) -> str | None:
     return None
 
 
-def read_raw_baseline(root: Path = REPO_ROOT) -> set[str]:
-    """The grandfathered raw run output paths, from RAW_BASELINE.
+def read_raw_baseline(root: Path = REPO_ROOT) -> dict[str, str]:
+    """The grandfathered raw run output as `{path: pinned sha256}`, from RAW_BASELINE.
 
     A missing baseline reads as empty, which fails closed: every tracked raw
-    output is then reported as new, beside a single error naming the file.
+    output is then reported as new, beside a single error naming the file. A
+    line that is not `<sha256>  <path>` still yields its path, pinned to
+    whatever hash text it carries (none, if the line has only the path), so
+    the check reports that line rather than grandfathering the file.
     """
     path = root / RAW_BASELINE
     if not path.is_file():
-        return set()
-    return {
-        line.strip()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.startswith("#")
-    }
+        return {}
+    pins: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = RAW_BASELINE_LINE_RE.match(line)
+        if m:
+            pins[m.group(2)] = m.group(1)
+        else:
+            pinned, _, rel = line.rpartition(" ")
+            pins[rel] = pinned
+    return pins
 
 
 def new_raw_output_message(path: str, kind: str) -> str:
@@ -270,18 +289,42 @@ def new_raw_output_message(path: str, kind: str) -> str:
         "stage it and run scripts/store_artifacts.py, then commit the "
         "manifest and summary under manifests/artifacts/ (manifests/README.md). "
         "Run output committed before the store was adopted is grandfathered "
-        f"by path in {RAW_BASELINE}; adding a line there is a decision, not a fix"
+        f"by path and content hash in {RAW_BASELINE}; adding a line there is a "
+        "decision, not a fix"
     )
 
 
+def changed_raw_output_message(path: str, pinned: str, found: str) -> str:
+    return (
+        f"{RAW_BASELINE}: {path} no longer holds the bytes it was "
+        f"grandfathered with (pinned {pinned[:12]}, found {found[:12]}): "
+        "committed raw run output is never rewritten -- a re-run stores its "
+        "output instead (scripts/store_artifacts.py, manifests/README.md). "
+        f"Restore the committed bytes (`git checkout -- {path}`); re-pinning "
+        "the line is a decision, not a fix"
+    )
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def check_raw_run_outputs(
-    tracked: set[str], baseline: set[str], errors: list[str], *, root: Path = REPO_ROOT
+    tracked: set[str], baseline: dict[str, str], errors: list[str], *, root: Path = REPO_ROOT
 ) -> None:
     """Fail on any tracked raw run output the baseline does not grandfather.
 
     Also on a baseline entry that is no longer tracked (committed evidence is
-    never removed) or that does not classify as raw run output, so the list
-    cannot rot into a blanket exemption, and on a missing baseline file.
+    never removed), that does not classify as raw run output, or whose file no
+    longer holds the pinned bytes (never rewritten either: a generator that
+    still names a grandfathered path must store its output, not overwrite it),
+    so the list cannot rot into a blanket exemption; and on a missing baseline
+    file. Only grandfathered files are hashed: the new output reported above
+    is refused by name already.
     """
     if not (root / RAW_BASELINE).is_file():
         errors.append(
@@ -292,7 +335,7 @@ def check_raw_run_outputs(
         kind = raw_run_output_kind(path)
         if kind is not None and path not in baseline:
             errors.append(new_raw_output_message(path, kind))
-    for path in sorted(baseline):
+    for path, pinned in sorted(baseline.items()):
         if raw_run_output_kind(path) is None:
             errors.append(
                 f"{RAW_BASELINE}: {path} is not raw run output; the baseline "
@@ -303,6 +346,22 @@ def check_raw_run_outputs(
                 f"{RAW_BASELINE}: {path} is no longer tracked; committed "
                 "evidence is append-only -- restore it rather than dropping the line"
             )
+        elif not SHA256_RE.match(pinned):
+            errors.append(
+                f"{RAW_BASELINE}: {path} pins no content hash; a line is "
+                "`<sha256>  <path>`"
+            )
+        else:
+            try:
+                found = sha256_of(root / path)
+            except OSError as exc:
+                errors.append(
+                    f"{RAW_BASELINE}: {path} is tracked but its bytes cannot be "
+                    f"read ({exc}); the pin cannot be checked"
+                )
+            else:
+                if found != pinned:
+                    errors.append(changed_raw_output_message(path, pinned, found))
 
 
 def resolve_glob(pattern: str, tracked: set[str]) -> list[str]:
@@ -862,8 +921,8 @@ def main() -> int:
     print(
         f"evidence-format check passed: {len(tracked)} tracked files, "
         f"{len(DELIVERABLE_DIRS)} deliverable READMEs present, no new raw "
-        f"run output ({len(baseline)} grandfathered), no broken relative "
-        "doc links, every receipt "
+        f"run output ({len(baseline)} grandfathered, bytes as pinned), no "
+        "broken relative doc links, every receipt "
         '"Files in" table entry resolves to committed files '
         + files_table_coverage_clause(coverage)
         + ", "
