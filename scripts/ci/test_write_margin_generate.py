@@ -131,7 +131,7 @@ if step == "reduce":
 elif step == "mint":
     record_id = {ids}[family]
     # the real minter writes the corner logs under --corner-logs-to (issue #262)
-    logs_dir = os.path.join(argv[argv.index("--corner-logs-to") + 1], "corners", record_id)
+    logs_dir = os.path.join(argv[argv.index("--corner-logs-to") + 1], "corners")
     os.makedirs(logs_dir)
     with open(os.path.join(logs_dir, "tt_25c_3.30v.log"), "w") as log:
         log.write("RESULT: stub\\n")
@@ -261,8 +261,10 @@ class ControlFlow(Scratch):
         for argv, store in zip(mints, self.python_calls_to(STORE)[1:]):
             scratch = Path(store[3]).parent
             self.assertEqual(argv[argv.index("--corner-logs-to") + 1], str(scratch / f"store-{argv[1]}"))
+        # ... and the comparator is pointed at those trees' logs
+        logs = [str(Path(argv[argv.index("--corner-logs-to") + 1]) / "corners") for argv in mints]
         self.assertEqual(self.python_calls_to("compare_records.py"),
-                         [[COMPARE, RECORD_IDS[SCH], RECORD_IDS[EXT]]])
+                         [[COMPARE, RECORD_IDS[SCH], RECORD_IDS[EXT], *logs]])
         stores = self.python_calls_to(STORE)
         self.assertEqual(stores[0][1:], ["--preflight"])
         for call, family in zip(stores[1:], (SCH, EXT)):
@@ -273,9 +275,9 @@ class ControlFlow(Scratch):
             self.assertIn(f"records/{RECORD_IDS[family]}.md", argv[5])
             self.assertNotIn(str(scratch), argv[5], "the note must not name the host scratch path")
         self.assertEqual(self.staged_trees(), {
-            SCH: [f"corners/{RECORD_IDS[SCH]}/tt_25c_3.30v.log", "klt-sim-report.json",
+            SCH: ["corners/tt_25c_3.30v.log", "klt-sim-report.json",
                   "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
-            EXT: [f"corners/{RECORD_IDS[EXT]}/tt_25c_3.30v.log", "klt-sim-report.json",
+            EXT: ["corners/tt_25c_3.30v.log", "klt-sim-report.json",
                   "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
         })
         banners = ["--- SCHEMATIC leg (pex-write-margin-schematic) ---",

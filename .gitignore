@@ -22,6 +22,8 @@ sim/**/shard-map*.json
 sim/**/unit.json
 sim/**/stdout.bin
 sim/**/stderr.bin
+sim/**/result-lines.txt
+sim/**/*_sweep.txt
 sim/**/mc/raw-logs/
 sim/build/
 # staging dir for evidence bytes on their way to the artifact store

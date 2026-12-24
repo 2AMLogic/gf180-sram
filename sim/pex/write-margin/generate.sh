@@ -135,4 +135,6 @@ ext_record_id="$(record_id "$scratch/mint-$ext_family.log")"
 
 echo
 echo "=== 3/3: compare_records.py ==="
-python3 sim/pex/write-margin/compare_records.py "$sch_record_id" "$ext_record_id"
+# the logs are in each leg's staging tree, not the repo's corners/
+python3 sim/pex/write-margin/compare_records.py "$sch_record_id" "$ext_record_id" \
+  "$scratch/store-$sch_family/corners" "$scratch/store-$ext_family/corners"

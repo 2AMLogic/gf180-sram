@@ -346,7 +346,9 @@ def mint_record(
     snapshot = exp / "netlist-snapshots" / f"{record_id}.spice"
     # Stored, not committed (issue #262): with corner_logs_to the logs land
     # under the run's artifact-store staging tree, not the experiment dir.
-    corners_dir = (exp if corner_logs_to is None else Path(corner_logs_to)) / "corners" / record_id
+    # That tree is one run's, and the store prefixes every name with
+    # <family>/<record-id>/, so it takes no <record-id>/ level of its own.
+    corners_dir = exp / "corners" / record_id if corner_logs_to is None else Path(corner_logs_to) / "corners"
     for path in (record_md, snapshot, corners_dir):
         if path.exists():
             raise ValueError(f"append-only: {path} already exists -- records are never overwritten")
