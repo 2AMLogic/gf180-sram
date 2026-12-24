@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 """Offline control-flow tests for sim/pex/write-margin/generate.sh (issue #645).
 
-The runner regenerates the by-hand write-margin PEX evidence: an extraction,
-then two deck-mode legs (build, `klt sim`, reduce, mint), then
-compare_records.py over the two minted record ids. Here it runs from a
-scratch copy of its own bytes with every tool stubbed on PATH: `klt`, and a
-`python3` that stands in for deck_adapter.py, mint_corner_records.py and
-compare_records.py. Nothing here is physical evidence and no stub value may
-be quoted as a measurement; what is under test is the control flow:
+The runner regenerates the by-hand write-margin PEX evidence: an artifact
+store preflight (issue #262), an extraction, then two deck-mode legs (build,
+`klt sim`, reduce, mint, store), then compare_records.py over the two minted
+record ids. Here it runs from a scratch copy of its own bytes with every tool
+stubbed on PATH: `klt`, and a `python3` that stands in for deck_adapter.py,
+mint_corner_records.py, store_artifacts.py and compare_records.py. Nothing
+here is physical evidence and no stub value may be quoted as a measurement;
+what is under test is the control flow:
 
 * a successful pair hands compare_records.py the two distinct ids the
   minter announced, schematic first, with the batch arguments and both
-  claims intact;
-* a non-zero exit from any step of a leg (build, `klt sim`, reduce, mint)
-  and a mint that announces no id each stop the run at that step: before
-  that leg's mint where the failure precedes it, and always before the next
-  leg and the comparison. An OPEN grading is the reducer's exit 1: like the
+  claims intact, and each leg's raw run outputs to the store as a staged
+  tree the writer can name objects by;
+* a non-zero exit from any step of a leg (build, `klt sim`, reduce, mint,
+  store) and a mint that announces no id each stop the run at that step:
+  before that leg's mint where the failure precedes it, and always before
+  the next leg and the comparison;
+* a failed store preflight stops the run before the extraction, and a failed
+  store keeps the scratch tree (the staged bytes are what a retry needs) and
+  says the minted record must not be committed. An OPEN grading is the reducer's exit 1: like the
   real reducer, the stub writes the grade, prints its diagnostic and fails,
   and the runner gates the mint on that exit status alone.
 
@@ -52,9 +57,10 @@ RECORD_IDS = {SCH: "20261214-120100-abc0001", EXT: "20261214-120101-abc0002"}
 CLAIM = ("spec/sram.md Characterization -- write margin (write trip voltage), "
          "post-layout PEX by-hand workflow (issue #95), {} leg")
 COMPARE = "sim/pex/write-margin/compare_records.py"
+STORE = "store_artifacts.py"
 
-LEG_STEPS = ["build", "sim", "reduce", "mint"]
-SUCCESS = ["extract"] + [f"{step}:{leg}" for leg in ("sch", "ext") for step in LEG_STEPS]
+LEG_STEPS = ["build", "sim", "reduce", "mint", "store"]
+SUCCESS = ["preflight", "extract"] + [f"{step}:{leg}" for leg in ("sch", "ext") for step in LEG_STEPS]
 SUCCESS.append("compare")
 
 STUB = '''#!{python}
@@ -71,15 +77,40 @@ fail_step = os.environ.get("WM_FAIL_STEP", "")
 fail_family = os.environ.get("WM_FAIL_FAMILY", "")
 
 if tool == "klt":
-    if argv[0] == "sim" and fail_step == "sim" and fail_family in argv[1]:
-        sys.exit(int(os.environ.get("WM_FAIL_EXIT", "1")))
+    if argv[0] == "sim":
+        if fail_step == "sim" and fail_family in argv[1]:
+            sys.exit(int(os.environ.get("WM_FAIL_EXIT", "1")))
+        # what the real client brings home: the report, and a unit tree
+        # under -o holding each unit's raw streams
+        out = argv[argv.index("-o") + 1]
+        if os.environ.get("WM_NO_OUTDIR") != "1":
+            os.makedirs(os.path.join(out, "tt_25c_3.30v"), exist_ok=True)
+            with open(os.path.join(out, "tt_25c_3.30v", "stdout.bin"), "w") as unit:
+                unit.write("RESULT: wtv_v = 0.5\\n")
+        with open(argv[argv.index("--report-out") + 1], "w") as report:
+            report.write("{}")
     sys.exit(0)
 
 script = argv[0]
 if script.endswith("deck_adapter.py"):
     step, family = argv[1], argv[2]
+    if step == "build":  # the real build creates --stage-dir and the request
+        request_path = argv[argv.index("--request-out") + 1]
+        os.makedirs(os.path.dirname(request_path), exist_ok=True)
+        with open(request_path, "w") as request:
+            request.write("{}")
 elif script.endswith("mint_corner_records.py"):
     step, family = "mint", argv[1]
+elif script.endswith("store_artifacts.py"):
+    step = "preflight" if argv[1] == "--preflight" else "store"
+    family = "" if step == "preflight" else argv[1]
+    if step == "store":
+        # the staging tree as the writer sees it (it is gone once the run ends)
+        staged = argv[3]
+        with open(os.environ["WM_LOG"], "a") as log:
+            log.write(json.dumps({"staged": family, "files": sorted(
+                os.path.relpath(os.path.join(d, f), staged)
+                for d, _, fs in os.walk(staged) for f in fs)}) + "\\n")
 elif script.endswith("compare_records.py"):
     step, family = "compare", ""
 else:
@@ -153,16 +184,19 @@ class Scratch(unittest.TestCase):
         return subprocess.run([str(self.gen)], cwd=self.tree.parent, env=self.env(**scenario),
                               capture_output=True, text=True, timeout=60)
 
-    def calls(self):
+    def records(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def calls(self):
+        return [rec for rec in self.records() if "tool" in rec]
 
     def python_calls_to(self, script):
         return [call["argv"] for call in self.calls()
                 if call["tool"] == "python3" and Path(call["argv"][0]).name == script]
 
     def trace(self):
-        """The run as ordered step labels: extract, then per leg
-        build/sim/reduce/mint, then compare."""
+        """The run as ordered step labels: preflight, extract, then per leg
+        build/sim/reduce/mint/store, then compare."""
         steps = []
         for call in self.calls():
             tool, argv = call["tool"], call["argv"]
@@ -172,10 +206,18 @@ class Scratch(unittest.TestCase):
                 steps.append(f"sim:{self.leg(argv)}")
             elif argv[0] == COMPARE:
                 steps.append("compare")
+            elif Path(argv[0]).name == STORE:
+                steps.append("preflight" if argv[1] == "--preflight"
+                             else f"store:{self.leg(argv)}")
             else:
                 step = argv[1] if Path(argv[0]).name == "deck_adapter.py" else "mint"
                 steps.append(f"{step}:{self.leg(argv)}")
         return steps
+
+    def staged_trees(self):
+        """{family: sorted relative file list} of each leg's store staging
+        dir, as it stood when the writer was called."""
+        return {rec["staged"]: rec["files"] for rec in self.records() if "staged" in rec}
 
     @staticmethod
     def leg(argv):
@@ -211,6 +253,19 @@ class ControlFlow(Scratch):
                           ["--claim", CLAIM.format("EXTRACTED")]])
         self.assertEqual(self.python_calls_to("compare_records.py"),
                          [[COMPARE, RECORD_IDS[SCH], RECORD_IDS[EXT]]])
+        stores = self.python_calls_to(STORE)
+        self.assertEqual(stores[0][1:], ["--preflight"])
+        for call, family in zip(stores[1:], (SCH, EXT)):
+            argv = call[1:]
+            scratch = Path(argv[2]).parent
+            self.assertEqual(argv[:3], [family, RECORD_IDS[family], str(scratch / f"store-{family}")])
+            self.assertEqual(argv[3:5], ["--skip-committed", "--note"])
+            self.assertIn(f"records/{RECORD_IDS[family]}.md", argv[5])
+            self.assertNotIn(str(scratch), argv[5], "the note must not name the host scratch path")
+        self.assertEqual(self.staged_trees(), {
+            SCH: ["klt-sim-report.json", "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
+            EXT: ["klt-sim-report.json", "out/tt_25c_3.30v/stdout.bin", "reduced.json", "request.json"],
+        })
         banners = ["--- SCHEMATIC leg (pex-write-margin-schematic) ---",
                    f"record-id: {RECORD_IDS[SCH]}",
                    "--- EXTRACTED leg (pex-write-margin-extracted) ---",
@@ -226,8 +281,8 @@ class ControlFlow(Scratch):
                 run = self.generate(FAIL_STEP="sim", FAIL_FAMILY=family, FAIL_EXIT="42")
                 self.assert_stopped(run, 42, f"sim:{LEG[family]}")
 
-    def test_failed_build_reduce_or_mint_stops_the_run_there(self):
-        for step, code in (("build", "4"), ("reduce", "5"), ("mint", "3")):
+    def test_failed_build_reduce_mint_or_store_stops_the_run_there(self):
+        for step, code in (("build", "4"), ("reduce", "5"), ("mint", "3"), ("store", "10")):
             for family in (SCH, EXT):
                 with self.subTest(step=step, leg=LEG[family]):
                     run = self.generate(FAIL_STEP=step, FAIL_FAMILY=family, FAIL_EXIT=code)
@@ -239,6 +294,31 @@ class ControlFlow(Scratch):
                 run = self.generate(OPEN_FAMILY=family)
                 self.assert_stopped(run, 1, f"reduce:{LEG[family]}")
                 self.assertIn("overall: OPEN", run.stdout)
+
+    def test_failed_store_keeps_scratch_and_disowns_the_record(self):
+        for family in (SCH, EXT):
+            with self.subTest(leg=LEG[family]):
+                run = self.generate(FAIL_STEP="store", FAIL_FAMILY=family, FAIL_EXIT="10")
+                self.assert_stopped(run, 10, f"store:{LEG[family]}", "do NOT commit")
+                scratch = Path(self.python_calls_to(STORE)[1][3]).parent
+                self.assertTrue(scratch.is_dir(), "the staged bytes a store retry needs were removed")
+                self.assertIn(f"scratch kept for a store retry: {scratch}", run.stderr)
+
+    def test_failed_staging_keeps_scratch_and_disowns_the_record(self):
+        run = self.generate(NO_OUTDIR="1")
+        self.assert_stopped(run, 10, "mint:sch", "do NOT commit")
+        kept = run.stderr.split("scratch kept for a store retry: ")[1].strip()
+        self.assertTrue(Path(kept, f"report-{SCH}.json").is_file())
+
+    def test_failed_preflight_stops_before_the_extraction(self):
+        run = self.generate(FAIL_STEP="preflight", FAIL_FAMILY="", FAIL_EXIT="10")
+        self.assert_stopped(run, 10, "preflight")
+
+    def test_success_removes_scratch(self):
+        run = self.generate()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        scratch = Path(self.python_calls_to(STORE)[1][3]).parent
+        self.assertFalse(scratch.exists(), run.stderr)
 
     def test_mint_without_record_id_stops_before_compare(self):
         for marker, why in (("0", "no record-id line"), ("empty", "record-id line names no id")):

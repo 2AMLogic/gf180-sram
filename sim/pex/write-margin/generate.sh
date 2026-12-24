@@ -6,7 +6,9 @@
 #      (./testbench/tb_write_margin_*.spice) through the deck-mode path
 #      (#437): `deck_adapter.py build` stages each leg's DUT file per unit,
 #      `klt sim` runs the 27-corner grid on the batch fleet, `reduce` grades
-#      it, and `mint_corner_records.py` mints the append-only record
+#      it, `mint_corner_records.py` mints the append-only record, and
+#      `scripts/store_artifacts.py` stores the leg's raw run outputs in the
+#      fleet artifact store (issue #262)
 #   3. computes the per-corner delta table (./compare_records.py)
 #
 # See ../README.md for why this by-hand workflow exists instead of `klt
@@ -22,21 +24,34 @@
 # to `klt sim` deck mode"). A leg mints its record only when its full-grid
 # grading is `recorded` -- an OPEN grid refuses rather than minting a
 # partially-open regeneration of append-only evidence.
+#
+# Each leg's raw run outputs (the `klt sim` report, the request as run, the
+# reducer's grading and everything under the run's outdir) go to the fleet
+# artifact store once its record is minted (issue #262, manifests/README.md):
+# git keeps only the manifest and summary under manifests/artifacts/. The
+# store is checked first, so a run that could not be stored refuses before
+# the extraction and two fleet grids are spent; a store failure after a mint
+# exits 10 and keeps the scratch tree -- never a fallback to committing the
+# bytes.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
 
 scratch="$(mktemp -d)"
-trap 'rm -rf "$scratch"' EXIT
+keep_scratch=0
+# The scratch tree is removed on exit -- unless a store failed: the staged
+# bytes are what a retry of the store needs, and the leg's record must not be
+# committed without them (issue #262).
+trap 'if [ "$keep_scratch" -eq 1 ]; then echo "scratch kept for a store retry: $scratch" >&2; else rm -rf "$scratch"; fi' EXIT
 
-# One leg: build -> fleet run -> grade -> mint. Invoked as a plain command,
-# never captured: its progress streams, and `set -e` aborts it on any
+# One leg: build -> fleet run -> grade -> mint -> store. Invoked as a plain
+# command, never captured: its progress streams, and `set -e` aborts it on any
 # non-zero step before the mint -- `reduce` exits 1 on any grading but
 # `recorded`, so its exit status is the gate. Only the minter's stdout is
 # kept, teed to a per-leg log for record_id().
 run_leg() {
-  local family="$1" leg="$2" claim="$3"
+  local family="$1" leg="$2" claim="$3" id
   echo "--- $leg leg ($family) ---"
   python3 sim/lib/deck_adapter.py build "$family" \
     --stage-dir "$scratch/$family" \
@@ -57,6 +72,30 @@ run_leg() {
     --report "$scratch/report-$family.json" \
     --unit-dir "$scratch/out-$family" \
     --claim "$claim" | tee "$scratch/mint-$family.log"
+  id="$(record_id "$scratch/mint-$family.log")"
+
+  # Post-step (issue #262): the leg's raw run outputs -- what the minted
+  # record's Result rows were graded from -- are stored, not committed. The
+  # record id names the run, so the manifest sits beside its record.
+  # Staging and storing are one guarded group: any failure after the mint,
+  # a copy included, keeps scratch and disowns the record. The outdir carries
+  # inputs the repo already holds (the staged DUT, the composed deck the mint
+  # snapshots), hence --skip-committed.
+  {
+    mkdir -p "$scratch/store-$family/out" &&
+    cp "$scratch/$family/request.json" "$scratch/store-$family/request.json" &&
+    cp "$scratch/reduced-$family.json" "$scratch/store-$family/reduced.json" &&
+    cp "$scratch/report-$family.json" "$scratch/store-$family/klt-sim-report.json" &&
+    cp -R "$scratch/out-$family/." "$scratch/store-$family/out/" &&
+    python3 scripts/store_artifacts.py "$family" "$id" "$scratch/store-$family" --skip-committed \
+      --note "raw run outputs behind sim/pex/write-margin/records/$id.md ($leg leg of the by-hand PEX write-margin workflow, issue #95)"
+  } || {
+    echo "record $id was minted but its raw run outputs are NOT stored: do NOT commit it." >&2
+    echo "once the cause is fixed, store $scratch/store-$family as run '$id' with --skip-committed (manifests/README.md), then commit both." >&2
+    echo "if staging itself failed, re-stage first from request, reduced, report and out-$family under $scratch." >&2
+    keep_scratch=1
+    exit 10
+  }
 }
 
 # record_id <mint-log> -- echo the id the minter announced. The minter
@@ -72,6 +111,9 @@ record_id() {
   fi
   printf '%s\n' "$id"
 }
+
+echo "=== 0/3: artifact store preflight (issue #262) ==="
+python3 scripts/store_artifacts.py --preflight
 
 echo "=== 1/3: (re)extract --pdk-bound parasitic netlist ==="
 ./sim/pex/write-margin/dut/generate.sh

@@ -1073,4 +1073,19 @@ retire the mint in favor of a first-party envelope.
 
 ## Stored evidence for new runs
 
-New run output is stored in the fleet artifact store; git keeps only a manifest and summary under `manifests/artifacts/`. See [`manifests/README.md`](../manifests/README.md).
+New run output is stored in the fleet artifact store; git keeps only a
+manifest and summary under `manifests/artifacts/`
+([`manifests/README.md`](../manifests/README.md)). For a `klt sim` run the
+raw outputs are the report, the request as run and everything under the
+run's outdir, and none of them is committed for a new run. Once the record
+is minted, store them under the record id from a fleet worker:
+
+```bash
+python3 scripts/store_artifacts.py --preflight
+python3 scripts/store_artifacts.py <family> <record-id> <run outdir> --note "what the run was"
+```
+
+then commit the manifest and summary it writes.
+`sim/pex/write-margin/generate.sh` does both steps itself, the preflight
+first, so a run that could not be stored refuses before the grid is spent.
+The writer fails closed and never falls back to committing bytes.
