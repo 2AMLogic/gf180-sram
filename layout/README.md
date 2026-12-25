@@ -953,8 +953,8 @@ primitives — no KLayout GUI/application binary, no `DISPLAY`, no Qt.
 Everything in one command, from the repo root:
 
 ```bash
-./layout/verify.sh            # ~40 min as last timed (klt 0.10.1): the full arrays' DRC, extraction and LVS
-                              #   (step 9's flat 64 x 128 compare is ~23 min of it), the column seam DRC,
+./layout/verify.sh            # ~40 min as last timed (klt 0.10.1): DRC of both full arrays, extraction and LVS
+                              #   of the 64 x 128 one (step 9's flat compare is ~23 min of it), the column seam DRC,
                               #   the macro DRC, and the macro LVS with its negative control (~1 min)
 ./layout/verify.sh --quick    # ~1 min: bitcell, 3x3 tile, the column path (slices, bands, LVS), the row strip and the macro pin check
 ```
@@ -1049,7 +1049,7 @@ Expected results, as committed (2026-08-16):
 | `klt drc --deck gf180mcu` (3x3 tile) | `status: clean`, 0 violations |
 | `klt drc --deck gf180mcu` (full array) | `status: clean`, 0 violations (~66 s) |
 | `klt extract` (bitcell) | 6 devices (4 nfet + 2 pfet), 7 nets, W/L per `design/netlist/bitcell_6t.spice` |
-| `klt extract` (full array) | 49,152 devices, 16,706 nets, 322 pins (~94 s) |
+| `klt extract` (full 256 x 32 array; not run by `verify.sh`) | 49,152 devices, 16,706 nets, 322 pins, as recorded in [`reports/extract-array.json`](reports/extract-array.json) |
 | `klt lvs` (bitcell vs. rewritten reference) | `status: match`, 0 mismatches |
 | `periphery/column/generate.py` re-run | byte-identical to the committed three GDS files (also across `PYTHONHASHSEED`) |
 | `klt drc --deck gf180mcu` (precharge_slice, io_slice, column_band) | `status: clean`, 0 violations |
