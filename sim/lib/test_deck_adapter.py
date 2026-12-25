@@ -966,11 +966,11 @@ def test_mc_rejects_deterministic_only_families():
             else:
                 check(f"{family} planner rejects a deterministic-only family", False)
             try:
-                da.reduce_mc_report(family, req, report, key=key)
+                da.reduce_mc_report(family, req, report)
             except KeyError as exc:
                 check(f"{family} reducer names the rejected family", exc.args == (family,), repr(exc))
             else:
-                check(f"{family} reducer rejects a deterministic-only family with an explicit key", False)
+                check(f"{family} reducer rejects a deterministic-only family", False)
 
 
 def test_mc_reduce_shapes():
