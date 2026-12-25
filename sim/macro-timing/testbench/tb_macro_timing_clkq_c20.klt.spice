@@ -5,7 +5,7 @@
 * reads; every Q bit rises and falls. Q load 20 fF per bit.
 * Same reduced array (two populated rows, 20 fF bit-line stand-in) and the
 * same 0.1 ns linear input ramps as sim/macro-smoke.
-.include './sram_256x32.noarray.spice'
+.include '../../macro-smoke/testbench/sram_256x32.noarray.spice'
 * PDK default params normally supplied by design.ngspice (via corner.inc)
 .param sw_stat_global=0
 .param sw_stat_mismatch=0

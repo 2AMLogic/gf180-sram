@@ -38,10 +38,10 @@ smoke.py's exactly and the body is line-for-line `tb_macro_write_read.klt.spice`
 
 | File | What |
 |---|---|
-| `pulse.py` | `gen-klt`: all bodies + requests + the DUT copy; `check-klt`: grade one variant's report per corner; `grade-set`: fold variants → per-corner minimum |
+| `pulse.py` | `gen-klt`: all bodies + requests; `check-klt`: grade one variant's report per corner; `grade-set`: fold variants → per-corner minimum |
 | `testbench/tb_min_clk_<h>_<l>.klt.spice` | one body per grid point (generated) |
+| [`../macro-smoke/testbench/sram_256x32.noarray.spice`](../macro-smoke/testbench/sram_256x32.noarray.spice) | the stripped DUT every body includes (the macro-smoke bench's file; no copy here) |
 | `testbench/tb_min_clk_<h>_<l>_blload.klt.spice`, `requests/min_clk_<h>_<l>_blload.json` | the same grid at the layout-derived bit-line load (below) |
-| `testbench/sram_256x32.noarray.spice` | copy of `sim/macro-smoke/testbench/`'s stripped DUT (same file, byte for byte) |
 | `requests/min_clk_<h>_<l>.json` | one 27-corner request per grid point (generated) |
 | [`../lib/test_min_clock_pulse.py`](../lib/test_min_clock_pulse.py) | offline grader tests and the scenario table used to build their stub reports (`npm test`) |
 | `corners/<record-id>/` | per-corner logs + the `klt-sim-report.json` per variant (append-only) (committed up to the artifact store's adoption; a new run's are stored, not committed -- [manifests/README.md](../../manifests/README.md)) |

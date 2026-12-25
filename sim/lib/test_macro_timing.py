@@ -109,11 +109,9 @@ class GenTest(unittest.TestCase):
         committed.update({p.name: p.read_bytes() for p in mt.REQ_DIR.glob("*.json")})
         self.assertEqual(first, committed, "run: python3 sim/macro-timing/timing.py gen-klt")
 
-    def test_dut_copy_and_reduced_array_are_the_macro_smoke_bench(self):
-        src = REPO / "sim/macro-smoke/testbench/sram_256x32.noarray.spice"
-        self.assertEqual((mt.TB_DIR / "sram_256x32.noarray.spice").read_bytes(), src.read_bytes())
+    def test_dut_include_and_reduced_array_are_the_macro_smoke_bench(self):
         body = mt.gen_klt(mt.deck_clkq(20))
-        self.assertIn(".include './sram_256x32.noarray.spice'", body)
+        self.assertIn(mt.DUT_INCLUDE, body.splitlines())
         self.assertEqual(array_block(body), array_block(SMOKE_BODY.read_text()))
 
     def test_reduced_array_follows_the_ops_it_is_given(self):
