@@ -157,8 +157,10 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[2]
 
 sys.path.insert(0, str(ROOT / "views"))
+sys.path.insert(0, str(ROOT / "sim/macro-timing"))
 
 import check_liberty as cl  # noqa: E402
+import compare_loads as cpl  # noqa: E402
 import check_liberty_sta as st  # noqa: E402
 import gen_liberty as gl  # noqa: E402
 import lef_syntax  # noqa: E402
@@ -181,6 +183,13 @@ DUT_REV = re.search(r"sram_256x32\.spice` at `([0-9a-f]+)`", TIMING.read_text())
 FIRST_SLEW = ROOT / "sim/macro-timing/records/20261221-161745-b8267667.md"
 FIRST_PULSE = ROOT / "sim/min-clock-pulse/records/20261115-010427-185a422.md"
 FIRST_D_ZERO = ROOT / "sim/macro-timing/records/20261221-162319-8bb55827.md"
+# The 20 fF bit-line stand-in collections the records of reference re-measure
+# at the layout-derived load (#1013); `compare_loads.py` prints the two
+# against each other, and the committed comparison is that output.
+STANDIN_TIMING = ROOT / "sim/macro-timing/records/20261222-123250-f385d44c.md"
+STANDIN_SLEW = ROOT / "sim/macro-timing/records/20261222-143706-d6f81402.md"
+STANDIN_D_ZERO = ROOT / "sim/macro-timing/records/20261222-123920-f385d44c.md"
+COMPARISON = "sim/macro-timing/bitline-load-comparison.md"
 
 
 def deck_cells(record: Path, deck: str, cid: str) -> list[str]:
@@ -3683,6 +3692,54 @@ class OpenStaTest(Scratch):
             "ss_125C_2v97: [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
             said,
         )
+
+
+class LoadComparisonTest(unittest.TestCase):
+    """`compare_loads.py` (issue #1013): one macro-timing collection against
+    another, corner by corner, through the generator's own readers."""
+
+    OLD = (STANDIN_TIMING, STANDIN_SLEW, STANDIN_D_ZERO)
+
+    def compare(self, old, new) -> tuple[int, str]:
+        return cli(cpl, "--old", *old, "--new", *new, "--pulse", PULSE)
+
+    def test_the_committed_comparison_is_what_the_script_prints(self):
+        """The published old/new table is the two committed collections'
+        output, byte for byte, so it cannot be hand-edited away from them."""
+        rc, said = self.compare(self.OLD, (TIMING, SLEW, D_ZERO))
+        self.assertEqual(rc, 0, said)
+        self.assertEqual(said, (ROOT / COMPARISON).read_text())
+
+    def test_a_collection_against_itself_moves_nothing(self):
+        rc, said = self.compare(self.OLD, self.OLD)
+        self.assertEqual(rc, 0, said)
+        self.assertNotRegex(said, r"\([+-]0\.0*[1-9]")
+        self.assertNotIn(" -> --", said)
+        self.assertNotIn("-- -> ", said)
+        self.assertIn("old 0; new 0.", said)
+        for process, temp, vdd in gl.corners():
+            self.assertIn(f"| {lc.liberty_corner(gl.corner_id(process, temp, vdd))} |", said)
+
+    def test_a_corner_a_collection_does_not_measure_is_marked_and_counted(self):
+        """A corner without a clean value on one side is `--` on that side,
+        never a number borrowed from the other or a delta, and is counted as
+        omitted by that side's views."""
+        first = (FIRST_TIMING, FIRST_SLEW, FIRST_D_ZERO)
+        rc, said = self.compare(first, self.OLD)
+        self.assertEqual(rc, 0)
+        for pattern in (
+            r"\| ff_n40C_2v97 \| -- -> \d\.\d{3} \|",
+            r"\| ss_125C_2v97 \| -- -> -\d\.\d{2} \| -- -> \d\.\d{2} \|",
+            r"its views omit them\): old 27 -- ff_-40c_2\.97v, ",
+            r"; new 0\.",
+        ):
+            self.assertIsNotNone(re.search(pattern, said), pattern)
+        for pattern in (r"-- -> --", r" -> -- ", r"\| -- -> [^|\n]*\("):
+            self.assertIsNone(re.search(pattern, said), pattern)
+        # the worst-per-corner table (27 rows and its envelope row, 10 cells
+        # each) and thirteen deck tables (27 rows and an envelope row, 2 each)
+        cells = len(re.findall(r"\| -- -> ", said))
+        self.assertEqual(cells, 28 * 10 + 13 * 28 * 2, cells)
 
 
 if __name__ == "__main__":

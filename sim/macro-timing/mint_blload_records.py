@@ -1,7 +1,21 @@
+#!/usr/bin/env python3
 """Mint the three #1013 records from a campaign's reports (run from the worktree root).
 
-usage: mint_blload_records.py <campaign-dir> [<followup-dir> ...]
+    python3 sim/macro-timing/mint_blload_records.py --record-id <id> [--campaign <dir> ...]
+        [--followup <dir> ...] [--invocation "<text>" ...] [--artifact-manifest <name>]
+
+One record per role the Liberty generator reads: the delay and setup/hold
+decks (`<id>`), the two transition decks (`<id>` + 1 s) and `arc_d_zero`
+(`<id>` + 2 s). Every deck is read through `timing.merged`, so a campaign
+and its follow-ups grade as one table and a corner no report has values for
+is an explicit not-collected row. A corner that did not read or write
+correctly is reported in the claim and keeps its graded row; it is never
+given a timing value. The characterization conditions of
+`20261222-123250-f385d44c`, `20261222-143706-d6f81402` and
+`20261222-123920-f385d44c` are carried line for line except the Circuit,
+which states the layout-derived load.
 """
+import argparse
 import collections
 import datetime
 import hashlib
@@ -13,15 +27,17 @@ from pathlib import Path
 ROOT = Path.cwd()
 sys.path[:0] = [str(ROOT / "sim/lib"), str(ROOT / "sim/macro-timing"), str(ROOT / "sim/macro-smoke")]
 import timing as mt  # noqa: E402
+from record_markdown import read_sections  # noqa: E402
 
-dirs = [Path(a) for a in sys.argv[1:]]
 LOAD = json.loads(mt.LOAD_JSON.read_text())
 LOAD_SHA = hashlib.sha256(mt.LOAD_JSON.read_bytes()).hexdigest()
 WIRE = LOAD["wire"]["deck_ff"]
+RES = LOAD["wire"]["resistance_ohm"]
 SHA = subprocess.check_output(["git", "rev-parse", "--short=8", "HEAD"], text=True).strip()
+DUT_SHA = hashlib.sha256(
+    (ROOT / "sim/macro-smoke/testbench/sram_256x32.noarray.spice").read_bytes()
+).hexdigest()
 NOW = datetime.datetime.now(datetime.timezone.utc)
-ids = [(NOW + datetime.timedelta(seconds=i)).strftime("%Y%m%d-%H%M%S") + f"-{SHA}" for i in range(3)]
-TIMING_ID, SLEW_ID, ZERO_ID = ids
 TEN = [d for d in mt.DECKS if not (mt.is_slew(d) or d == "arc_d_zero")]
 SLEW = ["clkq_slew_c20", "clkq_slew_c100"]
 MEASURES = {
@@ -32,11 +48,11 @@ MEASURES = {
     "clkq_slew_c20": "Q transition, Q load 20 fF per bit", "clkq_slew_c100": "Q transition, Q load 100 fF per bit",
     "arc_d_zero": "D, write mode, the edge captures 0 (per-bit)",
 }
-
-
-def reports(deck):
-    return [p for d in dirs for p in [d / f"{deck}_blload" / "report.json"] if p.is_file()]
-
+# The 20 fF records whose characterization conditions each new record carries.
+CARRIED = {
+    "timing": "20261222-123250-f385d44c", "slew": "20261222-143706-d6f81402", "zero": "20261222-123920-f385d44c",
+}
+CONDITIONS = "Characterization conditions (what every number below is measured under)"
 
 CIRCUIT = (
     "- **Circuit**: the macro top netlist, periphery unmodified; reduced array -- rows 0, 15 and 41 populated "
@@ -44,34 +60,40 @@ CIRCUIT = (
     f"other 61 rows ({WIRE} fF of wire capacitance plus the off access-device junctions, from "
     f"`sim/pex/bitline-load/bitline-load.json` sha256 `{LOAD_SHA}`), no bit-line series resistance."
 )
-STIMULUS = (
-    "- **Stimulus**: `CLK` 10 ns high / 10 ns low (the ratified operating point of `sim/macro-smoke`); 0.1 ns linear "
-    "ramps (0 to 100 %, about 0.08 ns 10-90 %) on `CLK` and on every input; every non-trial input transition 6 ns "
-    "before the edge."
-)
-THRESH = (
-    "- **Thresholds**: 50 % of each corner's own VDD on `CLK` and on every `Q` bit; a sampled `Q` bit is defined only "
-    "if strictly below 0.2 x or strictly above 0.8 x the corner's own VDD (`sim/lib/klt_bench.py`)."
-)
-SLEWCOND = (
-    "- **Transition**: each `Q` series is collected at 10 %, 50 % and 90 % of each corner's own VDD; a transition is "
-    "the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall). "
-    "Ambiguous and missing edges fail the corner, unmeasured ones leave it OPEN."
-)
-RULE = (
-    "- **Grading**: the rules, offset convention and grids of `20261222-123250-f385d44c`, unchanged (the same "
-    "`timing.py` grader and the same stimulus); `sim/macro-timing/README.md`."
-)
 
 
-def mint(rid, decks, title, extra_cond, pulse):
-    rows, counts, snaps, idents, engines = [], [], [], [], collections.Counter()
-    failed, total_min, paths, fleet = [], 0.0, [], []
+def reports(deck, campaign, followup):
+    return [
+        p for d in list(campaign) + list(followup)
+        for p in [d / f"{deck}_blload" / "report.json"] if p.is_file()
+    ]
+
+
+def carried(kind: str) -> list[str]:
+    """The 20 fF record's condition bullets, the Circuit replaced."""
+    old = mt.HERE / "records" / f"{CARRIED[kind]}.md"
+    section = read_sections(old.read_text(), old.name)[CONDITIONS]
+    out = []
+    for line in section.splitlines():
+        if line.startswith("- **Circuit**:"):
+            out.append(CIRCUIT)
+        elif line.startswith("- **"):
+            out.append(line)
+    return out
+
+
+def mint(rid, decks, title, kind, pulse, campaign, followup, bodies, include_note, invocations, manifest, compare):
+    rows, snaps, idents = [], [], []
+    engines = collections.Counter()
+    fleet, failed, diags, paths, sources = [], [], collections.Counter(), [], []
+    total_min = 0.0
     for deck in decks:
-        ps = [str(p) for p in reports(deck)]
+        ps = [str(p) for p in reports(deck, campaign, followup)]
+        if not ps:
+            raise SystemExit(f"{deck}: no report under {', '.join(map(str, campaign + followup))}")
         paths += ps
-        _, (dk, ident, _, picked) = next(iter(mt.merged(ps).items()))
-        assert dk.layout_load
+        name, (dk, ident, _, picked) = next(iter(mt.merged(ps).items()))
+        assert name == deck and dk.layout_load
         ran = {c: r for c, (_, r) in picked.items() if mt.ran(r)}
         status = collections.Counter(r.get("status") for r in ran.values())
         mins = sum(r.get("runtime_s") or 0 for r in ran.values()) / 60
@@ -80,32 +102,45 @@ def mint(rid, decks, title, extra_cond, pulse):
             g = mt.grade_deck(deck, r, dk)
             if g["status"] != mt.PASS:
                 failed.append(f"`{deck}` `{cid}` {g['status']}")
+            for d in r.get("diagnostics") or []:
+                diags[f"{d.get('code') if isinstance(d, dict) else d}"] += 1
         rows.append(
             f"| `{deck}` | {MEASURES[deck]} | {len(dk.ops)} / {mt.transient_stop_ns(dk):g} | {len(ran)} / 27 | "
             + ", ".join(f"{k} {v}" for k, v in sorted(status.items())) + f" | {mins:.0f} |"
         )
-        counts.append(f"`{deck}` {len(ran)}/27")
-        body = mt.TB_DIR / f"tb_macro_timing_{mt.stem(dk)}.klt.spice"
+        # The body as run: every report of the deck pins it by sha256.
+        shas = {
+            json.loads(Path(p).read_text())["environment"].get("netlist_sha256") for p in ps
+        }
+        assert len(shas) == 1 and None not in shas, (deck, shas)
+        digest = shas.pop()
+        body = bodies / f"tb_macro_timing_{mt.stem(dk)}.klt.spice"
+        data = body.read_bytes()
+        assert hashlib.sha256(data).hexdigest() == digest, (body, digest)
         snap = mt.HERE / "netlist-snapshots" / f"{rid}.{deck}.spice"
-        snap.write_bytes(body.read_bytes())
-        digest = hashlib.sha256(snap.read_bytes()).hexdigest()
+        snap.write_bytes(data)
         for p in ps:
-            env = json.loads(Path(p).read_text())["environment"]
-            assert env.get("netlist_sha256") in (digest, None), (p, env.get("netlist_sha256"), digest)
-            for f in (env.get("remote") or {}).get("fleet", []):
+            rep = json.loads(Path(p).read_text())
+            env = rep["environment"]
+            remote = env.get("remote") or {}
+            for f in remote.get("fleet") or []:
                 fleet.append(f)
                 engines[(f.get("runner_klt_version"), f.get("client_klt_version"), f.get("runner_compatibility"))] += 1
+            sources.append(f"`{deck}` `{Path(p).parent.name}`: {rep['environment'].get('engine_version')}")
         snaps.append(f"`{deck}` `{digest}`")
         idents.append(f"`{deck}` `{ident}`")
     inst = collections.Counter(f.get("instance_type") for f in fleet if f.get("instance_type"))
+    states = collections.Counter(f.get("state") for f in fleet if f.get("state"))
+    elapsed = [int(f["elapsed_seconds"]) for f in fleet if str(f.get("elapsed_seconds", "")).isdigit()]
+    engine = collections.Counter(s.split(": ")[1] for s in sources)
     body = mt.record_markdown(paths, pulse_widths=pulse).replace(f"{ROOT}/", "")
     outcome = "every collected corner PASS" if not failed else "corners not PASS: " + "; ".join(failed)
     text = f"""# Record {rid}
 
 - **Record ID**: {rid}
 - **Claim**: {title} at the layout-derived bit-line load (issue #1013), per corner of the ratified 27-point set; {outcome}. Measured values with their brackets and grids, no threshold: nothing here ratifies a limit or a cycle time.
-- **Bit-line load**: `sim/pex/bitline-load/bitline-load.json`, sha256 `{LOAD_SHA}` ({WIRE} fF of wire capacitance per bit line, plus one off access device per replaced row). Series resistance is recorded there and not used.
-- **Netlist provenance**: schematic; bodies `sim/macro-timing/testbench/tb_macro_timing_<deck>_blload.klt.spice` via `sim/macro-timing/requests/<deck>_blload.json` (generated by `timing.py gen-klt`); DUT `design/netlist/sram_256x32.spice` at `70515821` with the array subcircuit removed in `testbench/sram_256x32.noarray.spice`, replaced by the reduced array below.
+- **Bit-line load**: `sim/pex/bitline-load/bitline-load.json`, sha256 `{LOAD_SHA}`, extracted from `layout/macro/sram_256x32.gds` (`ac091fa9`): {WIRE} fF of wire capacitance per bit line (the largest per-net sum over the 256 bit lines, coupling lumped to VSS, `wire.total_ff` min {LOAD['wire']['total_ff']['min']} / mean {LOAD['wire']['total_ff']['mean']} / max {WIRE} fF) plus one off access device per replaced row (`nfet_03v3` 0.28 x 0.24 um, junction areas and perimeters as extracted). The file records {RES['min']} .. {RES['max']} ohm of bit-line series resistance; it is NOT in the deck.
+- **Netlist provenance**: schematic; bodies `sim/macro-timing/testbench/tb_macro_timing_<deck>_blload.klt.spice` via `sim/macro-timing/requests/<deck>_blload.json` (generated by `timing.py gen-klt`, the `<deck>` body with `standin_layout()` of `sim/macro-smoke/bl_load.py` in place of the 20 fF stand-in; everything else byte-identical){include_note}; DUT `design/netlist/sram_256x32.spice` at `70515821` with the array subcircuit removed in `sim/macro-smoke/testbench/sram_256x32.noarray.spice` (sha256 `{DUT_SHA}`), replaced by the reduced array below.
 - **Corner matrix run** (per deck): process ff tt ss; temperature -40 25 125 C; supply 2.97 3.30 3.63 V.
 - **Statistical convention**: N/A (corner-matrix timing, not a distribution claim)
 
@@ -115,11 +150,11 @@ def mint(rid, decks, title, extra_cond, pulse):
 |---|---|---|---|---|---|
 """ + "\n".join(rows) + f"""
 
-Corners measured per deck (every other corner of the matrix would be an explicit not-collected row in the tables below, never a dropped one): {"; ".join(counts)}.
+Corners measured per deck (every other corner of the matrix is an explicit not-collected row in the tables below, never a dropped one).
 
-### Characterization conditions (what every number below is measured under)
+### {CONDITIONS}
 
-""" + "\n".join([CIRCUIT, STIMULUS, THRESH] + extra_cond + [RULE]) + f"""
+""" + "\n".join(carried(kind)) + f"""
 
 ### Result
 
@@ -127,33 +162,55 @@ Corners measured per deck (every other corner of the matrix would be an explicit
 
 ### Collection note
 
-- Spot batch fleet; reports collected from {", ".join(f"`{d.name}`" for d in dirs)}.
-- Runner / client klt and compatibility over the jobs: {"; ".join(f"{r} / {c} / {m} x{n}" for (r, c, m), n in engines.items())}. Instances: {", ".join(f"{k} x{v}" for k, v in sorted(inst.items()))}.
+- Spot batch fleet. {"".join(f"({i + 1}) {t} " for i, t in enumerate(invocations))}Reports are read from {", ".join(f"`{d.name}`" for d in list(campaign) + list(followup))}.
+- Engine and fleet: ngspice-{", ".join(sorted(engine))} on the fleet workers, transient step 20 ps; runner / client klt and compatibility over the jobs: {"; ".join(f"{r} / {c} / {m} x{n}" for (r, c, m), n in engines.items())}.
+- Shard job states, over every job of the campaign (the reports' `environment.remote.fleet` entries): {"; ".join(f"{k} x{v}" for k, v in sorted(states.items()))}; instances {", ".join(f"{k} x{v}" for k, v in sorted(inst.items()))}; a job lasted {min(elapsed)} .. {max(elapsed)} s, its units side by side on its instance's worker pool.
+- Diagnostics over the measured corner-runs: {"none" if not diags else "; ".join(f"`{k}` x{v}" for k, v in sorted(diags.items()))}.
+- Against the 20 fF records: the same decks at the 20 fF stand-in are `{CARRIED[kind]}`; what moved is in `{compare}`.
+- `sim/` records are append-only: nothing in the earlier `sim/macro-timing` records is changed by this one.
 
 ### Limits (what this does NOT show)
 
-- Reduced array, no wire RC beyond the lumped bit-line capacitance: no bit-line series resistance, no wordline RC, no distributed RC, not a full array; only two addresses are read or written.
-- The wire capacitance is the heaviest extracted bit-line net, with coupling lumped to VSS.
-- Schematic-level, nominal devices: no Monte Carlo, no mismatch.
-- One input slew (0.1 ns) and two `Q` loads (20 and 100 fF).
-- Each bracket covers only the transitions its deck exercised.
+- Reduced array, no bit-line series resistance: the bit lines carry the extracted wire capacitance and the off access devices' junctions for the unpopulated rows, but the {RES['min']} .. {RES['max']} ohm per line that `bitline-load.json` records is not modelled, nor is any distributed RC; wordlines have no extracted RC (`sim/wordline-rc/`); only two addresses are ever read or written. A full-array or extracted-RC run would move every number here.
+- The wire capacitance is the heaviest extracted bit-line net, with coupling lumped to VSS (the per-line total is {LOAD['wire']['total_ff']['min']} .. {WIRE} fF).
+- Schematic-level, nominal devices: no Monte Carlo, no mismatch, so the 32 `Q` bits are identical by construction and the bit-to-bit spread a real part would show is not in these numbers.
+- One input slew (0.1 ns) and two `Q` loads (20 and 100 fF); no slew or load sweep.
+- Each bracket covers the transitions its deck exercised (the *Exercised patterns* table), not a bus-wide or opposite-polarity constraint; `D` and `WEN` confound a bit's offset with its position.
 - The reused `CLK` width table (where present) was measured with a 20 fF bit-line stand-in, NOT at this load (issue #1010).
+- Cells start from the DC operating point; the writes, not the initial state, set the compared data. `Q` is undefined before the first read and the first read is untimed.
+- Supply is VVDD altered per corner, stimuli scaled by V(VDD) through B-sources; ngspice on the fleet workers, transient step 20 ps.
 
 ### Links
 
-- Netlist snapshots `sim/macro-timing/netlist-snapshots/{rid}.<deck>.spice`, sha256: {"; ".join(snaps)}
+- Requests: `sim/macro-timing/requests/<deck>_blload.json` (one per deck); bodies: `sim/macro-timing/testbench/tb_macro_timing_<deck>_blload.klt.spice`
+- Netlist snapshots `sim/macro-timing/netlist-snapshots/{rid}.<deck>.spice`, each the deck's body as run (equal to the `environment.netlist_sha256` of every report of the deck), sha256: {"; ".join(snaps)}
 - Per-deck `environment.netlist_identity`: {"; ".join(idents)}
-- Raw reports: stored in the artifact store, `manifests/artifacts/macro-timing-{TIMING_ID}.manifest.json` (all three records' reports)
-- Re-run: `python3 sim/macro-timing/timing.py gen-klt`, then `klt sim --batch-set sim/macro-timing/requests/*_blload.json --wait-for-capacity 600 ...`; grade with `timing.py check-klt` / `record`.
-- Total simulation time: {total_min:.0f} min over {sum(int(c.split()[-1].split("/")[0]) for c in counts)} corner-runs
+- Raw reports and batch receipts: stored in the artifact store, `manifests/artifacts/{manifest}` (all three records' reports)
+- Re-run: `python3 sim/macro-timing/timing.py gen-klt`, then `klt sim --batch-set sim/macro-timing/requests/*_blload.json --wait-for-capacity 600 ... -o <fresh dir> --format json`; grade with `timing.py check-klt` / `record`
+- Total simulation time: {total_min:.0f} min over {sum(int(r.split('|')[4].split('/')[0]) for r in rows)} corner-runs
 - **Timestamp / author**: {NOW.strftime("%Y-%m-%dT%H:%M:%SZ")}, agent-builder
-- **Supersedes**: none -- the 20 fF records stand as written; the Liberty views now take their delay, transition, setup and hold numbers from this load.
+- **Supersedes**: none -- the 20 fF records stand as written; the Liberty views now take their delay, transition, setup and hold numbers from this load ({compare}).
 """
     (mt.HERE / "records" / f"{rid}.md").write_text(text)
     print(rid, outcome)
 
 
-mint(TIMING_ID, TEN, "macro pin timing of the 256 x 32 1RW SRAM: CLK-to-`Q` at 20 and 100 fF `Q` load and the setup / hold brackets of `A`, `CEN`, `GWEN`, `D`, `WEN`", [], True)
-mint(SLEW_ID, SLEW, "the `Q` 10-90 % output transition times at 20 and 100 fF `Q` load", [SLEWCOND], False)
-mint(ZERO_ID, ["arc_d_zero"], "`D` setup of a falling input and `D` hold of a rising one (`arc_d_zero`)", [], False)
+ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+ap.add_argument("--record-id", required=True, help="<date>-<time>[-<sha8>]; the sha8 is read from HEAD")
+ap.add_argument("--campaign", type=Path, action="append", default=[])
+ap.add_argument("--followup", type=Path, action="append", default=[])
+ap.add_argument("--invocation", action="append", default=[], help="one klt sim invocation, as a sentence")
+ap.add_argument("--artifact-manifest", default="macro-timing-<record-id>.manifest.json")
+ap.add_argument("--compare", default="sim/macro-timing/bitline-load-comparison.md")
+ap.add_argument("--bodies", type=Path, default=mt.TB_DIR, help="the deck bodies as run (default: the committed testbench/)")
+ap.add_argument("--include-note", default="", help="how the as-run body's DUT include differs from the committed deck's, if it does")
+a = ap.parse_args()
+stamp = a.record_id.rsplit("-", 1)[0] if a.record_id.count("-") == 2 else a.record_id
+base = datetime.datetime.strptime(stamp, "%Y%m%d-%H%M%S").replace(tzinfo=datetime.timezone.utc)
+ids = [(base + datetime.timedelta(seconds=i)).strftime("%Y%m%d-%H%M%S") + f"-{SHA}" for i in range(3)]
+TIMING_ID, SLEW_ID, ZERO_ID = ids
+manifest = a.artifact_manifest.replace("<record-id>", TIMING_ID)
+mint(TIMING_ID, TEN, "macro pin timing of the 256 x 32 1RW SRAM: CLK-to-`Q` at 20 and 100 fF `Q` load and the setup / hold brackets of `A`, `CEN`, `GWEN`, `D`, `WEN`", "timing", True, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
+mint(SLEW_ID, SLEW, "the `Q` 10-90 % output transition times at 20 and 100 fF `Q` load", "slew", False, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
+mint(ZERO_ID, ["arc_d_zero"], "`D` setup of a falling input and `D` hold of a rising one (`arc_d_zero`)", "zero", False, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
 print("IDS", *ids)
