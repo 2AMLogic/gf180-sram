@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Minimum clock pulse width sweep: klt sim body generator and grader (issue #328).
 
-    pulse.py gen-klt                                  # 9 bodies + 9 requests + DUT copy
+    pulse.py gen-klt [--load 20ff|layout]             # 9 bodies + 9 requests + DUT copy
     pulse.py check-klt <klt-sim-report.json>          # grade ONE variant's report
     pulse.py grade-set <report.json> [...]            # fold variants -> per-corner minimum
 
@@ -66,10 +66,18 @@ it. `>= <max grid>` / `OPEN` are reported as sentinels, never dropped, per
 AC2 and the `sim/README.md` append-only rule; a passing width below the
 reported minimum (a non-monotonic pass island) is recorded in the note, not
 smoothed away.
+
+`gen-klt --load layout` (issue #1010) writes the same nine grid points with the
+layout-derived bit-line load of `sim/pex/bitline-load/bitline-load.json`
+(`sim/macro-smoke/bl_load.py`'s `standin_layout()`, imported) in place of the
+20 fF stand-in, as `tb_min_clk_<tag>_blload.klt.spice` and
+`requests/min_clk_<tag>_blload.json`. Bit-line series resistance is not in
+either deck. `grade-set` refuses a mix of the two loads.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -96,7 +104,9 @@ from smoke import (  # noqa: E402  (path-injected import, as access_power.py doe
     TRISE,
     op_bits,
     render_body,
+    standin_20ff,
 )
+import bl_load  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 TB_DIR = HERE / "testbench"
@@ -112,6 +122,9 @@ CLK_LOW_HELD = 10.0
 CLK_HIGH_HELD = 10.0
 CLK_HIGH_GRID = (4.0, 6.0, 8.0, 10.0, 12.0, 14.0)
 CLK_LOW_GRID = (4.0, 6.0, 8.0, 10.0)
+# Bit-line load -> file-name suffix. "20ff" is the committed stand-in; "layout"
+# is the extracted load (issue #1010).
+LOADS = {"20ff": "", "layout": "_blload"}
 
 
 def variant_tag(clk_high: float, clk_low: float) -> str:
@@ -166,7 +179,25 @@ def pwl(values, period: float, setup: float, vdd="VDDC"):
     return "PWL(" + " ".join(pts) + ")"
 
 
-def gen_klt(clk_high: float, clk_low: float) -> str:
+def load_banner(load: str) -> list[str]:
+    """The banner lines naming the deck's bit-line load."""
+    if load == "20ff":
+        return [
+            "* Same reduced two-row array and 20 fF bit-line stand-in as",
+            "* sim/macro-smoke (records stay comparable with the 10/10 ns baseline).",
+        ]
+    doc = bl_load.load_doc()
+    sha = hashlib.sha256(bl_load.LOAD_JSON.read_bytes()).hexdigest()
+    return [
+        "* Same reduced two-row array as sim/macro-smoke, with the layout-derived",
+        f"* bit-line load (issue #1010) from {bl_load.LOAD_REL},",
+        f"* sha256 {sha}:",
+        f"* wire {doc['wire']['deck_ff']} fF per bit line to VSS, plus one off access device per replaced",
+        "* row. Bit-line series resistance is NOT modelled.",
+    ]
+
+
+def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
     """klt sim circuit BODY for one grid point: smoke.py's `render_body()`
     under this variant's banner, clock and stimulus.
 
@@ -182,14 +213,14 @@ def gen_klt(clk_high: float, clk_low: float) -> str:
         "*",
         f"* Derived stimulus constants for this variant: PERIOD={period:g},"
         f" SETUP={setup:g}, SAMPLE={d['SAMPLE']:g} (ns).",
-        "* Same reduced two-row array and 20 fF bit-line stand-in as",
-        "* sim/macro-smoke (records stay comparable with the 10/10 ns baseline).",
+        *load_banner(load),
     ]
+    standin = standin_20ff if load == "20ff" else bl_load.standin_layout(bl_load.load_doc())
     stimulus = {s: pwl(v, period, setup, "1") for s, v in op_bits(OPS).items()}
-    return render_body(banner, stimulus, [edge(i, period) for i in range(len(OPS))], clk_high)
+    return render_body(banner, stimulus, [edge(i, period) for i in range(len(OPS))], clk_high, standin=standin)
 
 
-def klt_request(clk_high: float, clk_low: float) -> dict:
+def klt_request(clk_high: float, clk_low: float, load: str = "20ff") -> dict:
     """The klt sim request for one grid point: the ratified 27-corner matrix
     (via the shared sim/lib/klt_bench.py skeleton), one FIND per sampled Q
     bit, every `.meas ... AT=` time derived from this variant's PERIOD."""
@@ -200,7 +231,7 @@ def klt_request(clk_high: float, clk_low: float) -> dict:
         if o[6] is not None
     )
     return base_request(
-        f"../testbench/tb_min_clk_{variant_tag(clk_high, clk_low)}.klt.spice",
+        f"../testbench/tb_min_clk_{variant_tag(clk_high, clk_low)}{LOADS[load]}.klt.spice",
         f"0.02n {edge(len(OPS) - 1, d['PERIOD']) + d['PERIOD']:g}n",
         meas,
     )
@@ -241,6 +272,18 @@ class DuplicateCornerError(ValueError):
         return 1
 
 
+TB_NAME = re.compile(r"tb_min_clk_(h\d+_l\d+)(_blload)?\.klt\.spice")
+
+
+def report_load(report) -> str:
+    """Which bit-line load a variant report's body carries (`LOADS` key)."""
+    rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
+    m = TB_NAME.search(rep.get("netlist", {}).get("path", ""))
+    if not m:
+        raise ValueError(f"report is not a min-clock-pulse variant: {rep.get('netlist')}")
+    return "layout" if m.group(2) else "20ff"
+
+
 def grade_report(report) -> tuple[str, dict]:
     """Grade a whole report; return (variant_tag, {corner_id: verdict}).
 
@@ -252,7 +295,7 @@ def grade_report(report) -> tuple[str, dict]:
     the rows conflict or are identical: nothing downstream can see it (#839).
     A report with fewer corners -- a one-corner debug probe -- is valid."""
     rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
-    m = re.search(r"tb_min_clk_(h\d+_l\d+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
+    m = TB_NAME.search(rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a min-clock-pulse variant: {rep.get('netlist')}")
     rows = Counter(c["corner_id"] for c in rep["corners"])
@@ -346,6 +389,9 @@ def grade_set(reports) -> int:
     corner_ids = None  # every report must carry the same corner-id set
     first_tag = None  # the report corner_ids was seeded from (#403)
     sentinels = 0
+    if len(loads := {report_load(path) for path in reports}) > 1:
+        print(f"ERROR: reports mix bit-line loads: {sorted(loads)}", file=sys.stderr)
+        return 1
     for path in reports:
         try:
             tag, verdicts = grade_report(path)
@@ -459,7 +505,7 @@ def grid_tags(axis: str) -> list[str]:
     return [variant_tag(CLK_HIGH_HELD, l) for l in CLK_LOW_GRID]
 
 
-def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
+def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
     """Write every grid point's body + request, plus the DUT copy. A pure
     function of this module and the committed DUT copy source, so re-running
     leaves `git status` clean (idempotency is pinned by the offline test)."""
@@ -470,11 +516,11 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     (out_tb / DUT_COPY).write_bytes(src.read_bytes())
     written.append(out_tb / DUT_COPY)
     for high, low in grid_points():
-        tag = variant_tag(high, low)
+        tag = variant_tag(high, low) + LOADS[load]
         body = out_tb / f"tb_min_clk_{tag}.klt.spice"
-        body.write_text(gen_klt(high, low))
+        body.write_text(gen_klt(high, low, load))
         req = out_req / f"min_clk_{tag}.json"
-        req.write_text(json.dumps(klt_request(high, low), indent=2) + "\n")
+        req.write_text(json.dumps(klt_request(high, low, load), indent=2) + "\n")
         written += [body, req]
     return written
 
@@ -482,14 +528,15 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("gen-klt", help="write all bodies + requests + the DUT copy")
+    gen = sub.add_parser("gen-klt", help="write all bodies + requests + the DUT copy")
+    gen.add_argument("--load", choices=sorted(LOADS), default="20ff", help="bit-line load (default: %(default)s)")
     ck = sub.add_parser("check-klt", help="grade one variant's klt sim report")
     ck.add_argument("report")
     gs = sub.add_parser("grade-set", help="fold variant reports into per-corner minimums")
     gs.add_argument("reports", nargs="+")
     a = ap.parse_args()
     if a.cmd == "gen-klt":
-        for p in gen_all():
+        for p in gen_all(load=a.load):
             print(f"wrote {p}")
     elif a.cmd == "check-klt":
         sys.exit(check_klt(a.report))
