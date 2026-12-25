@@ -3585,6 +3585,23 @@ class CapacitanceTest(Scratch):
         errors = self.failures(block, block.replace(line, wrong, 1))
         self.assertTrue(any("D fall_capacitance is" in e and "the record gives" in e for e in errors), errors)
 
+    def test_generator_and_checker_name_the_same_record_sections(self):
+        for name in ("CAP_LOW_SECTION", "CAP_CLK_SECTION", "CAP_WIRE_SECTION"):
+            self.assertEqual(getattr(gl, name), getattr(cl, name), name)
+
+    def test_a_file_that_does_not_parse_is_not_passed_silently(self):
+        errors = cl.check_capacitance("library (", self.path, {"corner_id": "tt_25c_3.30v"}, {})
+        self.assertTrue(any("pin capacitances not checked" in e for e in errors), errors)
+
+    def test_a_wide_or_unstated_bit_spread_is_refused(self):
+        text = CAP.read_text()
+        stated = re.search(r"window and corner: \d+\.\d+%", text)[0]
+        for bad in ("window and corner: 5.00%", "window and corner: unknown"):
+            path = self.tmp / "cap.md"
+            path.write_text(text.replace(stated, bad))
+            with self.assertRaisesRegex(gl.RecordError, "bit spread"):
+                gl.collect_capacitance(path)
+
     def test_an_output_with_a_capacitance_fails(self):
         errors = self.failures("      direction : output;\n", "      direction : output;\n      capacitance : 0.001000;\n")
         self.assertTrue(any("Q is not an input" in e for e in errors), errors)

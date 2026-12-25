@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Minimum clock pulse width sweep: klt sim body generator and grader (issue #328).
 
-    pulse.py gen-klt [--load 20ff|layout]             # 9 bodies + 9 requests + DUT copy
+    pulse.py gen-klt [--load 20ff|layout]             # 9 bodies + 9 requests
     pulse.py check-klt <klt-sim-report.json>          # grade ONE variant's report
     pulse.py grade-set <report.json> [...]            # fold variants -> per-corner minimum
 
@@ -112,7 +112,8 @@ HERE = Path(__file__).resolve().parent
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
 
-DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
+# one checked-in DUT netlist, the macro-smoke bench's; this bench keeps no copy
+DUT_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
 
 # The swept grid: two 1-D sweeps sharing the 10/10 ns baseline (counted once,
 # so 9 distinct variants, not 10). 2 ns resolution is deliberate and is stated
@@ -217,7 +218,10 @@ def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
     ]
     standin = standin_20ff if load == "20ff" else bl_load.standin_layout(bl_load.load_doc())
     stimulus = {s: pwl(v, period, setup, "1") for s, v in op_bits(OPS).items()}
-    return render_body(banner, stimulus, [edge(i, period) for i in range(len(OPS))], clk_high, standin=standin)
+    return render_body(
+        banner, stimulus, [edge(i, period) for i in range(len(OPS))], clk_high,
+        standin=standin, dut_include=DUT_INCLUDE,
+    )
 
 
 def klt_request(clk_high: float, clk_low: float, load: str = "20ff") -> dict:
@@ -506,15 +510,12 @@ def grid_tags(axis: str) -> list[str]:
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
-    """Write every grid point's body + request, plus the DUT copy. A pure
-    function of this module and the committed DUT copy source, so re-running
+    """Write every grid point's body + request. A pure function of this
+    module (and, for the layout load, the committed load file), so re-running
     leaves `git status` clean (idempotency is pinned by the offline test)."""
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     written = []
-    src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
-    (out_tb / DUT_COPY).write_bytes(src.read_bytes())
-    written.append(out_tb / DUT_COPY)
     for high, low in grid_points():
         tag = variant_tag(high, low) + LOADS[load]
         body = out_tb / f"tb_min_clk_{tag}.klt.spice"
@@ -528,7 +529,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    gen = sub.add_parser("gen-klt", help="write all bodies + requests + the DUT copy")
+    gen = sub.add_parser("gen-klt", help="write all bodies + requests")
     gen.add_argument("--load", choices=sorted(LOADS), default="20ff", help="bit-line load (default: %(default)s)")
     ck = sub.add_parser("check-klt", help="grade one variant's klt sim report")
     ck.add_argument("report")

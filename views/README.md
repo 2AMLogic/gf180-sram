@@ -686,9 +686,11 @@ macro layout. The wire part is included; it is the same at every corner. A
 data pin's value is the one measured with `CLK` low, where the pin also
 drives its flop's transparent latch node; the `CLK`-high values are smaller
 and are only in the record (a min-delay analysis of a path that moves a data
-pin while `CLK` is high therefore overstates that path's delay). `CLK` carries the larger of its two input states.
-A bus carries its largest bit. `check_liberty.py` fails a view whose input
-pin lacks a value or differs from the record.
+pin while `CLK` is high therefore overstates that path's delay). `CLK` carries
+the larger of its two input states. A bus carries its largest bit; the
+generator refuses a record whose stated bit spread exceeds 1 %.
+`check_liberty.py` fails a view whose input pin lacks a value or differs from
+the record.
 
 **What a view does not state.** Nothing that was not measured:
 `max_capacitance`; `min_period`
@@ -962,7 +964,8 @@ change, not this directory's.
 * **Timing of the shipped layout.** The Liberty views time the schematic
   netlist with a reduced array and no wire RC, not the committed layout:
   only the input pin capacitance includes extracted wire capacitance. They
-  also state only what was measured -- no `max_capacitance`, no cycle time, no power, and no
+  also state only what was measured -- no `max_capacitance`, no cycle time, no
+  power, and no
   constraint for a polarity no deck exercised or a bracket the coverage
   report lists as unmeasured ("The Liberty timing
   views" above). The behavioural model is **not** a substitute for them

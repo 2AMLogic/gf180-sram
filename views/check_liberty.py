@@ -1173,8 +1173,8 @@ def check_capacitance(text: str, path: Path, entry: dict, tables: dict[str, dict
     where = f"{path.name} ({cid})"
     try:
         cell = parse_liberty(text, path.name)[0].sub("cell")[0]
-    except (LibertyError, IndexError):
-        return []  # check_lib names what is wrong with the file
+    except (LibertyError, IndexError) as exc:
+        return [f"{where}: pin capacitances not checked, the file does not parse: {exc}"]
     errors = []
     stated = {c["pin"]: c for c in entry.get("pin_capacitance", [])}
     inputs = set()

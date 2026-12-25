@@ -5,7 +5,7 @@
 * Derived stimulus constants for this variant: PERIOD=16, SETUP=5, SAMPLE=9 (ns).
 * Same reduced two-row array and 20 fF bit-line stand-in as
 * sim/macro-smoke (records stay comparable with the 10/10 ns baseline).
-.include './sram_256x32.noarray.spice'
+.include '../../macro-smoke/testbench/sram_256x32.noarray.spice'
 * PDK default params normally supplied by design.ngspice (via corner.inc)
 .param sw_stat_global=0
 .param sw_stat_mismatch=0

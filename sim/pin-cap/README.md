@@ -20,7 +20,7 @@ views carry device load plus wire.
 
 | File | What |
 |---|---|
-| `pincap.py` | `gen-klt`: bodies + requests + the DUT copy; `check-klt`: grade a report; `record`: write the record |
+| `pincap.py` | `gen-klt`: bodies + requests; `check-klt`: grade a report; `record`: write the record |
 | `testbench/tb_pin_cap.klt.spice` | the 27-corner body (generated) |
 | `testbench/tb_pin_cap_empty.klt.spice`, `..._solo.klt.spice` | one-corner checks: no bitcells; only one bit of each bus toggling |
 | `requests/*.json` | one request per body (generated) |

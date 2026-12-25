@@ -39,11 +39,12 @@ from klt_bench import (  # noqa: E402
     matrix_keys,
     measurement_values,
 )
-from smoke import BL_STANDIN_FF, DUT_INCLUDE, TRISE, reduced_array, standin_20ff  # noqa: E402
+from smoke import BL_STANDIN_FF, TRISE, reduced_array, standin_20ff  # noqa: E402
 
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
-DUT_COPY = "sram_256x32.noarray.spice"
+# one checked-in DUT netlist, the macro-smoke bench's; this bench keeps no copy
+DUT_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
 SOLO_PINS = ["A[0]", "CEN", "D[0]", "WEN[0]"]  # the pins the `solo` variant toggles
 REF_FF = 10.0
 QCAP_PF = 1.0  # integrating capacitor: 1 mV per fC
@@ -188,7 +189,6 @@ def request(variant: str) -> dict:
 def gen_klt() -> None:
     TB_DIR.mkdir(exist_ok=True)
     REQ_DIR.mkdir(exist_ok=True)
-    (TB_DIR / DUT_COPY).write_bytes((ROOT / "sim" / "macro-smoke" / "testbench" / DUT_COPY).read_bytes())
     for variant in ("main", "empty", "solo"):
         stem = "tb_pin_cap" if variant == "main" else f"tb_pin_cap_{variant}"
         (TB_DIR / f"{stem}.klt.spice").write_text(body(variant))

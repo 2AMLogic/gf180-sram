@@ -205,6 +205,8 @@ CAP_PINS = ("A", "CEN", "GWEN", "D", "WEN")  # the data pins, the record's colum
 CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
 CAP_CLK_SECTION = "Device load of `CLK` (fF)"
 CAP_WIRE_SECTION = "Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)"
+CAP_SPREAD_SECTION = "Bit spread"
+CAP_MAX_SPREAD_PCT = Decimal("1")  # a bus carries its largest bit
 CAP_LOW_HEAD = ["Corner"] + [f"{p} {e}" for p in CAP_PINS for e in ("rise", "fall")]
 CAP_CLK_HEAD = ["Corner", "rise, inputs 0", "fall, inputs 0", "rise, inputs 1", "fall, inputs 1"]
 CAP_WIRE_HEAD = ["Pin", "bits", "smallest", "largest"]
@@ -896,6 +898,15 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
             raise RecordError(f"{record.name}: not a capacitance: {cell!r}")
         return Decimal(cell)
 
+    spread = re.search(
+        r"over the bits of any bus, window and corner: (\d+\.\d+)%",
+        sections.get(CAP_SPREAD_SECTION, ""),
+    )
+    if not spread or Decimal(spread[1]) > CAP_MAX_SPREAD_PCT:
+        raise RecordError(
+            f"{record.name}: the bit spread is not stated or exceeds {CAP_MAX_SPREAD_PCT} %, "
+            "so a bus's largest bit is not a usable bound"
+        )
     wire = {r[0].strip("`"): femtofarads(r[3]) for r in rows(CAP_WIRE_SECTION, CAP_WIRE_HEAD)[1:]}
     if set(wire) != {*CAP_PINS, "CLK"}:
         raise RecordError(f"{record.name}: wire capacitance rows are {sorted(wire)}")
