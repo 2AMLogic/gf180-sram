@@ -304,3 +304,19 @@ stopped at `LEF master gf180_sram_256x32 not found`; #278 closed as not
 planned on 2026-10-28. Which name that consumer's netlist uses today was not
 re-checked for this addendum. The consumer-side mapping (a wrapper module or a
 netlist rewrite) belongs to the consumer's repository.
+
+## Addendum 2026-12-24 — setup/hold and the minimum `CLK` pulse are stated (issue #1006)
+
+"Consistency with `sim/access-time/` and `sim/write-margin/`" above says the
+Liberty view cannot state setup/hold until a real sense path is simulated.
+That was true of the netlist it describes. The sense path exists,
+`sim/macro-timing` measured the arcs on it (#559, #840; re-collected on the
+current netlist by #939), and the 27 Liberty views carry them.
+`spec/clock-pulse-bound-decision.md` names those arcs as the setup/hold bound
+and states the `CLK` high and low widths shown at a 20 fF bit-line stand-in
+(`sim/min-clock-pulse`), which are not a bound at the layout-derived load. The
+views are not signoff-usable for `CEN` rise setup and fall hold or `WEN` rise
+setup and fall hold, which are unconstrained, and state no minimum period, so
+the consumer must supply one. What
+the sentence forbids still holds: no minimum cycle time or clock-to-`Q` target
+is ratified. No pin, width, corner or name changes.
