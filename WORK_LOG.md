@@ -13,6 +13,11 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-25
 
+- **PR #1033**: sim: layout-derived bit-line load option for the CLK pulse-width sweep (part of #1010)
+- **PR #1030**: layout: fix column/row generator imports so verify.sh runs again (#1020)
+- **PR #1024**: refactor: replace write-margin compare_records.py with the shared corner-record comparator
+- **Issue #1020** (closed): layout/verify.sh fails at step 1 on main: the column and row generators import L_METAL3_LBL from periphery/engine.py, which #1001 stopped re-exporting
+- **Issue #995** (closed): Replace the write-margin-only PEX delta script with the shared corner-record comparator
 - **PR #1022**: refactor: remove the Liberty checker's test-only validate_out_dir and check_fresh
 - **PR #1009**: spec: state the CLK pulse widths shown so far and the input setup/hold bound (#1006)
 - **PR #1023**: layout: drop the unread full-array extraction (step 7) from the self-check
