@@ -1173,12 +1173,21 @@ class GeneratorTest(Scratch):
         )
 
     def test_transition_record_with_incompatible_conditions_is_refused(self):
+        circuit = next(
+            line for line in TIMING.read_text().splitlines() if line.startswith("- **Circuit**:")
+        )
+        omission = circuit.rsplit(", ", 1)[1]
+        self.assertTrue(omission.startswith("no "), omission)
+
         cases = (
             ("0.1 ns linear ramps", "0.5 ns linear ramps", "0.1 ns linear ramps"),
             ("0.1 ns linear ramps", "10.1 ns linear ramps", "0.1 ns linear ramps"),
             ("about 0.08 ns 10-90 %", "about 0.40 ns 10-90 %", "0.08 ns 10-90 %"),
             ("`CLK` 10 ns high / 10 ns low", "`CLK` 8 ns high / 12 ns low", "10 ns high / 10 ns low"),
-            ("no wire RC.", "with extracted wire RC.", "no wire RC"),
+            # the Circuit line's last clause, whichever stand-in the records of
+            # reference state ("no wire RC." at 20 fF, "no bit-line series
+            # resistance." at the layout-derived load, #1013)
+            (omission, f"with extracted {omission[3:]}", omission[:-1]),
         )
         for old, new, expected in cases:
             with self.subTest(new=new):
