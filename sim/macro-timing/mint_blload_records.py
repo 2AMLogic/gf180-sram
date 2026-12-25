@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Mint the three #1013 records from a campaign's reports (run from the worktree root).
 
-    python3 sim/macro-timing/mint_blload_records.py --record-id <id> [--campaign <dir> ...]
-        [--followup <dir> ...] [--invocation "<text>" ...] [--artifact-manifest <name>]
+    python3 sim/macro-timing/mint_blload_records.py --record-id <id> --campaign <dir> \
+        [--followup <dir> ...] [--bodies <dir>] [--include-note "<text>"] \
+        [--invocation "<text>" ...] [--artifact-manifest <name>]
 
 One record per role the Liberty generator reads: the delay and setup/hold
 decks (`<id>`), the two transition decks (`<id>` + 1 s) and `arc_d_zero`
@@ -205,9 +206,12 @@ ap.add_argument("--compare", default="sim/macro-timing/bitline-load-comparison.m
 ap.add_argument("--bodies", type=Path, default=mt.TB_DIR, help="the deck bodies as run (default: the committed testbench/)")
 ap.add_argument("--include-note", default="", help="how the as-run body's DUT include differs from the committed deck's, if it does")
 a = ap.parse_args()
-stamp = a.record_id.rsplit("-", 1)[0] if a.record_id.count("-") == 2 else a.record_id
+# A full id (<date>-<time>-<sha8>) names the tree whose decks ran and is used
+# as given; a bare <date>-<time> stamp takes HEAD's sha8.
+full = a.record_id.count("-") == 2
+stamp, tree = (a.record_id.rsplit("-", 1) if full else (a.record_id, SHA))
 base = datetime.datetime.strptime(stamp, "%Y%m%d-%H%M%S").replace(tzinfo=datetime.timezone.utc)
-ids = [(base + datetime.timedelta(seconds=i)).strftime("%Y%m%d-%H%M%S") + f"-{SHA}" for i in range(3)]
+ids = [(base + datetime.timedelta(seconds=i)).strftime("%Y%m%d-%H%M%S") + f"-{tree}" for i in range(3)]
 TIMING_ID, SLEW_ID, ZERO_ID = ids
 manifest = a.artifact_manifest.replace("<record-id>", TIMING_ID)
 mint(TIMING_ID, TEN, "macro pin timing of the 256 x 32 1RW SRAM: CLK-to-`Q` at 20 and 100 fF `Q` load and the setup / hold brackets of `A`, `CEN`, `GWEN`, `D`, `WEN`", "timing", True, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
