@@ -14,7 +14,7 @@ fragments so the reader always finds what the writer minted (#831),
 SNM-family support, report-declared
 stream-path resolution (#444), newline-preserving composition of the
 snapshot from the validated source bytes (#682), and that
-`compare_records.py` consumes the minted output unchanged.
+`compare_corner_records.py` consumes the minted output unchanged.
 """
 from __future__ import annotations
 
@@ -735,11 +735,10 @@ def test_mint_open_and_append_only():
         restore_pdk(saved)
 
 
-def test_compare_records_consumes_minted():
-    """The real compare_records.py consumes two minted records unchanged and
-    produces the same delta shape it always did (#437 criterion)."""
-    sys.path.insert(0, str(REPO / "sim" / "pex" / "write-margin"))
-    import compare_records as cr
+def test_compare_corner_records_consumes_minted():
+    """The real compare_corner_records.py pairs all 27 corners of two minted
+    records unchanged (#437 criterion)."""
+    import compare_corner_records as ccr
 
     saved = stub_pdk()
     try:
@@ -751,71 +750,25 @@ def test_compare_records_consumes_minted():
             ext_req = da.build_request(EXT_KEY, Path(ud) / "extracted")
             sch_vals = {c: 1.0 + i * 0.001 for i, c in enumerate(sch_req["x_gf180_sram_adapter"]["corners"])}
             ext_vals = {c: v * 1.05 for c, v in sch_vals.items()}
-            sch = _graded(SCH_KEY, sch_req, sch_vals)
-            ext = _graded(EXT_KEY, ext_req, ext_vals)
             sch_id, ext_id = "20261117-120100-deadbee", "20261117-120101-deadbee"
-            mcr.mint_record(SCH_KEY, sch, sch_req, report=sch["_stub_report"],
-                            unit_dir=Path(sch["_stub_report_outdir"]),
-                            exp_dir=exp, record_id=sch_id, claim="c", timestamp="2026-11-17T12:01:00Z")
-            mcr.mint_record(EXT_KEY, ext, ext_req, report=ext["_stub_report"],
-                            unit_dir=Path(ext["_stub_report_outdir"]),
-                            exp_dir=exp, record_id=ext_id, claim="c", timestamp="2026-11-17T12:01:01Z")
-            # stored runs (issue #262): same records minted with the logs in
-            # staging trees, which the comparator is then pointed at
-            stored = exp / "stored"
-            _seed_exp_dir(str(stored), SCH_KEY)
-            _seed_exp_dir(str(stored), EXT_KEY)
-            logs = []
-            for key, graded, req, rid in ((SCH_KEY, sch, sch_req, sch_id), (EXT_KEY, ext, ext_req, ext_id)):
+            for key, req, vals, rid in ((SCH_KEY, sch_req, sch_vals, sch_id),
+                                        (EXT_KEY, ext_req, ext_vals, ext_id)):
+                graded = _graded(key, req, vals)
                 mcr.mint_record(key, graded, req, report=graded["_stub_report"],
                                 unit_dir=Path(graded["_stub_report_outdir"]),
-                                exp_dir=stored, record_id=rid, claim="c",
-                                timestamp="2026-11-17T12:01:00Z", corner_logs_to=stored / key)
-                logs.append(str(stored / key / "corners"))
-            old_exp = cr.EXPERIMENT_DIR
-            cr.EXPERIMENT_DIR = stored
-            stored_delta = stored / "delta" / f"{sch_id}_vs_{ext_id}.md"
-            check("compare without logs dirs refuses a stored run",
-                  cr.main(["compare_records.py", sch_id, ext_id]) == 1 and not stored_delta.exists())
-            try:
-                cr.main(["compare_records.py", sch_id, ext_id, *logs])
-            except ValueError:
-                pass  # summary print, as below: exp dir outside ROOT
-            check("compare reads a stored run's logs",
-                  stored_delta.is_file()
-                  and "All 27 corners produced a paired" in stored_delta.read_text())
-            cr.EXPERIMENT_DIR = exp
-            delta_path = exp / "delta" / f"{sch_id}_vs_{ext_id}.md"
-            try:
-                try:
-                    rc = cr.main(["compare_records.py", sch_id, ext_id])
-                    check("compare exit 0", rc == 0, str(rc))
-                except ValueError:
-                    # compare_records' summary print resolves the delta path
-                    # against the repo ROOT; an offline exp dir outside the repo
-                    # cannot be. The delta file itself is already written -- in
-                    # production EXPERIMENT_DIR always lives under ROOT and the
-                    # script runs clean (this test redirects it; the script does
-                    # not change).
-                    check("compare exit 0", delta_path.is_file(), "delta not written")
-            finally:
-                cr.EXPERIMENT_DIR = old_exp
-            delta = delta_path.read_text()
-            check("delta header",
-                  f"# Write-margin by-hand PEX delta: {sch_id} (schematic) vs {ext_id} (extracted)" in delta)
-            check("delta non-vacuous",
-                  "All 27 corners produced a paired schematic/extracted value" in delta, delta[-400:])
-            check("delta all 27 pass, none errored",
-                  delta.count("| pass |") == 27 and "| error |" not in delta,
-                  f"{delta.count('| pass |')} pass rows")
+                                exp_dir=exp, record_id=rid, claim="c",
+                                timestamp="2026-11-17T12:01:00Z")
+            rows = ccr.compare(ccr.load(exp / "records", sch_id), ccr.load(exp / "records", ext_id),
+                               "write_trip_voltage_v")
+            check("compare pairs all 27 corners",
+                  len(rows) == 27 and all(r[3] is not None for r in rows),
+                  str([r for r in rows if r[3] is None]))
             # spot-check one row: the stub ext value is exactly +5%
             cid = "tt_25c_3.30v"
-            sch_v, ext_v = sch_vals[cid], ext_vals[cid]
-            want_pct = 100.0 * (ext_v - sch_v) / abs(sch_v)
-            row = [ln for ln in delta.splitlines() if ln.startswith(f"| {cid}")]
-            check("delta row values",
-                  row and row[0] == f"| {cid} | {sch_v:.5f} | {ext_v:.5f} | {want_pct:.3f} | pass |",
-                  str(row))
+            row = [r for r in rows if r[0] == cid]
+            check("compare row values",
+                  row and abs(row[0][1] - sch_vals[cid]) < 1e-5 and abs(row[0][2] - ext_vals[cid]) < 1e-5
+                  and abs(row[0][4] - 5.0) < 1e-2, str(row))
     finally:
         restore_pdk(saved)
 
@@ -963,7 +916,7 @@ def main() -> int:
     test_claims_built_from_signoff_selector()
     test_mint_claimed_families()
     test_mint_open_and_append_only()
-    test_compare_records_consumes_minted()
+    test_compare_corner_records_consumes_minted()
     test_mint_declared_stream_paths()
     test_mint_source_line_endings()
     if FAILURES:

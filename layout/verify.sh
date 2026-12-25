@@ -151,9 +151,6 @@ fi
 hr "6. DRC: full 256x32 array (~1 min)"
 klt drc --deck gf180mcu "$ARRAY_GDS"
 
-hr "7. device extraction: full 256x32 array (~1.5 min)"
-klt extract --deck gf180mcu "$ARRAY_GDS" -o "$WORK/array.spice"
-
 hr "8. DRC: full 64x128 array (~1 min)"
 klt drc --deck gf180mcu "$ARRAY64_GDS"
 

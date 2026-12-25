@@ -2,7 +2,7 @@
 """sim/lib/compare_corner_records.py -- per-corner delta between two corner records.
 
     compare_corner_records.py <records-dir> <prior-record-id> <corrected-record-id> <metric-key>
-                              [--recorded] [--corners CORNER ...]
+                              [--recorded] [--labels PRIOR CORRECTED] [--corners CORNER ...]
 
 Reads two append-only records (sim/README.md "Summary record format") under
 <records-dir> and takes each ratified corner's <metric-key> from its
@@ -17,6 +17,10 @@ the value is strictly > 0 (render_signoff_table.verdict_threshold). A
 record-only family (access time) passes --recorded, under which a measured
 value is RECORDED and anything else OPEN -- the spec states no threshold for
 those rows, so none is invented here.
+
+--labels names the two legs where "prior" and "corrected" would mislead
+(`--labels schematic extracted`): each record's column is headed by its
+label and the delta reads "<corrected> minus <prior>".
 
 A corner open in either record prints OPEN and is counted in the summary,
 never dropped. Read-only: it mints, edits and supersedes nothing.
@@ -72,14 +76,22 @@ def fmt(value: float | None) -> str:
     return OPEN if value is None else f"{value:.6g}"
 
 
-def render(rows, key, prior_id, corrected_id, *, recorded: bool) -> str:
+def render(rows, key, prior_id, corrected_id, *, recorded: bool, labels=None) -> str:
+    prior_head, corrected_head = f"`{prior_id}`", f"`{corrected_id}`"
+    minus = "Corrected minus prior"
+    if labels:
+        prior_label, corrected_label = labels
+        prior_head = f"{prior_label} {prior_head}"
+        corrected_head = f"{corrected_label} {corrected_head}"
+        minus = f"{corrected_label} minus {prior_label}"
+        minus = minus[:1].upper() + minus[1:]
     verdict = verdict_recorded if recorded else verdict_threshold
     deltas = [r[3] for r in rows if r[3] is not None]
     is_open = [r[0] for r in rows if r[3] is None]
     moved = [r for r in rows if verdict(r[1]) != verdict(r[2])]
     rule = "recorded" if recorded else "strictly-positive"
     lines = [
-        f"| Corner | `{prior_id}` {key} | `{corrected_id}` {key} | Corrected minus prior | Change |",
+        f"| Corner | {prior_head} {key} | {corrected_head} {key} | {minus} | Change |",
         "|---|---|---|---|---|",
     ]
     for cid, a, b, delta, pct in rows:
@@ -88,7 +100,7 @@ def render(rows, key, prior_id, corrected_id, *, recorded: bool) -> str:
     lines.append("")
     if deltas:
         lines.append(
-            f"Corrected minus prior over the {len(deltas)} paired corners: "
+            f"{minus} over the {len(deltas)} paired corners: "
             f"{min(deltas):.6g} to {max(deltas):.6g}."
         )
     else:
@@ -117,12 +129,15 @@ def main(argv=None) -> int:
     ap.add_argument("key")
     ap.add_argument("--recorded", action="store_true",
                     help="grade by recorded-vs-open (record-only families), not by the > 0 rule")
+    ap.add_argument("--labels", nargs=2, metavar=("PRIOR", "CORRECTED"),
+                    help="name the two legs in the column headings, e.g. schematic extracted")
     ap.add_argument("--corners", action="append", metavar="CORNER",
                     help="corner id to compare, repeatable (default: the ratified 27; an offline-test hook)")
     args = ap.parse_args(argv)
     rows = compare(load(args.records_dir, args.prior), load(args.records_dir, args.corrected),
                    args.key, args.corners or None)
-    print(render(rows, args.key, args.prior, args.corrected, recorded=args.recorded))
+    print(render(rows, args.key, args.prior, args.corrected,
+                 recorded=args.recorded, labels=args.labels))
     return 0
 
 

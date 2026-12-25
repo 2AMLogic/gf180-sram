@@ -95,3 +95,13 @@ itself.
   (`views/sram_256x32_array.lef` last changed at `2408c71`; `layout/bitcell/sram_bitcell_6t.gds` last changed at `c9faa82`, 2026-08-22; both unchanged through `68654da`, where the figures were read).
 - `spec/periphery-architecture.md` — the periphery absent from the LEF core.
 - `ratification/market-key/comps/sram.md` — foundry comparison rows.
+
+## Addendum 2026-12-24 — the minimum clock pulse is measured (issue #1006)
+
+The table above carries the minimum clock pulse as "not yet measured", as of
+its own date (`68654da`). `sim/min-clock-pulse` has measured it since, on the
+current netlist in `records/20261222-123251-f385d44c.md`, and
+`spec/clock-pulse-bound-decision.md` states which `CLK` widths that sweep
+showed, at its 20 fF bit-line stand-in only; none is a bound at the
+layout-derived load. The dated table is left as written. The row's form
+does not change: still recorded, no pass threshold, no Signoff criterion.

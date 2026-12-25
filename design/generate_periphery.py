@@ -495,11 +495,9 @@ def top():
 
 def array_cell():
     ins = [f"WL{r}" for r in range(ROWS)]
-    io = [f"BL{p}" for p in range(COLS)] + [f"BLB{p}" for p in range(COLS)]
     # symbol only; the schematic is generate_array.py's output. Port order
     # matches that script's ipin/iopin emission order: WL*, then BL0/BLB0..
     c = Cell("sram_64x128_array", ins, [], inouts=[])
-    c.inouts = []
     for p in range(COLS):
         c.inouts += [f"BL{p}", f"BLB{p}"]
     c.inouts += ["VDD", "VSS"]

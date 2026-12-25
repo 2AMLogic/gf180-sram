@@ -79,6 +79,20 @@ class Compare(unittest.TestCase):
         self.assertIn("`old`", text)
         self.assertIn("`new`", text)
 
+    def test_labels_name_both_legs(self):
+        self.write("sch", self.prior)
+        self.write("ext", self.corrected)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = ccr.main([str(self.dir), "sch", "ext", "write_trip_voltage_v",
+                           "--labels", "schematic", "extracted", *self.corner_args])
+        text = out.getvalue()
+        self.assertEqual(rc, 0)
+        self.assertIn("| Corner | schematic `sch` write_trip_voltage_v | extracted `ext` write_trip_voltage_v "
+                      "| Extracted minus schematic | Change |", text)
+        self.assertIn("Extracted minus schematic over the 3 paired corners: -0.5 to -0.2", text)
+        self.assertNotIn("Corrected minus prior", text)
+
     def test_verdict_change_is_named(self):
         flipped = dict(self.corrected, **{"ss_125c_2.97v": -0.0001})
         self.write("old", self.prior)
