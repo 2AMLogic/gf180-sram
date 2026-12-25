@@ -243,7 +243,6 @@ def test_mint_corner_logs_to_store():
             values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}
             reduced = _graded(SCH_KEY, req, values)
             rid = "20261117-120000-deadbee"
-            out = {}
 
             def mint(exp_sub, **kw):
                 exp = Path(td) / exp_sub
