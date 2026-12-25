@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Minimum clock pulse width sweep: klt sim body generator and grader (issue #328).
 
-    pulse.py gen-klt                                  # 9 bodies + 9 requests + DUT copy
+    pulse.py gen-klt                                  # 9 bodies + 9 requests
     pulse.py check-klt <klt-sim-report.json>          # grade ONE variant's report
     pulse.py grade-set <report.json> [...]            # fold variants -> per-corner minimum
 

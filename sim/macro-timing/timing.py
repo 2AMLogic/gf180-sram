@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Macro pin timing at the external pins of the 256 x 32 1RW SRAM (issue #559).
 
-    timing.py gen-klt [--decks clkq_c20,...]     # bodies + requests + DUT copy
+    timing.py gen-klt [--decks clkq_c20,...]     # bodies + requests
     timing.py check-klt <report.json> [...]      # grade one deck's report(s)
     timing.py record <report.json> [...]         # corner-indexed markdown tables
     timing.py followup <report.json> [...]       # requests for the corners a
@@ -1535,7 +1535,7 @@ def record(paths, pulse_widths: bool = True) -> int:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    gk = sub.add_parser("gen-klt", help="write the decks' bodies + requests + the DUT copy")
+    gk = sub.add_parser("gen-klt", help="write the decks' bodies + requests")
     gk.add_argument("--decks", help="comma-separated deck names (default: every deck)")
     ck = sub.add_parser("check-klt", help="grade one deck's klt sim reports (a campaign and its follow-ups grade as one)")
     ck.add_argument("reports", nargs="+")
