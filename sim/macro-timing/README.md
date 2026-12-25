@@ -150,6 +150,14 @@ graded rows; quote it, not hand-typed figures.
   transition.
 - Input slew 0.1 ns 0-100 % on every pin and on `CLK`.
 
+**Layout-load forms (issue #1013).** `gen-klt` also writes every deck at the
+layout-derived bit-line load of `sim/pex/bitline-load/bitline-load.json`
+(`testbench/tb_macro_timing_<deck>_blload.klt.spice`,
+`requests/<deck>_blload.json`; `standin_layout()` of `sim/macro-smoke/bl_load.py`,
+no series resistance). No record has been taken with them yet, and the Liberty
+views are still the 20 fF ones. `mint_blload_records.py` (not yet run against a
+report) is the draft that writes the records from a collected campaign.
+
 ## Grading and re-run
 
 ```bash

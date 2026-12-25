@@ -1873,5 +1873,37 @@ class FollowupTest(unittest.TestCase):
         self.assertIn(f"| `{ids[0]}` | not collected (batch_no_capacity) |", text)
         self.assertIn(f"| `arc_wen` | -- | 0 | 1 not collected (batch_no_capacity): `{ids[0]}` |", text)
 
+class LayoutLoadTest(unittest.TestCase):
+    """The decks at the layout-derived bit-line load (#1013)."""
+
+    LOAD = REPO / "sim/pex/bitline-load/bitline-load.json"
+
+    def test_body_differs_from_the_20ff_body_only_in_banner_and_standin(self):
+        plain = mt.gen_klt(mt.deck_clkq(20))
+        heavy = mt.gen_klt(mt.at_layout_load(mt.deck_clkq(20)))
+        wire = json.loads(self.LOAD.read_text())["wire"]["deck_ff"]
+        self.assertIn(f"Cbl0 BL0 VSS {wire}f", heavy)
+        self.assertIn("XJbl0 ", heavy)
+        self.assertIn(hashlib.sha256(self.LOAD.read_bytes()).hexdigest(), heavy)
+        self.assertNotIn("20 fF bit-line", heavy)
+        circuit = lambda t: [l for l in t.splitlines() if not l.startswith(("*", "Cbl", "XJbl"))]
+        self.assertEqual(circuit(plain), circuit(heavy))
+
+    def test_report_keeps_the_deck_name_and_loads_never_merge(self):
+        dk = mt.deck_clkq(20)
+        plain = {"netlist": {"path": f"tb_macro_timing_{mt.stem(dk)}.klt.spice"}, "corners": []}
+        mt.at_layout_load(dk)
+        heavy = {"netlist": {"path": f"tb_macro_timing_{mt.stem(dk)}.klt.spice"}, "corners": []}
+        self.assertEqual(mt.deck_of(heavy)[0], "clkq_c20")
+        with tempfile.TemporaryDirectory() as td:
+            paths = []
+            for i, rep in enumerate((plain, heavy)):
+                paths.append(Path(td) / f"{i}.json")
+                paths[-1].write_text(json.dumps(rep))
+            self.assertTrue(mt.merged(paths[1:])["clkq_c20"][0].layout_load)
+            with self.assertRaisesRegex(ValueError, "different bit-line loads"):
+                mt.merged(paths)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

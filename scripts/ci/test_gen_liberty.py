@@ -2288,6 +2288,19 @@ class CheckerTest(Scratch):
         self.assertEqual(cl.check_unmeasured(self.entry, self.d_zero), [])
         self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
 
+    def test_a_header_claiming_the_layout_load_over_a_20ff_record_is_rejected(self):
+        """Negative control of #1013: a header that claims the layout-derived
+        bit-line load, checked against a 20 fF record, fails."""
+        old = ROOT / "sim/macro-timing/records/20261222-123250-f385d44c.md"
+        records = {"timing_record": cl.record_at_layout_load(old.read_text())}
+        self.assertEqual(records, {"timing_record": False})
+        self.assertEqual(cl.check_load_claim("x.lib", self.text, records), [])
+        claiming = self.text.replace(" */", " * layout-derived stand-in\n */", 1)
+        self.assertEqual(
+            cl.check_load_claim("x.lib", claiming, records),
+            ["x.lib: the header claims the layout-derived bit-line load, but its timing_record does not state it"],
+        )
+
     def test_a_view_without_its_transition_tables_is_rejected(self):
         """A view that drops a `Q` transition table, states it as a scalar or
         changes its number fails the read: the transition is a required table

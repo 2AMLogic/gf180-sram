@@ -747,9 +747,16 @@ _CIRCUIT = re.compile(
     r"^- \*\*Circuit\*\*: the macro top netlist, periphery unmodified; "
     r"reduced array -- (rows \d+, \d+ and \d+ populated) "
     r"\((\d+) `bitcell_6t` each, [^\n]*?\), "
-    r"a (\d+ fF) lumped stand-in per bit line for the other (\d+) rows, no wire RC\.",
+    r"(?:a (\d+ fF) lumped stand-in per bit line for the other (\d+) rows, no wire RC\."
+    r"|a layout-derived stand-in per bit line for the other (\d+) rows "
+    r"\((\d+\.\d+) fF of wire capacitance plus the off access-device junctions, "
+    r"from `(sim/pex/bitline-load/bitline-load\.json)` sha256 `([0-9a-f]{64})`\), "
+    r"no bit-line series resistance\.)",
     re.MULTILINE,
 )
+# How a `circuit` string of record_provenance() names the layout-derived load;
+# the header's statement about it follows from the record, never from a flag.
+LAYOUT_LOAD = "a layout-derived stand-in"
 
 
 def record_provenance(text: str, sections: dict[str, str], label: str) -> dict:
@@ -762,14 +769,20 @@ def record_provenance(text: str, sections: dict[str, str], label: str) -> dict:
     if not netlist or not circuit:
         raise RecordError(
             f"{label}: the netlist provenance or the reduced-array circuit line "
-            "stating no wire RC is not in the shape relied on"
+            "stating no wire RC (or no bit-line series resistance) is not in the shape relied on"
+        )
+    populated, cells, lumped, rows, layout_rows, wire_ff, load_file, sha = circuit.groups()
+    if lumped:
+        standin = f"a {lumped} stand-in per bit line for the other {rows} rows, no wire RC"
+    else:
+        standin = (
+            f"{LAYOUT_LOAD} per bit line for the other {layout_rows} rows ({wire_ff} fF of wire "
+            f"capacitance plus the off access-device junctions; {load_file} sha256 {sha}), "
+            "no bit-line series resistance"
         )
     return {
         "dut": f"{netlist.group(1)} at {netlist.group(2)}",
-        "circuit": (
-            f"{circuit.group(1)} ({circuit.group(2)} bitcell_6t each), a {circuit.group(3)} "
-            f"stand-in per bit line for the other {circuit.group(4)} rows, no wire RC"
-        ),
+        "circuit": f"{populated} ({cells} bitcell_6t each), {standin}",
     }
 
 
@@ -1118,6 +1131,18 @@ def header_lines(
         role: quote_from_bytes(os.fsencode(path)) for role, path in sources.items()
     }
     vdd = corner_parts(cid)[2]
+    layout = LAYOUT_LOAD in provenance["circuit"]
+    load_note = (
+        [
+            "Bit-line load: the CLK-to-Q, transition, setup and hold numbers were measured with the "
+            "layout-derived stand-in stated above (issue #1013). Still omitted: bit-line series resistance "
+            "(extracted, not modelled), distributed RC, wordline RC and the full array. MIXED CONDITION: the "
+            "min_pulse_width tables were NOT measured at this load; the CLK widths are from a 20 fF per "
+            "bit line stand-in."
+        ]
+        if layout
+        else []
+    )
     d_use = (
         "D carries both polarities: its setup is checked for a rise and for a fall into the edge, its hold "
         "for a fall and for a rise out of it. Only the polarity a deck exercised carries a constraint "
@@ -1142,6 +1167,7 @@ def header_lines(
         "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
         f"views/{COVERAGE_REPORT} (the record row behind each value).",
+        *load_note,
         "Characterization conditions (the records' own): CLK 10 ns high / 10 ns low, 0.1 ns linear input ramps "
         "(0.08 ns at this library's 10-90 % slew thresholds), delays at 50 % of VDD, transitions at 10 % and "
         "90 % of VDD, Q load 20 fF and 100 fF per bit, ideal input sources.",

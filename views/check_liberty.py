@@ -1140,6 +1140,36 @@ def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
     return errors
 
 
+# A view's header and the records it cites must name the same bit-line load
+# (issue #1013): the header's words are checked against each record's own
+# Circuit line, not against the generator.
+HEADER_LAYOUT_LOAD = "layout-derived stand-in"
+RECORD_LAYOUT_LOAD = "a layout-derived stand-in per bit line"
+# The roles whose numbers the header places at that load; the pulse record is
+# stated as taken at 20 fF.
+LOAD_ROLES = ("timing_record", "slew_record", "d_zero_record")
+
+
+def record_at_layout_load(text: str) -> bool:
+    """Whether a record's own Circuit line states the layout-derived load."""
+    return any(
+        line.startswith("- **Circuit**:") and RECORD_LAYOUT_LOAD in line
+        for line in text.splitlines()
+    )
+
+
+def check_load_claim(label: str, text: str, records: dict[str, bool]) -> list[str]:
+    """`records` is ``{role: record_at_layout_load}`` of the cited records."""
+    header = " ".join(line.lstrip(" *") for line in text.split("*/", 1)[0].splitlines())
+    claims = HEADER_LAYOUT_LOAD in header
+    return [
+        f"{label}: the header {'claims' if claims else 'does not claim'} the layout-derived bit-line load, "
+        f"but its {role} {'does not state' if claims else 'states'} it"
+        for role, layout in records.items()
+        if layout != claims
+    ]
+
+
 def check_coverage(report: dict, lib_dir: Path, timing: RecordTables, slew: RecordTables) -> list[str]:
     """The report is the ratified matrix split once each into shipped corners
     with a file and omitted corners with their rows' own text."""
@@ -1325,6 +1355,10 @@ def validate_selected(
         pulse_tables = parse(selection.records["pulse_record"])
         slew_tables = parse(selection.records["slew_record"])
         d_zero_tables = parse(selection.records["d_zero_record"])
+        loads = {
+            role: record_at_layout_load(selection.records[role].read_text())
+            for role in LOAD_ROLES
+        }
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
@@ -1338,6 +1372,7 @@ def validate_selected(
             continue
         try:
             errors += check_lib(text, path, entry, area, spec, pins, directions)
+            errors += check_load_claim(path.name, text, loads)
             errors += check_traced(entry, timing_tables, pulse_tables, slew_tables, d_zero_tables)
             errors += check_unmeasured(entry, d_zero_tables)
         except (KeyError, TypeError, ValueError, IndexError) as exc:

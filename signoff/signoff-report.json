@@ -392,13 +392,13 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:ab8437d393997fb079e82d5f6af1deff23c0b6eda38fa2ec1089e49976d2d3ab",
+        "content_hash": "sha256:6f0a3eb4e0f0fd8f97b33d30b29df828577b1c6dddf624d4b86a6b6463b03798",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:ab8437d393997fb079e82d5f6af1deff23c0b6eda38fa2ec1089e49976d2d3ab",
+          "content_hash": "sha256:6f0a3eb4e0f0fd8f97b33d30b29df828577b1c6dddf624d4b86a6b6463b03798",
           "input_verified": true,
           "members": [
             {
@@ -482,8 +482,18 @@
               "status": "verified"
             },
             {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_a_r_blload.klt.spice",
+              "content_hash": "sha256:20b570ee9b86d88d1c24a62990f5c6dc2d921f48c7272bdaa57f0f951130b4d1",
+              "status": "verified"
+            },
+            {
               "path": "sim/macro-timing/testbench/tb_macro_timing_arc_a_w.klt.spice",
               "content_hash": "sha256:af8a3b3fb945d1dfc7653ddfbee8b01b6be1125c423487bf71407338602ada02",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_a_w_blload.klt.spice",
+              "content_hash": "sha256:d0f67f9266027784d5c1331fcf3d5ff11f603d165f99fcd67c3f97fd2b288bab",
               "status": "verified"
             },
             {
@@ -492,8 +502,18 @@
               "status": "verified"
             },
             {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_cen_r_blload.klt.spice",
+              "content_hash": "sha256:d04e94e8d6ad0305f29427791e2be0f4910b6d8aec2119709ededfba07d37038",
+              "status": "verified"
+            },
+            {
               "path": "sim/macro-timing/testbench/tb_macro_timing_arc_cen_w.klt.spice",
               "content_hash": "sha256:4a4d64f1983c35cc7c83c4799f300430c25306b3f6813fd06de3621645ccc0f9",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_cen_w_blload.klt.spice",
+              "content_hash": "sha256:4cbf8b7b938832ca753b525342f8b5185461c01145181acc43ca234667341a33",
               "status": "verified"
             },
             {
@@ -502,8 +522,18 @@
               "status": "verified"
             },
             {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_d_blload.klt.spice",
+              "content_hash": "sha256:d4c3d2208ece117bd0055d7f19488d389cb36d9352c6b326ba8e81e8ff3e30c7",
+              "status": "verified"
+            },
+            {
               "path": "sim/macro-timing/testbench/tb_macro_timing_arc_d_zero.klt.spice",
               "content_hash": "sha256:bcf3f6992a77249b5284928fdd06837fe2d00a7ad3fe444f789dc52ffd697100",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_d_zero_blload.klt.spice",
+              "content_hash": "sha256:fd06df394d9dd304e9cd370275ab532391ddebc24bd4efb071aa9d7338a532ff",
               "status": "verified"
             },
             {
@@ -512,8 +542,18 @@
               "status": "verified"
             },
             {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_gwen_r_blload.klt.spice",
+              "content_hash": "sha256:567162518319e4bd4a7c732f27383418056f7b7302514f9396188059d88a33d8",
+              "status": "verified"
+            },
+            {
               "path": "sim/macro-timing/testbench/tb_macro_timing_arc_gwen_w.klt.spice",
               "content_hash": "sha256:f06334accac82c28bffb4940f52ab54ef330e29b71695032b1ccba393f67a8c6",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_gwen_w_blload.klt.spice",
+              "content_hash": "sha256:b775a32994586839ebe3342b39e30899916230d5529c64d1f47ed3a1fc745b70",
               "status": "verified"
             },
             {
@@ -522,8 +562,18 @@
               "status": "verified"
             },
             {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_arc_wen_blload.klt.spice",
+              "content_hash": "sha256:a897a617fbc888a4f7fff05a810b0340ecccfbf372c330b01d065818fd568e53",
+              "status": "verified"
+            },
+            {
               "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_c100.klt.spice",
               "content_hash": "sha256:59edc88bb1af60a1dbfe805a955af1facd7a929ffb740d473675b4f8a2123d11",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_c100_blload.klt.spice",
+              "content_hash": "sha256:6037c9346d94657655b157b39ac0c932163eb34536e20e3efe88c27689c0d10c",
               "status": "verified"
             },
             {
@@ -532,13 +582,28 @@
               "status": "verified"
             },
             {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_c20_blload.klt.spice",
+              "content_hash": "sha256:b0c0a4bd2b46becbcfdae532d097ddd1a09e0b6c769325d20e30c2e479dc332a",
+              "status": "verified"
+            },
+            {
               "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_slew_c100.klt.spice",
               "content_hash": "sha256:2bb77f61ea53dc057c8b450e440825bd3247815698a1ccf1d24923de07f79e67",
               "status": "verified"
             },
             {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_slew_c100_blload.klt.spice",
+              "content_hash": "sha256:2125090c09a1aef2d3cc055cec12b2fd8381f3d4ce23403ac252ce7ce435ac2e",
+              "status": "verified"
+            },
+            {
               "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_slew_c20.klt.spice",
               "content_hash": "sha256:a5060341b1fbba88a141f85abed893420c757cdc2bd5ad40d5c40884c343ceb8",
+              "status": "verified"
+            },
+            {
+              "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_slew_c20_blload.klt.spice",
+              "content_hash": "sha256:0d7e43693430faeeca2a951f10b5ead3655bb6fe4be25c829b95a040eaf6773c",
               "status": "verified"
             },
             {
