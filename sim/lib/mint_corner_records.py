@@ -74,7 +74,7 @@ fleet `environment.remote` job id and the pinned run-directory
 Usage:
     mint_corner_records.py <family> <reduced.json> --request REQUEST.json
                            --report REPORT.json --unit-dir DIR
-                           [--claim TEXT] [--supersedes TEXT] [--exp-dir DIR]
+                           [--claim TEXT] [--supersedes TEXT]
                            [--corner-logs-to DIR]
 
 `reduced.json` is `deck_adapter.py reduce ... --json-out`'s output;
@@ -87,8 +87,8 @@ per-unit layout `<corner-id>/stdout.bin` + `stderr.bin` -- the identical
 rule the grader used (#444), containment-checked against the unit dir
 (#448). `--claim` is required for families outside `FAMILY_CLAIMS` (the
 pex legs); `FAMILY_CLAIMS` families default to their canonical Claim. The
-experiment directory defaults to the family's own under the repo root;
-`--exp-dir` exists for offline tests. Prints `record-id: <id>` on success.
+experiment directory is the family's own under the repo root. Prints
+`record-id: <id>` on success.
 """
 from __future__ import annotations
 
@@ -495,9 +495,6 @@ def main(argv=None):
                          "FAMILY_CLAIMS, which default to their canonical claim")
     ap.add_argument("--supersedes", default="",
                     help="record id (plus explanation) this run supersedes")
-    ap.add_argument("--exp-dir",
-                    help="experiment dir (default: the family's own under the repo root; "
-                         "offline tests override)")
     ap.add_argument("--corner-logs-to", default=None,
                     help="write the per-corner logs under DIR/corners/<record-id>/ (the run's "
                          "artifact-store staging tree) instead of the experiment's corners/, "
@@ -507,7 +504,7 @@ def main(argv=None):
     reduced = json.loads(Path(args.reduced).read_text())
     request = json.loads(Path(args.request).read_text())
     report = json.loads(Path(args.report).read_text())
-    exp_dir = args.exp_dir or str(Path(REPO_ROOT) / da.FAMILIES[args.family][0])
+    exp_dir = str(Path(REPO_ROOT) / da.FAMILIES[args.family][0])
     record_md = mint_record(
         args.family, reduced, request,
         report=report,
