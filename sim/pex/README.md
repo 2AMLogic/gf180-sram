@@ -253,6 +253,14 @@ per-corner `RESULT: write_trip_voltage_v = ...` lines and writes a
 -- deliberately mirroring `klt pex`'s own JSON `delta[]` schema in
 Markdown form, since `klt pex` itself never runs this measurement).
 
+**Delta table (since #995):** `compare_records.py` is retired.
+`generate.sh` now writes the table with the shared
+[`sim/lib/compare_corner_records.py`](../lib/compare_corner_records.py)
+(`--labels schematic extracted`), which reads the two records' Result rows.
+The tables already under `write-margin/delta/` are unchanged; their shape
+differs from the new one, and only the retired script (in git history)
+regenerates them byte for byte.
+
 **Regeneration path (deck mode, since #437):** the launcher this workflow
 originally drove (`run_corner_sweep.sh`) was retired at the #230 cutover;
 `generate.sh` now runs each leg through the deck-mode path instead. Each

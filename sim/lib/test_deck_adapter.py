@@ -955,7 +955,6 @@ def test_mc_rejects_deterministic_only_families():
         supported_family = "write-margin"
         req = _mc_build(supported_family, bd, n=1, n_control=1, n_nc=1)
         report = _mc_stub(supported_family, req, rd)
-        key = da.MC_KEYS[supported_family]
         # Keep the deck hashes and result lines valid while changing the family.
         for family in PEX_FAMILIES:
             req["x_gf180_sram_adapter"]["family"] = family

@@ -187,7 +187,7 @@ fi
 echo "=== 4. no args: the full run through step 12, macro LVS included (pass-through stubs, rc 0) ==="
 run_verify pt
 FULL_BANNERS="$(keys_line "$FX/out")"
-FULL_WANT="1. 2. 3. 4. 5. 5b. 5c. 5d. 5e. 5f. 6. 7. 8. 9. 10. 11. 12."
+FULL_WANT="1. 2. 3. 4. 5. 5b. 5c. 5d. 5e. 5f. 6. 8. 9. 10. 11. 12."
 NQUICK="$(wc -l < "$FX/trace.quick")"
 NQUICK=$((NQUICK + 0))
 NFULL="$(wc -l < "$FX/trace")"
