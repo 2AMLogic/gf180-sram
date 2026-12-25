@@ -2,7 +2,7 @@
 """Mint the three #1013 records from a campaign's reports (run from the worktree root).
 
     python3 sim/macro-timing/mint_blload_records.py --record-id <id> --campaign <dir> \
-        [--followup <dir> ...] [--bodies <dir>] [--include-note "<text>"] \
+        [--followup <dir> ...] [--bodies <dir> | --bodies-tree <rev>] [--include-note "<text>"] \
         [--invocation "<text>" ...] [--artifact-manifest <name>]
 
 One record per role the Liberty generator reads: the delay and setup/hold
@@ -115,8 +115,12 @@ def mint(rid, decks, title, kind, pulse, campaign, followup, bodies, include_not
         }
         assert len(shas) == 1 and None not in shas, (deck, shas)
         digest = shas.pop()
-        body = bodies / f"tb_macro_timing_{mt.stem(dk)}.klt.spice"
-        data = body.read_bytes()
+        name = f"tb_macro_timing_{mt.stem(dk)}.klt.spice"
+        data = (
+            subprocess.check_output(["git", "show", f"{bodies}:{mt.TB_DIR.relative_to(ROOT) / name}"])
+            if tree
+            else (bodies / name).read_bytes()
+        )
         assert hashlib.sha256(data).hexdigest() == digest, (body, digest)
         snap = mt.HERE / "netlist-snapshots" / f"{rid}.{deck}.spice"
         snap.write_bytes(data)
@@ -204,14 +208,16 @@ ap.add_argument("--invocation", action="append", default=[], help="one klt sim i
 ap.add_argument("--artifact-manifest", default="macro-timing-<record-id>.manifest.json")
 ap.add_argument("--compare", default="sim/macro-timing/bitline-load-comparison.md")
 ap.add_argument("--bodies", type=Path, default=mt.TB_DIR, help="the deck bodies as run (default: the committed testbench/)")
+ap.add_argument("--bodies-tree", help="a git revision whose committed testbench/ holds the bodies as run (overrides --bodies)")
 ap.add_argument("--include-note", default="", help="how the as-run body's DUT include differs from the committed deck's, if it does")
 a = ap.parse_args()
 # A full id (<date>-<time>-<sha8>) names the tree whose decks ran and is used
 # as given; a bare <date>-<time> stamp takes HEAD's sha8.
 full = a.record_id.count("-") == 2
-stamp, tree = (a.record_id.rsplit("-", 1) if full else (a.record_id, SHA))
+stamp, sha8 = (a.record_id.rsplit("-", 1) if full else (a.record_id, SHA))
+tree = a.bodies_tree
 base = datetime.datetime.strptime(stamp, "%Y%m%d-%H%M%S").replace(tzinfo=datetime.timezone.utc)
-ids = [(base + datetime.timedelta(seconds=i)).strftime("%Y%m%d-%H%M%S") + f"-{tree}" for i in range(3)]
+ids = [(base + datetime.timedelta(seconds=i)).strftime("%Y%m%d-%H%M%S") + f"-{sha8}" for i in range(3)]
 TIMING_ID, SLEW_ID, ZERO_ID = ids
 manifest = a.artifact_manifest.replace("<record-id>", TIMING_ID)
 mint(TIMING_ID, TEN, "macro pin timing of the 256 x 32 1RW SRAM: CLK-to-`Q` at 20 and 100 fF `Q` load and the setup / hold brackets of `A`, `CEN`, `GWEN`, `D`, `WEN`", "timing", True, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
