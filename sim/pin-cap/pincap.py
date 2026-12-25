@@ -347,7 +347,7 @@ def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dic
     rows = [[f"`{cid}`"] + [f"{got['ref', w]:.4f}" for w in DATA_WINDOWS] for cid, got in graded.items()]
     out += table(["Corner"] + list(DATA_WINDOWS), rows)
     worst = max(abs(got["ref", w] / REF_FF - 1) for got in graded.values() for w in DATA_WINDOWS)
-    out += ["", f"Worst error {worst:.3%}; stated tolerance {TOLERANCE:.1%}. Met at all 27 corners."]
+    out += ["", f"Worst error {worst:.3%}; stated tolerance {TOLERANCE:.1%}. {'Met' if worst <= TOLERANCE else 'NOT met'} at all 27 corners."]
 
     out += [
         "",

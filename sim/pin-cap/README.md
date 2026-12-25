@@ -33,6 +33,10 @@ python3 sim/pin-cap/pincap.py gen-klt
 export PDK_ROOT=$HOME/.ciel PDK=gf180mcuD
 # 4 fleet jobs of up to 7 corners each; the request sets that split
 scripts/klt_sim_stored.sh pin-cap <run-id> sim/pin-cap/requests/pin_cap.json
+# the shards come back as one merged 27-corner report. If a submit is cut off
+# or refused for capacity, finish it with `klt sim <same request> --backend
+# batch --resume -o .artifact-scratch/pin-cap-<run-id>/out --report-out ...`
+# (the wrapper refuses an existing run id), then scripts/store_artifacts.py
 # likewise pin_cap_empty.json and pin_cap_solo.json, under their own run ids
 
 klt extract layout/macro/sram_256x32.gds --deck gf180mcu --top sram_256x32 \
