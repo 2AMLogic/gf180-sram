@@ -31,6 +31,19 @@ stand-in, about 40 % of the wire capacitance extracted from the layout. They
 are not a bound an integrator may design the macro's clock against** (section
 1). The setup/hold row is the Liberty arcs, with the limits of section 6.
 
+**What the Liberty timing views (`views/liberty/`) may not be used to sign
+off:**
+
+- **Four input polarities are unconstrained: `CEN` rise in setup, `CEN` fall
+  in hold, `WEN` rise in setup and `WEN` fall in hold.** The views are not
+  signoff-usable for these four: a timing tool checks nothing there, so a
+  clean report says nothing about them (section 6).
+- **No minimum period.** No view states `min_period`, and this record supplies
+  none. The consumer must supply one.
+- **The 4 to 8 ns `min_pulse_width` arcs are not a bound at the extracted
+  bit-line load.** They were swept at the 20 fF stand-in (section 1), so
+  meeting them does not show that the macro works at the layout's load.
+
 | Quantity | What is stated | Evidence |
 |---|---|---|
 | `CLK` high width, per corner | 4, 6 or 8 ns: the per-corner table below, **at the 20 fF bit-line stand-in only**; not shown at the layout-derived bit-line load, so not an integrator bound (section 1) | `sim/min-clock-pulse/records/20261222-123251-f385d44c.md` (27 corners); the Liberty `min_pulse_width` `rise_constraint` of that corner |
@@ -67,8 +80,9 @@ FAIL):
 
 That record is the authority for the per-corner split; the Liberty views
 carry the same numbers as an unconditional `min_pulse_width` on `CLK` (8 /
-6 ns in `sram_256x32__ss_125C_2v97.lib`), and this record adopts them
-unchanged.
+6 ns in `sram_256x32__ss_125C_2v97.lib`). This record leaves those tables
+unchanged; their 4 to 8 ns values are not a bound at the extracted bit-line
+load (below).
 
 **The sweep's shape, which is the bound's shape.** High and low were swept
 separately, the other phase held at 10 ns: high in {4, 6, 8, 10, 12, 14} ns,
@@ -228,7 +242,8 @@ each corner's own file; the ranges above are the corners' extremes.
 **Unconstrained, because not exercised.** The Liberty carries no constraint
 for a `CEN` rise in setup or a `CEN` fall in hold, nor for a `WEN` rise in
 setup or a `WEN` fall in hold. A reader reports no check for those four; the
-opposite polarity's number is not a substitute for them.
+opposite polarity's number is not a substitute for them. **The timing views
+are not signoff-usable for these four polarities.**
 
 **Measurement limits** (`sim/macro-timing/README.md`, "What each bracket
 covers"):
@@ -260,10 +275,11 @@ covers"):
   minimum high width (section 3), a `CEN`-high edge on its own (section 4)
   and a single altered phase between normal cycles (section 5).
 - Post-layout timing: every number here is schematic-level on the reduced
-  array. The Liberty arcs carry no `min_period`, and this record ratifies
-  none: a cycle time is the sum of the arc and the `CLK → Q` delay of the
-  consumer's own path, and is not stated here.
-- Setup/hold polarities listed above as unconstrained.
+  array.
+- A minimum period: no Liberty view states `min_period`, and this record
+  ratifies none. The consumer must supply one.
+- Setup/hold polarities listed above as unconstrained: the timing views are
+  not signoff-usable for them.
 - Device mismatch: every width and arc here is nominal-device. The sense latch
   that a shortened access has to drive has a mismatch-driven input-referred
   offset spread (`sim/sa-offset/mc/records/20261221-195243-52c52c32.md`), and no

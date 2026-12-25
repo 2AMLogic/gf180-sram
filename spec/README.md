@@ -147,6 +147,8 @@ Ratified spec and decision records for this block.
   a bound an integrator may design against, and
   that the Liberty `setup_rising` / `hold_rising` arcs are the input timing
   bound, with the unconstrained polarities and measurement limits listed.
+  The timing views are not signoff-usable for the four unconstrained
+  polarities, and state no minimum period, so the consumer must supply one.
   The two minimums applied together, the wordline pulse at the minimum high
   width, a `CEN`-high edge on its own and a single altered phase between
   normal cycles are each named as not shown, as is every width at the
