@@ -117,11 +117,11 @@ def mint(rid, decks, title, kind, pulse, campaign, followup, bodies, include_not
         digest = shas.pop()
         name = f"tb_macro_timing_{mt.stem(dk)}.klt.spice"
         data = (
-            subprocess.check_output(["git", "show", f"{bodies}:{mt.TB_DIR.relative_to(ROOT) / name}"])
+            subprocess.check_output(["git", "show", f"{tree}:{mt.TB_DIR.relative_to(ROOT) / name}"])
             if tree
             else (bodies / name).read_bytes()
         )
-        assert hashlib.sha256(data).hexdigest() == digest, (body, digest)
+        assert hashlib.sha256(data).hexdigest() == digest, (name, tree or bodies, digest)
         snap = mt.HERE / "netlist-snapshots" / f"{rid}.{deck}.spice"
         snap.write_bytes(data)
         for p in ps:
