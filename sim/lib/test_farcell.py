@@ -267,7 +267,7 @@ GOOD_LOG = (
 )
 
 
-def _stub_pair(td: Path, variant: str, cids, logs=None, deck_sha=None):
+def _stub_pair(td: Path, variant: str, cids, logs=None):
     """(request, outdir) with one recorded unit per corner, all inputs as staged."""
     req = fc.build_request(variant, td / f"{variant}-stage", repo_root=REPO,
                            corner_specs=[f"{c.split('_')[0]}:{c.split('_')[1][:-1]}:{c.split('_')[2][:-1]}" for c in cids])
