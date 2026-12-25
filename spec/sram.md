@@ -234,7 +234,7 @@ to make a failing corner disappear.
   "recorded, no pass threshold" rows. Additive only: it adds the "Recorded
   quantities" subsection above and changes no corner, axis, or Signoff
   threshold.
-- `spec/clock-pulse-bound-decision.md` — resolves #1006, the decision record
+- `spec/clock-pulse-bound-decision.md` — part of #1006, the decision record
   (proposed) stating the Liberty setup/hold arcs as the input timing bound,
   and the measured `CLK` widths as shown at a 20 fF bit-line stand-in only
   (no width bound at the layout-derived load). The timing views are not

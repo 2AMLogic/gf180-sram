@@ -3,8 +3,8 @@
 **Status**: Proposed for ratification via PR approval (2AMLogic/2am#357 standing
 policy — the operator's PR approval is the ratification act; see
 "Ratification mechanism" below)
-**Resolves**: #1006 ("spec: state minimum clock pulse and input setup/hold
-bounds an integrator can design against")
+**Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
+bounds an integrator can design against"); its criteria 1 to 3 are not met
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
