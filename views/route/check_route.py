@@ -645,7 +645,6 @@ def main() -> int:
     parser.add_argument("--drc", default=os.path.join(ROOT, DRC),
                         help="klt drc report of the merged GDS ('' to skip it)")
     parser.add_argument("--record", default=os.path.join(ROOT, RECORD), help="the run record ('' to skip it)")
-    parser.add_argument("--instance", default=INSTANCE, help="the macro instance in the DEF")
     parser.add_argument("--json", action="store_true", help="print the summary as JSON instead of text")
     args = parser.parse_args()
 
@@ -661,7 +660,7 @@ def main() -> int:
     try:
         macro = read_lef_pins(read_artifact(LEF, args.lef))
         design = parse_def(read_artifact(DEF, args.def_path))
-        errors, summary = check(design, macro, instance=args.instance, signal_pins=signal_pins)
+        errors, summary = check(design, macro, instance=INSTANCE, signal_pins=signal_pins)
         graded = {}
         if args.drc:
             graded["place_and_route"] = json.loads(read_artifact(DRC, args.drc))
@@ -681,7 +680,7 @@ def main() -> int:
             if isinstance(lateral, dict) and isinstance(lateral.get("left"), dict) and isinstance(lateral.get("right"), dict):
                 summary["lateral_clearance"] = lateral
         if args.report:
-            errors += check_report(report, design, summary, instance=args.instance,
+            errors += check_report(report, design, summary, instance=INSTANCE,
                                    netlist_sha256=netlist_sha256)
             summary["report"] = {
                 "status": report.get("status"),
