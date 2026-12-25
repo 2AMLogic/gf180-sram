@@ -9,7 +9,7 @@
 * (sha256 a245a5b23231b274b2917bc06a9a69ca616a8434634cdeb6f0b7054d7643297b):
 * 51.576794 fF of wire capacitance per bit line plus one off access device per
 * replaced row. No bit-line series resistance.
-.include './sram_256x32.noarray.spice'
+.include '../../macro-smoke/testbench/sram_256x32.noarray.spice'
 * PDK default params normally supplied by design.ngspice (via corner.inc)
 .param sw_stat_global=0
 .param sw_stat_mismatch=0

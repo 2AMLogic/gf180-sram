@@ -179,9 +179,10 @@ class OPSSharedWithSmokeTest(unittest.TestCase):
     def test_h10_l10_body_is_the_macro_smoke_bench(self):
         """At (10, 10) the derived constants reproduce smoke.py's fixed ones,
         so the generated body must equal the committed baseline body except
-        for its header comments."""
+        for its header comments and the path to the shared DUT netlist."""
         mine = content_lines(REPO / "sim/min-clock-pulse/testbench/tb_min_clk_h10_l10.klt.spice")
-        theirs = content_lines(MACRO_SMOKE_BODY)
+        theirs = [pulse.DUT_INCLUDE if ln == smoke.DUT_INCLUDE else ln for ln in content_lines(MACRO_SMOKE_BODY)]
+        self.assertIn(pulse.DUT_INCLUDE, theirs)
         self.assertEqual(mine, theirs)
         # and the generated function itself, in a scratch tree
         with tempfile.TemporaryDirectory() as tmp:
@@ -205,7 +206,6 @@ class GenKltTest(unittest.TestCase):
             self.assertEqual(
                 bodies, sorted(f"tb_min_clk_{pulse.variant_tag(h, l)}.klt.spice" for h, l in pulse.grid_points())
             )
-            self.assertTrue((tb1 / pulse.DUT_COPY).exists())
             for h, l in pulse.grid_points():
                 tag = pulse.variant_tag(h, l)
                 req = json.loads((rq1 / f"min_clk_{tag}.json").read_text())
@@ -220,7 +220,7 @@ class GenKltTest(unittest.TestCase):
                     self.assertEqual(p1.read_bytes(), p2.read_bytes(), p1.name)
 
     def test_gen_all_regenerates_the_committed_files(self):
-        """Every committed body and request, and the DUT copy, is what
+        """Every committed body and request is what
         gen-klt writes today: the 9 decks behind the recorded sweep did not
         move when their body became smoke.render_body()'s (#837)."""
         with tempfile.TemporaryDirectory() as tmp:

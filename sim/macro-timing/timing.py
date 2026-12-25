@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Macro pin timing at the external pins of the 256 x 32 1RW SRAM (issue #559).
 
-    timing.py gen-klt [--decks clkq_c20,...]     # bodies + requests + DUT copy,
-                                                 # at both bit-line loads
+    timing.py gen-klt [--decks clkq_c20,...]     # bodies + requests, at both
+                                                 # bit-line loads
     timing.py check-klt <report.json> [...]      # grade one deck's report(s)
     timing.py record <report.json> [...]         # corner-indexed markdown tables
     timing.py followup <report.json> [...]       # requests for the corners a
@@ -106,7 +106,8 @@ HERE = Path(__file__).resolve().parent
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
 FOLLOWUP_DIR = REQ_DIR / "followup"  # requests limited to a report's uncollected corners
-DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
+# one checked-in DUT netlist, the macro-smoke bench's; this bench keeps no copy
+DUT_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
 # File-name suffix of a deck built at the layout-derived bit-line load (#1013).
 # The deck keeps its name, so a record's tables are headed the same at either
 # load; the body, request and report carry the suffix, and reports of the two
@@ -561,7 +562,7 @@ def gen_klt(dk: Deck) -> str:
             "* same 0.1 ns linear input ramps as sim/macro-smoke.",
         ]
     stimulus = {s: pwl(bps) for s, bps in signals(dk).items()}
-    return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, ops=dk.ops, **standin, **clkq)
+    return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, dut_include=DUT_INCLUDE, ops=dk.ops, **standin, **clkq)
 
 
 def half_vdd(signal: str, edge_kind: str = "either") -> dict:
@@ -602,18 +603,12 @@ def klt_request(dk: Deck) -> dict:
 
 
 def gen_all(names=None) -> list[Path]:
-    """Write the named decks' bodies + requests, plus the DUT copy. A pure
-    function of this module and the committed DUT copy source, so re-running
-    leaves `git status` clean (idempotency is pinned by the offline test)."""
+    """Write the named decks' bodies + requests. A pure function of this
+    module, so re-running leaves `git status` clean (idempotency is pinned by the offline test)."""
     out_tb, out_req = TB_DIR, REQ_DIR
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     written = []
-    src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
-    dst = out_tb / DUT_COPY
-    if not dst.exists() or dst.read_bytes() != src.read_bytes():
-        dst.write_bytes(src.read_bytes())
-    written.append(dst)
     for name in names or DECKS:
         for dk in (DECKS[name](), at_layout_load(DECKS[name]())):
             body = out_tb / f"tb_macro_timing_{stem(dk)}.klt.spice"
@@ -1589,7 +1584,7 @@ def record(paths, pulse_widths: bool = True) -> int:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    gk = sub.add_parser("gen-klt", help="write the decks' bodies + requests + the DUT copy")
+    gk = sub.add_parser("gen-klt", help="write the decks' bodies + requests")
     gk.add_argument("--decks", help="comma-separated deck names (default: every deck)")
     ck = sub.add_parser("check-klt", help="grade one deck's klt sim reports (a campaign and its follow-ups grade as one)")
     ck.add_argument("reports", nargs="+")

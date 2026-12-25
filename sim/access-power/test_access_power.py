@@ -409,9 +409,14 @@ class TestGeneratorContract(unittest.TestCase):
 
     def test_committed_decks_include_cards_resolve_to_checked_in_files(self):
         here = Path(__file__).resolve().parent
+        timing = sorted((here.parent / "macro-timing" / "testbench").glob("tb_*.spice"))
+        pulse = sorted((here.parent / "min-clock-pulse" / "testbench").glob("tb_*.spice"))
+        self.assertTrue(timing and pulse)
         decks = (
             here / "testbench" / "tb_access_power.klt.spice",
             here.parent / "macro-smoke" / "testbench" / "tb_macro_write_read.klt.spice",
+            *timing,
+            *pulse,
         )
         for deck in decks:
             with self.subTest(deck=deck.name):

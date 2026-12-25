@@ -124,7 +124,9 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(tm["end"], pulse.edge(len(smoke.OPS) - 1, d["PERIOD"]) + d["PERIOD"])
             body = pattern.body(tag)
             self.assertEqual(vclk(body), vclk(pulse.gen_klt(high, low)))
-            self.assertEqual(without_tail(body), content_lines(pulse.gen_klt(high, low)))
+            # this bench keeps its own DUT copy; the pulse-width bench includes the macro-smoke file
+            expect = [smoke.DUT_INCLUDE if ln == pulse.DUT_INCLUDE else ln for ln in content_lines(pulse.gen_klt(high, low))]
+            self.assertEqual(without_tail(body), expect)
 
     def test_one_body_one_v1clk_and_the_probes(self):
         for tag in pattern.tags():
