@@ -31,6 +31,7 @@ views carry device load plus wire.
 ```
 python3 sim/pin-cap/pincap.py gen-klt
 export PDK_ROOT=$HOME/.ciel PDK=gf180mcuD
+# one fleet job per corner (27); the request sets that split
 scripts/klt_sim_stored.sh pin-cap <run-id> sim/pin-cap/requests/pin_cap.json
 # likewise pin_cap_empty.json and pin_cap_solo.json, under their own run ids
 

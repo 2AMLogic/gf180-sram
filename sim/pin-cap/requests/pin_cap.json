@@ -3462,5 +3462,9 @@
   "netlist_source": "schematic",
   "options": {
     "timeout_s": 3000
+  },
+  "batch": {
+    "max_units_per_job": 1,
+    "capacity_wait_s": 600
   }
 }

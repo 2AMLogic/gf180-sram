@@ -177,7 +177,11 @@ def request(variant: str) -> dict:
     name = "tb_pin_cap" if variant == "main" else f"tb_pin_cap_{variant}"
     req = base_request(f"../testbench/{name}.klt.spice", f"0.02n {TSTOP}n 0 0.02n", measurements())
     req["options"] = {"timeout_s": 3000}
-    if variant != "main":
+    if variant == "main":
+        # One job per corner: 27 corners in one job cannot finish inside the
+        # fleet's 3600 s whole-job ceiling.
+        req["batch"] = {"max_units_per_job": 1, "capacity_wait_s": 600}
+    else:
         req["corners"] = {
             "process": [{"name": "tt", "sections": ["typical"]}],
             "supply_v": {"vvdd": [3.3]},
