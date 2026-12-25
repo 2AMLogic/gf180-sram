@@ -41,11 +41,25 @@ smoke.py's exactly and the body is line-for-line `tb_macro_write_read.klt.spice`
 | `pulse.py` | `gen-klt`: all bodies + requests; `check-klt`: grade one variant's report per corner; `grade-set`: fold variants → per-corner minimum |
 | `testbench/tb_min_clk_<h>_<l>.klt.spice` | one body per grid point (generated) |
 | [`../macro-smoke/testbench/sram_256x32.noarray.spice`](../macro-smoke/testbench/sram_256x32.noarray.spice) | the stripped DUT every body includes (the macro-smoke bench's file; no copy here) |
+| `testbench/tb_min_clk_<h>_<l>_blload.klt.spice`, `requests/min_clk_<h>_<l>_blload.json` | the same grid at the layout-derived bit-line load (below) |
 | `requests/min_clk_<h>_<l>.json` | one 27-corner request per grid point (generated) |
 | [`../lib/test_min_clock_pulse.py`](../lib/test_min_clock_pulse.py) | offline grader tests and the scenario table used to build their stub reports (`npm test`) |
 | `corners/<record-id>/` | per-corner logs + the `klt-sim-report.json` per variant (append-only) (committed up to the artifact store's adoption; a new run's are stored, not committed -- [manifests/README.md](../../manifests/README.md)) |
 | `records/` | append-only summary record |
 | `netlist-snapshots/<record-id>.<variant>.spice` | frozen body per variant, as actually run |
+
+## Bit-line load
+
+The default decks carry the 20 fF stand-in on each bit line. `gen-klt --load
+layout` (issue #1010) writes the same grid with the load of
+`sim/pex/bitline-load/bitline-load.json` instead (`bl_load.standin_layout()`):
+the extracted wire capacitance to `VSS` plus one off access device per replaced
+row. Each such body names the load file and its sha256. Bit-line series
+resistance is not modelled. Clock, stimulus and measurements are unchanged, and
+`grade-set` refuses reports that mix the two loads.
+
+**No record exists at the layout-derived load yet**, so these decks state no
+width.
 
 ## Grading
 
@@ -89,12 +103,15 @@ fleet, never a local loop:
 
 ```bash
 python3 sim/min-clock-pulse/pulse.py gen-klt
-klt sim --batch-set sim/min-clock-pulse/requests/*.json \
+klt sim --batch-set sim/min-clock-pulse/requests/min_clk_h??_l??.json \
   --wait-for-capacity 600 --max-in-flight 4 --hosts 9 --max-units-per-job 3 \
   -o <outdir> --format json
 python3 sim/min-clock-pulse/pulse.py check-klt <outdir>/.../klt-sim-report.json
 python3 sim/min-clock-pulse/pulse.py grade-set <outdir>/.../*.json
 ```
+
+For the layout-derived load, generate with `gen-klt --load layout` and submit
+`requests/min_clk_*_blload.json` instead.
 
 Single-corner debug probe (the only local run this bench warrants): copy
 `requests/min_clk_h10_l10.json`, reduce each corner axis to one point

@@ -25,6 +25,7 @@ Run: python3 sim/lib/test_min_clock_pulse.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import contextlib
@@ -219,18 +220,57 @@ class GenKltTest(unittest.TestCase):
                     self.assertEqual(p1.read_bytes(), p2.read_bytes(), p1.name)
 
     def test_gen_all_regenerates_the_committed_files(self):
-        """Every committed body and request, and the DUT copy, is what
+        """Every committed body and request is what
         gen-klt writes today: the 9 decks behind the recorded sweep did not
         move when their body became smoke.render_body()'s (#837)."""
         with tempfile.TemporaryDirectory() as tmp:
             tb, rq = Path(tmp) / "testbench", Path(tmp) / "requests"
             pulse.gen_all(tb, rq)
+            pulse.gen_all(tb, rq, load="layout")  # issue #1010
             for new, committed in ((tb, pulse.TB_DIR), (rq, pulse.REQ_DIR)):
                 self.assertEqual(
                     {p.name: p.read_bytes() for p in new.iterdir()},
                     {p.name: p.read_bytes() for p in committed.iterdir()},
-                    "run: python3 sim/min-clock-pulse/pulse.py gen-klt",
+                    "run: python3 sim/min-clock-pulse/pulse.py gen-klt [--load layout]",
                 )
+
+    def test_layout_load_changes_only_banner_and_standin(self):
+        """The `_blload` deck (#1010) is the 20 fF deck with the array
+        stand-in cards swapped: same clock, stimulus and request but for the
+        netlist name, and the banner names the load file's sha256."""
+        sha = hashlib.sha256(pulse.bl_load.LOAD_JSON.read_bytes()).hexdigest()
+        wire = pulse.bl_load.load_doc()["wire"]["deck_ff"]
+
+        def harness(text):
+            return [
+                l for l in text.splitlines()
+                if not l.startswith(("*", "Cbl", "XJbl"))
+            ]
+
+        for high, low in pulse.grid_points():
+            base, layout = pulse.gen_klt(high, low), pulse.gen_klt(high, low, "layout")
+            self.assertEqual(harness(base), harness(layout))
+            self.assertIn(sha, layout)
+            self.assertIn(f"Cbl0 BL0 VSS {wire}f", layout)
+            self.assertNotIn(" 20f\n", layout.split("XDUT")[0])
+            a, b = pulse.klt_request(high, low), pulse.klt_request(high, low, "layout")
+            self.assertEqual(b.pop("netlist"), a.pop("netlist").replace(".klt.spice", "_blload.klt.spice"))
+            self.assertEqual(a, b)
+
+    def test_grade_set_refuses_mixed_loads(self):
+        reports = [
+            {"netlist": {"path": f"x/tb_min_clk_h10_l10{s}.klt.spice"}, "corners": []}
+            for s in ("", "_blload")
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for i, rep in enumerate(reports):
+                paths.append(Path(tmp) / f"{i}.json")
+                paths[-1].write_text(json.dumps(rep))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(pulse.grade_set(paths), 1)
+        self.assertIn("mix bit-line loads", err.getvalue())
 
     def test_request_tracks_period(self):
         """Every .meas AT is this variant's edge(i)+SAMPLE and the tran ends
