@@ -22,9 +22,8 @@ the other 61 rows, both imported, not copied: a 20 fF lumped capacitance
 `sim/pex/bitline-load/bitline-load.json` (`standin_layout()` of
 `sim/macro-smoke/bl_load.py`, the `*_blload` files): the heaviest extracted
 bit-line net's wire capacitance plus one off access device per replaced row,
-no series resistance. **The Liberty views take their delay, transition,
-setup and hold numbers from the layout-derived load**; the 20 fF decks stay
-committed as the control they were measured against.
+no series resistance. Which collection the Liberty views are generated from
+is stated under *Records* below.
 
 | File | What |
 |---|---|
