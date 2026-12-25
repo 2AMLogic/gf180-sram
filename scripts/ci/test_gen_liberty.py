@@ -497,6 +497,22 @@ def coverage(out: Path) -> dict:
     return json.loads((out / gl.COVERAGE_REPORT).read_text())
 
 
+def validate(out: Path, *records: Path | None, **overrides: Path | None):
+    """The checker's diagnostics and PASS line for the views under `out`, from
+    one invocation's selection; the records are `select_records`' own
+    arguments."""
+    delivered = cl.DeliveredFiles()
+    selection = cl.select_records(out, delivered, *records, **overrides)
+    return cl.validate_selected(out, delivered, selection)
+
+
+def fresh(out: Path, *records: Path | None, **overrides: Path | None) -> list[str]:
+    """The checker's `--fresh` comparison alone, with `validate`'s arguments."""
+    delivered = cl.DeliveredFiles()
+    selection = cl.select_records(out, delivered, *records, **overrides)
+    return cl.check_fresh_selected(out, delivered, selection)
+
+
 def diagnostics(
     out: Path,
     timing: Path,
@@ -507,7 +523,7 @@ def diagnostics(
     """The checker's diagnostics for the views under `out`, without the PASS
     line a clean run pairs with them; `d_zero` and `slew` override the
     `arc_d_zero` and transition records the coverage report names."""
-    return cl.validate_out_dir(out, timing, pulse, d_zero=d_zero, slew=slew)[0]
+    return validate(out, timing, pulse, d_zero=d_zero, slew=slew)[0]
 
 
 ARC_D, ARC_WEN = "#### `arc_d`", "#### `arc_wen`"
@@ -603,20 +619,20 @@ class GeneratorTest(Scratch):
 
     def test_output_is_deterministic_and_fresh(self):
         out = self.gen()
-        self.assertEqual(cl.check_fresh(out, TIMING, PULSE), [])
+        self.assertEqual(fresh(out, TIMING, PULSE), [])
         lib = out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib"
         clean = lib.read_text()
         self.assertEqual(clean.count(TT_CELL_RISE), 1)
         lib.write_text(clean.replace(TT_CELL_RISE, TT_CELL_RISE_EDITED))
         self.assertEqual(
-            cl.check_fresh(out, TIMING, PULSE),
+            fresh(out, TIMING, PULSE),
             ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
         )
         again = self.gen(name="again")
         lib.write_text((again / gl.LIB_SUBDIR / lib.name).read_text())
         (out / gl.COVERAGE_REPORT).unlink()
         self.assertEqual(
-            cl.check_fresh(out, TIMING, PULSE),
+            fresh(out, TIMING, PULSE),
             [
                 "reports/sram_256x32.liberty-coverage.json is generated but not under "
                 + str(out)
@@ -644,10 +660,10 @@ class GeneratorTest(Scratch):
                 stale = out / backup
                 stale.parent.mkdir(parents=True, exist_ok=True)
                 stale.write_text("stale\n")
-                self.assertEqual(cl.check_fresh(out, TIMING, PULSE), [])
+                self.assertEqual(fresh(out, TIMING, PULSE), [])
         (out / gl.LIB_SUBDIR / "old.lib").write_text("stale\n")
         self.assertEqual(
-            cl.check_fresh(out, TIMING, PULSE),
+            fresh(out, TIMING, PULSE),
             ["liberty/old.lib is under " + str(out) + " but no longer generated"],
         )
 
@@ -766,7 +782,7 @@ class GeneratorTest(Scratch):
                 self.assertIsInstance(selection.unselected, reason)
                 self.assertIsNone(selection.unread)
                 self.assertEqual(
-                    cl.validate_out_dir(out, slew=D_ZERO), ([diagnostic], None)
+                    validate(out, slew=D_ZERO), ([diagnostic], None)
                 )
                 # The role's own override makes its citation unnecessary.
                 selection = selected(pulse=PULSE)
@@ -787,7 +803,7 @@ class GeneratorTest(Scratch):
         self.assertIsNone(selection.report)
         self.assertIsInstance(selection.unread, FileNotFoundError)
         self.assertEqual(
-            cl.validate_out_dir(out, slew=D_ZERO),
+            validate(out, slew=D_ZERO),
             ([f"{report}: {selection.unread}"], None),
         )
 
@@ -996,7 +1012,7 @@ class GeneratorTest(Scratch):
                 self.assert_fails(
                     TIMING, PULSE, "states the circuit", expected, slew=mutated
                 )
-                errors = cl.check_fresh(ROOT / "views", TIMING, PULSE, slew=mutated)
+                errors = fresh(ROOT / "views", TIMING, PULSE, slew=mutated)
                 self.assertTrue(any("states the circuit" in e for e in errors), errors)
 
     def test_mixed_records_read_each_deck_from_its_selected_source(self):
@@ -1429,7 +1445,7 @@ class GeneratorTest(Scratch):
                 self.assertNotIn("D carries both polarities", header)
                 self.assertEqual(report["sources"]["d_zero_record"], str(mutated.resolve()))
                 self.assertEqual(diagnostics(out, TIMING, PULSE, mutated), [])
-                self.assertEqual(cl.check_fresh(out, TIMING, PULSE, d_zero=mutated), [])
+                self.assertEqual(fresh(out, TIMING, PULSE, d_zero=mutated), [])
                 self.assertEqual(
                     cli(cl, "--out-dir", out, "--fresh"),
                     (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
@@ -2544,7 +2560,7 @@ class CheckerTest(Scratch):
         )
 
     def test_pass_line_comes_from_the_validated_report(self):
-        """`validate_out_dir` pairs an empty diagnostic list with the PASS line
+        """`validate_selected` pairs an empty diagnostic list with the PASS line
         built from the one coverage report the checks read: the CLI prints it
         with that report's counts, on the committed records or on a fixture
         with an omitted corner, with or without `--fresh`, and reads no second
@@ -2553,7 +2569,7 @@ class CheckerTest(Scratch):
             with self.subTest(timing.name):
                 out = self.gen(timing, name=f"summary-{counts[0]}")
                 self.assertEqual(
-                    cl.validate_out_dir(out, timing, PULSE),
+                    validate(out, timing, PULSE),
                     ([], PASS_LINE.format(*counts).rstrip("\n")),
                 )
                 with coverage_reads(out) as reads:
@@ -2585,7 +2601,7 @@ class CheckerTest(Scratch):
         self.assertEqual(self.text.count(TT_CELL_RISE), 1)
         lib.write_text(self.text.replace(TT_CELL_RISE, TT_CELL_RISE_EDITED))
         self.assertEqual(
-            cl.validate_out_dir(self.out, TIMING, PULSE),
+            validate(self.out, TIMING, PULSE),
             (diagnostics(self.out, TIMING, PULSE), None),
         )
         with coverage_reads(self.out) as reads:
@@ -2609,12 +2625,12 @@ class CheckerTest(Scratch):
             ),
         )
         report.write_text("{")
-        cases = [cl.validate_out_dir(self.out, TIMING, PULSE)]
+        cases = [validate(self.out, TIMING, PULSE)]
         report.write_text(kept.replace('"timing_record":', '"no_record":'))
-        cases.append(cl.validate_out_dir(self.out, TIMING, PULSE))
+        cases.append(validate(self.out, TIMING, PULSE))
         report.write_text(kept)
-        cases.append(cl.validate_out_dir(self.out, self.tmp / "absent.md", PULSE))
-        cases.append(cl.validate_out_dir(self.tmp / "absent"))
+        cases.append(validate(self.out, self.tmp / "absent.md", PULSE))
+        cases.append(validate(self.tmp / "absent"))
         self.assertEqual([summary for _errors, summary in cases], [None] * 4)
         self.assertTrue(all(errors for errors, _summary in cases), cases)
 

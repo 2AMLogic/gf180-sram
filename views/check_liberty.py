@@ -1270,33 +1270,19 @@ def select_records(
     return Selection(report, unread, records, unselected)
 
 
-def validate_out_dir(
-    out_dir: Path,
-    timing: Path | None = None,
-    pulse: Path | None = None,
-    delivered: DeliveredFiles | None = None,
-    d_zero: Path | None = None,
-    slew: Path | None = None,
+def validate_selected(
+    out_dir: Path, delivered: DeliveredFiles, selection: Selection
 ) -> tuple[list[str], str | None]:
     """Every failure of the views under `out_dir` and, when there is none, the
     PASS line the CLI prints -- both from the one coverage report the checks
     read, its counts never read back from the file. `[]` when they pass;
-    beside any error the line is `None`. The report and the Liberty texts
-    are read through `delivered`, the per-invocation byte store (a fresh one
-    when none is given) that :func:`check_fresh` compares from too. Each
-    record is parsed once per call: a path two roles resolve to -- one record
-    cited as both the delay and the transition source -- is read once for
-    both, each role still taking its own decks from that parse."""
-    delivered = DeliveredFiles() if delivered is None else delivered
-    selection = select_records(out_dir, delivered, timing, pulse, slew, d_zero)
-    return validate_selected(out_dir, delivered, selection)
-
-
-def validate_selected(
-    out_dir: Path, delivered: DeliveredFiles, selection: Selection
-) -> tuple[list[str], str | None]:
-    """:func:`validate_out_dir` on one invocation's `selection`: the report
-    it parsed and the record it selected for each role."""
+    beside any error the line is `None`. `selection` is that parsed report and
+    the record selected for each role. The Liberty texts are read through
+    `delivered`, the per-invocation byte store that
+    :func:`check_fresh_selected` compares from too. Each record is parsed once
+    per call: a path two roles resolve to -- one record cited as both the
+    delay and the transition source -- is read once for both, each role still
+    taking its own decks from that parse."""
     report_path = out_dir / COVERAGE_REPORT
     if selection.unread is not None:
         return [f"{report_path}: {selection.unread}"], None
@@ -1353,37 +1339,22 @@ def validate_selected(
     )
 
 
-def check_fresh(
-    out_dir: Path,
-    timing: Path | None,
-    pulse: Path | None,
-    delivered: DeliveredFiles | None = None,
-    d_zero: Path | None = None,
-    slew: Path | None = None,
+def check_fresh_selected(
+    out_dir: Path, delivered: DeliveredFiles, selection: Selection
 ) -> list[str]:
     """Regenerate twice into scratch directories and compare byte for byte
     with the delivered files under `out_dir` -- every file directly in its
     `liberty/` and its coverage report, the paths the generator writes, so a
     backup kept elsewhere under `out_dir` is not one of them -- each read once
-    per invocation through `delivered` (a fresh one when none is given): the
-    committed views are what the generator writes now, and what it writes is
-    deterministic. The regeneration reads the records validation read: a
+    per invocation through `delivered`: the committed views are what the
+    generator writes now, and what it writes is deterministic. Both generator
+    runs are given the record `selection` holds for each role, under the flag
+    that is the role's own words, so they read the records validation read: a
     role's explicit override wins, and every other role follows the report's
-    own citation, for all four alike (issue #940), so the selected input and
-    the cited input cannot diverge."""
-    delivered = DeliveredFiles() if delivered is None else delivered
-    selection = select_records(out_dir, delivered, timing, pulse, slew, d_zero)
-    return check_fresh_selected(out_dir, delivered, selection)
-
-
-def check_fresh_selected(
-    out_dir: Path, delivered: DeliveredFiles, selection: Selection
-) -> list[str]:
-    """:func:`check_fresh` on one invocation's `selection`: both generator
-    runs are given the record it selected for each role, under the flag that
-    is the role's own words. A role it selected none for -- no override, and
-    a missing or malformed report -- is left to the generator's default, and
-    the byte comparison fails on that report."""
+    own citation, for all four alike (issue #940), and the selected input and
+    the cited input cannot diverge. A role it selected none for -- no
+    override, and a missing or malformed report -- is left to the generator's
+    default, and the byte comparison fails on that report."""
     errors = []
     with (
         tempfile.TemporaryDirectory() as first,
