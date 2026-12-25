@@ -1150,12 +1150,12 @@ class BenchAttestationTest(unittest.TestCase):
         self.assertEqual(cef.attestation_gaps(set(), self.PINNED), [])
 
     def test_dut_copy_without_tb_prefix_is_not_a_bench(self):
-        # sram_256x32.noarray.spice sits in both testbench/ dirs but is an
+        # sram_256x32.noarray.spice sits in testbench/ dirs but is an
         # array-stripped DUT netlist, not a bench -- the tb_ prefix rule
         # keeps it out of the bench set (issue #357, Out of Scope).
         for path in (
             "sim/macro-smoke/testbench/sram_256x32.noarray.spice",
-            "sim/min-clock-pulse/testbench/sram_256x32.noarray.spice",
+            "sim/clk-pattern/testbench/sram_256x32.noarray.spice",
         ):
             self.assertFalse(cef.is_bench_path(path), path)
         tracked = {

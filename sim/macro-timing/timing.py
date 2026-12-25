@@ -100,7 +100,8 @@ HERE = Path(__file__).resolve().parent
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
 FOLLOWUP_DIR = REQ_DIR / "followup"  # requests limited to a report's uncollected corners
-DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
+# one checked-in DUT netlist, the macro-smoke bench's; this bench keeps no copy
+DUT_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
 
 PERIOD = 20.0  # ns, the ratified 10/10 ns operating point of sim/macro-smoke
 CLK_HIGH = 10.0
@@ -525,7 +526,7 @@ def gen_klt(dk: Deck) -> str:
         "* same 0.1 ns linear input ramps as sim/macro-smoke.",
     ]
     stimulus = {s: pwl(bps) for s, bps in signals(dk).items()}
-    return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, ops=dk.ops, **clkq)
+    return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, dut_include=DUT_INCLUDE, ops=dk.ops, **clkq)
 
 
 def half_vdd(signal: str, edge_kind: str = "either") -> dict:
@@ -566,18 +567,12 @@ def klt_request(dk: Deck) -> dict:
 
 
 def gen_all(names=None) -> list[Path]:
-    """Write the named decks' bodies + requests, plus the DUT copy. A pure
-    function of this module and the committed DUT copy source, so re-running
-    leaves `git status` clean (idempotency is pinned by the offline test)."""
+    """Write the named decks' bodies + requests. A pure function of this
+    module, so re-running leaves `git status` clean (idempotency is pinned by the offline test)."""
     out_tb, out_req = TB_DIR, REQ_DIR
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     written = []
-    src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
-    dst = out_tb / DUT_COPY
-    if not dst.exists() or dst.read_bytes() != src.read_bytes():
-        dst.write_bytes(src.read_bytes())
-    written.append(dst)
     for name in names or DECKS:
         dk = DECKS[name]()
         body = out_tb / f"tb_macro_timing_{dk.name}.klt.spice"

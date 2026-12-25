@@ -6,7 +6,7 @@
   "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches (the macro smoke also at the layout-derived bit-line load, issue #851), the wordline-RC benches and the far-cell write-margin bench (issue #848: the write-trip search with the far end of the extracted centre-fed wordline at 15 ohm/sq as the cell's wordline, one deck per pulse variant), the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point), the clock-pattern bench (issue #1006: the stated minimum CLK high/low pair applied together with the internal wordline pulse, single short or stretched phases between normal cycles, and runt CLK pulses on CEN-high cycles, one generated body per variant), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), the same layout-derived-load bench's 20 fF control body (the read-path sweep at the committed stand-in, issue #869) and its three simulation-only read-path variant bodies (one generated body per candidate cause, issue #869), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI.",
   "provenance": {
     "input": {
-      "content_hash": "sha256:4222aec87bc0fbf11f53efcb20d8e0204ff80a9c4d415a6c9009e2147f65dc7c",
+      "content_hash": "sha256:fc46fe8dc3eb626247cee4265a8dcdba1d227ed9ba0081a75d98e73c20eb04ed",
       "paths": [
         {
           "path": "sim/README.md",
@@ -94,91 +94,91 @@
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_a_r.klt.spice",
-          "content_hash": "sha256:847d63d61c4dbb0aad2d778184b44e6f1d53f675acc8a80997da59c543a0dbcf"
+          "content_hash": "sha256:7e7ddef0279cffacba60d6d2dff887861871a92e53207930ceb0df2323b923b6"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_a_w.klt.spice",
-          "content_hash": "sha256:af8a3b3fb945d1dfc7653ddfbee8b01b6be1125c423487bf71407338602ada02"
+          "content_hash": "sha256:48104aa0d07c8a5327655a1ac2baefcee8de013fd85e5c596fbfc003571031d8"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_cen_r.klt.spice",
-          "content_hash": "sha256:a34d186525fe3d82aeca864bd2c7ae70fa2b1bfbf754cb1552c5f97e7d6b5c3c"
+          "content_hash": "sha256:d1a9a7460588ead7aa27ad04f5a6787470efe5123f23c62770e74d7e0535acf8"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_cen_w.klt.spice",
-          "content_hash": "sha256:4a4d64f1983c35cc7c83c4799f300430c25306b3f6813fd06de3621645ccc0f9"
+          "content_hash": "sha256:57701b4637555003bdda73dedaabf0cf85ad8a49d887f2a795824fc7eb6f60a3"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_d.klt.spice",
-          "content_hash": "sha256:b1c53c24e9c9bb46ff89cd8fe48d624a70616aba2ab4a2f97a2c626133509502"
+          "content_hash": "sha256:59d8e7aeb42cdfa8929d967dfd90b128c83cf3e3b5e439fc8751dc65c0bf5d1e"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_d_zero.klt.spice",
-          "content_hash": "sha256:bcf3f6992a77249b5284928fdd06837fe2d00a7ad3fe444f789dc52ffd697100"
+          "content_hash": "sha256:9c96224acc1cb6e70e5cb38fcf6806df8d257b76fccb3bcebfeb91226bd25ef6"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_gwen_r.klt.spice",
-          "content_hash": "sha256:5284353e20957836597185c3989b97d4f58e323df1ba726fddeecb8b1c9dccf8"
+          "content_hash": "sha256:862ace811a5a1f81be9b3f402d3818c22b24efbb3b1223de398e3bb8b35def90"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_gwen_w.klt.spice",
-          "content_hash": "sha256:f06334accac82c28bffb4940f52ab54ef330e29b71695032b1ccba393f67a8c6"
+          "content_hash": "sha256:83c2f92d7a995a5aca126efa6d32d4f6b8a677e3a0cf52066c5b1d56e4668eb3"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_arc_wen.klt.spice",
-          "content_hash": "sha256:ec891fcad8a0f70afff237d50c3ddfa61e9644026c7dedbbfa9a89e833dbb99b"
+          "content_hash": "sha256:9f3f92f87cade5c34451858763e07fb670ed863372ff8a11ab2ab97fcee804b0"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_c100.klt.spice",
-          "content_hash": "sha256:59edc88bb1af60a1dbfe805a955af1facd7a929ffb740d473675b4f8a2123d11"
+          "content_hash": "sha256:2c5833a03d039e3cf63e38d5c683304dd6759875978a2460742eaf5ceead5c5d"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_c20.klt.spice",
-          "content_hash": "sha256:66b37085091a70054138bdfcb289342454e7dbcc899833c0515d89eb2feda0f2"
+          "content_hash": "sha256:27b6b6f6e9aec6fbcd150124367eac5004a05321bd6dfe8e5c9710319d32f4cd"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_slew_c100.klt.spice",
-          "content_hash": "sha256:2bb77f61ea53dc057c8b450e440825bd3247815698a1ccf1d24923de07f79e67"
+          "content_hash": "sha256:e6fc7521482ef3ee1b5e9357c5b45646a84d8399d1cf0806ef1535fe4486f329"
         },
         {
           "path": "sim/macro-timing/testbench/tb_macro_timing_clkq_slew_c20.klt.spice",
-          "content_hash": "sha256:a5060341b1fbba88a141f85abed893420c757cdc2bd5ad40d5c40884c343ceb8"
+          "content_hash": "sha256:94130ed6dd14d64320c7a5a340ac7f135c759d7269c3e70ccb609dece647ede0"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h04_l10.klt.spice",
-          "content_hash": "sha256:0ab8625e7aa45d4cb12f37ff227f9de6b4e7448e7c352f67c8c248b5d99e20fe"
+          "content_hash": "sha256:e0047ba8ccc8c38c6b5db005e7a21f27b25d786a4e602c1c108d31354314b0c8"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h06_l10.klt.spice",
-          "content_hash": "sha256:b47dc9b4207260b605fbc600bca7f5f41b93e2f3c73e6aaca40e9d13c513be3d"
+          "content_hash": "sha256:254ac337126878ced6ad3543dc561f408862f53f042d9536551fdf9065572083"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h08_l10.klt.spice",
-          "content_hash": "sha256:a5ea8eec2b3a0e2d5e9bb7b72fa00d0a6c6e07f83eea7cd67299e65864f824ea"
+          "content_hash": "sha256:aa9f67ad180068892c1846805803cfca909ca59601c38b29550e6f803a796d7d"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h10_l04.klt.spice",
-          "content_hash": "sha256:a15aa668b3f7f8ea1cc798bdc130ee2fddcae06025393545d0a47b66790114e9"
+          "content_hash": "sha256:6652dd323437eb232b191bd4486225a61ec8f66754f3cdbb8b50c48b472d0b3d"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h10_l06.klt.spice",
-          "content_hash": "sha256:35b47938e6f5e47d483bb7c8991b3aab3447389395b3c66e863df9ba35f70c34"
+          "content_hash": "sha256:2dddecbee32cb1f7eb435d528aa12571d99aa72e18c9abf9cd6549f5008284e8"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h10_l08.klt.spice",
-          "content_hash": "sha256:05e30f345b5b7acfd6cb812be67690de72dbf0d38cd1d25d59f986f94453b43e"
+          "content_hash": "sha256:760a4f8f235260b95690f15307a891202ebe6f1bb947eeab4edf67593a3cbd2e"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h10_l10.klt.spice",
-          "content_hash": "sha256:a6988bfe306262c14557969d9d63a85a40f465df7f44891f218fb3cb0a0bfa20"
+          "content_hash": "sha256:6e007087bc0bcb074b14565c80f07d135938dd6fc33fe2a45417d2838043ed03"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h12_l10.klt.spice",
-          "content_hash": "sha256:133451acba8738ffc2eaf4487227972e95ec315e67b70cf7c265afc37db64dae"
+          "content_hash": "sha256:fcef78d6c4f189382b060b4f04d2eb6e2cf09bb19ed88658961f3d7647461863"
         },
         {
           "path": "sim/min-clock-pulse/testbench/tb_min_clk_h14_l10.klt.spice",
-          "content_hash": "sha256:772e445f58b4abf1f5b464fd19bfcd35df36e0c2e1b485082436007b3a1f6c16"
+          "content_hash": "sha256:c67c12db1149b1f3ddd1e4a5c7c9ecea74f9d67ce619ef9271184fd3b5a8cea6"
         },
         {
           "path": "sim/pex/access-time/testbench/tb_read_access_time.pex.spice",
