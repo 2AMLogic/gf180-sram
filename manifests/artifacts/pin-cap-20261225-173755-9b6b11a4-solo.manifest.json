@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "f0eb6e6d4698b4a70f9e1906a5219c9a8986df403d6107d7b4bb809fd6ec7409",
+      "size": 532917,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.12.dev16+g9ff9a5764e1a",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "9b6b11a48f49800dc1fa32dd9b58cc615d18602b"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/f0/f0eb6e6d4698b4a70f9e1906a5219c9a8986df403d6107d7b4bb809fd6ec7409",
+      "name": "pin-cap/20261225-173755-9b6b11a4-solo/klt-sim-report.json",
+      "media_type": "application/json"
+    }
+  ]
+}

@@ -4,6 +4,7 @@
     python3 views/gen_liberty.py [--out-dir DIR] [--timing-record PATH]
                                  [--pulse-record PATH] [--slew-record PATH]
                                  [--d-zero-record PATH]
+                                 [--cap-record PATH]
 
 writes, under ``DIR`` (default: this repository's ``views/``),
 * ``liberty/sram_256x32__<corner>.lib`` -- one NLDM Liberty per shipped corner,
@@ -96,9 +97,18 @@ every constraint is a scalar; the header says so. The transitions are
 measured, not extrapolated: #838 collected every ``Q`` bit's 10 % and 90 %
 crossing series on the CLK-to-Q deck's own circuit, stimulus and load, and
 ``rise_transition`` / ``fall_transition`` hold the record's own numbers at
-10-90 % of VDD. Nothing else is extrapolated: no pin ``capacitance``, no
+10-90 % of VDD. Nothing else is extrapolated: no
 ``max_capacitance``, no ``min_period`` (no cycle time is ratified,
 ``spec/macro-interface-decision.md``).
+
+## Input pin capacitance (issue #1014)
+
+Every input pin and input bus carries ``rise_capacitance``,
+``fall_capacitance`` and ``capacitance`` (the larger of the two), read from
+the ``sim/pin-cap`` record: the simulated device load -- for a data pin with
+``CLK`` low, where the pin also drives its flop's transparent latch node; for
+``CLK`` the larger of its two input states -- plus the wire capacitance the
+record extracted from the macro layout. A bus carries its largest bit.
 
 ## Which arcs, under which condition
 
@@ -189,6 +199,15 @@ REQUIRED_DECKS = TIMING_DECKS + SLEW_DECKS
 # row's own cells.
 D_ZERO_RECORD = "sim/macro-timing/records/20261222-123920-f385d44c.md"
 D_ZERO_DECK = "arc_d_zero"
+# Input pin capacitance (issue #1014): its own record and role.
+CAP_RECORD = "sim/pin-cap/records/20261225-173755-9b6b11a4.md"
+CAP_PINS = ("A", "CEN", "GWEN", "D", "WEN")  # the data pins, the record's column order
+CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
+CAP_CLK_SECTION = "Device load of `CLK` (fF)"
+CAP_WIRE_SECTION = "Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)"
+CAP_LOW_HEAD = ["Corner"] + [f"{p} {e}" for p in CAP_PINS for e in ("rise", "fall")]
+CAP_CLK_HEAD = ["Corner", "rise, inputs 0", "fall, inputs 0", "rise, inputs 1", "fall, inputs 1"]
+CAP_WIRE_HEAD = ["Pin", "bits", "smallest", "largest"]
 D_ZERO_TITLE = "D (write, capturing 0)"
 D_ZERO_EXERCISED = {
     "`D` (write, capturing 0)": (
@@ -646,9 +665,9 @@ def citation(record: Path) -> str:
 
 
 def resolve_records(
-    timing: Path, pulse: Path, slew: Path, d_zero: Path | None
+    timing: Path, pulse: Path, slew: Path, d_zero: Path | None, cap: Path | None = None
 ) -> dict[str, Path]:
-    """``{role: path}`` of the four characterization records a run reads, in
+    """``{role: path}`` of the five characterization records a run reads, in
     the coverage report's order: the selected path of each -- the committed
     `arc_d_zero` record when none is given -- resolved once. Every record is
     read from the path here and cited by it (:func:`citation`), so no output
@@ -658,6 +677,7 @@ def resolve_records(
         "slew_record": slew.resolve(),
         "pulse_record": pulse.resolve(),
         "d_zero_record": (ROOT / D_ZERO_RECORD if d_zero is None else d_zero).resolve(),
+        "cap_record": (ROOT / CAP_RECORD if cap is None else cap).resolve(),
     }
 
 
@@ -855,6 +875,62 @@ def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
         else:
             values[cid] = cells
     return values, unmeasured
+
+
+def collect_capacitance(record: Path) -> dict[str, list[dict]]:
+    """``{corner id: entries}`` of the pin-capacitance record over the ratified
+    matrix, one entry per input pin or bus: the device load and wire
+    capacitance it was summed from (fF) and the three values written (pF)."""
+    sections = read_sections(record.read_text(), record.name)
+
+    def rows(name: str, head: list[str]) -> list[list[str]]:
+        if name not in sections:
+            raise RecordError(f"{record.name}: no {name!r} section")
+        out = table_rows(sections[name], f"{record.name}: {name}")
+        if out[0] != head:
+            raise RecordError(f"{record.name}: {name}: header is {out[0]}, expected {head}")
+        return out
+
+    def femtofarads(cell: str) -> Decimal:
+        if not re.fullmatch(r"\d+\.\d+", cell) or not Decimal(cell) > 0:
+            raise RecordError(f"{record.name}: not a capacitance: {cell!r}")
+        return Decimal(cell)
+
+    wire = {r[0].strip("`"): femtofarads(r[3]) for r in rows(CAP_WIRE_SECTION, CAP_WIRE_HEAD)[1:]}
+    if set(wire) != {*CAP_PINS, "CLK"}:
+        raise RecordError(f"{record.name}: wire capacitance rows are {sorted(wire)}")
+    low, clk = (
+        index_rows(rows(name, head), head, f"{record.name}: {name}")
+        for name, head in ((CAP_LOW_SECTION, CAP_LOW_HEAD), (CAP_CLK_SECTION, CAP_CLK_HEAD))
+    )
+    out = {}
+    for cid in corner_ids():
+        load = {
+            pin: (femtofarads(low[cid][1 + 2 * i]), femtofarads(low[cid][2 + 2 * i]))
+            for i, pin in enumerate(CAP_PINS)
+        }
+        load["CLK"] = tuple(
+            max(femtofarads(clk[cid][i]), femtofarads(clk[cid][i + 2])) for i in (1, 2)
+        )
+        entries = []
+        for pin in SIGNAL_PINS:
+            if pin not in load:
+                continue
+            rise, fall = (f"{(v + wire[pin]) / 1000:.6f}" for v in load[pin])
+            entries.append(
+                {
+                    "pin": pin,
+                    "record_file": "cap_record",
+                    "device_rise_ff": str(load[pin][0]),
+                    "device_fall_ff": str(load[pin][1]),
+                    "wire_ff": str(wire[pin]),
+                    "rise_capacitance": rise,
+                    "fall_capacitance": fall,
+                    "capacitance": max(rise, fall, key=Decimal),
+                }
+            )
+        out[cid] = entries
+    return out
 
 
 def collect_slew(
@@ -1156,7 +1232,13 @@ def header_lines(
         "the closed end of T_h, the earliest passing departure; min_pulse_width -- rise_constraint is the "
         "smallest swept CLK high width that passed and fall_constraint the low width (2 ns grid, 4 ns floor; a "
         "4 ns value is the grid floor, not a measured minimum).",
-        "Not in this file because it was not measured: pin capacitances, max_capacitance, min_period, any "
+        "Input pin capacitance (issue #1014): rise_capacitance / fall_capacitance are the device load measured "
+        "at this corner as the pin current integrated over a full swing divided by VDD (data pins with CLK low, "
+        "the larger of the two CLK levels; CLK the larger of its input states), PLUS the wire capacitance "
+        "extracted from the macro layout (INCLUDED; lumped ground plus coupling, nominal interconnect, the same "
+        f"at every corner, no wire resistance); capacitance is the larger of the two; a bus carries its largest "
+        f"bit. Record: {citations['cap_record']}.",
+        "Not in this file because it was not measured: max_capacitance, min_period, any "
         "power, and dependence on slew or load beyond the points above. The address trials "
         "moved A[0], A[1], A[3], A[4], A[7] as a group and each D / WEN bit supplied one grid offset, so "
         "bit-to-bit equivalence is not shown.",
@@ -1211,6 +1293,7 @@ def render_liberty(
     provenance: dict,
     widths: dict[str, int],
     sources: dict,
+    capacitance: list[dict],
 ) -> str:
     corner = liberty_corner(cid)
     _process, temp, vdd = corner_parts(cid)
@@ -1292,6 +1375,12 @@ def render_liberty(
                 f"      bus_type : {'A_BUS' if name == 'A' else 'DATA_BUS'};",
                 f"      direction : {'output' if name == 'Q' else 'input'};",
             ]
+        for entry in capacitance:
+            if entry["pin"] == name:
+                out += [
+                    f"      {attr} : {entry[attr]};"
+                    for attr in ("capacitance", "rise_capacitance", "fall_capacitance")
+                ]
         for (pin, timing_type, when), ts in groups.items():
             if pin == name:
                 out += render_timing(pin, timing_type, when, ts, "      ")
@@ -1315,6 +1404,7 @@ def coverage_report(
     area: str,
     records: dict[str, str],
     unmeasured: dict[str, str] | None = None,
+    capacitance: dict[str, list[dict]] | None = None,
 ) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
     with the tables its Liberty file is rendered from (`tables`, keyed by
@@ -1323,11 +1413,12 @@ def coverage_report(
     shipped corner states its `unmeasured` tables: the `arc_d_zero` brackets
     it does not carry, each with the cells of its own row (`unmeasured`, by
     corner id), and an empty list where both are written. `records` cites
-    the four characterization records the run read, ``{role: citation}``
+    the five characterization records the run read, ``{role: citation}``
     (:func:`citation`); beside the interface decision and the LEF they are
     the report's `sources`, the one set of citations the Liberty header is
     written from."""
     unmeasured = unmeasured or {}
+    capacitance = capacitance or {}
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
@@ -1348,6 +1439,7 @@ def coverage_report(
                     "file": f"{LIB_SUBDIR}/{MACRO}__{liberty_corner(cid)}.lib",
                     "tables": tables[cid],
                     "unmeasured": unmeasured_tables(unmeasured.get(cid)),
+                    "pin_capacitance": capacitance.get(cid, []),
                 }
             )
     report = {
@@ -1396,6 +1488,7 @@ def generate_views(
     interface_path: Path,
     lef_path: Path,
     d_zero: Path | None = None,
+    cap: Path | None = None,
 ) -> tuple[list[Path], str]:
     """Write `liberty/` and the coverage report under `out_dir`: the paths
     written and the summary line the CLI prints, whose counts are the report's
@@ -1405,12 +1498,12 @@ def generate_views(
     written from, so the report never names a file the run did not write.
     `d_zero` is the `arc_d_zero` record (the committed one when not given):
     a shipped corner takes its two brackets from a clean PASS row there and
-    is listed as not carrying them otherwise. The four characterization
+    is listed as not carrying them otherwise. The five characterization
     records are resolved once (:func:`resolve_records`): each is read from
     that path and cited by it, and the coverage report's `sources` is the one
     set of citations every Liberty header is written from (issue #940)."""
     interface = interface_mapping(interface_path)
-    records = resolve_records(timing, pulse, slew, d_zero)
+    records = resolve_records(timing, pulse, slew, d_zero, cap)
     sources = {role: citation(record) for role, record in records.items()}
     provenance, values, missing = collect(
         records["timing_record"], records["pulse_record"], records["slew_record"]
@@ -1428,8 +1521,9 @@ def generate_views(
         )
     area = lef_area(lef_path)
     per_corner = {cid: corner_tables(entry) for cid, entry in values.items()}
+    capacitance = collect_capacitance(records["cap_record"])
     coverage = coverage_report(
-        provenance, per_corner, missing, interface, area, sources, zero_unmeasured
+        provenance, per_corner, missing, interface, area, sources, zero_unmeasured, capacitance
     )
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
@@ -1446,6 +1540,7 @@ def generate_views(
                 provenance,
                 widths,
                 coverage["sources"],
+                entry["pin_capacitance"],
             )
         )
         written.append(path)
@@ -1495,6 +1590,12 @@ def main(argv=None) -> int:
         help="the sim/macro-timing record of the arc_d_zero deck to read",
     )
     ap.add_argument(
+        "--cap-record",
+        type=Path,
+        default=ROOT / CAP_RECORD,
+        help="the sim/pin-cap record to read",
+    )
+    ap.add_argument(
         "--interface-decision",
         type=Path,
         default=ROOT / INTERFACE_DECISION,
@@ -1516,6 +1617,7 @@ def main(argv=None) -> int:
             a.interface_decision,
             a.lef,
             a.d_zero_record,
+            a.cap_record,
         )
     except (RecordError, OSError, KeyError, ValueError) as exc:
         print(f"FAIL: {type(exc).__name__}: {exc}")
