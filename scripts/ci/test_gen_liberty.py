@@ -3714,7 +3714,11 @@ class LoadComparisonTest(unittest.TestCase):
 
     def test_the_committed_comparison_is_what_the_script_prints(self):
         """The published old/new table is the two committed collections'
-        output, byte for byte, so it cannot be hand-edited away from them."""
+        output, byte for byte, so it cannot be hand-edited away from them
+        (nothing to publish while the records of reference are the 20 fF
+        ones: the collection against itself)."""
+        if (TIMING, SLEW, D_ZERO) == self.OLD:
+            self.skipTest("the records of reference are still the 20 fF ones (#1013)")
         rc, said = self.compare(self.OLD, (TIMING, SLEW, D_ZERO))
         self.assertEqual(rc, 0, said)
         self.assertEqual(said, (ROOT / COMPARISON).read_text())

@@ -37,7 +37,7 @@ is stated under *Records* below.
 | `records/` | append-only summary record |
 | `netlist-snapshots/<record-id>.<deck>.spice` | frozen body per deck, as actually run |
 | `mint_blload_records.py` | writes the three #1013 records from a collected `*_blload` campaign (a campaign and its follow-ups grade as one table) |
-| `compare_loads.py` | the 20 fF records against the layout-load ones, corner by corner, through the Liberty generator's readers: [`bitline-load-comparison.md`](bitline-load-comparison.md) is its output |
+| `compare_loads.py` | the 20 fF records against the layout-load ones, corner by corner, through the Liberty generator's readers; its output is committed as `bitline-load-comparison.md` once the layout-load records are the records of reference (#1013) |
 
 ## Decks
 
