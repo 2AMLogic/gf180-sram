@@ -9,7 +9,8 @@
 #      it, `mint_corner_records.py` mints the append-only record, and
 #      `scripts/store_artifacts.py` stores the leg's raw run outputs in the
 #      fleet artifact store (issue #262)
-#   3. computes the per-corner delta table (./compare_records.py)
+#   3. writes the per-corner delta table, delta/<schematic-id>_vs_<extracted-id>.md,
+#      from the two minted records (sim/lib/compare_corner_records.py)
 #
 # See ../README.md for why this by-hand workflow exists instead of `klt
 # pex` itself (write-margin's bisection search has no `.meas`-only
@@ -134,7 +135,12 @@ run_leg "$ext_family" EXTRACTED \
 ext_record_id="$(record_id "$scratch/mint-$ext_family.log")"
 
 echo
-echo "=== 3/3: compare_records.py ==="
-# the logs are in each leg's staging tree, not the repo's corners/
-python3 sim/pex/write-margin/compare_records.py "$sch_record_id" "$ext_record_id" \
-  "$scratch/store-$sch_family/corners" "$scratch/store-$ext_family/corners"
+echo "=== 3/3: compare_corner_records.py ==="
+# written to scratch first: a failed comparison leaves no table in delta/
+python3 sim/lib/compare_corner_records.py sim/pex/write-margin/records \
+  "$sch_record_id" "$ext_record_id" write_trip_voltage_v \
+  --labels schematic extracted >"$scratch/delta.md"
+delta="sim/pex/write-margin/delta/${sch_record_id}_vs_${ext_record_id}.md"
+mkdir -p "$(dirname "$delta")"
+mv "$scratch/delta.md" "$delta"
+echo "Wrote $delta"

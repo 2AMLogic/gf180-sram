@@ -123,7 +123,7 @@ import klayout.db as kdb
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..", "..")))
 
-from layout.common import load_module, nm, save_options  # noqa: E402
+from layout.common import L_METAL3_LBL, load_module, nm, save_options  # noqa: E402
 from layout.periphery.engine import (  # noqa: E402
     COMP_HALF,
     G,
@@ -138,7 +138,6 @@ from layout.periphery.engine import (  # noqa: E402
     L_METAL1_LBL,
     L_METAL2,
     L_METAL3,
-    L_METAL3_LBL,
     L_NWELL,
     L_NPLUS,
     L_PPLUS,

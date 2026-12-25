@@ -3,21 +3,22 @@
 
 The runner regenerates the by-hand write-margin PEX evidence: an artifact
 store preflight (issue #262), an extraction, then two deck-mode legs (build,
-`klt sim`, reduce, mint, store), then compare_records.py over the two minted
+`klt sim`, reduce, mint, store), then compare_corner_records.py over the two minted
 record ids. Here it runs from a scratch copy of its own bytes with every tool
 stubbed on PATH: `klt`, and a `python3` that stands in for deck_adapter.py,
-mint_corner_records.py, store_artifacts.py and compare_records.py. Nothing
+mint_corner_records.py, store_artifacts.py and compare_corner_records.py. Nothing
 here is physical evidence and no stub value may be quoted as a measurement;
 what is under test is the control flow:
 
-* a successful pair hands compare_records.py the two distinct ids the
-  minter announced, schematic first, with the batch arguments and both
+* a successful pair hands compare_corner_records.py the two distinct ids the
+  minter announced, schematic first, and writes its table to delta/, with the batch arguments and both
   claims intact, and each leg's raw run outputs to the store as a staged
   tree the writer can name objects by;
 * a non-zero exit from any step of a leg (build, `klt sim`, reduce, mint,
   store) and a mint that announces no id each stop the run at that step:
   before that leg's mint where the failure precedes it, and always before
   the next leg and the comparison;
+* a failed comparison leaves nothing under delta/;
 * a failed store preflight stops the run before the extraction, and a failed
   store keeps the scratch tree (the staged bytes are what a retry needs) and
   says the minted record must not be committed. An OPEN grading is the reducer's exit 1: like the
@@ -56,7 +57,7 @@ LEG = {SCH: "sch", EXT: "ext"}
 RECORD_IDS = {SCH: "20261214-120100-abc0001", EXT: "20261214-120101-abc0002"}
 CLAIM = ("spec/sram.md Characterization -- write margin (write trip voltage), "
          "post-layout PEX by-hand workflow (issue #95), {} leg")
-COMPARE = "sim/pex/write-margin/compare_records.py"
+COMPARE = "sim/lib/compare_corner_records.py"
 STORE = "store_artifacts.py"
 
 LEG_STEPS = ["build", "sim", "reduce", "mint", "store"]
@@ -111,7 +112,7 @@ elif script.endswith("store_artifacts.py"):
             log.write(json.dumps({"staged": family, "files": sorted(
                 os.path.relpath(os.path.join(d, f), staged)
                 for d, _, fs in os.walk(staged) for f in fs)}) + "\\n")
-elif script.endswith("compare_records.py"):
+elif script.endswith("compare_corner_records.py"):
     step, family = "compare", ""
 else:
     sys.exit(3)
@@ -120,7 +121,9 @@ if (step, family) == (fail_step, fail_family):
     sys.stderr.write(f"stub {step} failed\\n")
     sys.exit(int(os.environ.get("WM_FAIL_EXIT", "1")))
 
-if step == "reduce":
+if step == "compare":
+    print("stub delta table")
+elif step == "reduce":
     overall = "OPEN" if family == os.environ.get("WM_OPEN_FAMILY") else "recorded"
     out = argv[argv.index("--json-out") + 1]
     with open(out, "w") as reduced:
@@ -219,6 +222,11 @@ class Scratch(unittest.TestCase):
                 steps.append(f"{step}:{self.leg(argv)}")
         return steps
 
+    def delta_tables(self):
+        """{name: text} of everything under the fixture's delta/."""
+        delta = self.tree / "sim/pex/write-margin/delta"
+        return {path.name: path.read_text() for path in delta.glob("*")}
+
     def staged_trees(self):
         """{family: sorted relative file list} of each leg's store staging
         dir, as it stood when the writer was called."""
@@ -261,10 +269,12 @@ class ControlFlow(Scratch):
         for argv, store in zip(mints, self.python_calls_to(STORE)[1:]):
             scratch = Path(store[3]).parent
             self.assertEqual(argv[argv.index("--corner-logs-to") + 1], str(scratch / f"store-{argv[1]}"))
-        # ... and the comparator is pointed at those trees' logs
-        logs = [str(Path(argv[argv.index("--corner-logs-to") + 1]) / "corners") for argv in mints]
-        self.assertEqual(self.python_calls_to("compare_records.py"),
-                         [[COMPARE, RECORD_IDS[SCH], RECORD_IDS[EXT], *logs]])
+        # ... and the comparator reads the two minted records
+        self.assertEqual(self.python_calls_to("compare_corner_records.py"),
+                         [[COMPARE, "sim/pex/write-margin/records", RECORD_IDS[SCH], RECORD_IDS[EXT],
+                           "write_trip_voltage_v", "--labels", "schematic", "extracted"]])
+        self.assertEqual(self.delta_tables(),
+                         {f"{RECORD_IDS[SCH]}_vs_{RECORD_IDS[EXT]}.md": "stub delta table\n"})
         stores = self.python_calls_to(STORE)
         self.assertEqual(stores[0][1:], ["--preflight"])
         for call, family in zip(stores[1:], (SCH, EXT)):
@@ -284,7 +294,7 @@ class ControlFlow(Scratch):
                    f"record-id: {RECORD_IDS[SCH]}",
                    "--- EXTRACTED leg (pex-write-margin-extracted) ---",
                    f"record-id: {RECORD_IDS[EXT]}",
-                   "=== 3/3: compare_records.py ==="]
+                   "=== 3/3: compare_corner_records.py ==="]
         at = [run.stdout.find(banner) for banner in banners]
         self.assertTrue(all(pos >= 0 for pos in at) and at == sorted(at), run.stdout)
         self.assertEqual(run.stdout.count("record-id: "), 2)
@@ -323,6 +333,11 @@ class ControlFlow(Scratch):
         self.assert_stopped(run, 10, "mint:sch", "do NOT commit")
         kept = run.stderr.split("scratch kept for a store retry: ")[1].strip()
         self.assertTrue(Path(kept, f"report-{SCH}.json").is_file())
+
+    def test_failed_comparison_leaves_no_delta_table(self):
+        run = self.generate(FAIL_STEP="compare", FAIL_FAMILY="", FAIL_EXIT="7")
+        self.assert_stopped(run, 7, "compare")
+        self.assertEqual(self.delta_tables(), {})
 
     def test_failed_preflight_stops_before_the_extraction(self):
         run = self.generate(FAIL_STEP="preflight", FAIL_FAMILY="", FAIL_EXIT="10")
