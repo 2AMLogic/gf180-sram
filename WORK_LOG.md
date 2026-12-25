@@ -13,6 +13,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-24
 
+- **PR #1012**: docs(sim): correct the threshold_campaign.py usage docstring
+- **PR #1008**: refactor(views): drop uncalled --target, --rows and --cols from gen_socket.py
+- **Issue #1011** (closed): Fix the threshold_campaign.py docstring: it documents a mint subcommand that does not exist
+- **Issue #1007** (closed): Drop the uncalled --target, --rows and --cols options from gen_socket.py
 - **PR #1004**: feat(evidence): pin grandfathered raw bytes by hash; store the klt pex access-time run
 - **PR #1002**: feat(evidence): refuse new raw run output in CI; store the klt sim benches and corner logs
 - **PR #1001**: refactor: remove parameters, constants and imports nothing reads
