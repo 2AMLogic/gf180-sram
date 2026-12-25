@@ -178,9 +178,11 @@ def request(variant: str) -> dict:
     req = base_request(f"../testbench/{name}.klt.spice", f"0.02n {TSTOP}n 0 0.02n", measurements())
     req["options"] = {"timeout_s": 3000}
     if variant == "main":
-        # One job per corner: 27 corners in one job cannot finish inside the
-        # fleet's 3600 s whole-job ceiling.
-        req["batch"] = {"max_units_per_job": 1, "capacity_wait_s": 600}
+        # A job runs its units concurrently on one instance. 7 per job keeps
+        # each within the instance's cores and the 27 corners to 4 jobs; the
+        # stated job bound replaces the serial one (7 x 3000 s), which is over
+        # the fleet's 3600 s whole-job ceiling.
+        req["batch"] = {"max_units_per_job": 7, "job_timeout_s": 3600, "capacity_wait_s": 600}
     else:
         req["corners"] = {
             "process": [{"name": "tt", "sections": ["typical"]}],

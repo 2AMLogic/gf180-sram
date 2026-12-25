@@ -3464,7 +3464,8 @@
     "timeout_s": 3000
   },
   "batch": {
-    "max_units_per_job": 1,
+    "max_units_per_job": 7,
+    "job_timeout_s": 3600,
     "capacity_wait_s": 600
   }
 }
