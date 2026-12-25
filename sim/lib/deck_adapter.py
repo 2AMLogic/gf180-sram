@@ -661,8 +661,7 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
 # Monte Carlo (run_mc_campaign.py pool) -- offline deck-mode migration path
 # --------------------------------------------------------------------------
 
-# The MC families' explicit membership and default --key (run_mc_campaign.py
-# --key). The SNM fixtures use the two-instance `snm-pair` mode (module
+# The MC families' explicit membership and measured RESULT key. The SNM fixtures use the two-instance `snm-pair` mode (module
 # docstring of run_mc_campaign.py); the others are `direct`. The mode itself
 # is not declared here: see mc_mode.
 MC_KEYS = {
@@ -824,7 +823,7 @@ def _snm_pair_lines(path_l, path_r, label):
     return _snm_extract_lines([path_l, path_r], label)
 
 
-def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_min=0.0):
+def reduce_mc_report(family, request, report, *, outdir=None):
     """Regroup a deck report into run_batch/run_batch_pair-shaped results.
 
     Returns {"batches": {corner_id: {kind: {"seed_labels": [...],
@@ -847,7 +846,7 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
     """
     meta = request.get("x_gf180_sram_adapter") or {}
     kind, datafile, label = mc_mode(family)
-    key = key or MC_KEYS[family]
+    key = MC_KEYS[family]
     manifest = meta.get("units") or []
     composed = meta.get("composed_deck_sha256") or None
     base = Path(resolve_run_dir(report, outdir))
@@ -955,7 +954,7 @@ def reduce_mc_report(family, request, report, *, outdir=None, key=None, limit_mi
             continue
         vals, errored = tally(per_kind["mm"]["samples"])
         measurement = {"name": f"{key}@{cid}", "unit": "V", "samples": vals, "errored": errored,
-                       "limits": {"min": limit_min}, "source_corners": [cid]}
+                       "limits": {"min": 0.0}, "source_corners": [cid]}
         if "nc" in per_kind:
             nvals, nerr = tally(per_kind["nc"]["samples"])
             measurement["negative_control"] = {"samples": nvals, "errored": nerr, "description": nc_desc}
@@ -1016,8 +1015,6 @@ def main(argv=None):
     mr.add_argument("request")
     mr.add_argument("report")
     mr.add_argument("--outdir")
-    mr.add_argument("--key")
-    mr.add_argument("--limit-min", type=float, default=0.0)
     mr.add_argument("--json-out")
     args = ap.parse_args(argv)
 
@@ -1038,8 +1035,7 @@ def main(argv=None):
         except ValueError as exc:
             print(f"{args.report}: {exc}", file=sys.stderr)
             return 2
-        result = reduce_mc_report(args.family, request, report, outdir=outdir,
-                                  key=args.key, limit_min=args.limit_min)
+        result = reduce_mc_report(args.family, request, report, outdir=outdir)
         if args.json_out:
             Path(args.json_out).write_text(json.dumps(result, indent=2) + "\n")
         for m in result["measurements"]:
