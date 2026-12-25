@@ -372,14 +372,14 @@ def grade_report(report) -> tuple[str, dict]:
     for c in rep["corners"]:
         v = grade_ops_corner(c, ops_of(tag))
         v["klt_status"] = c.get("status", "?")
-        v["wl"] = widths(tag, c)
+        v["wl"] = widths(c)
         if tag in PAIRS:
             v["status"] = grade_widths(tag, v["status"], v["wl"])
         verdicts[c["corner_id"]] = v
     return tag, verdicts
 
 
-def widths(tag: str, corner) -> dict:
+def widths(corner) -> dict:
     """This corner's `wl_en` widths and `CLK`-to-`wl_en` delays in ns (None
     where a measurement is absent or not finite)."""
     vals = measurement_values(corner)

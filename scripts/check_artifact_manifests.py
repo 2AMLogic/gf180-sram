@@ -205,10 +205,8 @@ def check(repo: Path) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--repo", type=Path, default=REPO_ROOT, help="repo root (default: this repo)")
-    args = ap.parse_args(argv)
-    return check(args.repo.resolve())
+    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args(argv)
+    return check(REPO_ROOT)
 
 
 if __name__ == "__main__":
