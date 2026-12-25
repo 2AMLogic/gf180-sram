@@ -2310,8 +2310,9 @@ class CheckerTest(Scratch):
         old = ROOT / "sim/macro-timing/records/20261222-123250-f385d44c.md"
         records = {"timing_record": cl.record_at_layout_load(old.read_text())}
         self.assertEqual(records, {"timing_record": False})
-        self.assertEqual(cl.check_load_claim("x.lib", self.text, records), [])
-        claiming = self.text.replace(" */", " * layout-derived stand-in\n */", 1)
+        silent = "/*\n * a 20 fF stand-in per bit line\n */\n"
+        self.assertEqual(cl.check_load_claim("x.lib", silent, records), [])
+        claiming = "/*\n * a layout-derived\n * stand-in per bit line\n */\n"
         self.assertEqual(
             cl.check_load_claim("x.lib", claiming, records),
             ["x.lib: the header claims the layout-derived bit-line load, but its timing_record does not state it"],

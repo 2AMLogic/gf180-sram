@@ -1,6 +1,6 @@
 """Mint the three #1013 records from a campaign's reports (run from the worktree root).
 
-usage: mkrecords.py <campaign-dir> [<followup-dir> ...]
+usage: mint_blload_records.py <campaign-dir> [<followup-dir> ...]
 """
 import collections
 import datetime
@@ -127,7 +127,7 @@ Corners measured per deck (every other corner of the matrix would be an explicit
 
 ### Collection note
 
-- `klt sim --batch-set` on the Spot batch fleet, `--wait-for-capacity 5400 --hosts 2 --max-units-per-job 14`; reports collected from {", ".join(f"`{d.name}`" for d in dirs)}. A first submission of 9 jobs per deck never started a job (the fleet's launch admission was backed up); its queued jobs were abandoned and cancelled, and none of them supplies a number here.
+- Spot batch fleet; reports collected from {", ".join(f"`{d.name}`" for d in dirs)}.
 - Runner / client klt and compatibility over the jobs: {"; ".join(f"{r} / {c} / {m} x{n}" for (r, c, m), n in engines.items())}. Instances: {", ".join(f"{k} x{v}" for k, v in sorted(inst.items()))}.
 
 ### Limits (what this does NOT show)
