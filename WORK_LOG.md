@@ -13,6 +13,13 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-25
 
+- **PR #1022**: refactor: remove the Liberty checker's test-only validate_out_dir and check_fresh
+- **PR #1009**: spec: state the CLK pulse widths shown so far and the input setup/hold bound (#1006)
+- **PR #1023**: layout: drop the unread full-array extraction (step 7) from the self-check
+- **PR #1019**: refactor: drop the unpassed --exp-dir and --instance options and an unused local in array_cell
+- **Issue #992** (closed): Remove the Liberty checker's two test-only entry points (validate_out_dir, check_fresh)
+- **Issue #986** (closed): Drop the unread full-array extraction (step 7) from the layout self-check
+- **Issue #1017** (closed): Drop the unpassed --exp-dir and --instance options and an unused local in array_cell
 - **Issue #1003** (closed): Remove the mc_plan wrapper that only tests have called since the single planning pass
 
 ### 2026-12-24
