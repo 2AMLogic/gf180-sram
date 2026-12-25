@@ -11,6 +11,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-25
+
+- **Issue #1003** (closed): Remove the mc_plan wrapper that only tests have called since the single planning pass
+
 ### 2026-12-24
 
 - **PR #1012**: docs(sim): correct the threshold_campaign.py usage docstring
