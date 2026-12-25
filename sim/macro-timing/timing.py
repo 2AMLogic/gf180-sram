@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Macro pin timing at the external pins of the 256 x 32 1RW SRAM (issue #559).
 
-    timing.py gen-klt [--decks clkq_c20,...]     # bodies + requests + DUT copy
+    timing.py gen-klt [--decks clkq_c20,...]     # bodies + requests + DUT copy,
+                                                 # at both bit-line loads
     timing.py check-klt <report.json> [...]      # grade one deck's report(s)
     timing.py record <report.json> [...]         # corner-indexed markdown tables
     timing.py followup <report.json> [...]       # requests for the corners a
@@ -13,8 +14,11 @@ table, each corner read from the first report that has values for it, and the
 record names the report that supplied every corner.
 
 Three deck families, all on the macro top netlist with the same reduced array
-and the same 20 fF per-bit-line stand-in as `sim/macro-smoke` (imported from
-`smoke.py`, not copied):
+and a per-bit-line stand-in for the unpopulated rows. Every deck exists at two
+stand-ins, both imported, not copied: `standin_20ff` of `smoke.py` (the files
+without a suffix) and the layout-derived `standin_layout()` of `bl_load.py`
+(issue #1013; `<deck>_blload`, built from
+`sim/pex/bitline-load/bitline-load.json`):
 
 `clkq_c<load>`  rising-edge CLK-to-Q. Two words of opposite data are written,
                 then read alternately so every `Q` bit rises and falls. The
@@ -67,6 +71,7 @@ or recorded bound depends on row order.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -94,6 +99,7 @@ from klt_bench import (  # noqa: E402
 )
 from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
 from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
+from bl_load import LOAD_JSON, LOAD_REL, load_doc, standin_layout  # noqa: E402
 from smoke import FIRST_EDGE, M32, TRISE, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -101,6 +107,11 @@ TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
 FOLLOWUP_DIR = REQ_DIR / "followup"  # requests limited to a report's uncollected corners
 DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
+# File-name suffix of a deck built at the layout-derived bit-line load (#1013).
+# The deck keeps its name, so a record's tables are headed the same at either
+# load; the body, request and report carry the suffix, and reports of the two
+# loads never merge into one table.
+LOAD_SUFFIX = "_blload"
 
 PERIOD = 20.0  # ns, the ratified 10/10 ns operating point of sim/macro-smoke
 CLK_HIGH = 10.0
@@ -163,6 +174,7 @@ class Deck:
 
     def __init__(self, name: str):
         self.name = name
+        self.layout_load = False  # True: the layout-derived bit-line stand-in
         self.ops: list[tuple] = []
         self.late: dict[int, list[tuple[str, float, int]]] = {}
         self.trials: list[dict] = []
@@ -436,6 +448,17 @@ DECK_HEADER = {
 DECK_ISSUE = {"arc_d_zero": "issue #840"}
 
 
+def at_layout_load(dk: Deck) -> Deck:
+    """`dk` with the layout-derived bit-line stand-in instead of 20 fF."""
+    dk.layout_load = True
+    return dk
+
+
+def stem(dk: Deck) -> str:
+    """The name of `dk`'s body and request files."""
+    return dk.name + (LOAD_SUFFIX if dk.layout_load else "")
+
+
 # --- body and request ---------------------------------------------------------
 
 def signals(dk: Deck) -> dict[str, list[tuple[float, int]]]:
@@ -520,12 +543,25 @@ def gen_klt(dk: Deck) -> str:
             "* One trial per swept input offset (see the cycle labels); Q is sampled",
             f"* {SAMPLE:g} ns after each edge and graded by what the macro did.",
         ]
-    banner += [
-        "* Same reduced array (two populated rows, 20 fF bit-line stand-in) and the",
-        "* same 0.1 ns linear input ramps as sim/macro-smoke.",
-    ]
+    standin = {}
+    if dk.layout_load:
+        load = load_doc()
+        banner += [
+            "* Same reduced array (two populated rows) and the same 0.1 ns linear input ramps as",
+            "* sim/macro-smoke. Bit-line stand-in for the replaced rows: layout-derived (issue #1013),",
+            f"* from {LOAD_REL}",
+            f"* (sha256 {hashlib.sha256(LOAD_JSON.read_bytes()).hexdigest()}):",
+            f"* {load['wire']['deck_ff']} fF of wire capacitance per bit line plus one off access device per",
+            "* replaced row. No bit-line series resistance.",
+        ]
+        standin = {"standin": standin_layout(load)}
+    else:
+        banner += [
+            "* Same reduced array (two populated rows, 20 fF bit-line stand-in) and the",
+            "* same 0.1 ns linear input ramps as sim/macro-smoke.",
+        ]
     stimulus = {s: pwl(bps) for s, bps in signals(dk).items()}
-    return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, ops=dk.ops, **clkq)
+    return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, ops=dk.ops, **standin, **clkq)
 
 
 def half_vdd(signal: str, edge_kind: str = "either") -> dict:
@@ -562,7 +598,7 @@ def klt_request(dk: Deck) -> dict:
         for b in range(32):
             for fraction in dk.levels:
                 meas.append({"name": q_series(b, fraction), **vdd_fraction(f"Qn{b}", fraction)})
-    return base_request(f"../testbench/tb_macro_timing_{dk.name}.klt.spice", f"0.02n {tstop:g}n", meas)
+    return base_request(f"../testbench/tb_macro_timing_{stem(dk)}.klt.spice", f"0.02n {tstop:g}n", meas)
 
 
 def gen_all(names=None) -> list[Path]:
@@ -579,12 +615,12 @@ def gen_all(names=None) -> list[Path]:
         dst.write_bytes(src.read_bytes())
     written.append(dst)
     for name in names or DECKS:
-        dk = DECKS[name]()
-        body = out_tb / f"tb_macro_timing_{dk.name}.klt.spice"
-        body.write_text(gen_klt(dk))
-        req = out_req / f"{dk.name}.json"
-        req.write_text(json.dumps(klt_request(dk), indent=2) + "\n")
-        written += [body, req]
+        for dk in (DECKS[name](), at_layout_load(DECKS[name]())):
+            body = out_tb / f"tb_macro_timing_{stem(dk)}.klt.spice"
+            body.write_text(gen_klt(dk))
+            req = out_req / f"{stem(dk)}.json"
+            req.write_text(json.dumps(klt_request(dk), indent=2) + "\n")
+            written += [body, req]
     return written
 
 
@@ -626,7 +662,7 @@ def followup_request(dk: Deck, picked, out_dir: Path) -> dict | None:
             if corner_id(p, t, v) in missing
         ]
     }
-    req["netlist"] = os.path.relpath(TB_DIR / f"tb_macro_timing_{dk.name}.klt.spice", out_dir)
+    req["netlist"] = os.path.relpath(TB_DIR / f"tb_macro_timing_{stem(dk)}.klt.spice", out_dir)
     return req
 
 
@@ -639,7 +675,8 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
     alone and refused up front, so the directory is exactly the open pairs
     of these reports or the call writes nothing."""
     decks = {name: (dk, picked, srcs) for name, (dk, _, srcs, picked) in merged(paths).items()}
-    unrelated = sorted(p.name for p in out_dir.glob("*.json") if p.stem not in decks) if out_dir.is_dir() else []
+    stems = {stem(dk) for dk, _, _ in decks.values()}
+    unrelated = sorted(p.name for p in out_dir.glob("*.json") if p.stem not in stems) if out_dir.is_dir() else []
     if unrelated:
         raise SystemExit(
             f"{out_dir} holds requests this invocation does not cover ({', '.join(unrelated)}); a batch submit of "
@@ -650,7 +687,7 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
     for name in [n for n in DECKS if n in decks] + [n for n in decks if n not in DECKS]:
         dk, picked, srcs = decks[name]
         req = followup_request(dk, picked, out_dir)
-        p = out_dir / f"{name}.json"
+        p = out_dir / f"{stem(dk)}.json"
         if req is None:
             p.unlink(missing_ok=True)
             print(f"{name}: every corner collected in {', '.join(srcs)}")
@@ -668,12 +705,17 @@ TIMED_FIRST = 4  # clkq: the first read whose Q transition is timed (cycle 4)
 _NS = 1e-9
 
 
+def report_at_layout_load(rep: dict) -> bool:
+    """Whether a report's body is the layout-load form of its deck."""
+    return rep.get("netlist", {}).get("path", "").endswith(f"{LOAD_SUFFIX}.klt.spice")
+
+
 def deck_of(report) -> tuple[str, dict]:
     """(deck name, the report) from a report; the report dict if it was a
     path. Names the deck without constructing it: `merged` builds one Deck
     per deck name, however many reports name it."""
     rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
-    m = re.search(r"tb_macro_timing_(\w+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
+    m = re.search(rf"tb_macro_timing_(\w+?)(?:{LOAD_SUFFIX})?\.klt\.spice", rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a macro-timing deck: {rep.get('netlist')}")
     return m.group(1), rep
@@ -1102,9 +1144,16 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     decks: dict[str, tuple[Deck, str | None, list[str], dict]] = {}
     for path in paths:
         name, rep = deck_of(path)
+        layout = report_at_layout_load(rep)
         if name not in decks:
-            decks[name] = (DECKS[name](), netlist_identity(rep), [], {})
-        _, ident, srcs, picked = decks[name]
+            dk = DECKS[name]()
+            decks[name] = (at_layout_load(dk) if layout else dk, netlist_identity(rep), [], {})
+        dk, ident, srcs, picked = decks[name]
+        if layout != dk.layout_load:
+            raise ValueError(
+                f"{path} and {srcs[0]} are both `{name}` reports but were taken at different bit-line loads: "
+                "they measured different circuits and cannot merge"
+            )
         if netlist_identity(rep) != ident:
             raise ValueError(
                 f"{path} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
