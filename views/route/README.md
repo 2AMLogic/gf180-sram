@@ -17,8 +17,8 @@ Issue #896 re-ran that request with the measured Liberty view linked
 (`macros[].lib`), which the earlier runs could not do: the view had no `Q`
 transition tables then, and OpenROAD crashed in `place` without them (issue
 #838, PR #865). On the measured tables the same request reaches `route`
-with timing constrained. That timed run is the run of record: every
-routing, DRC, clearance and timing number below is from it.
+with timing constrained. PR #1053 refreshed the route and DRC record after
+adding the clock pulse-width caveat to the Liberty header.
 
 ## Verdict
 
@@ -26,13 +26,13 @@ routing, DRC, clearance and timing number below is from it.
 |---|---|
 | Stage reached | `route` (`status: ok`, `timing_status: constrained`) |
 | Detailed-routing violations | **0**, after 4 iterations (101, 10, 2, 0) |
-| Unrouted / partially routed / open nets | **0 / 0 / 0** of 219 signal nets (236 nets checked) |
+| Unrouted / partially routed / open nets | **0 / 0 / 0** of 220 signal nets (237 nets checked) |
 | Signal pins on a routed net that reaches the pin | **107 of 107** (`check_route.py`) |
 | Supply-strap grid landings | **VDD 15, VSS 15** (`check_route.py`) |
 | Antenna violations | 0, after one diode -- but the LEF carries no antenna properties, so this says nothing about the macro's own gates |
-| Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.85 ns, worst hold slack **6.8 ps**, at `A[2]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
+| Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.85 ns, worst hold slack **6.8 ps**, at `A[6]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
 | **`klt drc --deck gf180mcu` on the merged GDS** | **`clean`, 0 violations**, row end caps on (see "DRC of the merged GDS") |
-| Wall time | 41.9 s for place-and-route and 71.8 s for the DRC, one OpenROAD process, 2 threads |
+| Wall time | 41.4 s for place-and-route and 41.1 s for DRC, one OpenROAD process, 2 threads |
 
 So the abstract is **routable** -- every pin is reached and the power grid
 lands on both straps, with no routing violation -- the assembled block is
@@ -59,7 +59,7 @@ for the measured clearances and the flow's row-cut limitation.
 ## What was run
 
 `views/route/run.sh` is the whole run. It needs `openroad`, `uv` and the
-gf180mcuD PDK, and takes about three minutes:
+gf180mcuD PDK:
 
 1. `gen_wrapper.py --check` -- the committed wrapper is what the generator
    writes.
@@ -86,7 +86,7 @@ reports/sram_256x32_wrap.place-and-route.json --pdk gf180mcuD` returns
 | | |
 |---|---|
 | klt | **0.10.9** from PyPI through `uvx` (`klt-release`), git `af42680` |
-| OpenROAD | 26Q3-1510-g6cb3f2b704 |
+| OpenROAD | 26Q3-1278-g4421880472 from `openroad/orfs@sha256:0586b21f8cd1ef743f94ed85b48e4985cde7a4c90087cb5c9a7b78c8dde19903` |
 | KLayout | 0.30.14 |
 | PDK | gf180mcuD, open_pdks `f6eeac7`; library `gf180mcu_fd_sc_mcu9t5v0`, `tt_025C_3v30` |
 
@@ -173,9 +173,9 @@ and the run record, and fails unless:
 The last one is a staleness gate. The run record pins
 
 ```
-c8f7dd1a8a04c7651ac0388700ca0fe41b8ef320c88123d710dc688b6c67486a  views/sram_256x32.lef
-3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260  layout/macro/sram_256x32.gds
-48f376b2ba198eeb0d47d1fcd98f0fb4ec6ba1fd51f655ceebb7f15677a81756  views/liberty/sram_256x32__tt_025C_3v30.lib
+310bbe855e7a0e55b5f7e93e7094b0dd34b208f64abbfdc3133934118e71ec70  views/sram_256x32.lef
+ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe  layout/macro/sram_256x32.gds
+6938d918d596a953cad1a17e68496423764e57b02b4a9dc37a6143224af1bc98  views/liberty/sram_256x32__tt_025C_3v30.lib
 ```
 
 and a change to any of them fails CI with "the route is stale, re-run
@@ -341,7 +341,7 @@ one placement and one seed, from the run's reports and stage logs:
 |---|---|---|
 | `place` | no violation; worst slack 15.7687 ns | no violation after the resizer's hold repair; worst hold slack +0.0061 ns |
 | `cts` | no violation; worst slack 16.0531 ns | no violation; worst hold slack +0.2871 ns |
-| `route` | worst slack **15.8485 ns**, 0 violations | worst slack **0.00679 ns**: **6.8 ps** at `A[2]`, 0 violations |
+| `route` | worst slack **15.8485 ns**, 0 violations | worst slack **0.00679 ns**: **6.8 ps** at `A[6]`, 0 violations |
 
 0 setup and 0 hold violations at the end, 0 max-transition and
 0 max-capacitance violations, `fmax_mhz` 252.294 (the report's own metric),
@@ -365,8 +365,9 @@ of the view's setup or hold tables -- every bracket of the re-collected
 records is the pre-fix one -- so the hold picture is the same to within the
 0.3 ps the report's worst hold slack moved (7.1 -> 6.8 ps); the macro's
 clock-to-Q is 0.123 ns later (`tt_025C_3v30`: rise 3.622 -> 3.745 ns), which
-is the whole of the setup change (worst 15.96 -> 15.85 ns). The per-pin
-breakdown was not re-probed on this run.
+is the whole of the setup change (worst 15.96 -> 15.85 ns). The PR #1053
+rerun reproduced those worst slacks at the reported precision. An OpenSTA
+probe on its routed ODB reported `A[6]` as the tightest hold path.
 
 **With the clock propagated**, which is not what klt does (its stage
 scripts issue no `set_propagated_clock`, so every slack above is an
@@ -411,7 +412,7 @@ placement and this one corner:
   0.7 um past the macro's outline and 2.9 um short of its wells;
 * the measured view is read by the flow's timing-driven stages without the
   crash the view without `Q` transition tables caused, and the block
-  closes setup and hold at 20 ns on it -- with 6.8 ps of hold at `A[2]`
+  closes setup and hold at 20 ns on it -- with 6.8 ps of hold at `A[6]`
   under an ideal clock.
 
 **Does not prove:**
