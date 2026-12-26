@@ -51,17 +51,16 @@ off:**
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
-| `CLK` high width, per corner | 4, 6 or 8 ns: the per-corner table below, each shown **alone, `CLK` low at 10 ns**, at the layout-derived bit-line load (no row differs from the 20 fF stand-in). A bound for a clock whose low phase is at least 10 ns (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in); the Liberty `min_pulse_width` `rise_constraint` of that corner |
-| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at the layout-derived load (no row differs from the stand-in). A bound for a clock whose high phase is at least 10 ns (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`; the Liberty `fall_constraint` |
-| The two together, per corner | **shown, and not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair (the table's high and low together); `ff/2.970V/125C`, `tt/2.970V/25C`, `tt/2.970V/125C`, `tt/3.300V/125C`, `tt/3.630V/125C`, `ss/2.970V/-40C`, `ss/3.300V/25C`, `ss/2.970V/125C` and `ss/3.300V/125C` fail it on word mismatch, each phase alone passing there. No pair with both phases under 10 ns is shown to pass at those 9 corners | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
-| The write at the minimum high width | the write completes at every corner, at both loads; the wordline pulse the macro produces with the stated pair applied is **2.46 to 5.00 ns** at the layout-derived load, above the write margin's 2 ns at every corner (section 3) | the two sweep records; the `sim/clk-pattern` record |
+| `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in); the Liberty `min_pulse_width` `rise_constraint` of that corner |
+| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`; the Liberty `fall_constraint` |
+| The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
+| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, above the write margin's 2 ns at all 27 corners (section 3) | the two sweep records; the `sim/clk-pattern` record |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
 | `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
 
-Every number is the smallest width or the latest arrival that **passed** a
-sweep; none is a derived limit. Where a sweep stopped, the bound stops with
-it (see "Not covered").
+The per-phase widths and setup/hold brackets come from passing sweep points.
+Their scope is the tested conditions described below.
 
 ## 1. Minimum `CLK` high and low width
 
@@ -86,9 +85,9 @@ FAIL; `records/20261222-123251-f385d44c.md` is the same table at the stand-in):
 This table gives each corner's minimum on each axis **separately**: the high
 minimum was found with `CLK` low at 10 ns, the low minimum with `CLK` high at
 10 ns. The Liberty views carry the same numbers as an unconditional
-`min_pulse_width` on `CLK` (8 / 6 ns in `sram_256x32__ss_125C_2v97.lib`); their
-tables read the stand-in's record and are not regenerated, since no number
-differs.
+`min_pulse_width` on `CLK` (8 / 6 ns in `sram_256x32__ss_125C_2v97.lib`). The
+tables still use the stand-in's record. Each view's header explains the
+separate sweeps and the combined-clock failures in section 2.
 
 **The sweep's shape, which is the bound's shape.** High and low were swept
 separately, the other phase held at 10 ns: high in {4, 6, 8, 10, 12, 14} ns,
@@ -115,7 +114,13 @@ a full-array extracted netlist, and has a reduced deck charge its worst
 optimistic error against the margin. This record does not do that: its widths
 come from a sweep on a reduced array with a lumped load, the row has no pass
 threshold to hold a margin against, and no record measures the reduced deck's
-error in `CLK` width. The bound is the sweep's grid, no finer.
+error in `CLK` width. The bound is the sweep's grid, no finer. The sibling
+proposal ties its clock guarantee to a 50 % duty cycle at periods that pass
+`f_MAX` and publishes the measured widths as Liberty `min_pulse_width`
+values. This record reports uniform clocks at the measured high and low
+widths in sections 1 and 2, including asymmetric clocks. It supplies no
+guarantee at a particular duty cycle or clock frequency.
+[Sibling target specification](https://github.com/2AMLogic/sky130-sram/blob/cfd39462d0ca4427d4c4644ad329ce74e507930c/spec/target-spec.md#timing-rows)
 
 ## 2. The two widths applied together
 
@@ -141,17 +146,15 @@ ones only -- `ff/2.970V/125C` and `ss/2.970V/-40C` fail 6 ns / 4 ns while
 every `ss` corner at -40 C but that one passes it -- so a reader cannot pick a
 safe pair from the corner's process, supply or temperature alone.
 
-**What an integrator may take from this.** At the 18 passing corners the
-table's pair is shown to work. At the 9 failing corners **no clock with both
-phases under 10 ns is shown to work**: the only pairs run there are the
-corner's own, which fails, and (at one of them) 8 ns / 6 ns, which fails too.
-For those corners the bound is section 1 read strictly: a phase may go to its
-minimum only with the other phase at 10 ns or more. **The one bound for every
-corner, 8 ns / 6 ns, is not a bound**: it fails at `ss/2.970V/125C`.
+**What the runs show.** At the 18 passing corners, the corner's own pair
+works. The all-corner 8 ns high / 6 ns low run passes at 26 corners, including
+eight whose own pair failed. At `ss/2.970V/125C` that clock fails. The
+separate sweeps show 8 ns high / 10 ns low and 10 ns high / 6 ns low passing
+there. These results apply to the uniform clocks tested.
 
-**Not shown.** Any pair other than the four above (a wider pair than a corner's
-own is not shown to pass at the 9 corners, since none was run there), and the
-same pairs at the 20 fF stand-in: `sim/clk-pattern`'s stand-in pair variants
+**Not shown.** Other combinations with both phases under 10 ns, including
+any such clock that passes at `ss/2.970V/125C`. The same pairs at the
+20 fF stand-in lack a full corner run. `sim/clk-pattern`'s stand-in pair variants
 were submitted on 2026-12-24 and every launch was refused for capacity
 (`batch_no_capacity`, `shared_vcpu_budget`, 14:52 to 16:30 UTC); host policy
 allows no local grid, so whether the 9 pairs fail at the stand-in too is not
@@ -177,14 +180,13 @@ least 2 ns.
 
 **Shown at the layout-derived load.** `sim/clk-pattern`'s pair variants
 measure `wl_en` at VDD/2 in every active cycle, with each corner's stated pair
-applied (`records/20261226-022308-4771ff4c.md`). Over all 27 corners and all active
-cycles the shortest pulse is 2.46 ns (at `ff/3.630V/-40C` in `h04_l04`) and the longest
-5.00 ns (at `ss/2.970V/125C` in `h08_l06`); **no corner produces a pulse under 2 ns**, and
-`pattern.py` grades any under 2 ns as FAIL. At the two 4 ns / 4 ns corners
-the pulse is 2.66 and 2.46 ns, above the write margin's 2 ns by
-0.66 and 0.46 ns. The width the macro produces at its minimum `CLK` high
-width therefore leaves the ratified write margin in force at every corner, at
-the layout-derived load, for the pairs run (section 2 says which those are).
+applied (`records/20261226-022308-4771ff4c.md`). The shortest active-cycle pulse
+at each corner ranges from **2.46 to 4.84 ns** across the 27 stated-pair runs.
+The endpoints are `ff/3.630V/-40C` in `h04_l04` and `ss/2.970V/125C` in
+`h08_l06`, respectively. At the two 4 ns / 4 ns corners, the shortest pulses
+are 2.66 and 2.46 ns. Every stated-pair run meets the ratified write margin's
+2 ns pulse-width condition. `pattern.py` grades any pulse under 2 ns as FAIL.
+Section 2 reports the functional failures.
 
 A 4 ns low also delays the rise of `wl_en`: `CLK` rise to `wl_en` rise is
 1.10 to 1.18 ns at the two `h04_l04` corners, 1.90 ns at `tt/3.300V/25C` on
@@ -274,8 +276,7 @@ covers"):
 
 ## Not covered
 
-- Any pair of both phases under 10 ns other than the four of section 2, and
-  any such pair at the 9 corners where the corner's own pair fails.
+- Any pair of both phases under 10 ns outside the runs in section 2.
 - The stand-in's pair variants (never collected), and the `phase` and `idle`
   shapes at the layout-derived load (generated at the stand-in only).
 - Bit-line series resistance: every width here is at the layout's lumped
@@ -326,6 +327,8 @@ covers"):
 - A new bench, `sim/clk-pattern/`, its generated decks attested in
   `sim/testbenches.signoff.json`, and the stored single-corner probes of its
   decks (sections 2 to 5).
+- The generated Liberty header states the conditions of the pulse-width
+  sweeps and points to section 2 for the combined-clock results.
 
 ## What this record does not change
 
@@ -333,11 +336,9 @@ covers"):
   minimum clock pulse stays *recorded, no pass threshold*; no clock period,
   frequency or cycle time is ratified; `spec/write-pulse-width-decision.md`'s
   2 ns is unchanged.
-- The Liberty views: this record points at their arcs and adopts their
-  `min_pulse_width` tables as they stand. Their numbers equal the
-  layout-derived load's sweep on each axis alone, and the views are not
-  regenerated for it (the headers still cite the stand-in's record, which is
-  the record they were generated from).
+- The Liberty timing arcs and `min_pulse_width` tables. The tables still come
+  from the stand-in's record and equal the layout-derived load's sweep on
+  each axis alone.
 - Any committed `sim/` record. Nothing measured before is re-read, relaxed or
   removed.
 
@@ -346,7 +347,7 @@ covers"):
 The #1009 text withdrew every `CLK` width as an integrator bound because the
 sweep had run at a 20 fF bit-line stand-in, about 40 % of the wire
 capacitance extracted from the layout, and had no pair collection. This
-amendment reads two new records into it and changes nothing else:
+amendment incorporates two records:
 
 - `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`: the same grid at the
   layout-derived load, all 27 corners, 243 corner-runs. No row of the
@@ -356,9 +357,8 @@ amendment reads two new records into it and changes nothing else:
   The Liberty tables are left as they are, their numbers being these.
 - `sim/clk-pattern/records/20261226-022308-4771ff4c.md`: the stated pairs applied
   together at the same load, 53 corner-runs. 18 corners pass their own pair
-  and 9 fail it (section 2), so the pair is **not** offered as a bound at
-  those 9, and 8 ns / 6 ns is withdrawn as the one bound for every corner
-  (it fails at `ss/2.970V/125C`). The wordline pulse at the stated pairs is
+  and 9 fail it (section 2). The 8 ns / 6 ns run passes at 26 corners and
+  fails at `ss/2.970V/125C`. The wordline pulse at the stated pairs is
   measured and is above 2 ns at every corner (section 3).
 
 Sections 4 and 5 are unchanged: neither shape has run at 27 corners at

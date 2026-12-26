@@ -39,6 +39,12 @@
  * fall_constraint the low width (2 ns grid, 4 ns floor; a 4 ns value is the
  * grid floor, not a measured minimum).
  *
+ * CLK pulse-width checks apply separately. The sweep held the opposite phase
+ * at 10 ns. At the layout-derived bit-line load, the two per-corner minima
+ * applied together failed at 9 of 27 corners. See
+ * spec/clock-pulse-bound-decision.md for the measured clock pairs and their
+ * limits.
+ *
  * Not in this file because it was not measured: pin capacitances,
  * max_capacitance, min_period, any power, and dependence on slew or load
  * beyond the points above. The address trials moved A[0], A[1], A[3], A[4],

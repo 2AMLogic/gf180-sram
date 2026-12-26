@@ -239,11 +239,11 @@ to make a failing corner disappear.
   timing bound, and the measured `CLK` widths as shown per corner at the
   20 fF stand-in and at the layout-derived bit-line load, each phase alone
   (the other at 10 ns); the two minimums applied together fail at 9 of 27
-  corners at the layout-derived load, so no pair is a bound there. The timing
-  views are not signoff-usable for the four unconstrained `CEN` / `WEN`
-  polarities and state no minimum period (the consumer supplies one). The
-  minimum clock pulse row stays recorded with no pass threshold; changes no
-  corner, axis, or Signoff threshold.
+  corners at the layout-derived load. The decision record lists the passing
+  pairs. The timing views are not signoff-usable for the four unconstrained
+  `CEN` / `WEN` polarities and state no minimum period (the consumer supplies
+  one). The minimum clock pulse row stays recorded with no pass threshold;
+  changes no corner, axis, or Signoff threshold.
 - `README.md`, "Target specification (DRAFT...)" section — the pre-existing
   draft table this record ratifies and supersedes.
 - `libs.ref/gf180mcu_fd_ip_sram/` under `~/.volare/gf180mcu{A,B,C,D}`

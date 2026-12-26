@@ -106,7 +106,7 @@ any is OPEN, MISSING or UNSTATED, 1 on any FAIL or a structural error.
 
 | Record | Result |
 |---|---|
-| [`records/20261226-022308-4771ff4c.md`](records/20261226-022308-4771ff4c.md) | the four pair variants at the layout-derived bit-line load (issue #1010), 53 corner-runs over the 27 corners: 18 corners PASS with their own stated pair, 9 FAIL on word mismatch (`h06_l04` at 6, `h08_l04` at 2, `h08_l06` at 1 -- `ss/2.970V/125C`, the corner whose pair it is); `wl_en` 2.46 to 5.00 ns at every corner, none under the 2 ns write-margin pulse. The stand-in's pair variants and the `phase` / `idle` shapes have no 27-corner record |
+| [`records/20261226-022308-4771ff4c.md`](records/20261226-022308-4771ff4c.md) | the four pair variants at the layout-derived bit-line load (issue #1010), 53 corner-runs over 27 corners. With their own pairs, 18 corners PASS and 9 FAIL on word mismatch. The shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns across those 27 runs, above the 2 ns write-margin pulse. The 8 ns high / 6 ns low run passes at 26 of 27 corners and fails at `ss/2.970V/125C`. The stand-in's pair variants and the `phase` / `idle` shapes have no 27-corner record |
 
 ```bash
 python3 sim/clk-pattern/pattern.py gen-klt            # the 20 fF decks

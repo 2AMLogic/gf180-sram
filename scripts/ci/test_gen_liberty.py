@@ -605,6 +605,11 @@ class GeneratorTest(Scratch):
             (27, 0, 27),
         )
         self.assertEqual(diagnostics(out, TIMING, PULSE), [])
+        for name in names:
+            header = decoded_header((out / gl.LIB_SUBDIR / name).read_text(encoding="ascii"))
+            self.assertIn("The sweep held the opposite phase at 10 ns.", header, name)
+            self.assertIn("minima applied together failed at 9 of 27 corners.", header, name)
+            self.assertIn("spec/clock-pulse-bound-decision.md", header, name)
         self.assertEqual(
             report["sources"],
             {

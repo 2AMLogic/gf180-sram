@@ -43,6 +43,7 @@ import pulse  # noqa: E402
 import smoke  # noqa: E402
 import klt_bench  # noqa: E402
 from klt_bench import matrix_keys, report_label  # noqa: E402
+from record_markdown import read_sections, table_rows  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
 REPO = find_repo_root(Path(__file__))
@@ -483,6 +484,8 @@ class TestDecisionRecordSetupHold(unittest.TestCase):
             self.assertIn("layout-derived", row)
             self.assertIn("alone", row)  # the shape the sweep shows: this phase short, the other at 10 ns
             self.assertIn("10 ns", row)
+            self.assertIn("110 ohm of bit-line series resistance", row)
+            self.assertIn("nominal devices only", row)
             self.assertIn(pattern.PULSE_RECORDS["layout"], row)  # the layout-load sweep record this bench reads its pairs from
         row = rows["The two together, per corner"]
         self.assertIn("not a bound at 9 corners", row)
@@ -492,6 +495,22 @@ class TestDecisionRecordSetupHold(unittest.TestCase):
         for gap in ("`CEN` rise in setup", "`CEN` fall in hold",
                     "`WEN` rise in setup", "`WEN` fall in hold"):
             self.assertIn(gap, row)
+
+    def test_wordline_range_matches_the_per_corner_stated_pairs(self):
+        evidence = REPO / "sim/clk-pattern/records/20261226-022308-4771ff4c.md"
+        result = read_sections(evidence.read_text(), evidence.name)["Result"]
+        header, *rows = table_rows(result, evidence.name)
+        self.assertEqual(len(rows), 27)
+        wlen = header.index("shortest `wl_en` (ns)")
+        minima = [float(row[wlen]) for row in rows]
+        span = f"{min(minima):.2f} to {max(minima):.2f} ns"
+        self.assertGreaterEqual(min(minima), pattern.WLEN_MIN)
+
+        decision = (REPO / "spec/clock-pulse-bound-decision.md").read_text()
+        answer = next(line for line in decision.splitlines() if line.startswith("| The write at"))
+        section = decision.split("## 3. The wordline pulse", 1)[1].split("## 4.", 1)[0]
+        self.assertIn(span, answer)
+        self.assertIn(span, section)
 
     def test_cited_records_exist(self):
         """Every `sim/**/records/<id>.md` the decision record cites is committed."""
