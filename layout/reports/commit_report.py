@@ -50,7 +50,7 @@ Usage (`generate.sh` wraps `commit` in a shell function):
     commit_report.py commit RAW OUT --root ROOT --work WORK \
         [--set FIELD=VALUE ...] [--set-format FIELD=TEMPLATE ...] \
         [--drop FIELD ...] [--print FORMAT] \
-        [--allow-prefix PREFIX ...] [--skip-lint]
+        [--allow-prefix PREFIX ...]
 
 `commit` is the only subcommand. The read-only `status` form that issue
 #661 kept for querying an already-committed report was retired in #813:
@@ -262,8 +262,7 @@ def _do_commit(args: argparse.Namespace) -> int:
         with os.fdopen(fd, "w") as handle:
             json.dump(data, handle, indent=2)
             handle.write("\n")
-        if not args.skip_lint:
-            _lint(staged, args.raw, args.allow_prefix)
+        _lint(staged, args.raw, args.allow_prefix)
         os.replace(staged, args.out)
     finally:
         if os.path.exists(staged):
@@ -340,12 +339,6 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PREFIX",
         help="passed through to `klt env-provenance lint-envelope` for a "
         "genuinely machine-wide install location (repeatable)",
-    )
-    commit.add_argument(
-        "--skip-lint",
-        action="store_true",
-        help="skip the lint-envelope self-check (for this script's own tests "
-        "only -- never in generate.sh)",
     )
     commit.set_defaults(func=_do_commit)
 
