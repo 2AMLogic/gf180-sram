@@ -97,14 +97,14 @@ rule that must catch it:
   the delay and the transition source is read and split once, the transition
   role taking its decks from the delay role's text, and each distinct source
   once (#922);
-* the four characterization records are resolved once per run and cited as
+* the five characterization records are resolved once per run and cited as
   they were selected (issue #940): a renamed pulse record and a scratch
   ``arc_d_zero`` record are named in the coverage report and every Liberty
   header by the path the generator read, inside the checkout relative to the
   repository root and outside it absolute, and the checker's ``--fresh`` run
-  on the out-dir alone follows those citations for all four roles, an
+  on the out-dir alone follows those citations for all five roles, an
   explicit record flag still winning over the citation;
-* the checker parses the delivered coverage report and selects the four
+* the checker parses the delivered coverage report and selects the five
   records once per invocation (issue #964): validation parses the records
   both regenerations of a ``--fresh`` run are given, the roles are selected
   together -- an override first, then the report's citation, and none from
@@ -172,6 +172,7 @@ FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
 PULSE = ROOT / gl.PULSE_RECORD
 SLEW = ROOT / gl.SLEW_RECORD
 D_ZERO = ROOT / gl.D_ZERO_RECORD
+CAP = ROOT / gl.CAP_RECORD
 # The DUT revision the records of reference state ("DUT
 # `design/netlist/sram_256x32.spice` at `<rev>`"), read from the timing
 # record so the "another DUT revision" cases follow a refresh of the records
@@ -236,7 +237,7 @@ AREA = "413782.6612"
 
 
 def generate(
-    out: Path, timing: Path, pulse: Path, slew: Path, d_zero: Path | None = None
+    out: Path, timing: Path, pulse: Path, slew: Path, d_zero: Path | None = None, cap: Path | None = None
 ) -> subprocess.CompletedProcess:
     """One run of the generator's CLI; `d_zero` overrides the committed
     `arc_d_zero` record, which the generator reads when none is given."""
@@ -253,7 +254,8 @@ def generate(
             "--slew-record",
             str(slew),
         ]
-        + ([] if d_zero is None else ["--d-zero-record", str(d_zero)]),
+        + ([] if d_zero is None else ["--d-zero-record", str(d_zero)])
+        + ([] if cap is None else ["--cap-record", str(cap)]),
         capture_output=True,
         text=True,
     )
@@ -418,9 +420,10 @@ class Scratch(unittest.TestCase):
         slew: Path = SLEW,
         name: str = "out",
         d_zero: Path | None = None,
+        cap: Path | None = None,
     ) -> Path:
         out = self.tmp / name
-        proc = generate(out, timing, pulse, slew, d_zero)
+        proc = generate(out, timing, pulse, slew, d_zero, cap)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return out
 
@@ -615,6 +618,7 @@ class GeneratorTest(Scratch):
                 "slew_record": gl.SLEW_RECORD,
                 "pulse_record": gl.PULSE_RECORD,
                 "d_zero_record": gl.D_ZERO_RECORD,
+                "cap_record": gl.CAP_RECORD,
                 "interface_decision": gl.INTERFACE_DECISION,
                 "lef": gl.LEF,
             },
@@ -677,7 +681,7 @@ class GeneratorTest(Scratch):
         run still fails that comparison when its clean bytes are put back
         before a second open (#716). The coverage JSON is parsed once per
         invocation as well, and the records it cites are selected once
-        (#964): validation parses the four records both regenerations are
+        (#964): validation parses the five records both regenerations are
         given, and the two regenerations write the same bytes."""
         lib = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
         records = {
@@ -685,6 +689,7 @@ class GeneratorTest(Scratch):
             "--pulse-record": str(PULSE),
             "--slew-record": str(SLEW),
             "--d-zero-record": str(D_ZERO),
+            "--cap-record": str(CAP),
         }
         for edited in (False, True):
             with self.subTest(edited=edited):
@@ -721,7 +726,7 @@ class GeneratorTest(Scratch):
                 )
                 self.assertEqual(runs, [(records, generated)] * 2)
 
-    def test_the_four_records_are_selected_together(self):
+    def test_the_five_records_are_selected_together(self):
         """One selection serves both checks (#964): a role's override wins,
         every other role follows the report's citation -- rooted at the
         checkout when relative, as written when absolute -- and when a role
@@ -736,6 +741,7 @@ class GeneratorTest(Scratch):
             "pulse_record": str(scratch),
             "slew_record": gl.SLEW_RECORD,
             "d_zero_record": gl.D_ZERO_RECORD,
+            "cap_record": gl.CAP_RECORD,
         }
 
         def selected(**overrides: Path) -> cl.Selection:
@@ -752,6 +758,7 @@ class GeneratorTest(Scratch):
                     "pulse_record": scratch,
                     "slew_record": D_ZERO,
                     "d_zero_record": D_ZERO,
+                    "cap_record": CAP,
                 },
                 None,
             ),
@@ -761,12 +768,13 @@ class GeneratorTest(Scratch):
             "pulse_record": None,
             "slew_record": D_ZERO,
             "d_zero_record": None,
+            "cap_record": None,
         }
         cases = (
             (
                 ...,
                 KeyError,
-                f"{report}: names no timing_record, slew_record, pulse_record and d_zero_record",
+                f"{report}: names no timing_record, slew_record, pulse_record, d_zero_record and cap_record",
             ),
             (
                 5,
@@ -796,6 +804,7 @@ class GeneratorTest(Scratch):
                         "pulse_record": PULSE,
                         "slew_record": SLEW,
                         "d_zero_record": D_ZERO,
+                        "cap_record": CAP,
                     },
                 )
                 self.assertIsNone(selection.unselected)
@@ -1042,7 +1051,7 @@ class GeneratorTest(Scratch):
             self.assertEqual(read, sources)
             self.assertEqual(
                 [c.args[1] for c in split.call_args_list],
-                [s.name for s in sources] + [D_ZERO.name],
+                [s.name for s in sources] + [D_ZERO.name, CAP.name],
             )
             return out
 
@@ -1053,7 +1062,7 @@ class GeneratorTest(Scratch):
                 cl, "record_tables", wraps=cl.record_tables
             ) as parsed:
                 result = cli(cl, "--out-dir", out, "--fresh")
-            self.assertEqual([c.args[0] for c in parsed.call_args_list], list(records))
+            self.assertEqual([c.args[0] for c in parsed.call_args_list], [*records, CAP])
             return result
 
         timing, slew = TIMING.read_text(), SLEW.read_text()
@@ -1463,7 +1472,7 @@ class GeneratorTest(Scratch):
                 )
 
     def test_selected_records_are_cited_in_both_artifacts(self):
-        """The report retains all four non-ASCII record paths for --fresh.
+        """The report retains all five non-ASCII record paths for --fresh.
         Each Liberty header cites the same paths in reversible ASCII,
         including the supplemental D citation for an unmeasured corner.
         An explicit D override still takes precedence over the report.
@@ -1480,6 +1489,7 @@ class GeneratorTest(Scratch):
                         ("slew", SLEW, "montée.md"),
                         ("pulse", PULSE, "pulsé%20.md"),
                         ("d_zero", scratch, "données.md"),
+                        ("cap", CAP, "capacité.md"),
                     ):
                         selected[role] = parent / filename
                         shutil.copyfile(source, selected[role])
@@ -2352,7 +2362,7 @@ class CheckerTest(Scratch):
                 for e in self.errors_for(changed)
             )
         )
-        self.assertIn("Not in this file because it was not measured: pin capacitances", self.text)
+        self.assertIn("Not in this file because it was not measured: max_capacitance", self.text)
         self.assertNotIn("rise_transition/fall_transition", self.text)
 
     def test_transition_values_come_from_the_transition_record(self):
@@ -3554,6 +3564,68 @@ class CheckerTest(Scratch):
             self.assertEqual(
                 len(cl.numbers(", ".join(rise.call("values")))), 49, path.name
             )
+
+
+class CapacitanceTest(Scratch):
+    """Input pin capacitance (issue #1014): the checker's negative controls,
+    through its full validation of a generated out-dir."""
+
+    def setUp(self):
+        super().setUp()
+        self.out = self.gen()
+        entry = next(s for s in coverage(self.out)["shipped"] if s["corner_id"] == "tt_25c_3.30v")
+        self.path = self.out / entry["file"]
+        self.text = self.path.read_text()
+        self.values = {c["pin"]: c for c in entry["pin_capacitance"]}
+
+    def failures(self, old: str, new: str) -> list[str]:
+        self.assertIn(old, self.text)
+        self.path.write_text(self.text.replace(old, new, 1))
+        errors, summary = validate(self.out)
+        self.assertIsNone(summary)
+        return errors
+
+    def test_every_input_carries_the_three_values(self):
+        self.assertEqual(sorted(self.values), ["A", "CEN", "CLK", "D", "GWEN", "WEN"])
+        for attr in cl.CAP_ATTRS:
+            self.assertEqual(self.text.count(f"      {attr} : "), 6)
+        self.assertEqual(validate(self.out)[0], [])
+
+    def test_a_missing_value_fails(self):
+        for attr in cl.CAP_ATTRS:
+            line = f"      {attr} : {self.values['CEN'][attr]};\n"
+            block = self.text[self.text.index("    pin (CEN)") :]
+            errors = self.failures(block, block.replace(line, "", 1))
+            self.assertTrue(any(f"input CEN has no {attr}" in e for e in errors), errors)
+
+    def test_a_value_that_differs_from_the_record_fails(self):
+        block = self.text[self.text.index("    bus (D)") :]
+        value = self.values["D"]["fall_capacitance"]
+        line = f"      fall_capacitance : {value};"
+        wrong = f"      fall_capacitance : {Decimal(value) + Decimal('0.000001')};"
+        errors = self.failures(block, block.replace(line, wrong, 1))
+        self.assertTrue(any("D fall_capacitance is" in e and "the record gives" in e for e in errors), errors)
+
+    def test_generator_and_checker_name_the_same_record_sections(self):
+        for name in ("CAP_LOW_SECTION", "CAP_CLK_SECTION", "CAP_WIRE_SECTION"):
+            self.assertEqual(getattr(gl, name), getattr(cl, name), name)
+
+    def test_a_file_that_does_not_parse_is_not_passed_silently(self):
+        errors = cl.check_capacitance("library (", self.path, {"corner_id": "tt_25c_3.30v"}, {})
+        self.assertTrue(any("pin capacitances not checked" in e for e in errors), errors)
+
+    def test_a_wide_or_unstated_bit_spread_is_refused(self):
+        text = CAP.read_text()
+        stated = re.search(r"window and corner: \d+\.\d+%", text)[0]
+        for bad in ("window and corner: 5.00%", "window and corner: unknown"):
+            path = self.tmp / "cap.md"
+            path.write_text(text.replace(stated, bad))
+            with self.assertRaisesRegex(gl.RecordError, "bit spread"):
+                gl.collect_capacitance(path)
+
+    def test_an_output_with_a_capacitance_fails(self):
+        errors = self.failures("      direction : output;\n", "      direction : output;\n      capacitance : 0.001000;\n")
+        self.assertTrue(any("Q is not an input" in e for e in errors), errors)
 
 
 @unittest.skipUnless(HAS_STA, "openroad or the PDK's tech LEF is not available")

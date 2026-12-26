@@ -56,7 +56,8 @@ Needs only the standard library, so it runs in CI (``npm run test:liberty``).
 
     python3 views/check_liberty.py [--out-dir DIR] [--timing-record PATH]
                                    [--pulse-record PATH] [--slew-record PATH]
-                                   [--d-zero-record PATH] [--fresh]
+                                   [--d-zero-record PATH]
+                                   [--cap-record PATH] [--fresh]
 """
 
 from __future__ import annotations
@@ -106,7 +107,13 @@ TABLES = (
     "rise_transition",
     "fall_transition",
 )
-PIN_ATTRS = ("direction", "bus_type", "timing", "clock")
+# Input pin capacitance (issue #1014): every input pin and bus must carry all
+# three, each equal to what the sim/pin-cap record gives; no output may.
+CAP_ATTRS = ("capacitance", "rise_capacitance", "fall_capacitance")
+PIN_ATTRS = ("direction", "bus_type", "timing", "clock", *CAP_ATTRS)
+CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
+CAP_CLK_SECTION = "Device load of `CLK` (fF)"
+CAP_WIRE_SECTION = "Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)"
 REQUIRED_CHECKS = {
     ("Q", "rising_edge"): ("cell_rise", "cell_fall", "rise_transition", "fall_transition"),
     ("CLK", "min_pulse_width"): ("rise_constraint", "fall_constraint"),
@@ -1140,6 +1147,68 @@ def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
     return errors
 
 
+def cap_values(tables: dict[str, dict], pin: str, cid: str) -> dict[str, Decimal]:
+    """The three values (pF) the sim/pin-cap record gives `pin` at `cid`,
+    read by column title: the CLK-low load of a data pin, the larger of the
+    two input states for CLK, plus the pin's largest wire capacitance."""
+    section = CAP_CLK_SECTION if pin == "CLK" else CAP_LOW_SECTION
+    table = tables[section]
+    row = dict(zip(table["head"], table["rows"][cid]))
+    wire = tables[CAP_WIRE_SECTION]
+    extra = Decimal(dict(zip(wire["head"], wire["rows"][pin]))["largest"])
+    out = {}
+    for edge in ("rise", "fall"):
+        titles = [f"{edge}, inputs 0", f"{edge}, inputs 1"] if pin == "CLK" else [f"{pin} {edge}"]
+        load = max(Decimal(row[t]) for t in titles)
+        out[f"{edge}_capacitance"] = ((load + extra) / 1000).quantize(Decimal("0.000001"))
+    out["capacitance"] = max(out.values())
+    return out
+
+
+def check_capacitance(text: str, path: Path, entry: dict, tables: dict[str, dict]) -> list[str]:
+    """Every input pin and bus of one Liberty file carries the record's three
+    capacitances, the coverage entry states the same ones, and no other pin
+    carries any (issue #1014)."""
+    cid = entry["corner_id"]
+    where = f"{path.name} ({cid})"
+    try:
+        cell = parse_liberty(text, path.name)[0].sub("cell")[0]
+    except (LibertyError, IndexError) as exc:
+        return [f"{where}: pin capacitances not checked, the file does not parse: {exc}"]
+    errors = []
+    stated = {c["pin"]: c for c in entry.get("pin_capacitance", [])}
+    inputs = set()
+    for g in cell.groups:
+        if g.name not in ("pin", "bus"):
+            continue
+        if g.attr("direction") != "input":
+            errors += [
+                f"{where}: {g.arg} is not an input and carries {a}" for a in CAP_ATTRS if g.attr(a) is not None
+            ]
+            continue
+        inputs.add(g.arg)
+        try:
+            want = cap_values(tables, g.arg, cid)
+        except (KeyError, ArithmeticError):
+            errors.append(f"{where}: the pin-capacitance record has no value for {g.arg}")
+            continue
+        for attr in CAP_ATTRS:
+            got = g.attr(attr)
+            if got is None:
+                errors.append(f"{where}: input {g.arg} has no {attr}")
+                continue
+            if not re.fullmatch(r"\d+\.\d+", got) or Decimal(got) != want[attr]:
+                errors.append(f"{where}: {g.arg} {attr} is {got}, the record gives {want[attr]}")
+            listed = stated.get(g.arg, {})
+            if listed.get(attr) != got or listed.get("record_file") != "cap_record":
+                errors.append(f"{where}: {g.arg} {attr} is not traced to cap_record in the coverage report")
+    if set(stated) != inputs:
+        errors.append(
+            f"{where}: the coverage report traces capacitance for {sorted(stated)}, the inputs are {sorted(inputs)}"
+        )
+    return errors
+
+
 def check_coverage(report: dict, lib_dir: Path, timing: RecordTables, slew: RecordTables) -> list[str]:
     """The report is the ratified matrix split once each into shipped corners
     with a file and omitted corners with their rows' own text."""
@@ -1220,7 +1289,7 @@ class DeliveredFiles(dict[Path, bytes]):
 
 class Selection(NamedTuple):
     """One invocation's reading of the coverage report under an out-dir and
-    the record it selected for each of the four roles, by the key the report
+    the record it selected for each of the five roles, by the key the report
     cites the role under. `report` is the parsed report, or `None` beside
     `unread`, the reason it could not be read. `records` holds every role's
     record, or -- beside `unselected`, the reason a role without an override
@@ -1240,6 +1309,7 @@ def select_records(
     pulse: Path | None = None,
     slew: Path | None = None,
     d_zero: Path | None = None,
+    cap: Path | None = None,
 ) -> Selection:
     """Parse the coverage report under `out_dir` and select the record each
     role is read from, once per invocation, for validation and regeneration
@@ -1253,6 +1323,7 @@ def select_records(
         "pulse_record": pulse,
         "slew_record": slew,
         "d_zero_record": d_zero,
+        "cap_record": cap,
     }
     report = unread = unselected = None
     try:
@@ -1290,7 +1361,7 @@ def validate_selected(
     sources = report.get("sources", {})
     if not isinstance(sources, dict) or not set(selection.records) <= set(sources):
         return [
-            f"{report_path}: names no timing_record, slew_record, pulse_record and d_zero_record"
+            f"{report_path}: names no timing_record, slew_record, pulse_record, d_zero_record and cap_record"
         ], None
     errors = []
     parsed: dict[Path, RecordTables] = {}
@@ -1311,6 +1382,7 @@ def validate_selected(
         pulse_tables = parse(selection.records["pulse_record"])
         slew_tables = parse(selection.records["slew_record"])
         d_zero_tables = parse(selection.records["d_zero_record"])
+        cap_tables = parse(selection.records["cap_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
@@ -1326,6 +1398,7 @@ def validate_selected(
             errors += check_lib(text, path, entry, area, spec, pins, directions)
             errors += check_traced(entry, timing_tables, pulse_tables, slew_tables, d_zero_tables)
             errors += check_unmeasured(entry, d_zero_tables)
+            errors += check_capacitance(text, path, entry, cap_tables)
         except (KeyError, TypeError, ValueError, IndexError) as exc:
             errors.append(
                 f"{path.name}: coverage entry cannot be read: {type(exc).__name__}: {exc}"
@@ -1351,7 +1424,7 @@ def check_fresh_selected(
     runs are given the record `selection` holds for each role, under the flag
     that is the role's own words, so they read the records validation read: a
     role's explicit override wins, and every other role follows the report's
-    own citation, for all four alike (issue #940), and the selected input and
+    own citation, for all five alike (issue #940), and the selected input and
     the cited input cannot diverge. A role it selected none for -- no
     override, and a missing or malformed report -- is left to the generator's
     default, and the byte comparison fails on that report."""
@@ -1426,6 +1499,11 @@ def main(argv=None) -> int:
         help="read this arc_d_zero record instead of the committed one",
     )
     ap.add_argument(
+        "--cap-record",
+        type=Path,
+        help="read this pin-capacitance record instead of the committed one",
+    )
+    ap.add_argument(
         "--fresh",
         action="store_true",
         help="also regenerate (twice) and compare byte for byte",
@@ -1433,7 +1511,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     delivered = DeliveredFiles()
     selection = select_records(
-        a.out_dir, delivered, a.timing_record, a.pulse_record, a.slew_record, a.d_zero_record
+        a.out_dir, delivered, a.timing_record, a.pulse_record, a.slew_record, a.d_zero_record, a.cap_record
     )
     errors, summary = validate_selected(a.out_dir, delivered, selection)
     if a.fresh:
