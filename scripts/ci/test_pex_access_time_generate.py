@@ -33,7 +33,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fixture_dir import exec_capable_dir  # noqa: E402
+from fixture_dir import StubToolCase  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 RUNNER = "sim/pex/access-time/generate.sh"
@@ -136,11 +136,9 @@ export GF180_VARIANT_DIR
 '''
 
 
-class Scratch(unittest.TestCase):
+class Scratch(StubToolCase):
     def setUp(self):
-        tmp = exec_capable_dir("test_pex_access_time_generate", "pex-access-time.", "the runner")
-        self.addCleanup(shutil.rmtree, tmp, True)
-        self.tree = tmp / "tree"
+        self.set_up_tree("test_pex_access_time_generate", "pex-access-time.", "the runner")
         self.runner = self.tree / RUNNER
         self.runner.parent.mkdir(parents=True)
         shutil.copyfile(REPO / RUNNER, self.runner)
@@ -161,19 +159,7 @@ class Scratch(unittest.TestCase):
             self.put(f"sim/pex/access-time/reports/{name}.pex.json", f"committed {name}\n")
         self.put(COMMITTED_ARTIFACT, "committed extracted netlist\n")
         self.before = self.under_sim()
-        self.bin = tmp / "bin"
-        self.bin.mkdir()
-        stub = STUB.replace("{python}", sys.executable)
-        for name in ("klt", "python3", "git", "date"):
-            (self.bin / name).write_text(stub)
-            (self.bin / name).chmod(0o755)
-        self.log = tmp / "calls.log"
-        self.log.write_text("")
-        subprocess.run([str(self.bin / "klt"), "probe"], env=self.env(), capture_output=True)
-        probe = self.calls()
-        self.assertEqual([(c["tool"], c["argv"]) for c in probe], [("klt", ["probe"])],
-                         "the klt stub did not execute from the fixture directory; "
-                         "a PATH lookup would reach the real tool")
+        self.install_stubs(STUB, ("klt", "python3", "git", "date"), cwd=os.getcwd())
         self.log.write_text("")
 
     def put(self, rel: str, text: str) -> None:
@@ -182,9 +168,7 @@ class Scratch(unittest.TestCase):
         path.write_text(text)
 
     def env(self, fail=""):
-        env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
-        env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
-        env["TMPDIR"] = str(self.tree.parent)
+        env = super().env()
         env["PX_LOG"] = str(self.log)
         env["PX_FAIL"] = fail
         env["PX_PDK"] = PDK.rsplit("/gf180mcuD", 1)[0]
@@ -197,12 +181,6 @@ class Scratch(unittest.TestCase):
         env["PX_PEX_EXIT"] = pex_exit
         return subprocess.run([str(self.runner)], cwd=self.tree.parent, env=env,
                               capture_output=True, text=True, timeout=60)
-
-    def records(self):
-        return [json.loads(line) for line in self.log.read_text().splitlines()]
-
-    def calls(self):
-        return [rec for rec in self.records() if "tool" in rec]
 
     def steps(self):
         """The run as ordered step labels."""
@@ -223,10 +201,6 @@ class Scratch(unittest.TestCase):
         return next(c for c in self.calls()
                     if c["tool"] == "python3" and Path(c["argv"][0]).name == STORE
                     and c["argv"][1] != "--preflight")
-
-    def under_sim(self):
-        return sorted(p.relative_to(self.tree).as_posix()
-                      for p in (self.tree / "sim").rglob("*") if p.is_file())
 
     def committed_reports_untouched(self):
         for name in BENCHES:
