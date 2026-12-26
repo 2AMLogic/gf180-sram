@@ -30,14 +30,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "wordline-rc"))
 import deck_adapter as da  # noqa: E402
 import farcell as fc  # noqa: E402
 from corner_matrix import corner_ids  # noqa: E402
+from checks import check, run  # noqa: E402
 
 REPO = fc.REPO_ROOT
-FAILURES = []
-
-
-def check(name, cond, detail=""):
-    if not cond:
-        FAILURES.append(f"{name}: {detail}")
 
 
 def _cli(*argv):
@@ -598,18 +593,5 @@ def test_committed_collection_shape():
           circuit(snap_i) == circuit(REPO / "sim/write-margin/netlist-snapshots/20261117-122609-3aa0490.spice"))
 
 
-def main() -> int:
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-    if FAILURES:
-        for f in FAILURES:
-            print("FAIL", f)
-        print(f"test_farcell.py: {len(FAILURES)} failure(s)")
-        return 1
-    print("test_farcell.py: ok")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(run(globals()))

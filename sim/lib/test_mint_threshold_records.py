@@ -23,13 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mint_threshold_records as mt  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
-
-FAILURES = []
-
-
-def check(name, cond, detail=""):
-    if not cond:
-        FAILURES.append(f"{name}: {detail}")
+from checks import check, run  # noqa: E402
 
 
 def _fit(mu, sigma, status="ok"):
@@ -534,26 +528,5 @@ def test_gof_notes():
     check("good fit has no note", mt.gof_notes({"corners": [corner]}) == [])
 
 
-def main():
-    for t in (
-        test_helpers,
-        test_mint,
-        test_mint_errored_draw,
-        test_mint_absent_corner_and_undetected_control,
-        test_mint_replays_only_the_corners_that_ran,
-        test_mint_refuses_another_klt_version,
-        test_cli_mint_and_identity_refusals,
-        test_gof_notes,
-    ):
-        t()
-    if FAILURES:
-        for f in FAILURES[:10]:
-            print("FAIL", f)
-        print(f"{len(FAILURES)} failure(s)")
-        return 1
-    print("test_mint_threshold_records: all checks passed")
-    return 0
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run(globals()))
