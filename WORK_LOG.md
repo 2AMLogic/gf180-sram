@@ -13,6 +13,25 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-26
 
+- **PR #1068**: refactor(sim): read the access-power grader's corner matrix once
+- **PR #1065**: feat(views): carry the macro pins' antenna areas in the LEF, measured on the GDS (#1059)
+- **PR #1063**: refactor(sim): derive the clock-pattern grader's expected wl_en names once per report
+- **PR #1064**: refactor: drop four optional parameters that no caller passes
+- **PR #1060**: test(sim): discover tests by name in test_mint_corner_records.py (#1057)
+- **PR #1056**: refactor(sim): define the timing record's table headings once for its renderer and the Liberty generator
+- **PR #1054**: refactor: share the klt stub fixture across runner tests
+- **PR #1051**: chore(loom): resync installed Loom to v0.20.186
+- **PR #1050**: refactor(sim): read each clock-pulse sweep report once in grade-set
+- **PR #1047**: refactor: share one streaming SHA-256 reader between the artifact store and the manifest checker
+- **Issue #1066** (closed): Reuse one matrix_keys() result for access-power grading and the corner total
+- **Issue #1059** (closed): sram_256x32.lef carries no ANTENNA statements, so a router cannot check or repair antenna on nets that reach the macro
+- **Issue #1055** (closed): Reuse the clock-pattern probe names across report corners
+- **Issue #1062** (closed): Drop four optional parameters that no caller passes (init_words, route_all, pin_of, Cell)
+- **Issue #1057** (closed): Run the skipped corner_logs_to test by discovering tests in test_mint_corner_records.py
+- **Issue #1052** (closed): Define the timing-record table headers once for the renderer and the Liberty generator
+- **Issue #1044** (closed): Share the stub-tool scaffolding among the three runner control-flow suites
+- **Issue #1049** (closed): Read each clock-pulse sweep report once
+- **Issue #1045** (closed): Reuse the artifact store’s streaming SHA-256 loop in the manifest checker
 - **PR #1046**: refactor(sim): share the repeated corner-ID guard between the clock graders
 - **Issue #1043** (closed): Share the duplicate corner-ID guard between the two clock graders
 
