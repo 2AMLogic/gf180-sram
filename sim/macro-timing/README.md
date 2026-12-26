@@ -164,21 +164,21 @@ graded rows; quote it, not hand-typed figures.
 layout-derived bit-line load of `sim/pex/bitline-load/bitline-load.json`
 (`testbench/tb_macro_timing_<deck>_blload.klt.spice`,
 `requests/<deck>_blload.json`; `standin_layout()` of `sim/macro-smoke/bl_load.py`,
-no series resistance). The campaign of 2026-12-26 collected `clkq_c20`,
-`clkq_slew_c20` and `clkq_slew_c100` at all 27 corners and `clkq_c100`,
-`arc_a_w`, `arc_gwen_w`, `arc_gwen_r` and `arc_a_r` partly (155 of 351
-corner-runs); `arc_cen_r`, `arc_cen_w`, `arc_d`, `arc_wen` and `arc_d_zero`
-did not run, because the Spot batch fleet admitted 12 of the campaign's
-launches in 109 minutes (2AMLogic/2am#10334). `mint_blload_records.py` wrote
-the two records listed under *Records* from what was collected: a deck the
-campaign did not collect at every corner is a `not run` row or an explicit
-not-collected row there, and the Liberty views stay on the 20 fF records until
-every deck is collected at this load. `compare_loads.py` prints the two
-collections against each other once they are. What the collected decks show:
-at the layout-derived load `CLK`-to-`Q` is 2 .. 4 ps *earlier* than at 20 fF at
-every collected corner and both `Q` loads, the `Q` transitions move by at most
-2 ps, and the `A` and `GWEN` brackets are the 20 fF ones at every collected
-corner.
+no series resistance). The campaign of 2026-12-26 and its follow-up of the same
+day collected `clkq_c20`, `arc_gwen_w`, `arc_a_r`, `clkq_slew_c20` and
+`clkq_slew_c100` at all 27 corners and `clkq_c100`, `arc_a_w`, `arc_gwen_r` and
+`arc_d` partly (206 of 351 corner-runs); `arc_wen`, `arc_cen_r`, `arc_cen_w` and
+`arc_d_zero` did not run, because the Spot batch fleet admitted few of the
+campaign's launches (2AMLogic/2am#10334, 2AMLogic/2am#10366).
+`mint_blload_records.py` wrote the records listed under *Records* from what was
+collected: a deck no collection covers at every corner is a `not run` row or an
+explicit not-collected row there, and the Liberty views stay on the 20 fF
+records until every deck is collected at this load. `compare_loads.py` prints
+the two collections against each other once they are. What the collected decks
+show: at the layout-derived load `CLK`-to-`Q` is 2 .. 4 ps *earlier* than at 20
+fF at every collected corner and both `Q` loads, the `Q` transitions move by at
+most 2 ps, and the `A`, `GWEN` and `D` brackets are the 20 fF ones at every
+collected corner.
 
 ## Grading and re-run
 
@@ -275,3 +275,5 @@ preserved as append-only evidence.
 | [`records/20261222-123920-f385d44c.md`](records/20261222-123920-f385d44c.md) | the `arc_d_zero` deck of the same campaign (27 corner-runs, one request): setup of a falling `D` closes at -0.60 .. -0.20 ns (open end -0.70 .. -0.30 ns) and hold of a rising `D` at +0.40 .. +0.80 ns (open end +0.30 .. +0.70 ns) over the 27 corners, the brackets of `20261221-162319-8bb55827` unchanged; every corner a complete sweep with two clean brackets and no precondition miss |
 | [`records/20261226-032904-e0a1a453.md`](records/20261226-032904-e0a1a453.md) | first collection at the layout-derived bit-line load (issue #1013), **incomplete**: 101 corner-runs, every collected corner PASS. `clkq_c20` at all 27 corners: `CLK`-to-`Q` 2.567 .. 6.035 ns rising and 2.545 .. 5.980 ns falling -- 2 .. 4 ps *earlier* than `20261222-123250-f385d44c` at every corner (`tt/3.300V/25C`: rise 3.745 -> 3.743 ns, fall 3.708 -> 3.707 ns). `clkq_c100` at 20 corners: 2.970 .. 6.881 ns rising and 2.923 .. 6.729 ns falling, the same 2 .. 4 ps earlier than the 20 fF record over those corners. `arc_a_r` 13, `arc_a_w` 14, `arc_gwen_r` 13 and `arc_gwen_w` 14 corners: `-0.75 < T_su <= 0.00` and `0.00 < T_h <= +0.75` ns at every collected corner, read and write mode, the 20 fF brackets. `arc_cen_r`, `arc_cen_w`, `arc_d`, `arc_wen` not run. Every other corner is an explicit not-collected row; the Liberty views stay on the 20 fF records. Raw reports and shard maps: `manifests/artifacts/macro-timing-20261226-032904-e0a1a453` |
 | [`records/20261226-032905-e0a1a453.md`](records/20261226-032905-e0a1a453.md) | the two `clkq_slew_c<load>` decks of the same campaign at all 27 corners (54 corner-runs, every corner PASS, every edge paired): the 10-90 % `Q` transition 0.272 .. 0.567 ns rising and 0.235 .. 0.485 ns falling at 20 fF, 1.136 .. 2.366 ns rising and 0.947 .. 1.923 ns falling at 100 fF -- within 2 ps of `20261222-143706-d6f81402` at every corner and load |
+| [`records/20261226-090000-f545e1eb.md`](records/20261226-090000-f545e1eb.md) | follow-up of that campaign (issue #1013), **incomplete**: 152 corner-runs over the ten delay and setup/hold decks, every collected corner PASS, each corner read from the first report that has values for it (the campaign's or this follow-up's). `arc_a_r` and `arc_gwen_w` now at all 27 corners; `arc_a_w` 20, `arc_gwen_r` 13: `A` and `GWEN` give `-0.75 < T_su <= 0.00` and `0.00 < T_h <= +0.75` ns at every collected corner, read and write mode, the 20 fF brackets. `clkq_c100` at 24 corners: rise 2.970 .. 6.881 ns and fall 2.923 .. 6.729 ns, 2 .. 4 ps earlier than `20261222-123250-f385d44c` at each. `arc_d` at 14 corners: setup of a rising `D` closes at -0.60 .. -0.30 ns (open end -0.70 .. -0.40) and hold of a falling one at +0.30 .. +0.60 ns (open end +0.20 .. +0.50), the 20 fF record's bracket at each of the 14. `arc_cen_r`, `arc_cen_w` and `arc_wen` still not run. Every other corner is an explicit not-collected row; the Liberty views stay on the 20 fF records. Raw reports and shard maps of the follow-up: `manifests/artifacts/macro-timing-20261226-090000-f545e1eb` |
+| [`records/20261226-090001-f545e1eb.md`](records/20261226-090001-f545e1eb.md) | the two `clkq_slew_c<load>` decks as `20261226-032905-e0a1a453` has them (54 corner-runs, no new unit: the follow-up ran none of their shards), minted beside the follow-up's delay and setup/hold record so that one collection states both roles; the values are those of `20261226-032905-e0a1a453`, within 2 ps of `20261222-143706-d6f81402` at every corner and load |
