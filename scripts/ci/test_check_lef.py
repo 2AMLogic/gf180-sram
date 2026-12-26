@@ -259,16 +259,19 @@ class CheckLef(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def check(self, text: str = LEF, **gds) -> list:
+    def _write_fixture(self, text: str, gds: dict) -> None:
+        """Write ``text`` as the LEF, and the GDS only when ``gds`` holds
+        overrides: with none the default GDS ``setUp`` wrote is kept."""
         Path(self.lef).write_text(text)
         if gds:
             write_gds(self.gds, **gds)
+
+    def check(self, text: str = LEF, **gds) -> list:
+        self._write_fixture(text, gds)
         return check_lef.check(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS)
 
     def validate(self, text: str = LEF, controls: bool = False, **gds) -> tuple:
-        Path(self.lef).write_text(text)
-        if gds:
-            write_gds(self.gds, **gds)
+        self._write_fixture(text, gds)
         return check_lef.validate(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS,
                                   controls=controls)
 
