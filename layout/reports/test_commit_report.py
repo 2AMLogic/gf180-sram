@@ -3,8 +3,9 @@
 
 Run: python3 layout/reports/test_commit_report.py (CI runs it in the
 `provenance-hygiene` job of .github/workflows/ci.yml -- not under
-`npm run test`, whose `test` script does not list this file, because three
-cases need klt and a skipped case must not look like a passing one)
+`npm run test`, whose `test` script does not list this file, because the
+cases that commit a report need klt and a skipped case must not look like
+a passing one)
 
 What these assert is the property the ten hand-written scrub blocks did not
 have: that the rewrite reaches fields nobody listed. `test_rewrites_fields_no_
@@ -14,9 +15,12 @@ in prose) is still rewritten -- and `test_lint_refuses_to_commit_a_leak` is
 the regression test for the guard: a report that still carries an absolute
 path is NOT written, and the run fails.
 
-The lint tests need `klt` on PATH (klayout-tools >= 0.8.0 for
-`env-provenance lint-envelope`); they skip without it rather than passing
-vacuously.
+Every case that commits a report needs `klt` on PATH (klayout-tools >= 0.8.0
+for `env-provenance lint-envelope`), exactly as `generate.sh` does: the script
+lints on every commit and has no option to turn that off (issue #1026), so
+without klt those cases fail with the script's own "klt is required on PATH"
+message rather than passing against a check that never ran. The lint-specific
+cases marked `needs klt` skip without it rather than passing vacuously.
 """
 from __future__ import annotations
 
@@ -191,7 +195,7 @@ class CommitTest(unittest.TestCase):
             "untouched": "design/netlist/row_path.spice",
             "status": "extracted",
         }
-        self.commit(payload, "--skip-lint")
+        self.commit(payload)
         got = json.loads(self.out.read_text())
         self.assertEqual(got["netlist_path"], "array.spice")
         self.assertEqual(
@@ -219,7 +223,6 @@ class CommitTest(unittest.TestCase):
         }
         proc = self.commit(
             payload,
-            "--skip-lint",
             "--drop",
             "devices",
             "--drop",
@@ -250,7 +253,6 @@ class CommitTest(unittest.TestCase):
         report that never held the arrays -- nested paths in the retained
         fields included."""
         extract_call = (
-            "--skip-lint",
             "--drop",
             "devices",
             "--drop",
@@ -314,7 +316,6 @@ class CommitTest(unittest.TestCase):
                 str(self.root),
                 "--work",
                 str(self.work),
-                "--skip-lint",
                 *drop,
             ]
         )
@@ -331,7 +332,6 @@ class CommitTest(unittest.TestCase):
         }
         self.commit(
             payload,
-            "--skip-lint",
             "--set-format",
             "_note=({device_count} devices / {net_count} nets) {status}",
         )
@@ -342,7 +342,6 @@ class CommitTest(unittest.TestCase):
         """`{{`/`}}` are str.format escapes, not placeholders."""
         self.commit(
             {"status": "clean"},
-            "--skip-lint",
             "--set-format",
             "_note=literal {{braces}} stay {status}",
         )
@@ -358,7 +357,6 @@ class CommitTest(unittest.TestCase):
         payload = {"status": "clean", "counts": {"devices": 3, "nets": 4}}
         self.commit(
             payload,
-            "--skip-lint",
             "--drop",
             "counts",
             "--set",
@@ -375,7 +373,6 @@ class CommitTest(unittest.TestCase):
     def test_set_format_referencing_a_dropped_field_fails(self):
         proc = self.commit(
             {"status": "clean", "devices": [1, 2, 3]},
-            "--skip-lint",
             "--drop",
             "devices",
             "--set-format",
@@ -390,7 +387,6 @@ class CommitTest(unittest.TestCase):
         """Same top-level-field rule as `--set`: no `.` in FIELD."""
         proc = self.commit(
             {"status": "clean"},
-            "--skip-lint",
             "--set-format",
             "nested.field=x",
             check=False,
@@ -403,7 +399,6 @@ class CommitTest(unittest.TestCase):
         traceback, and leaves no staged file behind (issue #371)."""
         proc = self.commit(
             {"status": "clean", "device_count": 3},
-            "--skip-lint",
             "--set-format",
             "_note={device_count} devices / {net_count} nets",
             check=False,
@@ -423,7 +418,6 @@ class CommitTest(unittest.TestCase):
         (KeyError, IndexError, ValueError) tuple (issue #385)."""
         proc = self.commit(
             {"status": "clean", "devices": [1, 2]},
-            "--skip-lint",
             "--set-format",
             "_note={devices[key]} x",
             check=False,
@@ -444,7 +438,6 @@ class CommitTest(unittest.TestCase):
         tuple (issue #385)."""
         proc = self.commit(
             {"status": "clean"},
-            "--skip-lint",
             "--set-format",
             "_note={status.y}",
             check=False,
@@ -465,7 +458,6 @@ class CommitTest(unittest.TestCase):
         read as "nothing was written" (issue #393)."""
         proc = self.commit(
             {"status": "clean", "devices": [1, 2]},
-            "--skip-lint",
             "--print",
             "{nope}",
             check=False,
@@ -486,7 +478,6 @@ class CommitTest(unittest.TestCase):
         TypeError at the post-commit `--print` site."""
         proc = self.commit(
             {"status": "clean", "devices": [1, 2]},
-            "--skip-lint",
             "--print",
             "{devices[key]}",
             check=False,
