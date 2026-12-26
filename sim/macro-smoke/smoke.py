@@ -31,6 +31,7 @@ from klt_bench import (  # noqa: E402
     index_corners,
     matrix_keys,
     ops_words,
+    pwl,
     q_probes,
     report_label,
 )
@@ -64,19 +65,6 @@ OPS = [
 
 def edge(i):
     return FIRST_EDGE + PERIOD * i
-
-
-def pwl(values, vdd="VDDC"):
-    """values: list of 0/1 per op -> PWL string, change at edge(i)-SETUP."""
-    pts = [f"0 {vdd if values[0] else 0}"]
-    prev = values[0]
-    for i, v in enumerate(values[1:], 1):
-        if v != prev:
-            t = edge(i) - SETUP
-            pts.append(f"{t:g}n {vdd if prev else 0}")
-            pts.append(f"{t + TRISE:g}n {vdd if v else 0}")
-            prev = v
-    return "PWL(" + " ".join(pts) + ")"
 
 
 ARRAY_ROWS = 64  # wordlines of the array the reduced one stands in for
@@ -201,8 +189,10 @@ def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE, standin=standin_20ff):
     with this bench's OPS stimulus on its fixed 10/10 ns clock. The defaults
     of `banner` and `dut_include` are this deck's own, and a caller reusing
     the circuit under its own heading supplies both. `standin` is
-    reduced_array()'s bit-line stand-in, 20 fF by default."""
-    stimulus = {s: pwl(v, "1") for s, v in op_bits(OPS).items()}
+    reduced_array()'s bit-line stand-in, 20 fF by default. Each input is the
+    shared `klt_bench.pwl` over op_bits()' levels, changing at edge(i)-SETUP."""
+    changes = [0.0] + [edge(i) - SETUP for i in range(1, len(OPS))]
+    stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
     return render_body(banner, stimulus, [edge(i) for i in range(len(OPS))], CLK_HIGH, dut_include=dut_include, standin=standin)
 
 

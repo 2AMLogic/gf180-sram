@@ -9,7 +9,7 @@ fixture result is a measurement. Pinned:
   the four pair variants partition the matrix the way the bench claims;
 - the per-cycle clock and stimulus are pulse.py's rule at a uniform shape:
   a 10/10 ns schedule reproduces the committed macro-smoke `V1CLK` card and
-  `pulse.pwl`'s stimulus, and a pair variant's times are `pulse.derived()`;
+  stimulus cards, and a pair variant's times are `pulse.derived()`;
 - the `phase` and `idle` schedules are the ones the decision record
   describes, every sampled op has a probe inside its own high phase, and no
   input transition leaves the low phase before its edge;
@@ -68,6 +68,11 @@ def vclk(body: str) -> str:
     return next(l for l in body.splitlines() if l.startswith("V1CLK "))
 
 
+def stimulus_cards(body: str) -> dict:
+    """{source: card} of the body's 0..1 input sources: every `V1` card but the clock."""
+    return {l.split()[0]: l for l in body.splitlines() if l.startswith("V1") and not l.startswith("V1CLK ")}
+
+
 def content_lines(text: str) -> list[str]:
     return [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("*")]
 
@@ -115,10 +120,16 @@ class StatedPairTest(unittest.TestCase):
 
 class ScheduleTest(unittest.TestCase):
     def test_uniform_10_10_is_the_macro_smoke_clock_and_stimulus(self):
-        rises, setups = [pulse.edge(i, 20.0) for i in range(len(smoke.OPS))], [6.0] * len(smoke.OPS)
+        """A uniform 10/10 ns schedule writes the committed macro-smoke cards:
+        the clock by `clk_card`, each input by the breakpoints `body()` times
+        per cycle through the shared `klt_bench.pwl` (#1042)."""
+        rises = [pulse.edge(i, 20.0) for i in range(len(smoke.OPS))]
         self.assertEqual(pattern.clk_card(rises, [10.0] * len(rises)), vclk(MACRO_SMOKE_BODY.read_text()))
-        for sig, values in smoke.op_bits(smoke.OPS).items():
-            self.assertEqual(pattern.pwl(values, rises, setups), pulse.pwl(values, 20.0, 6.0, "1"), sig)
+        with patch.object(pattern, "schedule", return_value=[(10.0, 10.0)] * len(smoke.OPS)):
+            ours = stimulus_cards(pattern.body("phase"))
+        theirs = stimulus_cards(MACRO_SMOKE_BODY.read_text())
+        self.assertEqual(len(theirs), 2 + 8 + 32 + 32)  # CEN, GWEN, A0..7, D0..31, WEN0..31
+        self.assertEqual(ours, theirs)
 
     def test_pair_timing_is_pulse_derived(self):
         for tag, (high, low) in pattern.PAIRS.items():

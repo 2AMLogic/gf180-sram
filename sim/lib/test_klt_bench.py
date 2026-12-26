@@ -61,6 +61,12 @@ never the numeric axes `index_corners` joins on, so two labels at one corner
 pass and one label on two corners is a repeat -- that a short report passes,
 and that every repeated id is raised with its row count and printed on stderr.
 
+Since #1042 it owns the 0..1 stimulus edge too (`pwl`), the loop four benches
+each copied to write a `PWL(...)` source: `PwlTest` pins the exact card text
+-- the first breakpoint's level held from time zero, a point pair at each
+change and nothing at a breakpoint that repeats the level -- and that the ramp
+is the argument, so no bench's `TRISE` is baked into the shared module.
+
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
@@ -206,6 +212,32 @@ class QProbesTest(unittest.TestCase):
     def test_suffix_prefixes_the_bit_index_not_the_other_way(self):
         probes = klt_bench.q_probes([("x", 1.0)])
         self.assertEqual(probes[12]["name"], "q12_x")
+
+
+class PwlTest(unittest.TestCase):
+    """The 0..1 stimulus emitter (#1042): the level held from zero, a point
+    pair per change, the ramp from the argument."""
+
+    def test_exact_card_text(self):
+        self.assertEqual(klt_bench.pwl([(0.0, 1), (19.0, 0), (59.0, 1)], 0.1), "PWL(0 1 19n 1 19.1n 0 59n 0 59.1n 1)")
+
+    def test_first_breakpoint_gives_the_level_held_from_zero_not_its_time(self):
+        self.assertEqual(klt_bench.pwl([(-1.0, 0), (19.0, 1)], 0.1), "PWL(0 0 19n 0 19.1n 1)")
+
+    def test_a_breakpoint_repeating_the_level_emits_nothing(self):
+        self.assertEqual(klt_bench.pwl([(0.0, 1), (19.0, 1), (39.0, 1)], 0.1), "PWL(0 1)")
+
+    def test_a_change_back_chains_from_the_level_last_reached(self):
+        self.assertEqual(
+            klt_bench.pwl([(0.0, 0), (19.0, 1), (39.0, 1), (59.0, 0), (79.0, 1)], 0.1),
+            "PWL(0 0 19n 0 19.1n 1 59n 1 59.1n 0 79n 0 79.1n 1)",
+        )
+
+    def test_ramp_time_is_the_argument(self):
+        self.assertEqual(klt_bench.pwl([(0.0, 0), (19.0, 1)], 0.25), "PWL(0 0 19n 0 19.25n 1)")
+
+    def test_times_use_g_formatting(self):
+        self.assertEqual(klt_bench.pwl([(0.0, 0), (6.5, 1), (1e2, 0)], 0.1), "PWL(0 0 6.5n 0 6.6n 1 100n 1 100.1n 0)")
 
 
 class BaseRequestTest(unittest.TestCase):

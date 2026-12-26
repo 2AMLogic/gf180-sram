@@ -73,6 +73,7 @@ from klt_bench import (  # noqa: E402
     grade_ops_corner,
     matrix_keys,
     measurement_values,
+    pwl,
     q_probes,
     refuse_repeated_corners,
     report_label,
@@ -201,20 +202,6 @@ def timing(tag: str) -> dict:
     return {"rises": rises, "setups": setups, "samples": samples, "end": t}
 
 
-def pwl(values, rises, setups, vdd="1") -> str:
-    """`pulse.pwl` with per-cycle edge and setup times: values is a list of
-    0/1 per op -> PWL string, changing at rise(i) - setup(i)."""
-    pts = [f"0 {vdd if values[0] else 0}"]
-    prev = values[0]
-    for i, v in enumerate(values[1:], 1):
-        if v != prev:
-            t = rises[i] - setups[i]
-            pts.append(f"{t:g}n {vdd if prev else 0}")
-            pts.append(f"{t + TRISE:g}n {vdd if v else 0}")
-            prev = v
-    return "PWL(" + " ".join(pts) + ")"
-
-
 def clk_card(rises, highs) -> str:
     """The `V1CLK` card: render_body's format per cycle, no points for a cycle
     without a pulse."""
@@ -258,7 +245,11 @@ def wlen_measures(tag: str) -> list[dict]:
 
 def body(tag: str) -> str:
     """The klt sim circuit BODY of one variant: smoke.py's `render_body()`
-    with the V1CLK card replaced by this variant's per-cycle clock."""
+    with the V1CLK card replaced by this variant's per-cycle clock.
+
+    Each input changes at `rises[i] - setups[i]`, the time `timing()` gives
+    cycle i. A cycle without an edge has no such time, and no input changes
+    in one (pinned by the offline test), so its breakpoint carries 0."""
     ops = ops_of(tag)
     tm = timing(tag)
     highs = [h for h, _ in schedule(tag)]
@@ -274,7 +265,8 @@ def body(tag: str) -> str:
         "* Derived stimulus constants per cycle (pulse.py's rule):",
         "* SETUP = min(6, low - 1), SAMPLE = min(high, 10) - 1 (ns).",
     ]
-    stimulus = {s: pwl(v, tm["rises"], tm["setups"]) for s, v in op_bits(ops).items()}
+    changes = [0.0] + [r - s if r is not None else 0.0 for r, s in zip(tm["rises"][1:], tm["setups"][1:])]
+    stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(ops).items()}
     text = render_body(banner, stimulus, [r for r in tm["rises"] if r is not None], NORMAL, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL)
     lines = text.split("\n")
     idx = [k for k, line in enumerate(lines) if line.startswith("V1CLK ")]

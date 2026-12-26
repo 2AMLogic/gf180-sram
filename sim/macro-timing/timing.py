@@ -88,6 +88,7 @@ from klt_bench import (  # noqa: E402
     level,
     matrix_keys,
     measurement_values,
+    pwl,
     q_probes,
     read_word,
     report_label,
@@ -486,18 +487,6 @@ def signals(dk: Deck) -> dict[str, list[tuple[float, int]]]:
     return {s: [(0.0, init[s])] + e for s, e in ev.items()}
 
 
-def pwl(bps: list[tuple[float, int]]) -> str:
-    pts = []
-    cur = bps[0][1]
-    pts.append(f"0 {cur}")
-    for t, v in bps[1:]:
-        if v != cur:
-            pts.append(f"{t:g}n {cur}")
-            pts.append(f"{t + TRISE:g}n {v}")
-            cur = v
-    return "PWL(" + " ".join(pts) + ")"
-
-
 def gen_klt(dk: Deck) -> str:
     """klt sim circuit BODY: smoke.py's `render_body()` under this deck's
     banner and stimulus, on the rows its own cycles address."""
@@ -532,7 +521,7 @@ def gen_klt(dk: Deck) -> str:
         "* Same reduced array (two populated rows, 20 fF bit-line stand-in) and the",
         "* same 0.1 ns linear input ramps as sim/macro-smoke.",
     ]
-    stimulus = {s: pwl(bps) for s, bps in signals(dk).items()}
+    stimulus = {s: pwl(bps, TRISE) for s, bps in signals(dk).items()}
     return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, dut_include=DUT_INCLUDE, ops=dk.ops, **clkq)
 
 
