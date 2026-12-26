@@ -19,7 +19,8 @@ One input rule and one replay (#839): a report repeating a corner_id is
 refused by both entry points whatever the row order (DuplicateCornerRowTest),
 and the nine COMMITTED reports of the recorded sweep -- real evidence, read
 offline, not stubs -- still fold to the 27 minimum rows their record states
-(CommittedSweepReplayTest).
+(CommittedSweepReplayTest), each report file read exactly once per grade-set
+run (#1049).
 
 Run: python3 sim/lib/test_min_clock_pulse.py   (or via `npm run test`)
 """
@@ -34,6 +35,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -338,6 +340,27 @@ class FoldAxisTest(unittest.TestCase):
         display, note = pulse.fold_axis(s, grid)
         self.assertEqual(display, "OPEN")
         self.assertIn("unmeasured", note)
+
+
+class ParseReportTest(unittest.TestCase):
+    """`parse_report` is the one reader of a variant report (#1049): the
+    decoded report or a path to it yields the variant tag, the bit-line load
+    and the decoded rows from a single read, and a report of another bench
+    is refused."""
+
+    def test_both_input_kinds_yield_tag_load_and_report(self):
+        for suffix, load in (("", "20ff"), ("_blload", "layout")):
+            rep = fixture("h10_l10")
+            rep["netlist"]["path"] = rep["netlist"]["path"].replace(".klt.spice", f"{suffix}.klt.spice")
+            self.assertEqual(pulse.parse_report(rep), ("h10_l10", load, rep))
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "report.json"
+                path.write_text(json.dumps(rep))
+                self.assertEqual(pulse.parse_report(path), ("h10_l10", load, rep))
+
+    def test_a_report_of_another_bench_is_refused(self):
+        with self.assertRaises(ValueError):
+            pulse.parse_report({"netlist": {"path": "x/tb_other.klt.spice"}, "corners": []})
 
 
 class FixtureGradingTest(unittest.TestCase):
@@ -685,6 +708,20 @@ class DuplicateCornerRowTest(unittest.TestCase):
         self.assertIs(pulse.DuplicateCornerError, klt_bench.DuplicateCornerError)
         self.assertIs(pulse.refuse_repeated_corners, klt_bench.refuse_repeated_corners)
 
+    def test_a_mixed_load_set_is_refused_on_its_loads_even_with_a_repeated_corner(self):
+        """The loads are compared over every parsed report before any corner
+        is graded (#1049): the mix is the one error -- exit 1, that single
+        ERROR line, nothing on stdout -- whichever position the mixed report
+        holds, although it also repeats a corner id."""
+        mixed = fixture(self.VARIANT)
+        mixed["netlist"]["path"] = mixed["netlist"]["path"].replace(".klt.spice", "_blload.klt.spice")
+        mixed["corners"].append(self.row("h08_l10", self.CID))
+        others = [fixture(tag) for tag in SCENARIOS if tag != self.VARIANT]
+        for argv in (others + [mixed], [mixed] + others):
+            code, out, err = captured(pulse.grade_set, argv)
+            self.assertEqual((code, out), (1, ""))
+            self.assertEqual(err.splitlines(), ["ERROR: reports mix bit-line loads: ['20ff', 'layout']"])
+
     def test_one_corner_debug_report_is_still_valid(self):
         """The README's single-corner debug probe: a report with ONE corner row
         is short, not repeated, and grades as before -- alone under check-klt,
@@ -737,6 +774,14 @@ class CommittedSweepReplayTest(unittest.TestCase):
         self.assertEqual(len(recorded), 27)
         self.assertEqual(replayed, recorded)
         self.assertIn("RESULT: grade-set over 27 corners x 9 variants", out)
+
+    def test_each_committed_report_is_read_once(self):
+        """grade-set reads each of the nine report files exactly once (#1049):
+        nine `Path.read_text` calls, one per report, and nothing else read."""
+        reports = sorted((REPO / "sim/min-clock-pulse/corners" / self.RECORD_ID).glob(f"*/{self.REPORT_NAME}"))
+        with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read:
+            captured(pulse.grade_set, reports)
+        self.assertEqual(sorted(call.args[0] for call in read.call_args_list), reports)
 
 
 class CommittedRefreshReplayTest(CommittedSweepReplayTest):
