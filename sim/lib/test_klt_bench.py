@@ -53,10 +53,20 @@ counts wrong bits by direction off the rows (bl_load.py) leaves exactly the
 bits out of its counts that the verdict leaves out of `bad`, without rebuilding
 a word to find them; `OpsWordsTest` pins the mask beside `unmeasured_bits`.
 
+Since #1043 it owns the guard behind a repeated-corner refusal too
+(`refuse_repeated_corners`, `DuplicateCornerError`), which the min-clock-pulse
+and clock-pattern graders each counted for themselves:
+`DuplicateCornerGuardTest` pins that it counts the raw `corner_id` string --
+never the numeric axes `index_corners` joins on, so two labels at one corner
+pass and one label on two corners is a repeat -- that a short report passes,
+and that every repeated id is raised with its row count and printed on stderr.
+
 Run: python3 sim/lib/test_klt_bench.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import math
 import sys
 import unittest
@@ -683,6 +693,57 @@ class ReportLabelTest(unittest.TestCase):
         self.assertEqual(klt_bench.report_label("ff", 2.97, -40.5), "ff/2.970V/-40.5C")
         self.assertEqual(klt_bench.report_label("ff", 2.97, -40.0), "ff/2.970V/-40C")
         self.assertEqual(klt_bench.report_label(*klt_bench.corner_key(axis_corner("tt", 3.3, 25.75))), "tt/3.300V/25.75C")
+
+
+class DuplicateCornerGuardTest(unittest.TestCase):
+    """The one-row-per-corner_id guard the clock graders share (#1043, the
+    rule of #839): counted on the raw label a verdict map is keyed by, never
+    on the numeric axes `index_corners` groups by."""
+
+    def refusal(self, tag: str, corners: list) -> klt_bench.DuplicateCornerError:
+        with self.assertRaises(klt_bench.DuplicateCornerError) as ctx:
+            klt_bench.refuse_repeated_corners(tag, corners)
+        return ctx.exception
+
+    def test_counts_the_raw_corner_id_not_the_numeric_axes(self):
+        """One label on two rows is a repeat whatever axes the rows carry, and
+        two labels at one corner are not a repeat: the guard reads the key a
+        verdict map collapses on, which is not `corner_key`."""
+        same_label = [
+            axis_corner("tt", 3.3, 25, corner_id="tt/3.300V/25C"),
+            axis_corner("ss", 3.63, 125, corner_id="tt/3.300V/25C"),
+        ]
+        self.assertEqual(len(klt_bench.index_corners(same_label)), 2)
+        self.assertEqual(self.refusal("h06_l10", same_label).repeated, {"tt/3.300V/25C": 2})
+        two_labels = [axis_corner("tt", 3.3, 25, corner_id=c) for c in ("tt/3.300V/25C", "tt_25c_3.30v")]
+        self.assertEqual(klt_bench.index_corners(two_labels), {("tt", 3.3, 25): two_labels})
+        self.assertIsNone(klt_bench.refuse_repeated_corners("h06_l10", two_labels))
+
+    def test_each_id_on_one_row_passes_however_short_the_report(self):
+        rows = [axis_corner("tt", 3.3, 25, corner_id=c) for c in ("ff/2.970V/-40C", "tt/3.300V/25C", "ss/3.630V/125C")]
+        for corners in (rows, rows[:1], []):
+            with self.subTest(rows=len(corners)):
+                self.assertIsNone(klt_bench.refuse_repeated_corners("h10_l10", corners))
+
+    def test_every_repeated_id_is_raised_with_its_row_count(self):
+        ff, tt, ss = (axis_corner("tt", 3.3, 25, corner_id=c) for c in ("ff_-40c_2.97v", "tt_25c_3.30v", "ss_125c_3.63v"))
+        e = self.refusal("h06_l10", [ff, tt, ss, tt, ff, ff])
+        self.assertIsInstance(e, ValueError)
+        self.assertEqual((e.tag, e.repeated), ("h06_l10", {"ff_-40c_2.97v": 3, "tt_25c_3.30v": 2}))
+
+    def test_print_errors_names_each_repeated_id_in_order_and_returns_1(self):
+        ff, tt = axis_corner("tt", 3.3, 25, corner_id="ff_-40c_2.97v"), axis_corner("tt", 3.3, 25, corner_id="tt_25c_3.30v")
+        e = self.refusal("h06_l10", [tt, ff, tt, ff, ff])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(e.print_errors(), 1)
+        self.assertEqual(
+            err.getvalue().splitlines(),
+            [
+                "ERROR: h06_l10: corner ff_-40c_2.97v appears 3 times in one report (one row per corner)",
+                "ERROR: h06_l10: corner tt_25c_3.30v appears 2 times in one report (one row per corner)",
+            ],
+        )
 
 
 if __name__ == "__main__":

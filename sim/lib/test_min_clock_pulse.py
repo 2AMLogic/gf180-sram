@@ -41,6 +41,7 @@ sys.path.insert(0, str(LIB.parent / "macro-smoke"))
 sys.path.insert(0, str(LIB.parent / "min-clock-pulse"))
 
 import corner_matrix as cm  # noqa: E402
+import klt_bench  # noqa: E402
 import pulse  # noqa: E402
 import smoke  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
@@ -676,6 +677,13 @@ class DuplicateCornerRowTest(unittest.TestCase):
             pulse.grade_report(rep)
         self.assertEqual(ctx.exception.tag, self.VARIANT)
         self.assertEqual(ctx.exception.repeated, {self.CID: 2})
+
+    def test_the_refusal_is_the_shared_exception(self):
+        """`pulse.DuplicateCornerError` is klt_bench's own class, imported
+        (#1043): the guard and its refusal are the clock-pattern grader's
+        too, and this suite keeps catching it by its pulse name."""
+        self.assertIs(pulse.DuplicateCornerError, klt_bench.DuplicateCornerError)
+        self.assertIs(pulse.refuse_repeated_corners, klt_bench.refuse_repeated_corners)
 
     def test_one_corner_debug_report_is_still_valid(self):
         """The README's single-corner debug probe: a report with ONE corner row
