@@ -56,7 +56,9 @@ rule that must catch it:
   under another heading supplies no citation (#731);
 * the generator and the timing renderer take the pulse record's rows from
   one reader, ``sim/lib/record_markdown.py``: the table under another
-  heading supplies none to either (#772);
+  heading supplies none to either (#772), and the record's table headers and
+  section titles are that module's objects in both, never a copy on either
+  side (#1052);
 * the cell ``area`` is the delivered LEF's ``SIZE`` read through the one LEF
   reader, ``views/lef_syntax.py`` (issue #901): the real ``--lef`` option
   writes the same 28 files, byte for byte, from a copy whose ``SIZE`` is
@@ -163,6 +165,7 @@ import check_liberty_sta as st  # noqa: E402
 import gen_liberty as gl  # noqa: E402
 import lef_syntax  # noqa: E402
 import liberty_corner as lc  # noqa: E402
+import record_markdown as rm  # noqa: E402
 
 TIMING = ROOT / gl.TIMING_RECORD
 FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
@@ -2018,6 +2021,24 @@ class GeneratorTest(Scratch):
             with self.subTest(heading=heading):
                 pulse = self.rewritten(PULSE, [(header, f"{heading}\n\n{header}")])
                 self.assert_fails(TIMING, pulse, "Result: no markdown table")
+
+    def test_record_headings_are_the_shared_ones(self):
+        """The record's table headers and section titles have one owner,
+        ``sim/lib/record_markdown.py`` (#1052): the generator holds the very
+        objects the timing renderer heads its tables and sections with, so a
+        column renamed on one side cannot leave the other reading the old
+        shape. The checker keeps its own two table headers (#731): a wrong
+        read must not be able to agree with itself."""
+        for name in (
+            "CLKQ_HEAD",
+            "SLEW_HEAD",
+            "PULSE_REUSE_HEAD",
+            "PULSE_REUSE_SECTION",
+            "EXERCISED_SECTION",
+        ):
+            self.assertIs(getattr(gl, name), getattr(rm, name), name)
+        self.assertIsNot(cl.CLKQ_HEAD, gl.CLKQ_HEAD)
+        self.assertIsNot(cl.SLEW_HEAD, gl.SLEW_HEAD)
 
 
 class CornerNameTest(Scratch):
