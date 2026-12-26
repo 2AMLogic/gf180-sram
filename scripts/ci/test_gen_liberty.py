@@ -19,7 +19,9 @@ rule that must catch it:
 * the Liberty files are written at the coverage report's own paths: the output
   loop has no filename template of its own, so the report never names a file
   the run did not write, and a corner that stops shipping leaves no stale
-  file (#709);
+  file (#709); each file's corner metadata is its coverage entry's own too,
+  so a partner changed in the report after it is built is the partner the
+  file's comment names (#1078);
 * the corner matrix is materialized once per record table -- one ordered id
   list per timing table, one numeric-axes lookup per pulse table -- and never
   once per row (#603);
@@ -1659,14 +1661,20 @@ class GeneratorTest(Scratch):
         """The output loop walks the coverage report's own `shipped` entries:
         each Liberty file is written at its entry's `file` path, so a changed
         filename template moves the files and the report together instead of
-        leaving the report naming files the run never wrote (#709)."""
+        leaving the report naming files the run never wrote (#709); and the
+        file's corner metadata is its entry's own too: a partner changed in
+        the report after it is built is the partner the file's comment names,
+        beside the entry's corner name, id and supply (#1078)."""
         built = gl.coverage_report
+        partner = "`tt_025C_3v50` (+20 mV)"
 
         def renamed(*args) -> dict:
             report = built(*args)
             for entry in report["shipped"]:
                 name = entry["liberty_corner"]
                 entry["file"] = f"{gl.LIB_SUBDIR}/{gl.MACRO}_{name}.lib"
+                if entry["corner_id"] == TT:
+                    entry["logic_library_partner"] = partner
             return report
 
         out = self.tmp / "renamed"
@@ -1691,6 +1699,19 @@ class GeneratorTest(Scratch):
             ),
             sorted(renamed_to),
         )
+        self.assertEqual(
+            [e["logic_library_partner"] for e in report["shipped"] if e["corner_id"] == TT],
+            [partner],
+        )
+        for entry in report["shipped"]:
+            with self.subTest(corner=entry["corner_id"]):
+                self.assertIn(
+                    f"Liberty timing view: {gl.MACRO}, corner {entry['liberty_corner']} "
+                    f"(gf180-sram issue #200). sim/ corner id {entry['corner_id']}, "
+                    f"supply {entry['nom_voltage_v']} V. "
+                    f"Logic-library partner: {entry['logic_library_partner']}.",
+                    decoded_header((out / entry["file"]).read_text()),
+                )
 
     def test_a_corner_that_stops_shipping_leaves_no_stale_file(self):
         """A run into a directory an earlier run filled removes every Liberty

@@ -140,7 +140,6 @@ from design import check_macro_pins  # noqa: E402
 from lef_syntax import LefError, parse_lef  # noqa: E402
 from liberty_corner import (  # noqa: E402
     CornerTableError,
-    corner_parts,
     corner_table,
     liberty_corner,
 )
@@ -1075,20 +1074,23 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
 
 
 def header_lines(
-    cid: str, partner: str, provenance: dict, sources: dict, d_zero: bool = False
+    entry: dict, provenance: dict, sources: dict, d_zero: bool = False
 ) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it.
-    `sources` is the coverage report's own citation of each record, so the
-    header names the records the run read (issue #940). `d_zero` says whether
-    this corner carries the `arc_d_zero` brackets: the `D` polarities a reader
-    gets a check for are stated as the file has them."""
+    `entry` is the shipped coverage entry the file is written from: its
+    `corner_id`, `liberty_corner`, `nom_voltage_v` and `logic_library_partner`
+    name the corner here by the fields the filename and the library group are
+    written from (#1078). `sources` is the coverage report's own citation of
+    each record, so the header names the records the run read (issue #940).
+    `d_zero` says whether this corner carries the `arc_d_zero` brackets: the
+    `D` polarities a reader gets a check for are stated as the file has them."""
     # Percent-encode filesystem bytes for the ASCII comment. The raw paths
     # in the coverage report remain usable for opening the records.
     citations = {
         role: quote_from_bytes(os.fsencode(path)) for role, path in sources.items()
     }
-    vdd = corner_parts(cid)[2]
+    vdd = entry["nom_voltage_v"]
     d_use = (
         "D carries both polarities: its setup is checked for a rise and for a fall into the edge, its hold "
         "for a fall and for a rise out of it. Only the polarity a deck exercised carries a constraint "
@@ -1102,8 +1104,9 @@ def header_lines(
         "coverage report"
     )
     paragraphs = [
-        f"Liberty timing view: {MACRO}, corner {liberty_corner(cid)} (gf180-sram issue #200). "
-        f"sim/ corner id {cid}, supply {vdd} V. Logic-library partner: {partner}.",
+        f"Liberty timing view: {MACRO}, corner {entry['liberty_corner']} (gf180-sram issue #200). "
+        f"sim/ corner id {entry['corner_id']}, supply {vdd} V. "
+        f"Logic-library partner: {entry['logic_library_partner']}.",
         "Source of every number (append-only evidence; nothing is re-simulated or extrapolated here): "
         f"{citations['timing_record']} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
@@ -1175,23 +1178,22 @@ def render_timing(
 
 
 def render_liberty(
-    cid: str,
-    tables: list[dict],
-    area: str,
-    partner: str,
-    provenance: dict,
-    widths: dict[str, int],
-    sources: dict,
+    entry: dict, area: str, provenance: dict, widths: dict[str, int], sources: dict
 ) -> str:
-    corner = liberty_corner(cid)
-    _process, temp, vdd = corner_parts(cid)
+    """The Liberty text of one shipped coverage entry: the library and its
+    operating conditions are named by the entry's `liberty_corner` at the
+    entry's own `nom_temperature_c` and `nom_voltage_v`, the tables are its
+    `tables`, and the header is :func:`header_lines` of the same entry, so
+    the file states the corner its coverage entry does (#1078)."""
+    corner = entry["liberty_corner"]
+    temp, vdd = entry["nom_temperature_c"], entry["nom_voltage_v"]
+    tables = entry["tables"]
     out = (
         ["/*"]
         + [
             f" * {line}" if line else " *"
             for line in header_lines(
-                cid,
-                partner,
+                entry,
                 provenance,
                 sources,
                 any(D_ZERO_DECK in t["deck"] for t in tables),
@@ -1316,7 +1318,7 @@ def coverage_report(
             shipped.append(
                 {
                     **base,
-                    "file": f"{LIB_SUBDIR}/{MACRO}__{liberty_corner(cid)}.lib",
+                    "file": f"{LIB_SUBDIR}/{MACRO}__{base['liberty_corner']}.lib",
                     "tables": tables[cid],
                     "unmeasured": unmeasured_tables(unmeasured.get(cid)),
                 }
@@ -1372,14 +1374,17 @@ def generate_views(
     written and the summary line the CLI prints, whose counts are the report's
     own, never read back from the file. The coverage report is built first, in
     memory: each shipped corner's tables are built once into its entry, and
-    that entry's own `file` path and `tables` are what its Liberty file is
-    written from, so the report never names a file the run did not write.
-    `d_zero` is the `arc_d_zero` record (the committed one when not given):
-    a shipped corner takes its two brackets from a clean PASS row there and
-    is listed as not carrying them otherwise. The four characterization
-    records are resolved once (:func:`resolve_records`): each is read from
-    that path and cited by it, and the coverage report's `sources` is the one
-    set of citations every Liberty header is written from (issue #940)."""
+    that entry is what its Liberty file is written from -- its `file` path,
+    its `tables`, and the corner name, nominal temperature and voltage and
+    partner its header and library group state -- so the report never names a
+    file the run did not write and no file states a corner its entry does
+    not (#1078). `d_zero` is the `arc_d_zero` record (the committed one when
+    not given): a shipped corner takes its two brackets from a clean PASS row
+    there and is listed as not carrying them otherwise. The four
+    characterization records are resolved once (:func:`resolve_records`):
+    each is read from that path and cited by it, and the coverage report's
+    `sources` is the one set of citations every Liberty header is written
+    from (issue #940)."""
     interface = interface_mapping(interface_path)
     records = resolve_records(timing, pulse, slew, d_zero)
     sources = {role: citation(record) for role, record in records.items()}
@@ -1406,18 +1411,9 @@ def generate_views(
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for entry in coverage["shipped"]:
-        cid = entry["corner_id"]
         path = out_dir / entry["file"]
         path.write_text(
-            render_liberty(
-                cid,
-                entry["tables"],
-                area,
-                interface[cid]["partner"],
-                provenance,
-                widths,
-                coverage["sources"],
-            )
+            render_liberty(entry, area, provenance, widths, coverage["sources"])
         )
         written.append(path)
     for stale in lib_dir.glob(f"{MACRO}__*.lib"):
