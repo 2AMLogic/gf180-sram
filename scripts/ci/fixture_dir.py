@@ -22,10 +22,13 @@ scripts/ci/run_python_tests.py.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
+import unittest
 from pathlib import Path
 
 
@@ -54,3 +57,47 @@ def exec_capable_dir(suite: str, prefix: str, guarded: str) -> Path:
     raise RuntimeError(
         f"{suite}: no exec-capable directory for the tool stubs "
         f"(tried TMPDIR, /tmp, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); {guarded} was NOT run")
+
+
+class StubToolCase(unittest.TestCase):
+    """Scratch tree and logged Python tool stubs for the runner tests."""
+
+    def set_up_tree(self, suite, prefix, guarded):
+        tmp = exec_capable_dir(suite, prefix, guarded)
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.tree = tmp / "tree"
+
+    def install_stubs(self, stub, names, **expected_probe_fields):
+        self.bin = self.tree.parent / "bin"
+        self.bin.mkdir()
+        stub = stub.replace("{python}", sys.executable)
+        for name in names:
+            path = self.bin / name
+            path.write_text(stub)
+            path.chmod(0o755)
+
+        self.log = self.tree.parent / "calls.log"
+        self.log.write_text("")
+        # Some stubs reject "probe" after logging it. The log proves which tool ran.
+        subprocess.run([str(self.bin / "klt"), "probe"], env=self.env(), capture_output=True,
+                       check=False)
+        expected = {**expected_probe_fields, "tool": "klt", "argv": ["probe"]}
+        self.assertEqual(self.calls(), [expected],
+                         "the klt stub did not execute from the fixture directory; "
+                         "a PATH lookup would reach the real tool")
+
+    def env(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
+        env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
+        env["TMPDIR"] = str(self.tree.parent)
+        return env
+
+    def records(self):
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def calls(self):
+        return [rec for rec in self.records() if "tool" in rec]
+
+    def under_sim(self):
+        return sorted(p.relative_to(self.tree).as_posix()
+                      for p in (self.tree / "sim").rglob("*") if p.is_file())
