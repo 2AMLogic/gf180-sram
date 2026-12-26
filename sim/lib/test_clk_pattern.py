@@ -512,32 +512,20 @@ class TestDecisionRecordSetupHold(unittest.TestCase):
         self.assertIn(span, answer)
         self.assertIn(span, section)
 
-    def test_clock_truncated_corners_match_the_record(self):
-        """Section 3 names exactly the corners whose `wl_en` pulse reaches the
-        `CLK` fall, by the pair record's own rise and width columns."""
-        evidence = REPO / "sim/clk-pattern/records/20261226-022308-4771ff4c.md"
-        result = read_sections(evidence.read_text(), evidence.name)["Result"]
-        header, *rows = table_rows(result, evidence.name)
-        col = header.index
-        reaching = {}
-        for row in rows[:27]:
-            high = float(row[col("stated pair (high, low)")].split("/")[0])
-            rise = float(row[col("`CLK` rise to `wl_en` rise (ns)")].split("..")[0])
-            width = float(row[col("shortest `wl_en` (ns)")])
-            end = round(rise + width, 2)
-            if end >= high:
-                self.assertIn("FAIL", row[col("verdict")])
-                reaching[row[col("Corner")].strip("`")] = [f"{high:g}", f"{rise:.2f}", f"{width:.2f}", f"{end:.2f}"]
+    def test_far_cell_margin_matches_its_record(self):
+        """Section 3 anchors the 2 ns at the far cell with the numbers the
+        `sim/wordline-rc` record states."""
+        name = "sim/wordline-rc/records/20261222-102543-e0cb0aa8.md"
+        evidence = (REPO / name).read_text()
+        worst = re.search(r"Minimum floor-pulse WTV: ([\d.]+) V at `ss_125c_2\.97v`", evidence)
+        self.assertIn("27/27 corners PASS", evidence)
 
         decision = (REPO / "spec/clock-pulse-bound-decision.md").read_text()
         section = decision.split("## 3. The wordline pulse", 1)[1].split("## 4.", 1)[0]
-        stated = {}
-        for line in section.splitlines():
-            cells = [c.strip() for c in line.strip("|").split("|")]
-            if len(cells) > 1 and cells[0].startswith(("`ff/", "`tt/", "`ss/")):
-                stated[cells[0].strip("`")] = cells[1:]
-        self.assertEqual(len(reaching), 4)
-        self.assertEqual(stated, reaching)
+        section = " ".join(section.split())
+        self.assertIn(name, section)
+        self.assertIn("27 of 27 corners", section)
+        self.assertIn(f"{worst.group(1)} V at `ss/125C/2.97V`", section)
 
     def test_cited_records_exist(self):
         """Every `sim/**/records/<id>.md` the decision record cites is committed."""

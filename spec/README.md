@@ -149,7 +149,8 @@ Ratified spec and decision records for this block.
   of 27 corners at the layout-derived load (`sim/clk-pattern`), so the pair
   is not a bound there and 8 ns / 6 ns is no one bound for every corner. The
   wordline pulse at the stated pairs is above the write margin's 2 ns at
-  every corner. States that the Liberty `setup_rising` / `hold_rising` arcs
+  every corner (the margin also holds at the far cell, `sim/wordline-rc`);
+  the cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
   are the input timing bound, with the unconstrained polarities and
   measurement limits listed. The timing views are not signoff-usable for the
   four unconstrained polarities, and state no minimum period, so the
