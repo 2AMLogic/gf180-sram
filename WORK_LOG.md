@@ -13,6 +13,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-26
 
+- **PR #1072**: refactor(views): reuse the flattened Poly2 region in the antenna measurement
+- **PR #1069**: refactor(sim): share one check() and test runner across the sim/lib test scripts
+- **Issue #1070** (closed): Reuse the flattened Poly2 region in the macro antenna measurement
+- **Issue #1067** (closed): Share one check() and test runner across the six sim/lib test scripts that copy them
 - **PR #1068**: refactor(sim): read the access-power grader's corner matrix once
 - **PR #1065**: feat(views): carry the macro pins' antenna areas in the LEF, measured on the GDS (#1059)
 - **PR #1063**: refactor(sim): derive the clock-pattern grader's expected wl_en names once per report
