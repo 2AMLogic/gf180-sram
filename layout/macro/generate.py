@@ -357,10 +357,9 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     Y_STRIP_BOT, Y_CTRL_TOP, YA, Y_B = g["Y_STRIP_BOT"], g["Y_CTRL_TOP"], g["YA"], g["Y_B"]
     ctrl_w, cd_w, cd_h, wl_y = g["ctrl_w"], g["cd_w"], g["cd_h"], g["wl_y"]
     AL_END = round(XLB + AW, 3)               # left cells end (= left band end)
-    L2 = L_M2_LBL
 
-    def pin_of(block, name, lp=L2, edge=None):
-        hits = [(x, y) for (l, n, x, y) in lab[block] if n == name and l == lp]
+    def pin_of(block, name, edge=None):
+        hits = [(x, y) for (l, n, x, y) in lab[block] if n == name and l == L_M2_LBL]
         if edge is not None:
             top = cells[block].dbbox().top
             hits = [(x, y) for x, y in hits if (y > top - 2.0) == (edge == "top")]
