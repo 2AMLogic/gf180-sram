@@ -14,8 +14,9 @@ fixture result is a measurement. Pinned:
   describes, every sampled op has a probe inside its own high phase, and no
   input transition leaves the low phase before its edge;
 - gen-klt regenerates the committed bodies and requests byte for byte;
-- the grader: PASS / FAIL / OPEN, a repeated corner_id refused (#839), and
-  `fold-pairs` reporting a corner whose stated pair was not run as MISSING.
+- the grader: PASS / FAIL / OPEN, a repeated corner_id refused (#839) by
+  the guard it shares with pulse.py (#1043), and `fold-pairs` reporting a
+  corner whose stated pair was not run as MISSING.
 
 Run: python3 sim/lib/test_clk_pattern.py   (or via `npm run test`)
 """
@@ -29,6 +30,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -39,6 +41,7 @@ sys.path.insert(0, str(LIB.parent / "clk-pattern"))
 import pattern  # noqa: E402
 import pulse  # noqa: E402
 import smoke  # noqa: E402
+import klt_bench  # noqa: E402
 from klt_bench import matrix_keys, report_label  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
@@ -285,6 +288,25 @@ class GraderTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertNotIn("RESULT:", out)
         self.assertIn("appears 2 times", err.getvalue())
+
+    def test_each_clock_grader_refuses_through_the_shared_guard(self):
+        """Neither clock grader counts ids of its own: each refusal is
+        `klt_bench.refuse_repeated_corners` (#1043), called before any row is
+        graded, so these bare repeated rows never reach an OPS walker."""
+        repeated = [{"corner_id": "ff_-40c_2.97v"}] * 2
+        for module, path, tag in (
+            (pulse, "sim/min-clock-pulse/testbench/tb_min_clk_h06_l10.klt.spice", "h06_l10"),
+            (pattern, "sim/clk-pattern/testbench/tb_clkpat_idle.klt.spice", "idle"),
+        ):
+            with self.subTest(grader=module.__name__):
+                self.assertIs(module.refuse_repeated_corners, klt_bench.refuse_repeated_corners)
+                self.assertIs(module.DuplicateCornerError, klt_bench.DuplicateCornerError)
+                sentinel = klt_bench.DuplicateCornerError(tag, {})
+                with patch.object(module, "refuse_repeated_corners", side_effect=sentinel) as guard:
+                    with self.assertRaises(klt_bench.DuplicateCornerError) as ctx:
+                        module.grade_report({"netlist": {"path": path}, "corners": repeated})
+                guard.assert_called_once_with(tag, repeated)
+                self.assertIs(ctx.exception, sentinel)
 
     def test_check_klt_uses_each_variants_ops(self):
         rep = fixture("idle", {"tt/3.300V/25C": "P"})

@@ -81,16 +81,22 @@ import hashlib
 import json
 import re
 import sys
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
-# The request skeleton and the Q-word grading rule (#388) have a single
-# owner, sim/lib/klt_bench.py; its `corners` block is in turn derived from
-# the ratified matrix's own owner, sim/lib/corner_matrix.py (#331), exactly
-# as sim/macro-smoke/smoke.py does.
-from klt_bench import base_request, grade_ops_corner, q_probes  # noqa: E402
+# The request skeleton, the Q-word grading rule (#388) and the one-row-per-
+# corner_id guard (#839, #1043) have a single owner, sim/lib/klt_bench.py;
+# its `corners` block is in turn derived from the ratified matrix's own
+# owner, sim/lib/corner_matrix.py (#331), exactly as sim/macro-smoke/smoke.py
+# does.
+from klt_bench import (  # noqa: E402
+    DuplicateCornerError,
+    base_request,
+    grade_ops_corner,
+    q_probes,
+    refuse_repeated_corners,
+)
 
 # The stimulus data and helpers shared with the 10/10 ns baseline are
 # imported, not copied (the sim/access-power/access_power.py pattern, #394):
@@ -257,25 +263,6 @@ def grade_corner(corner) -> dict:
     return v
 
 
-class DuplicateCornerError(ValueError):
-    """One variant report carries the same corner_id on more than one row
-    (#839). `repeated` maps each such id to its row count."""
-
-    def __init__(self, tag: str, repeated: dict):
-        self.tag, self.repeated = tag, repeated
-        super().__init__(f"{tag}: corner_id on more than one row: {sorted(repeated)}")
-
-    def print_errors(self) -> int:
-        """Print one ERROR line per repeated id to stderr; return exit code 1."""
-        for cid, n in sorted(self.repeated.items()):
-            print(
-                f"ERROR: {self.tag}: corner {cid} appears {n} times in one report"
-                " (one row per corner)",
-                file=sys.stderr,
-            )
-        return 1
-
-
 TB_NAME = re.compile(r"tb_min_clk_(h\d+_l\d+)(_blload)?\.klt\.spice")
 
 
@@ -295,16 +282,15 @@ def grade_report(report) -> tuple[str, dict]:
     keyed by corner_id, so a repeat would silently keep its LAST row and the
     grade would follow row order -- e.g. a merge of partial collections that
     added a row instead of replacing one. This is where the raw rows are
-    first read, so the repeat is refused here (DuplicateCornerError), whether
-    the rows conflict or are identical: nothing downstream can see it (#839).
-    A report with fewer corners -- a one-corner debug probe -- is valid."""
+    first read, so the repeat is refused here (`klt_bench.refuse_repeated_corners`,
+    raising DuplicateCornerError), whether the rows conflict or are identical:
+    nothing downstream can see it (#839). A report with fewer corners -- a
+    one-corner debug probe -- is valid."""
     rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
     m = TB_NAME.search(rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a min-clock-pulse variant: {rep.get('netlist')}")
-    rows = Counter(c["corner_id"] for c in rep["corners"])
-    if repeated := {cid: n for cid, n in rows.items() if n > 1}:
-        raise DuplicateCornerError(m.group(1), repeated)
+    refuse_repeated_corners(m.group(1), rep["corners"])
     return m.group(1), {c["corner_id"]: grade_corner(c) for c in rep["corners"]}
 
 

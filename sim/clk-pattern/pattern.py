@@ -61,22 +61,23 @@ import argparse
 import json
 import re
 import sys
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "min-clock-pulse"))
 from klt_bench import (  # noqa: E402
+    DuplicateCornerError,
     base_request,
     corners_block,
     grade_ops_corner,
     matrix_keys,
     measurement_values,
     q_probes,
+    refuse_repeated_corners,
     report_label,
 )
-from pulse import DuplicateCornerError, variant_tag  # noqa: E402
+from pulse import variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -362,12 +363,10 @@ def report_tag(rep: dict) -> str:
 
 def grade_report(report) -> tuple[str, dict]:
     """(variant_tag, {corner_id: verdict}) of one report; a repeated corner_id
-    is refused (pulse.py's rule, #839)."""
+    is refused by the shared guard before the map is built (#839)."""
     rep = load_report(report)
     tag = report_tag(rep)
-    rows = Counter(c["corner_id"] for c in rep["corners"])
-    if repeated := {cid: n for cid, n in rows.items() if n > 1}:
-        raise DuplicateCornerError(tag, repeated)
+    refuse_repeated_corners(tag, rep["corners"])
     verdicts = {}
     for c in rep["corners"]:
         v = grade_ops_corner(c, ops_of(tag))
