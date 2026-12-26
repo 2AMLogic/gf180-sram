@@ -34,6 +34,12 @@ timing renderer's reused width table and the Liberty generator's
 sweep moves both consumers with one edit and the generator's pulse-reuse
 equality check keeps holding between them.
 
+:data:`PULSE_RECORD_LAYOUT` pins the same sweep's record at the
+layout-derived bit-line load (#1010), which states the same widths (no row
+moved against :data:`PULSE_RECORD`) and is the record ``sim/clk-pattern``
+reads each corner's stated pair from at that load; the Liberty generators
+still read :data:`PULSE_RECORD`.
+
 :data:`CLKQ_HEAD`, :data:`SLEW_HEAD`, :data:`PULSE_REUSE_HEAD` and the section
 titles :data:`PULSE_REUSE_SECTION` and :data:`EXERCISED_SECTION` are the
 timing record's own headings, defined here once for the same two files
@@ -50,6 +56,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PULSE_RECORD = "sim/min-clock-pulse/records/20261222-123251-f385d44c.md"
+PULSE_RECORD_LAYOUT = "sim/min-clock-pulse/records/20261226-022307-4771ff4c.md"
 
 
 class RecordError(ValueError):

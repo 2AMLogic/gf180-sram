@@ -46,6 +46,7 @@ import pulse  # noqa: E402
 import smoke  # noqa: E402
 import klt_bench  # noqa: E402
 from klt_bench import matrix_keys, report_label  # noqa: E402
+from record_markdown import read_sections, table_rows  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
 REPO = find_repo_root(Path(__file__))
@@ -54,10 +55,10 @@ MACRO_SMOKE_BODY = REPO / "sim/macro-smoke/testbench/tb_macro_write_read.klt.spi
 ROW = re.compile(r"^\| `(?P<label>[^`]+)` \| (?P<high>[\d.]+) ns[^|]*\| `[^`]*` \| (?P<low>[\d.]+) ns[^|]*\| `[^`]*` \|$")
 
 
-def recorded_pairs() -> dict:
-    """label -> (high, low) from the committed record's Result table."""
+def recorded_pairs(record=MIN_PULSE_RECORD) -> dict:
+    """label -> (high, low) from a committed min-clock-pulse record's Result table."""
     pairs = {}
-    for line in MIN_PULSE_RECORD.read_text().splitlines():
+    for line in record.read_text().splitlines():
         m = ROW.match(line)
         if m:
             pairs[m["label"]] = (float(m["high"]), float(m["low"]))
@@ -80,37 +81,55 @@ def without_tail(text: str) -> list[str]:
 
 
 class StatedPairTest(unittest.TestCase):
+    LOADS = ("20ff", "layout")
+
     def test_matches_the_committed_record_row_by_row(self):
-        recorded = recorded_pairs()
-        self.assertEqual(len(recorded), 27)
-        for p, v, t in matrix_keys():
-            label = report_label(p, v, t)
-            self.assertEqual(pattern.stated_pair(label), recorded[label], label)
+        for load in self.LOADS:
+            record = REPO / pattern.PULSE_RECORDS[load]
+            recorded = recorded_pairs(record)
+            self.assertEqual(len(recorded), 27, load)
+            for p, v, t in matrix_keys():
+                label = report_label(p, v, t)
+                self.assertEqual(pattern.stated_pair(label, load), recorded[label], (load, label))
+        self.assertEqual(pattern.PULSE_RECORDS["20ff"], "sim/min-clock-pulse/records/20261222-123251-f385d44c.md")
 
     def test_pair_variants_partition_the_matrix(self):
-        labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
-        seen = []
-        for label in labels:
-            tag = pulse.variant_tag(*pattern.stated_pair(label))
-            self.assertIn(tag, pattern.PAIRS, label)
-            if tag != pattern.ENVELOPE:
-                seen.append(label)
-                self.assertIn(label, pattern.stated_corners(tag))
-        self.assertEqual(sorted(seen), sorted(set(seen)))
-        self.assertEqual(len(seen), 26)
-        self.assertEqual(pattern.stated_corners(pattern.ENVELOPE), ["ss/2.970V/125C"])  # its one tight corner; its request runs all 27
-        for tag, (high, low) in pattern.PAIRS.items():
-            self.assertEqual(tag, pulse.variant_tag(high, low))
-            for label in pattern.stated_corners(tag):
-                self.assertEqual(pattern.stated_pair(label), (high, low))
+        for load in self.LOADS:
+            labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
+            seen = []
+            for label in labels:
+                tag = pulse.variant_tag(*pattern.stated_pair(label, load))
+                self.assertIn(tag, pattern.PAIRS, (load, label))
+                if tag != pattern.ENVELOPE:
+                    seen.append(label)
+                    self.assertIn(label, pattern.stated_corners(tag, load), (load, label))
+            self.assertEqual(sorted(seen), sorted(set(seen)))
+            self.assertEqual(len(seen), 26, load)
+            self.assertEqual(pattern.stated_corners(pattern.ENVELOPE, load), ["ss/2.970V/125C"])  # its one tight corner; its request runs all 27
+            for tag, (high, low) in pattern.PAIRS.items():
+                self.assertEqual(tag, pulse.variant_tag(high, low))
+                for label in pattern.stated_corners(tag, load):
+                    self.assertEqual(pattern.stated_pair(label, load), (high, low))
 
     def test_requests_carry_the_stated_corners(self):
-        counts = {tag: len(pattern.request(tag)["corners"].get("units", [])) for tag in pattern.PAIRS}
-        self.assertEqual(counts, {"h06_l04": 20, "h04_l04": 2, "h08_l04": 4, "h08_l06": 27})
+        for load in self.LOADS:
+            counts = {tag: len(pattern.request(tag, load)["corners"].get("units", [])) for tag in pattern.PAIRS}
+            self.assertEqual(counts, {"h06_l04": 20, "h04_l04": 2, "h08_l04": 4, "h08_l06": 27}, load)
         for tag in ("phase", "idle"):
             block = pattern.request(tag)["corners"]
             n = len(block["process"]) * len(block["supply_v"]["vvdd"]) * len(block["temperature_c"])
             self.assertEqual(n, 27, tag)
+
+    def test_a_sentinel_width_is_no_pair(self):
+        """A record row whose width is a sentinel (`>= 14 ns`, `OPEN`) states
+        no pair: the corner is in no pair variant, never a number's."""
+        rows = [(report_label(p, v, t), "6 ns", "", "4 ns", "") for p, v, t in matrix_keys()]
+        rows[0] = (rows[0][0], ">= 14 ns", "", "4 ns", "")
+        with patch.object(pattern, "pulse_result_rows", return_value=rows):
+            self.assertIsNone(pattern.stated_pair(rows[0][0]))
+            self.assertEqual(pattern.stated_pair(rows[1][0]), (6.0, 4.0))
+            self.assertNotIn(rows[0][0], pattern.stated_corners("h06_l04"))
+            self.assertEqual(len(pattern.request("h06_l04")["corners"]["units"]), 26)  # the other 26 corners all state (6, 4) here
 
 
 class ScheduleTest(unittest.TestCase):
@@ -205,14 +224,69 @@ class ScheduleTest(unittest.TestCase):
 
 class GenKltTest(unittest.TestCase):
     def test_gen_all_regenerates_the_committed_files(self):
-        for p in pattern.gen_all():
-            self.assertTrue(p.exists(), p)
+        for load in ("20ff", "layout"):
+            for p in pattern.gen_all(load=load):
+                self.assertTrue(p.exists(), (load, p))
 
     def test_gen_all_is_idempotent(self):
         before = {t: pattern.body(t) for t in pattern.tags()}
         pattern.gen_all()
         self.assertEqual(before, {t: pattern.body(t) for t in pattern.tags()})
         self.assertEqual(json.loads((pattern.REQ_DIR / "clkpat_idle.json").read_text()), pattern.request("idle"))
+        lay = {t: pattern.body(t, "layout") for t in pattern.tags("layout")}
+        pattern.gen_all(load="layout")
+        self.assertEqual(lay, {t: pattern.body(t, "layout") for t in pattern.tags("layout")})
+        for tag in pattern.tags("layout"):
+            self.assertEqual(json.loads((pattern.REQ_DIR / f"clkpat_{tag}_blload.json").read_text()), pattern.request(tag, "layout"))
+
+
+class LayoutLoadTest(unittest.TestCase):
+    """`gen-klt --load layout` (issue #1010): the pair variants at the
+    layout-derived bit-line load, which are `pulse.py`'s `_blload` sweep decks
+    under a pattern bench's clock and probes, and nothing else generated."""
+
+    def test_only_the_pair_variants_are_generated_at_the_layout_load(self):
+        self.assertEqual(pattern.tags("layout"), list(pattern.PAIRS))
+        self.assertEqual(pattern.tags(), list(pattern.PAIRS) + ["phase", "idle"])
+        self.assertEqual(pattern.LOADS, {"20ff": "", "layout": "_blload"})
+        written = [p.name for p in pattern.gen_all(load="layout")]
+        self.assertEqual(sorted(written), sorted(
+            [pattern.DUT_COPY] + [f"tb_clkpat_{t}_blload.klt.spice" for t in pattern.PAIRS] + [f"clkpat_{t}_blload.json" for t in pattern.PAIRS]
+        ))
+
+    def test_layout_pair_decks_are_the_sweep_decks_under_a_pattern_clock(self):
+        for tag, (high, low) in pattern.PAIRS.items():
+            body = pattern.body(tag, "layout")
+            self.assertEqual(vclk(body), vclk(pulse.gen_klt(high, low, "layout")))
+            expect = [smoke.DUT_INCLUDE if ln == pulse.DUT_INCLUDE else ln for ln in content_lines(pulse.gen_klt(high, low, "layout"))]
+            self.assertEqual(without_tail(body), expect, tag)
+            # and against the 20 fF deck of the same variant: only the banner and the stand-in differ
+            a, b = pattern.body(tag), body
+            self.assertEqual(
+                [l for l in a.splitlines() if not l.startswith(("*", "Cbl", "XJbl"))],
+                [l for l in b.splitlines() if not l.startswith(("*", "Cbl", "XJbl"))],
+                tag,
+            )
+            self.assertIn("Cbl0 BL0 VSS 20f\n", a)
+            self.assertIn("Cbl0 BL0 VSS 51.576794f\n", b)
+            self.assertNotIn(" VSS 20f\n", b)  # no bit-line stand-in left; the Q loads' 20 fF are not the bit lines
+
+    def test_layout_deck_names_the_load_file_its_hash_and_the_unmodelled_part(self):
+        sha = __import__("hashlib").sha256(pulse.bl_load.LOAD_JSON.read_bytes()).hexdigest()
+        for tag in pattern.PAIRS:
+            banner = pattern.bench_banner("layout")
+            self.assertIn(f"* bit-line load (issue #1010) from {pulse.bl_load.LOAD_REL},", banner)
+            self.assertIn(f"* sha256 {sha}:", banner)
+            self.assertTrue(any(l.endswith("Bit-line series resistance is NOT modelled.") for l in banner), tag)
+            self.assertTrue(any(l.startswith(f"* wire {pulse.bl_load.load_doc()['wire']['deck_ff']} fF per bit line to VSS") for l in banner), tag)
+        self.assertNotIn("20 fF", "\n".join(pattern.bench_banner("layout")))
+        self.assertEqual(pattern.bench_banner("20ff"), pattern.BANNER)
+
+    def test_layout_requests_differ_from_the_stand_in_only_in_the_netlist_path(self):
+        for tag in pattern.PAIRS:
+            a, b = pattern.request(tag), pattern.request(tag, "layout")
+            self.assertEqual(b["netlist"], a["netlist"].replace(".klt.spice", "_blload.klt.spice"))
+            self.assertEqual({k: v for k, v in a.items() if k != "netlist"}, {k: v for k, v in b.items() if k != "netlist"})
 
 
 def stub_corner(label: str, vdd: float, case: str, tag: str) -> dict:
@@ -244,10 +318,10 @@ def stub_corner(label: str, vdd: float, case: str, tag: str) -> dict:
     }
 
 
-def fixture(tag: str, cases: dict) -> dict:
+def fixture(tag: str, cases: dict, load: str = "") -> dict:
     return {
         "schema_version": 3,
-        "netlist": {"path": f"sim/clk-pattern/testbench/tb_clkpat_{tag}.klt.spice", "scope": "repo"},
+        "netlist": {"path": f"sim/clk-pattern/testbench/tb_clkpat_{tag}{load}.klt.spice", "scope": "repo"},
         "status": "pass",
         "corners": [stub_corner(lbl, 3.3, case, tag) for lbl, case in cases.items()],
     }
@@ -404,7 +478,7 @@ class GraderTest(unittest.TestCase):
         self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS wlen_min=2.500ns", out)
         self.assertIn("PAIR: ss/2.970V/125C stated=(8,6) variant=h08_l06 PASS wlen_min=2.500ns", out)
         self.assertIn("PAIR: tt/3.300V/25C stated=(6,4) variant=h06_l04 MISSING (not run at this corner)", out)
-        self.assertIn("0 FAIL, 23 OPEN or MISSING", out)
+        self.assertIn("at the 20ff load (0 FAIL, 23 OPEN, MISSING or UNSTATED)", out)
         self.assertNotIn("h08_l06 PASS", "".join(l for l in out.splitlines() if "tt/3.300V/25C" in l))
 
     def test_fold_pairs_fail_and_refuse_pattern_report(self):
@@ -415,6 +489,38 @@ class GraderTest(unittest.TestCase):
         self.assertIn("variant=h08_l06 OPEN", out)
         code, out = self.run_cmd("fold-pairs", [fixture("phase", {"tt/3.300V/25C": "P"})])
         self.assertEqual(code, 1)
+
+    def test_layout_reports_are_graded_and_named_with_their_load(self):
+        """A `_blload` report is the same variant at the layout-derived load
+        (#1010): graded as such, named with its suffix, its pairs read from
+        the layout-load sweep record, and never folded with a 20 fF report."""
+        rep = fixture("h04_l04", {"ff/3.300V/-40C": "P"}, load="_blload")
+        code, out = self.run_cmd("check-klt", [rep])
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT: ff/3.300V/-40C h04_l04_blload PASS (", out)
+        self.assertIn("RESULT: h04_l04_blload = PASS over 1 corners", out)
+        self.assertIn('"variant": "h04_l04_blload"', out)
+        self.assertEqual(pattern.report_tag(rep), "h04_l04_blload")
+        self.assertEqual(pattern.report_variant(rep), ("h04_l04", "layout"))
+        self.assertEqual(pattern.report_variant(fixture("idle", {})), ("idle", "20ff"))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code, out = self.run_cmd("fold-pairs", [rep, fixture("h06_l04", {"ff/2.970V/-40C": "P"})])
+        self.assertEqual(code, 1)
+        self.assertIn("h06_l04 is at the 20ff load, the others at layout", err.getvalue())
+        self.assertNotIn("PAIR:", out)
+        code, out = self.run_cmd("fold-pairs", [rep])
+        self.assertEqual(code, 2)
+        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04_blload PASS wlen_min=2.500ns", out)
+        self.assertIn("at the layout load (0 FAIL, 26 OPEN, MISSING or UNSTATED)", out)
+
+    def test_fold_pairs_reports_an_unstated_corner(self):
+        rows = [(report_label(p, v, t), ">= 14 ns", "", "4 ns", "") for p, v, t in matrix_keys()]
+        with patch.object(pattern, "pulse_result_rows", return_value=rows):
+            code, out = self.run_cmd("fold-pairs", [fixture("h08_l06", {"ss/2.970V/125C": "P"})])
+        self.assertEqual(code, 2)
+        self.assertEqual(out.count("stated=none UNSTATED"), 27)
+        self.assertNotIn("stated=(14", out)
+        self.assertIn("(0 FAIL, 27 OPEN, MISSING or UNSTATED)", out)
 
 
 class TestDecisionRecordSetupHold(unittest.TestCase):
@@ -451,12 +557,81 @@ class TestDecisionRecordSetupHold(unittest.TestCase):
         rows = {l.split("|")[1].strip(): l for l in record.splitlines() if l.startswith("| ")}
         for phase in ("high", "low"):
             row = rows[f"`CLK` {phase} width, per corner"]
-            self.assertIn("20 fF", row)
-            self.assertIn("not shown at the layout-derived", row)
+            self.assertIn("layout-derived", row)
+            self.assertIn("alone", row)  # the shape the sweep shows: this phase short, the other at 10 ns
+            self.assertIn("10 ns", row)
+            self.assertIn("110 ohm of bit-line series resistance", row)
+            self.assertIn("nominal devices only", row)
+            self.assertIn(pattern.PULSE_RECORDS["layout"], row)  # the layout-load sweep record this bench reads its pairs from
+        row = rows["The two together, per corner"]
+        self.assertIn("not a bound at 9 corners", row)
+        self.assertIn("18 of 27 corners pass their own pair", row)
+        self.assertIn("sim/clk-pattern/records/", row)
         row = next(r for k, r in rows.items() if k.startswith("`CEN`, `GWEN`, `WEN`"))
         for gap in ("`CEN` rise in setup", "`CEN` fall in hold",
                     "`WEN` rise in setup", "`WEN` fall in hold"):
             self.assertIn(gap, row)
+
+    def test_wordline_range_matches_the_per_corner_stated_pairs(self):
+        evidence = REPO / "sim/clk-pattern/records/20261226-022308-4771ff4c.md"
+        result = read_sections(evidence.read_text(), evidence.name)["Result"]
+        header, *rows = table_rows(result, evidence.name)
+        self.assertEqual(len(rows), 27)
+        wlen = header.index("shortest `wl_en` (ns)")
+        minima = [float(row[wlen]) for row in rows]
+        span = f"{min(minima):.2f} to {max(minima):.2f} ns"
+        self.assertGreaterEqual(min(minima), pattern.WLEN_MIN)
+
+        decision = (REPO / "spec/clock-pulse-bound-decision.md").read_text()
+        answer = next(line for line in decision.splitlines() if line.startswith("| The write at"))
+        section = decision.split("## 3. The wordline pulse", 1)[1].split("## 4.", 1)[0]
+        self.assertIn(span, answer)
+        self.assertIn(span, section)
+
+    def test_far_cell_margin_matches_its_record(self):
+        """Section 3 anchors the 2 ns at the far cell with the numbers the
+        `sim/wordline-rc` record states."""
+        name = "sim/wordline-rc/records/20261222-102543-e0cb0aa8.md"
+        evidence = (REPO / name).read_text()
+        worst = re.search(r"Minimum floor-pulse WTV: ([\d.]+) V at `ss_125c_2\.97v`", evidence)
+        self.assertIn("27/27 corners PASS", evidence)
+
+        decision = (REPO / "spec/clock-pulse-bound-decision.md").read_text()
+        section = decision.split("## 3. The wordline pulse", 1)[1].split("## 4.", 1)[0]
+        section = " ".join(section.split())
+        self.assertIn(name, section)
+        self.assertIn("27 of 27 corners", section)
+        self.assertIn(f"{worst.group(1)} V at `ss/125C/2.97V`", section)
+
+    def test_cited_records_exist(self):
+        """Every `sim/**/records/<id>.md` the decision record cites is committed."""
+        record = (REPO / "spec" / "clock-pulse-bound-decision.md").read_text()
+        cited = set(re.findall(r"(sim/[\w-]+/records/[\w.-]+\.md)", record))
+        self.assertGreaterEqual(len(cited), 6)
+        for rel in sorted(cited):
+            self.assertTrue((REPO / rel).is_file(), rel)
+        self.assertIn(pattern.PULSE_RECORDS["layout"], cited)
+        self.assertIn(pattern.PULSE_RECORDS["20ff"], cited)
+        self.assertIsNone(re.search(r"__[A-Z_0-9]+__", record))  # no mint-time placeholder left behind
+
+    def test_section_1_table_is_the_layout_load_record(self):
+        """The per-corner (high, low) grouping of section 1 is the layout-load
+        sweep record's Result table, corner for corner."""
+        record = (REPO / "spec" / "clock-pulse-bound-decision.md").read_text()
+        section = record.split("## 1. Minimum `CLK` high and low width")[1].split("## 2.")[0]
+        row = re.compile(r"^\| (?P<high>\d+) ns \| (?P<low>\d+) ns \| (?P<corners>[^|]+) \|$")
+        label = re.compile(r"`(\w{2}/\d\.\d{3}V/-?\d+C)`")
+        stated = {}
+        for line in section.splitlines():
+            if m := row.match(line):
+                n = re.search(r"\((\d+) corners?\)", m["corners"])
+                stated[float(m["high"]), float(m["low"])] = int(n.group(1)) if n else len(label.findall(m["corners"]))
+        pairs = pattern.recorded_pairs("layout")
+        counted = {}
+        for pair in pairs.values():
+            counted[pair] = counted.get(pair, 0) + 1
+        self.assertEqual(stated, counted)
+        self.assertEqual(sum(counted.values()), 27)
 
 
 if __name__ == "__main__":

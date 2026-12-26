@@ -27,19 +27,26 @@ byte for byte; only the per-run invocation ids, the LEF's sha256 in the run
 record and the wall times differ. What changed is what the flow's antenna
 check can see, which is the "Antenna" section below.
 
+PR #1053 re-ran it again, with the same klt and OpenROAD builds, after adding
+the clock pulse-width caveat to the Liberty header. The DEF and the DRC report
+are byte-identical to the #1059 run. The place-and-route report differs in
+invocation ids, script and log paths' hashes, and where it says the PDK was
+found; the run record differs in the Liberty view's and the report's sha256 and
+in the wall times.
+
 ## Verdict
 
 | | |
 |---|---|
 | Stage reached | `route` (`status: ok`, `timing_status: constrained`) |
 | Detailed-routing violations | **0**, after 4 iterations (101, 10, 2, 0) |
-| Unrouted / partially routed / open nets | **0 / 0 / 0** of 219 signal nets (236 nets checked) |
+| Unrouted / partially routed / open nets | **0 / 0 / 0** of 220 signal nets (237 nets checked) |
 | Signal pins on a routed net that reaches the pin | **107 of 107** (`check_route.py`) |
 | Supply-strap grid landings | **VDD 15, VSS 15** (`check_route.py`) |
 | Antenna violations | **0**, after one diode, with the macro's antenna areas read from the LEF (issue #1059): the net to its `CLK` is now checked, at 35.77 on Metal2 against 400. The router does not see the metal inside the macro and does not check a `Q` net on its own, so its zero is not the deck's -- see "Antenna" |
 | Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.85 ns, worst hold slack **6.8 ps**, at `A[2]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
 | **`klt drc --deck gf180mcu` on the merged GDS** | **`clean`, 0 violations**, row end caps on (see "DRC of the merged GDS") |
-| Wall time | 58.8 s for place-and-route and 98.0 s for the DRC on the #1059 re-run (41.9 s and 71.8 s on the #896 run), one OpenROAD process, 2 threads |
+| Wall time | 77.6 s for place-and-route and 118.8 s for the DRC on the #1053 re-run on a shared host (58.8 s and 98.0 s on the #1059 run, 41.9 s and 71.8 s on the #896 run), one OpenROAD process, 2 threads |
 
 So the abstract is **routable** -- every pin is reached and the power grid
 lands on both straps, with no routing violation -- the assembled block is

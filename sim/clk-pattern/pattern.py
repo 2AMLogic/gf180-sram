@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Clock-pattern bench behind spec/clock-pulse-bound-decision.md (issue #1006).
 
-    pattern.py gen-klt                                # bodies + requests + DUT copy
+    pattern.py gen-klt [--load 20ff|layout]       # bodies + requests + DUT copy
     pattern.py check-klt <klt-sim-report.json> [...]  # grade each report per corner
     pattern.py fold-pairs <report.json> [...]         # per-corner stated pair -> verdict
 
@@ -10,8 +10,8 @@ phase held at 10 ns. A decision record that states a high AND a low minimum
 needs the two applied together, and it has to say what a single altered phase
 between normal cycles and a `CEN`-high edge do. Neither was swept (#328's grid
 is 1-D), so this bench runs the same reduced-array macro bench as
-`sim/macro-smoke` (its `OPS`, `reduced_array()` and 20 fF stand-in, imported
-via `sim/min-clock-pulse/pulse.py`) under three clock shapes:
+`sim/macro-smoke` (its `OPS` and `reduced_array()`, imported via
+`sim/min-clock-pulse/pulse.py`) under three clock shapes:
 
     pair   uniform (high, low) off that 1-D grid, at the corners whose stated
            minimum pair it is: `h06_l04`, `h04_l04`, `h08_l04`, `h08_l06`
@@ -26,16 +26,25 @@ it is (`corners.units`), except `h08_l06`, which is also the one bound for
 every corner and runs at all 27; the two pattern variants carry all 27.
 
 The pair variants also measure the `wl_en` pulse the macro produces in every
-active cycle (`wlen_<op>`, the width at VDD/2) and the `CLK` rise to its rise
+active cycle (`wlen_op<op>`, the width at VDD/2) and the `CLK` rise to its rise
 (`clk_to_wlen_<op>`): a stated minimum `CLK` high must leave a wordline pulse
 at least as long as the 2 ns the ratified write margin is measured against
 (`spec/write-pulse-width-decision.md`). Both graders enforce that on a pair
 variant: a shortest `wl_en` under 2 ns is FAIL, and a width that was not
-measured leaves the corner OPEN. The bit lines carry the 20 fF stand-in, so no
-result here speaks to the layout-derived load.
+measured leaves the corner OPEN.
 
 `klt sim`'s corner axes are PVT only, so each variant is one generated body +
 one request, the `sim/wordline-rc/` shape.
+
+**Bit-line load** (`--load`, issue #1010). `20ff` is the committed deck set:
+each bit line carries the 20 fF stand-in. `layout` writes the four pair
+variants with the layout-derived load of `sim/pex/bitline-load/bitline-load.json`
+(`bl_load.standin_layout()`, as `pulse.py gen-klt --load layout`) as
+`tb_clkpat_<tag>_blload.klt.spice` and `requests/clkpat_<tag>_blload.json`;
+the `phase` and `idle` shapes are not generated at that load. Each load's
+stated pairs are read from that load's own min-clock-pulse record
+(`PULSE_RECORDS`), so a pair variant runs the pairs the sweep at the same load
+states; `fold-pairs` refuses a mix of the two loads.
 
 The stimulus constants are `pulse.py`'s `derived()` rule applied per cycle:
 `SAMPLE = min(high, 10) - 1.0` (Q is probed before `CLK` falls; a stretched
@@ -50,10 +59,11 @@ per-cycle clock, since `render_body` takes one `clk_high` for every cycle.
 
 `check-klt` grades with the shared OPS walker (`klt_bench.grade_ops_corner`):
 a corner passes only if every sampled word matches and no bit is undefined; a
-corner `klt sim` did not measure is OPEN, never FAIL. A report repeating a
-corner_id is refused, as in `pulse.py` (#839). `fold-pairs` prints, per
-corner, the pair the min-clock-pulse record states and the verdict and
-`wl_en` widths of the variant that pair names.
+corner `klt sim` did not measure is OPEN, never FAIL. On a pair variant the
+wordline pulse is graded too. A report repeating a corner_id is refused, as in
+`pulse.py` (#839). `fold-pairs` prints, per corner, the pair the load's
+min-clock-pulse record states and the verdict and `wl_en` widths of the
+variant that pair names.
 """
 from __future__ import annotations
 
@@ -77,10 +87,15 @@ from klt_bench import (  # noqa: E402
     refuse_repeated_corners,
     report_label,
 )
+from record_markdown import PULSE_RECORD, PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
+from pulse import LOADS as _PULSE_LOADS  # noqa: E402
+from pulse import load_banner as pulse_load_banner  # noqa: E402
 from pulse import variant_tag  # noqa: E402
-from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
+from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body, standin_20ff  # noqa: E402
+import bl_load  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
 DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
@@ -89,28 +104,27 @@ NORMAL = 10.0  # ns: the ratified operating point's high and low width
 STRETCH = 100.0  # ns: a stretched phase, ten normal phases
 WLEN_MIN = 2.0  # ns: the wordline pulse the ratified write margin is measured at
 
-# The minimum (high, low) pair sim/min-clock-pulse/records/20261222-123251-f385d44c.md
-# states per corner, as the four distinct pairs of its Result table. The
-# offline test re-derives the membership from that table's rows.
+# The distinct (high, low) pairs a min-clock-pulse record states, as the four
+# pair variants. The offline test re-derives the membership from each load's
+# record.
 PAIRS = {
     "h06_l04": (6.0, 4.0),
     "h04_l04": (4.0, 4.0),
     "h08_l04": (8.0, 4.0),
     "h08_l06": (8.0, 6.0),
 }
-MIN_HIGH_4 = ("ff/3.300V/-40C", "ff/3.630V/-40C")  # the grid floor, unbracketed from below
-MIN_HIGH_8 = (
-    "tt/2.970V/125C",
-    "ss/2.970V/25C",
-    "ss/2.970V/125C",
-    "ss/3.300V/125C",
-    "ss/3.630V/125C",
-)
-MIN_LOW_6 = ("ss/2.970V/125C",)
 # `h08_l06` is also the one bound for every corner (the largest of each
 # stated minimum), so its request carries all 27; each other pair variant's
 # request carries only the corners whose stated minimum pair it is.
 ENVELOPE = "h08_l06"
+
+# Bit-line load -> file-name suffix (pulse.LOADS) and the min-clock-pulse
+# record whose Result table states each corner's minimum pair at that load.
+LOADS = dict(_PULSE_LOADS)
+PULSE_RECORDS = {
+    "20ff": PULSE_RECORD,
+    "layout": PULSE_RECORD_LAYOUT,
+}
 
 # `phase`: (high, low after the fall) per OPS cycle; NORMAL elsewhere.
 PHASE = {
@@ -150,12 +164,28 @@ TAIL = [
 
 PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
 
+# A record cell stating a minimum: the width, and the sweep's own floor marker.
+_MIN_CELL = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 
-def stated_pair(label: str) -> tuple[float, float]:
-    """The (high, low) minimum the min-clock-pulse record states for a corner
-    label (`ff/2.970V/-40C`)."""
-    high = 4.0 if label in MIN_HIGH_4 else 8.0 if label in MIN_HIGH_8 else 6.0
-    return (high, 6.0 if label in MIN_LOW_6 else 4.0)
+
+def recorded_pairs(load: str) -> dict[str, tuple[float, float] | None]:
+    """label -> (high, low) the load's min-clock-pulse record states, read
+    from its Result table (`record_markdown.pulse_result_rows`, the one
+    lookup the Liberty generator and the timing renderer share); None where
+    the record states no width on an axis (its `OPEN` / `>= <max grid>`
+    sentinels), which is never presented as a minimum."""
+    rel = PULSE_RECORDS[load]
+    pairs: dict[str, tuple[float, float] | None] = {}
+    for label, high, _hmap, low, _lmap in pulse_result_rows(ROOT / rel, rel):
+        mh, ml = _MIN_CELL.match(high), _MIN_CELL.match(low)
+        pairs[label.strip("`")] = (float(mh.group(1)), float(ml.group(1))) if mh and ml else None
+    return pairs
+
+
+def stated_pair(label: str, load: str = "20ff") -> tuple[float, float] | None:
+    """The (high, low) minimum the load's min-clock-pulse record states for a
+    corner label (`ff/2.970V/-40C`), or None where it states none."""
+    return recorded_pairs(load)[label]
 
 
 def ops_of(tag: str) -> list[tuple]:
@@ -256,7 +286,27 @@ def wlen_measures(tag: str) -> list[dict]:
     return out
 
 
-def body(tag: str) -> str:
+def bench_banner(load: str) -> list[str]:
+    """The bench's banner, naming its bit-line load. `20ff` is the committed
+    banner; the layout-derived load is named by `pulse.py`'s own load lines
+    (the load file, its sha256, and that series resistance is not modelled),
+    so the two benches state one load the same way."""
+    if load == "20ff":
+        return BANNER
+    return BANNER[:3] + [
+        "* The sim/macro-smoke bench under the clock shape named below, its bit lines",
+        "* at the load named after it. The DUT include is",
+        *BANNER[6:],
+        *pulse_load_banner(load),
+    ]
+
+
+def standin(load: str):
+    """`reduced_array()`'s bit-line stand-in of one load."""
+    return standin_20ff if load == "20ff" else bl_load.standin_layout(bl_load.load_doc())
+
+
+def body(tag: str, load: str = "20ff") -> str:
     """The klt sim circuit BODY of one variant: smoke.py's `render_body()`
     with the V1CLK card replaced by this variant's per-cycle clock."""
     ops = ops_of(tag)
@@ -268,14 +318,14 @@ def body(tag: str) -> str:
         shape = "per-cycle CLK (high, low after the fall) in ns: " + ", ".join(
             f"op{i}={h if h is not None else 'none'}/{low:g}" for i, (h, low) in enumerate(schedule(tag))
         )
-    banner = BANNER + [
+    banner = bench_banner(load) + [
         "*",
         f"* Variant {tag}: {shape}.",
         "* Derived stimulus constants per cycle (pulse.py's rule):",
         "* SETUP = min(6, low - 1), SAMPLE = min(high, 10) - 1 (ns).",
     ]
     stimulus = {s: pwl(v, tm["rises"], tm["setups"]) for s, v in op_bits(ops).items()}
-    text = render_body(banner, stimulus, [r for r in tm["rises"] if r is not None], NORMAL, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL)
+    text = render_body(banner, stimulus, [r for r in tm["rises"] if r is not None], NORMAL, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL, standin=standin(load))
     lines = text.split("\n")
     idx = [k for k, line in enumerate(lines) if line.startswith("V1CLK ")]
     if len(idx) != 1:
@@ -284,13 +334,15 @@ def body(tag: str) -> str:
     return "\n".join(lines)
 
 
-def stated_corners(tag: str) -> list[str]:
-    """Labels of the ratified corners whose stated minimum pair is `tag`."""
-    high, low = PAIRS[tag]
-    return [report_label(p, v, t) for p, v, t in matrix_keys() if stated_pair(report_label(p, v, t)) == (high, low)]
+def stated_corners(tag: str, load: str = "20ff") -> list[str]:
+    """Labels of the ratified corners whose stated minimum pair (at this
+    load) is `tag`, in matrix order; a corner the record states no pair for
+    is in none."""
+    pairs = recorded_pairs(load)
+    return [report_label(p, v, t) for p, v, t in matrix_keys() if pairs.get(report_label(p, v, t)) == PAIRS[tag]]
 
 
-def corners_of(tag: str) -> dict:
+def corners_of(tag: str, load: str = "20ff") -> dict:
     """The request's `corners` block: the ratified 27 for a pattern variant
     and for `h08_l06` (which names every corner through `corners.units`), or
     only the corners whose stated minimum pair this pair variant is."""
@@ -298,14 +350,15 @@ def corners_of(tag: str) -> dict:
     if tag not in PAIRS:
         return block
     procs = {p["name"]: p for p in block["process"]}
+    stated = set(stated_corners(tag, load))
     units = []
     for p, v, t in matrix_keys():
-        if tag == ENVELOPE or report_label(p, v, t) in stated_corners(tag):
+        if tag == ENVELOPE or report_label(p, v, t) in stated:
             units.append({"process": procs[p], "supply_v": {"vvdd": v}, "temperature_c": t})
     return {"units": units}
 
 
-def request(tag: str) -> dict:
+def request(tag: str, load: str = "20ff") -> dict:
     """The klt sim request of one variant: the shared skeleton, the OPS
     sample times of this variant's clock, and for a pair variant the `wl_en`
     probes."""
@@ -315,38 +368,44 @@ def request(tag: str) -> dict:
         (f"op{i}", tm["rises"][i] + tm["samples"][i]) for i, o in enumerate(ops) if o[6] is not None
     )
     req = base_request(
-        f"../testbench/tb_clkpat_{tag}.klt.spice",
+        f"../testbench/tb_clkpat_{tag}{LOADS[load]}.klt.spice",
         f"0.02n {tm['end']:g}n",
         meas,
     )
     if tag in PAIRS:
         req["measurements"] += wlen_measures(tag)
-    req["corners"] = corners_of(tag)
+    req["corners"] = corners_of(tag, load)
     return req
 
 
-def tags() -> list[str]:
-    return list(PAIRS) + ["phase", "idle"]
+def tags(load: str = "20ff") -> list[str]:
+    """The variants generated at one load: at 20 fF every shape; at the
+    layout-derived load the pair variants, the ones that apply the stated
+    pairs together (issue #1010; `phase` and `idle` are not generated at
+    that load)."""
+    return list(PAIRS) if load == "layout" else list(PAIRS) + ["phase", "idle"]
 
 
-def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
-    """Write every variant's body + request, plus the DUT copy. A pure
-    function of this module and the committed DUT copy source."""
+def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
+    """Write every variant's body + request at one load, plus the DUT copy. A
+    pure function of this module, the committed DUT copy source and (at the
+    layout-derived load) the committed load file."""
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
     (out_tb / DUT_COPY).write_bytes(src.read_bytes())
     written = [out_tb / DUT_COPY]
-    for tag in tags():
-        (out_tb / f"tb_clkpat_{tag}.klt.spice").write_text(body(tag))
-        (out_req / f"clkpat_{tag}.json").write_text(json.dumps(request(tag), indent=2) + "\n")
-        written += [out_tb / f"tb_clkpat_{tag}.klt.spice", out_req / f"clkpat_{tag}.json"]
+    for tag in tags(load):
+        stem = f"clkpat_{tag}{LOADS[load]}"
+        (out_tb / f"tb_{stem}.klt.spice").write_text(body(tag, load))
+        (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load), indent=2) + "\n")
+        written += [out_tb / f"tb_{stem}.klt.spice", out_req / f"{stem}.json"]
     return written
 
 
 # --- grading -----------------------------------------------------------------
 
-REPORT_TAG = re.compile(r"tb_clkpat_(\w+)\.klt\.spice")
+REPORT_TAG = re.compile(r"tb_clkpat_(\w+?)(_blload)?\.klt\.spice")
 
 
 def load_report(report) -> dict:
@@ -355,11 +414,21 @@ def load_report(report) -> dict:
     return json.loads(Path(report).read_text())
 
 
-def report_tag(rep: dict) -> str:
+def report_variant(rep: dict) -> tuple[str, str]:
+    """(variant_tag, load) of one report, from its netlist path: the load is
+    the deck's `_blload` suffix (`LOADS`)."""
     m = REPORT_TAG.search(rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a clk-pattern variant: {rep.get('netlist')}")
-    return m.group(1)
+    load = next(k for k, s in LOADS.items() if s == (m.group(2) or ""))
+    return m.group(1), load
+
+
+def report_tag(rep: dict) -> str:
+    """The variant as its deck's name carries it, load suffix included
+    (`h06_l04_blload`): how RESULT lines name a report."""
+    tag, load = report_variant(rep)
+    return tag + LOADS[load]
 
 
 def grade_report(report) -> tuple[str, dict]:
@@ -368,8 +437,8 @@ def grade_report(report) -> tuple[str, dict]:
     report then derives the width names it expects once (#1055) and grades
     each corner's own measurements against them."""
     rep = load_report(report)
-    tag = report_tag(rep)
-    refuse_repeated_corners(tag, rep["corners"])
+    tag, _ = report_variant(rep)
+    refuse_repeated_corners(report_tag(rep), rep["corners"])
     names = wlen_names(tag) if tag in PAIRS and rep["corners"] else []
     verdicts = {}
     for c in rep["corners"]:
@@ -417,6 +486,7 @@ def check_klt(reports) -> int:
             tag, verdicts = grade_report(path)
         except DuplicateCornerError as e:
             return e.print_errors()
+        name = report_tag(load_report(path))
         fail = open_ = 0
         for cid, v in verdicts.items():
             fail += v["status"] == FAIL
@@ -426,25 +496,35 @@ def check_klt(reports) -> int:
                 extra += f" undefined_bits={v['undefined_bits']}"
             elif v["status"] == OPEN:
                 extra += f" klt_status={v['klt_status']}"
-            print(f"RESULT: {cid} {tag} {v['status']} ({extra})")
+            print(f"RESULT: {cid} {name} {v['status']} ({extra})")
             if v["wl"]:
-                print("WL: " + json.dumps({"corner": cid, "variant": tag, **v["wl"]}))
-        print(f"RESULT: {tag} = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(verdicts)} corners")
+                print("WL: " + json.dumps({"corner": cid, "variant": name, **v["wl"]}))
+        print(f"RESULT: {name} = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(verdicts)} corners")
         any_fail |= bool(fail)
         any_open |= bool(open_)
     return 1 if any_fail else 2 if any_open else 0
 
 
 def fold_pairs(reports) -> int:
-    """Per corner: the pair the min-clock-pulse record states, and the
-    verdict and `wl_en` widths of the pair variant that names it. A corner is
-    COVERED only when that exact variant's report carries it; a corner whose
-    stated pair was not run is MISSING, never inferred from a wider pair.
-    Exit 0 if all 27 are PASS, 2 if any is OPEN or MISSING, 1 if any FAILs."""
+    """Per corner: the pair the min-clock-pulse record of the reports' load
+    states, and the verdict and `wl_en` widths of the pair variant that names
+    it. A corner is COVERED only when that exact variant's report carries it;
+    a corner whose stated pair was not run is MISSING, never inferred from a
+    wider pair, and a corner the record states no pair for (a sentinel width)
+    is UNSTATED, never given one. Reports of both loads are refused: the
+    pairs stated at one load are not the other's. Exit 0 if all 27 are PASS,
+    2 if any is OPEN, MISSING or UNSTATED, 1 if any FAILs."""
     by_tag: dict[str, dict] = {}
+    load = None
     for path in reports:
         try:
-            tag, verdicts = grade_report(path)
+            rep = load_report(path)
+            if load is None:
+                load = report_variant(rep)[1]
+            elif report_variant(rep)[1] != load:
+                print(f"ERROR: {report_tag(rep)} is at the {report_variant(rep)[1]} load, the others at {load}", file=sys.stderr)
+                return 1
+            tag, verdicts = grade_report(rep)
         except DuplicateCornerError as e:
             return e.print_errors()
         if tag not in PAIRS:
@@ -457,7 +537,12 @@ def fold_pairs(reports) -> int:
     bad = open_ = 0
     for p, vdd, t in matrix_keys():
         label = report_label(p, vdd, t)
-        high, low = stated_pair(label)
+        pair = stated_pair(label, load)
+        if pair is None:
+            print(f"PAIR: {label} stated=none UNSTATED (the record states no width for this corner)")
+            open_ += 1
+            continue
+        high, low = pair
         tag = variant_tag(high, low)
         v = by_tag.get(tag, {}).get(label)
         if v is None:
@@ -467,22 +552,26 @@ def fold_pairs(reports) -> int:
         wl = {k: x for k, x in v["wl"].items() if k.startswith("wlen_")}
         mine = min((x for x in wl.values() if x is not None), default=None)
         note = "" if mine is None else f" wlen_min={mine:.3f}ns"
-        print(f"PAIR: {label} stated=({high:g},{low:g}) variant={tag} {v['status']}{note}")
+        print(f"PAIR: {label} stated=({high:g},{low:g}) variant={tag}{LOADS[load]} {v['status']}{note}")
         bad += v["status"] == FAIL
         open_ += v["status"] == OPEN
-    print(f"RESULT: fold-pairs over {len(by_tag)} pair variants ({bad} FAIL, {open_} OPEN or MISSING)")
+    print(
+        f"RESULT: fold-pairs over {len(by_tag)} pair variants at the {load} load"
+        f" ({bad} FAIL, {open_} OPEN, MISSING or UNSTATED)"
+    )
     return 1 if bad else 2 if open_ else 0
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("gen-klt")
+    gen = sub.add_parser("gen-klt", help="write the bodies + requests of one bit-line load")
+    gen.add_argument("--load", choices=sorted(LOADS), default="20ff", help="bit-line load (default: %(default)s)")
     for name in ("check-klt", "fold-pairs"):
         sub.add_parser(name).add_argument("reports", nargs="+")
     a = ap.parse_args(argv)
     if a.cmd == "gen-klt":
-        for p in gen_all():
+        for p in gen_all(load=a.load):
             print(p)
         return 0
     return check_klt(a.reports) if a.cmd == "check-klt" else fold_pairs(a.reports)
