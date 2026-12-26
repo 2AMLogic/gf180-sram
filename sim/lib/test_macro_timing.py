@@ -935,18 +935,7 @@ class GradeTest(unittest.TestCase):
         return dk, stub_report(dk, [stub_corner("ss_125c_2.97v", vdd, values)])
 
     def test_single_pin_trial_verdicts(self):
-        dk0 = mt.deck_arc_a("r")
-        trials = {(t["kind"], t["off"]): t["result"] for t in dk0.trials}
-
-        def words(k, b):
-            hit = next(((kind, off) for (kind, off), r in trials.items() if r == k), None)
-            if hit is None:
-                return dk0.ops[k][6] >> b & 1  # every other sampled cycle returns its own word
-            kind, off = hit
-            captured = off <= 0.0 if kind == "setup" else off >= 0.25  # the modeled flop
-            return (mt.DATA_T if captured else mt.DATA_P) >> b & 1
-
-        dk, rep = self.arc_corner("arc_a_r", words)
+        dk, rep, _ = self.arc_a_read_corner()
         maps = mt.grade_arc(rep["corners"][0], dk)["maps"]
         self.assertEqual(maps[("A", "read", "setup")], {0.0: "PASS", 0.75: "FAIL"})
         self.assertEqual(mt.bracket_text(mt.fold(maps[("A", "read", "setup")], "setup"), "setup"), "-0.75 < T_su <= 0.00 ns")
@@ -985,18 +974,7 @@ class GradeTest(unittest.TestCase):
         missed capture leaves the 1 it held. The modeled flop captures a
         falling `D` that arrives by +0.3 ns and a rising `D` that leaves no
         earlier than +0.4 ns."""
-        dk0 = mt.deck_arc_d_zero()
-        result = {t["kind"]: t["result"] for t in dk0.trials}
-
-        def words(k, b):
-            off = mt.BIT_OFFSETS[b]
-            if k == result["setup"]:
-                return 0 if off <= 0.3 else 1
-            if k == result["hold"]:
-                return 0 if off >= 0.4 else 1
-            return dk0.ops[k][6] >> b & 1
-
-        dk, rep = self.arc_corner("arc_d_zero", words)
+        dk, rep, _ = self.arc_d_zero_corner()
         g = mt.grade_arc(rep["corners"][0], dk)
         setup, hold = g["maps"][("D", mt.WRITE_ZERO, "setup")], g["maps"][("D", mt.WRITE_ZERO, "hold")]
         self.assertEqual(g["pre_bad"], 0)
@@ -1222,9 +1200,10 @@ class GradeTest(unittest.TestCase):
             self.assertTrue(all(v == "OPEN" for v in g["maps"][key].values()), name)
 
     def arc_a_read_corner(self):
-        """`arc_a_r` under a modeled flop (that of
-        `test_single_pin_trial_verdicts`): setup passes at 0 and fails at
-        +0.75 ns, hold the reverse."""
+        """`arc_a_r` under a modeled flop that captures `DATA_T` on a setup
+        trial at or before 0.0 ns and on a hold trial from +0.25 ns, and
+        otherwise keeps `DATA_P`: setup passes at 0 and fails at +0.75 ns,
+        hold the reverse. Every other sampled cycle returns its own word."""
         dk0 = mt.deck_arc_a("r")
         trials = {(t["kind"], t["off"]): t["result"] for t in dk0.trials}
 
@@ -1239,9 +1218,11 @@ class GradeTest(unittest.TestCase):
         return (*self.arc_corner("arc_a_r", words), trials)
 
     def arc_d_zero_corner(self):
-        """`arc_d_zero` under the modeled flop of
-        `test_write_zero_trial_passes_on_the_bits_that_read_back_zero`: the
-        setup sweep passes through +0.3 ns, the hold sweep from +0.4 ns."""
+        """`arc_d_zero` under a modeled flop that captures, per bit, on the
+        setup trial while the bit's offset is at most +0.3 ns and on the hold
+        trial from +0.4 ns, so a captured bit reads 0 where the word was
+        ones: the setup sweep passes through +0.3 ns, the hold sweep from
+        +0.4 ns."""
         dk0 = mt.deck_arc_d_zero()
         result = {t["kind"]: t["result"] for t in dk0.trials}
 
