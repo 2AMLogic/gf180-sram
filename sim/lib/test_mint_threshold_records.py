@@ -131,6 +131,31 @@ def _reduced_and_request(td):
     return reduced, request
 
 
+def _mint_canned(td, reduced, reports, record_id="r"):
+    """Mint with `klt yield-threshold` answering from `reports` by kind."""
+    exp = Path(td) / "sim" / "sa-offset"
+
+    def canned(_samples_path, report_stem, _yield_dir, _klt="klt"):
+        kind = {suffix: k for k, suffix in mt.KIND_DOCS}[report_stem[len(record_id):]]
+        return reports[kind], f"text report for {report_stem}"
+
+    with patch.object(mt, "run_yield_threshold", canned):
+        _rid, summary = mt.mint(
+            reduced,
+            "sim/sa-offset",
+            exp / "mc" / "yield-reports",
+            exp / "mc" / "raw-logs" / record_id,
+            exp / "mc" / "records",
+            exp / "mc" / "samples",
+            record_id=record_id,
+            timestamp="t",
+            git_sha="g",
+            author="a",
+            klt=str(_stub_klt(td)),
+        )
+    return (exp / "mc" / "records" / f"{record_id}.md").read_text(), summary
+
+
 def test_helpers():
     check("corner_spec", mt.corner_spec("ff_-40c_2.97v") == "ff:-40:2.97")
     check("corner_spec nominal", mt.corner_spec("tt_25c_3.30v") == "tt:25:3.30")
@@ -163,6 +188,15 @@ def test_helpers():
         check("mean shift with open outer bounds", mt.control_verdict(nom, control)[0] == "detected (mean)")
     check("smaller disjoint sigma", mt.control_verdict(_fit(0.25, 0.09), _fit(0.25, 0.03))[0] == "detected (sigma)")
     check("touching intervals", not mt.intervals_disjoint({"upper": 0.25}, {"lower": 0.25}))
+    row = {"name": "tt_25c_3.30v", "n_samples": 3, "excluded": {"errored": 2}, "fit": None, "goodness_of_fit": {"p_value": 0.0}}
+    report = {"corners": [row, dict(row, fit=_fit(0.99, 0.09), goodness_of_fit={"p_value": 0.9})]}
+    check(
+        "first matching report row",
+        mt.report_row(report, "tt_25c_3.30v") is row and mt.report_row(report, "ss_125c_3.63v") is None,
+    )
+    check("absent row", mt.fit_cells(None) == (None, None, None) and mt.gof_p(None) is None)
+    check("present row with an empty fit", mt.fit_cells(row) == ({}, 3, 2))
+    check("zero and absent p-values", mt.gof_p(row) == 0 and mt.gof_p({"name": "tt_25c_3.30v"}) is None)
 
 
 def test_mint():
@@ -405,6 +439,65 @@ def test_mint_absent_corner_and_undetected_control():
         check("undetected control is written", "not detected (sigma x1.00)" in record)
         check("open control interval is written", "[0.24, -]" in record)
         del os.environ["KLT_CALLS"]
+
+
+def test_mint_selects_one_report_row_per_corner():
+    """Each corner takes the first row of its name in each report, once: a
+    present row with no fit still renders, `0` is a p-value rather than an
+    absent one, and an absent row is `not collected`."""
+    with tempfile.TemporaryDirectory() as td:
+        reduced, _request = _reduced_and_request(td)
+        tt, ss = "tt_25c_3.30v", "ss_125c_3.63v"
+        mm = {
+            "corners": [
+                {"name": tt, "n_samples": 10, "excluded": {"errored": 1}, "fit": _fit(0.25, 0.03),
+                 "goodness_of_fit": {"p_value": 0.0}},
+                {"name": tt, "n_samples": 99, "excluded": {"errored": 9}, "fit": _fit(0.99, 0.09),
+                 "goodness_of_fit": {"p_value": 0.7}},
+                {"name": ss, "n_samples": 4, "excluded": {"errored": 0}, "fit": None},
+            ]
+        }
+        nc = {
+            "corners": [
+                {"name": tt, "n_samples": 10, "excluded": {"errored": 0}, "fit": _fit(0.25, 0.09)},
+                {"name": tt, "n_samples": 99, "excluded": {"errored": 9}, "fit": _fit(0.25, 0.27)},
+            ]
+        }
+        record, summary = _mint_canned(td, reduced, {"mm": mm, "nc": nc, "ctrl": {"corners": []}})
+        by_id = {c["corner_id"]: c for c in summary["corners"]}
+        check(
+            "first nominal row supplies fit, counts and p",
+            by_id[tt]["fit"]["mu"] == 0.25 and by_id[tt]["n_fit"] == 10 and by_id[tt]["n_errored"] == 1
+            and by_id[tt]["goodness_of_fit_p"] == 0 and by_id[tt]["goodness_of_fit_p"] is not None,
+        )
+        check(
+            "first negative-control row",
+            by_id[tt]["negative_control"]["fit"]["sigma"] == 0.09 and by_id[tt]["negative_control"]["n_fit"] == 10,
+        )
+        check(
+            "present row with an empty fit is collected",
+            by_id[ss]["fit"] == {} and by_id[ss]["n_fit"] == 4 and by_id[ss]["goodness_of_fit_p"] is None,
+        )
+        check(
+            "absent negative-control row",
+            by_id[ss]["negative_control"]
+            == {"n_fit": None, "n_errored": None, "fit": None, "verdict": "no fit", "sigma_ratio": None},
+        )
+        for needle in (
+            f"| `{tt}` | 10 | 1 | 0.25 | [0.24, 0.26] | 0.03 | [0.024, 0.0375] | ok | 0 | detected (sigma x3.00) |",
+            f"| `{ss}` | 4 | 0 | - | - | - | - | None | - | no fit |",
+            f"| `{tt}` | 10 | 0 | 0.25 | [0.24, 0.26] | 0.09 | [0.072, 0.1125] | detected (sigma x3.00) |",
+            f"| `{ss}` | None | None | - | - | - | - | no fit (not collected) |",
+        ):
+            check(f"record has {needle!r}", needle in record)
+        mm["corners"].pop()
+        record, summary = _mint_canned(td, reduced, {"mm": mm, "nc": nc, "ctrl": {"corners": []}}, record_id="r2")
+        absent = {c["corner_id"]: c for c in summary["corners"]}[ss]
+        check(
+            "absent nominal row is not collected",
+            f"| `{ss}` | not collected |" in record and absent["fit"] is None and absent["n_fit"] is None,
+            f"{next(l for l in record.splitlines() if l.startswith(f'| `{ss}` |'))} {absent['fit']!r} {absent['n_fit']!r}",
+        )
 
 
 def test_mint_replays_only_the_corners_that_ran():
