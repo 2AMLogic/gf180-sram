@@ -809,5 +809,52 @@ class CommittedRefreshReplayTest(CommittedSweepReplayTest):
                 self.assertEqual(closure["sram_256x32.noarray.spice"], hashlib.sha256(dut).hexdigest())
 
 
+def replayed_maps(rows) -> list:
+    """The per-axis maps of a record's rows, as grade-set prints them."""
+    return [[r[2].strip("`"), r[4].strip("`")] for r in rows]
+
+
+class LayoutLoadRecordTest(unittest.TestCase):
+    """The layout-load record (#1010) and the `_blload` decks it ran: its nine
+    netlist snapshots are the committed decks byte for byte, its Result table
+    reads through the one shared reader, it states no width the stand-in's
+    record does not (no row moved), and it names the load file, its sha256
+    and the part of the load that is not modelled."""
+
+    def record(self) -> Path:
+        from record_markdown import PULSE_RECORD_LAYOUT
+
+        path = REPO / PULSE_RECORD_LAYOUT
+        self.assertTrue(path.is_file(), path)
+        return path
+
+    def test_snapshots_are_the_committed_decks(self):
+        rid = self.record().stem
+        for high, low in pulse.grid_points():
+            tag = pulse.variant_tag(high, low)
+            snapshot = REPO / f"sim/min-clock-pulse/netlist-snapshots/{rid}.{tag}.spice"
+            deck = REPO / f"sim/min-clock-pulse/testbench/tb_min_clk_{tag}_blload.klt.spice"
+            with self.subTest(variant=tag):
+                self.assertEqual(snapshot.read_bytes(), deck.read_bytes(), "the snapshot is the deck as run")
+
+    def test_result_table_reads_and_matches_the_stand_in_record(self):
+        from record_markdown import PULSE_RECORD, pulse_result_rows
+
+        layout = pulse_result_rows(self.record(), "layout")
+        standin = pulse_result_rows(REPO / PULSE_RECORD, "stand-in")
+        self.assertEqual(len(layout), 27)
+        self.assertEqual([r[0] for r in layout], [r[0] for r in standin])
+        self.assertEqual(layout, standin)  # no row moved between the two loads at the 2 ns grid
+        self.assertEqual(replayed_maps(layout), replayed_maps(standin))
+
+    def test_record_names_the_load_and_what_it_leaves_out(self):
+        text = self.record().read_text()
+        sha = hashlib.sha256(pulse.bl_load.LOAD_JSON.read_bytes()).hexdigest()
+        self.assertIn(pulse.bl_load.LOAD_REL, text)
+        self.assertIn(sha, text)
+        self.assertIn("series resistance is not modelled", text)
+        self.assertIn("243", text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
