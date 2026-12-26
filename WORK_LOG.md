@@ -11,8 +11,24 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-26
+
+- **PR #1046**: refactor(sim): share the repeated corner-ID guard between the clock graders
+- **Issue #1043** (closed): Share the duplicate corner-ID guard between the two clock graders
+
 ### 2026-12-25
 
+- **PR #1041**: refactor: inline the defaulted parameters no caller overrides in the layout generators and sim/CI helpers
+- **PR #1040**: test: delete six unread leftovers from test files
+- **PR #1038**: refactor: drop the uncalled --repo option and the unused widths() tag parameter
+- **PR #1031**: sim: include the one macro DUT netlist from the timing and pulse-width decks
+- **PR #1025**: refactor: drop the unused --key and --limit-min overrides from mc-reduce
+- **PR #1034**: chore(loom): resync installed Loom to v0.20.184
+- **Issue #1018** (closed): Inline the defaulted parameters that no caller overrides in the layout generators and sim/CI helpers
+- **Issue #1037** (closed): Delete six unread leftovers from test files (imports, locals, a helper, a parameter)
+- **Issue #1036** (closed): Remove the uncalled --repo option and an unused widths() parameter
+- **Issue #958** (closed): Include the one checked-in macro DUT netlist from the timing and pulse-width decks and drop the two copies
+- **Issue #991** (closed): Drop the unused --key and --limit-min overrides from mc-reduce
 - **PR #1033**: sim: layout-derived bit-line load option for the CLK pulse-width sweep (part of #1010)
 - **PR #1030**: layout: fix column/row generator imports so verify.sh runs again (#1020)
 - **PR #1024**: refactor: replace write-margin compare_records.py with the shared corner-record comparator
@@ -751,8 +767,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #276**: chore: bump pinned klayout-tools to 0.8.0 and re-grade signoff
 - **Issue #275** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
 - **PR #174**: feat(sim): pin open_pdks f6eeac7 and reject mismatched PDK trees
-
-### 2026-10-26
-
-- **PR #270**: docs(sim): cite the tool-side tracker for the deck-mode executor blocker
 
