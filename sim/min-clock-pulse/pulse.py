@@ -266,32 +266,41 @@ def grade_corner(corner) -> dict:
 TB_NAME = re.compile(r"tb_min_clk_(h\d+_l\d+)(_blload)?\.klt\.spice")
 
 
-def report_load(report) -> str:
-    """Which bit-line load a variant report's body carries (`LOADS` key)."""
+def parse_report(report) -> tuple[str, str, dict]:
+    """One variant report, read once: (variant_tag, bit-line load, report).
+
+    `report` is a decoded report or the path to one. The netlist name is
+    matched here alone, so one reading of a file yields both the variant tag
+    and the `LOADS` key of its bit-line load. `grade-set` parses every report
+    up front and grades those same decoded rows, so its mixed-load check and
+    its corner grading can never see two readings of one file (#1049)."""
     rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
     m = TB_NAME.search(rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a min-clock-pulse variant: {rep.get('netlist')}")
-    return "layout" if m.group(2) else "20ff"
+    return m.group(1), "layout" if m.group(2) else "20ff", rep
 
 
-def grade_report(report) -> tuple[str, dict]:
-    """Grade a whole report; return (variant_tag, {corner_id: verdict}).
+def grade_corners(tag: str, rep: dict) -> dict:
+    """{corner_id: verdict} of one decoded report: the corner grading both
+    `check-klt` and `grade-set` run.
 
     A report must carry each corner_id on exactly one row. The verdict map is
     keyed by corner_id, so a repeat would silently keep its LAST row and the
     grade would follow row order -- e.g. a merge of partial collections that
     added a row instead of replacing one. This is where the raw rows are
-    first read, so the repeat is refused here (`klt_bench.refuse_repeated_corners`,
+    first graded, so the repeat is refused here (`klt_bench.refuse_repeated_corners`,
     raising DuplicateCornerError), whether the rows conflict or are identical:
     nothing downstream can see it (#839). A report with fewer corners -- a
     one-corner debug probe -- is valid."""
-    rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
-    m = TB_NAME.search(rep.get("netlist", {}).get("path", ""))
-    if not m:
-        raise ValueError(f"report is not a min-clock-pulse variant: {rep.get('netlist')}")
-    refuse_repeated_corners(m.group(1), rep["corners"])
-    return m.group(1), {c["corner_id"]: grade_corner(c) for c in rep["corners"]}
+    refuse_repeated_corners(tag, rep["corners"])
+    return {c["corner_id"]: grade_corner(c) for c in rep["corners"]}
+
+
+def grade_report(report) -> tuple[str, dict]:
+    """Grade a whole report; return (variant_tag, {corner_id: verdict})."""
+    tag, _, rep = parse_report(report)
+    return tag, grade_corners(tag, rep)
 
 
 def check_klt(report) -> int:
@@ -366,25 +375,28 @@ def grade_set(reports) -> int:
     structural problem (a variant off the grid, an axis missing or repeating
     a variant, a corner short of the full variant set, reports disagreeing
     on the corner-id set, or one report repeating a corner id -- refused as
-    that report is read, #839, since the repeat would collapse to one row
-    before the corner sets are compared). Every report must carry the same
-    corner-id set, so the supplied variant tags are the same under every
-    corner: completeness is therefore a SET test against grid_tags(axis) ONCE
-    per axis -- never a count, never per corner -- so an on-axis off-grid tag
-    cannot substitute for an omitted grid point (#365, #382); both tag lists
-    are validated before anything folds, so no MIN line precedes an ERROR."""
+    its corners are graded, #839, since the repeat would collapse to one row
+    before the corner sets are compared; or a mix of bit-line loads, refused
+    once every report is parsed and before any corner is graded, #1049).
+    Every report must carry the same corner-id set, so the supplied variant
+    tags are the same under every corner: completeness is therefore a SET
+    test against grid_tags(axis) ONCE per axis -- never a count, never per
+    corner -- so an on-axis off-grid tag cannot substitute for an omitted
+    grid point (#365, #382); both tag lists are validated before anything
+    folds, so no MIN line precedes an ERROR."""
     by_axis = {}  # corner_id -> {"high": {width: status}, "low": {...}}
     seen_axes = {"high": [], "low": []}  # axis -> [tags], one append per
     # report-axis visit (the 10/10 baseline lands on both).
     corner_ids = None  # every report must carry the same corner-id set
     first_tag = None  # the report corner_ids was seeded from (#403)
     sentinels = 0
-    if len(loads := {report_load(path) for path in reports}) > 1:
+    parsed = [parse_report(path) for path in reports]
+    if len(loads := {load for _, load, _ in parsed}) > 1:
         print(f"ERROR: reports mix bit-line loads: {sorted(loads)}", file=sys.stderr)
         return 1
-    for path in reports:
+    for tag, _, rep in parsed:
         try:
-            tag, verdicts = grade_report(path)
+            verdicts = grade_corners(tag, rep)
         except DuplicateCornerError as e:
             return e.print_errors()  # nothing has printed yet: no MIN line (#839)
         ids = set(verdicts)
