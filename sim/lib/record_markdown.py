@@ -33,6 +33,14 @@ timing renderer's reused width table and the Liberty generator's
 ``minimum_pulse_width`` tables are read from that one path, so a refreshed
 sweep moves both consumers with one edit and the generator's pulse-reuse
 equality check keeps holding between them.
+
+:data:`CLKQ_HEAD`, :data:`SLEW_HEAD`, :data:`PULSE_REUSE_HEAD` and the section
+titles :data:`PULSE_REUSE_SECTION` and :data:`EXERCISED_SECTION` are the
+timing record's own headings, defined here once for the same two files
+(#1052): the renderer writes each table under them and the generator refuses
+a table under any other, so a column renamed on one side cannot leave the
+other silently reading the old shape. ``views/check_liberty.py`` keeps its
+own copies of the two table headers for the reason above.
 """
 
 from __future__ import annotations
@@ -98,6 +106,40 @@ PULSE_HEAD = [
     "min CLK low (ns)",
     "low-axis map",
 ]
+CLKQ_HEAD = [
+    "Corner",
+    "words",
+    "CLK-to-Q rise (ns)",
+    "CLK-to-Q fall (ns)",
+    "arcs timed",
+    "multi-crossing arcs",
+    "glitch arcs",
+    "missing arcs",
+    "unmeasured arcs",
+    "verdict",
+]
+SLEW_HEAD = [
+    "Corner",
+    "words",
+    "Q rise transition (ns)",
+    "Q fall transition (ns)",
+    "50 % delay rise (ns)",
+    "50 % delay fall (ns)",
+    "edges paired",
+    "ambiguous edges",
+    "missing crossings",
+    "unmeasured edges",
+    "verdict",
+]
+PULSE_REUSE_HEAD = [
+    "Corner",
+    "min CLK high",
+    "high-axis map (ns:P/F)",
+    "min CLK low",
+    "low-axis map (ns:P/F)",
+]
+PULSE_REUSE_SECTION = "External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)"
+EXERCISED_SECTION = "Exercised patterns (what each setup / hold bracket covers)"
 
 
 def pulse_result_rows(path: Path, label: str) -> list[list[str]]:

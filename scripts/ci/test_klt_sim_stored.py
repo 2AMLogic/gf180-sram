@@ -20,8 +20,6 @@ Run: python3 scripts/ci/test_klt_sim_stored.py   (or via `npm test`)
 """
 from __future__ import annotations
 
-import json
-import os
 import shutil
 import subprocess
 import sys
@@ -29,7 +27,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fixture_dir import exec_capable_dir  # noqa: E402
+from fixture_dir import StubToolCase  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 RUNNER = "scripts/klt_sim_stored.sh"
@@ -81,11 +79,9 @@ sys.exit(3)
 '''
 
 
-class Scratch(unittest.TestCase):
+class Scratch(StubToolCase):
     def setUp(self):
-        tmp = exec_capable_dir("test_klt_sim_stored", "klt-stored.", "the wrapper")
-        self.addCleanup(shutil.rmtree, tmp, True)
-        self.tree = tmp / "tree"
+        self.set_up_tree("test_klt_sim_stored", "klt-stored.", "the wrapper")
         self.runner = self.tree / RUNNER
         self.runner.parent.mkdir(parents=True)
         shutil.copyfile(REPO / RUNNER, self.runner)
@@ -94,25 +90,11 @@ class Scratch(unittest.TestCase):
         request = self.tree / REQUEST
         request.parent.mkdir(parents=True)
         request.write_text("{}\n")
-        self.bin = tmp / "bin"
-        self.bin.mkdir()
-        stub = STUB.replace("{python}", sys.executable)
-        for name in ("klt", "python3"):
-            (self.bin / name).write_text(stub)
-            (self.bin / name).chmod(0o755)
-        self.log = tmp / "calls.log"
-        self.log.write_text("")
-        env = self.env()
-        subprocess.run([str(self.bin / "klt"), "probe"], env=env, capture_output=True)
-        self.assertEqual(self.calls(), [{"tool": "klt", "argv": ["probe"]}],
-                         "the klt stub did not execute from the fixture directory; "
-                         "a PATH lookup would reach the real tool")
+        self.install_stubs(STUB, ("klt", "python3"))
         self.log.write_text("")
 
     def env(self, fail=""):
-        env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
-        env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
-        env["TMPDIR"] = str(self.tree.parent)
+        env = super().env()
         env["KS_LOG"] = str(self.log)
         env["KS_FAIL"] = fail
         return env
@@ -124,12 +106,6 @@ class Scratch(unittest.TestCase):
         return subprocess.run(
             [str(self.runner), BENCH, RUN_ID, str(self.tree / REQUEST), *extra],
             cwd=self.tree.parent, env=self.env(fail), capture_output=True, text=True, timeout=60)
-
-    def records(self):
-        return [json.loads(line) for line in self.log.read_text().splitlines()]
-
-    def calls(self):
-        return [rec for rec in self.records() if "tool" in rec]
 
     def steps(self):
         steps = []
@@ -143,11 +119,6 @@ class Scratch(unittest.TestCase):
 
     def staged(self):
         return [rec["staged"] for rec in self.records() if "staged" in rec]
-
-    def under_sim(self):
-        """Files the run left under the tree's sim/: the request, nothing else."""
-        return sorted(p.relative_to(self.tree).as_posix()
-                      for p in (self.tree / "sim").rglob("*") if p.is_file())
 
 
 class ControlFlow(Scratch):

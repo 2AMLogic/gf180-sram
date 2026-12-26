@@ -24,7 +24,16 @@ on a four-pin block small enough to read, with no PDK, no klt and no netlist:
   it would grade an abstract against metal it never read;
 * the PASS line the CLI prints is built from the same parse and GDS load as
   the checks, so each input is read once and no summary stands beside a
-  diagnostic.
+  diagnostic;
+* each signal pin's ``ANTENNAGATEAREA`` and ``ANTENNADIFFAREA`` equal the
+  areas ``views/antenna.py`` measures on the GDS (issue #1059): a missing
+  statement, one the GDS does not back, a value off by 0.01 um^2, a
+  ``LAYER`` qualifier, a second statement and a statement on ``VDD`` each
+  fail, and the three negative controls ``--controls`` runs are each
+  reported on a passing LEF. ``Antenna`` below reads the module itself: the
+  areas it measures on a two-transistor block are hand-computed, the
+  statements it writes are the ones the checker reads, and a GDS drawing
+  Dualgate is refused rather than approximated.
 
 The LEF text itself is read by ``views/lef_syntax.py``, the one reader the
 routed-net check uses as well (issue #875); ``views/check_lef.py`` imports
@@ -62,6 +71,7 @@ if HAS_KLAYOUT:  # views/check_lef.py imports klayout.db at module level
     from layout.common import load_module  # noqa: E402
 
     check_lef = load_module("_check_lef_test", "views/check_lef.py")
+    antenna = load_module("_antenna_test", "views/antenna.py")
 
 # ---------------------------------------------------------------------------
 # The fixture: 20 x 30 um, lower-left corner at (1, -5) um, dbu 1 nm
@@ -144,7 +154,52 @@ VSS_ENDS = ("  OBS\n    LAYER Metal3 ;\n      RECT 0.0000 29.0000 1.0000 29.5000
 PASS = ("PASS: MACRO tiny, SIZE 20 BY 30 um, the GDS bounding box; 4 pins, exactly the #198 list, "
         "no duplicate; every DIRECTION is the model's; 2 signal pins on Metal2 reach the bottom edge, "
         "VDD/VSS on Metal3 lie in the top 12 um and touch an edge; PIN + OBS (6 shapes) are exactly the "
-        "drawn Metal1/Metal2/Metal3 once the GDS origin (1, -5) is subtracted")
+        "drawn Metal1/Metal2/Metal3 once the GDS origin (1, -5) is subtracted; "
+        "0 ANTENNAGATEAREA and 0 ANTENNADIFFAREA equal the areas measured on the GDS")
+
+# The antenna fixture (issue #1059), drawn over the fixture: each signal stub
+# reaches, through Via1, Metal1 and Contact, a Poly2 wire. A[0]'s ends on an
+# n+ diffusion; Q[0]'s crosses a gate, an n+ diffusion and, under an N-well,
+# a p+ diffusion.
+ANTENNA_ADDS = {
+    (22, 0): [(2000, -1900, 2600, -1300), (5000, -1400, 5600, -800), (6000, -1900, 6600, -1300)],
+    (32, 0): [(2000, -2000, 2600, -1200), (5000, -1500, 5600, -700)],
+    (31, 0): [(6000, -2000, 6600, -1200)],
+    (21, 0): [(6000, -2000, 6600, -1200)],
+    (30, 0): [(5000, -1900, 6000, -1300)],
+    (33, 0): [(2200, -1900, 2300, -1800), (5200, -1950, 5300, -1850), (5950, -1850, 6050, -1750),
+              (5200, -1350, 5300, -1250)],
+    (34, 0): [(2100, -2100, 2500, -1700), (5100, -2100, 5500, -1700)],
+    (35, 0): [(2200, -2300, 2400, -1900), (5200, -2300, 5400, -1900)],
+}
+ANTENNA_BOXES = {key: GDS_BOXES.get(key, []) + ANTENNA_ADDS.get(key, [])
+                 for key in sorted(set(GDS_BOXES) | set(ANTENNA_ADDS))}
+ANTENNA_LABELS = dict(GDS_LABELS)
+ANTENNA_AREAS = {
+    "A[0]": {"gate": 0.0, "diff": 0.36},
+    "Q[0]": {"gate": 0.06, "diff": 0.66},
+    "VDD": {"gate": 0.0, "diff": 0.0},
+    "VSS": {"gate": 0.0, "diff": 0.0},
+}
+# The two Metal1 pieces the antenna fixture adds, as OBS in the LEF's frame;
+# the statements the GDS backs; and the fixture LEF with both.
+ANTENNA_OBS = ("        POLYGON 3.0000 5.0000 7.0000 5.0000 7.0000 6.0000 4.0000 6.0000 4.0000 7.0000 3.0000 7.0000 ;",
+               "        POLYGON 3.0000 5.0000 7.0000 5.0000 7.0000 6.0000 4.0000 6.0000 4.0000 7.0000 3.0000 7.0000 ;\n"
+               "        RECT 1.1000 2.9000 1.5000 3.3000 ;\n        RECT 4.1000 2.9000 4.5000 3.3000 ;")
+ANTENNA_PINS = (
+    ("    USE SIGNAL ;\n    PORT\n      LAYER Metal2 ;\n        RECT 1.0000 0.0000 2.0000 3.0000 ;",
+     "    USE SIGNAL ;\n    ANTENNADIFFAREA 0.3600 ;\n    PORT\n      LAYER Metal2 ;\n"
+     "        RECT 1.0000 0.0000 2.0000 3.0000 ;"),
+    ("    USE SIGNAL ;\n    PORT\n      LAYER Metal2 ;\n        RECT 4.0000 0.0000 5.0000 3.0000 ;",
+     "    USE SIGNAL ;\n    ANTENNAGATEAREA 0.0600 ;\n    ANTENNADIFFAREA 0.6600 ;\n    PORT\n"
+     "      LAYER Metal2 ;\n        RECT 4.0000 0.0000 5.0000 3.0000 ;"),
+)
+ANTENNA_PASS = ("PASS: MACRO tiny, SIZE 20 BY 30 um, the GDS bounding box; 4 pins, exactly the #198 list, "
+                "no duplicate; every DIRECTION is the model's; 2 signal pins on Metal2 reach the bottom edge, "
+                "VDD/VSS on Metal3 lie in the top 12 um and touch an edge; PIN + OBS (8 shapes) are exactly the "
+                "drawn Metal1/Metal2/Metal3 once the GDS origin (1, -5) is subtracted; "
+                "1 ANTENNAGATEAREA and 2 ANTENNADIFFAREA equal the areas measured on the GDS")
+ANTENNA_GDS = {"boxes": ANTENNA_BOXES, "labels": ANTENNA_LABELS}
 
 
 def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0)) -> None:
@@ -165,14 +220,20 @@ def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0)) -> No
     ly.write(path)
 
 
-def mutated(*replacements: tuple[str, str]) -> str:
-    """The fixture LEF with statements rewritten; a replacement that does not
-    apply cannot pass as a passing control."""
-    text = LEF
+def mutated(*replacements: tuple[str, str], text: str = LEF) -> str:
+    """A fixture LEF (``text``, the plain one by default) with statements
+    rewritten; a replacement that does not apply cannot pass as a passing
+    control."""
     for old, new in replacements:
         assert old in text, old
         text = text.replace(old, new)
     return text
+
+
+# The fixture LEF with the statements the antenna GDS backs, and with the
+# two Metal1 pieces as OBS besides.
+ANTENNA_LEF = mutated(*ANTENNA_PINS)
+ANTENNA_FULL_LEF = mutated(ANTENNA_OBS, *ANTENNA_PINS)
 
 
 def vss_moved_to(y_dbu: int):
@@ -204,11 +265,12 @@ class CheckLef(unittest.TestCase):
             write_gds(self.gds, **gds)
         return check_lef.check(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS)
 
-    def validate(self, text: str = LEF, **gds) -> tuple:
+    def validate(self, text: str = LEF, controls: bool = False, **gds) -> tuple:
         Path(self.lef).write_text(text)
         if gds:
             write_gds(self.gds, **gds)
-        return check_lef.validate(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS)
+        return check_lef.validate(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS,
+                                  controls=controls)
 
     def assert_one_error(self, errors: list, message: str) -> None:
         self.assertEqual(len(errors), 1, errors)
@@ -445,6 +507,80 @@ class CheckLef(unittest.TestCase):
                               "Metal1: PIN + OBS differ from the drawn metal on GDS layer 34: "
                               "1 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
 
+    # -- the antenna areas (issue #1059) ------------------------------------
+
+    def antenna(self, text: str = ANTENNA_FULL_LEF, areas=ANTENNA_AREAS) -> list[str]:
+        return check_lef.antenna_errors(check_lef.parse_lef(text)[0]["pins"], areas)
+
+    def test_antenna_statements_equal_the_gds(self):
+        errors, summary = self.validate(ANTENNA_FULL_LEF, **ANTENNA_GDS)
+        self.assertEqual((errors, summary), ([], ANTENNA_PASS))
+
+    def test_the_controls_are_run_on_the_same_read(self):
+        reads = []
+        parse = check_lef.parse_lef
+
+        def counting_parse(text):
+            reads.append("lef")
+            return parse(text)
+
+        check_lef.parse_lef = counting_parse
+        try:
+            self.assertEqual(self.validate(ANTENNA_FULL_LEF, controls=True, **ANTENNA_GDS),
+                             ([], ANTENNA_PASS + "; 3 negative controls reported"))
+        finally:
+            check_lef.parse_lef = parse
+        self.assertEqual(reads, ["lef"])
+
+    def test_a_missing_antenna_statement_fails(self):
+        errors, summary = self.validate(mutated(ANTENNA_OBS), **ANTENNA_GDS)
+        self.assertIsNone(summary)
+        self.assertEqual(sorted(errors), [
+            "A[0]: no ANTENNADIFFAREA, the GDS measures 0.3600 um^2 on the pin's net",
+            "Q[0]: no ANTENNADIFFAREA, the GDS measures 0.6600 um^2 on the pin's net",
+            "Q[0]: no ANTENNAGATEAREA, the GDS measures 0.0600 um^2 on the pin's net",
+        ])
+
+    def test_an_antenna_area_0_01_um2_off_fails(self):
+        self.assert_one_error(
+            self.antenna(mutated(("ANTENNADIFFAREA 0.3600 ;", "ANTENNADIFFAREA 0.3700 ;"),
+                                 text=ANTENNA_FULL_LEF)),
+            "A[0]: ANTENNADIFFAREA 0.3700, the GDS measures 0.3600 um^2")
+
+    def test_a_written_area_is_held_to_half_its_last_decimal(self):
+        for value, fails in (("0.3600", False), ("0.3601", True)):
+            with self.subTest(value=value):
+                errors = self.antenna(mutated(("ANTENNADIFFAREA 0.3600 ;", f"ANTENNADIFFAREA {value} ;"),
+                                              text=ANTENNA_FULL_LEF))
+                self.assertEqual(bool(errors), fails)
+
+    def test_an_antenna_statement_the_gds_does_not_back_fails(self):
+        errors = self.antenna(mutated(("    ANTENNADIFFAREA 0.3600 ;\n",
+                                       "    ANTENNAGATEAREA 0.0600 ;\n    ANTENNADIFFAREA 0.3600 ;\n"),
+                                      text=ANTENNA_FULL_LEF))
+        self.assertEqual(errors, ["A[0]: ANTENNAGATEAREA 0.0600, the GDS measures no gate on the pin's net"])
+
+    def test_an_antenna_statement_on_a_supply_pin_fails(self):
+        errors = self.antenna(mutated(("    USE POWER ;\n", "    USE POWER ;\n    ANTENNADIFFAREA 1.0000 ;\n"),
+                                      text=ANTENNA_FULL_LEF))
+        self.assertEqual(errors, ["VDD: carries ANTENNADIFFAREA, a supply pin carries no antenna statement"])
+
+    def test_a_layer_qualified_or_repeated_statement_fails(self):
+        self.assert_one_error(
+            self.antenna(mutated(("ANTENNADIFFAREA 0.3600 ;", "ANTENNADIFFAREA 0.3600 LAYER Metal2 ;"),
+                                 text=ANTENNA_FULL_LEF)),
+            "A[0]: ANTENNADIFFAREA is written 1 time(s), LAYER Metal2: expected it once, without a layer")
+        self.assert_one_error(
+            self.antenna(mutated(("ANTENNADIFFAREA 0.3600 ;", "ANTENNADIFFAREA 0.3600 ;\n    ANTENNADIFFAREA 0.3600 ;"),
+                                 text=ANTENNA_FULL_LEF)),
+            "A[0]: ANTENNADIFFAREA is written 2 time(s), LAYER None: expected it once, without a layer")
+
+    def test_a_pin_with_no_measured_area_carries_nothing(self):
+        nothing = {pin: {"gate": 0.0, "diff": 0.0} for pin in NAMES}
+        self.assertEqual(self.antenna(LEF, nothing), [])
+        self.assertEqual(self.antenna(ANTENNA_FULL_LEF, nothing)[:1],
+                         ["A[0]: ANTENNADIFFAREA 0.3600, the GDS measures no diffusion on the pin's net"])
+
     # -- the PASS line the CLI prints ----------------------------------------
 
     def test_pass_line_comes_from_the_validated_inputs(self):
@@ -515,6 +651,68 @@ class CheckLef(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")
+class Antenna(unittest.TestCase):
+    """``views/antenna.py`` alone: what it measures, what it writes and what
+    it refuses (issue #1059)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.gds = str(Path(self._tmp.name) / "antenna.gds")
+        write_gds(self.gds, **ANTENNA_GDS)
+        self.layout = antenna._read(self.gds)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_the_areas_are_the_hand_computed_ones(self):
+        areas = antenna.measure(self.layout, top=TOP)
+        self.assertEqual(sorted(areas), sorted(ANTENNA_AREAS))
+        for pin, expected in ANTENNA_AREAS.items():
+            for kind in ("gate", "diff"):
+                self.assertAlmostEqual(areas[pin][kind], expected[kind], places=9, msg=(pin, kind))
+
+    def test_the_metal_of_a_pin_net_is_measured_for_the_record(self):
+        areas = antenna.measure(self.layout, top=TOP)
+        for pin, layer, area, side in (("A[0]", "Metal2", 3.0, 4.32), ("A[0]", "Metal1", 0.16, 0.864),
+                                       ("A[0]", "poly2", 0.0, 0.0), ("Q[0]", "poly2", 0.6, 1.728)):
+            with self.subTest(pin=pin, layer=layer):
+                metal = areas[pin]["metal"][layer]
+                self.assertAlmostEqual(metal["area"], area)
+                self.assertAlmostEqual(metal["side"], side)
+
+    def test_the_statements_it_adds_are_the_ones_the_checker_reads(self):
+        areas = antenna.measure(self.layout, top=TOP)
+        self.assertEqual(antenna.add_to_lef(LEF, areas), ANTENNA_LEF)
+        self.assertEqual(antenna.statements("VDD", areas), [])
+
+    def test_a_lef_that_already_carries_a_statement_is_refused(self):
+        with self.assertRaisesRegex(antenna.AntennaError, "already carries an ANTENNA statement"):
+            antenna.add_to_lef(ANTENNA_LEF, ANTENNA_AREAS)
+
+    def test_a_pin_without_a_label_and_a_label_without_a_pin_are_refused(self):
+        areas = antenna.measure(self.layout, top=TOP)
+        with self.assertRaisesRegex(antenna.AntennaError, "PIN A\\[1\\] has no GDS label"):
+            antenna.add_to_lef(mutated(("PIN A[0]", "PIN A[1]")), areas)
+        spare = {**ANTENNA_LABELS, (36, 10): GDS_LABELS[(36, 10)] + [("SPARE", 17000, 1250)]}
+        write_gds(self.gds, labels=spare)
+        areas = antenna.measure(antenna._read(self.gds), top=TOP)
+        with self.assertRaisesRegex(antenna.AntennaError, r"GDS label\(s\) with no PIN to carry them: \['SPARE'\]"):
+            antenna.add_to_lef(LEF, areas)
+
+    def test_a_dualgate_layer_is_refused_not_approximated(self):
+        boxes = {**ANTENNA_BOXES, (55, 0): [(5000, -1400, 5600, -800)]}
+        write_gds(self.gds, boxes=boxes)
+        with self.assertRaisesRegex(antenna.AntennaError, "the layout draws Dualgate"):
+            antenna.measure(antenna._read(self.gds), top=TOP)
+
+    def test_a_label_on_no_metal_is_refused(self):
+        labels = {**ANTENNA_LABELS, (36, 10): [("A[0]", 2500, -1000), ("Q[0]", 5500, -4000)]}
+        write_gds(self.gds, labels=labels)
+        with self.assertRaisesRegex(antenna.AntennaError, "on no drawn metal of a net: \\[\\'A\\[0\\]\\'\\]"):
+            antenna.measure(antenna._read(self.gds), top=TOP)
+
+
+@unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")
 class MacroPlacement(unittest.TestCase):
     def test_committed_gds_lands_at_the_def_placement(self):
         # Exercise the consumer's LEF/DEF reader, substituting the actual macro GDS.
@@ -568,6 +766,29 @@ class LefSyntax(unittest.TestCase):
             with self.subTest(number=number.__name__), self.assertRaisesRegex(
                     lef_syntax.LefError, "^1 x 2 3: not numbers$"):
                 lef_syntax.parse_lef(text, number=number)
+
+    def test_antenna_statements_are_kept_and_no_other_is_read(self):
+        macro, = lef_syntax.parse_lef(ANTENNA_LEF)
+        self.assertEqual([p["antenna"] for p in macro["pins"]],
+                         [[("ANTENNADIFFAREA", 0.36, None)], [("ANTENNAGATEAREA", 0.06, None),
+                                                              ("ANTENNADIFFAREA", 0.66, None)], [], []])
+        macro, = lef_syntax.parse_lef(ANTENNA_LEF, number=Decimal)
+        self.assertEqual(macro["pins"][1]["antenna"][0][1], Decimal("0.0600"))
+        qualified, = lef_syntax.parse_lef(mutated(("USE SIGNAL ;", "ANTENNADIFFAREA 1.035 LAYER Metal2 ;\n    USE SIGNAL ;")))
+        self.assertEqual(qualified["pins"][0]["antenna"], [("ANTENNADIFFAREA", 1.035, "Metal2")])
+        for text, message in (
+            (mutated(("USE SIGNAL ;", "ANTENNAPARTIALMETALAREA 1.0 ;")), "ANTENNAPARTIALMETALAREA: not read"),
+            (mutated(("MACRO tiny", "MACRO tiny\n  ANTENNAGATEAREA 1 ;")), "ANTENNAGATEAREA outside a PIN"),
+            (mutated(("    PORT", "    PORT\n      ANTENNAGATEAREA 1 ;")), "ANTENNAGATEAREA outside a PIN"),
+            (mutated(("USE SIGNAL ;", "USE SIGNAL ;\n    ANTENNAGATEAREA 1 LAYER ;")), "expected ANTENNAGATEAREA value"),
+            (mutated(("USE SIGNAL ;", "USE SIGNAL ;\n    ANTENNADIFFAREA x ;")), "x: not numbers"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(lef_syntax.LefError, message):
+                lef_syntax.parse_lef(text)
+        # a statement wrapped across lines reads the same
+        macro, = lef_syntax.parse_lef(mutated(("ANTENNADIFFAREA 0.3600 ;", "ANTENNADIFFAREA\n 0.3600 ;"),
+                                                text=ANTENNA_LEF))
+        self.assertEqual(macro["pins"][0]["antenna"], [("ANTENNADIFFAREA", 0.36, None)])
 
     def test_skipping_the_obstructions_leaves_the_pins_whole(self):
         macro, = lef_syntax.parse_lef(LEF, number=Decimal, skip_obs=True)

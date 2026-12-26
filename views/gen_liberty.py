@@ -145,8 +145,13 @@ from liberty_corner import (  # noqa: E402
     liberty_corner,
 )
 from record_markdown import (  # noqa: E402
+    CLKQ_HEAD,
+    EXERCISED_SECTION,
     PULSE_RECORD,
+    PULSE_REUSE_HEAD,
+    PULSE_REUSE_SECTION,
     RecordError,
+    SLEW_HEAD,
     pulse_result_rows,
     read_sections,
     table_rows,
@@ -197,44 +202,10 @@ D_ZERO_EXERCISED = {
         "a captured bit reads back 0",
     ),
 }
-CLKQ_HEAD = [
-    "Corner",
-    "words",
-    "CLK-to-Q rise (ns)",
-    "CLK-to-Q fall (ns)",
-    "arcs timed",
-    "multi-crossing arcs",
-    "glitch arcs",
-    "missing arcs",
-    "unmeasured arcs",
-    "verdict",
-]
-SLEW_HEAD = [
-    "Corner",
-    "words",
-    "Q rise transition (ns)",
-    "Q fall transition (ns)",
-    "50 % delay rise (ns)",
-    "50 % delay fall (ns)",
-    "edges paired",
-    "ambiguous edges",
-    "missing crossings",
-    "unmeasured edges",
-    "verdict",
-]
-PULSE_REUSE_HEAD = [
-    "Corner",
-    "min CLK high",
-    "high-axis map (ns:P/F)",
-    "min CLK low",
-    "low-axis map (ns:P/F)",
-]
 SUMMARY_SECTION = "Decks and collection"
 CONDITIONS_SECTION = (
     "Characterization conditions (what every number below is measured under)"
 )
-EXERCISED_SECTION = "Exercised patterns (what each setup / hold bracket covers)"
-PULSE_REUSE_SECTION = "External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)"
 EXERCISED = {
     "`A` (read, write)": (
         "the whole address moves `0xA7 <-> 0x3C` as a group",

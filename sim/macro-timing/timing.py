@@ -97,6 +97,13 @@ from klt_bench import (  # noqa: E402
     read_word,
     report_label,
 )
+from record_markdown import (  # noqa: E402
+    CLKQ_HEAD,
+    EXERCISED_SECTION,
+    PULSE_REUSE_HEAD,
+    PULSE_REUSE_SECTION,
+    SLEW_HEAD,
+)
 from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
 from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
 from bl_load import LOAD_JSON, LOAD_REL, load_doc, standin_layout  # noqa: E402
@@ -205,11 +212,11 @@ class Deck:
             }
         )
 
-    def init_words(self, p_data=DATA_P, t_data=DATA_T) -> None:
+    def init_words(self) -> None:
         """smoke.py's own opening: an idle cycle, then the two words written."""
         self.cycle("idle-init", 1, 1, 0x00, 0, M32)  # A=0x00 as in smoke.py: row 0 stays populated
-        self.cycle(f"write {P_ADDR:#04x}", 0, 0, P_ADDR, p_data, 0)
-        self.cycle(f"write {T_ADDR:#04x}", 0, 0, T_ADDR, t_data, 0)
+        self.cycle(f"write {P_ADDR:#04x}", 0, 0, P_ADDR, DATA_P, 0)
+        self.cycle(f"write {T_ADDR:#04x}", 0, 0, T_ADDR, DATA_T, 0)
 
 
 def _read(dk, label, addr, expect, d=0, wen=M32, late=None) -> int:
@@ -1369,21 +1376,6 @@ def grade_deck(name: str, corner, dk: Deck) -> dict:
     return grade_clkq(corner, dk) if name.startswith("clkq") else graded_arc(corner, dk)
 
 
-SLEW_HEAD = [
-    "Corner",
-    "words",
-    "Q rise transition (ns)",
-    "Q fall transition (ns)",
-    "50 % delay rise (ns)",
-    "50 % delay fall (ns)",
-    "edges paired",
-    "ambiguous edges",
-    "missing crossings",
-    "unmeasured edges",
-    "verdict",
-]
-
-
 def _words(g: dict) -> str:
     f = g["functional"]
     return f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
@@ -1448,8 +1440,8 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         if not name.startswith("clkq"):
             continue
         out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
-        out.append("| Corner | words | CLK-to-Q rise (ns) | CLK-to-Q fall (ns) | arcs timed | multi-crossing arcs | glitch arcs | missing arcs | unmeasured arcs | verdict |")
-        out.append("|---|---|---|---|---|---|---|---|---|---|")
+        out.append("| " + " | ".join(CLKQ_HEAD) + " |")
+        out.append("|" + "---|" * len(CLKQ_HEAD))
         for cid in sorted(rows, key=order.get):
             g = rows[cid]
             if g is None:
@@ -1464,7 +1456,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         # A transition-only collection states nothing about the arcs or the
         # reused pulse widths; its record is its sources and its tables.
         return "\n".join(out)
-    out.append("#### Exercised patterns (what each setup / hold bracket covers)\n")
+    out.append(f"#### {EXERCISED_SECTION}\n")
     out += coverage_lines(decks)
     out.append("#### Measured envelope over the corners (derived from the graded rows below)\n")
     out.append("Closed end: `-pass` for setup (`T_su <=`), `pass` for hold (`T_h <=`); open end: the first failing grid point, same sign. Only complete corners (every trial measured) with a clean bracket are ranged.\n")
@@ -1509,7 +1501,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
                 out.append(f"| `{cid}` | {'/'.join(key)} | `{map_text(cells)}` |")
         out.append("")
     if pulse_widths:
-        out.append("#### External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)\n")
+        out.append(f"#### {PULSE_REUSE_SECTION}\n")
         out += pulse_width_table()
         out.append("")
     return "\n".join(out)
@@ -1569,10 +1561,7 @@ def pulse_width_table(path: str | Path = PULSE_RECORD) -> list[str]:
     for source, cid in corner_of.items():
         hi, hmap, lo, lmap = rows[source][0]
         body.append(f"| `{cid}` | {hi} | {hmap} | {lo} | {lmap} |")
-    return [
-        "| Corner | min CLK high | high-axis map (ns:P/F) | min CLK low | low-axis map (ns:P/F) |",
-        "|---|---|---|---|---|",
-    ] + body
+    return ["| " + " | ".join(PULSE_REUSE_HEAD) + " |", "|" + "---|" * len(PULSE_REUSE_HEAD)] + body
 
 
 def record(paths, pulse_widths: bool = True) -> int:

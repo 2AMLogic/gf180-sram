@@ -1,4 +1,4 @@
-# One macro instance, placed and routed against the LEF abstract (issues #855, #867, #896)
+# One macro instance, placed and routed against the LEF abstract (issues #855, #867, #896, #1059)
 
 `views/sram_256x32.lef` exists so a place-and-route tool can drop the macro
 into a block and reach its pins. This directory is where one did: one
@@ -20,6 +20,13 @@ transition tables then, and OpenROAD crashed in `place` without them (issue
 with timing constrained. That timed run is the run of record: every
 routing, DRC, clearance and timing number below is from it.
 
+Issue #1059 re-ran it once more against the LEF with the macro's antenna
+areas on its signal pins (`spec/antenna-decision.md`). OpenROAD read the
+statements, and the run reproduced the same DEF and the same DRC report
+byte for byte; only the per-run invocation ids, the LEF's sha256 in the run
+record and the wall times differ. What changed is what the flow's antenna
+check can see, which is the "Antenna" section below.
+
 ## Verdict
 
 | | |
@@ -29,10 +36,10 @@ routing, DRC, clearance and timing number below is from it.
 | Unrouted / partially routed / open nets | **0 / 0 / 0** of 219 signal nets (236 nets checked) |
 | Signal pins on a routed net that reaches the pin | **107 of 107** (`check_route.py`) |
 | Supply-strap grid landings | **VDD 15, VSS 15** (`check_route.py`) |
-| Antenna violations | 0, after one diode -- but the LEF carries no antenna properties, so this says nothing about the macro's own gates |
+| Antenna violations | **0**, after one diode, with the macro's antenna areas read from the LEF (issue #1059): the net to its `CLK` is now checked, at 35.77 on Metal2 against 400. The router does not see the metal inside the macro and does not check a `Q` net on its own, so its zero is not the deck's -- see "Antenna" |
 | Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.85 ns, worst hold slack **6.8 ps**, at `A[2]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
 | **`klt drc --deck gf180mcu` on the merged GDS** | **`clean`, 0 violations**, row end caps on (see "DRC of the merged GDS") |
-| Wall time | 41.9 s for place-and-route and 71.8 s for the DRC, one OpenROAD process, 2 threads |
+| Wall time | 58.8 s for place-and-route and 98.0 s for the DRC on the #1059 re-run (41.9 s and 71.8 s on the #896 run), one OpenROAD process, 2 threads |
 
 So the abstract is **routable** -- every pin is reached and the power grid
 lands on both straps, with no routing violation -- the assembled block is
@@ -398,6 +405,37 @@ table's own row, and the `Q` loads lie between the two measured points.
 No hold time or `Q` delay at another corner, at another load, or with
 extracted parasitics is shown by any of it.
 
+## Antenna (issue #1059)
+
+The LEF carries `ANTENNAGATEAREA` and `ANTENNADIFFAREA` on its signal pins,
+measured on the macro GDS the way the PDK's antenna deck measures a net
+(`spec/antenna-decision.md`): a 0.42 um^2 gate on `CLK` and on each `Q`,
+a 1.035 um^2 diffusion on every signal pin but `CLK`. The flow's
+`check_antennas` reads them. Seen on the committed DEF with this OpenROAD,
+once with the LEF as it was before those statements and once with it as
+committed (`antenna.tcl`, run by hand; not part of `run.sh`):
+
+| Net | What the router saw before | After |
+|---|---|---|
+| `clknet_1_0__leaf_clk_i`, a CTS buffer to the macro's `CLK` | no gate on the net: not checked | checked through `u_sram/CLK`: partial side ratio 35.77 on Metal2, 0.46 on Metal3, against 400 |
+| `q_m[0]`, the macro's `Q[0]` to a flop's `D` | the flop's gate alone: 154.18 on Metal3 | the macro's gate and diffusion areas in the denominator: 7.79 |
+
+Both runs end at 0 violations on every net, so the run of record is
+unchanged. Three things this check does **not** do, each a reason the
+geometry-level deck stays the integrator's:
+
+* **It does not see the metal inside the macro.** For `CLK` that metal is
+  118.29 um^2 of side area on Metal2 (perimeter x 0.54 um), 24.17 on Metal1
+  and 8.36 on Poly2, which the deck counts and the router does not
+  (`ANTENNAPARTIALMETALSIDEAREA` would state it, and this OpenROAD does not
+  read it). Against the pin's own 0.42 um^2 gate it is a ratio of 282.
+* **It checks a net through an `INPUT` pin with gate area, and no other.**
+  `Q[*]` are `OUTPUT`, so the macro's `Q` areas count only on a net that has
+  such a gate elsewhere, as this wrapper's do; a `Q` net that drives only a
+  port or another macro is not checked, with or without the statements.
+* **It is one small block.** A wire long enough to violate is not in this
+  die; the record that matters is the deck's on the integrated design.
+
 ## What this does and does not prove
 
 **Proves**, for the committed LEF, GDS and Liberty view, at this one
@@ -424,7 +462,11 @@ placement and this one corner:
   an ideal clock, estimated parasitics and no input load on the macro: see
   the limits at the end of the timing section. A 6.8 ps ideal-clock hold
   margin is a pass of this run, not a hold-closing of the macro's interface.
-* **Antenna safety.** The LEF has no antenna properties.
+* **Antenna safety.** The router's 0 counts the gates the LEF names on
+  `CLK` and `Q[*]` and the diffusion on every signal pin, and neither the
+  metal inside the macro nor a `Q` net without another gate on it (see
+  "Antenna"). The PDK's antenna deck on the merged GDS is the integrator's
+  check for those nets.
 * **An LVS-clean block.** The wrapper was not extracted or compared.
 * **The power grid's quality.** A landing is a via on the strap; no IR drop
   or current was computed.
@@ -446,6 +488,7 @@ views/route/
   sram_256x32_wrap.def                  routed DEF of the run of record
   check_route.py                        the check (PDK-free, in CI)
   lateral_clearance.py                  the macro-to-neighbour clearance on the merged GDS (klayout module)
+  antenna.tcl                           OpenROAD's antenna check, net by net, on the committed DEF (by hand)
   reports/
     sram_256x32_wrap.place-and-route.json   klt report, run of record
     sram_256x32_wrap.drc.json               klt drc of its merged GDS
