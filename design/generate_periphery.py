@@ -52,12 +52,12 @@ MUX = 4
 # tiny schematic/symbol model
 # ---------------------------------------------------------------------------
 class Cell:
-    def __init__(self, name, ins, outs, inouts=("VDD", "VSS"), doc=""):
+    def __init__(self, name, ins, outs, inouts=("VDD", "VSS")):
         self.name = name
         self.ins = list(ins)
         self.outs = list(outs)
         self.inouts = list(inouts)
-        self.doc = doc
+        self.doc = ""
         self.devs = []  # (name, kind, d, g, s, w, l)
         self.insts = []  # (name, cell, {pin: net})
 
