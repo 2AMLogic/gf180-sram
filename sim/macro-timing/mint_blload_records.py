@@ -7,14 +7,16 @@
 
 One record per role the Liberty generator reads: the delay and setup/hold
 decks (`<id>`), the two transition decks (`<id>` + 1 s) and `arc_d_zero`
-(`<id>` + 2 s). Every deck is read through `timing.merged`, so a campaign
-and its follow-ups grade as one table and a corner no report has values for
-is an explicit not-collected row. A corner that did not read or write
-correctly is reported in the claim and keeps its graded row; it is never
-given a timing value. The characterization conditions of
-`20261222-123250-f385d44c`, `20261222-143706-d6f81402` and
+(`<id>` + 2 s); `--roles` selects a subset. Every deck is read through
+`timing.merged`, so a campaign and its follow-ups grade as one table and a
+corner no report has values for is an explicit not-collected row; a deck no
+report covers at all is a not-collected row of the Decks table. A corner
+that did not read or write correctly is reported in the claim and keeps its
+graded row; it is never given a timing value. The characterization
+conditions of `20261222-123250-f385d44c`, `20261222-143706-d6f81402` and
 `20261222-123920-f385d44c` are carried line for line except the Circuit,
-which states the layout-derived load.
+which states the layout-derived load. A record with a deck not collected at
+every corner says the 20 fF records stay the records of reference.
 """
 import argparse
 import collections
@@ -84,19 +86,28 @@ def carried(kind: str) -> list[str]:
 
 
 def mint(rid, decks, title, kind, pulse, campaign, followup, bodies, include_note, invocations, manifest, compare):
-    rows, snaps, idents = [], [], []
+    rows, snaps, idents, short = [], [], [], []
     engines = collections.Counter()
     fleet, failed, diags, paths, sources = [], [], collections.Counter(), [], []
     total_min = 0.0
     for deck in decks:
         ps = [str(p) for p in reports(deck, campaign, followup)]
         if not ps:
-            raise SystemExit(f"{deck}: no report under {', '.join(map(str, campaign + followup))}")
+            dk = mt.DECKS[deck]()
+            rows.append(f"| `{deck}` | {MEASURES[deck]} | {len(dk.ops)} / {mt.transient_stop_ns(dk):g} | 0 / 27 | not run | 0 |")
+            short.append(deck)
+            continue
         paths += ps
         name, (dk, ident, _, picked) = next(iter(mt.merged(ps).items()))
         assert name == deck and dk.layout_load
         ran = {c: r for c, (_, r) in picked.items() if mt.ran(r)}
+        if len(ran) < 27:
+            short.append(deck)
         status = collections.Counter(r.get("status") for r in ran.values())
+        parts = [f"{k} {status[k]}" for k in ("pass", "fail", "inconclusive") if status.get(k)]
+        if len(ran) < 27:
+            parts.append(f"not collected {27 - len(ran)}")
+        status_text = ", ".join(parts) if status else "not run"  # `not run`: no unit of the deck ran
         mins = sum(r.get("runtime_s") or 0 for r in ran.values()) / 60
         total_min += mins
         for cid, r in ran.items():
@@ -107,7 +118,7 @@ def mint(rid, decks, title, kind, pulse, campaign, followup, bodies, include_not
                 diags[f"{d.get('code') if isinstance(d, dict) else d}"] += 1
         rows.append(
             f"| `{deck}` | {MEASURES[deck]} | {len(dk.ops)} / {mt.transient_stop_ns(dk):g} | {len(ran)} / 27 | "
-            + ", ".join(f"{k} {v}" for k, v in sorted(status.items())) + f" | {mins:.0f} |"
+            + (status_text if status_text else "not run") + f" | {mins:.0f} |"
         )
         # The body as run: every report of the deck pins it by sha256.
         shas = {
@@ -129,9 +140,12 @@ def mint(rid, decks, title, kind, pulse, campaign, followup, bodies, include_not
             env = rep["environment"]
             remote = env.get("remote") or {}
             for f in remote.get("fleet") or []:
+                if not f or not f.get("state"):  # a shard the fleet never returned, or never launched
+                    continue
                 fleet.append(f)
                 engines[(f.get("runner_klt_version"), f.get("client_klt_version"), f.get("runner_compatibility"))] += 1
-            sources.append(f"`{deck}` `{Path(p).parent.name}`: {rep['environment'].get('engine_version')}")
+            if rep["environment"].get("engine_version"):
+                sources.append(f"`{deck}` `{Path(p).parent.name}`: {rep['environment'].get('engine_version')}")
         snaps.append(f"`{deck}` `{digest}`")
         idents.append(f"`{deck}` `{ident}`")
     inst = collections.Counter(f.get("instance_type") for f in fleet if f.get("instance_type"))
@@ -140,6 +154,19 @@ def mint(rid, decks, title, kind, pulse, campaign, followup, bodies, include_not
     engine = collections.Counter(s.split(": ")[1] for s in sources)
     body = mt.record_markdown(paths, pulse_widths=pulse).replace(f"{ROOT}/", "")
     outcome = "every collected corner PASS" if not failed else "corners not PASS: " + "; ".join(failed)
+    not_run = [r.split("|")[1].strip().strip("`") for r in rows if "| not run |" in r]
+    if not COMPLETE:
+        outcome += (
+            f". Not collected at every corner: {', '.join(f'`{d}`' for d in short) or 'the decks of another role'}"
+            " -- each of their corners is an explicit not-collected row of its record, and no record of this "
+            "campaign is a collection of reference until every deck is"
+        )
+        supersession = (
+            "they stay the records of reference, and the Liberty views keep taking their delay, transition, setup "
+            f"and hold numbers from them, until every deck is collected at this load ({compare} once they are)."
+        )
+    else:
+        supersession = f"the Liberty views now take their delay, transition, setup and hold numbers from this load ({compare})."
     text = f"""# Record {rid}
 
 - **Record ID**: {rid}
@@ -167,9 +194,9 @@ Corners measured per deck (every other corner of the matrix is an explicit not-c
 
 ### Collection note
 
-- Spot batch fleet. {"".join(f"({i + 1}) {t} " for i, t in enumerate(invocations))}Reports are read from {", ".join(f"`{d.name}`" for d in list(campaign) + list(followup))}.
+- Spot batch fleet. {"".join(f"({i + 1}) {t} " for i, t in enumerate(invocations))}Reports are read from {", ".join(f"`{d.name}`" for d in list(campaign) + list(followup))}.{" A deck marked `not run` above has no report: the fleet admitted no launch for its job, so none of its units ran." if not_run else ""}
 - Engine and fleet: ngspice-{", ".join(sorted(engine))} on the fleet workers, transient step 20 ps; runner / client klt and compatibility over the jobs: {"; ".join(f"{r} / {c} / {m} x{n}" for (r, c, m), n in engines.items())}.
-- Shard job states, over every job of the campaign (the reports' `environment.remote.fleet` entries): {"; ".join(f"{k} x{v}" for k, v in sorted(states.items()))}; instances {", ".join(f"{k} x{v}" for k, v in sorted(inst.items()))}; a job lasted {min(elapsed)} .. {max(elapsed)} s, its units side by side on its instance's worker pool.
+- Shard job states, over every job of the campaign (the reports' `environment.remote.fleet` entries): {"; ".join(f"{k} x{v}" for k, v in sorted(states.items()))}; instances {", ".join(f"{k} x{v}" for k, v in sorted(inst.items()))}; a job lasted {min(elapsed) if elapsed else 0} .. {max(elapsed) if elapsed else 0} s, its units side by side on its instance's worker pool.
 - Diagnostics over the measured corner-runs: {"none" if not diags else "; ".join(f"`{k}` x{v}" for k, v in sorted(diags.items()))}.
 - Against the 20 fF records: the same decks at the 20 fF stand-in are `{CARRIED[kind]}`; what moved is in `{compare}`.
 - `sim/` records are append-only: nothing in the earlier `sim/macro-timing` records is changed by this one.
@@ -190,11 +217,11 @@ Corners measured per deck (every other corner of the matrix is an explicit not-c
 - Requests: `sim/macro-timing/requests/<deck>_blload.json` (one per deck); bodies: `sim/macro-timing/testbench/tb_macro_timing_<deck>_blload.klt.spice`
 - Netlist snapshots `sim/macro-timing/netlist-snapshots/{rid}.<deck>.spice`, each the deck's body as run (equal to the `environment.netlist_sha256` of every report of the deck), sha256: {"; ".join(snaps)}
 - Per-deck `environment.netlist_identity`: {"; ".join(idents)}
-- Raw reports and batch receipts: stored in the artifact store, `manifests/artifacts/{manifest}` (all three records' reports)
+- Raw reports and batch receipts: stored in the artifact store, `manifests/artifacts/{manifest}` (the campaign's reports and shard maps)
 - Re-run: `python3 sim/macro-timing/timing.py gen-klt`, then `klt sim --batch-set sim/macro-timing/requests/*_blload.json --wait-for-capacity 600 ... -o <fresh dir> --format json`; grade with `timing.py check-klt` / `record`
 - Total simulation time: {total_min:.0f} min over {sum(int(r.split('|')[4].split('/')[0]) for r in rows)} corner-runs
 - **Timestamp / author**: {NOW.strftime("%Y-%m-%dT%H:%M:%SZ")}, agent-builder
-- **Supersedes**: none -- the 20 fF records stand as written; the Liberty views now take their delay, transition, setup and hold numbers from this load ({compare}).
+- **Supersedes**: none -- the 20 fF records stand as written; {supersession}
 """
     (mt.HERE / "records" / f"{rid}.md").write_text(text)
     print(rid, outcome)
@@ -210,6 +237,7 @@ ap.add_argument("--compare", default="sim/macro-timing/bitline-load-comparison.m
 ap.add_argument("--bodies", type=Path, default=mt.TB_DIR, help="the deck bodies as run (default: the committed testbench/)")
 ap.add_argument("--bodies-tree", help="a git revision whose committed testbench/ holds the bodies as run (overrides --bodies)")
 ap.add_argument("--include-note", default="", help="how the as-run body's DUT include differs from the committed deck's, if it does")
+ap.add_argument("--roles", default="timing,slew,zero", help="the roles to mint, comma-separated (default: all three)")
 a = ap.parse_args()
 # A full id (<date>-<time>-<sha8>) names the tree whose decks ran and is used
 # as given; a bare <date>-<time> stamp takes HEAD's sha8.
@@ -220,7 +248,27 @@ base = datetime.datetime.strptime(stamp, "%Y%m%d-%H%M%S").replace(tzinfo=datetim
 ids = [(base + datetime.timedelta(seconds=i)).strftime("%Y%m%d-%H%M%S") + f"-{sha8}" for i in range(3)]
 TIMING_ID, SLEW_ID, ZERO_ID = ids
 manifest = a.artifact_manifest.replace("<record-id>", TIMING_ID)
-mint(TIMING_ID, TEN, "macro pin timing of the 256 x 32 1RW SRAM: CLK-to-`Q` at 20 and 100 fF `Q` load and the setup / hold brackets of `A`, `CEN`, `GWEN`, `D`, `WEN`", "timing", True, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
-mint(SLEW_ID, SLEW, "the `Q` 10-90 % output transition times at 20 and 100 fF `Q` load", "slew", False, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
-mint(ZERO_ID, ["arc_d_zero"], "`D` setup of a falling input and `D` hold of a rising one (`arc_d_zero`)", "zero", False, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
-print("IDS", *ids)
+ROLES = set(a.roles.split(","))
+assert ROLES <= {"timing", "slew", "zero"}, a.roles
+
+
+def campaign_complete() -> bool:
+    """Whether every deck of the campaign, over every role, holds 27 collected corners."""
+    for deck in mt.DECKS:
+        ps = [str(p) for p in reports(deck, a.campaign, a.followup)]
+        if not ps:
+            return False
+        (_, _, _, picked) = next(iter(mt.merged(ps).values()))
+        if mt.uncollected(picked):
+            return False
+    return True
+
+
+COMPLETE = campaign_complete()
+if "timing" in ROLES:
+    mint(TIMING_ID, TEN, "macro pin timing of the 256 x 32 1RW SRAM: CLK-to-`Q` at 20 and 100 fF `Q` load and the setup / hold brackets of `A`, `CEN`, `GWEN`, `D`, `WEN`", "timing", True, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
+if "slew" in ROLES:
+    mint(SLEW_ID, SLEW, "the `Q` 10-90 % output transition times at 20 and 100 fF `Q` load", "slew", False, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
+if "zero" in ROLES:
+    mint(ZERO_ID, ["arc_d_zero"], "`D` setup of a falling input and `D` hold of a rising one (`arc_d_zero`)", "zero", False, a.campaign, a.followup, a.bodies, a.include_note, a.invocation, manifest, a.compare)
+print("IDS", *[i for i, r in zip(ids, ("timing", "slew", "zero")) if r in ROLES])

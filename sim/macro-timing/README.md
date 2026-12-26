@@ -36,7 +36,7 @@ is stated under *Records* below.
 | `corners/<record-id>/` | the `klt sim` reports and batch receipts per deck (append-only) (committed up to the artifact store's adoption; a new run's are stored, not committed -- [manifests/README.md](../../manifests/README.md)) |
 | `records/` | append-only summary record |
 | `netlist-snapshots/<record-id>.<deck>.spice` | frozen body per deck, as actually run |
-| `mint_blload_records.py` | writes the three #1013 records from a collected `*_blload` campaign (a campaign and its follow-ups grade as one table) |
+| `mint_blload_records.py` | writes the #1013 records from a collected `*_blload` campaign (a campaign and its follow-ups grade as one table; `--roles` selects which roles); a deck no report covers is a `not run` row, and a record whose campaign is incomplete says the 20 fF records stay the records of reference |
 | `compare_loads.py` | the 20 fF records against the layout-load ones, corner by corner, through the Liberty generator's readers; its output is committed as `bitline-load-comparison.md` once the layout-load records are the records of reference (#1013) |
 
 ## Decks
@@ -164,9 +164,21 @@ graded rows; quote it, not hand-typed figures.
 layout-derived bit-line load of `sim/pex/bitline-load/bitline-load.json`
 (`testbench/tb_macro_timing_<deck>_blload.klt.spice`,
 `requests/<deck>_blload.json`; `standin_layout()` of `sim/macro-smoke/bl_load.py`,
-no series resistance). No record has been taken with them yet, and the Liberty
-views are still the 20 fF ones. `mint_blload_records.py` (not yet run against a
-report) is the draft that writes the records from a collected campaign.
+no series resistance). The campaign of 2026-12-26 collected `clkq_c20`,
+`clkq_slew_c20` and `clkq_slew_c100` at all 27 corners and `clkq_c100`,
+`arc_a_w`, `arc_gwen_w`, `arc_gwen_r` and `arc_a_r` partly (155 of 351
+corner-runs); `arc_cen_r`, `arc_cen_w`, `arc_d`, `arc_wen` and `arc_d_zero`
+did not run, because the Spot batch fleet admitted 12 of the campaign's
+launches in 109 minutes (2AMLogic/2am#10334). `mint_blload_records.py` wrote
+the two records listed under *Records* from what was collected: a deck the
+campaign did not collect at every corner is a `not run` row or an explicit
+not-collected row there, and the Liberty views stay on the 20 fF records until
+every deck is collected at this load. `compare_loads.py` prints the two
+collections against each other once they are. What the collected decks show:
+at the layout-derived load `CLK`-to-`Q` is 2 .. 4 ps *earlier* than at 20 fF at
+every collected corner and both `Q` loads, the `Q` transitions move by at most
+2 ps, and the `A` and `GWEN` brackets are the 20 fF ones at every collected
+corner.
 
 ## Grading and re-run
 
@@ -261,3 +273,5 @@ preserved as append-only evidence.
 | [`records/20261222-123250-f385d44c.md`](records/20261222-123250-f385d44c.md) | re-collection on the committed netlist (issue #939; #869 moved the sense latch's pull-up gates onto `wl_en`): the ten decks of `20261207-161405-0f6deee1`, run in one campaign with the two transition decks (`20261222-143706-d6f81402`) at all 27 corners (270 corner-runs, every one collected, every corner PASS); CLK-to-Q over 27 corners: 2.569 .. 6.039 ns rising and 2.546 .. 5.980 ns falling at 20 fF, 2.972 .. 6.885 ns rising and 2.923 .. 6.729 ns falling at 100 fF -- 80..194 ps later than the pre-fix record at every corner and load, where the sense latch now fires (`tt/3.300V/25C`: rise 3.622 -> 3.745 ns, +123 ps); every setup / hold bracket is unchanged -- `D`: `-0.70 < T_su <= -0.60` .. `-0.40 < T_su <= -0.30` and `+0.20 < T_h <= +0.30` .. `+0.60 < T_h <= +0.70` ns, `WEN`: `-0.70 < T_su <= -0.60` .. `-0.30 < T_su <= -0.20` and `+0.30 < T_h <= +0.40` .. `+0.60 < T_h <= +0.70` ns (each range over the 27 corners' brackets), `A`, `CEN` and `GWEN` `-0.75 < T_su <= 0` and `0 < T_h <= +0.75` ns in read and write mode at every corner; `CLK` high / low widths reused from the re-collected `sim/min-clock-pulse` record `20261222-123251-f385d44c`. The Liberty views are generated from this record |
 | [`records/20261222-143706-d6f81402.md`](records/20261222-143706-d6f81402.md) | re-collection of the two `clkq_slew_c<load>` decks (issue #838) in the same campaign (54 corner-runs, every corner PASS): every corner pairs all 160 edges with 0 ambiguous, 0 missing and 0 unmeasured edges; the 10-90 % `Q` transition spans 0.272 .. 0.567 ns rising and 0.235 .. 0.484 ns falling at 20 fF, 1.136 .. 2.366 ns rising and 0.947 .. 1.923 ns falling at 100 fF over the 27 corners -- the brackets of `20261221-161745-b8267667` within 3 ps, although the 50 % delays collected beside them are `20261222-123250-f385d44c`'s later ones |
 | [`records/20261222-123920-f385d44c.md`](records/20261222-123920-f385d44c.md) | the `arc_d_zero` deck of the same campaign (27 corner-runs, one request): setup of a falling `D` closes at -0.60 .. -0.20 ns (open end -0.70 .. -0.30 ns) and hold of a rising `D` at +0.40 .. +0.80 ns (open end +0.30 .. +0.70 ns) over the 27 corners, the brackets of `20261221-162319-8bb55827` unchanged; every corner a complete sweep with two clean brackets and no precondition miss |
+| [`records/20261226-032904-e0a1a453.md`](records/20261226-032904-e0a1a453.md) | first collection at the layout-derived bit-line load (issue #1013), **incomplete**: 101 corner-runs, every collected corner PASS. `clkq_c20` at all 27 corners: `CLK`-to-`Q` 2.567 .. 6.035 ns rising and 2.545 .. 5.980 ns falling -- 2 .. 4 ps *earlier* than `20261222-123250-f385d44c` at every corner (`tt/3.300V/25C`: rise 3.745 -> 3.743 ns, fall 3.708 -> 3.707 ns). `clkq_c100` at 20 corners: 2.970 .. 6.881 ns rising and 2.923 .. 6.729 ns falling, the same 2 .. 4 ps earlier than the 20 fF record over those corners. `arc_a_r` 13, `arc_a_w` 14, `arc_gwen_r` 13 and `arc_gwen_w` 14 corners: `-0.75 < T_su <= 0.00` and `0.00 < T_h <= +0.75` ns at every collected corner, read and write mode, the 20 fF brackets. `arc_cen_r`, `arc_cen_w`, `arc_d`, `arc_wen` not run. Every other corner is an explicit not-collected row; the Liberty views stay on the 20 fF records. Raw reports and shard maps: `manifests/artifacts/macro-timing-20261226-032904-e0a1a453` |
+| [`records/20261226-032905-e0a1a453.md`](records/20261226-032905-e0a1a453.md) | the two `clkq_slew_c<load>` decks of the same campaign at all 27 corners (54 corner-runs, every corner PASS, every edge paired): the 10-90 % `Q` transition 0.272 .. 0.567 ns rising and 0.235 .. 0.485 ns falling at 20 fF, 1.136 .. 2.366 ns rising and 0.947 .. 1.923 ns falling at 100 fF -- within 2 ps of `20261222-143706-d6f81402` at every corner and load |
