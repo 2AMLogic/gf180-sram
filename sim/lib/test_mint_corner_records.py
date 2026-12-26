@@ -906,18 +906,9 @@ def test_mint_source_line_endings():
 
 
 def main() -> int:
-    test_mint_recorded()
-    test_mint_refusals()
-    test_pdk_identity_fail_closed()
-    test_git_and_klt_identity_fail_closed()
-    test_mint_refuses_without_git_identity()
-    test_claim_ownership()
-    test_claims_built_from_signoff_selector()
-    test_mint_claimed_families()
-    test_mint_open_and_append_only()
-    test_compare_corner_records_consumes_minted()
-    test_mint_declared_stream_paths()
-    test_mint_source_line_endings()
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
     if FAILURES:
         print(f"\n{len(FAILURES)} failure(s):")
         for f in FAILURES:
