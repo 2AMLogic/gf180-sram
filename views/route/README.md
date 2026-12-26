@@ -1,4 +1,4 @@
-# One macro instance, placed and routed against the LEF abstract (issues #855, #867, #896)
+# One macro instance, placed and routed against the LEF abstract (issues #855, #867, #896, #1059)
 
 `views/sram_256x32.lef` exists so a place-and-route tool can drop the macro
 into a block and reach its pins. This directory is where one did: one
@@ -17,8 +17,22 @@ Issue #896 re-ran that request with the measured Liberty view linked
 (`macros[].lib`), which the earlier runs could not do: the view had no `Q`
 transition tables then, and OpenROAD crashed in `place` without them (issue
 #838, PR #865). On the measured tables the same request reaches `route`
-with timing constrained. PR #1053 refreshed the route and DRC record after
-adding the clock pulse-width caveat to the Liberty header.
+with timing constrained. That timed run is the run of record: every
+routing, DRC, clearance and timing number below is from it.
+
+Issue #1059 re-ran it once more against the LEF with the macro's antenna
+areas on its signal pins (`spec/antenna-decision.md`). OpenROAD read the
+statements, and the run reproduced the same DEF and the same DRC report
+byte for byte; only the per-run invocation ids, the LEF's sha256 in the run
+record and the wall times differ. What changed is what the flow's antenna
+check can see, which is the "Antenna" section below.
+
+PR #1053 re-ran it again, with the same klt and OpenROAD builds, after adding
+the clock pulse-width caveat to the Liberty header. The DEF and the DRC report
+are byte-identical to the #1059 run. The place-and-route report differs in
+invocation ids, script and log paths' hashes, and where it says the PDK was
+found; the run record differs in the Liberty view's and the report's sha256 and
+in the wall times.
 
 ## Verdict
 
@@ -29,10 +43,10 @@ adding the clock pulse-width caveat to the Liberty header.
 | Unrouted / partially routed / open nets | **0 / 0 / 0** of 220 signal nets (237 nets checked) |
 | Signal pins on a routed net that reaches the pin | **107 of 107** (`check_route.py`) |
 | Supply-strap grid landings | **VDD 15, VSS 15** (`check_route.py`) |
-| Antenna violations | 0, after one diode -- but the LEF carries no antenna properties, so this says nothing about the macro's own gates |
-| Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.85 ns, worst hold slack **6.8 ps**, at `A[6]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
+| Antenna violations | **0**, after one diode, with the macro's antenna areas read from the LEF (issue #1059): the net to its `CLK` is now checked, at 35.77 on Metal2 against 400. The router does not see the metal inside the macro and does not check a `Q` net on its own, so its zero is not the deck's -- see "Antenna" |
+| Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.85 ns, worst hold slack **6.8 ps**, at `A[2]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
 | **`klt drc --deck gf180mcu` on the merged GDS** | **`clean`, 0 violations**, row end caps on (see "DRC of the merged GDS") |
-| Wall time | 41.4 s for place-and-route and 41.1 s for DRC, one OpenROAD process, 2 threads |
+| Wall time | 77.6 s for place-and-route and 118.8 s for the DRC on the #1053 re-run on a shared host (58.8 s and 98.0 s on the #1059 run, 41.9 s and 71.8 s on the #896 run), one OpenROAD process, 2 threads |
 
 So the abstract is **routable** -- every pin is reached and the power grid
 lands on both straps, with no routing violation -- the assembled block is
@@ -59,7 +73,7 @@ for the measured clearances and the flow's row-cut limitation.
 ## What was run
 
 `views/route/run.sh` is the whole run. It needs `openroad`, `uv` and the
-gf180mcuD PDK:
+gf180mcuD PDK, and takes about three minutes:
 
 1. `gen_wrapper.py --check` -- the committed wrapper is what the generator
    writes.
@@ -86,7 +100,7 @@ reports/sram_256x32_wrap.place-and-route.json --pdk gf180mcuD` returns
 | | |
 |---|---|
 | klt | **0.10.9** from PyPI through `uvx` (`klt-release`), git `af42680` |
-| OpenROAD | 26Q3-1278-g4421880472 from `openroad/orfs@sha256:0586b21f8cd1ef743f94ed85b48e4985cde7a4c90087cb5c9a7b78c8dde19903`. Changed by PR #1053: the previous record was produced with the newer 26Q3-1510; the Liberty header refresh re-ran place-and-route with this older build, and the report's metrics did not change |
+| OpenROAD | 26Q3-1510-g6cb3f2b704 |
 | KLayout | 0.30.14 |
 | PDK | gf180mcuD, open_pdks `f6eeac7`; library `gf180mcu_fd_sc_mcu9t5v0`, `tt_025C_3v30` |
 
@@ -173,9 +187,9 @@ and the run record, and fails unless:
 The last one is a staleness gate. The run record pins
 
 ```
-310bbe855e7a0e55b5f7e93e7094b0dd34b208f64abbfdc3133934118e71ec70  views/sram_256x32.lef
-ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe  layout/macro/sram_256x32.gds
-6938d918d596a953cad1a17e68496423764e57b02b4a9dc37a6143224af1bc98  views/liberty/sram_256x32__tt_025C_3v30.lib
+c8f7dd1a8a04c7651ac0388700ca0fe41b8ef320c88123d710dc688b6c67486a  views/sram_256x32.lef
+3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260  layout/macro/sram_256x32.gds
+48f376b2ba198eeb0d47d1fcd98f0fb4ec6ba1fd51f655ceebb7f15677a81756  views/liberty/sram_256x32__tt_025C_3v30.lib
 ```
 
 and a change to any of them fails CI with "the route is stale, re-run
@@ -341,7 +355,7 @@ one placement and one seed, from the run's reports and stage logs:
 |---|---|---|
 | `place` | no violation; worst slack 15.7687 ns | no violation after the resizer's hold repair; worst hold slack +0.0061 ns |
 | `cts` | no violation; worst slack 16.0531 ns | no violation; worst hold slack +0.2871 ns |
-| `route` | worst slack **15.8485 ns**, 0 violations | worst slack **0.00679 ns**: **6.8 ps** at `A[6]`, 0 violations |
+| `route` | worst slack **15.8485 ns**, 0 violations | worst slack **0.00679 ns**: **6.8 ps** at `A[2]`, 0 violations |
 
 0 setup and 0 hold violations at the end, 0 max-transition and
 0 max-capacitance violations, `fmax_mhz` 252.294 (the report's own metric),
@@ -365,9 +379,8 @@ of the view's setup or hold tables -- every bracket of the re-collected
 records is the pre-fix one -- so the hold picture is the same to within the
 0.3 ps the report's worst hold slack moved (7.1 -> 6.8 ps); the macro's
 clock-to-Q is 0.123 ns later (`tt_025C_3v30`: rise 3.622 -> 3.745 ns), which
-is the whole of the setup change (worst 15.96 -> 15.85 ns). The PR #1053
-rerun reproduced those worst slacks at the reported precision. An OpenSTA
-probe on its routed ODB reported `A[6]` as the tightest hold path.
+is the whole of the setup change (worst 15.96 -> 15.85 ns). The per-pin
+breakdown was not re-probed on this run.
 
 **With the clock propagated**, which is not what klt does (its stage
 scripts issue no `set_propagated_clock`, so every slack above is an
@@ -399,6 +412,37 @@ table's own row, and the `Q` loads lie between the two measured points.
 No hold time or `Q` delay at another corner, at another load, or with
 extracted parasitics is shown by any of it.
 
+## Antenna (issue #1059)
+
+The LEF carries `ANTENNAGATEAREA` and `ANTENNADIFFAREA` on its signal pins,
+measured on the macro GDS the way the PDK's antenna deck measures a net
+(`spec/antenna-decision.md`): a 0.42 um^2 gate on `CLK` and on each `Q`,
+a 1.035 um^2 diffusion on every signal pin but `CLK`. The flow's
+`check_antennas` reads them. Seen on the committed DEF with this OpenROAD,
+once with the LEF as it was before those statements and once with it as
+committed (`antenna.tcl`, run by hand; not part of `run.sh`):
+
+| Net | What the router saw before | After |
+|---|---|---|
+| `clknet_1_0__leaf_clk_i`, a CTS buffer to the macro's `CLK` | no gate on the net: not checked | checked through `u_sram/CLK`: partial side ratio 35.77 on Metal2, 0.46 on Metal3, against 400 |
+| `q_m[0]`, the macro's `Q[0]` to a flop's `D` | the flop's gate alone: 154.18 on Metal3 | the macro's gate and diffusion areas in the denominator: 7.79 |
+
+Both runs end at 0 violations on every net, so the run of record is
+unchanged. Three things this check does **not** do, each a reason the
+geometry-level deck stays the integrator's:
+
+* **It does not see the metal inside the macro.** For `CLK` that metal is
+  118.29 um^2 of side area on Metal2 (perimeter x 0.54 um), 24.17 on Metal1
+  and 8.36 on Poly2, which the deck counts and the router does not
+  (`ANTENNAPARTIALMETALSIDEAREA` would state it, and this OpenROAD does not
+  read it). Against the pin's own 0.42 um^2 gate it is a ratio of 282.
+* **It checks a net through an `INPUT` pin with gate area, and no other.**
+  `Q[*]` are `OUTPUT`, so the macro's `Q` areas count only on a net that has
+  such a gate elsewhere, as this wrapper's do; a `Q` net that drives only a
+  port or another macro is not checked, with or without the statements.
+* **It is one small block.** A wire long enough to violate is not in this
+  die; the record that matters is the deck's on the integrated design.
+
 ## What this does and does not prove
 
 **Proves**, for the committed LEF, GDS and Liberty view, at this one
@@ -412,7 +456,7 @@ placement and this one corner:
   0.7 um past the macro's outline and 2.9 um short of its wells;
 * the measured view is read by the flow's timing-driven stages without the
   crash the view without `Q` transition tables caused, and the block
-  closes setup and hold at 20 ns on it -- with 6.8 ps of hold at `A[6]`
+  closes setup and hold at 20 ns on it -- with 6.8 ps of hold at `A[2]`
   under an ideal clock.
 
 **Does not prove:**
@@ -425,7 +469,11 @@ placement and this one corner:
   an ideal clock, estimated parasitics and no input load on the macro: see
   the limits at the end of the timing section. A 6.8 ps ideal-clock hold
   margin is a pass of this run, not a hold-closing of the macro's interface.
-* **Antenna safety.** The LEF has no antenna properties.
+* **Antenna safety.** The router's 0 counts the gates the LEF names on
+  `CLK` and `Q[*]` and the diffusion on every signal pin, and neither the
+  metal inside the macro nor a `Q` net without another gate on it (see
+  "Antenna"). The PDK's antenna deck on the merged GDS is the integrator's
+  check for those nets.
 * **An LVS-clean block.** The wrapper was not extracted or compared.
 * **The power grid's quality.** A landing is a via on the strap; no IR drop
   or current was computed.
@@ -447,6 +495,7 @@ views/route/
   sram_256x32_wrap.def                  routed DEF of the run of record
   check_route.py                        the check (PDK-free, in CI)
   lateral_clearance.py                  the macro-to-neighbour clearance on the merged GDS (klayout module)
+  antenna.tcl                           OpenROAD's antenna check, net by net, on the committed DEF (by hand)
   reports/
     sram_256x32_wrap.place-and-route.json   klt report, run of record
     sram_256x32_wrap.drc.json               klt drc of its merged GDS

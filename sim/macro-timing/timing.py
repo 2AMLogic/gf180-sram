@@ -200,11 +200,11 @@ class Deck:
             }
         )
 
-    def init_words(self, p_data=DATA_P, t_data=DATA_T) -> None:
+    def init_words(self) -> None:
         """smoke.py's own opening: an idle cycle, then the two words written."""
         self.cycle("idle-init", 1, 1, 0x00, 0, M32)  # A=0x00 as in smoke.py: row 0 stays populated
-        self.cycle(f"write {P_ADDR:#04x}", 0, 0, P_ADDR, p_data, 0)
-        self.cycle(f"write {T_ADDR:#04x}", 0, 0, T_ADDR, t_data, 0)
+        self.cycle(f"write {P_ADDR:#04x}", 0, 0, P_ADDR, DATA_P, 0)
+        self.cycle(f"write {T_ADDR:#04x}", 0, 0, T_ADDR, DATA_T, 0)
 
 
 def _read(dk, label, addr, expect, d=0, wen=M32, late=None) -> int:

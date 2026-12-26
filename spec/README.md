@@ -140,6 +140,23 @@ Ratified spec and decision records for this block.
   no blockage, no keep-out; the Liberty views carry no fill effect) from what
   is not (fill's effect on timing and margins; the foundry's requirements).
   No geometry, view, committed report or ratified value changes.
+- [`antenna-decision.md`](antenna-decision.md) —
+  resolves #1059: decides that the macro's LEF carries its pins' antenna
+  areas (`ANTENNAGATEAREA`, `ANTENNADIFFAREA`) rather than leaving the
+  check to the integrator as a geometry-level deck. `klt lef-abstract`
+  writes neither (klayout-tools#11330), so the abstract is produced in two
+  steps — `klt lef-abstract`, then `views/antenna.py`, which measures each
+  pin's net on the committed GDS the way the PDK's antenna deck does — and
+  `views/verify.sh` and `views/check_lef.py` hold the statements to the GDS
+  with negative controls. Records what is measured (a 0.42 um² gate on
+  `CLK` and each `Q`, a 1.035 um² diffusion on every signal pin but `CLK`),
+  what OpenROAD does with it on the committed route, and what is not
+  stated: the metal inside the macro, so a router's ratio is optimistic by
+  that share, and the deck on the merged GDS stays the integrator's check
+  for the nets that reach `CLK` and `Q[*]`. A Builder's decision under the
+  issue's delegation, not an operator ruling. The array core's abstract is
+  out of scope and unchanged. No geometry, Liberty view or ratified value
+  changes.
 - [`clock-pulse-bound-decision.md`](clock-pulse-bound-decision.md) —
   for #1006, amended for #1010: states, for the macro as delivered, the
   `CLK` high and low widths shown per corner (the `sim/min-clock-pulse`
@@ -148,9 +165,9 @@ Ratified spec and decision records for this block.
   alone, the other at 10 ns**; the two minimums applied together fail at 9
   of 27 corners at the layout-derived load (`sim/clk-pattern`), so the pair
   is not a bound there and 8 ns / 6 ns is no one bound for every corner. The
-  wordline pulse at the stated pairs is above the write margin's 2 ns at
-  every corner (the margin also holds at the far cell, `sim/wordline-rc`);
-  the cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
+  `wl_en` pulse at the stated pairs is at least 2 ns at every corner; the
+  width at the row driver and wordline, where the write margin's 2 ns
+  applies, is not measured. The cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
   are the input timing bound, with the unconstrained polarities and
   measurement limits listed. The timing views are not signoff-usable for the
   four unconstrained polarities, and state no minimum period, so the

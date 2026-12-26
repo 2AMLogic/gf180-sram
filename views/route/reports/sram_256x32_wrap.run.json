@@ -2,24 +2,24 @@
   "issue": 855,
   "klt_release": "0.10.9",
   "klt_version": "0.10.9",
-  "openroad_version": "26Q3-1278-g4421880472",
+  "openroad_version": "26Q3-1510-g6cb3f2b704",
   "pdk": "gf180mcuD",
   "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
   "threads": 2,
   "wall_time_s": {
-    "place_and_route": 41.4,
-    "drc": 41.1
+    "place_and_route": 77.6,
+    "drc": 118.8
   },
   "inputs": {
-    "views/sram_256x32.lef": "310bbe855e7a0e55b5f7e93e7094b0dd34b208f64abbfdc3133934118e71ec70",
+    "views/sram_256x32.lef": "385e99f2590df8370b7ccbc9a1f7bcc7e2f0659329f8def7f36660c6e8a38787",
     "layout/macro/sram_256x32.gds": "ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe",
     "views/liberty/sram_256x32__tt_025C_3v30.lib": "6938d918d596a953cad1a17e68496423764e57b02b4a9dc37a6143224af1bc98",
     "views/route/sram_256x32_wrap.v": "88e505bc541355b6378beccdfa1c86216ecde20c0e069bbf0852ab204ed25984",
     "views/route/par_sram_256x32_wrap.json": "b920ec5df18632af7b1882807041508822f8b33afba0fc10bf0c81586f21c709"
   },
   "outputs": {
-    "views/route/sram_256x32_wrap.def": "6a95f6ab83c87f3302c30f9deada702d0c55f34794bebe52cd2c621d5a7a6705",
-    "views/route/reports/sram_256x32_wrap.place-and-route.json": "eba6bd53dc3a018328fd4b50013eac3eb2c1518b6ccbced8d078e7b900a9e5bb",
+    "views/route/sram_256x32_wrap.def": "5e6c8a711bfe541a502d98186004430df8e2dea7cd915e115c953c08560763f6",
+    "views/route/reports/sram_256x32_wrap.place-and-route.json": "fc133f3c071d48f7cfafd8da27235b8ff116887c6688f2d676b478ec6b1bc540",
     "views/route/reports/sram_256x32_wrap.drc.json": "ddc0b364aa17bc3eacc6b456febe3ecf335f70fb94fa01eaedbf76b55263c8f3"
   },
   "lateral_clearance": {

@@ -13,6 +13,30 @@ transition record of issue #838). The behavioural
 model (issue #468) is a *functional* view for consumers' RTL simulation, not
 one of the three deliverables -- see "The behavioural Verilog model" below.
 
+## Status (2026-12-26): the antenna areas on the macro LEF (issue #1059)
+
+`sram_256x32.lef` carries `ANTENNAGATEAREA` and `ANTENNADIFFAREA` on its
+signal pins, so a router's antenna check sees the thin-oxide gates and the
+diffusion the macro puts on each pin's net. `klt lef-abstract` writes
+neither (klayout-tools#11330), so the abstract is produced in two steps --
+`klt lef-abstract`, then `views/antenna.py` -- and the decision, what is and
+is not stated and why are in `spec/antenna-decision.md`. The 139 lines are
+the only change to the file.
+
+| | |
+|---|---|
+| Measured on the GDS | `views/antenna.py` measures each pin's net the way the PDK's antenna deck does (`rule_decks/antenna.rb`) and reproduces the table of issue #1059: a 0.4200 um^2 gate on `CLK` and on each `Q[*]`, a 1.0350 um^2 diffusion on every signal pin but `CLK`. 33 `ANTENNAGATEAREA` and 106 `ANTENNADIFFAREA` on the 107 signal pins, none on `VDD`/`VSS` |
+| `views/check_lef.py` | **pass** -- each statement equals a fresh measurement within 0.00005 um^2, and with `--controls` (which `verify.sh` runs) a gate area written 0.01 um^2 off, a missing diffusion area and a statement on `VDD` are each reported |
+| `./views/verify.sh` step 3 | **pass** -- `klt lef-abstract` (0.10.1) followed by `views/antenna.py` reproduces the committed LEF byte for byte |
+| OpenROAD 26Q3-1510 | reads the LEF: `views/route/run.sh` re-run against it reproduces the DEF and the DRC report byte for byte, `antenna_violation_count: 0`, and its `check_antennas` now checks the net to the macro's `CLK` (35.77 on Metal2 against 400), which it did not check before (`route/README.md`, "Antenna") |
+| `views/check_liberty_sta.py` | **pass** -- OpenSTA reads all 27 views beside this LEF, 1107 checks, no error and no warning |
+| `klt liberty check --lef` | **pass** -- 27 views, 0 findings (`reports/sram_256x32.liberty-check.json`) |
+
+What the router's check still does not see -- the metal inside the macro, a
+`Q` net with no other gate on it -- is stated in the decision record and in
+`route/README.md`; the geometry-level deck on the merged GDS remains the
+integrator's check for those nets.
+
 ## Status (2026-12-22, later): the views after #869 moved the latch pull-ups to `wl_en`
 
 The fix regenerated `layout/macro/sram_256x32.gds` (sha256
@@ -162,11 +186,18 @@ views/
   lef_syntax.py                         the one reader of the LEF subset klt lef-abstract
                                          emits (statements across line breaks, the
                                          MACRO/PIN/PORT/OBS nesting, RECT and POLYGON
-                                         numbers), read by check_lef.py,
+                                         numbers, the two antenna statements of a
+                                         PIN), read by check_lef.py,
                                          route/check_route.py and gen_liberty.py alike
-                                         (issues #875, #901)
+                                         (issues #875, #901, #1059)
+  antenna.py                            measures each pin's net on the macro GDS the
+                                         way the PDK's antenna deck does and adds
+                                         ANTENNAGATEAREA / ANTENNADIFFAREA to the
+                                         signal pins of a klt lef-abstract output
+                                         (issue #1059)
   check_lef.py                          checks sram_256x32.lef against the macro
-                                         GDS, the #198 pin list and the model
+                                         GDS (geometry and antenna areas), the #198
+                                         pin list and the model
   compare_reports.py                    compares this run's klt socket-check and
                                          lef-abstract reports of the full macro
                                          with the committed ones (verify.sh step 5)
@@ -316,10 +347,13 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
    `klt-lef-version` names (both through `uvx`), fails unless every
    pin is `drawn`, `unroutable_pins[]` and `warnings[]` are empty and the
    `self_check` and `power_pins` verdicts pass, and compares the LEF's
-   bytes to the committed LEF.
-4. It runs `views/check_lef.py`: the full macro's LEF against the macro
-   GDS, the #198 pin list and the behavioural model (the klayout module
-   only, no PDK).
+   bytes to the committed LEF. For the full macro, `views/antenna.py` adds
+   the antenna areas it measures on the GDS to the signal pins of klt's
+   file first (issue #1059): the two-step output is what is compared.
+4. It runs `views/check_lef.py --controls`: the full macro's LEF against
+   the macro GDS, the #198 pin list and the behavioural model, its antenna
+   statements against a fresh measurement, and three negative controls on
+   those statements (the klayout module only, no PDK).
 5. It fails if anything but the host provenance in the two committed
    `sram_256x32` reports differs from this run's.
 6. The PDK-free model check of "The behavioural Verilog model" above
@@ -370,18 +404,28 @@ uvx --from klayout-tools==0.8.0 klt socket-check \
     --socket views/sram_256x32.socket.json --format json \
   > views/reports/sram_256x32.socket-check.json
 
-# 5. the full macro: LEF abstract, its report minted like the array's
+# 5. the full macro: LEF abstract, its report minted like the array's. klt's
+#    file goes to scratch, because step 5b adds the antenna statements
 uvx --from "klayout-tools==$(cat views/klt-lef-version)" klt lef-abstract \
     layout/macro/sram_256x32.gds \
     --socket views/sram_256x32.socket.json \
     --macro-name sram_256x32 \
     --cell-library gf180mcu_fd_sc_mcu9t5v0 \
     --class BLOCK --pdk gf180mcuD --format json \
-    -o views/sram_256x32.lef \
+    -o sram_256x32.klt.lef \
   > views/reports/sram_256x32.lef-abstract.json
 
-# 6. the full macro: the LEF against the GDS, the pin list and the model
-uv run --with klayout python3 views/check_lef.py
+# 5b. the full macro: the antenna areas of its pins, measured on the GDS the
+#     way the PDK's antenna deck measures a net, added to the signal pins
+#     (klt lef-abstract writes none: klayout-tools#11330)
+uv run --with klayout python3 views/antenna.py \
+    --lef sram_256x32.klt.lef --gds layout/macro/sram_256x32.gds \
+    -o views/sram_256x32.lef
+rm sram_256x32.klt.lef
+
+# 6. the full macro: the LEF against the GDS, the pin list and the model, its
+#    antenna statements against the GDS, and the three negative controls
+uv run --with klayout python3 views/check_lef.py --controls
 
 # 7. the Liberty timing views: regenerate (deterministic), then check. No PDK,
 # no klt, no openroad
@@ -405,7 +449,8 @@ python3 views/check_liberty_sta.py
 `layout/macro/sram_256x32.gds` (issue #201): its outline, its 109 pins'
 access, and the routing metal a router must stay off, in the form a hard
 macro is placed by. `klt lef-abstract` writes it from two inputs, neither
-hand-edited:
+hand-edited, and since issue #1059 `views/antenna.py` adds one statement per
+measured area to each signal pin after klt has written it:
 
 * `sram_256x32.socket.json`, written by `gen_socket.py` from the GDS
   itself: the top cell's bounding box, and one entry per pin of
@@ -427,6 +472,26 @@ hand-edited:
 | `Q[31:0]` (32) | `OUTPUT` / `SIGNAL` | as `D`/`WEN` |
 | `VDD` | `INOUT` / `POWER` | Metal3 strap across the full 676.53 um width at the top, touching the top edge |
 | `VSS` | `INOUT` / `GROUND` | Metal3 strap under `VDD`'s, its top 2.5 um short of the edge |
+
+**Antenna areas** (issue #1059, `spec/antenna-decision.md`). Between `USE`
+and `PORT`, where the PDK's own SRAM LEF carries them, each signal pin has
+the statements the GDS backs and no others: `ANTENNAGATEAREA 0.4200` on
+`CLK` and on each `Q[*]`, `ANTENNADIFFAREA 1.0350` on every signal pin but
+`CLK`; `VDD` and `VSS` have none. A router's antenna check reads them as the
+thin-oxide gate area and the diffusion area the pin's net reaches inside the
+macro. `views/antenna.py` measures them on the committed GDS with the PDK
+antenna deck's own model -- the deck's `connect` calls for what is one net,
+its `nom_gate` for the gate area and its `darea` for the diffusion area --
+and a GDS that draws a layer changing those classes (Dualgate, the resistor
+marker, deep N-well, the natural-Vt marker) is refused rather than
+approximated. `klt lef-abstract` writes none of this
+(klayout-tools#11330), so `verify.sh` step 3 compares the committed LEF
+with klt's output plus these lines, and `views/check_lef.py` holds every
+value to the GDS. The metal each net draws inside the macro is **not**
+stated in the LEF: the statement for it, `ANTENNAPARTIALMETALSIDEAREA`, is
+not read by the OpenROAD this repo routes with, so it is not written; the
+decision record measures that metal and says how far a router's ratio is
+optimistic without it.
 
 The slice pins' stubs are far longer than the foundry's 5 um because the
 control block sits below the array bands (`layout/macro/generate.py`).
@@ -453,8 +518,13 @@ drawn Metal1/Metal2/Metal3 once that origin is subtracted, each `PORT` to
 contain its GDS label and reach its edge, `SIZE` to match the GDS bounding
 box dimensions, and `FOREIGN` to match its lower-left. It checks all 109
 pin names for missing entries and duplicates and compares each `DIRECTION`
-with the model. It needs only the klayout module, so it runs
-without the PDK: in `views/verify.sh` (step 4), and in CI's `harness` job
+with the model. Since issue #1059 it also requires each signal pin's
+`ANTENNAGATEAREA` and `ANTENNADIFFAREA` to be exactly the statements the GDS
+backs: a fresh `views/antenna.py` measurement of each pin's net, which
+fails a missing statement, one the GDS does not back, a value more than
+0.00005 um^2 off it, a `LAYER` qualifier, a second statement and any
+statement on a supply pin. It needs only the klayout module, so it runs
+without the PDK: in `views/verify.sh` (step 4, with `--controls`), and in CI's `harness` job
 (`npm run test:lef`, a leg of `npm run check:ci` -- not of `npm run test`,
 which stays runnable without klayout). Its own tests are
 `scripts/ci/test_check_lef.py`; they skip when klayout is absent.
@@ -495,9 +565,16 @@ change with it. The size is under the 8 MiB tracked-blob cap of
   been placed or routed.
 * **Timing.** None in the LEF or in the model; the Liberty timing views
   are "The Liberty timing views" below.
+* **Antenna safety.** The antenna statements let a router count the macro's
+  gates and diffusion; they do not make its check the deck's. The metal
+  inside the macro is not stated, this OpenROAD checks a net only through
+  an `INPUT` pin with gate area (so not a `Q` net on its own), and the one
+  routed block has no wire long enough to violate. The PDK's antenna deck
+  on the merged GDS is the integrator's check for the nets that reach `CLK`
+  and `Q[*]` (`spec/antenna-decision.md`, `route/README.md` "Antenna").
 
 **Tool friction filed** while generating it, each reproduced on the then
-pinned 0.8.0; all three are closed upstream (2026-12-07):
+pinned 0.8.0; the first three are closed upstream (2026-12-07):
 [klayout-tools#9153](https://github.com/2AMLogic/klayout-tools/issues/9153) -- the `FOREIGN` origin above: the
 release the LEF step now runs writes the GDS lower-left itself, so the
 local rewrite is gone (issue #887);
@@ -513,6 +590,11 @@ depends on the fix);
 `klt env-provenance lint-envelope` rejects: the 0.10.1 report writes a
 `$PDK_ROOT`-relative path there instead, so the `sed` the reproduce
 commands used to carry is gone.
+[klayout-tools#11330](https://github.com/2AMLogic/klayout-tools/issues/11330) -- `klt lef-abstract` writes no
+`ANTENNA` statement and has no option for one (0.10.1 and 0.10.13.dev
+checked), so a router cannot see a macro's gates through its abstract;
+open at this writing, and until it lands `views/antenna.py` adds the two
+statements the GDS backs (issue #1059, "Antenna areas" above).
 
 ## The Liberty timing views (`liberty/`, issue #200)
 
@@ -905,6 +987,10 @@ change, not this directory's.
   with the behavioural model's directions, every pin backed by drawn metal
   (`unroutable_pins[]` empty), and `PIN` + `OBS` covering exactly the drawn
   routing metal once the GDS origin is subtracted (`views/check_lef.py`).
+  Its antenna statements equal the gate and diffusion areas measured on the
+  GDS on each signal pin's net, and the check that says so fails on a
+  wrong, a missing and a misplaced statement (`views/antenna.py`,
+  `views/check_lef.py --controls`; issue #1059).
 * Every declared port has routing-layer metal on its net: `unroutable_pins[]`
   is empty and no pin reports `geometry_source: "none"`. The 256 wordlines
   reach Metal1 through a real Poly2-to-Metal1 contact per row, and that

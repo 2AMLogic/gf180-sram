@@ -16,7 +16,10 @@ fixture result is a measurement. Pinned:
 - gen-klt regenerates the committed bodies and requests byte for byte;
 - the grader: PASS / FAIL / OPEN, a repeated corner_id refused (#839) by
   the guard it shares with pulse.py (#1043), and `fold-pairs` reporting a
-  corner whose stated pair was not run as MISSING.
+  corner whose stated pair was not run as MISSING;
+- the expected `wl_en` widths: the variant's own request probes, derived
+  once per pair report after that guard and applied to each corner's own
+  measurements (#1055).
 
 Run: python3 sim/lib/test_clk_pattern.py   (or via `npm run test`)
 """
@@ -211,6 +214,13 @@ class ScheduleTest(unittest.TestCase):
                          [".meas tran clk_to_wlen_op9 trig v(d_clk) val=0.5 rise=10 targ v(d_wlen) val=0.5 rise=8"])
         self.assertEqual([m["name"] for m in pattern.wlen_measures("idle") if m["name"].startswith("wlen_")][-1], "wlen_op14")
 
+    def test_wlen_measures_builds_its_schedule_once(self):
+        """The card builder reads its variant's schedule once per call, not once per op (#1055)."""
+        for tag in pattern.tags():
+            with self.subTest(tag=tag), patch.object(pattern, "schedule", wraps=pattern.schedule) as sched:
+                pattern.wlen_measures(tag)
+            self.assertEqual(sched.call_count, 1)
+
 
 class GenKltTest(unittest.TestCase):
     def test_gen_all_regenerates_the_committed_files(self):
@@ -381,6 +391,72 @@ class GraderTest(unittest.TestCase):
                         module.grade_report({"netlist": {"path": path}, "corners": repeated})
                 guard.assert_called_once_with(tag, repeated)
                 self.assertIs(ctx.exception, sentinel)
+
+    def test_a_refused_pair_report_derives_no_width_names(self):
+        """The names a pair report expects are derived after the shared guard
+        (#1055), so a report the guard refuses builds no width card."""
+        repeated = [{"corner_id": "ff/3.300V/-40C"}] * 2
+        with patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards, self.assertRaises(klt_bench.DuplicateCornerError):
+            pattern.grade_report({"netlist": {"path": "sim/clk-pattern/testbench/tb_clkpat_h04_l04.klt.spice"}, "corners": repeated})
+        cards.assert_not_called()
+
+    def test_expected_width_names_are_the_requests_probes(self):
+        """The names a report expects are the `wl_en` widths its variant's
+        committed request measures, in cycle order: the grader cannot ask
+        for a width the deck does not measure."""
+        for tag in pattern.PAIRS:
+            req = json.loads((pattern.REQ_DIR / f"clkpat_{tag}.json").read_text())
+            with self.subTest(tag=tag):
+                self.assertEqual(pattern.wlen_names(tag), [m["name"] for m in req["measurements"] if m["name"].startswith("wlen_")])
+
+    def test_report_derives_its_width_names_once(self):
+        """`grade_report` derives the names a pair report expects once per
+        report and grades each corner's own measurements against them
+        (#1055): one card-list build and one schedule build over all 27
+        corners, where every corner used to rebuild both. A pattern report,
+        and a report with no corner to grade, build neither."""
+        labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
+        self.assertEqual(len(labels), 27)
+        for tag in pattern.tags():
+            cases = dict.fromkeys(labels, "P")
+            cases[labels[0]], cases[labels[1]] = "F", "E"
+            want = dict.fromkeys(labels, "PASS")
+            want[labels[0]], want[labels[1]] = "FAIL", "OPEN"
+            rep = fixture(tag, cases)
+            builds = (0, 0)
+            if tag in pattern.PAIRS:
+                builds = (1, 1)
+                next(m for m in rep["corners"][2]["measurements"] if m["name"] == "wlen_op3")["value"] = 1.9e-9
+                rep["corners"][3]["measurements"] = [m for m in rep["corners"][3]["measurements"] if m["name"] != "wlen_op3"]
+                want[labels[2]], want[labels[3]] = "FAIL", "OPEN"
+            with self.subTest(tag=tag), patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards, patch.object(pattern, "schedule", wraps=pattern.schedule) as sched:
+                got, verdicts = pattern.grade_report(rep)
+            self.assertEqual(got, tag)
+            self.assertEqual({cid: v["status"] for cid, v in verdicts.items()}, want)
+            self.assertEqual((cards.call_count, sched.call_count), builds)
+        with patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards:
+            self.assertEqual(pattern.grade_report(fixture("h04_l04", {})), ("h04_l04", {}))
+        cards.assert_not_called()
+
+    def test_grade_widths_reads_the_named_widths(self):
+        """`grade_widths` takes the expected names and one corner's own
+        widths: the 2 ns floor, a missing width opening only a PASS, and a
+        short width failing any verdict."""
+        names = ["wlen_op1", "wlen_op3"]
+        full = {"wlen_op1": 2.5, "wlen_op3": 2.0, "clk_to_wlen_op1": 0.0}
+        for wl, status, want in (
+            (full, "PASS", "PASS"),
+            (full, "FAIL", "FAIL"),
+            ({**full, "wlen_op3": pattern.WLEN_MIN}, "PASS", "PASS"),
+            ({**full, "wlen_op3": 1.999}, "PASS", "FAIL"),
+            ({**full, "wlen_op1": -1.0}, "OPEN", "FAIL"),
+            ({**full, "wlen_op3": None}, "PASS", "OPEN"),
+            ({"wlen_op1": 2.5}, "PASS", "OPEN"),
+            ({"wlen_op1": None}, "FAIL", "FAIL"),
+            ({}, "OPEN", "OPEN"),
+        ):
+            with self.subTest(wl=wl, status=status):
+                self.assertEqual(pattern.grade_widths(names, status, wl), want)
 
     def test_check_klt_uses_each_variants_ops(self):
         rep = fixture("idle", {"tt/3.300V/25C": "P"})

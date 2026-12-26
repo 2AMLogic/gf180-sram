@@ -29,7 +29,9 @@ since `70515821`, read at `e84795e5`):
 
 **Each `CLK` width below is shown alone, the other phase at 10 ns, at the
 layout-derived bit-line load as well as at the 20 fF stand-in, and no row
-moved between the two loads** (section 1). **The two minimums applied together
+moved between the two loads** (section 1). They are nominal-device widths at one
+clock edge rate (a 0.1 ns ramp from an ideal source): no Monte Carlo run or slew
+sweep stands behind them. **The two minimums applied together
 are not a bound at 9 of 27 corners**: those corners fail their own pair at the
 layout-derived load (section 2). The setup/hold row is the Liberty arcs, with
 the limits of section 6.
@@ -57,7 +59,7 @@ off:**
 | `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in); the Liberty `min_pulse_width` `rise_constraint` of that corner |
 | `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`; the Liberty `fall_constraint` |
 | The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
-| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, above the write margin's 2 ns at all 27 corners. That does not establish or rule out a part for the wordline pulse in the 9 pair failures (section 3) | the two sweep records; the `sim/clk-pattern` record |
+| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures (section 3) | the two sweep records; the `sim/clk-pattern` record |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
 | `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
@@ -191,9 +193,16 @@ applied (`records/20261226-022308-4771ff4c.md`). The shortest active-cycle pulse
 at each corner ranges from **2.46 to 4.84 ns** across the 27 stated-pair runs.
 The endpoints are `ff/3.630V/-40C` in `h04_l04` and `ss/2.970V/125C` in
 `h08_l06`, respectively. At the two 4 ns / 4 ns corners, the shortest pulses
-are 2.66 and 2.46 ns. Every stated-pair run meets the ratified write margin's
-2 ns pulse-width condition. `pattern.py` grades any pulse under 2 ns as FAIL.
-Section 2 reports the functional failures.
+are 2.66 and 2.46 ns. Every stated-pair run has a `wl_en` pulse of at least
+2 ns, the figure the ratified write margin uses; `pattern.py` grades any
+shorter `wl_en` pulse as FAIL. Section 2 reports the functional failures.
+
+**Where the 2 ns is read.** The margin's 2 ns is a width at the cell wordline
+(`sim/write-margin`), or at the row driver's input (the far-cell bench below).
+`wl_en` is upstream of both: in `row_path` an `and4` per row combines it with
+the address to make that driver input. The pair record probes only `CLK` and
+`wl_en`, so the pulse width at the driver input or at a wordline, at the
+stated pairs, is **not measured**.
 
 **The write margin at the far cell.** The cell-level record above drives an
 ideal wordline, and `sim/clk-pattern` has no wordline wire RC. The far-cell
@@ -204,8 +213,9 @@ with a 2 ns pulse on the row driver's input, the extracted centre-fed row at
 (`sim/wordline-rc/records/20261222-102543-e0cb0aa8.md`). Its limits are its
 own: an ideal driver input edge and ideal bit-line sources.
 
-**What the 2 ns condition does not show.** It is a write margin of the cell,
-not a test of the rest of the read or write sequence, so meeting it does not
+**What the `wl_en` width does not show.** The 2 ns belongs to a write margin of
+the cell, not to a test of the rest of the read or write sequence, so a `wl_en`
+pulse of 2 ns or more does not
 establish or rule out a part for the wordline pulse in the nine pair failures.
 `p = clk_buf AND dn` (`design/netlist/sram_ctrl.spice`, `XXpn` and `XXp`), so
 either the delay chain or the fall of `CLK` can end the pulse. The pair record
@@ -319,6 +329,12 @@ covers"):
   ratifies none. The consumer must supply one.
 - Setup/hold polarities listed above as unconstrained: the timing views are
   not signoff-usable for them.
+- `CLK` slew: every width is at one 0.1 ns ramp from an ideal source
+  (`BCLK`). A slower or unequal edge, such as a clock handover or a real
+  clock tree delivers, was not run.
+- PDK revision: the fleet workers carry no revision stamp
+  (`pdk_stamp_comparison: not_comparable` on the reports); the model library's
+  hash matching the submitting host's is the only check.
 - Device mismatch: every width and arc here is nominal-device. The sense latch
   that a shortened access has to drive has a mismatch-driven input-referred
   offset spread (`sim/sa-offset/mc/records/20261221-195243-52c52c32.md`), and no
@@ -383,9 +399,10 @@ amendment incorporates two records:
 - `sim/clk-pattern/records/20261226-022308-4771ff4c.md`: the stated pairs applied
   together at the same load, 53 corner-runs. 18 corners pass their own pair
   and 9 fail it (section 2). The 8 ns / 6 ns run passes at 26 corners and
-  fails at `ss/2.970V/125C`. The wordline pulse at the stated pairs is
-  measured and is above 2 ns at every corner; the cause of the failures is
-  not established (section 3).
+  fails at `ss/2.970V/125C`. The `wl_en` pulse at the stated pairs is
+  measured and is at least 2 ns at every corner; the width at the row driver
+  and wordline is not measured, and the cause of the failures is not
+  established (section 3).
 
 Sections 4 and 5 are unchanged: neither shape has run at 27 corners at
 either load. The stand-in's pair variants remain uncollected, so the
