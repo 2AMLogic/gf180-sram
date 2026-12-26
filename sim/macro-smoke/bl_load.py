@@ -172,8 +172,8 @@ DATA, OTHER, NEITHER, BOTH = "data", "other", "neither", "both"
 END_STATES = (DATA, OTHER, NEITHER, BOTH)
 
 
-def load_doc(path=LOAD_JSON) -> dict:
-    return json.loads(Path(path).read_text())
+def load_doc() -> dict:
+    return json.loads(Path(LOAD_JSON).read_text())
 
 
 def _card(name, nodes, geom, m) -> str:
@@ -731,12 +731,12 @@ def grade_path(corner) -> dict:
     }
 
 
-def _span(values, nd=3) -> str:
+def _span(values) -> str:
     """`min..max` of the finite values, in ns; empty if there are none."""
     values = [v for v in values if v is not None]
     if not values:
         return ""
-    return f"{min(values) * 1e9:.{nd}f}..{max(values) * 1e9:.{nd}f}ns"
+    return f"{min(values) * 1e9:.3f}..{max(values) * 1e9:.3f}ns"
 
 
 def path_line(label: str, path) -> str:

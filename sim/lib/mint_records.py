@@ -107,11 +107,11 @@ def _load(json_path: Path) -> dict:
 # --------------------------------------------------------------------------
 
 
-def _fmt(value, digits: int = 6) -> str:
+def _fmt(value) -> str:
     if value is None:
         return "n/a"
     if isinstance(value, float):
-        return f"{value:.{digits}g}"
+        return f"{value:.6g}"
     return str(value)
 
 

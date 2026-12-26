@@ -738,10 +738,10 @@ def parse_ideal_record(repo_root=REPO_ROOT) -> dict[str, float | None]:
 # --------------------------------------------------------------------------
 
 
-def _fmt(value, digits=6, unit=""):
+def _fmt(value):
     if value is None:
         return "never"
-    return f"{value:.{digits}g}{unit}"
+    return f"{value:.6g}"
 
 
 def _ns(value):
@@ -767,8 +767,7 @@ RESULT_KEYS = WAVEFORM_KEYS + ((WTV_KEY, "V"), (VDD_KEY, "V"))
 IDEAL_KEYS = ((WTV_KEY, "V"), (VDD_KEY, "V"))
 
 
-def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str,
-                  klt_version: str | None = None) -> str:
+def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str) -> str:
     corners = reduced["corners"]
     verdict = reduced["verdict"]
     variants = reduced["variants"]
@@ -820,7 +819,7 @@ def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str,
     A(f"- **PDK**: `{pdk['variant']}`, open_pdks `{pdk['version']}` (issue #173 pin, `sim/lib/pdk_pin.txt`)")
     A(f"- **Run**: `klt sim` deck mode on the batch fleet, three requests (`sim/wordline-rc/requests/farcell_floor.json`, "
       f"`farcell_oper.json`, `ideal_control.json`), jobs {', '.join(f'`{j}`' for j in job_ids)} "
-      f"({', '.join(inst) or 'batch fleet'} spot, runner klt {', '.join(runner) or klt_version or 'n/a'}, ngspice {', '.join(engines)}); "
+      f"({', '.join(inst) or 'batch fleet'} spot, runner klt {', '.join(runner) or 'n/a'}, ngspice {', '.join(engines)}); "
       f"pinned run-directory `.spiceinit` staged per unit (issue #338, sha256 `{spiceinit}`)")
     A("- **Corner matrix run**:")
     A("  - Process: ff tt ss")

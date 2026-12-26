@@ -363,9 +363,9 @@ def generated():
 # --- grading ---------------------------------------------------------------
 
 
-def _some(items, limit=8):
-    more = [f"+{len(items) - limit} more"] if len(items) > limit else []
-    return ", ".join(items[:limit] + more)
+def _some(items):
+    more = [f"+{len(items) - 8} more"] if len(items) > 8 else []
+    return ", ".join(items[:8] + more)
 
 
 def _v(v):

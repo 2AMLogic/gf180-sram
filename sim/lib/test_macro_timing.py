@@ -88,11 +88,6 @@ def resolved_levels(dk, rep):
     return rep
 
 
-def full_words(dk, k_by_label, vdd, word):
-    """Every sampled cycle of `dk` returns `word` (the all-ones/all-zeros rail)."""
-    return {f"q{b}_op{k}": vdd if word >> b & 1 else 0.0 for k, o in enumerate(dk.ops) if o[6] is not None for b in range(32)}
-
-
 class GenTest(unittest.TestCase):
     def test_gen_is_idempotent_and_regenerates_committed_files(self):
         with tempfile.TemporaryDirectory() as td:

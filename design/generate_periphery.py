@@ -389,10 +389,10 @@ def col_decode():
     return c
 
 
-def chain(c, prefix, src, dst, n, cell="inv_dly"):
+def chain(c, prefix, src, dst, n):
     nets = [src] + [f"{prefix}{i}" for i in range(1, n)] + [dst]
     for i in range(n):
-        c.x(f"X{prefix}{i}", cell, a=nets[i], y=nets[i + 1], VDD="VDD", VSS="VSS")
+        c.x(f"X{prefix}{i}", "inv_dly", a=nets[i], y=nets[i + 1], VDD="VDD", VSS="VSS")
 
 
 def ctrl():
