@@ -36,6 +36,7 @@ sys.path.insert(0, str(LIB.parent / "macro-smoke"))
 sys.path.insert(0, str(LIB.parent / "macro-timing"))
 
 import klt_bench  # noqa: E402
+import record_markdown as rm  # noqa: E402
 import timing as mt  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
@@ -390,6 +391,25 @@ class PulseReuseTest(unittest.TestCase):
         lines[i] = lines[i].replace("| `ff/3.300V/-40C` |", "| ff/3.300V/-40C |")
         with self.assertRaisesRegex(ValueError, r"not a quoted label: 'ff/3\.300V/-40C'"):
             self.table_of(lines)
+
+    def test_record_headings_are_the_shared_ones(self):
+        """The record's table headers and section titles have one owner,
+        ``record_markdown`` (#1052): the renderer heads its CLK-to-Q,
+        transition and reused-width tables and its exercised-patterns and
+        reused-width sections with the very objects the Liberty generator
+        reads them by."""
+        for name in (
+            "CLKQ_HEAD",
+            "SLEW_HEAD",
+            "PULSE_REUSE_HEAD",
+            "PULSE_REUSE_SECTION",
+            "EXERCISED_SECTION",
+        ):
+            self.assertIs(getattr(mt, name), getattr(rm, name), name)
+        self.assertEqual(
+            ["| " + " | ".join(rm.PULSE_REUSE_HEAD) + " |", "|" + "---|" * len(rm.PULSE_REUSE_HEAD)],
+            self.table_of(self.pinned_lines())[:2],
+        )
 
 
 class GradeTest(unittest.TestCase):

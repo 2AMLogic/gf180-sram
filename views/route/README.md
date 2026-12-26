@@ -86,7 +86,7 @@ reports/sram_256x32_wrap.place-and-route.json --pdk gf180mcuD` returns
 | | |
 |---|---|
 | klt | **0.10.9** from PyPI through `uvx` (`klt-release`), git `af42680` |
-| OpenROAD | 26Q3-1278-g4421880472 from `openroad/orfs@sha256:0586b21f8cd1ef743f94ed85b48e4985cde7a4c90087cb5c9a7b78c8dde19903` |
+| OpenROAD | 26Q3-1278-g4421880472 from `openroad/orfs@sha256:0586b21f8cd1ef743f94ed85b48e4985cde7a4c90087cb5c9a7b78c8dde19903`. Changed by PR #1053: the previous record was produced with the newer 26Q3-1510; the Liberty header refresh re-ran place-and-route with this older build, and the report's metrics did not change |
 | KLayout | 0.30.14 |
 | PDK | gf180mcuD, open_pdks `f6eeac7`; library `gf180mcu_fd_sc_mcu9t5v0`, `tt_025C_3v30` |
 

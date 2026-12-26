@@ -47,14 +47,17 @@ off:**
   of 27 corners.** Each table's number is the smallest width that passed with
   the other phase at 10 ns, at the stand-in and at the layout-derived load;
   a corner's high minimum together with its low minimum fails at 9 corners at
-  the layout-derived load (section 2).
+  the layout-derived load (section 2). The joint limit is not expressible in
+  these views: each `min_pulse_width` entry checks one phase without regard to
+  the width of the other, and the header comment that records the failures is
+  not read by a timing tool.
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
 | `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in); the Liberty `min_pulse_width` `rise_constraint` of that corner |
 | `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`; the Liberty `fall_constraint` |
 | The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
-| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, above the write margin's 2 ns at all 27 corners (section 3) | the two sweep records; the `sim/clk-pattern` record |
+| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, above the write margin's 2 ns at all 27 corners. That does not rule the wordline pulse out as a cause of the 9 pair failures: at 4 of them the falling `CLK` edge truncates it (section 3) | the two sweep records; the `sim/clk-pattern` record |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
 | `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
@@ -119,7 +122,11 @@ proposal ties its clock guarantee to a 50 % duty cycle at periods that pass
 `f_MAX` and publishes the measured widths as Liberty `min_pulse_width`
 values. This record reports uniform clocks at the measured high and low
 widths in sections 1 and 2, including asymmetric clocks. It supplies no
-guarantee at a particular duty cycle or clock frequency.
+guarantee at a particular duty cycle or clock frequency. The nine-corner
+failure of section 2 is evidence against carrying that pattern over to this
+macro: widths measured one phase at a time did not hold when applied
+together. The clocks run here are not all 50 % duty, and they say nothing
+about the sibling's own circuit.
 [Sibling target specification](https://github.com/2AMLogic/sky130-sram/blob/cfd39462d0ca4427d4c4644ad329ce74e507930c/spec/target-spec.md#timing-rows)
 
 ## 2. The two widths applied together
@@ -128,8 +135,8 @@ guarantee at a particular duty cycle or clock frequency.
 `sim/clk-pattern/records/20261226-022308-4771ff4c.md` runs each corner's own pair --
 the table's high and low together, one uniform clock -- at exactly the corners
 whose pair it is, plus 8 ns / 6 ns at all 27: 53 corner-runs. **18 corners
-pass their own pair and 9 fail**, each on word mismatch with the wordline
-pulse intact (section 3):
+pass their own pair and 9 fail**, each on word mismatch with every `wl_en`
+pulse at least 2 ns wide (section 3 states what that does not show):
 
 | Pair | Corners that fail it | Corners that pass it |
 |---|---|---|
@@ -187,6 +194,31 @@ The endpoints are `ff/3.630V/-40C` in `h04_l04` and `ss/2.970V/125C` in
 are 2.66 and 2.46 ns. Every stated-pair run meets the ratified write margin's
 2 ns pulse-width condition. `pattern.py` grades any pulse under 2 ns as FAIL.
 Section 2 reports the functional failures.
+
+**The 2 ns condition does not exclude the wordline pulse as a cause of the
+pair failures.** `p = clk_buf AND dn` (`design/netlist/sram_ctrl.spice`,
+`XXpn` and `XXp`), so the fall of `CLK` ends `p`, and with it `wl_en`, if the
+delay chain has not ended it first. In the pair record, each corner's smallest
+`CLK` rise to `wl_en` rise plus its shortest `wl_en` reaches or passes the
+`CLK` high width at four of the nine failing corners and at none of the 18
+passing ones. Times are in ns from the `CLK` rise:
+
+| Corner | `CLK` high | `wl_en` rise, smallest | shortest `wl_en` | earliest end of that pulse |
+|---|---|---|---|---|
+| `ff/2.970V/125C` | 6 | 2.84 | 3.16 | 6.00 |
+| `tt/3.300V/125C` | 6 | 3.22 | 3.14 | 6.36 |
+| `ss/3.300V/25C` | 6 | 2.94 | 3.18 | 6.12 |
+| `ss/2.970V/125C` | 8 | 3.54 | 4.84 | 8.38 |
+
+At those four the wordline pulse is truncated by the clock, not intact. At the
+other five failing corners the sum is below the `CLK` high width, so these two
+columns do not show the falling edge ending the shortest pulse. The runs do
+not establish the cause of any of the nine failures. The pair record's
+statement that the wordline pulse "is not what fails" rests on the 2 ns
+condition alone and does not follow from it; the record is left as written,
+and this section supersedes that reading. The 2 ns write margin is a
+cell-level result, and meeting it does not show that a truncated pulse is
+harmless to the rest of the read or write sequence.
 
 A 4 ns low also delays the rise of `wl_en`: `CLK` rise to `wl_en` rise is
 1.10 to 1.18 ns at the two `h04_l04` corners, 1.90 ns at `tt/3.300V/25C` on
@@ -359,7 +391,8 @@ amendment incorporates two records:
   together at the same load, 53 corner-runs. 18 corners pass their own pair
   and 9 fail it (section 2). The 8 ns / 6 ns run passes at 26 corners and
   fails at `ss/2.970V/125C`. The wordline pulse at the stated pairs is
-  measured and is above 2 ns at every corner (section 3).
+  measured and is above 2 ns at every corner; at four failing corners it is
+  nevertheless truncated by the falling `CLK` edge (section 3).
 
 Sections 4 and 5 are unchanged: neither shape has run at 27 corners at
 either load. The stand-in's pair variants remain uncollected, so the
