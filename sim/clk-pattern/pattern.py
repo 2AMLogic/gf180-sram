@@ -231,9 +231,10 @@ def wlen_measures(tag: str) -> list[dict]:
     cycle: the n-th `wl_en` pulse is the n-th active cycle, the n-th `CLK`
     rise the n-th cycle with a pulse."""
     out = []
+    sched = schedule(tag)
     rise_n = pulse_n = 0
     for i, op in enumerate(ops_of(tag)):
-        if schedule(tag)[i][0] is not None:
+        if sched[i][0] is not None:
             rise_n += 1
         if op[1]:
             continue
@@ -363,17 +364,20 @@ def report_tag(rep: dict) -> str:
 
 def grade_report(report) -> tuple[str, dict]:
     """(variant_tag, {corner_id: verdict}) of one report; a repeated corner_id
-    is refused by the shared guard before the map is built (#839)."""
+    is refused by the shared guard before the map is built (#839). A pair
+    report then derives the width names it expects once (#1055) and grades
+    each corner's own measurements against them."""
     rep = load_report(report)
     tag = report_tag(rep)
     refuse_repeated_corners(tag, rep["corners"])
+    names = wlen_names(tag) if tag in PAIRS and rep["corners"] else []
     verdicts = {}
     for c in rep["corners"]:
         v = grade_ops_corner(c, ops_of(tag))
         v["klt_status"] = c.get("status", "?")
         v["wl"] = widths(c)
         if tag in PAIRS:
-            v["status"] = grade_widths(tag, v["status"], v["wl"])
+            v["status"] = grade_widths(names, v["status"], v["wl"])
         verdicts[c["corner_id"]] = v
     return tag, verdicts
 
@@ -385,11 +389,18 @@ def widths(corner) -> dict:
     return {k: (None if vals.get(k) is None else vals[k] * 1e9) for k in vals if k.startswith(("wlen_", "clk_to_wlen_"))}
 
 
-def grade_widths(tag: str, status: str, wl: dict) -> str:
+def wlen_names(tag: str) -> list[str]:
+    """The `wl_en` width probes of a pair variant, in cycle order: what its
+    request measures and `grade_widths` expects of every corner."""
+    return [m["name"] for m in wlen_measures(tag) if m["name"].startswith("wlen_")]
+
+
+def grade_widths(names, status: str, wl: dict) -> str:
     """A pair variant's verdict with its `wl_en` widths applied to the word
     verdict: any width under WLEN_MIN is FAIL; else a PASS with a width
-    missing is OPEN."""
-    got = [wl.get(m["name"]) for m in wlen_measures(tag) if m["name"].startswith("wlen_")]
+    missing is OPEN. `names` are the variant's width probes (`wlen_names`),
+    each read from the corner's own `wl`."""
+    got = [wl.get(n) for n in names]
     if any(x is not None and x < WLEN_MIN for x in got):
         return FAIL
     if status == PASS and any(x is None for x in got):
