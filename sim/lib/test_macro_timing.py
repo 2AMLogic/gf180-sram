@@ -859,6 +859,50 @@ class GradeTest(unittest.TestCase):
                         self.assertEqual(g["unmeasured"], unmeasured)
                         self.assertIn(f"paired={160 - unmeasured}/160 ambiguous=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
 
+    def test_slew_final_read_ends_at_the_request_stop(self):
+        """#1086: the transition grader reads its crossings through the delay
+        grader's window rule (`_window_hits`). A wrong-way 50 % crossing of
+        the final read is no edge of it after the request's transient stop;
+        exactly at the stop, which is inclusive, it makes that edge
+        ambiguous."""
+        dk, rep = self.slew_corner()
+        corner = rep["corners"][0]
+        q = next(m for m in corner["measurements"] if m["name"] == "q3_x")["crossings"]
+        stop = int(mt.klt_request(dk)["analysis"]["args"].split()[1].removesuffix("n")) * 1e-9
+        last = len(dk.ops) - 1
+        q["times"].append(stop + 0.01e-9)
+        q["edges"].append("fall")
+        self.assertEqual(mt.grade_slew(corner, dk)["status"], "PASS")
+        q["times"][-1] = stop
+        g = mt.grade_slew(corner, dk)
+        self.assertEqual((g["status"], g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), ("FAIL", 159, 1, 0, 0))
+        self.assertEqual(g["ambiguities"], [(last, 3, [(0.1, "rise", 3.75), (0.5, "rise", 4.0), (0.5, "fall", 19.95), (0.9, "rise", 4.25)])])
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 1)
+        self.assertIn(f"{dk.name} ambiguous cycle={last} Q[3] crossings=10%rise@+3.750ns,50%rise@+4.000ns,50%fall@+19.950ns,90%rise@+4.250ns", stdout.getvalue())
+
+    def test_edge_windows_exclude_both_clk_rises(self):
+        """#1086: one crossing rule (`_window_hits`) selects a read's
+        crossings for both edge graders, its own CLK rise and the next one
+        both exclusive. A wrong-way 50 % falling crossing of Q[3] in the
+        first timed read (a rise) is no read's exactly at either rise and
+        leaves a clean corner PASS -- through the stop rule alone
+        (`t <= window_end`) the next rise's would be the read's -- while
+        10 ps inside the window it is the read's and fails the corner."""
+        for corner_of, grade in ((self.clkq_corner, mt.grade_clkq), (self.slew_corner, mt.grade_slew)):
+            for bound, step in (("own rise", 0.01e-9), ("next rise", -0.01e-9)):
+                for inside in (False, True):
+                    with self.subTest(grader=grade.__name__, bound=bound, inside=inside):
+                        dk, rep = corner_of()
+                        corner = rep["corners"][0]
+                        measurements = {m["name"]: m for m in corner["measurements"]}
+                        read = mt.TIMED_FIRST
+                        rise = measurements["clk_x"]["crossings"]["times"][read + (bound == "next rise")]
+                        q = measurements["q3_x"]["crossings"]
+                        q["times"].append(rise + step if inside else rise)
+                        q["edges"].append("fall")
+                        self.assertEqual(grade(corner, dk)["status"], "FAIL" if inside else "PASS")
+
     def test_slew_bad_word_fails_even_with_paired_edges(self):
         dk, rep = self.slew_corner()
         c = rep["corners"][0]

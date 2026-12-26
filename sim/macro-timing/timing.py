@@ -722,19 +722,22 @@ def _admit_levels(vals, corner, dk) -> list[str]:
     return invalid
 
 
-def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
+def _read_windows(vals, corner, dk, out) -> tuple[list[tuple[float, float, float]], float]:
     """The timed reads' windows `(t0, t1, window_end)` from the CLK rising
-    50 % series: read `k` opens at `times_clk[k]` and ends at the next
-    recorded rising edge, or for the last read of a complete series at the
-    transient stop (`window_end` is the lesser of that edge and the stop).
-    An unexpected edge count in a complete CLK series leaves the cycle
-    numbering ambiguous; a truncated prefix can bound early reads. A series
-    that bounds no read says why in `out["note"]`.
+    50 % series, with the transient stop `tstop` of the deck request: read
+    `k` opens at `times_clk[k]` and ends at the next recorded rising edge,
+    or for the last read of a complete series at the transient stop
+    (`window_end` is the lesser of that edge and the stop). An unexpected
+    edge count in a complete CLK series leaves the cycle numbering
+    ambiguous; a truncated prefix can bound early reads. A series that
+    bounds no read says why in `out["note"]`.
 
     The one preparation both edge graders share: every CLK and Q series is
     admitted against its resolved voltage (`_admit_levels`) before the
     windows are read, so an excluded series is gone by the time a grader
-    reads the Q series, and the diagnostic of each joins `out["note"]`."""
+    reads the Q series, and the diagnostic of each joins `out["note"]`. The
+    stop is returned for `_window_hits`, the crossing filter of a window
+    that both graders share."""
     invalid = _admit_levels(vals, corner, dk)
     clk, clk_complete = _crossing_series(vals.get("clk_x", {}))
     times_clk = [t for t, direction in clk if direction == "rise"]
@@ -750,7 +753,19 @@ def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
     tstop = transient_stop_ns(dk) * _NS
     if invalid:
         out["note"] = "; ".join(filter(None, (out.get("note"), "invalid crossing levels: " + ", ".join(invalid))))
-    return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
+    return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))], tstop
+
+
+def _window_hits(series, t0, t1, tstop) -> list[tuple[float, str]]:
+    """The crossings of `series` that belong to one read window: after the
+    read's own CLK rise `t0` and before the next one `t1`, both exclusive,
+    and no later than the transient stop `tstop`, which is inclusive where it
+    precedes the next rise. In series order. The one timestamp rule of both
+    edge graders, so the CLK-to-Q delay and the Q transition of a read are
+    timed on the same crossings. A window's `window_end` bounds a series'
+    coverage, not its selection: read through `window_end` alone, a crossing
+    at the next CLK rise would be the read's."""
+    return [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
 
 
 def _finalize_edges(out: dict, proven: int) -> dict:
@@ -780,7 +795,8 @@ def grade_clkq(corner, dk) -> dict:
     Timed cycle `k` is the read whose expected word is `ops[k][6]`; every Q
     bit must cross 50 % of VDD in that word's direction inside the read's own
     cycle, up to the next measured CLK rise or the transient stop in the
-    deck request. `first` and `last` are the first and last crossing delays.
+    deck request (`_window_hits`, the crossing rule of both edge graders).
+    `first` and `last` are the first and last crossing delays.
     A returned CLK prefix bounds reads between its recorded edges. A Q
     prefix covers crossings through its last timestamp. Within a bounded
     read, a wrong-way crossing proves a glitch and a fully covered window
@@ -807,13 +823,12 @@ def grade_clkq(corner, dk) -> dict:
         "missing": 0,
         "glitches": [],
     }
-    tstop = transient_stop_ns(dk) * _NS
-    windows = _read_windows(vals, corner, dk, out)
+    windows, tstop = _read_windows(vals, corner, dk, out)
     q_mid = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b, (series, complete) in enumerate(q_mid):
-            hits = [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
+            hits = _window_hits(series, t0, t1, tstop)
             if any(e != direction for _, e in hits):
                 out["glitch"] += 1
                 out["glitches"].append((k, b, [(e, round((t - t0) / _NS, 3)) for t, e in hits]))
@@ -832,9 +847,10 @@ def grade_clkq(corner, dk) -> dict:
 def grade_slew(corner, dk) -> dict:
     """The Q transition times of one corner, from the crossing series.
 
-    The timed reads' windows, and the admission of every CLK and Q series
-    against its resolved voltage, are `grade_clkq`'s. In a window a Q bit's
-    edge is one crossing of each level of `dk.levels` (10 %, 50 % and 90 % of
+    The timed reads' windows, the admission of every CLK and Q series
+    against its resolved voltage and the selection of a window's crossings
+    (`_window_hits`) are `grade_clkq`'s. In a window a Q bit's edge is one
+    crossing of each level of `dk.levels` (10 %, 50 % and 90 % of
     the corner's own VDD), in the read's direction and in strict time order --
     10 %, 50 %, 90 % for a rise, the reverse for a fall. The edge's
     transition is t90 - t10 for a rise and t10 - t90 for a fall. Its delay
@@ -862,8 +878,7 @@ def grade_slew(corner, dk) -> dict:
         "missing": 0,
         "ambiguities": [],
     }
-    tstop = transient_stop_ns(dk) * _NS
-    windows = _read_windows(vals, corner, dk, out)
+    windows, tstop = _read_windows(vals, corner, dk, out)
     q_levels = [[_crossing_series(vals.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
 
     def ambiguous(k, b, t0, per_level):
@@ -877,7 +892,7 @@ def grade_slew(corner, dk) -> dict:
         for b in range(32):
             per_level = [
                 (
-                    [(t, e) for t, e in series if t0 < t < t1 and t <= tstop],
+                    _window_hits(series, t0, t1, tstop),
                     complete or (bool(series) and series[-1][0] >= window_end),
                 )
                 for series, complete in q_levels[b]
