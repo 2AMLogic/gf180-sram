@@ -135,12 +135,18 @@ def tracked_blobs(repo: Path, untracked: bool = False) -> dict[int, list[str]]:
     return by_size
 
 
-def sha256_of(path: Path) -> str:
+def sha256_file(path: Path) -> tuple[str, int]:
     h = hashlib.sha256()
+    n = 0
     with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
+        while chunk := f.read(1 << 20):
             h.update(chunk)
-    return h.hexdigest()
+            n += len(chunk)
+    return h.hexdigest(), n
+
+
+def sha256_of(path: Path) -> str:
+    return sha256_file(path)[0]
 
 
 def committed_message(label: str, path: str) -> str:

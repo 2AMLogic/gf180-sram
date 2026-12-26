@@ -56,6 +56,32 @@ class Repo:
         subprocess.run(["git", "-C", str(self.root), "add", "-f", rel], check=True)
 
 
+class HashTests(unittest.TestCase):
+    def test_digest_and_count_match_hashlib_across_the_chunk_boundary(self):
+        with tempfile.TemporaryDirectory() as t:
+            for size in (0, 1, 1 << 20, (1 << 20) + 3):
+                with self.subTest(size=size):
+                    p = Path(t) / "f.bin"
+                    data = os.urandom(size)
+                    p.write_bytes(data)
+                    self.assertEqual(chk.sha256_file(p), (hashlib.sha256(data).hexdigest(), size))
+                    self.assertEqual(chk.sha256_of(p), hashlib.sha256(data).hexdigest())
+                    self.assertEqual(store.sha256_file(p), chk.sha256_file(p))
+                    self.assertEqual(store.sha256_of(p), chk.sha256_of(p))
+
+    def test_storage_reads_through_the_checker(self):
+        self.assertIs(store.sha256_file, chk.sha256_file)
+        self.assertIs(store.sha256_of, chk.sha256_of)
+
+    def test_unreadable_file_raises_from_both_names(self):
+        with tempfile.TemporaryDirectory() as t:
+            missing = Path(t) / "missing.bin"
+            for fn in (chk.sha256_file, chk.sha256_of, store.sha256_file, store.sha256_of):
+                with self.subTest(fn=fn.__name__):
+                    with self.assertRaises(FileNotFoundError):
+                        fn(missing)
+
+
 class CheckTests(unittest.TestCase):
     def run_check(self, repo):
         return chk.check(repo.root)
