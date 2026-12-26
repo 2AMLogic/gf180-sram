@@ -23,7 +23,14 @@ checker independently reads the delivered LEF and fails on
   lef-abstract`` works in the GDS frame and shifts by the socket outline's
   ``x0``/``y0``; this macro's lower-left corner is at (0, -252.525) um, so a
   LEF ``y`` is the GDS ``y`` + 252.525. Metal in neither a ``PIN`` nor an
-  ``OBS``, and a ``PIN``/``OBS`` shape over no metal, both fail.
+  ``OBS``, and a ``PIN``/``OBS`` shape over no metal, both fail;
+* an antenna statement that differs from the GDS (issue #1059,
+  ``spec/antenna-decision.md``): ``views/antenna.py`` measures each pin's
+  net on the GDS the way the PDK's antenna deck does, and a signal pin's
+  ``ANTENNAGATEAREA`` and ``ANTENNADIFFAREA`` must state exactly the gate
+  and diffusion area it measures -- a missing statement, one the GDS does
+  not back, a wrong value, a ``LAYER`` qualifier and any statement on
+  ``VDD`` or ``VSS`` each fail.
 
 ``views/lef_syntax.py`` reads the LEF text -- the one grammar, which
 ``views/route/check_route.py`` reads the same file through as well (issue
@@ -31,7 +38,12 @@ checker independently reads the delivered LEF and fails on
 
 Needs the ``klayout`` module (``uv run --with klayout python3 ...``), no PDK.
 
-    python3 views/check_lef.py [--lef PATH] [--gds PATH]
+    python3 views/check_lef.py [--lef PATH] [--gds PATH] [--controls]
+
+``--controls`` then runs the antenna check on the same read with one gate
+statement written 0.01 um^2 off, one diffusion statement missing and one
+added to ``VDD``, and fails unless each rewrite is reported: the proof
+that the check can fail (``views/verify.sh`` runs it).
 """
 from __future__ import annotations
 
@@ -49,6 +61,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
+from antenna import GATE, DIFF, AntennaError, measure  # noqa: E402
 from design import check_macro_pins  # noqa: E402
 from lef_syntax import LefError, parse_lef  # noqa: E402
 
@@ -69,6 +82,9 @@ SIGNAL_LAYER, SUPPLY_LAYER = "Metal2", "Metal3"
 # like VDD, runs out to the left and right edges.
 TOP_EDGE_UM = 12.0
 SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
+# views/antenna.py writes the areas with four decimals; a written value is
+# the measured one within half of that.
+ANTENNA_TOLERANCE_UM2 = 0.5e-4
 
 
 def _um(dbu: float, box: kdb.Box) -> str:
@@ -76,13 +92,86 @@ def _um(dbu: float, box: kdb.Box) -> str:
             f"({box.right * dbu:g}, {box.top * dbu:g}) um")
 
 
-def validate(lef_path, gds_path, *, top: str, names, directions: dict) -> tuple[list[str], str | None]:
+def antenna_errors(pins: list[dict], areas: dict[str, dict]) -> list[str]:
+    """Every way the ``PIN`` blocks ``pins`` of one ``MACRO`` state an antenna
+    area other than what ``views/antenna.py`` ``measure``d on the GDS
+    (``areas``): a signal pin without the statement its measured area calls
+    for, with one the GDS does not back, with a value off by more than
+    :data:`ANTENNA_TOLERANCE_UM2`, with a ``LAYER`` qualifier or a second
+    statement of one kind, and a supply pin with any."""
+    errors: list[str] = []
+    for p in pins:
+        n = p["name"]
+        if n not in areas:
+            continue
+        written: dict[str, list] = {}
+        for kw, value, layer in p["antenna"]:
+            written.setdefault(kw, []).append((value, layer))
+        supply = SUPPLY_USE.get(n, "SIGNAL") != "SIGNAL"
+        for kw, entries in written.items():
+            if supply:
+                errors.append(f"{n}: carries {kw}, a supply pin carries no antenna statement")
+                continue
+            if len(entries) != 1 or entries[0][1] is not None:
+                errors.append(f"{n}: {kw} is written {len(entries)} time(s), LAYER {entries[0][1]}: expected it once, without a layer")
+                continue
+            value = entries[0][0]
+            area = areas[n]["gate" if kw == GATE else "diff"]
+            if area == 0:
+                errors.append(f"{n}: {kw} {value:.4f}, the GDS measures no "
+                              f"{'gate' if kw == GATE else 'diffusion'} on the pin's net")
+            elif abs(value - area) > ANTENNA_TOLERANCE_UM2:
+                errors.append(f"{n}: {kw} {value:.4f}, the GDS measures {area:.4f} um^2")
+        if supply:
+            continue
+        for kw, area in ((GATE, areas[n]["gate"]), (DIFF, areas[n]["diff"])):
+            if area > 0 and kw not in written:
+                errors.append(f"{n}: no {kw}, the GDS measures {area:.4f} um^2 on the pin's net")
+    return errors
+
+
+def control_errors(pins: list[dict], areas: dict[str, dict]) -> tuple[int, list[str]]:
+    """:func:`antenna_errors` run on rewritten copies of ``pins``: the
+    first pin with a gate area written 0.01 um^2 larger, the first with a
+    diffusion area written without its statement, and ``VDD`` with one
+    added -- the number of those rewrites that had a pin to act on, and a
+    diagnostic for each the check does not report. No diagnostic means
+    the check can fail; no rewrite means it was not tried."""
+    expected = []
+    run = 0
+    for kw, rewrite, want in (
+        (GATE, lambda entries, kw=GATE: [(k, v + 0.01 if k == kw else v, l) for k, v, l in entries],
+         "the GDS measures"),
+        (DIFF, lambda entries: [e for e in entries if e[0] != DIFF], f"no {DIFF}"),
+    ):
+        rewritten = [dict(p, antenna=list(p["antenna"])) for p in pins]
+        target = next((p for p in rewritten if any(k == kw for k, _v, _l in p["antenna"])), None)
+        if target is None:
+            continue
+        run += 1
+        target["antenna"] = rewrite(target["antenna"])
+        if not any(e.startswith(target["name"] + ": ") and want in e for e in antenna_errors(rewritten, areas)):
+            expected.append(f"{target['name']}: {kw} rewritten on its pin was not reported")
+    rewritten = [dict(p, antenna=list(p["antenna"])) for p in pins]
+    vdd = next((p for p in rewritten if p["name"] == "VDD"), None)
+    if vdd is not None:
+        run += 1
+        vdd["antenna"].append((DIFF, 1.0, None))
+        if not any(e.startswith("VDD: carries ") for e in antenna_errors(rewritten, areas)):
+            expected.append("VDD: an antenna statement on a supply pin was not reported")
+    return run, expected
+
+
+def validate(lef_path, gds_path, *, top: str, names, directions: dict,
+             controls: bool = False) -> tuple[list[str], str | None]:
     """Every way the LEF abstract at ``lef_path`` disagrees with the GDS at
     ``gds_path`` (top cell ``top``), the expected pin ``names`` and the model's
     ``{name: "INPUT" | "OUTPUT" | "INOUT"}`` ``directions``, and when there is
     none the PASS line the CLI prints -- both from one read of each input. An
     unreadable or malformed LEF is one error on its own; beside any error the
-    line is ``None``."""
+    line is ``None``. With ``controls`` the negative controls of
+    :func:`control_errors` are run on the same read, and a rewrite the antenna
+    check does not report is an error like any other."""
     try:
         macros = parse_lef(Path(lef_path).read_text())
     except (LefError, OSError, UnicodeDecodeError) as exc:
@@ -221,13 +310,27 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict) -> tuple[
                           f"{spare:g} um^2 of PIN/OBS over no metal")
     if errors:
         return errors, None
+    try:
+        areas = measure(ly, top=top)
+    except AntennaError as exc:
+        return [f"{gds_path}: antenna areas not measurable ({exc})"], None
+    errors += antenna_errors(pins, areas)
+    run = 0
+    if not errors and controls:
+        run, unreported = control_errors(pins, areas)
+        errors += [f"negative control: {e}" for e in unreported]
+    if errors:
+        return errors, None
+    written = Counter(kw for p in pins for kw, _value, _layer in p["antenna"])
     return [], (f"PASS: MACRO {m['name']}, SIZE {m['size'][0]:g} BY {m['size'][1]:g} um, the GDS "
                 f"bounding box; {len(pins)} pins, exactly the #198 list, no duplicate; every "
                 f"DIRECTION is the model's; {len(pins) - len(SUPPLY_USE)} signal pins on "
                 f"{SIGNAL_LAYER} reach the bottom edge, {'/'.join(SUPPLY_USE)} on {SUPPLY_LAYER} lie "
                 f"in the top {TOP_EDGE_UM:g} um and touch an edge; PIN + OBS ({shapes} shapes) are "
                 f"exactly the drawn {'/'.join(ROUTING)} once the GDS origin ({origin[0]:g}, "
-                f"{origin[1]:g}) is subtracted")
+                f"{origin[1]:g}) is subtracted; {written[GATE]} {GATE} and {written[DIFF]} {DIFF} "
+                f"equal the areas measured on the GDS"
+                + (f"; {run} negative controls reported" if controls else ""))
 
 
 def check(lef_path, gds_path, *, top: str, names, directions: dict) -> list[str]:
@@ -239,11 +342,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--lef", default=os.path.join(ROOT, LEF), help="default: " + LEF)
     ap.add_argument("--gds", default=os.path.join(ROOT, GDS), help="default: " + GDS)
+    ap.add_argument("--controls", action="store_true",
+                    help="then fail unless three rewritten antenna statements are each reported")
     args = ap.parse_args()
     lef_path, gds_path = args.lef, args.gds
+    directions = check_macro_pins.verilog_port_directions(os.path.join(ROOT, MODEL))
 
     errors, summary = validate(lef_path, gds_path, top=TOP, names=check_macro_pins.expected(),
-                               directions=check_macro_pins.verilog_port_directions(os.path.join(ROOT, MODEL)))
+                               directions=directions, controls=args.controls)
     if errors:
         print(f"FAIL: {len(errors)} problem(s) in {os.path.relpath(lef_path, ROOT)}")
         for e in errors:
