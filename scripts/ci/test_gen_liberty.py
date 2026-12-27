@@ -1754,7 +1754,7 @@ class GeneratorTest(Scratch):
         ) as ids:
             gl.collect(TIMING, PULSE, SLEW)
         self.assertEqual(axes.call_count, 2)
-        self.assertEqual(ids.call_count, 1 + len(gl.REQUIRED_DECKS))
+        self.assertEqual(ids.call_count, 1 + len(gl.TIMING_DECKS + gl.SLEW_DECKS))
 
     def test_each_source_s_decks_are_read_by_one_reader(self):
         """`collect()` reads each source's selected decks through one reader
@@ -3307,7 +3307,7 @@ class CheckerTest(Scratch):
         once per row of the record, never once more per traced value, and a
         record parsed anew -- a fixture override, or another parse of the same
         file -- is read afresh (#680)."""
-        rows = (len(gl.REQUIRED_DECKS) + len([gl.D_ZERO_DECK])) * len(gl.corner_ids())
+        rows = (len(gl.TIMING_DECKS + gl.SLEW_DECKS) + len([gl.D_ZERO_DECK])) * len(gl.corner_ids())
         classifier, asked = cl.row_is_clean, []
 
         def counted(table: dict, row: list[str]) -> bool:

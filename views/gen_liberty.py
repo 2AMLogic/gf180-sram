@@ -183,7 +183,6 @@ ARC_TITLE = {
     "arc_wen": "WEN (write, per-bit)",
 }
 TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
-REQUIRED_DECKS = TIMING_DECKS + SLEW_DECKS
 # The opposite data polarity of `arc_d` (issue #840): `D` setup of a falling
 # input and `D` hold of a rising one. It keeps its own record, rendered from
 # the same campaign's `arc_d_zero` report (#939), and is read from its own
