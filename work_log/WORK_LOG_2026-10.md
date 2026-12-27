@@ -2,6 +2,12 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-27
+
+- **PR #276**: chore: bump pinned klayout-tools to 0.8.0 and re-grade signoff
+- **Issue #275** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
+- **PR #174**: feat(sim): pin open_pdks f6eeac7 and reject mismatched PDK trees
+
 ### 2026-10-26
 
 - **PR #270**: docs(sim): cite the tool-side tracker for the deck-mode executor blocker

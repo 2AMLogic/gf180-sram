@@ -13,6 +13,23 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-26
 
+- **PR #1087**: refactor(sim): time macro timing edges through one Q crossing-window filter
+- **PR #1085**: refactor(sim): reuse the selected nominal corner row in the threshold record minter
+- **PR #1083**: test(sim): reuse the modeled-flop helpers in the two macro timing trial tests
+- **PR #1081**: refactor: render Liberty corner metadata from the coverage entry
+- **PR #1080**: test(views): write the CheckLef LEF and GDS fixture in one helper
+- **PR #1079**: chore(loom): resync installed Loom to v0.20.187
+- **PR #1075**: refactor(sim): share the PWL stimulus loop through klt_bench.pwl
+- **PR #1076**: refactor(layout): remove the --skip-lint bypass from commit_report.py (#1026)
+- **PR #1074**: sim: retire the gen-variant generator for the finished #869 read-path diagnosis (#1029)
+- **Issue #1086** (closed): Use one Q crossing-window filter for delay and slew
+- **Issue #1084** (closed): Reuse the selected nominal corner row in the threshold record minter
+- **Issue #1082** (closed): Reuse the modeled-flop helpers in the two macro timing trial tests
+- **Issue #1078** (closed): Render Liberty corner metadata from the shipped coverage entry
+- **Issue #1077** (closed): Share LEF and GDS fixture writes between the two CheckLef test helpers
+- **Issue #1042** (closed): Build the sim benches' PWL source strings with one shared helper
+- **Issue #1026** (closed): Remove the --skip-lint bypass from commit_report.py, which only its tests use
+- **Issue #1029** (closed): Retire the gen-variant generator for the finished #869 read-path diagnosis, keeping its committed files
 - **PR #1072**: refactor(views): reuse the flattened Poly2 region in the antenna measurement
 - **PR #1069**: refactor(sim): share one check() and test runner across the sim/lib test scripts
 - **Issue #1070** (closed): Reuse the flattened Poly2 region in the macro antenna measurement
@@ -784,10 +801,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #280**: signoff: cite artifact-anchored generic wrappers for T1 items 1, 9, 10
 - **Issue #277** (closed): Signoff items 1, 9, 10 unmet (wrong_kind) under klt 0.8.0
 - **Issue #278** (closed): Publish full-macro LEF/GDS (and Liberty) for the 1RW 256x32 pin list
-
-### 2026-10-27
-
-- **PR #276**: chore: bump pinned klayout-tools to 0.8.0 and re-grade signoff
-- **Issue #275** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
-- **PR #174**: feat(sim): pin open_pdks f6eeac7 and reject mismatched PDK trees
 

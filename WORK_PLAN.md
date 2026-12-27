@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-26T14:09:20Z (snapshot; compare against live labels)_
+_Generated: 2026-12-27T07:24:06Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -71,9 +71,6 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#1026**: Remove the --skip-lint bypass from commit_report.py, which only its tests use *(hermit)* *(held)*
-- **#1029**: Retire the gen-variant generator for the finished #869 read-path diagnosis, keeping its committed files *(hermit)* *(held)*
-- **#1042**: Build the sim benches' PWL source strings with one shared helper *(hermit)* *(held)*
 - **#1058**: Use the shared macro DUT in clock-pattern decks and remove the local copy *(hermit)* *(held)*
 - **#1061**: Remove the unreachable unknown-deck fallback from macro timing followups *(hermit)* *(held)*
 
@@ -94,6 +91,6 @@ _None._
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 6 |
-| Architect / Hermit proposals | 5 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
