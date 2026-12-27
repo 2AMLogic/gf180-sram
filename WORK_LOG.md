@@ -13,7 +13,9 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-27
 
+- **PR #1093**: refactor: remove the unread REQUIRED_DECKS constant from views/gen_liberty.py
 - **PR #1089**: chore(loom): resync installed Loom to v0.20.192
+- **Issue #1092** (closed): Remove the unread REQUIRED_DECKS constant from views/gen_liberty.py
 
 ### 2026-12-26
 
