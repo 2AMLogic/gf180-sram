@@ -11,6 +11,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-27
+
+- **PR #1089**: chore(loom): resync installed Loom to v0.20.192
+
 ### 2026-12-26
 
 - **PR #1087**: refactor(sim): time macro timing edges through one Q crossing-window filter
