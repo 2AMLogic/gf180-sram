@@ -22,8 +22,10 @@ is 1-D), so this bench runs the same reduced-array macro bench as
            `CEN`-high cycles between an active read and two active reads
 
 A pair variant's request carries only the corners whose stated minimum pair
-it is (`corners.units`), except `h08_l06`, which is also the one bound for
-every corner and runs at all 27; the two pattern variants carry all 27.
+it is (`corners.units`), except `h08_l06` (the largest stated high with the
+largest stated low), which is run at all 27 corners as a tested pair, not a
+bound (at the layout-derived load it fails at `ss/2.970V/125C`); the two
+pattern variants carry all 27.
 
 The pair variants also measure the `wl_en` pulse the macro produces in every
 active cycle (`wlen_op<op>`, the width at VDD/2) and the `CLK` rise to its rise
@@ -114,9 +116,10 @@ PAIRS = {
     "h08_l04": (8.0, 4.0),
     "h08_l06": (8.0, 6.0),
 }
-# `h08_l06` is also the one bound for every corner (the largest of each
-# stated minimum), so its request carries all 27; each other pair variant's
-# request carries only the corners whose stated minimum pair it is.
+# `h08_l06` (the largest of each stated minimum) is tested at all 27 corners,
+# so its request carries all of them; each other pair variant's request
+# carries only the corners whose stated minimum pair it is. It is a tested
+# pair, not a bound: at the layout-derived load it fails at `ss/2.970V/125C`.
 ENVELOPE = "h08_l06"
 
 # Bit-line load -> file-name suffix (pulse.LOADS) and the min-clock-pulse

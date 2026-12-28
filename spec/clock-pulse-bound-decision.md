@@ -199,8 +199,10 @@ shorter `wl_en` pulse as FAIL. Section 2 reports the functional failures.
 
 **Where the 2 ns is read.** The margin's 2 ns is a width at the cell wordline
 (`sim/write-margin`), or at the row driver's input (the far-cell bench below).
-`wl_en` is upstream of both: in `row_path` an `and4` per row combines it with
-the address to make that driver input. The pair record probes only `CLK` and
+`wl_en` is upstream of both: in `row_path` eight `and4` gates, one per eight
+rows, combine it with address bits 7 to 5, and each drives one of the two
+inputs of those rows' `rowdrv` (the other is the address-only `and3` predecode
+of bits 4 to 2). The pair record probes only `CLK` and
 `wl_en`, so the pulse width at the driver input or at a wordline, at the
 stated pairs, is **not measured**.
 

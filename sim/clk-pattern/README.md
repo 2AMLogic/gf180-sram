@@ -20,7 +20,7 @@ row.
 | `h06_l04` | uniform, `CLK` 6 ns high / 4 ns low | the 20 corners whose stated minimum pair it is | the stated pair applied together |
 | `h04_l04` | uniform, 4 ns / 4 ns | the 2 corners (`ff/3.300V/-40C`, `ff/3.630V/-40C`) | as above, both at the sweep's 4 ns floor |
 | `h08_l04` | uniform, 8 ns / 4 ns | the 4 corners (`tt/2.970V/125C`, `ss/2.970V/25C`, `ss/3.300V/125C`, `ss/3.630V/125C`) | as above |
-| `h08_l06` | uniform, 8 ns / 6 ns | all 27 | the one bound for every corner, and the stated pair at `ss/2.970V/125C` |
+| `h08_l06` | uniform, 8 ns / 6 ns | all 27 | the largest of each stated minimum, tested at every corner (at the layout-derived load: 26 PASS, FAIL at `ss/2.970V/125C`, so not an all-corner bound), and the stated pair at `ss/2.970V/125C` |
 | `phase` | 10/10 ns, with one altered phase on four cycles | all 27 | one 8 ns high (op 2), one 6 ns low (after op 3), one 100 ns low with the clock stopped low (after op 4) and one 100 ns high (op 6), each between normal cycles |
 | `idle` | 10/10 ns, with five `CEN`-high cycles altered | all 27 | a 0.5 ns and a 1 ns high, a 10 ns high after a 1 ns low, no edge at all, and a 3 ns high, each with `CEN` high, between an active read and two active reads |
 
@@ -30,7 +30,7 @@ at the 20 fF stand-in, `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`
 the layout-derived load; 2 ns grid, 4 ns floor); `sim/lib/test_clk_pattern.py`
 re-derives them from those tables, so the membership cannot drift from the
 records. A pair variant's request names its corners through `corners.units`;
-`h08_l06` is also the one bound, so its request carries all 27.
+`h08_l06` is also tested at every corner, so its request carries all 27.
 
 ## Bit-line load
 
@@ -111,11 +111,22 @@ any is OPEN, MISSING or UNSTATED, 1 on any FAIL or a structural error.
 ```bash
 python3 sim/clk-pattern/pattern.py gen-klt            # the 20 fF decks
 python3 sim/clk-pattern/pattern.py gen-klt --load layout   # the _blload pair decks
-PDK_ROOT=<pdk root> klt sim --batch-set sim/clk-pattern/requests/clkpat_*.json \
-  --wait-for-capacity 600 -o <outdir> --format json
-python3 sim/clk-pattern/pattern.py check-klt <outdir>/*/report.json
-python3 sim/clk-pattern/pattern.py fold-pairs <outdir>/clkpat_h*/report.json
-python3 scripts/store_artifacts.py clk-pattern <record-id> <outdir> --skip-committed --note "..."
+
+# One load per run: its own request selection and output directory.
+# Layout-derived load (the four pair variants):
+PDK_ROOT=<pdk root> klt sim --batch-set sim/clk-pattern/requests/clkpat_h??_l??_blload.json \
+  --wait-for-capacity 600 -o <outdir-layout> --format json
+python3 sim/clk-pattern/pattern.py check-klt <outdir-layout>/*/report.json
+python3 sim/clk-pattern/pattern.py fold-pairs <outdir-layout>/clkpat_h??_l??_blload/report.json
+python3 scripts/store_artifacts.py clk-pattern <record-id> <outdir-layout> --skip-committed --note "..."
+
+# 20 fF stand-in (the four pair variants, `phase` and `idle`):
+PDK_ROOT=<pdk root> klt sim --batch-set sim/clk-pattern/requests/clkpat_h??_l??.json \
+  sim/clk-pattern/requests/clkpat_{phase,idle}.json \
+  --wait-for-capacity 600 -o <outdir-20ff> --format json
+python3 sim/clk-pattern/pattern.py check-klt <outdir-20ff>/*/report.json
+python3 sim/clk-pattern/pattern.py fold-pairs <outdir-20ff>/clkpat_h??_l??/report.json
+python3 scripts/store_artifacts.py clk-pattern <record-id-20ff> <outdir-20ff> --skip-committed --note "..."
 ```
 
 A request with fewer corners than its variants' full set is valid for
