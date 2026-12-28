@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-27T22:57:59Z (snapshot; compare against live labels)_
+_Generated: 2026-12-28T03:51:33Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -38,13 +38,14 @@ _None._
 
 `loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
 
-- **#1014**: Measure input pin capacitance and write it into the 27 Liberty views — open PR #1039 (held)
+- **#1010**: sim: sweep the CLK pulse width at the layout-derived bit-line load and collect sim/clk-pattern (follow-up to #1006) — open PR #1053 (held)
+- **#1014**: Measure input pin capacitance and write it into the 27 Liberty views — open PR #1039 (fix in progress)
 
 ## In Progress
 
 Issues currently being built (`loom:building`).
 
-- **#1010**: sim: sweep the CLK pulse width at the layout-derived bit-line load and collect sim/clk-pattern (follow-up to #1006)
+_None._
 
 ## PRs Awaiting Review
 
@@ -68,6 +69,9 @@ Issues carrying `loom:curated`.
 - **#1014**: Measure input pin capacitance and write it into the 27 Liberty views *(curated)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(curated)* *(held)*
 - **#1027**: spec: state a clock period for the 256x32 macro (market finding F1 on #1009) *(curated)* *(held)*
+- **#1095**: State the measurement load of the Liberty CLK pulse-width tables *(curated)* *(held)*
+- **#1097**: Track the nine CLK pair failures at the layout-derived bit-line load *(curated)* *(held)*
+- **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
@@ -86,11 +90,11 @@ _None._
 | Very important | 1 |
 | Important | 5 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 6 |
+| Curated | 9 |
 | Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
