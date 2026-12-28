@@ -1,0 +1,3471 @@
+{
+  "netlist": "../testbench/tb_pin_cap.klt.spice",
+  "engine": "ngspice",
+  "models": {
+    "lib": "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+  },
+  "corners": {
+    "process": [
+      {
+        "name": "ff",
+        "sections": [
+          "ff"
+        ]
+      },
+      {
+        "name": "tt",
+        "sections": [
+          "typical"
+        ]
+      },
+      {
+        "name": "ss",
+        "sections": [
+          "ss"
+        ]
+      }
+    ],
+    "supply_v": {
+      "vvdd": [
+        2.97,
+        3.3,
+        3.63
+      ]
+    },
+    "temperature_c": [
+      -40,
+      25,
+      125
+    ]
+  },
+  "analysis": {
+    "kind": "tran",
+    "args": "0.02n 77n 0 0.02n"
+  },
+  "measurements": [
+    {
+      "name": "v_a0_2",
+      "spice": ".meas tran v_a0_2 FIND v(A0_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a0_8",
+      "spice": ".meas tran v_a0_8 FIND v(A0_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a0_14",
+      "spice": ".meas tran v_a0_14 FIND v(A0_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a0_22",
+      "spice": ".meas tran v_a0_22 FIND v(A0_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a0_28",
+      "spice": ".meas tran v_a0_28 FIND v(A0_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a0_34",
+      "spice": ".meas tran v_a0_34 FIND v(A0_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a0_56",
+      "spice": ".meas tran v_a0_56 FIND v(A0_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a0_62",
+      "spice": ".meas tran v_a0_62 FIND v(A0_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a0_68",
+      "spice": ".meas tran v_a0_68 FIND v(A0_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_2",
+      "spice": ".meas tran v_a1_2 FIND v(A1_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_8",
+      "spice": ".meas tran v_a1_8 FIND v(A1_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_14",
+      "spice": ".meas tran v_a1_14 FIND v(A1_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_22",
+      "spice": ".meas tran v_a1_22 FIND v(A1_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_28",
+      "spice": ".meas tran v_a1_28 FIND v(A1_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_34",
+      "spice": ".meas tran v_a1_34 FIND v(A1_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_56",
+      "spice": ".meas tran v_a1_56 FIND v(A1_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_62",
+      "spice": ".meas tran v_a1_62 FIND v(A1_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a1_68",
+      "spice": ".meas tran v_a1_68 FIND v(A1_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_2",
+      "spice": ".meas tran v_a2_2 FIND v(A2_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_8",
+      "spice": ".meas tran v_a2_8 FIND v(A2_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_14",
+      "spice": ".meas tran v_a2_14 FIND v(A2_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_22",
+      "spice": ".meas tran v_a2_22 FIND v(A2_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_28",
+      "spice": ".meas tran v_a2_28 FIND v(A2_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_34",
+      "spice": ".meas tran v_a2_34 FIND v(A2_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_56",
+      "spice": ".meas tran v_a2_56 FIND v(A2_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_62",
+      "spice": ".meas tran v_a2_62 FIND v(A2_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a2_68",
+      "spice": ".meas tran v_a2_68 FIND v(A2_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_2",
+      "spice": ".meas tran v_a3_2 FIND v(A3_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_8",
+      "spice": ".meas tran v_a3_8 FIND v(A3_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_14",
+      "spice": ".meas tran v_a3_14 FIND v(A3_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_22",
+      "spice": ".meas tran v_a3_22 FIND v(A3_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_28",
+      "spice": ".meas tran v_a3_28 FIND v(A3_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_34",
+      "spice": ".meas tran v_a3_34 FIND v(A3_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_56",
+      "spice": ".meas tran v_a3_56 FIND v(A3_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_62",
+      "spice": ".meas tran v_a3_62 FIND v(A3_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a3_68",
+      "spice": ".meas tran v_a3_68 FIND v(A3_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_2",
+      "spice": ".meas tran v_a4_2 FIND v(A4_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_8",
+      "spice": ".meas tran v_a4_8 FIND v(A4_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_14",
+      "spice": ".meas tran v_a4_14 FIND v(A4_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_22",
+      "spice": ".meas tran v_a4_22 FIND v(A4_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_28",
+      "spice": ".meas tran v_a4_28 FIND v(A4_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_34",
+      "spice": ".meas tran v_a4_34 FIND v(A4_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_56",
+      "spice": ".meas tran v_a4_56 FIND v(A4_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_62",
+      "spice": ".meas tran v_a4_62 FIND v(A4_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a4_68",
+      "spice": ".meas tran v_a4_68 FIND v(A4_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_2",
+      "spice": ".meas tran v_a5_2 FIND v(A5_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_8",
+      "spice": ".meas tran v_a5_8 FIND v(A5_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_14",
+      "spice": ".meas tran v_a5_14 FIND v(A5_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_22",
+      "spice": ".meas tran v_a5_22 FIND v(A5_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_28",
+      "spice": ".meas tran v_a5_28 FIND v(A5_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_34",
+      "spice": ".meas tran v_a5_34 FIND v(A5_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_56",
+      "spice": ".meas tran v_a5_56 FIND v(A5_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_62",
+      "spice": ".meas tran v_a5_62 FIND v(A5_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a5_68",
+      "spice": ".meas tran v_a5_68 FIND v(A5_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_2",
+      "spice": ".meas tran v_a6_2 FIND v(A6_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_8",
+      "spice": ".meas tran v_a6_8 FIND v(A6_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_14",
+      "spice": ".meas tran v_a6_14 FIND v(A6_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_22",
+      "spice": ".meas tran v_a6_22 FIND v(A6_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_28",
+      "spice": ".meas tran v_a6_28 FIND v(A6_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_34",
+      "spice": ".meas tran v_a6_34 FIND v(A6_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_56",
+      "spice": ".meas tran v_a6_56 FIND v(A6_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_62",
+      "spice": ".meas tran v_a6_62 FIND v(A6_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a6_68",
+      "spice": ".meas tran v_a6_68 FIND v(A6_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_2",
+      "spice": ".meas tran v_a7_2 FIND v(A7_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_8",
+      "spice": ".meas tran v_a7_8 FIND v(A7_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_14",
+      "spice": ".meas tran v_a7_14 FIND v(A7_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_22",
+      "spice": ".meas tran v_a7_22 FIND v(A7_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_28",
+      "spice": ".meas tran v_a7_28 FIND v(A7_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_34",
+      "spice": ".meas tran v_a7_34 FIND v(A7_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_56",
+      "spice": ".meas tran v_a7_56 FIND v(A7_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_62",
+      "spice": ".meas tran v_a7_62 FIND v(A7_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_a7_68",
+      "spice": ".meas tran v_a7_68 FIND v(A7_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_2",
+      "spice": ".meas tran v_cen_2 FIND v(CEN_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_8",
+      "spice": ".meas tran v_cen_8 FIND v(CEN_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_14",
+      "spice": ".meas tran v_cen_14 FIND v(CEN_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_22",
+      "spice": ".meas tran v_cen_22 FIND v(CEN_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_28",
+      "spice": ".meas tran v_cen_28 FIND v(CEN_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_34",
+      "spice": ".meas tran v_cen_34 FIND v(CEN_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_56",
+      "spice": ".meas tran v_cen_56 FIND v(CEN_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_62",
+      "spice": ".meas tran v_cen_62 FIND v(CEN_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_cen_68",
+      "spice": ".meas tran v_cen_68 FIND v(CEN_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_2",
+      "spice": ".meas tran v_gwen_2 FIND v(GWEN_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_8",
+      "spice": ".meas tran v_gwen_8 FIND v(GWEN_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_14",
+      "spice": ".meas tran v_gwen_14 FIND v(GWEN_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_22",
+      "spice": ".meas tran v_gwen_22 FIND v(GWEN_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_28",
+      "spice": ".meas tran v_gwen_28 FIND v(GWEN_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_34",
+      "spice": ".meas tran v_gwen_34 FIND v(GWEN_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_56",
+      "spice": ".meas tran v_gwen_56 FIND v(GWEN_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_62",
+      "spice": ".meas tran v_gwen_62 FIND v(GWEN_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_gwen_68",
+      "spice": ".meas tran v_gwen_68 FIND v(GWEN_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_2",
+      "spice": ".meas tran v_d0_2 FIND v(D0_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_8",
+      "spice": ".meas tran v_d0_8 FIND v(D0_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_14",
+      "spice": ".meas tran v_d0_14 FIND v(D0_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_22",
+      "spice": ".meas tran v_d0_22 FIND v(D0_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_28",
+      "spice": ".meas tran v_d0_28 FIND v(D0_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_34",
+      "spice": ".meas tran v_d0_34 FIND v(D0_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_56",
+      "spice": ".meas tran v_d0_56 FIND v(D0_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_62",
+      "spice": ".meas tran v_d0_62 FIND v(D0_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d0_68",
+      "spice": ".meas tran v_d0_68 FIND v(D0_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_2",
+      "spice": ".meas tran v_d1_2 FIND v(D1_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_8",
+      "spice": ".meas tran v_d1_8 FIND v(D1_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_14",
+      "spice": ".meas tran v_d1_14 FIND v(D1_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_22",
+      "spice": ".meas tran v_d1_22 FIND v(D1_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_28",
+      "spice": ".meas tran v_d1_28 FIND v(D1_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_34",
+      "spice": ".meas tran v_d1_34 FIND v(D1_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_56",
+      "spice": ".meas tran v_d1_56 FIND v(D1_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_62",
+      "spice": ".meas tran v_d1_62 FIND v(D1_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d1_68",
+      "spice": ".meas tran v_d1_68 FIND v(D1_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_2",
+      "spice": ".meas tran v_d2_2 FIND v(D2_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_8",
+      "spice": ".meas tran v_d2_8 FIND v(D2_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_14",
+      "spice": ".meas tran v_d2_14 FIND v(D2_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_22",
+      "spice": ".meas tran v_d2_22 FIND v(D2_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_28",
+      "spice": ".meas tran v_d2_28 FIND v(D2_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_34",
+      "spice": ".meas tran v_d2_34 FIND v(D2_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_56",
+      "spice": ".meas tran v_d2_56 FIND v(D2_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_62",
+      "spice": ".meas tran v_d2_62 FIND v(D2_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d2_68",
+      "spice": ".meas tran v_d2_68 FIND v(D2_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_2",
+      "spice": ".meas tran v_d3_2 FIND v(D3_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_8",
+      "spice": ".meas tran v_d3_8 FIND v(D3_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_14",
+      "spice": ".meas tran v_d3_14 FIND v(D3_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_22",
+      "spice": ".meas tran v_d3_22 FIND v(D3_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_28",
+      "spice": ".meas tran v_d3_28 FIND v(D3_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_34",
+      "spice": ".meas tran v_d3_34 FIND v(D3_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_56",
+      "spice": ".meas tran v_d3_56 FIND v(D3_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_62",
+      "spice": ".meas tran v_d3_62 FIND v(D3_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d3_68",
+      "spice": ".meas tran v_d3_68 FIND v(D3_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_2",
+      "spice": ".meas tran v_d4_2 FIND v(D4_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_8",
+      "spice": ".meas tran v_d4_8 FIND v(D4_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_14",
+      "spice": ".meas tran v_d4_14 FIND v(D4_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_22",
+      "spice": ".meas tran v_d4_22 FIND v(D4_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_28",
+      "spice": ".meas tran v_d4_28 FIND v(D4_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_34",
+      "spice": ".meas tran v_d4_34 FIND v(D4_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_56",
+      "spice": ".meas tran v_d4_56 FIND v(D4_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_62",
+      "spice": ".meas tran v_d4_62 FIND v(D4_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d4_68",
+      "spice": ".meas tran v_d4_68 FIND v(D4_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_2",
+      "spice": ".meas tran v_d5_2 FIND v(D5_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_8",
+      "spice": ".meas tran v_d5_8 FIND v(D5_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_14",
+      "spice": ".meas tran v_d5_14 FIND v(D5_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_22",
+      "spice": ".meas tran v_d5_22 FIND v(D5_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_28",
+      "spice": ".meas tran v_d5_28 FIND v(D5_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_34",
+      "spice": ".meas tran v_d5_34 FIND v(D5_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_56",
+      "spice": ".meas tran v_d5_56 FIND v(D5_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_62",
+      "spice": ".meas tran v_d5_62 FIND v(D5_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d5_68",
+      "spice": ".meas tran v_d5_68 FIND v(D5_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_2",
+      "spice": ".meas tran v_d6_2 FIND v(D6_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_8",
+      "spice": ".meas tran v_d6_8 FIND v(D6_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_14",
+      "spice": ".meas tran v_d6_14 FIND v(D6_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_22",
+      "spice": ".meas tran v_d6_22 FIND v(D6_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_28",
+      "spice": ".meas tran v_d6_28 FIND v(D6_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_34",
+      "spice": ".meas tran v_d6_34 FIND v(D6_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_56",
+      "spice": ".meas tran v_d6_56 FIND v(D6_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_62",
+      "spice": ".meas tran v_d6_62 FIND v(D6_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d6_68",
+      "spice": ".meas tran v_d6_68 FIND v(D6_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_2",
+      "spice": ".meas tran v_d7_2 FIND v(D7_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_8",
+      "spice": ".meas tran v_d7_8 FIND v(D7_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_14",
+      "spice": ".meas tran v_d7_14 FIND v(D7_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_22",
+      "spice": ".meas tran v_d7_22 FIND v(D7_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_28",
+      "spice": ".meas tran v_d7_28 FIND v(D7_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_34",
+      "spice": ".meas tran v_d7_34 FIND v(D7_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_56",
+      "spice": ".meas tran v_d7_56 FIND v(D7_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_62",
+      "spice": ".meas tran v_d7_62 FIND v(D7_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d7_68",
+      "spice": ".meas tran v_d7_68 FIND v(D7_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_2",
+      "spice": ".meas tran v_d8_2 FIND v(D8_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_8",
+      "spice": ".meas tran v_d8_8 FIND v(D8_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_14",
+      "spice": ".meas tran v_d8_14 FIND v(D8_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_22",
+      "spice": ".meas tran v_d8_22 FIND v(D8_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_28",
+      "spice": ".meas tran v_d8_28 FIND v(D8_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_34",
+      "spice": ".meas tran v_d8_34 FIND v(D8_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_56",
+      "spice": ".meas tran v_d8_56 FIND v(D8_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_62",
+      "spice": ".meas tran v_d8_62 FIND v(D8_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d8_68",
+      "spice": ".meas tran v_d8_68 FIND v(D8_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_2",
+      "spice": ".meas tran v_d9_2 FIND v(D9_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_8",
+      "spice": ".meas tran v_d9_8 FIND v(D9_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_14",
+      "spice": ".meas tran v_d9_14 FIND v(D9_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_22",
+      "spice": ".meas tran v_d9_22 FIND v(D9_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_28",
+      "spice": ".meas tran v_d9_28 FIND v(D9_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_34",
+      "spice": ".meas tran v_d9_34 FIND v(D9_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_56",
+      "spice": ".meas tran v_d9_56 FIND v(D9_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_62",
+      "spice": ".meas tran v_d9_62 FIND v(D9_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d9_68",
+      "spice": ".meas tran v_d9_68 FIND v(D9_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_2",
+      "spice": ".meas tran v_d10_2 FIND v(D10_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_8",
+      "spice": ".meas tran v_d10_8 FIND v(D10_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_14",
+      "spice": ".meas tran v_d10_14 FIND v(D10_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_22",
+      "spice": ".meas tran v_d10_22 FIND v(D10_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_28",
+      "spice": ".meas tran v_d10_28 FIND v(D10_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_34",
+      "spice": ".meas tran v_d10_34 FIND v(D10_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_56",
+      "spice": ".meas tran v_d10_56 FIND v(D10_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_62",
+      "spice": ".meas tran v_d10_62 FIND v(D10_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d10_68",
+      "spice": ".meas tran v_d10_68 FIND v(D10_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_2",
+      "spice": ".meas tran v_d11_2 FIND v(D11_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_8",
+      "spice": ".meas tran v_d11_8 FIND v(D11_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_14",
+      "spice": ".meas tran v_d11_14 FIND v(D11_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_22",
+      "spice": ".meas tran v_d11_22 FIND v(D11_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_28",
+      "spice": ".meas tran v_d11_28 FIND v(D11_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_34",
+      "spice": ".meas tran v_d11_34 FIND v(D11_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_56",
+      "spice": ".meas tran v_d11_56 FIND v(D11_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_62",
+      "spice": ".meas tran v_d11_62 FIND v(D11_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d11_68",
+      "spice": ".meas tran v_d11_68 FIND v(D11_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_2",
+      "spice": ".meas tran v_d12_2 FIND v(D12_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_8",
+      "spice": ".meas tran v_d12_8 FIND v(D12_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_14",
+      "spice": ".meas tran v_d12_14 FIND v(D12_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_22",
+      "spice": ".meas tran v_d12_22 FIND v(D12_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_28",
+      "spice": ".meas tran v_d12_28 FIND v(D12_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_34",
+      "spice": ".meas tran v_d12_34 FIND v(D12_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_56",
+      "spice": ".meas tran v_d12_56 FIND v(D12_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_62",
+      "spice": ".meas tran v_d12_62 FIND v(D12_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d12_68",
+      "spice": ".meas tran v_d12_68 FIND v(D12_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_2",
+      "spice": ".meas tran v_d13_2 FIND v(D13_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_8",
+      "spice": ".meas tran v_d13_8 FIND v(D13_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_14",
+      "spice": ".meas tran v_d13_14 FIND v(D13_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_22",
+      "spice": ".meas tran v_d13_22 FIND v(D13_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_28",
+      "spice": ".meas tran v_d13_28 FIND v(D13_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_34",
+      "spice": ".meas tran v_d13_34 FIND v(D13_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_56",
+      "spice": ".meas tran v_d13_56 FIND v(D13_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_62",
+      "spice": ".meas tran v_d13_62 FIND v(D13_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d13_68",
+      "spice": ".meas tran v_d13_68 FIND v(D13_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_2",
+      "spice": ".meas tran v_d14_2 FIND v(D14_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_8",
+      "spice": ".meas tran v_d14_8 FIND v(D14_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_14",
+      "spice": ".meas tran v_d14_14 FIND v(D14_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_22",
+      "spice": ".meas tran v_d14_22 FIND v(D14_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_28",
+      "spice": ".meas tran v_d14_28 FIND v(D14_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_34",
+      "spice": ".meas tran v_d14_34 FIND v(D14_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_56",
+      "spice": ".meas tran v_d14_56 FIND v(D14_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_62",
+      "spice": ".meas tran v_d14_62 FIND v(D14_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d14_68",
+      "spice": ".meas tran v_d14_68 FIND v(D14_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_2",
+      "spice": ".meas tran v_d15_2 FIND v(D15_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_8",
+      "spice": ".meas tran v_d15_8 FIND v(D15_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_14",
+      "spice": ".meas tran v_d15_14 FIND v(D15_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_22",
+      "spice": ".meas tran v_d15_22 FIND v(D15_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_28",
+      "spice": ".meas tran v_d15_28 FIND v(D15_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_34",
+      "spice": ".meas tran v_d15_34 FIND v(D15_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_56",
+      "spice": ".meas tran v_d15_56 FIND v(D15_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_62",
+      "spice": ".meas tran v_d15_62 FIND v(D15_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d15_68",
+      "spice": ".meas tran v_d15_68 FIND v(D15_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_2",
+      "spice": ".meas tran v_d16_2 FIND v(D16_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_8",
+      "spice": ".meas tran v_d16_8 FIND v(D16_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_14",
+      "spice": ".meas tran v_d16_14 FIND v(D16_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_22",
+      "spice": ".meas tran v_d16_22 FIND v(D16_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_28",
+      "spice": ".meas tran v_d16_28 FIND v(D16_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_34",
+      "spice": ".meas tran v_d16_34 FIND v(D16_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_56",
+      "spice": ".meas tran v_d16_56 FIND v(D16_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_62",
+      "spice": ".meas tran v_d16_62 FIND v(D16_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d16_68",
+      "spice": ".meas tran v_d16_68 FIND v(D16_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_2",
+      "spice": ".meas tran v_d17_2 FIND v(D17_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_8",
+      "spice": ".meas tran v_d17_8 FIND v(D17_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_14",
+      "spice": ".meas tran v_d17_14 FIND v(D17_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_22",
+      "spice": ".meas tran v_d17_22 FIND v(D17_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_28",
+      "spice": ".meas tran v_d17_28 FIND v(D17_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_34",
+      "spice": ".meas tran v_d17_34 FIND v(D17_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_56",
+      "spice": ".meas tran v_d17_56 FIND v(D17_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_62",
+      "spice": ".meas tran v_d17_62 FIND v(D17_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d17_68",
+      "spice": ".meas tran v_d17_68 FIND v(D17_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_2",
+      "spice": ".meas tran v_d18_2 FIND v(D18_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_8",
+      "spice": ".meas tran v_d18_8 FIND v(D18_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_14",
+      "spice": ".meas tran v_d18_14 FIND v(D18_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_22",
+      "spice": ".meas tran v_d18_22 FIND v(D18_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_28",
+      "spice": ".meas tran v_d18_28 FIND v(D18_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_34",
+      "spice": ".meas tran v_d18_34 FIND v(D18_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_56",
+      "spice": ".meas tran v_d18_56 FIND v(D18_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_62",
+      "spice": ".meas tran v_d18_62 FIND v(D18_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d18_68",
+      "spice": ".meas tran v_d18_68 FIND v(D18_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_2",
+      "spice": ".meas tran v_d19_2 FIND v(D19_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_8",
+      "spice": ".meas tran v_d19_8 FIND v(D19_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_14",
+      "spice": ".meas tran v_d19_14 FIND v(D19_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_22",
+      "spice": ".meas tran v_d19_22 FIND v(D19_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_28",
+      "spice": ".meas tran v_d19_28 FIND v(D19_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_34",
+      "spice": ".meas tran v_d19_34 FIND v(D19_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_56",
+      "spice": ".meas tran v_d19_56 FIND v(D19_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_62",
+      "spice": ".meas tran v_d19_62 FIND v(D19_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d19_68",
+      "spice": ".meas tran v_d19_68 FIND v(D19_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_2",
+      "spice": ".meas tran v_d20_2 FIND v(D20_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_8",
+      "spice": ".meas tran v_d20_8 FIND v(D20_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_14",
+      "spice": ".meas tran v_d20_14 FIND v(D20_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_22",
+      "spice": ".meas tran v_d20_22 FIND v(D20_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_28",
+      "spice": ".meas tran v_d20_28 FIND v(D20_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_34",
+      "spice": ".meas tran v_d20_34 FIND v(D20_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_56",
+      "spice": ".meas tran v_d20_56 FIND v(D20_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_62",
+      "spice": ".meas tran v_d20_62 FIND v(D20_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d20_68",
+      "spice": ".meas tran v_d20_68 FIND v(D20_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_2",
+      "spice": ".meas tran v_d21_2 FIND v(D21_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_8",
+      "spice": ".meas tran v_d21_8 FIND v(D21_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_14",
+      "spice": ".meas tran v_d21_14 FIND v(D21_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_22",
+      "spice": ".meas tran v_d21_22 FIND v(D21_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_28",
+      "spice": ".meas tran v_d21_28 FIND v(D21_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_34",
+      "spice": ".meas tran v_d21_34 FIND v(D21_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_56",
+      "spice": ".meas tran v_d21_56 FIND v(D21_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_62",
+      "spice": ".meas tran v_d21_62 FIND v(D21_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d21_68",
+      "spice": ".meas tran v_d21_68 FIND v(D21_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_2",
+      "spice": ".meas tran v_d22_2 FIND v(D22_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_8",
+      "spice": ".meas tran v_d22_8 FIND v(D22_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_14",
+      "spice": ".meas tran v_d22_14 FIND v(D22_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_22",
+      "spice": ".meas tran v_d22_22 FIND v(D22_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_28",
+      "spice": ".meas tran v_d22_28 FIND v(D22_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_34",
+      "spice": ".meas tran v_d22_34 FIND v(D22_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_56",
+      "spice": ".meas tran v_d22_56 FIND v(D22_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_62",
+      "spice": ".meas tran v_d22_62 FIND v(D22_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d22_68",
+      "spice": ".meas tran v_d22_68 FIND v(D22_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_2",
+      "spice": ".meas tran v_d23_2 FIND v(D23_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_8",
+      "spice": ".meas tran v_d23_8 FIND v(D23_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_14",
+      "spice": ".meas tran v_d23_14 FIND v(D23_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_22",
+      "spice": ".meas tran v_d23_22 FIND v(D23_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_28",
+      "spice": ".meas tran v_d23_28 FIND v(D23_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_34",
+      "spice": ".meas tran v_d23_34 FIND v(D23_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_56",
+      "spice": ".meas tran v_d23_56 FIND v(D23_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_62",
+      "spice": ".meas tran v_d23_62 FIND v(D23_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d23_68",
+      "spice": ".meas tran v_d23_68 FIND v(D23_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_2",
+      "spice": ".meas tran v_d24_2 FIND v(D24_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_8",
+      "spice": ".meas tran v_d24_8 FIND v(D24_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_14",
+      "spice": ".meas tran v_d24_14 FIND v(D24_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_22",
+      "spice": ".meas tran v_d24_22 FIND v(D24_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_28",
+      "spice": ".meas tran v_d24_28 FIND v(D24_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_34",
+      "spice": ".meas tran v_d24_34 FIND v(D24_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_56",
+      "spice": ".meas tran v_d24_56 FIND v(D24_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_62",
+      "spice": ".meas tran v_d24_62 FIND v(D24_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d24_68",
+      "spice": ".meas tran v_d24_68 FIND v(D24_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_2",
+      "spice": ".meas tran v_d25_2 FIND v(D25_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_8",
+      "spice": ".meas tran v_d25_8 FIND v(D25_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_14",
+      "spice": ".meas tran v_d25_14 FIND v(D25_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_22",
+      "spice": ".meas tran v_d25_22 FIND v(D25_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_28",
+      "spice": ".meas tran v_d25_28 FIND v(D25_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_34",
+      "spice": ".meas tran v_d25_34 FIND v(D25_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_56",
+      "spice": ".meas tran v_d25_56 FIND v(D25_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_62",
+      "spice": ".meas tran v_d25_62 FIND v(D25_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d25_68",
+      "spice": ".meas tran v_d25_68 FIND v(D25_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_2",
+      "spice": ".meas tran v_d26_2 FIND v(D26_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_8",
+      "spice": ".meas tran v_d26_8 FIND v(D26_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_14",
+      "spice": ".meas tran v_d26_14 FIND v(D26_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_22",
+      "spice": ".meas tran v_d26_22 FIND v(D26_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_28",
+      "spice": ".meas tran v_d26_28 FIND v(D26_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_34",
+      "spice": ".meas tran v_d26_34 FIND v(D26_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_56",
+      "spice": ".meas tran v_d26_56 FIND v(D26_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_62",
+      "spice": ".meas tran v_d26_62 FIND v(D26_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d26_68",
+      "spice": ".meas tran v_d26_68 FIND v(D26_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_2",
+      "spice": ".meas tran v_d27_2 FIND v(D27_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_8",
+      "spice": ".meas tran v_d27_8 FIND v(D27_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_14",
+      "spice": ".meas tran v_d27_14 FIND v(D27_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_22",
+      "spice": ".meas tran v_d27_22 FIND v(D27_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_28",
+      "spice": ".meas tran v_d27_28 FIND v(D27_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_34",
+      "spice": ".meas tran v_d27_34 FIND v(D27_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_56",
+      "spice": ".meas tran v_d27_56 FIND v(D27_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_62",
+      "spice": ".meas tran v_d27_62 FIND v(D27_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d27_68",
+      "spice": ".meas tran v_d27_68 FIND v(D27_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_2",
+      "spice": ".meas tran v_d28_2 FIND v(D28_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_8",
+      "spice": ".meas tran v_d28_8 FIND v(D28_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_14",
+      "spice": ".meas tran v_d28_14 FIND v(D28_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_22",
+      "spice": ".meas tran v_d28_22 FIND v(D28_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_28",
+      "spice": ".meas tran v_d28_28 FIND v(D28_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_34",
+      "spice": ".meas tran v_d28_34 FIND v(D28_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_56",
+      "spice": ".meas tran v_d28_56 FIND v(D28_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_62",
+      "spice": ".meas tran v_d28_62 FIND v(D28_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d28_68",
+      "spice": ".meas tran v_d28_68 FIND v(D28_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_2",
+      "spice": ".meas tran v_d29_2 FIND v(D29_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_8",
+      "spice": ".meas tran v_d29_8 FIND v(D29_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_14",
+      "spice": ".meas tran v_d29_14 FIND v(D29_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_22",
+      "spice": ".meas tran v_d29_22 FIND v(D29_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_28",
+      "spice": ".meas tran v_d29_28 FIND v(D29_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_34",
+      "spice": ".meas tran v_d29_34 FIND v(D29_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_56",
+      "spice": ".meas tran v_d29_56 FIND v(D29_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_62",
+      "spice": ".meas tran v_d29_62 FIND v(D29_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d29_68",
+      "spice": ".meas tran v_d29_68 FIND v(D29_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_2",
+      "spice": ".meas tran v_d30_2 FIND v(D30_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_8",
+      "spice": ".meas tran v_d30_8 FIND v(D30_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_14",
+      "spice": ".meas tran v_d30_14 FIND v(D30_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_22",
+      "spice": ".meas tran v_d30_22 FIND v(D30_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_28",
+      "spice": ".meas tran v_d30_28 FIND v(D30_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_34",
+      "spice": ".meas tran v_d30_34 FIND v(D30_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_56",
+      "spice": ".meas tran v_d30_56 FIND v(D30_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_62",
+      "spice": ".meas tran v_d30_62 FIND v(D30_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d30_68",
+      "spice": ".meas tran v_d30_68 FIND v(D30_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_2",
+      "spice": ".meas tran v_d31_2 FIND v(D31_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_8",
+      "spice": ".meas tran v_d31_8 FIND v(D31_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_14",
+      "spice": ".meas tran v_d31_14 FIND v(D31_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_22",
+      "spice": ".meas tran v_d31_22 FIND v(D31_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_28",
+      "spice": ".meas tran v_d31_28 FIND v(D31_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_34",
+      "spice": ".meas tran v_d31_34 FIND v(D31_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_56",
+      "spice": ".meas tran v_d31_56 FIND v(D31_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_62",
+      "spice": ".meas tran v_d31_62 FIND v(D31_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_d31_68",
+      "spice": ".meas tran v_d31_68 FIND v(D31_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_2",
+      "spice": ".meas tran v_wen0_2 FIND v(WEN0_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_8",
+      "spice": ".meas tran v_wen0_8 FIND v(WEN0_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_14",
+      "spice": ".meas tran v_wen0_14 FIND v(WEN0_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_22",
+      "spice": ".meas tran v_wen0_22 FIND v(WEN0_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_28",
+      "spice": ".meas tran v_wen0_28 FIND v(WEN0_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_34",
+      "spice": ".meas tran v_wen0_34 FIND v(WEN0_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_56",
+      "spice": ".meas tran v_wen0_56 FIND v(WEN0_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_62",
+      "spice": ".meas tran v_wen0_62 FIND v(WEN0_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen0_68",
+      "spice": ".meas tran v_wen0_68 FIND v(WEN0_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_2",
+      "spice": ".meas tran v_wen1_2 FIND v(WEN1_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_8",
+      "spice": ".meas tran v_wen1_8 FIND v(WEN1_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_14",
+      "spice": ".meas tran v_wen1_14 FIND v(WEN1_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_22",
+      "spice": ".meas tran v_wen1_22 FIND v(WEN1_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_28",
+      "spice": ".meas tran v_wen1_28 FIND v(WEN1_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_34",
+      "spice": ".meas tran v_wen1_34 FIND v(WEN1_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_56",
+      "spice": ".meas tran v_wen1_56 FIND v(WEN1_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_62",
+      "spice": ".meas tran v_wen1_62 FIND v(WEN1_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen1_68",
+      "spice": ".meas tran v_wen1_68 FIND v(WEN1_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_2",
+      "spice": ".meas tran v_wen2_2 FIND v(WEN2_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_8",
+      "spice": ".meas tran v_wen2_8 FIND v(WEN2_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_14",
+      "spice": ".meas tran v_wen2_14 FIND v(WEN2_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_22",
+      "spice": ".meas tran v_wen2_22 FIND v(WEN2_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_28",
+      "spice": ".meas tran v_wen2_28 FIND v(WEN2_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_34",
+      "spice": ".meas tran v_wen2_34 FIND v(WEN2_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_56",
+      "spice": ".meas tran v_wen2_56 FIND v(WEN2_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_62",
+      "spice": ".meas tran v_wen2_62 FIND v(WEN2_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen2_68",
+      "spice": ".meas tran v_wen2_68 FIND v(WEN2_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_2",
+      "spice": ".meas tran v_wen3_2 FIND v(WEN3_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_8",
+      "spice": ".meas tran v_wen3_8 FIND v(WEN3_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_14",
+      "spice": ".meas tran v_wen3_14 FIND v(WEN3_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_22",
+      "spice": ".meas tran v_wen3_22 FIND v(WEN3_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_28",
+      "spice": ".meas tran v_wen3_28 FIND v(WEN3_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_34",
+      "spice": ".meas tran v_wen3_34 FIND v(WEN3_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_56",
+      "spice": ".meas tran v_wen3_56 FIND v(WEN3_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_62",
+      "spice": ".meas tran v_wen3_62 FIND v(WEN3_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen3_68",
+      "spice": ".meas tran v_wen3_68 FIND v(WEN3_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_2",
+      "spice": ".meas tran v_wen4_2 FIND v(WEN4_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_8",
+      "spice": ".meas tran v_wen4_8 FIND v(WEN4_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_14",
+      "spice": ".meas tran v_wen4_14 FIND v(WEN4_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_22",
+      "spice": ".meas tran v_wen4_22 FIND v(WEN4_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_28",
+      "spice": ".meas tran v_wen4_28 FIND v(WEN4_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_34",
+      "spice": ".meas tran v_wen4_34 FIND v(WEN4_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_56",
+      "spice": ".meas tran v_wen4_56 FIND v(WEN4_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_62",
+      "spice": ".meas tran v_wen4_62 FIND v(WEN4_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen4_68",
+      "spice": ".meas tran v_wen4_68 FIND v(WEN4_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_2",
+      "spice": ".meas tran v_wen5_2 FIND v(WEN5_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_8",
+      "spice": ".meas tran v_wen5_8 FIND v(WEN5_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_14",
+      "spice": ".meas tran v_wen5_14 FIND v(WEN5_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_22",
+      "spice": ".meas tran v_wen5_22 FIND v(WEN5_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_28",
+      "spice": ".meas tran v_wen5_28 FIND v(WEN5_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_34",
+      "spice": ".meas tran v_wen5_34 FIND v(WEN5_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_56",
+      "spice": ".meas tran v_wen5_56 FIND v(WEN5_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_62",
+      "spice": ".meas tran v_wen5_62 FIND v(WEN5_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen5_68",
+      "spice": ".meas tran v_wen5_68 FIND v(WEN5_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_2",
+      "spice": ".meas tran v_wen6_2 FIND v(WEN6_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_8",
+      "spice": ".meas tran v_wen6_8 FIND v(WEN6_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_14",
+      "spice": ".meas tran v_wen6_14 FIND v(WEN6_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_22",
+      "spice": ".meas tran v_wen6_22 FIND v(WEN6_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_28",
+      "spice": ".meas tran v_wen6_28 FIND v(WEN6_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_34",
+      "spice": ".meas tran v_wen6_34 FIND v(WEN6_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_56",
+      "spice": ".meas tran v_wen6_56 FIND v(WEN6_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_62",
+      "spice": ".meas tran v_wen6_62 FIND v(WEN6_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen6_68",
+      "spice": ".meas tran v_wen6_68 FIND v(WEN6_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_2",
+      "spice": ".meas tran v_wen7_2 FIND v(WEN7_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_8",
+      "spice": ".meas tran v_wen7_8 FIND v(WEN7_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_14",
+      "spice": ".meas tran v_wen7_14 FIND v(WEN7_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_22",
+      "spice": ".meas tran v_wen7_22 FIND v(WEN7_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_28",
+      "spice": ".meas tran v_wen7_28 FIND v(WEN7_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_34",
+      "spice": ".meas tran v_wen7_34 FIND v(WEN7_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_56",
+      "spice": ".meas tran v_wen7_56 FIND v(WEN7_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_62",
+      "spice": ".meas tran v_wen7_62 FIND v(WEN7_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen7_68",
+      "spice": ".meas tran v_wen7_68 FIND v(WEN7_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_2",
+      "spice": ".meas tran v_wen8_2 FIND v(WEN8_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_8",
+      "spice": ".meas tran v_wen8_8 FIND v(WEN8_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_14",
+      "spice": ".meas tran v_wen8_14 FIND v(WEN8_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_22",
+      "spice": ".meas tran v_wen8_22 FIND v(WEN8_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_28",
+      "spice": ".meas tran v_wen8_28 FIND v(WEN8_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_34",
+      "spice": ".meas tran v_wen8_34 FIND v(WEN8_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_56",
+      "spice": ".meas tran v_wen8_56 FIND v(WEN8_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_62",
+      "spice": ".meas tran v_wen8_62 FIND v(WEN8_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen8_68",
+      "spice": ".meas tran v_wen8_68 FIND v(WEN8_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_2",
+      "spice": ".meas tran v_wen9_2 FIND v(WEN9_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_8",
+      "spice": ".meas tran v_wen9_8 FIND v(WEN9_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_14",
+      "spice": ".meas tran v_wen9_14 FIND v(WEN9_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_22",
+      "spice": ".meas tran v_wen9_22 FIND v(WEN9_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_28",
+      "spice": ".meas tran v_wen9_28 FIND v(WEN9_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_34",
+      "spice": ".meas tran v_wen9_34 FIND v(WEN9_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_56",
+      "spice": ".meas tran v_wen9_56 FIND v(WEN9_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_62",
+      "spice": ".meas tran v_wen9_62 FIND v(WEN9_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen9_68",
+      "spice": ".meas tran v_wen9_68 FIND v(WEN9_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_2",
+      "spice": ".meas tran v_wen10_2 FIND v(WEN10_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_8",
+      "spice": ".meas tran v_wen10_8 FIND v(WEN10_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_14",
+      "spice": ".meas tran v_wen10_14 FIND v(WEN10_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_22",
+      "spice": ".meas tran v_wen10_22 FIND v(WEN10_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_28",
+      "spice": ".meas tran v_wen10_28 FIND v(WEN10_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_34",
+      "spice": ".meas tran v_wen10_34 FIND v(WEN10_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_56",
+      "spice": ".meas tran v_wen10_56 FIND v(WEN10_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_62",
+      "spice": ".meas tran v_wen10_62 FIND v(WEN10_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen10_68",
+      "spice": ".meas tran v_wen10_68 FIND v(WEN10_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_2",
+      "spice": ".meas tran v_wen11_2 FIND v(WEN11_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_8",
+      "spice": ".meas tran v_wen11_8 FIND v(WEN11_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_14",
+      "spice": ".meas tran v_wen11_14 FIND v(WEN11_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_22",
+      "spice": ".meas tran v_wen11_22 FIND v(WEN11_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_28",
+      "spice": ".meas tran v_wen11_28 FIND v(WEN11_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_34",
+      "spice": ".meas tran v_wen11_34 FIND v(WEN11_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_56",
+      "spice": ".meas tran v_wen11_56 FIND v(WEN11_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_62",
+      "spice": ".meas tran v_wen11_62 FIND v(WEN11_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen11_68",
+      "spice": ".meas tran v_wen11_68 FIND v(WEN11_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_2",
+      "spice": ".meas tran v_wen12_2 FIND v(WEN12_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_8",
+      "spice": ".meas tran v_wen12_8 FIND v(WEN12_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_14",
+      "spice": ".meas tran v_wen12_14 FIND v(WEN12_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_22",
+      "spice": ".meas tran v_wen12_22 FIND v(WEN12_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_28",
+      "spice": ".meas tran v_wen12_28 FIND v(WEN12_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_34",
+      "spice": ".meas tran v_wen12_34 FIND v(WEN12_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_56",
+      "spice": ".meas tran v_wen12_56 FIND v(WEN12_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_62",
+      "spice": ".meas tran v_wen12_62 FIND v(WEN12_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen12_68",
+      "spice": ".meas tran v_wen12_68 FIND v(WEN12_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_2",
+      "spice": ".meas tran v_wen13_2 FIND v(WEN13_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_8",
+      "spice": ".meas tran v_wen13_8 FIND v(WEN13_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_14",
+      "spice": ".meas tran v_wen13_14 FIND v(WEN13_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_22",
+      "spice": ".meas tran v_wen13_22 FIND v(WEN13_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_28",
+      "spice": ".meas tran v_wen13_28 FIND v(WEN13_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_34",
+      "spice": ".meas tran v_wen13_34 FIND v(WEN13_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_56",
+      "spice": ".meas tran v_wen13_56 FIND v(WEN13_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_62",
+      "spice": ".meas tran v_wen13_62 FIND v(WEN13_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen13_68",
+      "spice": ".meas tran v_wen13_68 FIND v(WEN13_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_2",
+      "spice": ".meas tran v_wen14_2 FIND v(WEN14_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_8",
+      "spice": ".meas tran v_wen14_8 FIND v(WEN14_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_14",
+      "spice": ".meas tran v_wen14_14 FIND v(WEN14_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_22",
+      "spice": ".meas tran v_wen14_22 FIND v(WEN14_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_28",
+      "spice": ".meas tran v_wen14_28 FIND v(WEN14_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_34",
+      "spice": ".meas tran v_wen14_34 FIND v(WEN14_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_56",
+      "spice": ".meas tran v_wen14_56 FIND v(WEN14_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_62",
+      "spice": ".meas tran v_wen14_62 FIND v(WEN14_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen14_68",
+      "spice": ".meas tran v_wen14_68 FIND v(WEN14_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_2",
+      "spice": ".meas tran v_wen15_2 FIND v(WEN15_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_8",
+      "spice": ".meas tran v_wen15_8 FIND v(WEN15_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_14",
+      "spice": ".meas tran v_wen15_14 FIND v(WEN15_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_22",
+      "spice": ".meas tran v_wen15_22 FIND v(WEN15_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_28",
+      "spice": ".meas tran v_wen15_28 FIND v(WEN15_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_34",
+      "spice": ".meas tran v_wen15_34 FIND v(WEN15_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_56",
+      "spice": ".meas tran v_wen15_56 FIND v(WEN15_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_62",
+      "spice": ".meas tran v_wen15_62 FIND v(WEN15_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen15_68",
+      "spice": ".meas tran v_wen15_68 FIND v(WEN15_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_2",
+      "spice": ".meas tran v_wen16_2 FIND v(WEN16_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_8",
+      "spice": ".meas tran v_wen16_8 FIND v(WEN16_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_14",
+      "spice": ".meas tran v_wen16_14 FIND v(WEN16_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_22",
+      "spice": ".meas tran v_wen16_22 FIND v(WEN16_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_28",
+      "spice": ".meas tran v_wen16_28 FIND v(WEN16_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_34",
+      "spice": ".meas tran v_wen16_34 FIND v(WEN16_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_56",
+      "spice": ".meas tran v_wen16_56 FIND v(WEN16_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_62",
+      "spice": ".meas tran v_wen16_62 FIND v(WEN16_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen16_68",
+      "spice": ".meas tran v_wen16_68 FIND v(WEN16_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_2",
+      "spice": ".meas tran v_wen17_2 FIND v(WEN17_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_8",
+      "spice": ".meas tran v_wen17_8 FIND v(WEN17_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_14",
+      "spice": ".meas tran v_wen17_14 FIND v(WEN17_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_22",
+      "spice": ".meas tran v_wen17_22 FIND v(WEN17_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_28",
+      "spice": ".meas tran v_wen17_28 FIND v(WEN17_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_34",
+      "spice": ".meas tran v_wen17_34 FIND v(WEN17_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_56",
+      "spice": ".meas tran v_wen17_56 FIND v(WEN17_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_62",
+      "spice": ".meas tran v_wen17_62 FIND v(WEN17_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen17_68",
+      "spice": ".meas tran v_wen17_68 FIND v(WEN17_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_2",
+      "spice": ".meas tran v_wen18_2 FIND v(WEN18_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_8",
+      "spice": ".meas tran v_wen18_8 FIND v(WEN18_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_14",
+      "spice": ".meas tran v_wen18_14 FIND v(WEN18_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_22",
+      "spice": ".meas tran v_wen18_22 FIND v(WEN18_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_28",
+      "spice": ".meas tran v_wen18_28 FIND v(WEN18_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_34",
+      "spice": ".meas tran v_wen18_34 FIND v(WEN18_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_56",
+      "spice": ".meas tran v_wen18_56 FIND v(WEN18_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_62",
+      "spice": ".meas tran v_wen18_62 FIND v(WEN18_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen18_68",
+      "spice": ".meas tran v_wen18_68 FIND v(WEN18_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_2",
+      "spice": ".meas tran v_wen19_2 FIND v(WEN19_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_8",
+      "spice": ".meas tran v_wen19_8 FIND v(WEN19_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_14",
+      "spice": ".meas tran v_wen19_14 FIND v(WEN19_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_22",
+      "spice": ".meas tran v_wen19_22 FIND v(WEN19_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_28",
+      "spice": ".meas tran v_wen19_28 FIND v(WEN19_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_34",
+      "spice": ".meas tran v_wen19_34 FIND v(WEN19_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_56",
+      "spice": ".meas tran v_wen19_56 FIND v(WEN19_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_62",
+      "spice": ".meas tran v_wen19_62 FIND v(WEN19_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen19_68",
+      "spice": ".meas tran v_wen19_68 FIND v(WEN19_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_2",
+      "spice": ".meas tran v_wen20_2 FIND v(WEN20_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_8",
+      "spice": ".meas tran v_wen20_8 FIND v(WEN20_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_14",
+      "spice": ".meas tran v_wen20_14 FIND v(WEN20_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_22",
+      "spice": ".meas tran v_wen20_22 FIND v(WEN20_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_28",
+      "spice": ".meas tran v_wen20_28 FIND v(WEN20_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_34",
+      "spice": ".meas tran v_wen20_34 FIND v(WEN20_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_56",
+      "spice": ".meas tran v_wen20_56 FIND v(WEN20_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_62",
+      "spice": ".meas tran v_wen20_62 FIND v(WEN20_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen20_68",
+      "spice": ".meas tran v_wen20_68 FIND v(WEN20_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_2",
+      "spice": ".meas tran v_wen21_2 FIND v(WEN21_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_8",
+      "spice": ".meas tran v_wen21_8 FIND v(WEN21_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_14",
+      "spice": ".meas tran v_wen21_14 FIND v(WEN21_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_22",
+      "spice": ".meas tran v_wen21_22 FIND v(WEN21_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_28",
+      "spice": ".meas tran v_wen21_28 FIND v(WEN21_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_34",
+      "spice": ".meas tran v_wen21_34 FIND v(WEN21_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_56",
+      "spice": ".meas tran v_wen21_56 FIND v(WEN21_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_62",
+      "spice": ".meas tran v_wen21_62 FIND v(WEN21_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen21_68",
+      "spice": ".meas tran v_wen21_68 FIND v(WEN21_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_2",
+      "spice": ".meas tran v_wen22_2 FIND v(WEN22_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_8",
+      "spice": ".meas tran v_wen22_8 FIND v(WEN22_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_14",
+      "spice": ".meas tran v_wen22_14 FIND v(WEN22_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_22",
+      "spice": ".meas tran v_wen22_22 FIND v(WEN22_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_28",
+      "spice": ".meas tran v_wen22_28 FIND v(WEN22_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_34",
+      "spice": ".meas tran v_wen22_34 FIND v(WEN22_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_56",
+      "spice": ".meas tran v_wen22_56 FIND v(WEN22_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_62",
+      "spice": ".meas tran v_wen22_62 FIND v(WEN22_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen22_68",
+      "spice": ".meas tran v_wen22_68 FIND v(WEN22_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_2",
+      "spice": ".meas tran v_wen23_2 FIND v(WEN23_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_8",
+      "spice": ".meas tran v_wen23_8 FIND v(WEN23_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_14",
+      "spice": ".meas tran v_wen23_14 FIND v(WEN23_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_22",
+      "spice": ".meas tran v_wen23_22 FIND v(WEN23_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_28",
+      "spice": ".meas tran v_wen23_28 FIND v(WEN23_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_34",
+      "spice": ".meas tran v_wen23_34 FIND v(WEN23_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_56",
+      "spice": ".meas tran v_wen23_56 FIND v(WEN23_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_62",
+      "spice": ".meas tran v_wen23_62 FIND v(WEN23_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen23_68",
+      "spice": ".meas tran v_wen23_68 FIND v(WEN23_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_2",
+      "spice": ".meas tran v_wen24_2 FIND v(WEN24_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_8",
+      "spice": ".meas tran v_wen24_8 FIND v(WEN24_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_14",
+      "spice": ".meas tran v_wen24_14 FIND v(WEN24_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_22",
+      "spice": ".meas tran v_wen24_22 FIND v(WEN24_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_28",
+      "spice": ".meas tran v_wen24_28 FIND v(WEN24_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_34",
+      "spice": ".meas tran v_wen24_34 FIND v(WEN24_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_56",
+      "spice": ".meas tran v_wen24_56 FIND v(WEN24_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_62",
+      "spice": ".meas tran v_wen24_62 FIND v(WEN24_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen24_68",
+      "spice": ".meas tran v_wen24_68 FIND v(WEN24_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_2",
+      "spice": ".meas tran v_wen25_2 FIND v(WEN25_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_8",
+      "spice": ".meas tran v_wen25_8 FIND v(WEN25_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_14",
+      "spice": ".meas tran v_wen25_14 FIND v(WEN25_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_22",
+      "spice": ".meas tran v_wen25_22 FIND v(WEN25_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_28",
+      "spice": ".meas tran v_wen25_28 FIND v(WEN25_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_34",
+      "spice": ".meas tran v_wen25_34 FIND v(WEN25_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_56",
+      "spice": ".meas tran v_wen25_56 FIND v(WEN25_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_62",
+      "spice": ".meas tran v_wen25_62 FIND v(WEN25_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen25_68",
+      "spice": ".meas tran v_wen25_68 FIND v(WEN25_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_2",
+      "spice": ".meas tran v_wen26_2 FIND v(WEN26_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_8",
+      "spice": ".meas tran v_wen26_8 FIND v(WEN26_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_14",
+      "spice": ".meas tran v_wen26_14 FIND v(WEN26_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_22",
+      "spice": ".meas tran v_wen26_22 FIND v(WEN26_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_28",
+      "spice": ".meas tran v_wen26_28 FIND v(WEN26_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_34",
+      "spice": ".meas tran v_wen26_34 FIND v(WEN26_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_56",
+      "spice": ".meas tran v_wen26_56 FIND v(WEN26_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_62",
+      "spice": ".meas tran v_wen26_62 FIND v(WEN26_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen26_68",
+      "spice": ".meas tran v_wen26_68 FIND v(WEN26_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_2",
+      "spice": ".meas tran v_wen27_2 FIND v(WEN27_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_8",
+      "spice": ".meas tran v_wen27_8 FIND v(WEN27_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_14",
+      "spice": ".meas tran v_wen27_14 FIND v(WEN27_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_22",
+      "spice": ".meas tran v_wen27_22 FIND v(WEN27_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_28",
+      "spice": ".meas tran v_wen27_28 FIND v(WEN27_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_34",
+      "spice": ".meas tran v_wen27_34 FIND v(WEN27_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_56",
+      "spice": ".meas tran v_wen27_56 FIND v(WEN27_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_62",
+      "spice": ".meas tran v_wen27_62 FIND v(WEN27_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen27_68",
+      "spice": ".meas tran v_wen27_68 FIND v(WEN27_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_2",
+      "spice": ".meas tran v_wen28_2 FIND v(WEN28_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_8",
+      "spice": ".meas tran v_wen28_8 FIND v(WEN28_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_14",
+      "spice": ".meas tran v_wen28_14 FIND v(WEN28_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_22",
+      "spice": ".meas tran v_wen28_22 FIND v(WEN28_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_28",
+      "spice": ".meas tran v_wen28_28 FIND v(WEN28_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_34",
+      "spice": ".meas tran v_wen28_34 FIND v(WEN28_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_56",
+      "spice": ".meas tran v_wen28_56 FIND v(WEN28_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_62",
+      "spice": ".meas tran v_wen28_62 FIND v(WEN28_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen28_68",
+      "spice": ".meas tran v_wen28_68 FIND v(WEN28_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_2",
+      "spice": ".meas tran v_wen29_2 FIND v(WEN29_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_8",
+      "spice": ".meas tran v_wen29_8 FIND v(WEN29_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_14",
+      "spice": ".meas tran v_wen29_14 FIND v(WEN29_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_22",
+      "spice": ".meas tran v_wen29_22 FIND v(WEN29_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_28",
+      "spice": ".meas tran v_wen29_28 FIND v(WEN29_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_34",
+      "spice": ".meas tran v_wen29_34 FIND v(WEN29_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_56",
+      "spice": ".meas tran v_wen29_56 FIND v(WEN29_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_62",
+      "spice": ".meas tran v_wen29_62 FIND v(WEN29_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen29_68",
+      "spice": ".meas tran v_wen29_68 FIND v(WEN29_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_2",
+      "spice": ".meas tran v_wen30_2 FIND v(WEN30_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_8",
+      "spice": ".meas tran v_wen30_8 FIND v(WEN30_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_14",
+      "spice": ".meas tran v_wen30_14 FIND v(WEN30_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_22",
+      "spice": ".meas tran v_wen30_22 FIND v(WEN30_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_28",
+      "spice": ".meas tran v_wen30_28 FIND v(WEN30_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_34",
+      "spice": ".meas tran v_wen30_34 FIND v(WEN30_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_56",
+      "spice": ".meas tran v_wen30_56 FIND v(WEN30_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_62",
+      "spice": ".meas tran v_wen30_62 FIND v(WEN30_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen30_68",
+      "spice": ".meas tran v_wen30_68 FIND v(WEN30_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_2",
+      "spice": ".meas tran v_wen31_2 FIND v(WEN31_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_8",
+      "spice": ".meas tran v_wen31_8 FIND v(WEN31_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_14",
+      "spice": ".meas tran v_wen31_14 FIND v(WEN31_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_22",
+      "spice": ".meas tran v_wen31_22 FIND v(WEN31_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_28",
+      "spice": ".meas tran v_wen31_28 FIND v(WEN31_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_34",
+      "spice": ".meas tran v_wen31_34 FIND v(WEN31_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_56",
+      "spice": ".meas tran v_wen31_56 FIND v(WEN31_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_62",
+      "spice": ".meas tran v_wen31_62 FIND v(WEN31_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_wen31_68",
+      "spice": ".meas tran v_wen31_68 FIND v(WEN31_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_2",
+      "spice": ".meas tran v_ref_2 FIND v(ref_q) AT=2n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_8",
+      "spice": ".meas tran v_ref_8 FIND v(ref_q) AT=8n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_14",
+      "spice": ".meas tran v_ref_14 FIND v(ref_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_22",
+      "spice": ".meas tran v_ref_22 FIND v(ref_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_28",
+      "spice": ".meas tran v_ref_28 FIND v(ref_q) AT=28n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_34",
+      "spice": ".meas tran v_ref_34 FIND v(ref_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_56",
+      "spice": ".meas tran v_ref_56 FIND v(ref_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_62",
+      "spice": ".meas tran v_ref_62 FIND v(ref_q) AT=62n",
+      "unit": "V"
+    },
+    {
+      "name": "v_ref_68",
+      "spice": ".meas tran v_ref_68 FIND v(ref_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_clk_14",
+      "spice": ".meas tran v_clk_14 FIND v(CLK_q) AT=14n",
+      "unit": "V"
+    },
+    {
+      "name": "v_clk_22",
+      "spice": ".meas tran v_clk_22 FIND v(CLK_q) AT=22n",
+      "unit": "V"
+    },
+    {
+      "name": "v_clk_34",
+      "spice": ".meas tran v_clk_34 FIND v(CLK_q) AT=34n",
+      "unit": "V"
+    },
+    {
+      "name": "v_clk_42",
+      "spice": ".meas tran v_clk_42 FIND v(CLK_q) AT=42n",
+      "unit": "V"
+    },
+    {
+      "name": "v_clk_48",
+      "spice": ".meas tran v_clk_48 FIND v(CLK_q) AT=48n",
+      "unit": "V"
+    },
+    {
+      "name": "v_clk_56",
+      "spice": ".meas tran v_clk_56 FIND v(CLK_q) AT=56n",
+      "unit": "V"
+    },
+    {
+      "name": "v_clk_68",
+      "spice": ".meas tran v_clk_68 FIND v(CLK_q) AT=68n",
+      "unit": "V"
+    },
+    {
+      "name": "v_clk_76",
+      "spice": ".meas tran v_clk_76 FIND v(CLK_q) AT=76n",
+      "unit": "V"
+    }
+  ],
+  "netlist_source": "schematic",
+  "options": {
+    "timeout_s": 3000
+  },
+  "batch": {
+    "max_units_per_job": 7,
+    "job_timeout_s": 3600,
+    "capacity_wait_s": 600
+  }
+}

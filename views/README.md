@@ -66,7 +66,7 @@ caps on.
 | Route | **`status: ok`, 0 detailed-routing violations, 0 unrouted nets** |
 | Pins | **107 of 107** signal pins on a routed net that reaches the pin; the power grid lands on both supply straps (VDD 15 vias, VSS 15) |
 | `klt drc --deck gf180mcu` on the merged GDS | **`clean`, 0 violations** (issue #867). The macro keeps its N-well and diffusion 3.6 um inside its left and right edges; the end caps' well still comes 0.69 um (left) and 0.74 um (right) past the outline, and stops 2.91 um and 2.86 um short of the macro's own |
-| Timing | **`timing_status: constrained`** on the measured view `liberty/sram_256x32__tt_025C_3v30.lib`, linked as `macros[].lib` (issue #896): the flow reads it where the view without a `Q` slew crashed it (issue #838); 0 setup and 0 hold violations at 20 ns, worst setup slack 15.85 ns, worst hold slack **6.8 ps** at `A[2]` -- ideal clock, one corner, one placement, reduced-array characterization, on the view #939 regenerated from the re-collected records (`route/README.md`, "The measured Liberty view, linked") |
+| Timing | **`timing_status: constrained`** on the measured view `liberty/sram_256x32__tt_025C_3v30.lib`, linked as `macros[].lib` (issue #896): the flow reads it where the view without a `Q` slew crashed it (issue #838); 0 setup and 0 hold violations at 20 ns, worst setup slack 15.85 ns, worst hold slack **168.8 ps** at `A[3]` -- ideal clock, one corner, one placement, reduced-array characterization, on the view with measured input pin capacitances (issue #1014) (`route/README.md`, "The measured Liberty view, linked") |
 
 The record, with what it does not prove, is `route/README.md`.
 `route/check_route.py` holds the committed DEF and reports to it in CI
@@ -760,8 +760,22 @@ with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
   `STA-1210` twice per file and computed every downstream delay from a zero
   slew on `Q`.
 
-**What a view does not state.** Nothing that was not measured: any pin
-capacitance or `max_capacitance`; `min_period`
+**Input pin capacitance** (issue #1014). Every input pin and input bus
+carries `rise_capacitance`, `fall_capacitance` and `capacitance` (the larger
+of the two), from [`../sim/pin-cap/`](../sim/pin-cap/README.md): the device
+load measured at that corner, **plus** the wire capacitance extracted from the
+macro layout. The wire part is included; it is the same at every corner. A
+data pin's value is the one measured with `CLK` low, where the pin also
+drives its flop's transparent latch node; the `CLK`-high values are smaller
+and are only in the record (a min-delay analysis of a path that moves a data
+pin while `CLK` is high therefore overstates that path's delay). `CLK` carries
+the larger of its two input states. A bus carries its largest bit; the
+generator refuses a record whose stated bit spread exceeds 1 %.
+`check_liberty.py` fails a view whose input pin lacks a value or differs from
+the record.
+
+**What a view does not state.** Nothing that was not measured:
+`max_capacitance`; `min_period`
 and any cycle time (`spec/macro-interface-decision.md` ratifies none; the
 two pulse widths bound it instead); any power; dependence on slew; the
 opposite polarity of each single-polarity arc (`CEN`, `WEN`), and the
@@ -1035,8 +1049,9 @@ change, not this directory's.
   wiring cross-check remains untested for both abstracts.
 * **Timing of the shipped layout.** The Liberty views time the schematic
   netlist with a reduced array and no wire RC, not the committed layout:
-  nothing was extracted for them. They also state only what was measured --
-  no pin capacitance, no cycle time, no power, and no
+  only the input pin capacitance includes extracted wire capacitance. They
+  also state only what was measured -- no `max_capacitance`, no cycle time, no
+  power, and no
   constraint for a polarity no deck exercised or a bracket the coverage
   report lists as unmeasured ("The Liberty timing
   views" above). The behavioural model is **not** a substitute for them

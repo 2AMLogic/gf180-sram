@@ -39,11 +39,19 @@
  * fall_constraint the low width (2 ns grid, 4 ns floor; a 4 ns value is the
  * grid floor, not a measured minimum).
  *
- * Not in this file because it was not measured: pin capacitances,
- * max_capacitance, min_period, any power, and dependence on slew or load
- * beyond the points above. The address trials moved A[0], A[1], A[3], A[4],
- * A[7] as a group and each D / WEN bit supplied one grid offset, so bit-to-bit
- * equivalence is not shown.
+ * Input pin capacitance (issue #1014): rise_capacitance / fall_capacitance are
+ * the device load measured at this corner as the pin current integrated over a
+ * full swing divided by VDD (data pins with CLK low, the larger of the two CLK
+ * levels; CLK the larger of its input states), PLUS the wire capacitance
+ * extracted from the macro layout (INCLUDED; lumped ground plus coupling,
+ * nominal interconnect, the same at every corner, no wire resistance);
+ * capacitance is the larger of the two; a bus carries its largest bit. Record:
+ * sim/pin-cap/records/20261228-034142-6c814211.md.
+ *
+ * Not in this file because it was not measured: max_capacitance, min_period,
+ * any power, and dependence on slew or load beyond the points above. The
+ * address trials moved A[0], A[1], A[3], A[4], A[7] as a group and each D /
+ * WEN bit supplied one grid offset, so bit-to-bit equivalence is not shown.
  *
  * Use: CEN and GWEN select the arc by `when`; set_case_analysis 0 CEN and
  * set_case_analysis 1 GWEN (read) or 0 GWEN (write) resolves them. D carries
@@ -106,6 +114,9 @@ library (sram_256x32__ss_025C_3v63) {
     bus (A) {
       bus_type : A_BUS;
       direction : input;
+      capacitance : 0.021113;
+      rise_capacitance : 0.021113;
+      fall_capacitance : 0.021113;
       timing () {
         related_pin : "CLK";
         timing_type : setup_rising;
@@ -153,6 +164,9 @@ library (sram_256x32__ss_025C_3v63) {
     }
     pin (CEN) {
       direction : input;
+      capacitance : 0.022120;
+      rise_capacitance : 0.022120;
+      fall_capacitance : 0.022120;
       timing () {
         related_pin : "CLK";
         timing_type : setup_rising;
@@ -188,6 +202,9 @@ library (sram_256x32__ss_025C_3v63) {
     }
     pin (GWEN) {
       direction : input;
+      capacitance : 0.021376;
+      rise_capacitance : 0.021376;
+      fall_capacitance : 0.021376;
       timing () {
         related_pin : "CLK";
         timing_type : setup_rising;
@@ -214,6 +231,9 @@ library (sram_256x32__ss_025C_3v63) {
     pin (CLK) {
       direction : input;
       clock : true;
+      capacitance : 0.013111;
+      rise_capacitance : 0.013111;
+      fall_capacitance : 0.013111;
       timing () {
         related_pin : "CLK";
         timing_type : min_pulse_width;
@@ -228,6 +248,9 @@ library (sram_256x32__ss_025C_3v63) {
     bus (D) {
       bus_type : DATA_BUS;
       direction : input;
+      capacitance : 0.022628;
+      rise_capacitance : 0.022628;
+      fall_capacitance : 0.022628;
       timing () {
         related_pin : "CLK";
         timing_type : setup_rising;
@@ -254,6 +277,9 @@ library (sram_256x32__ss_025C_3v63) {
     bus (WEN) {
       bus_type : DATA_BUS;
       direction : input;
+      capacitance : 0.023422;
+      rise_capacitance : 0.023422;
+      fall_capacitance : 0.023422;
       timing () {
         related_pin : "CLK";
         timing_type : setup_rising;

@@ -7,6 +7,7 @@
     "slew_record": "sim/macro-timing/records/20261222-143706-d6f81402.md",
     "pulse_record": "sim/min-clock-pulse/records/20261222-123251-f385d44c.md",
     "d_zero_record": "sim/macro-timing/records/20261222-123920-f385d44c.md",
+    "cap_record": "sim/pin-cap/records/20261228-034142-6c814211.md",
     "interface_decision": "spec/macro-interface-decision.md",
     "lef": "views/sram_256x32.lef"
   },
@@ -659,7 +660,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.470",
+          "device_fall_ff": "7.470",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020883",
+          "fall_capacitance": "0.020883",
+          "capacitance": "0.020883"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.470",
+          "device_fall_ff": "7.470",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021890",
+          "fall_capacitance": "0.021890",
+          "capacitance": "0.021890"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.470",
+          "device_fall_ff": "7.470",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021146",
+          "fall_capacitance": "0.021146",
+          "capacitance": "0.021146"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.201",
+          "device_fall_ff": "2.201",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013003",
+          "fall_capacitance": "0.013003",
+          "capacitance": "0.013003"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.470",
+          "device_fall_ff": "7.470",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022398",
+          "fall_capacitance": "0.022398",
+          "capacitance": "0.022398"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.470",
+          "device_fall_ff": "7.470",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023192",
+          "fall_capacitance": "0.023192",
+          "capacitance": "0.023192"
+        }
+      ]
     },
     {
       "corner_id": "ff_-40c_3.30v",
@@ -1279,7 +1342,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.484",
+          "device_fall_ff": "7.484",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020897",
+          "fall_capacitance": "0.020897",
+          "capacitance": "0.020897"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.484",
+          "device_fall_ff": "7.484",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021904",
+          "fall_capacitance": "0.021904",
+          "capacitance": "0.021904"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.484",
+          "device_fall_ff": "7.484",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021160",
+          "fall_capacitance": "0.021160",
+          "capacitance": "0.021160"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.223",
+          "device_fall_ff": "2.223",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013025",
+          "fall_capacitance": "0.013025",
+          "capacitance": "0.013025"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.484",
+          "device_fall_ff": "7.484",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022412",
+          "fall_capacitance": "0.022412",
+          "capacitance": "0.022412"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.484",
+          "device_fall_ff": "7.484",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023206",
+          "fall_capacitance": "0.023206",
+          "capacitance": "0.023206"
+        }
+      ]
     },
     {
       "corner_id": "ff_-40c_3.63v",
@@ -1899,7 +2024,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.491",
+          "device_fall_ff": "7.491",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020904",
+          "fall_capacitance": "0.020904",
+          "capacitance": "0.020904"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.491",
+          "device_fall_ff": "7.491",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021911",
+          "fall_capacitance": "0.021911",
+          "capacitance": "0.021911"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.491",
+          "device_fall_ff": "7.491",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021167",
+          "fall_capacitance": "0.021167",
+          "capacitance": "0.021167"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.240",
+          "device_fall_ff": "2.240",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013042",
+          "fall_capacitance": "0.013042",
+          "capacitance": "0.013042"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.491",
+          "device_fall_ff": "7.491",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022419",
+          "fall_capacitance": "0.022419",
+          "capacitance": "0.022419"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.491",
+          "device_fall_ff": "7.491",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023213",
+          "fall_capacitance": "0.023213",
+          "capacitance": "0.023213"
+        }
+      ]
     },
     {
       "corner_id": "ff_25c_2.97v",
@@ -2519,7 +2706,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.665",
+          "device_fall_ff": "7.665",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021078",
+          "fall_capacitance": "0.021078",
+          "capacitance": "0.021078"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.665",
+          "device_fall_ff": "7.665",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022085",
+          "fall_capacitance": "0.022085",
+          "capacitance": "0.022085"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.665",
+          "device_fall_ff": "7.665",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021341",
+          "fall_capacitance": "0.021341",
+          "capacitance": "0.021341"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.220",
+          "device_fall_ff": "2.220",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013022",
+          "fall_capacitance": "0.013022",
+          "capacitance": "0.013022"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.666",
+          "device_fall_ff": "7.665",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022594",
+          "fall_capacitance": "0.022593",
+          "capacitance": "0.022594"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.672",
+          "device_fall_ff": "7.665",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023394",
+          "fall_capacitance": "0.023387",
+          "capacitance": "0.023394"
+        }
+      ]
     },
     {
       "corner_id": "ff_25c_3.30v",
@@ -3139,7 +3388,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.677",
+          "device_fall_ff": "7.670",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021090",
+          "fall_capacitance": "0.021083",
+          "capacitance": "0.021090"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.670",
+          "device_fall_ff": "7.670",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022090",
+          "fall_capacitance": "0.022090",
+          "capacitance": "0.022090"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.670",
+          "device_fall_ff": "7.670",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021346",
+          "fall_capacitance": "0.021346",
+          "capacitance": "0.021346"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.240",
+          "device_fall_ff": "2.240",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013042",
+          "fall_capacitance": "0.013042",
+          "capacitance": "0.013042"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.670",
+          "device_fall_ff": "7.670",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022598",
+          "fall_capacitance": "0.022598",
+          "capacitance": "0.022598"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.670",
+          "device_fall_ff": "7.670",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023392",
+          "fall_capacitance": "0.023392",
+          "capacitance": "0.023392"
+        }
+      ]
     },
     {
       "corner_id": "ff_25c_3.63v",
@@ -3759,7 +4070,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.675",
+          "device_fall_ff": "7.668",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021088",
+          "fall_capacitance": "0.021081",
+          "capacitance": "0.021088"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.668",
+          "device_fall_ff": "7.668",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022088",
+          "fall_capacitance": "0.022088",
+          "capacitance": "0.022088"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.668",
+          "device_fall_ff": "7.668",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021344",
+          "fall_capacitance": "0.021344",
+          "capacitance": "0.021344"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.255",
+          "device_fall_ff": "2.255",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013057",
+          "fall_capacitance": "0.013057",
+          "capacitance": "0.013057"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.668",
+          "device_fall_ff": "7.668",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022596",
+          "fall_capacitance": "0.022596",
+          "capacitance": "0.022596"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.668",
+          "device_fall_ff": "7.668",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023390",
+          "fall_capacitance": "0.023390",
+          "capacitance": "0.023390"
+        }
+      ]
     },
     {
       "corner_id": "ff_125c_2.97v",
@@ -4379,7 +4752,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.929",
+          "device_fall_ff": "7.929",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021342",
+          "fall_capacitance": "0.021342",
+          "capacitance": "0.021342"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.929",
+          "device_fall_ff": "7.929",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022349",
+          "fall_capacitance": "0.022349",
+          "capacitance": "0.022349"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.929",
+          "device_fall_ff": "7.929",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021605",
+          "fall_capacitance": "0.021605",
+          "capacitance": "0.021605"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.250",
+          "device_fall_ff": "2.250",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013052",
+          "fall_capacitance": "0.013052",
+          "capacitance": "0.013052"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.929",
+          "device_fall_ff": "7.929",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022857",
+          "fall_capacitance": "0.022857",
+          "capacitance": "0.022857"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.929",
+          "device_fall_ff": "7.929",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023651",
+          "fall_capacitance": "0.023651",
+          "capacitance": "0.023651"
+        }
+      ]
     },
     {
       "corner_id": "ff_125c_3.30v",
@@ -4999,7 +5434,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.918",
+          "device_fall_ff": "7.917",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021331",
+          "fall_capacitance": "0.021330",
+          "capacitance": "0.021331"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.918",
+          "device_fall_ff": "7.917",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022338",
+          "fall_capacitance": "0.022337",
+          "capacitance": "0.022338"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.918",
+          "device_fall_ff": "7.917",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021594",
+          "fall_capacitance": "0.021593",
+          "capacitance": "0.021594"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.266",
+          "device_fall_ff": "2.266",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013068",
+          "fall_capacitance": "0.013068",
+          "capacitance": "0.013068"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.918",
+          "device_fall_ff": "7.917",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022846",
+          "fall_capacitance": "0.022845",
+          "capacitance": "0.022846"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.918",
+          "device_fall_ff": "7.917",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023640",
+          "fall_capacitance": "0.023639",
+          "capacitance": "0.023640"
+        }
+      ]
     },
     {
       "corner_id": "ff_125c_3.63v",
@@ -5619,7 +6116,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.903",
+          "device_fall_ff": "7.902",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021316",
+          "fall_capacitance": "0.021315",
+          "capacitance": "0.021316"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.903",
+          "device_fall_ff": "7.902",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022323",
+          "fall_capacitance": "0.022322",
+          "capacitance": "0.022323"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.903",
+          "device_fall_ff": "7.902",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021579",
+          "fall_capacitance": "0.021578",
+          "capacitance": "0.021579"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.279",
+          "device_fall_ff": "2.279",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013081",
+          "fall_capacitance": "0.013081",
+          "capacitance": "0.013081"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.903",
+          "device_fall_ff": "7.902",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022831",
+          "fall_capacitance": "0.022830",
+          "capacitance": "0.022831"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.903",
+          "device_fall_ff": "7.902",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023625",
+          "fall_capacitance": "0.023624",
+          "capacitance": "0.023625"
+        }
+      ]
     },
     {
       "corner_id": "tt_-40c_2.97v",
@@ -6239,7 +6798,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020882",
+          "fall_capacitance": "0.020882",
+          "capacitance": "0.020882"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021889",
+          "fall_capacitance": "0.021889",
+          "capacitance": "0.021889"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021145",
+          "fall_capacitance": "0.021145",
+          "capacitance": "0.021145"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.221",
+          "device_fall_ff": "2.221",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013023",
+          "fall_capacitance": "0.013023",
+          "capacitance": "0.013023"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022397",
+          "fall_capacitance": "0.022397",
+          "capacitance": "0.022397"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023191",
+          "fall_capacitance": "0.023191",
+          "capacitance": "0.023191"
+        }
+      ]
     },
     {
       "corner_id": "tt_-40c_3.30v",
@@ -6859,7 +7480,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.494",
+          "device_fall_ff": "7.494",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020907",
+          "fall_capacitance": "0.020907",
+          "capacitance": "0.020907"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.494",
+          "device_fall_ff": "7.494",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021914",
+          "fall_capacitance": "0.021914",
+          "capacitance": "0.021914"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.494",
+          "device_fall_ff": "7.494",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021170",
+          "fall_capacitance": "0.021170",
+          "capacitance": "0.021170"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.247",
+          "device_fall_ff": "2.247",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013049",
+          "fall_capacitance": "0.013049",
+          "capacitance": "0.013049"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.494",
+          "device_fall_ff": "7.494",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022422",
+          "fall_capacitance": "0.022422",
+          "capacitance": "0.022422"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.494",
+          "device_fall_ff": "7.494",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023216",
+          "fall_capacitance": "0.023216",
+          "capacitance": "0.023216"
+        }
+      ]
     },
     {
       "corner_id": "tt_-40c_3.63v",
@@ -7479,7 +8162,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.509",
+          "device_fall_ff": "7.509",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020922",
+          "fall_capacitance": "0.020922",
+          "capacitance": "0.020922"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.509",
+          "device_fall_ff": "7.509",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021929",
+          "fall_capacitance": "0.021929",
+          "capacitance": "0.021929"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.509",
+          "device_fall_ff": "7.509",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021185",
+          "fall_capacitance": "0.021185",
+          "capacitance": "0.021185"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.268",
+          "device_fall_ff": "2.268",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013070",
+          "fall_capacitance": "0.013070",
+          "capacitance": "0.013070"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.509",
+          "device_fall_ff": "7.509",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022437",
+          "fall_capacitance": "0.022437",
+          "capacitance": "0.022437"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.509",
+          "device_fall_ff": "7.509",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023231",
+          "fall_capacitance": "0.023231",
+          "capacitance": "0.023231"
+        }
+      ]
     },
     {
       "corner_id": "tt_25c_2.97v",
@@ -8099,7 +8844,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.662",
+          "device_fall_ff": "7.662",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021075",
+          "fall_capacitance": "0.021075",
+          "capacitance": "0.021075"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.662",
+          "device_fall_ff": "7.662",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022082",
+          "fall_capacitance": "0.022082",
+          "capacitance": "0.022082"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.662",
+          "device_fall_ff": "7.662",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021338",
+          "fall_capacitance": "0.021338",
+          "capacitance": "0.021338"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.239",
+          "device_fall_ff": "2.239",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013041",
+          "fall_capacitance": "0.013041",
+          "capacitance": "0.013041"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.662",
+          "device_fall_ff": "7.662",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022590",
+          "fall_capacitance": "0.022590",
+          "capacitance": "0.022590"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.662",
+          "device_fall_ff": "7.662",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023384",
+          "fall_capacitance": "0.023384",
+          "capacitance": "0.023384"
+        }
+      ]
     },
     {
       "corner_id": "tt_25c_3.30v",
@@ -8719,7 +9526,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.677",
+          "device_fall_ff": "7.677",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021090",
+          "fall_capacitance": "0.021090",
+          "capacitance": "0.021090"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.677",
+          "device_fall_ff": "7.677",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022097",
+          "fall_capacitance": "0.022097",
+          "capacitance": "0.022097"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.677",
+          "device_fall_ff": "7.677",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021353",
+          "fall_capacitance": "0.021353",
+          "capacitance": "0.021353"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.263",
+          "device_fall_ff": "2.263",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013065",
+          "fall_capacitance": "0.013065",
+          "capacitance": "0.013065"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.677",
+          "device_fall_ff": "7.677",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022605",
+          "fall_capacitance": "0.022605",
+          "capacitance": "0.022605"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.677",
+          "device_fall_ff": "7.677",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023399",
+          "fall_capacitance": "0.023399",
+          "capacitance": "0.023399"
+        }
+      ]
     },
     {
       "corner_id": "tt_25c_3.63v",
@@ -9339,7 +10208,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.684",
+          "device_fall_ff": "7.684",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021097",
+          "fall_capacitance": "0.021097",
+          "capacitance": "0.021097"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.684",
+          "device_fall_ff": "7.684",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022104",
+          "fall_capacitance": "0.022104",
+          "capacitance": "0.022104"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.684",
+          "device_fall_ff": "7.684",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021360",
+          "fall_capacitance": "0.021360",
+          "capacitance": "0.021360"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.282",
+          "device_fall_ff": "2.282",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013084",
+          "fall_capacitance": "0.013084",
+          "capacitance": "0.013084"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.684",
+          "device_fall_ff": "7.684",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022612",
+          "fall_capacitance": "0.022612",
+          "capacitance": "0.022612"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.684",
+          "device_fall_ff": "7.684",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023406",
+          "fall_capacitance": "0.023406",
+          "capacitance": "0.023406"
+        }
+      ]
     },
     {
       "corner_id": "tt_125c_2.97v",
@@ -9959,7 +10890,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.922",
+          "device_fall_ff": "7.922",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021335",
+          "fall_capacitance": "0.021335",
+          "capacitance": "0.021335"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.921",
+          "device_fall_ff": "7.922",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022341",
+          "fall_capacitance": "0.022342",
+          "capacitance": "0.022342"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.923",
+          "device_fall_ff": "7.922",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021599",
+          "fall_capacitance": "0.021598",
+          "capacitance": "0.021599"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.269",
+          "device_fall_ff": "2.269",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013071",
+          "fall_capacitance": "0.013071",
+          "capacitance": "0.013071"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.926",
+          "device_fall_ff": "7.922",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022854",
+          "fall_capacitance": "0.022850",
+          "capacitance": "0.022854"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.922",
+          "device_fall_ff": "7.922",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023644",
+          "fall_capacitance": "0.023644",
+          "capacitance": "0.023644"
+        }
+      ]
     },
     {
       "corner_id": "tt_125c_3.30v",
@@ -10579,7 +11572,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.922",
+          "device_fall_ff": "7.921",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021335",
+          "fall_capacitance": "0.021334",
+          "capacitance": "0.021335"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.927",
+          "device_fall_ff": "7.921",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022347",
+          "fall_capacitance": "0.022341",
+          "capacitance": "0.022347"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.927",
+          "device_fall_ff": "7.921",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021603",
+          "fall_capacitance": "0.021597",
+          "capacitance": "0.021603"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.289",
+          "device_fall_ff": "2.289",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013091",
+          "fall_capacitance": "0.013091",
+          "capacitance": "0.013091"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.933",
+          "device_fall_ff": "7.921",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022861",
+          "fall_capacitance": "0.022849",
+          "capacitance": "0.022861"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.924",
+          "device_fall_ff": "7.921",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023646",
+          "fall_capacitance": "0.023643",
+          "capacitance": "0.023646"
+        }
+      ]
     },
     {
       "corner_id": "tt_125c_3.63v",
@@ -11199,7 +12254,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.916",
+          "device_fall_ff": "7.916",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021329",
+          "fall_capacitance": "0.021329",
+          "capacitance": "0.021329"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.915",
+          "device_fall_ff": "7.916",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022335",
+          "fall_capacitance": "0.022336",
+          "capacitance": "0.022336"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.911",
+          "device_fall_ff": "7.916",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021587",
+          "fall_capacitance": "0.021592",
+          "capacitance": "0.021592"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.304",
+          "device_fall_ff": "2.304",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013106",
+          "fall_capacitance": "0.013106",
+          "capacitance": "0.013106"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.916",
+          "device_fall_ff": "7.916",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022844",
+          "fall_capacitance": "0.022844",
+          "capacitance": "0.022844"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.926",
+          "device_fall_ff": "7.916",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023648",
+          "fall_capacitance": "0.023638",
+          "capacitance": "0.023648"
+        }
+      ]
     },
     {
       "corner_id": "ss_-40c_2.97v",
@@ -11819,7 +12936,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020882",
+          "fall_capacitance": "0.020882",
+          "capacitance": "0.020882"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021889",
+          "fall_capacitance": "0.021889",
+          "capacitance": "0.021889"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021145",
+          "fall_capacitance": "0.021145",
+          "capacitance": "0.021145"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.244",
+          "device_fall_ff": "2.244",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013046",
+          "fall_capacitance": "0.013046",
+          "capacitance": "0.013046"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022397",
+          "fall_capacitance": "0.022397",
+          "capacitance": "0.022397"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.469",
+          "device_fall_ff": "7.469",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023191",
+          "fall_capacitance": "0.023191",
+          "capacitance": "0.023191"
+        }
+      ]
     },
     {
       "corner_id": "ss_-40c_3.30v",
@@ -12439,7 +13618,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.504",
+          "device_fall_ff": "7.503",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020917",
+          "fall_capacitance": "0.020916",
+          "capacitance": "0.020917"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.504",
+          "device_fall_ff": "7.503",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021924",
+          "fall_capacitance": "0.021923",
+          "capacitance": "0.021924"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.504",
+          "device_fall_ff": "7.503",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021180",
+          "fall_capacitance": "0.021179",
+          "capacitance": "0.021180"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.273",
+          "device_fall_ff": "2.273",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013075",
+          "fall_capacitance": "0.013075",
+          "capacitance": "0.013075"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.504",
+          "device_fall_ff": "7.503",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022432",
+          "fall_capacitance": "0.022431",
+          "capacitance": "0.022432"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.504",
+          "device_fall_ff": "7.503",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023226",
+          "fall_capacitance": "0.023225",
+          "capacitance": "0.023226"
+        }
+      ]
     },
     {
       "corner_id": "ss_-40c_3.63v",
@@ -13059,7 +14300,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.527",
+          "device_fall_ff": "7.527",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.020940",
+          "fall_capacitance": "0.020940",
+          "capacitance": "0.020940"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.527",
+          "device_fall_ff": "7.527",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.021947",
+          "fall_capacitance": "0.021947",
+          "capacitance": "0.021947"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.527",
+          "device_fall_ff": "7.527",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021203",
+          "fall_capacitance": "0.021203",
+          "capacitance": "0.021203"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.296",
+          "device_fall_ff": "2.296",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013098",
+          "fall_capacitance": "0.013098",
+          "capacitance": "0.013098"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.527",
+          "device_fall_ff": "7.527",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022455",
+          "fall_capacitance": "0.022455",
+          "capacitance": "0.022455"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.527",
+          "device_fall_ff": "7.527",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023249",
+          "fall_capacitance": "0.023249",
+          "capacitance": "0.023249"
+        }
+      ]
     },
     {
       "corner_id": "ss_25c_2.97v",
@@ -13679,7 +14982,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.660",
+          "device_fall_ff": "7.660",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021073",
+          "fall_capacitance": "0.021073",
+          "capacitance": "0.021073"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.660",
+          "device_fall_ff": "7.660",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022080",
+          "fall_capacitance": "0.022080",
+          "capacitance": "0.022080"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.660",
+          "device_fall_ff": "7.660",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021336",
+          "fall_capacitance": "0.021336",
+          "capacitance": "0.021336"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.261",
+          "device_fall_ff": "2.261",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013063",
+          "fall_capacitance": "0.013063",
+          "capacitance": "0.013063"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.660",
+          "device_fall_ff": "7.660",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022588",
+          "fall_capacitance": "0.022588",
+          "capacitance": "0.022588"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.660",
+          "device_fall_ff": "7.660",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023382",
+          "fall_capacitance": "0.023382",
+          "capacitance": "0.023382"
+        }
+      ]
     },
     {
       "corner_id": "ss_25c_3.30v",
@@ -14299,7 +15664,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.685",
+          "device_fall_ff": "7.685",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021098",
+          "fall_capacitance": "0.021098",
+          "capacitance": "0.021098"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.685",
+          "device_fall_ff": "7.685",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022105",
+          "fall_capacitance": "0.022105",
+          "capacitance": "0.022105"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.685",
+          "device_fall_ff": "7.685",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021361",
+          "fall_capacitance": "0.021361",
+          "capacitance": "0.021361"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.287",
+          "device_fall_ff": "2.287",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013089",
+          "fall_capacitance": "0.013089",
+          "capacitance": "0.013089"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.685",
+          "device_fall_ff": "7.685",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022613",
+          "fall_capacitance": "0.022613",
+          "capacitance": "0.022613"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.685",
+          "device_fall_ff": "7.685",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023407",
+          "fall_capacitance": "0.023407",
+          "capacitance": "0.023407"
+        }
+      ]
     },
     {
       "corner_id": "ss_25c_3.63v",
@@ -14919,7 +16346,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.700",
+          "device_fall_ff": "7.700",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021113",
+          "fall_capacitance": "0.021113",
+          "capacitance": "0.021113"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.700",
+          "device_fall_ff": "7.700",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022120",
+          "fall_capacitance": "0.022120",
+          "capacitance": "0.022120"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.700",
+          "device_fall_ff": "7.700",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021376",
+          "fall_capacitance": "0.021376",
+          "capacitance": "0.021376"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.309",
+          "device_fall_ff": "2.309",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013111",
+          "fall_capacitance": "0.013111",
+          "capacitance": "0.013111"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.700",
+          "device_fall_ff": "7.700",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022628",
+          "fall_capacitance": "0.022628",
+          "capacitance": "0.022628"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.700",
+          "device_fall_ff": "7.700",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023422",
+          "fall_capacitance": "0.023422",
+          "capacitance": "0.023422"
+        }
+      ]
     },
     {
       "corner_id": "ss_125c_2.97v",
@@ -15539,7 +17028,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.923",
+          "device_fall_ff": "7.917",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021336",
+          "fall_capacitance": "0.021330",
+          "capacitance": "0.021336"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.916",
+          "device_fall_ff": "7.917",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022336",
+          "fall_capacitance": "0.022337",
+          "capacitance": "0.022337"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.917",
+          "device_fall_ff": "7.917",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021593",
+          "fall_capacitance": "0.021593",
+          "capacitance": "0.021593"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.288",
+          "device_fall_ff": "2.288",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013090",
+          "fall_capacitance": "0.013090",
+          "capacitance": "0.013090"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.918",
+          "device_fall_ff": "7.917",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022846",
+          "fall_capacitance": "0.022845",
+          "capacitance": "0.022846"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.917",
+          "device_fall_ff": "7.917",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023639",
+          "fall_capacitance": "0.023639",
+          "capacitance": "0.023639"
+        }
+      ]
     },
     {
       "corner_id": "ss_125c_3.30v",
@@ -16159,7 +17710,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.931",
+          "device_fall_ff": "7.927",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021344",
+          "fall_capacitance": "0.021340",
+          "capacitance": "0.021344"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.926",
+          "device_fall_ff": "7.927",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022346",
+          "fall_capacitance": "0.022347",
+          "capacitance": "0.022347"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.935",
+          "device_fall_ff": "7.927",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021611",
+          "fall_capacitance": "0.021603",
+          "capacitance": "0.021611"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.312",
+          "device_fall_ff": "2.312",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013114",
+          "fall_capacitance": "0.013114",
+          "capacitance": "0.013114"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.937",
+          "device_fall_ff": "7.927",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022865",
+          "fall_capacitance": "0.022855",
+          "capacitance": "0.022865"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.928",
+          "device_fall_ff": "7.927",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023650",
+          "fall_capacitance": "0.023649",
+          "capacitance": "0.023650"
+        }
+      ]
     },
     {
       "corner_id": "ss_125c_3.63v",
@@ -16779,7 +18392,69 @@
           ]
         }
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "pin_capacitance": [
+        {
+          "pin": "A",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.934",
+          "device_fall_ff": "7.929",
+          "wire_ff": "13.413",
+          "rise_capacitance": "0.021347",
+          "fall_capacitance": "0.021342",
+          "capacitance": "0.021347"
+        },
+        {
+          "pin": "CEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.929",
+          "device_fall_ff": "7.929",
+          "wire_ff": "14.420",
+          "rise_capacitance": "0.022349",
+          "fall_capacitance": "0.022349",
+          "capacitance": "0.022349"
+        },
+        {
+          "pin": "GWEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.925",
+          "device_fall_ff": "7.929",
+          "wire_ff": "13.676",
+          "rise_capacitance": "0.021601",
+          "fall_capacitance": "0.021605",
+          "capacitance": "0.021605"
+        },
+        {
+          "pin": "CLK",
+          "record_file": "cap_record",
+          "device_rise_ff": "2.330",
+          "device_fall_ff": "2.330",
+          "wire_ff": "10.802",
+          "rise_capacitance": "0.013132",
+          "fall_capacitance": "0.013132",
+          "capacitance": "0.013132"
+        },
+        {
+          "pin": "D",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.923",
+          "device_fall_ff": "7.929",
+          "wire_ff": "14.928",
+          "rise_capacitance": "0.022851",
+          "fall_capacitance": "0.022857",
+          "capacitance": "0.022857"
+        },
+        {
+          "pin": "WEN",
+          "record_file": "cap_record",
+          "device_rise_ff": "7.927",
+          "device_fall_ff": "7.929",
+          "wire_ff": "15.722",
+          "rise_capacitance": "0.023649",
+          "fall_capacitance": "0.023651",
+          "capacitance": "0.023651"
+        }
+      ]
     }
   ],
   "omitted": []
