@@ -66,7 +66,7 @@ caps on.
 | Route | **`status: ok`, 0 detailed-routing violations, 0 unrouted nets** |
 | Pins | **107 of 107** signal pins on a routed net that reaches the pin; the power grid lands on both supply straps (VDD 15 vias, VSS 15) |
 | `klt drc --deck gf180mcu` on the merged GDS | **`clean`, 0 violations** (issue #867). The macro keeps its N-well and diffusion 3.6 um inside its left and right edges; the end caps' well still comes 0.69 um (left) and 0.74 um (right) past the outline, and stops 2.91 um and 2.86 um short of the macro's own |
-| Timing | **`timing_status: constrained`** on the measured view `liberty/sram_256x32__tt_025C_3v30.lib`, linked as `macros[].lib` (issue #896): the flow reads it where the view without a `Q` slew crashed it (issue #838); 0 setup and 0 hold violations at 20 ns, worst setup slack 15.85 ns, worst hold slack **6.8 ps** at `A[2]` -- ideal clock, one corner, one placement, reduced-array characterization, on the view #939 regenerated from the re-collected records (`route/README.md`, "The measured Liberty view, linked") |
+| Timing | **`timing_status: constrained`** on the measured view `liberty/sram_256x32__tt_025C_3v30.lib`, linked as `macros[].lib` (issue #896): the flow reads it where the view without a `Q` slew crashed it (issue #838); 0 setup and 0 hold violations at 20 ns, worst setup slack 15.85 ns, worst hold slack **168.8 ps** at `A[3]` -- ideal clock, one corner, one placement, reduced-array characterization, on the view with measured input pin capacitances (issue #1014) (`route/README.md`, "The measured Liberty view, linked") |
 
 The record, with what it does not prove, is `route/README.md`.
 `route/check_route.py` holds the committed DEF and reports to it in CI

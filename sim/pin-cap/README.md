@@ -48,3 +48,10 @@ python3 sim/pin-cap/pincap.py record --record-id <run-id> --report <report> \
 
 The extraction took about 11 minutes. A record is read by
 `views/gen_liberty.py`; see [`../../views/README.md`](../../views/README.md).
+
+## Limits: rise against fall
+
+`rise_capacitance` and `fall_capacitance` are recorded separately, but the
+measured asymmetry is small: in the 27 Liberty views the two differ by at
+most 0.012 fF on any pin, and most pairs print identically. `capacitance`
+(the larger of the two) is therefore not a characterized rise/fall effect.
