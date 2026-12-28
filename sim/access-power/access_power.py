@@ -103,13 +103,6 @@ def charge_probes():
     return meas
 
 
-def expected_corners():
-    """The 27 (process, supply, temperature) points the request declares, as
-    the shared report-corner identities (`klt_bench.matrix_keys()`): the
-    owner's loop order, converted to this grader's numeric boundary types."""
-    return matrix_keys()
-
-
 def gen_klt():
     """The macro-smoke circuit body, under this bench's own banner and pointed
     at the one checked-in `sram_256x32.noarray.spice`. Identical cards
@@ -207,8 +200,9 @@ def check_klt(report):
 
     index = index_corners(rep.get("corners") or [])
 
+    expected = matrix_keys()
     fail = open_ = 0
-    for key in expected_corners():
+    for key in expected:
         rows = index.pop(key, [])
         label = report_label(*key)
         if len(rows) > 1:
@@ -238,7 +232,7 @@ def check_klt(report):
             note = f"duplicate corner in report; {note}"
         print(f"RESULT: {label} OPEN ({note})")
 
-    total = len(expected_corners()) + len(index)
+    total = len(expected) + len(index)
     roll = "FAIL" if fail else "OPEN" if open_ else "PASS"
     print(f"RESULT: access_power = {roll} over {total} corners ({open_} open, {fail} fail)")
     return 1 if fail else 2 if open_ else 0

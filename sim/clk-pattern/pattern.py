@@ -61,22 +61,24 @@ import argparse
 import json
 import re
 import sys
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "min-clock-pulse"))
 from klt_bench import (  # noqa: E402
+    DuplicateCornerError,
     base_request,
     corners_block,
     grade_ops_corner,
     matrix_keys,
     measurement_values,
+    pwl,
     q_probes,
+    refuse_repeated_corners,
     report_label,
 )
-from pulse import DuplicateCornerError, variant_tag  # noqa: E402
+from pulse import variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -200,20 +202,6 @@ def timing(tag: str) -> dict:
     return {"rises": rises, "setups": setups, "samples": samples, "end": t}
 
 
-def pwl(values, rises, setups, vdd="1") -> str:
-    """`pulse.pwl` with per-cycle edge and setup times: values is a list of
-    0/1 per op -> PWL string, changing at rise(i) - setup(i)."""
-    pts = [f"0 {vdd if values[0] else 0}"]
-    prev = values[0]
-    for i, v in enumerate(values[1:], 1):
-        if v != prev:
-            t = rises[i] - setups[i]
-            pts.append(f"{t:g}n {vdd if prev else 0}")
-            pts.append(f"{t + TRISE:g}n {vdd if v else 0}")
-            prev = v
-    return "PWL(" + " ".join(pts) + ")"
-
-
 def clk_card(rises, highs) -> str:
     """The `V1CLK` card: render_body's format per cycle, no points for a cycle
     without a pulse."""
@@ -230,9 +218,10 @@ def wlen_measures(tag: str) -> list[dict]:
     cycle: the n-th `wl_en` pulse is the n-th active cycle, the n-th `CLK`
     rise the n-th cycle with a pulse."""
     out = []
+    sched = schedule(tag)
     rise_n = pulse_n = 0
     for i, op in enumerate(ops_of(tag)):
-        if schedule(tag)[i][0] is not None:
+        if sched[i][0] is not None:
             rise_n += 1
         if op[1]:
             continue
@@ -256,7 +245,11 @@ def wlen_measures(tag: str) -> list[dict]:
 
 def body(tag: str) -> str:
     """The klt sim circuit BODY of one variant: smoke.py's `render_body()`
-    with the V1CLK card replaced by this variant's per-cycle clock."""
+    with the V1CLK card replaced by this variant's per-cycle clock.
+
+    Each input changes at `rises[i] - setups[i]`, the time `timing()` gives
+    cycle i. A cycle without an edge has no such time, and no input changes
+    in one (pinned by the offline test), so its breakpoint carries 0."""
     ops = ops_of(tag)
     tm = timing(tag)
     highs = [h for h, _ in schedule(tag)]
@@ -272,7 +265,8 @@ def body(tag: str) -> str:
         "* Derived stimulus constants per cycle (pulse.py's rule):",
         "* SETUP = min(6, low - 1), SAMPLE = min(high, 10) - 1 (ns).",
     ]
-    stimulus = {s: pwl(v, tm["rises"], tm["setups"]) for s, v in op_bits(ops).items()}
+    changes = [0.0] + [r - s if r is not None else 0.0 for r, s in zip(tm["rises"][1:], tm["setups"][1:])]
+    stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(ops).items()}
     text = render_body(banner, stimulus, [r for r in tm["rises"] if r is not None], NORMAL, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL)
     lines = text.split("\n")
     idx = [k for k, line in enumerate(lines) if line.startswith("V1CLK ")]
@@ -362,19 +356,20 @@ def report_tag(rep: dict) -> str:
 
 def grade_report(report) -> tuple[str, dict]:
     """(variant_tag, {corner_id: verdict}) of one report; a repeated corner_id
-    is refused (pulse.py's rule, #839)."""
+    is refused by the shared guard before the map is built (#839). A pair
+    report then derives the width names it expects once (#1055) and grades
+    each corner's own measurements against them."""
     rep = load_report(report)
     tag = report_tag(rep)
-    rows = Counter(c["corner_id"] for c in rep["corners"])
-    if repeated := {cid: n for cid, n in rows.items() if n > 1}:
-        raise DuplicateCornerError(tag, repeated)
+    refuse_repeated_corners(tag, rep["corners"])
+    names = wlen_names(tag) if tag in PAIRS and rep["corners"] else []
     verdicts = {}
     for c in rep["corners"]:
         v = grade_ops_corner(c, ops_of(tag))
         v["klt_status"] = c.get("status", "?")
         v["wl"] = widths(c)
         if tag in PAIRS:
-            v["status"] = grade_widths(tag, v["status"], v["wl"])
+            v["status"] = grade_widths(names, v["status"], v["wl"])
         verdicts[c["corner_id"]] = v
     return tag, verdicts
 
@@ -386,11 +381,18 @@ def widths(corner) -> dict:
     return {k: (None if vals.get(k) is None else vals[k] * 1e9) for k in vals if k.startswith(("wlen_", "clk_to_wlen_"))}
 
 
-def grade_widths(tag: str, status: str, wl: dict) -> str:
+def wlen_names(tag: str) -> list[str]:
+    """The `wl_en` width probes of a pair variant, in cycle order: what its
+    request measures and `grade_widths` expects of every corner."""
+    return [m["name"] for m in wlen_measures(tag) if m["name"].startswith("wlen_")]
+
+
+def grade_widths(names, status: str, wl: dict) -> str:
     """A pair variant's verdict with its `wl_en` widths applied to the word
     verdict: any width under WLEN_MIN is FAIL; else a PASS with a width
-    missing is OPEN."""
-    got = [wl.get(m["name"]) for m in wlen_measures(tag) if m["name"].startswith("wlen_")]
+    missing is OPEN. `names` are the variant's width probes (`wlen_names`),
+    each read from the corner's own `wl`."""
+    got = [wl.get(n) for n in names]
     if any(x is not None and x < WLEN_MIN for x in got):
         return FAIL
     if status == PASS and any(x is None for x in got):

@@ -52,12 +52,12 @@ MUX = 4
 # tiny schematic/symbol model
 # ---------------------------------------------------------------------------
 class Cell:
-    def __init__(self, name, ins, outs, inouts=("VDD", "VSS"), doc=""):
+    def __init__(self, name, ins, outs, inouts=("VDD", "VSS")):
         self.name = name
         self.ins = list(ins)
         self.outs = list(outs)
         self.inouts = list(inouts)
-        self.doc = doc
+        self.doc = ""
         self.devs = []  # (name, kind, d, g, s, w, l)
         self.insts = []  # (name, cell, {pin: net})
 
@@ -389,10 +389,10 @@ def col_decode():
     return c
 
 
-def chain(c, prefix, src, dst, n, cell="inv_dly"):
+def chain(c, prefix, src, dst, n):
     nets = [src] + [f"{prefix}{i}" for i in range(1, n)] + [dst]
     for i in range(n):
-        c.x(f"X{prefix}{i}", cell, a=nets[i], y=nets[i + 1], VDD="VDD", VSS="VSS")
+        c.x(f"X{prefix}{i}", "inv_dly", a=nets[i], y=nets[i + 1], VDD="VDD", VSS="VSS")
 
 
 def ctrl():

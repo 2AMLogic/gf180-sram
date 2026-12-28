@@ -19,7 +19,9 @@ rule that must catch it:
 * the Liberty files are written at the coverage report's own paths: the output
   loop has no filename template of its own, so the report never names a file
   the run did not write, and a corner that stops shipping leaves no stale
-  file (#709);
+  file (#709); each file's corner metadata is its coverage entry's own too,
+  so a partner changed in the report after it is built is the partner the
+  file's comment names (#1078);
 * the corner matrix is materialized once per record table -- one ordered id
   list per timing table, one numeric-axes lookup per pulse table -- and never
   once per row (#603);
@@ -56,7 +58,9 @@ rule that must catch it:
   under another heading supplies no citation (#731);
 * the generator and the timing renderer take the pulse record's rows from
   one reader, ``sim/lib/record_markdown.py``: the table under another
-  heading supplies none to either (#772);
+  heading supplies none to either (#772), and the record's table headers and
+  section titles are that module's objects in both, never a copy on either
+  side (#1052);
 * the cell ``area`` is the delivered LEF's ``SIZE`` read through the one LEF
   reader, ``views/lef_syntax.py`` (issue #901): the real ``--lef`` option
   writes the same 28 files, byte for byte, from a copy whose ``SIZE`` is
@@ -163,6 +167,7 @@ import check_liberty_sta as st  # noqa: E402
 import gen_liberty as gl  # noqa: E402
 import lef_syntax  # noqa: E402
 import liberty_corner as lc  # noqa: E402
+import record_markdown as rm  # noqa: E402
 
 TIMING = ROOT / gl.TIMING_RECORD
 FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
@@ -1666,14 +1671,20 @@ class GeneratorTest(Scratch):
         """The output loop walks the coverage report's own `shipped` entries:
         each Liberty file is written at its entry's `file` path, so a changed
         filename template moves the files and the report together instead of
-        leaving the report naming files the run never wrote (#709)."""
+        leaving the report naming files the run never wrote (#709); and the
+        file's corner metadata is its entry's own too: a partner changed in
+        the report after it is built is the partner the file's comment names,
+        beside the entry's corner name, id and supply (#1078)."""
         built = gl.coverage_report
+        partner = "`tt_025C_3v50` (+20 mV)"
 
         def renamed(*args) -> dict:
             report = built(*args)
             for entry in report["shipped"]:
                 name = entry["liberty_corner"]
                 entry["file"] = f"{gl.LIB_SUBDIR}/{gl.MACRO}_{name}.lib"
+                if entry["corner_id"] == TT:
+                    entry["logic_library_partner"] = partner
             return report
 
         out = self.tmp / "renamed"
@@ -1698,6 +1709,19 @@ class GeneratorTest(Scratch):
             ),
             sorted(renamed_to),
         )
+        self.assertEqual(
+            [e["logic_library_partner"] for e in report["shipped"] if e["corner_id"] == TT],
+            [partner],
+        )
+        for entry in report["shipped"]:
+            with self.subTest(corner=entry["corner_id"]):
+                self.assertIn(
+                    f"Liberty timing view: {gl.MACRO}, corner {entry['liberty_corner']} "
+                    f"(gf180-sram issue #200). sim/ corner id {entry['corner_id']}, "
+                    f"supply {entry['nom_voltage_v']} V. "
+                    f"Logic-library partner: {entry['logic_library_partner']}.",
+                    decoded_header((out / entry["file"]).read_text()),
+                )
 
     def test_a_corner_that_stops_shipping_leaves_no_stale_file(self):
         """A run into a directory an earlier run filled removes every Liberty
@@ -1740,7 +1764,7 @@ class GeneratorTest(Scratch):
         ) as ids:
             gl.collect(TIMING, PULSE, SLEW)
         self.assertEqual(axes.call_count, 2)
-        self.assertEqual(ids.call_count, 1 + len(gl.REQUIRED_DECKS))
+        self.assertEqual(ids.call_count, 1 + len(gl.TIMING_DECKS + gl.SLEW_DECKS))
 
     def test_each_source_s_decks_are_read_by_one_reader(self):
         """`collect()` reads each source's selected decks through one reader
@@ -2028,6 +2052,24 @@ class GeneratorTest(Scratch):
             with self.subTest(heading=heading):
                 pulse = self.rewritten(PULSE, [(header, f"{heading}\n\n{header}")])
                 self.assert_fails(TIMING, pulse, "Result: no markdown table")
+
+    def test_record_headings_are_the_shared_ones(self):
+        """The record's table headers and section titles have one owner,
+        ``sim/lib/record_markdown.py`` (#1052): the generator holds the very
+        objects the timing renderer heads its tables and sections with, so a
+        column renamed on one side cannot leave the other reading the old
+        shape. The checker keeps its own two table headers (#731): a wrong
+        read must not be able to agree with itself."""
+        for name in (
+            "CLKQ_HEAD",
+            "SLEW_HEAD",
+            "PULSE_REUSE_HEAD",
+            "PULSE_REUSE_SECTION",
+            "EXERCISED_SECTION",
+        ):
+            self.assertIs(getattr(gl, name), getattr(rm, name), name)
+        self.assertIsNot(cl.CLKQ_HEAD, gl.CLKQ_HEAD)
+        self.assertIsNot(cl.SLEW_HEAD, gl.SLEW_HEAD)
 
 
 class CornerNameTest(Scratch):
@@ -3275,7 +3317,7 @@ class CheckerTest(Scratch):
         once per row of the record, never once more per traced value, and a
         record parsed anew -- a fixture override, or another parse of the same
         file -- is read afresh (#680)."""
-        rows = (len(gl.REQUIRED_DECKS) + len([gl.D_ZERO_DECK])) * len(gl.corner_ids())
+        rows = (len(gl.TIMING_DECKS + gl.SLEW_DECKS) + len([gl.D_ZERO_DECK])) * len(gl.corner_ids())
         classifier, asked = cl.row_is_clean, []
 
         def counted(table: dict, row: list[str]) -> bool:

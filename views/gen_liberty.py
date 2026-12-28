@@ -150,13 +150,17 @@ from design import check_macro_pins  # noqa: E402
 from lef_syntax import LefError, parse_lef  # noqa: E402
 from liberty_corner import (  # noqa: E402
     CornerTableError,
-    corner_parts,
     corner_table,
     liberty_corner,
 )
 from record_markdown import (  # noqa: E402
+    CLKQ_HEAD,
+    EXERCISED_SECTION,
     PULSE_RECORD,
+    PULSE_REUSE_HEAD,
+    PULSE_REUSE_SECTION,
     RecordError,
+    SLEW_HEAD,
     pulse_result_rows,
     read_sections,
     table_rows,
@@ -189,7 +193,6 @@ ARC_TITLE = {
     "arc_wen": "WEN (write, per-bit)",
 }
 TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
-REQUIRED_DECKS = TIMING_DECKS + SLEW_DECKS
 # The opposite data polarity of `arc_d` (issue #840): `D` setup of a falling
 # input and `D` hold of a rising one. It keeps its own record, rendered from
 # the same campaign's `arc_d_zero` report (#939), and is read from its own
@@ -218,44 +221,10 @@ D_ZERO_EXERCISED = {
         "a captured bit reads back 0",
     ),
 }
-CLKQ_HEAD = [
-    "Corner",
-    "words",
-    "CLK-to-Q rise (ns)",
-    "CLK-to-Q fall (ns)",
-    "arcs timed",
-    "multi-crossing arcs",
-    "glitch arcs",
-    "missing arcs",
-    "unmeasured arcs",
-    "verdict",
-]
-SLEW_HEAD = [
-    "Corner",
-    "words",
-    "Q rise transition (ns)",
-    "Q fall transition (ns)",
-    "50 % delay rise (ns)",
-    "50 % delay fall (ns)",
-    "edges paired",
-    "ambiguous edges",
-    "missing crossings",
-    "unmeasured edges",
-    "verdict",
-]
-PULSE_REUSE_HEAD = [
-    "Corner",
-    "min CLK high",
-    "high-axis map (ns:P/F)",
-    "min CLK low",
-    "low-axis map (ns:P/F)",
-]
 SUMMARY_SECTION = "Decks and collection"
 CONDITIONS_SECTION = (
     "Characterization conditions (what every number below is measured under)"
 )
-EXERCISED_SECTION = "Exercised patterns (what each setup / hold bracket covers)"
-PULSE_REUSE_SECTION = "External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)"
 EXERCISED = {
     "`A` (read, write)": (
         "the whole address moves `0xA7 <-> 0x3C` as a group",
@@ -1191,20 +1160,23 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
 
 
 def header_lines(
-    cid: str, partner: str, provenance: dict, sources: dict, d_zero: bool = False
+    entry: dict, provenance: dict, sources: dict, d_zero: bool = False
 ) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it.
-    `sources` is the coverage report's own citation of each record, so the
-    header names the records the run read (issue #940). `d_zero` says whether
-    this corner carries the `arc_d_zero` brackets: the `D` polarities a reader
-    gets a check for are stated as the file has them."""
+    `entry` is the shipped coverage entry the file is written from: its
+    `corner_id`, `liberty_corner`, `nom_voltage_v` and `logic_library_partner`
+    name the corner here by the fields the filename and the library group are
+    written from (#1078). `sources` is the coverage report's own citation of
+    each record, so the header names the records the run read (issue #940).
+    `d_zero` says whether this corner carries the `arc_d_zero` brackets: the
+    `D` polarities a reader gets a check for are stated as the file has them."""
     # Percent-encode filesystem bytes for the ASCII comment. The raw paths
     # in the coverage report remain usable for opening the records.
     citations = {
         role: quote_from_bytes(os.fsencode(path)) for role, path in sources.items()
     }
-    vdd = corner_parts(cid)[2]
+    vdd = entry["nom_voltage_v"]
     d_use = (
         "D carries both polarities: its setup is checked for a rise and for a fall into the edge, its hold "
         "for a fall and for a rise out of it. Only the polarity a deck exercised carries a constraint "
@@ -1218,8 +1190,9 @@ def header_lines(
         "coverage report"
     )
     paragraphs = [
-        f"Liberty timing view: {MACRO}, corner {liberty_corner(cid)} (gf180-sram issue #200). "
-        f"sim/ corner id {cid}, supply {vdd} V. Logic-library partner: {partner}.",
+        f"Liberty timing view: {MACRO}, corner {entry['liberty_corner']} (gf180-sram issue #200). "
+        f"sim/ corner id {entry['corner_id']}, supply {vdd} V. "
+        f"Logic-library partner: {entry['logic_library_partner']}.",
         "Source of every number (append-only evidence; nothing is re-simulated or extrapolated here): "
         f"{citations['timing_record']} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
@@ -1297,24 +1270,22 @@ def render_timing(
 
 
 def render_liberty(
-    cid: str,
-    tables: list[dict],
-    area: str,
-    partner: str,
-    provenance: dict,
-    widths: dict[str, int],
-    sources: dict,
-    capacitance: list[dict],
+    entry: dict, area: str, provenance: dict, widths: dict[str, int], sources: dict
 ) -> str:
-    corner = liberty_corner(cid)
-    _process, temp, vdd = corner_parts(cid)
+    """The Liberty text of one shipped coverage entry: the library and its
+    operating conditions are named by the entry's `liberty_corner` at the
+    entry's own `nom_temperature_c` and `nom_voltage_v`, the tables are its
+    `tables`, and the header is :func:`header_lines` of the same entry, so
+    the file states the corner its coverage entry does (#1078)."""
+    corner = entry["liberty_corner"]
+    temp, vdd = entry["nom_temperature_c"], entry["nom_voltage_v"]
+    tables = entry["tables"]
     out = (
         ["/*"]
         + [
             f" * {line}" if line else " *"
             for line in header_lines(
-                cid,
-                partner,
+                entry,
                 provenance,
                 sources,
                 any(D_ZERO_DECK in t["deck"] for t in tables),
@@ -1386,10 +1357,10 @@ def render_liberty(
                 f"      bus_type : {'A_BUS' if name == 'A' else 'DATA_BUS'};",
                 f"      direction : {'output' if name == 'Q' else 'input'};",
             ]
-        for entry in capacitance:
-            if entry["pin"] == name:
+        for cap in entry["pin_capacitance"]:
+            if cap["pin"] == name:
                 out += [
-                    f"      {attr} : {entry[attr]};"
+                    f"      {attr} : {cap[attr]};"
                     for attr in ("capacitance", "rise_capacitance", "fall_capacitance")
                 ]
         for (pin, timing_type, when), ts in groups.items():
@@ -1447,7 +1418,7 @@ def coverage_report(
             shipped.append(
                 {
                     **base,
-                    "file": f"{LIB_SUBDIR}/{MACRO}__{liberty_corner(cid)}.lib",
+                    "file": f"{LIB_SUBDIR}/{MACRO}__{base['liberty_corner']}.lib",
                     "tables": tables[cid],
                     "unmeasured": unmeasured_tables(unmeasured.get(cid)),
                     "pin_capacitance": capacitance.get(cid, []),
@@ -1505,14 +1476,17 @@ def generate_views(
     written and the summary line the CLI prints, whose counts are the report's
     own, never read back from the file. The coverage report is built first, in
     memory: each shipped corner's tables are built once into its entry, and
-    that entry's own `file` path and `tables` are what its Liberty file is
-    written from, so the report never names a file the run did not write.
-    `d_zero` is the `arc_d_zero` record (the committed one when not given):
-    a shipped corner takes its two brackets from a clean PASS row there and
-    is listed as not carrying them otherwise. The five characterization
-    records are resolved once (:func:`resolve_records`): each is read from
-    that path and cited by it, and the coverage report's `sources` is the one
-    set of citations every Liberty header is written from (issue #940)."""
+    that entry is what its Liberty file is written from -- its `file` path,
+    its `tables`, and the corner name, nominal temperature and voltage and
+    partner its header and library group state -- so the report never names a
+    file the run did not write and no file states a corner its entry does
+    not (#1078). `d_zero` is the `arc_d_zero` record (the committed one when
+    not given): a shipped corner takes its two brackets from a clean PASS row
+    there and is listed as not carrying them otherwise. The five
+    characterization records are resolved once (:func:`resolve_records`):
+    each is read from that path and cited by it, and the coverage report's
+    `sources` is the one set of citations every Liberty header is written
+    from (issue #940)."""
     interface = interface_mapping(interface_path)
     records = resolve_records(timing, pulse, slew, d_zero, cap)
     sources = {role: citation(record) for role, record in records.items()}
@@ -1540,19 +1514,9 @@ def generate_views(
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for entry in coverage["shipped"]:
-        cid = entry["corner_id"]
         path = out_dir / entry["file"]
         path.write_text(
-            render_liberty(
-                cid,
-                entry["tables"],
-                area,
-                interface[cid]["partner"],
-                provenance,
-                widths,
-                coverage["sources"],
-                entry["pin_capacitance"],
-            )
+            render_liberty(entry, area, provenance, widths, coverage["sources"])
         )
         written.append(path)
     for stale in lib_dir.glob(f"{MACRO}__*.lib"):

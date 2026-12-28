@@ -21,7 +21,6 @@ import os
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)

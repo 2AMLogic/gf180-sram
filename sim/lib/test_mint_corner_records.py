@@ -31,14 +31,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter as da  # noqa: E402
 import mint_corner_records as mcr  # noqa: E402
 import render_signoff_table as signoff  # noqa: E402
+from checks import check, run  # noqa: E402
 
 REPO = da.REPO_ROOT
-FAILURES = []
-
-
-def check(name, cond, detail=""):
-    if not cond:
-        FAILURES.append(f"{name}: {detail}")
 
 
 SCH_KEY = "pex-write-margin-schematic"
@@ -243,7 +238,6 @@ def test_mint_corner_logs_to_store():
             values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}
             reduced = _graded(SCH_KEY, req, values)
             rid = "20261117-120000-deadbee"
-            out = {}
 
             def mint(exp_sub, **kw):
                 exp = Path(td) / exp_sub
@@ -906,27 +900,5 @@ def test_mint_source_line_endings():
         restore_pdk(saved)
 
 
-def main() -> int:
-    test_mint_recorded()
-    test_mint_refusals()
-    test_pdk_identity_fail_closed()
-    test_git_and_klt_identity_fail_closed()
-    test_mint_refuses_without_git_identity()
-    test_claim_ownership()
-    test_claims_built_from_signoff_selector()
-    test_mint_claimed_families()
-    test_mint_open_and_append_only()
-    test_compare_corner_records_consumes_minted()
-    test_mint_declared_stream_paths()
-    test_mint_source_line_endings()
-    if FAILURES:
-        print(f"\n{len(FAILURES)} failure(s):")
-        for f in FAILURES:
-            print(f"  - {f}")
-        return 1
-    print("\nall mint_corner_records contract checks passed")
-    return 0
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run(globals()))

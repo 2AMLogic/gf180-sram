@@ -104,6 +104,7 @@ STRIP_SEP = 5  # rows between one strip's top rail and the next strip's bottom r
 INV_KINDS = {"inv": 1, "inv_x4": 1, "inv_x8": 1, "inv_x16": 1, "inv_dly": 1}
 PIN_C0 = 4  # first pin column
 EDGE_ROWS = 3  # rows of clear space between the outermost rail and a pin edge
+MAX_BUMP = 4
 
 
 def netlist(block: str) -> str:
@@ -242,9 +243,9 @@ def build(block: str, bump: int = 0):
     return ctx
 
 
-def build_cell(layout: kdb.Layout, block: str, max_bump: int = 4):
+def build_cell(layout: kdb.Layout, block: str):
     last = None
-    for bump in range(max_bump + 1):
+    for bump in range(MAX_BUMP + 1):
         ctx = build(block, bump)
         try:
             route(ctx, block)

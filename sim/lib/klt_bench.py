@@ -79,11 +79,35 @@ reads its counts off the rows it rolled up by `grade_ops_words`: the tally
 beside a verdict cannot disagree with it, and each sampled word is rebuilt
 once there too.
 
+The one-row-per-corner guard is here too (#1043). A grader whose verdict map
+is keyed by a report's raw `corner_id` -- min-clock-pulse and clock-pattern --
+must refuse a report that carries one id on two rows before it builds that
+map, because which row would win is an accident of row order (#839). Both
+already shared the exception; each then counted the ids and raised it from
+its own copy of the check, so a missed edit at either call site let that
+grader silently overwrite a row again. `refuse_repeated_corners` is the one
+count and `DuplicateCornerError` the one refusal. The count is over the
+`corner_id` string as the report spells it, not the numeric axes `corner_key`
+joins on: a grader keyed by label must refuse exactly the repeats that would
+collide in its own map.
+
+The edge a stimulus carries is handed out too (#1042). Four benches write a
+0..1 input as a `PWL(...)` source -- a point pair wherever the value changes
+-- and each held its own copy of that loop: macro-smoke changing an input at
+`edge(i) - SETUP`, min-clock-pulse at its derived period and setup,
+clock-pattern at a per-cycle rise less its setup, and macro-timing from the
+`(time, level)` breakpoints `signals()` had already timed. The first three
+differed only in how they named the change time. `pwl` is the fourth form,
+breakpoints in with the ramp time as an argument: a bench keeps its own time
+arithmetic and only the format of the edge is shared, so the four benches'
+committed decks regenerate byte for byte through it.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
     base_request(netlist, tran_args, measurements)  # the request skeleton
     q_probes(samples)                               # the FIND v(Q[b]) emitter
+    pwl(bps, trise)                                 # one 0..1 stimulus's PWL(...) value
     level(v, vdd)                                   # one measured sample's rail level
     read_word(bit_values, vdd)                      # one 32-bit word + counts
     grade_ops_corner(corner, ops)                   # one corner's OPS verdict
@@ -92,6 +116,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     corner_key(corner)                              # a report corner's identity
     matrix_keys()                                   # every ratified corner's
     index_corners(corners)                          # a report's corners, grouped
+    refuse_repeated_corners(tag, corners)           # one row per corner_id, or DuplicateCornerError
     report_label(process, vdd, temp)                # a report corner's label
 
 Generated artifacts are unaffected by construction: each bench's committed
@@ -103,6 +128,7 @@ from __future__ import annotations
 
 import math
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -172,6 +198,28 @@ def q_probes(samples):
         for suffix, at in samples
         for b in range(_WORD_BITS)
     ]
+
+
+def pwl(bps: list[tuple[float, int]], trise: float) -> str:
+    """One 0..1 stimulus's `PWL(...)` value (#1042): the card text after the
+    nodes, from breakpoints the bench has already timed. `bps` is
+    `[(t_ns, 0/1), ...]` -- the level the signal holds from time zero, then
+    one entry per later point at which it may change. An entry repeating the
+    level held writes nothing; one changing it holds the old level to `t` and
+    reaches the new one at `t + trise`. The first entry's time is not read:
+    the card starts at 0.
+
+    Takes the times, not a bench's rule for them, so each of the four decks
+    that share it keeps its own arithmetic and the text it committed."""
+    pts = []
+    cur = bps[0][1]
+    pts.append(f"0 {cur}")
+    for t, v in bps[1:]:
+        if v != cur:
+            pts.append(f"{t:g}n {cur}")
+            pts.append(f"{t + trise:g}n {v}")
+            cur = v
+    return "PWL(" + " ".join(pts) + ")"
 
 
 def level(v: float, vdd: float) -> str:
@@ -370,3 +418,38 @@ def index_corners(corners) -> dict:
     for c in corners or []:
         index.setdefault(corner_key(c), []).append(c)
     return index
+
+
+class DuplicateCornerError(ValueError):
+    """One report carries the same `corner_id` on more than one row (#839).
+    `tag` names the report (its variant); `repeated` maps each such id to its
+    row count."""
+
+    def __init__(self, tag: str, repeated: dict):
+        self.tag, self.repeated = tag, repeated
+        super().__init__(f"{tag}: corner_id on more than one row: {sorted(repeated)}")
+
+    def print_errors(self) -> int:
+        """Print one ERROR line per repeated id to stderr; return exit code 1."""
+        for cid, n in sorted(self.repeated.items()):
+            print(
+                f"ERROR: {self.tag}: corner {cid} appears {n} times in one report"
+                " (one row per corner)",
+                file=sys.stderr,
+            )
+        return 1
+
+
+def refuse_repeated_corners(tag: str, corners) -> None:
+    """Refuse a report that carries one `corner_id` on more than one row
+    (#839): raise `DuplicateCornerError`, naming `tag` and every repeated id
+    with its row count, or return None when each id is on exactly one row.
+
+    The rows are counted by the `corner_id` string as the report spells it --
+    the key a verdict map keyed by label would collapse on -- never by
+    `corner_key`'s numeric axes, which `index_corners` groups by for the
+    graders that join a report to the matrix. A short report (one corner, or
+    none) carries no repeat and passes."""
+    rows = Counter(c["corner_id"] for c in corners)
+    if repeated := {cid: n for cid, n in rows.items() if n > 1}:
+        raise DuplicateCornerError(tag, repeated)

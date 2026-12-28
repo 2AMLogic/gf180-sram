@@ -771,10 +771,6 @@ class FilesTableCoverageTest(unittest.TestCase):
     def test_live_coverage_is_nonzero_and_consistent(self):
         # Same walk, both outputs: the counts must equal the per-doc parse
         # totals, and the shipped tree must gate every receipt table.
-        tracked = {
-            p.relative_to(REPO).as_posix()
-            for p in (REPO / "sim" / "deck-parity").rglob("*.md")
-        }
         _, coverage = walk_files_tables(
             (REPO / "sim" / "deck-parity" / "20261115-full-grid.md").read_text(
                 encoding="utf-8"

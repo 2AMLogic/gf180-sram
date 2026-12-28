@@ -88,9 +88,17 @@ from klt_bench import (  # noqa: E402
     level,
     matrix_keys,
     measurement_values,
+    pwl,
     q_probes,
     read_word,
     report_label,
+)
+from record_markdown import (  # noqa: E402
+    CLKQ_HEAD,
+    EXERCISED_SECTION,
+    PULSE_REUSE_HEAD,
+    PULSE_REUSE_SECTION,
+    SLEW_HEAD,
 )
 from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
 from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
@@ -193,11 +201,11 @@ class Deck:
             }
         )
 
-    def init_words(self, p_data=DATA_P, t_data=DATA_T) -> None:
+    def init_words(self) -> None:
         """smoke.py's own opening: an idle cycle, then the two words written."""
         self.cycle("idle-init", 1, 1, 0x00, 0, M32)  # A=0x00 as in smoke.py: row 0 stays populated
-        self.cycle(f"write {P_ADDR:#04x}", 0, 0, P_ADDR, p_data, 0)
-        self.cycle(f"write {T_ADDR:#04x}", 0, 0, T_ADDR, t_data, 0)
+        self.cycle(f"write {P_ADDR:#04x}", 0, 0, P_ADDR, DATA_P, 0)
+        self.cycle(f"write {T_ADDR:#04x}", 0, 0, T_ADDR, DATA_T, 0)
 
 
 def _read(dk, label, addr, expect, d=0, wen=M32, late=None) -> int:
@@ -479,18 +487,6 @@ def signals(dk: Deck) -> dict[str, list[tuple[float, int]]]:
     return {s: [(0.0, init[s])] + e for s, e in ev.items()}
 
 
-def pwl(bps: list[tuple[float, int]]) -> str:
-    pts = []
-    cur = bps[0][1]
-    pts.append(f"0 {cur}")
-    for t, v in bps[1:]:
-        if v != cur:
-            pts.append(f"{t:g}n {cur}")
-            pts.append(f"{t + TRISE:g}n {v}")
-            cur = v
-    return "PWL(" + " ".join(pts) + ")"
-
-
 def gen_klt(dk: Deck) -> str:
     """klt sim circuit BODY: smoke.py's `render_body()` under this deck's
     banner and stimulus, on the rows its own cycles address."""
@@ -525,7 +521,7 @@ def gen_klt(dk: Deck) -> str:
         "* Same reduced array (two populated rows, 20 fF bit-line stand-in) and the",
         "* same 0.1 ns linear input ramps as sim/macro-smoke.",
     ]
-    stimulus = {s: pwl(bps) for s, bps in signals(dk).items()}
+    stimulus = {s: pwl(bps, TRISE) for s, bps in signals(dk).items()}
     return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, dut_include=DUT_INCLUDE, ops=dk.ops, **clkq)
 
 
@@ -726,19 +722,22 @@ def _admit_levels(vals, corner, dk) -> list[str]:
     return invalid
 
 
-def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
+def _read_windows(vals, corner, dk, out) -> tuple[list[tuple[float, float, float]], float]:
     """The timed reads' windows `(t0, t1, window_end)` from the CLK rising
-    50 % series: read `k` opens at `times_clk[k]` and ends at the next
-    recorded rising edge, or for the last read of a complete series at the
-    transient stop (`window_end` is the lesser of that edge and the stop).
-    An unexpected edge count in a complete CLK series leaves the cycle
-    numbering ambiguous; a truncated prefix can bound early reads. A series
-    that bounds no read says why in `out["note"]`.
+    50 % series, with the transient stop `tstop` of the deck request: read
+    `k` opens at `times_clk[k]` and ends at the next recorded rising edge,
+    or for the last read of a complete series at the transient stop
+    (`window_end` is the lesser of that edge and the stop). An unexpected
+    edge count in a complete CLK series leaves the cycle numbering
+    ambiguous; a truncated prefix can bound early reads. A series that
+    bounds no read says why in `out["note"]`.
 
     The one preparation both edge graders share: every CLK and Q series is
     admitted against its resolved voltage (`_admit_levels`) before the
     windows are read, so an excluded series is gone by the time a grader
-    reads the Q series, and the diagnostic of each joins `out["note"]`."""
+    reads the Q series, and the diagnostic of each joins `out["note"]`. The
+    stop is returned for `_window_hits`, the crossing filter of a window
+    that both graders share."""
     invalid = _admit_levels(vals, corner, dk)
     clk, clk_complete = _crossing_series(vals.get("clk_x", {}))
     times_clk = [t for t, direction in clk if direction == "rise"]
@@ -754,7 +753,19 @@ def _read_windows(vals, corner, dk, out) -> list[tuple[float, float, float]]:
     tstop = transient_stop_ns(dk) * _NS
     if invalid:
         out["note"] = "; ".join(filter(None, (out.get("note"), "invalid crossing levels: " + ", ".join(invalid))))
-    return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
+    return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))], tstop
+
+
+def _window_hits(series, t0, t1, tstop) -> list[tuple[float, str]]:
+    """The crossings of `series` that belong to one read window: after the
+    read's own CLK rise `t0` and before the next one `t1`, both exclusive,
+    and no later than the transient stop `tstop`, which is inclusive where it
+    precedes the next rise. In series order. The one timestamp rule of both
+    edge graders, so the CLK-to-Q delay and the Q transition of a read are
+    timed on the same crossings. A window's `window_end` bounds a series'
+    coverage, not its selection: read through `window_end` alone, a crossing
+    at the next CLK rise would be the read's."""
+    return [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
 
 
 def _finalize_edges(out: dict, proven: int) -> dict:
@@ -784,7 +795,8 @@ def grade_clkq(corner, dk) -> dict:
     Timed cycle `k` is the read whose expected word is `ops[k][6]`; every Q
     bit must cross 50 % of VDD in that word's direction inside the read's own
     cycle, up to the next measured CLK rise or the transient stop in the
-    deck request. `first` and `last` are the first and last crossing delays.
+    deck request (`_window_hits`, the crossing rule of both edge graders).
+    `first` and `last` are the first and last crossing delays.
     A returned CLK prefix bounds reads between its recorded edges. A Q
     prefix covers crossings through its last timestamp. Within a bounded
     read, a wrong-way crossing proves a glitch and a fully covered window
@@ -811,13 +823,12 @@ def grade_clkq(corner, dk) -> dict:
         "missing": 0,
         "glitches": [],
     }
-    tstop = transient_stop_ns(dk) * _NS
-    windows = _read_windows(vals, corner, dk, out)
+    windows, tstop = _read_windows(vals, corner, dk, out)
     q_mid = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b, (series, complete) in enumerate(q_mid):
-            hits = [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
+            hits = _window_hits(series, t0, t1, tstop)
             if any(e != direction for _, e in hits):
                 out["glitch"] += 1
                 out["glitches"].append((k, b, [(e, round((t - t0) / _NS, 3)) for t, e in hits]))
@@ -836,9 +847,10 @@ def grade_clkq(corner, dk) -> dict:
 def grade_slew(corner, dk) -> dict:
     """The Q transition times of one corner, from the crossing series.
 
-    The timed reads' windows, and the admission of every CLK and Q series
-    against its resolved voltage, are `grade_clkq`'s. In a window a Q bit's
-    edge is one crossing of each level of `dk.levels` (10 %, 50 % and 90 % of
+    The timed reads' windows, the admission of every CLK and Q series
+    against its resolved voltage and the selection of a window's crossings
+    (`_window_hits`) are `grade_clkq`'s. In a window a Q bit's edge is one
+    crossing of each level of `dk.levels` (10 %, 50 % and 90 % of
     the corner's own VDD), in the read's direction and in strict time order --
     10 %, 50 %, 90 % for a rise, the reverse for a fall. The edge's
     transition is t90 - t10 for a rise and t10 - t90 for a fall. Its delay
@@ -866,8 +878,7 @@ def grade_slew(corner, dk) -> dict:
         "missing": 0,
         "ambiguities": [],
     }
-    tstop = transient_stop_ns(dk) * _NS
-    windows = _read_windows(vals, corner, dk, out)
+    windows, tstop = _read_windows(vals, corner, dk, out)
     q_levels = [[_crossing_series(vals.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
 
     def ambiguous(k, b, t0, per_level):
@@ -881,7 +892,7 @@ def grade_slew(corner, dk) -> dict:
         for b in range(32):
             per_level = [
                 (
-                    [(t, e) for t, e in series if t0 < t < t1 and t <= tstop],
+                    _window_hits(series, t0, t1, tstop),
                     complete or (bool(series) and series[-1][0] >= window_end),
                 )
                 for series, complete in q_levels[b]
@@ -1320,21 +1331,6 @@ def grade_deck(name: str, corner, dk: Deck) -> dict:
     return grade_clkq(corner, dk) if name.startswith("clkq") else graded_arc(corner, dk)
 
 
-SLEW_HEAD = [
-    "Corner",
-    "words",
-    "Q rise transition (ns)",
-    "Q fall transition (ns)",
-    "50 % delay rise (ns)",
-    "50 % delay fall (ns)",
-    "edges paired",
-    "ambiguous edges",
-    "missing crossings",
-    "unmeasured edges",
-    "verdict",
-]
-
-
 def _words(g: dict) -> str:
     f = g["functional"]
     return f"{f['status']} (bad={f['words_bad']}, undefined={f['undefined_bits']}, unmeasured={f['unmeasured_bits']})"
@@ -1399,8 +1395,8 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         if not name.startswith("clkq"):
             continue
         out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
-        out.append("| Corner | words | CLK-to-Q rise (ns) | CLK-to-Q fall (ns) | arcs timed | multi-crossing arcs | glitch arcs | missing arcs | unmeasured arcs | verdict |")
-        out.append("|---|---|---|---|---|---|---|---|---|---|")
+        out.append("| " + " | ".join(CLKQ_HEAD) + " |")
+        out.append("|" + "---|" * len(CLKQ_HEAD))
         for cid in sorted(rows, key=order.get):
             g = rows[cid]
             if g is None:
@@ -1415,7 +1411,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         # A transition-only collection states nothing about the arcs or the
         # reused pulse widths; its record is its sources and its tables.
         return "\n".join(out)
-    out.append("#### Exercised patterns (what each setup / hold bracket covers)\n")
+    out.append(f"#### {EXERCISED_SECTION}\n")
     out += coverage_lines(decks)
     out.append("#### Measured envelope over the corners (derived from the graded rows below)\n")
     out.append("Closed end: `-pass` for setup (`T_su <=`), `pass` for hold (`T_h <=`); open end: the first failing grid point, same sign. Only complete corners (every trial measured) with a clean bracket are ranged.\n")
@@ -1460,7 +1456,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
                 out.append(f"| `{cid}` | {'/'.join(key)} | `{map_text(cells)}` |")
         out.append("")
     if pulse_widths:
-        out.append("#### External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)\n")
+        out.append(f"#### {PULSE_REUSE_SECTION}\n")
         out += pulse_width_table()
         out.append("")
     return "\n".join(out)
@@ -1520,10 +1516,7 @@ def pulse_width_table(path: str | Path = PULSE_RECORD) -> list[str]:
     for source, cid in corner_of.items():
         hi, hmap, lo, lmap = rows[source][0]
         body.append(f"| `{cid}` | {hi} | {hmap} | {lo} | {lmap} |")
-    return [
-        "| Corner | min CLK high | high-axis map (ns:P/F) | min CLK low | low-axis map (ns:P/F) |",
-        "|---|---|---|---|---|",
-    ] + body
+    return ["| " + " | ".join(PULSE_REUSE_HEAD) + " |", "|" + "---|" * len(PULSE_REUSE_HEAD)] + body
 
 
 def record(paths, pulse_widths: bool = True) -> int:

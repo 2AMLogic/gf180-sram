@@ -80,15 +80,16 @@ HAS_KLAYOUT = importlib.util.find_spec("klayout") is not None
 if HAS_KLAYOUT:  # the standalone checkers import klayout.db at module level
     import klayout.db as kdb  # noqa: E402
 
-# The two standalone checkers, the pin checker they import, the LEF reader the
-# LEF checker imports, the layout helper an export still carries, and the
-# inputs the CLIs read by default.
+# The two standalone checkers, the pin checker they import, the LEF reader
+# and the antenna measurement the LEF checker imports, the layout helper an
+# export still carries, and the inputs the CLIs read by default.
 EXPORT_FILES = (
     "design/check_macro_pins.py",
     "layout/common.py",
     "layout/macro/check_pins.py",
     "layout/macro/sram_256x32.gds",
     "views/lef_syntax.py",
+    "views/antenna.py",
     "views/check_lef.py",
     "views/sram_256x32.lef",
     "views/sram_256x32.v",

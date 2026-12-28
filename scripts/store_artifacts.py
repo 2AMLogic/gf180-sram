@@ -50,7 +50,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_artifact_manifests import (  # noqa: E402
-    committed_message, manifest_problems, sha256_of, tracked_blobs)
+    committed_message, manifest_problems, sha256_file, sha256_of, tracked_blobs)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRATCH = ".artifact-scratch"
@@ -198,16 +198,6 @@ def staged_problem(staged: Path) -> str | None:
     if rel.parts and rel.parts[0] == SCRATCH:
         return None
     return f"{staged} is inside the repo but not under {SCRATCH}/; stage evidence in git-ignored scratch"
-
-
-def sha256_file(path: Path) -> tuple[str, int]:
-    h = hashlib.sha256()
-    n = 0
-    with path.open("rb") as f:
-        while chunk := f.read(1 << 20):
-            h.update(chunk)
-            n += len(chunk)
-    return h.hexdigest(), n
 
 
 def stage_files(staged: Path) -> list[Path]:

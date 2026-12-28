@@ -5,9 +5,10 @@ of the delivered LEF subset.
 ``views/sram_256x32.lef`` feeds two checks, and both need its ``MACRO``,
 ``SIZE``, ``PIN``, ``PORT``, ``LAYER`` and ``RECT`` statements: the geometry
 check (``views/check_lef.py``, issue #199), which holds every ``PIN`` and
-``OBS`` shape to the drawn metal, and the routed-net check
-(``views/route/check_route.py``, issue #855), which lands the DEF's wiring
-on each pin's ``PORT`` rectangle. The Liberty generator
+``OBS`` shape to the drawn metal and, since issue #1059, each pin's
+``ANTENNAGATEAREA`` and ``ANTENNADIFFAREA`` to the GDS; and the routed-net
+check (``views/route/check_route.py``, issue #855), which lands the DEF's
+wiring on each pin's ``PORT`` rectangle. The Liberty generator
 (``views/gen_liberty.py``, issue #901) reads the same file for one more
 thing, the ``MACRO``'s ``SIZE``, which becomes the cell's ``area``.
 
@@ -38,7 +39,9 @@ knobs of the one read:
 Geometry other than ``RECT`` and ``POLYGON`` is refused by name rather
 than skipped: it is outside what ``klt lef-abstract`` emits, and a reader
 that stepped over a ``PATH`` would grade an abstract against metal it
-never read.
+never read. An antenna statement other than the two ``views/antenna.py``
+writes is refused the same way (issue #1059): the checker holds those two
+to the GDS, and a third it stepped over would be one nobody measures.
 
 Standard library only, so the route check stays plain Python.
 """
@@ -50,6 +53,8 @@ from decimal import Decimal
 from typing import TypeVar
 
 _BLOCKS = ("MACRO", "PIN", "PORT", "OBS", "END")
+# The antenna statements of a PIN this reader keeps, and no other.
+ANTENNA = ("ANTENNAGATEAREA", "ANTENNADIFFAREA")
 _N = TypeVar("_N", float, Decimal)
 
 
@@ -90,17 +95,21 @@ def _numbers(words: list[str], count: int, number: Callable[[str], _N]) -> list[
 def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool = False) -> list[dict]:
     """Parse the LEF subset ``klt lef-abstract`` emits into its ``MACRO``
     blocks: ``{"name", "class", "foreign", "origin", "size", "pins", "obs"}``.
-    A pin is ``{"name", "direction", "use", "ports"}``, its ``"ports"`` a
-    list of ``{"layers": [(layer, shapes), ...]}``; each of a macro's
+    A pin is ``{"name", "direction", "use", "ports", "antenna"}``, its
+    ``"ports"`` a list of ``{"layers": [(layer, shapes), ...]}`` and its
+    ``"antenna"`` a list of ``(keyword, value, layer)`` in file order, one
+    per ``ANTENNAGATEAREA value [LAYER name]`` or ``ANTENNADIFFAREA value
+    [LAYER name]`` statement, ``layer`` being ``None`` without one. Each of a macro's
     ``"obs"`` is the same kind of block. A shape is ``("RECT", [x0, y0, x1,
     y1])`` or ``("POLYGON", [x, y, ...])`` in micrometres, each coordinate
     made by ``number`` from its text. Statements that carry no geometry or
-    identity (``VERSION``, ``SYMMETRY``, antenna areas) are skipped. Raises
+    identity (``VERSION``, ``SYMMETRY``) are skipped. Raises
     :class:`LefError` on text that does not nest: an unclosed block, an
-    ``END`` closing nothing that is open, a statement outside its block, or
-    a ``PATH`` or ``VIA`` where only a ``RECT`` or ``POLYGON`` is read. With
-    ``skip_obs`` the ``OBS`` statements are stepped over unread, and every
-    macro's ``"obs"`` stays empty."""
+    ``END`` closing nothing that is open, a statement outside its block, a
+    ``PATH`` or ``VIA`` where only a ``RECT`` or ``POLYGON`` is read, an
+    antenna statement outside a ``PIN`` or inside its ``PORT``, malformed,
+    or one of any other kind. With ``skip_obs`` the ``OBS`` statements are
+    stepped over unread, and every macro's ``"obs"`` stays empty."""
     macros: list[dict] = []
     macro = pin = section = None
     skipping = False
@@ -118,7 +127,7 @@ def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool 
         elif kw == "PIN":
             if macro is None or pin is not None or section is not None or len(words) != 2:
                 raise LefError(f"PIN {' '.join(words[1:])}: outside a MACRO, nested, or without one name")
-            pin = {"name": words[1], "direction": None, "use": None, "ports": []}
+            pin = {"name": words[1], "direction": None, "use": None, "ports": [], "antenna": []}
             macro["pins"].append(pin)
         elif kw in ("PORT", "OBS"):
             owner = pin if kw == "PORT" else macro
@@ -157,6 +166,14 @@ def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool 
             section["layers"][-1][1].append(("POLYGON", _numbers(words[1:], len(words) - 1, number)))
         elif kw in ("PATH", "VIA"):
             raise LefError(f"{kw}: not read, only RECT and POLYGON geometry is")
+        elif kw in ANTENNA:
+            if pin is None or section is not None:
+                raise LefError(f"{kw} outside a PIN, or inside its PORT")
+            if len(words) not in (2, 4) or (len(words) == 4 and words[2].upper() != "LAYER"):
+                raise LefError(f"{' '.join(words)}: expected {kw} value [LAYER name]")
+            pin["antenna"].append((kw, _numbers([words[1]], 1, number)[0], words[3] if len(words) == 4 else None))
+        elif kw.startswith("ANTENNA"):
+            raise LefError(f"{kw}: not read, only {' and '.join(ANTENNA)} are")
         elif kw in ("DIRECTION", "USE"):
             if pin is None or section is not None or len(words) != 2:
                 raise LefError(f"{kw} outside a PIN")

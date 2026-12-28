@@ -36,6 +36,7 @@ sys.path.insert(0, str(LIB.parent / "macro-smoke"))
 sys.path.insert(0, str(LIB.parent / "macro-timing"))
 
 import klt_bench  # noqa: E402
+import record_markdown as rm  # noqa: E402
 import timing as mt  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
@@ -86,11 +87,6 @@ def resolved_levels(dk, rep):
             if "crossings" in m:
                 m["crossings"]["level"] = fractions[m["name"]] * corner["supply_v"]["vvdd"]
     return rep
-
-
-def full_words(dk, k_by_label, vdd, word):
-    """Every sampled cycle of `dk` returns `word` (the all-ones/all-zeros rail)."""
-    return {f"q{b}_op{k}": vdd if word >> b & 1 else 0.0 for k, o in enumerate(dk.ops) if o[6] is not None for b in range(32)}
 
 
 class GenTest(unittest.TestCase):
@@ -395,6 +391,25 @@ class PulseReuseTest(unittest.TestCase):
         lines[i] = lines[i].replace("| `ff/3.300V/-40C` |", "| ff/3.300V/-40C |")
         with self.assertRaisesRegex(ValueError, r"not a quoted label: 'ff/3\.300V/-40C'"):
             self.table_of(lines)
+
+    def test_record_headings_are_the_shared_ones(self):
+        """The record's table headers and section titles have one owner,
+        ``record_markdown`` (#1052): the renderer heads its CLK-to-Q,
+        transition and reused-width tables and its exercised-patterns and
+        reused-width sections with the very objects the Liberty generator
+        reads them by."""
+        for name in (
+            "CLKQ_HEAD",
+            "SLEW_HEAD",
+            "PULSE_REUSE_HEAD",
+            "PULSE_REUSE_SECTION",
+            "EXERCISED_SECTION",
+        ):
+            self.assertIs(getattr(mt, name), getattr(rm, name), name)
+        self.assertEqual(
+            ["| " + " | ".join(rm.PULSE_REUSE_HEAD) + " |", "|" + "---|" * len(rm.PULSE_REUSE_HEAD)],
+            self.table_of(self.pinned_lines())[:2],
+        )
 
 
 class GradeTest(unittest.TestCase):
@@ -844,6 +859,50 @@ class GradeTest(unittest.TestCase):
                         self.assertEqual(g["unmeasured"], unmeasured)
                         self.assertIn(f"paired={160 - unmeasured}/160 ambiguous=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
 
+    def test_slew_final_read_ends_at_the_request_stop(self):
+        """#1086: the transition grader reads its crossings through the delay
+        grader's window rule (`_window_hits`). A wrong-way 50 % crossing of
+        the final read is no edge of it after the request's transient stop;
+        exactly at the stop, which is inclusive, it makes that edge
+        ambiguous."""
+        dk, rep = self.slew_corner()
+        corner = rep["corners"][0]
+        q = next(m for m in corner["measurements"] if m["name"] == "q3_x")["crossings"]
+        stop = int(mt.klt_request(dk)["analysis"]["args"].split()[1].removesuffix("n")) * 1e-9
+        last = len(dk.ops) - 1
+        q["times"].append(stop + 0.01e-9)
+        q["edges"].append("fall")
+        self.assertEqual(mt.grade_slew(corner, dk)["status"], "PASS")
+        q["times"][-1] = stop
+        g = mt.grade_slew(corner, dk)
+        self.assertEqual((g["status"], g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), ("FAIL", 159, 1, 0, 0))
+        self.assertEqual(g["ambiguities"], [(last, 3, [(0.1, "rise", 3.75), (0.5, "rise", 4.0), (0.5, "fall", 19.95), (0.9, "rise", 4.25)])])
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 1)
+        self.assertIn(f"{dk.name} ambiguous cycle={last} Q[3] crossings=10%rise@+3.750ns,50%rise@+4.000ns,50%fall@+19.950ns,90%rise@+4.250ns", stdout.getvalue())
+
+    def test_edge_windows_exclude_both_clk_rises(self):
+        """#1086: one crossing rule (`_window_hits`) selects a read's
+        crossings for both edge graders, its own CLK rise and the next one
+        both exclusive. A wrong-way 50 % falling crossing of Q[3] in the
+        first timed read (a rise) is no read's exactly at either rise and
+        leaves a clean corner PASS -- through the stop rule alone
+        (`t <= window_end`) the next rise's would be the read's -- while
+        10 ps inside the window it is the read's and fails the corner."""
+        for corner_of, grade in ((self.clkq_corner, mt.grade_clkq), (self.slew_corner, mt.grade_slew)):
+            for bound, step in (("own rise", 0.01e-9), ("next rise", -0.01e-9)):
+                for inside in (False, True):
+                    with self.subTest(grader=grade.__name__, bound=bound, inside=inside):
+                        dk, rep = corner_of()
+                        corner = rep["corners"][0]
+                        measurements = {m["name"]: m for m in corner["measurements"]}
+                        read = mt.TIMED_FIRST
+                        rise = measurements["clk_x"]["crossings"]["times"][read + (bound == "next rise")]
+                        q = measurements["q3_x"]["crossings"]
+                        q["times"].append(rise + step if inside else rise)
+                        q["edges"].append("fall")
+                        self.assertEqual(grade(corner, dk)["status"], "FAIL" if inside else "PASS")
+
     def test_slew_bad_word_fails_even_with_paired_edges(self):
         dk, rep = self.slew_corner()
         c = rep["corners"][0]
@@ -920,18 +979,7 @@ class GradeTest(unittest.TestCase):
         return dk, stub_report(dk, [stub_corner("ss_125c_2.97v", vdd, values)])
 
     def test_single_pin_trial_verdicts(self):
-        dk0 = mt.deck_arc_a("r")
-        trials = {(t["kind"], t["off"]): t["result"] for t in dk0.trials}
-
-        def words(k, b):
-            hit = next(((kind, off) for (kind, off), r in trials.items() if r == k), None)
-            if hit is None:
-                return dk0.ops[k][6] >> b & 1  # every other sampled cycle returns its own word
-            kind, off = hit
-            captured = off <= 0.0 if kind == "setup" else off >= 0.25  # the modeled flop
-            return (mt.DATA_T if captured else mt.DATA_P) >> b & 1
-
-        dk, rep = self.arc_corner("arc_a_r", words)
+        dk, rep, _ = self.arc_a_read_corner()
         maps = mt.grade_arc(rep["corners"][0], dk)["maps"]
         self.assertEqual(maps[("A", "read", "setup")], {0.0: "PASS", 0.75: "FAIL"})
         self.assertEqual(mt.bracket_text(mt.fold(maps[("A", "read", "setup")], "setup"), "setup"), "-0.75 < T_su <= 0.00 ns")
@@ -970,18 +1018,7 @@ class GradeTest(unittest.TestCase):
         missed capture leaves the 1 it held. The modeled flop captures a
         falling `D` that arrives by +0.3 ns and a rising `D` that leaves no
         earlier than +0.4 ns."""
-        dk0 = mt.deck_arc_d_zero()
-        result = {t["kind"]: t["result"] for t in dk0.trials}
-
-        def words(k, b):
-            off = mt.BIT_OFFSETS[b]
-            if k == result["setup"]:
-                return 0 if off <= 0.3 else 1
-            if k == result["hold"]:
-                return 0 if off >= 0.4 else 1
-            return dk0.ops[k][6] >> b & 1
-
-        dk, rep = self.arc_corner("arc_d_zero", words)
+        dk, rep, _ = self.arc_d_zero_corner()
         g = mt.grade_arc(rep["corners"][0], dk)
         setup, hold = g["maps"][("D", mt.WRITE_ZERO, "setup")], g["maps"][("D", mt.WRITE_ZERO, "hold")]
         self.assertEqual(g["pre_bad"], 0)
@@ -1207,9 +1244,10 @@ class GradeTest(unittest.TestCase):
             self.assertTrue(all(v == "OPEN" for v in g["maps"][key].values()), name)
 
     def arc_a_read_corner(self):
-        """`arc_a_r` under a modeled flop (that of
-        `test_single_pin_trial_verdicts`): setup passes at 0 and fails at
-        +0.75 ns, hold the reverse."""
+        """`arc_a_r` under a modeled flop that captures `DATA_T` on a setup
+        trial at or before 0.0 ns and on a hold trial from +0.25 ns, and
+        otherwise keeps `DATA_P`: setup passes at 0 and fails at +0.75 ns,
+        hold the reverse. Every other sampled cycle returns its own word."""
         dk0 = mt.deck_arc_a("r")
         trials = {(t["kind"], t["off"]): t["result"] for t in dk0.trials}
 
@@ -1224,9 +1262,11 @@ class GradeTest(unittest.TestCase):
         return (*self.arc_corner("arc_a_r", words), trials)
 
     def arc_d_zero_corner(self):
-        """`arc_d_zero` under the modeled flop of
-        `test_write_zero_trial_passes_on_the_bits_that_read_back_zero`: the
-        setup sweep passes through +0.3 ns, the hold sweep from +0.4 ns."""
+        """`arc_d_zero` under a modeled flop that captures, per bit, on the
+        setup trial while the bit's offset is at most +0.3 ns and on the hold
+        trial from +0.4 ns, so a captured bit reads 0 where the word was
+        ones: the setup sweep passes through +0.3 ns, the hold sweep from
+        +0.4 ns."""
         dk0 = mt.deck_arc_d_zero()
         result = {t["kind"]: t["result"] for t in dk0.trials}
 

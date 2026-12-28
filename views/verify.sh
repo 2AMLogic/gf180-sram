@@ -15,6 +15,10 @@
 # LEF for OpenSTA. SKIP_LIBERTY_STA=1 skips only the OpenSTA read.
 # Step 8 uses python3 to check the committed route of one macro instance
 # (views/route/, issue #855). Run views/route/run.sh to regenerate the route.
+# The full macro's LEF is klt lef-abstract's output with the antenna areas
+# views/antenna.py measures on the GDS added to its signal pins (issue #1059,
+# spec/antenna-decision.md): klt writes neither, so the committed LEF is
+# compared with the two-step result, not with klt's file alone.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -75,9 +79,10 @@ EOF
 
 # klt socket-check + klt lef-abstract of one committed view, each re-run and
 # the LEF compared byte for byte. The descriptor itself was regenerated in
-# step 1.
-check_view() { # step name gds pin_count
-  local step=$1 name=$2 gds=$3 pins=$4
+# step 1. A fifth argument names the GDS whose pin nets' antenna areas
+# views/antenna.py adds to the signal pins before the comparison.
+check_view() { # step name gds pin_count [antenna_gds]
+  local step=$1 name=$2 gds=$3 pins=$4 antenna_gds=${5:-}
   local socket="views/$name.socket.json" lef="views/$name.lef"
 
   hr "$step. $name: klt socket-check (released klt $KLT_VERSION)"
@@ -102,12 +107,19 @@ check_view() { # step name gds pin_count
     -o "$WORK/$name.regen.lef" > "$WORK/$name.lef-abstract.json"
   echo "wrote $WORK/$name.regen.lef"
   require_abstract_verdicts "$WORK/$name.lef-abstract.json" "$name"
+  local expected="$WORK/$name.regen.lef"
+  if [[ -n "$antenna_gds" ]]; then
+    # klt lef-abstract writes no antenna statement (klayout-tools#11330);
+    # the repo step adds the areas measured on the GDS
+    $PY views/antenna.py --lef "$expected" --gds "$antenna_gds" -o "$WORK/$name.antenna.lef"
+    expected="$WORK/$name.antenna.lef"
+  fi
 
-  if diff -q "$WORK/$name.regen.lef" "$lef" >/dev/null; then
+  if diff -q "$expected" "$lef" >/dev/null; then
     echo "PASS: regenerated LEF is byte-identical to the committed $lef"
   else
     echo "FAIL: regenerated LEF differs from the committed $lef"
-    diff "$WORK/$name.regen.lef" "$lef" | head -60
+    diff "$expected" "$lef" | head -60
     exit 1
   fi
 }
@@ -129,14 +141,17 @@ for name in "$ARRAY" "$MACRO"; do
 done
 
 check_view 2 "$ARRAY" layout/sram_256x32/sram_256x32_array.gds 322
-check_view 3 "$MACRO" layout/macro/sram_256x32.gds 109
+check_view 3 "$MACRO" layout/macro/sram_256x32.gds 109 layout/macro/sram_256x32.gds
 
 hr "4. $MACRO: the LEF against the GDS, the #198 pin list and the model (views/check_lef.py)"
 # Independently compare the delivered FOREIGN offset with the GDS lower-left,
 # the pin set with the ratified interface, each DIRECTION against
-# views/sram_256x32.v, and every PIN + OBS coordinate against the drawn metal
-# with the GDS origin subtracted. No PDK.
-$PY views/check_lef.py
+# views/sram_256x32.v, every PIN + OBS coordinate against the drawn metal
+# with the GDS origin subtracted, and each signal pin's ANTENNAGATEAREA and
+# ANTENNADIFFAREA with the area measured on the GDS; --controls then requires
+# the antenna check to report a gate area 0.01 um^2 off, a missing diffusion
+# area and a statement on VDD. No PDK.
+$PY views/check_lef.py --controls
 
 hr "5. $MACRO: the committed reports carry the verdicts just regenerated"
 # The two reports under views/reports/ carry host-specific provenance (klt and

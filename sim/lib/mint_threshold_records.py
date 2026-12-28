@@ -94,29 +94,37 @@ def ci_of(fit, name):
     return ci(box.get("lower"), box.get("upper"))
 
 
-def fit_cells(report, corner_id):
-    """`(fit, n_samples, errored)` for one corner of a `klt yield-threshold`
-    JSON report, or three `None`s when the corner is absent."""
+def report_row(report, corner_id):
+    """The first corner row of a `klt yield-threshold` JSON report named
+    `corner_id`, or `None` when the corner is absent."""
     for c in report.get("corners", []):
         if c["name"] == corner_id:
-            return (
-                c.get("fit") or {},
-                c.get("n_samples"),
-                (c.get("excluded") or {}).get("errored"),
-            )
-    return None, None, None
+            return c
+    return None
+
+
+def fit_cells(row):
+    """`(fit, n_samples, errored)` for one report corner row: an empty fit
+    where the row carries none, three `None`s where the row is absent."""
+    if row is None:
+        return None, None, None
+    return (
+        row.get("fit") or {},
+        row.get("n_samples"),
+        (row.get("excluded") or {}).get("errored"),
+    )
 
 
 def fit_status(fit):
     return fit.get("status") if fit else "not collected"
 
 
-def gof_p(report, corner_id):
-    for c in report.get("corners", []):
-        if c["name"] == corner_id:
-            g = c.get("goodness_of_fit") or {}
-            return g.get("p_value")
-    return None
+def gof_p(row):
+    """The Pearson goodness-of-fit p-value of one report corner row, `None`
+    where the row or its p-value is absent."""
+    if row is None:
+        return None
+    return (row.get("goodness_of_fit") or {}).get("p_value")
 
 
 def intervals_disjoint(first, second):
@@ -351,9 +359,11 @@ def mint(
             det_rows.append(f"| `{cid}` | not collected | - | - | - |")
             nc_rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - |")
             continue
-        mm_fit, mm_n, mm_err = fit_cells(reports["mm"], cid)
-        nc_fit, nc_n, nc_err = fit_cells(reports["nc"], cid)
+        mm_row, nc_row = report_row(reports["mm"], cid), report_row(reports["nc"], cid)
+        mm_fit, mm_n, mm_err = fit_cells(mm_row)
+        nc_fit, nc_n, nc_err = fit_cells(nc_row)
         verdict, ratio = control_verdict(mm_fit, nc_fit)
+        mm_p = gof_p(mm_row)
         pattern, unanimous, n_levels = determinism(c)
         det_ok = n_levels > 0 and unanimous == n_levels
         n_mm = sum(len(lv["samples"]) for lv in c["kinds"].get("mm", {}).get("levels", []))
@@ -364,7 +374,7 @@ def mint(
             "n_fit": mm_n,
             "n_errored": mm_err,
             "fit": mm_fit,
-            "goodness_of_fit_p": gof_p(reports["mm"], cid),
+            "goodness_of_fit_p": mm_p,
             "determinism_control": {
                 "pattern": pattern,
                 "unanimous_levels": unanimous,
@@ -386,7 +396,7 @@ def mint(
             rows.append(
                 f"| `{cid}` | {mm_n} | {mm_err} | {fmt(mm_fit.get('mu'))} | {ci_of(mm_fit, 'mu_ci')} "
                 f"| {fmt(mm_fit.get('sigma'))} | {ci_of(mm_fit, 'sigma_ci')} "
-                f"| {mm_fit.get('status')} | {fmt(gof_p(reports['mm'], cid), 3)} "
+                f"| {mm_fit.get('status')} | {fmt(mm_p, 3)} "
                 f"| {control_text(verdict, ratio)} |"
             )
         det_rows.append(

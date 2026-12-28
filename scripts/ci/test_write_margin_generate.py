@@ -38,7 +38,6 @@ Run: python3 scripts/ci/test_write_margin_generate.py   (or via `npm run test`)
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -47,7 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fixture_dir import exec_capable_dir  # noqa: E402
+from fixture_dir import StubToolCase  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 RUNNER = "sim/pex/write-margin/generate.sh"
@@ -152,11 +151,9 @@ printf '{"tool": "dut/generate.sh", "argv": []}\\n' >> "$WM_LOG"
 '''
 
 
-class Scratch(unittest.TestCase):
+class Scratch(StubToolCase):
     def setUp(self):
-        tmp = exec_capable_dir("test_write_margin_generate", "wm-generate.", "the runner")
-        self.addCleanup(shutil.rmtree, tmp, True)
-        self.tree = tmp / "tree"
+        self.set_up_tree("test_write_margin_generate", "wm-generate.", "the runner")
         self.gen = self.tree / RUNNER
         self.gen.parent.mkdir(parents=True)
         shutil.copyfile(REPO / RUNNER, self.gen)
@@ -165,24 +162,10 @@ class Scratch(unittest.TestCase):
         dut.parent.mkdir(parents=True)
         dut.write_text(DUT_STUB)
         dut.chmod(0o755)
-        self.bin = tmp / "bin"
-        self.bin.mkdir()
-        stub = STUB.replace("{python}", sys.executable).replace(
-            "{ids}", json.dumps(RECORD_IDS))
-        for name in ("klt", "python3"):
-            (self.bin / name).write_text(stub)
-            (self.bin / name).chmod(0o755)
-        self.log = tmp / "calls.log"
-        self.log.write_text("")
-        subprocess.run([str(self.bin / "klt"), "probe"], env=self.env(), capture_output=True)
-        self.assertEqual(self.calls(), [{"tool": "klt", "argv": ["probe"]}],
-                         "the klt stub did not execute from the fixture directory; "
-                         "a PATH lookup would reach the real tool")
+        self.install_stubs(STUB.replace("{ids}", json.dumps(RECORD_IDS)), ("klt", "python3"))
 
     def env(self, **scenario):
-        env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
-        env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
-        env["TMPDIR"] = str(self.tree.parent)
+        env = super().env()
         env["WM_LOG"] = str(self.log)
         env.update({f"WM_{key}": value for key, value in scenario.items()})
         return env
@@ -191,12 +174,6 @@ class Scratch(unittest.TestCase):
         self.log.write_text("")
         return subprocess.run([str(self.gen)], cwd=self.tree.parent, env=self.env(**scenario),
                               capture_output=True, text=True, timeout=60)
-
-    def records(self):
-        return [json.loads(line) for line in self.log.read_text().splitlines()]
-
-    def calls(self):
-        return [rec for rec in self.records() if "tool" in rec]
 
     def python_calls_to(self, script):
         return [call["argv"] for call in self.calls()

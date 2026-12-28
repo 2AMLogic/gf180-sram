@@ -169,6 +169,9 @@ from layout.periphery.engine import (  # noqa: E402
     to_cell,
 )
 
+N_SLICES = 32
+MAX_BUMP = 6
+
 # ---------------------------------------------------------------------------
 # Rails, ties, wells, implants (full slice width -- the engine's Plan /
 # draw_plan draw these per strip for the blocks whose rails do not span the
@@ -348,10 +351,10 @@ def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
     return ctx, height
 
 
-def build_cell(kind: str, max_bump: int = 6):
+def build_cell(kind: str):
     builder = build_precharge if kind == "precharge_slice" else build_io
     last = None
-    for bump in range(max_bump + 1):
+    for bump in range(MAX_BUMP + 1):
         ctx, height = builder(bump)
         try:
             route(ctx, kind)
@@ -364,11 +367,11 @@ def build_cell(kind: str, max_bump: int = 6):
     raise last
 
 
-def make_band(layout: kdb.Layout, slice_cell: kdb.Cell, name: str, n: int = 32) -> kdb.Cell:
+def make_band(layout: kdb.Layout, slice_cell: kdb.Cell, name: str) -> kdb.Cell:
     top = layout.create_cell(name)
     top.insert(
         kdb.CellInstArray(
-            slice_cell.cell_index(), kdb.Trans(0, 0), kdb.Vector(nm(SLICE_W), 0), kdb.Vector(0, 0), n, 1
+            slice_cell.cell_index(), kdb.Trans(0, 0), kdb.Vector(nm(SLICE_W), 0), kdb.Vector(0, 0), N_SLICES, 1
         )
     )
     return top
@@ -383,7 +386,7 @@ def check_bitline_seams(layout: kdb.Layout, top: kdb.Cell, x_off: int, arr_h: in
     li = layout.layer(*L_METAL1)
     checked = 0
     for seam_y, label in ((0, "io_band/array"), (arr_h, "array/precharge_band")):
-        for i in range(32):
+        for i in range(N_SLICES):
             for s in range(4):
                 for x_um in (_bl_x(s), _blb_x(s)):
                     x = x_off + i * nm(SLICE_W) + nm(x_um)

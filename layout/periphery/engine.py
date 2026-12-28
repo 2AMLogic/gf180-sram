@@ -223,6 +223,7 @@ _STEP = {  # (layer, horizontal?) -> cost
 }
 VIA_COST = 5.0
 LAYER_HALF = (HPAD, HWIRE, HWIRE)  # conservative node half-extent per layer
+ROUTE_TRIES = 40
 
 
 def _gap(a, b) -> float:
@@ -421,11 +422,11 @@ class Router:
                     for n in t:
                         self.owner[n] = net
 
-    def route_all(self, nets: list[str], tries: int = 40) -> list[str]:
+    def route_all(self, nets: list[str]) -> list[str]:
         """Route ``nets``; on failure re-order (failed first) and retry."""
         order = list(nets)
         failed: list[str] = []
-        for _ in range(tries):
+        for _ in range(ROUTE_TRIES):
             self.reset_routes()
             failed = []
             for net in order:

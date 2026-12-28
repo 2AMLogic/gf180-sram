@@ -45,7 +45,7 @@ def discover_test_scripts(root: Path) -> list[Path]:
     return scripts
 
 
-def run_test_scripts(root: Path, python: str = sys.executable) -> int:
+def run_test_scripts(root: Path) -> int:
     print(BANNER, flush=True)
     try:
         scripts = discover_test_scripts(root)
@@ -56,7 +56,7 @@ def run_test_scripts(root: Path, python: str = sys.executable) -> int:
     for script in scripts:
         rel = script.relative_to(root).as_posix()
         print(f"==> {rel}", flush=True)
-        proc = subprocess.run([python, rel], cwd=root, check=False)
+        proc = subprocess.run([sys.executable, rel], cwd=root, check=False)
         if proc.returncode != 0:
             return proc.returncode if proc.returncode > 0 else 128 - proc.returncode
     return 0

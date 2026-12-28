@@ -23,16 +23,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter as da  # noqa: E402
 import run_mc_campaign as mc  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
+from checks import check, run  # noqa: E402
 
 REPO = da.REPO_ROOT
-FAILURES = []
 LEVELS = tc.parse_levels(["-0.10", "0.20", "0.35"])
 CORNERS = ["tt:25:3.30", "ss:125:2.97"]
-
-
-def check(name, cond, detail=""):
-    if not cond:
-        FAILURES.append(f"{name}: {detail}")
 
 
 def _cli(*argv):
@@ -725,31 +720,5 @@ def test_merge_reductions():
             pass
 
 
-def main():
-    for t in (
-        test_levels_rule,
-        test_plan_identity,
-        test_build_stages_stimulus,
-        test_outcome_from_log,
-        test_reduce_recorded,
-        test_reduce_fails_closed,
-        test_failed_unit_preserves_diagnostic,
-        test_executed_pdk,
-        test_report_bound_to_request,
-        test_redacted_outdir,
-        test_worker_spiceinit,
-        test_merge_refuses_other_provenance,
-        test_merge_reductions,
-    ):
-        t()
-    if FAILURES:
-        for f in FAILURES[:10]:
-            print("FAIL", f)
-        print(f"{len(FAILURES)} failure(s)")
-        return 1
-    print("test_threshold_campaign: all checks passed")
-    return 0
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run(globals()))
