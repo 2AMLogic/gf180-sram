@@ -26,14 +26,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import deck_adapter as da  # noqa: E402
+from checks import check, run  # noqa: E402
 
 REPO = da.REPO_ROOT
-FAILURES = []
-
-
-def check(name, cond, detail=""):
-    if not cond:
-        FAILURES.append(f"{name}: {detail}")
 
 
 def test_corner_matrix():
@@ -1590,33 +1585,5 @@ def test_redacted_outdir():
         check("reduce_mc_report reads a string outdir", res["overall"] == "recorded", str(res["coverage_errors"]))
 
 
-def main():
-    for t in (test_corner_matrix, test_corner_inc_shape,
-              test_build_all_families, test_legacy_families_unchanged_requests,
-              test_pex_family_staging, test_deck_source_freezes_deck, test_klt_accepts_requests,
-              test_reducer_direct, test_reducer_snm,
-              test_bounded_corner_selection, test_bounded_reduce_scopes_coverage,
-              test_coverage_check_indexed_diagnostics,
-              test_mc_seed_pins, test_mc_build_identity, test_mc_corners_metadata_from_plan,
-              test_mc_staged_dut_read_once,
-              test_mc_mode_derived_from_family,
-              test_mc_mode_contract, test_mc_n1_and_guard,
-              test_mc_rejects_deterministic_only_families, test_mc_reduce_shapes,
-              test_snm_sweep_grading_shared_with_cli,
-              test_snm_decode_error_keeps_caller_diagnostics,
-              test_mc_reduce_fails_closed, test_mc_paired_streams_unopened,
-              test_unit_stream_containment,
-              test_spiceinit_staged_in_requests, test_spiceinit_cli_matches_constant,
-              test_redacted_outdir):
-        t()
-    if FAILURES:
-        for f in FAILURES[:10]:
-            print("FAIL", f)
-        print(f"{len(FAILURES)} failure(s)")
-        return 1
-    print("test_deck_adapter: all checks passed")
-    return 0
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run(globals()))

@@ -91,11 +91,23 @@ count and `DuplicateCornerError` the one refusal. The count is over the
 joins on: a grader keyed by label must refuse exactly the repeats that would
 collide in its own map.
 
+The edge a stimulus carries is handed out too (#1042). Four benches write a
+0..1 input as a `PWL(...)` source -- a point pair wherever the value changes
+-- and each held its own copy of that loop: macro-smoke changing an input at
+`edge(i) - SETUP`, min-clock-pulse at its derived period and setup,
+clock-pattern at a per-cycle rise less its setup, and macro-timing from the
+`(time, level)` breakpoints `signals()` had already timed. The first three
+differed only in how they named the change time. `pwl` is the fourth form,
+breakpoints in with the ramp time as an argument: a bench keeps its own time
+arithmetic and only the format of the edge is shared, so the four benches'
+committed decks regenerate byte for byte through it.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
     base_request(netlist, tran_args, measurements)  # the request skeleton
     q_probes(samples)                               # the FIND v(Q[b]) emitter
+    pwl(bps, trise)                                 # one 0..1 stimulus's PWL(...) value
     level(v, vdd)                                   # one measured sample's rail level
     read_word(bit_values, vdd)                      # one 32-bit word + counts
     grade_ops_corner(corner, ops)                   # one corner's OPS verdict
@@ -186,6 +198,28 @@ def q_probes(samples):
         for suffix, at in samples
         for b in range(_WORD_BITS)
     ]
+
+
+def pwl(bps: list[tuple[float, int]], trise: float) -> str:
+    """One 0..1 stimulus's `PWL(...)` value (#1042): the card text after the
+    nodes, from breakpoints the bench has already timed. `bps` is
+    `[(t_ns, 0/1), ...]` -- the level the signal holds from time zero, then
+    one entry per later point at which it may change. An entry repeating the
+    level held writes nothing; one changing it holds the old level to `t` and
+    reaches the new one at `t + trise`. The first entry's time is not read:
+    the card starts at 0.
+
+    Takes the times, not a bench's rule for them, so each of the four decks
+    that share it keeps its own arithmetic and the text it committed."""
+    pts = []
+    cur = bps[0][1]
+    pts.append(f"0 {cur}")
+    for t, v in bps[1:]:
+        if v != cur:
+            pts.append(f"{t:g}n {cur}")
+            pts.append(f"{t + trise:g}n {v}")
+            cur = v
+    return "PWL(" + " ".join(pts) + ")"
 
 
 def level(v: float, vdd: float) -> str:

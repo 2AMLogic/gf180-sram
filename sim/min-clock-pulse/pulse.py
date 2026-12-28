@@ -45,12 +45,12 @@ imported rather than copied (the `sim/access-power/access_power.py` pattern,
 #394): its `OPS` table, `FIRST_EDGE`/`TRISE` constants and
 the circuit body itself, `render_body()` (#837) -- same reduced two-row
 array, same 20 fF bit-line stand-in, same 7 sampled words, so results stay
-comparable with the 10/10 ns baseline. `pwl()` stays local because it
-threads the derived constants as arguments, and `gen_klt()` hands the body
-its banner, clock and stimulus. At (10, 10) the derived constants reproduce
-smoke.py's exactly (PERIOD 20, SAMPLE 9, SETUP 6), and the generated body is
-line-for-line its `tb_macro_write_read.klt.spice` (pinned by
-`sim/lib/test_min_clock_pulse.py`).
+comparable with the 10/10 ns baseline. The PWL loop itself is the shared
+`klt_bench.pwl` (#1042); this bench times its breakpoints from the derived
+constants, and `gen_klt()` hands the body its banner, clock and stimulus.
+At (10, 10) the derived constants reproduce smoke.py's exactly (PERIOD 20,
+SAMPLE 9, SETUP 6), and the generated body is line-for-line its
+`tb_macro_write_read.klt.spice` (pinned by `sim/lib/test_min_clock_pulse.py`).
 
 `check-klt` grades one variant's report per corner against that corner's own
 VDD (a bit is defined if within 20% of a rail); a variant passes a corner only
@@ -94,6 +94,7 @@ from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
     grade_ops_corner,
+    pwl,
     q_probes,
     refuse_repeated_corners,
 )
@@ -102,8 +103,8 @@ from klt_bench import (  # noqa: E402
 # imported, not copied (the sim/access-power/access_power.py pattern, #394):
 # smoke.py owns the `OPS` table, the timing constants and the circuit body
 # (`render_body()`, #837), so none of them can drift. Everything the sweep
-# varies stays local: `derived()` and `pwl()` below, and the banner, clock
-# and stimulus `gen_klt()` hands to that body.
+# varies stays local: `derived()` below, and the banner, clock and stimulus
+# `gen_klt()` hands to that body.
 from smoke import (  # noqa: E402  (path-injected import, as access_power.py does)
     FIRST_EDGE,
     OPS,
@@ -173,19 +174,6 @@ def edge(i: int, period: float) -> float:
     return FIRST_EDGE + period * i
 
 
-def pwl(values, period: float, setup: float, vdd="VDDC"):
-    """values: list of 0/1 per op -> PWL string, change at edge(i)-setup."""
-    pts = [f"0 {vdd if values[0] else 0}"]
-    prev = values[0]
-    for i, v in enumerate(values[1:], 1):
-        if v != prev:
-            t = edge(i, period) - setup
-            pts.append(f"{t:g}n {vdd if prev else 0}")
-            pts.append(f"{t + TRISE:g}n {vdd if v else 0}")
-            prev = v
-    return "PWL(" + " ".join(pts) + ")"
-
-
 def load_banner(load: str) -> list[str]:
     """The banner lines naming the deck's bit-line load."""
     if load == "20ff":
@@ -223,7 +211,8 @@ def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
         *load_banner(load),
     ]
     standin = standin_20ff if load == "20ff" else bl_load.standin_layout(bl_load.load_doc())
-    stimulus = {s: pwl(v, period, setup, "1") for s, v in op_bits(OPS).items()}
+    changes = [0.0] + [edge(i, period) - setup for i in range(1, len(OPS))]
+    stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
     return render_body(
         banner, stimulus, [edge(i, period) for i in range(len(OPS))], clk_high,
         standin=standin, dut_include=DUT_INCLUDE,

@@ -259,16 +259,19 @@ class CheckLef(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def check(self, text: str = LEF, **gds) -> list:
+    def _write_fixture(self, text: str, gds: dict) -> None:
+        """Write ``text`` as the LEF, and the GDS only when ``gds`` holds
+        overrides: with none the default GDS ``setUp`` wrote is kept."""
         Path(self.lef).write_text(text)
         if gds:
             write_gds(self.gds, **gds)
+
+    def check(self, text: str = LEF, **gds) -> list:
+        self._write_fixture(text, gds)
         return check_lef.check(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS)
 
     def validate(self, text: str = LEF, controls: bool = False, **gds) -> tuple:
-        Path(self.lef).write_text(text)
-        if gds:
-            write_gds(self.gds, **gds)
+        self._write_fixture(text, gds)
         return check_lef.validate(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS,
                                   controls=controls)
 
@@ -679,6 +682,19 @@ class Antenna(unittest.TestCase):
                 metal = areas[pin]["metal"][layer]
                 self.assertAlmostEqual(metal["area"], area)
                 self.assertAlmostEqual(metal["side"], side)
+
+    def test_a_layout_with_no_poly2_measures_no_gate(self):
+        boxes = {key: rects for key, rects in ANTENNA_BOXES.items() if key != (30, 0)}
+        write_gds(self.gds, boxes=boxes)
+        layout = antenna._read(self.gds)
+        self.assertIsNone(layout.find_layer(*antenna.DRAWN["poly2"]))
+        areas = antenna.measure(layout, top=TOP)
+        expected = {"A[0]": 0.36, "Q[0]": 0.0, "VDD": 0.0, "VSS": 0.0}
+        self.assertEqual(sorted(areas), sorted(expected))
+        for pin, diff in expected.items():
+            self.assertAlmostEqual(areas[pin]["gate"], 0.0, places=9, msg=pin)
+            self.assertAlmostEqual(areas[pin]["diff"], diff, places=9, msg=pin)
+        self.assertEqual(areas["Q[0]"]["metal"]["poly2"], {"area": 0.0, "side": 0.0})
 
     def test_the_statements_it_adds_are_the_ones_the_checker_reads(self):
         areas = antenna.measure(self.layout, top=TOP)

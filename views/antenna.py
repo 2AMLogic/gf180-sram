@@ -123,7 +123,8 @@ def measure(layout: kdb.Layout, *, top: str = TOP) -> dict[str, dict]:
 
     comp, poly, nplus, pplus, nwell = (drawn(n) for n in ("comp", "poly2", "nplus", "pplus", "nwell"))
     ncomp, pcomp = comp & nplus, comp & pplus
-    layers = {name: drawn(name) for name in ("poly2", "contact", "Metal1", "Via1", "Metal2", "Via2", "Metal3")}
+    layers = {"poly2": poly}
+    layers.update({name: drawn(name) for name in ("contact", "Metal1", "Via1", "Metal2", "Via2", "Metal3")})
     layers.update({
         "gate": poly & comp,
         "n_diode": (ncomp - poly) - nwell,

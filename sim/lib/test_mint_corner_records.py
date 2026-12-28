@@ -31,14 +31,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter as da  # noqa: E402
 import mint_corner_records as mcr  # noqa: E402
 import render_signoff_table as signoff  # noqa: E402
+from checks import check, run  # noqa: E402
 
 REPO = da.REPO_ROOT
-FAILURES = []
-
-
-def check(name, cond, detail=""):
-    if not cond:
-        FAILURES.append(f"{name}: {detail}")
 
 
 SCH_KEY = "pex-write-margin-schematic"
@@ -905,18 +900,5 @@ def test_mint_source_line_endings():
         restore_pdk(saved)
 
 
-def main() -> int:
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-    if FAILURES:
-        print(f"\n{len(FAILURES)} failure(s):")
-        for f in FAILURES:
-            print(f"  - {f}")
-        return 1
-    print("\nall mint_corner_records contract checks passed")
-    return 0
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run(globals()))

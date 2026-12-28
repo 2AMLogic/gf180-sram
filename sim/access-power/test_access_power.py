@@ -59,7 +59,7 @@ def corner(process, vdd, temp, q_write=RAW_Q_WRITE, q_read=RAW_Q_READ, word=EXPE
 
 def full_report():
     """A 27/27 report over the ratified matrix, every corner well-formed."""
-    return {"status": "pass", "corners": [corner(p, v, t) for p, v, t in ap.expected_corners()]}
+    return {"status": "pass", "corners": [corner(p, v, t) for p, v, t in ap.matrix_keys()]}
 
 
 def grade(report):
@@ -357,7 +357,7 @@ class TestGeneratorContract(unittest.TestCase):
         self.assertEqual(
             req["corners"]["temperature_c"], [int(t) for t in corner_matrix.TEMPS]
         )
-        self.assertEqual(len(ap.expected_corners()), 27)
+        self.assertEqual(len(ap.matrix_keys()), 27)
         names = [m["name"] for m in req["measurements"]]
         self.assertEqual(names[:2], ["q_write", "q_read"])
         self.assertEqual(len(names), 34)  # 2 integrals + 32 Q probes

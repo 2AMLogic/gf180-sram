@@ -43,19 +43,13 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402
 import mint_records  # noqa: E402
-
-FAILURES: list[str] = []
+from checks import check, report  # noqa: E402
 
 STUB_PDK = {
     "variant": "gf180mcuD", "version": "f6eeac7" + "0" * 33,
     "design_inc_rel": "libs.tech/ngspice/design.ngspice",
     "model_file_rel": "libs.tech/ngspice/sm141064.ngspice",
 }
-
-
-def check(name: str, cond: bool, detail: str = "") -> None:
-    if not cond:
-        FAILURES.append(f"{name}: {detail}")
 
 
 def canned_yield_json(measurement_name: str = "stub_v@tt_25c_3.30v") -> str:
@@ -523,13 +517,7 @@ def main() -> int:
         test_mc_identity_failures(tmp / "identity-failures")
         test_infra_accounted()
         test_mc_cli_claim_gating()
-    if FAILURES:
-        print(f"\n{len(FAILURES)} failure(s):")
-        for f in FAILURES:
-            print(f"  - {f}")
-        return 1
-    print("\nall mint_records contract checks passed")
-    return 0
+    return report(globals())
 
 
 if __name__ == "__main__":

@@ -11,8 +11,54 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-27
+
+- **PR #1093**: refactor: remove the unread REQUIRED_DECKS constant from views/gen_liberty.py
+- **PR #1089**: chore(loom): resync installed Loom to v0.20.192
+- **Issue #1092** (closed): Remove the unread REQUIRED_DECKS constant from views/gen_liberty.py
+
 ### 2026-12-26
 
+- **PR #1087**: refactor(sim): time macro timing edges through one Q crossing-window filter
+- **PR #1085**: refactor(sim): reuse the selected nominal corner row in the threshold record minter
+- **PR #1083**: test(sim): reuse the modeled-flop helpers in the two macro timing trial tests
+- **PR #1081**: refactor: render Liberty corner metadata from the coverage entry
+- **PR #1080**: test(views): write the CheckLef LEF and GDS fixture in one helper
+- **PR #1079**: chore(loom): resync installed Loom to v0.20.187
+- **PR #1075**: refactor(sim): share the PWL stimulus loop through klt_bench.pwl
+- **PR #1076**: refactor(layout): remove the --skip-lint bypass from commit_report.py (#1026)
+- **PR #1074**: sim: retire the gen-variant generator for the finished #869 read-path diagnosis (#1029)
+- **Issue #1086** (closed): Use one Q crossing-window filter for delay and slew
+- **Issue #1084** (closed): Reuse the selected nominal corner row in the threshold record minter
+- **Issue #1082** (closed): Reuse the modeled-flop helpers in the two macro timing trial tests
+- **Issue #1078** (closed): Render Liberty corner metadata from the shipped coverage entry
+- **Issue #1077** (closed): Share LEF and GDS fixture writes between the two CheckLef test helpers
+- **Issue #1042** (closed): Build the sim benches' PWL source strings with one shared helper
+- **Issue #1026** (closed): Remove the --skip-lint bypass from commit_report.py, which only its tests use
+- **Issue #1029** (closed): Retire the gen-variant generator for the finished #869 read-path diagnosis, keeping its committed files
+- **PR #1072**: refactor(views): reuse the flattened Poly2 region in the antenna measurement
+- **PR #1069**: refactor(sim): share one check() and test runner across the sim/lib test scripts
+- **Issue #1070** (closed): Reuse the flattened Poly2 region in the macro antenna measurement
+- **Issue #1067** (closed): Share one check() and test runner across the six sim/lib test scripts that copy them
+- **PR #1068**: refactor(sim): read the access-power grader's corner matrix once
+- **PR #1065**: feat(views): carry the macro pins' antenna areas in the LEF, measured on the GDS (#1059)
+- **PR #1063**: refactor(sim): derive the clock-pattern grader's expected wl_en names once per report
+- **PR #1064**: refactor: drop four optional parameters that no caller passes
+- **PR #1060**: test(sim): discover tests by name in test_mint_corner_records.py (#1057)
+- **PR #1056**: refactor(sim): define the timing record's table headings once for its renderer and the Liberty generator
+- **PR #1054**: refactor: share the klt stub fixture across runner tests
+- **PR #1051**: chore(loom): resync installed Loom to v0.20.186
+- **PR #1050**: refactor(sim): read each clock-pulse sweep report once in grade-set
+- **PR #1047**: refactor: share one streaming SHA-256 reader between the artifact store and the manifest checker
+- **Issue #1066** (closed): Reuse one matrix_keys() result for access-power grading and the corner total
+- **Issue #1059** (closed): sram_256x32.lef carries no ANTENNA statements, so a router cannot check or repair antenna on nets that reach the macro
+- **Issue #1055** (closed): Reuse the clock-pattern probe names across report corners
+- **Issue #1062** (closed): Drop four optional parameters that no caller passes (init_words, route_all, pin_of, Cell)
+- **Issue #1057** (closed): Run the skipped corner_logs_to test by discovering tests in test_mint_corner_records.py
+- **Issue #1052** (closed): Define the timing-record table headers once for the renderer and the Liberty generator
+- **Issue #1044** (closed): Share the stub-tool scaffolding among the three runner control-flow suites
+- **Issue #1049** (closed): Read each clock-pulse sweep report once
+- **Issue #1045** (closed): Reuse the artifact store’s streaming SHA-256 loop in the manifest checker
 - **PR #1046**: refactor(sim): share the repeated corner-ID guard between the clock graders
 - **Issue #1043** (closed): Share the duplicate corner-ID guard between the two clock graders
 
@@ -761,10 +807,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #280**: signoff: cite artifact-anchored generic wrappers for T1 items 1, 9, 10
 - **Issue #277** (closed): Signoff items 1, 9, 10 unmet (wrong_kind) under klt 0.8.0
 - **Issue #278** (closed): Publish full-macro LEF/GDS (and Liberty) for the 1RW 256x32 pin list
-
-### 2026-10-27
-
-- **PR #276**: chore: bump pinned klayout-tools to 0.8.0 and re-grade signoff
-- **Issue #275** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
-- **PR #174**: feat(sim): pin open_pdks f6eeac7 and reject mismatched PDK trees
 
