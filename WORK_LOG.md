@@ -13,6 +13,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-28
 
+- **PR #1101**: chore(loom): resync installed Loom to v0.20.196
 - **PR #1039**: feat: measured input pin capacitance in the Liberty views (#1014)
 - **Issue #1014** (closed): Measure input pin capacitance and write it into the 27 Liberty views
 - **Issue #1096** (closed): Document why the CLK pulse-width header change refreshes routed evidence
