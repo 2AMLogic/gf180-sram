@@ -11,6 +11,13 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-28
+
+- **PR #1101**: chore(loom): resync installed Loom to v0.20.196
+- **PR #1039**: feat: measured input pin capacitance in the Liberty views (#1014)
+- **Issue #1014** (closed): Measure input pin capacitance and write it into the 27 Liberty views
+- **Issue #1096** (closed): Document why the CLK pulse-width header change refreshes routed evidence
+
 ### 2026-12-27
 
 - **PR #1093**: refactor: remove the unread REQUIRED_DECKS constant from views/gen_liberty.py
@@ -799,12 +806,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **Issue #287** (closed): Signoff scripts default repo root to parents[2], wrong if relocated deeper than sim/lib/
 - **PR #283**: ci: add drift check for tracked generated array schematics
 - **Issue #274** (closed): Stop tracking generated array schematics (sram_256x32_array.sch, sram_64x128_array.sch): ~180k lines of regenerable output
-
-### 2026-10-28
-
-- **PR #286**: feat(signoff): bind array GDS to T1 item 2 via generic layout envelope
-- **Issue #284** (closed): T1 item 2 (layout): replace the DRC-report placeholder with an artifact-anchored envelope binding sram_256x32_array.gds
-- **PR #280**: signoff: cite artifact-anchored generic wrappers for T1 items 1, 9, 10
-- **Issue #277** (closed): Signoff items 1, 9, 10 unmet (wrong_kind) under klt 0.8.0
-- **Issue #278** (closed): Publish full-macro LEF/GDS (and Liberty) for the 1RW 256x32 pin list
 
