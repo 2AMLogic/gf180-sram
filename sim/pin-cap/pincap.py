@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -39,7 +38,7 @@ from klt_bench import (  # noqa: E402
     matrix_keys,
     measurement_values,
 )
-from smoke import BL_STANDIN_FF, TRISE, reduced_array, standin_20ff  # noqa: E402
+from smoke import BL_STANDIN_FF, TRISE, reduced_array  # noqa: E402
 
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
@@ -115,14 +114,7 @@ def body(variant: str) -> str:
         w(f".param {p}")
     w("VVDD VDD 0 DC 3.3")
     w("VVSS VSS 0 DC 0")
-    if variant == "empty":
-        pins = [f"WL{r}" for r in range(64)] + [n for p in range(128) for n in (f"BL{p}", f"BLB{p}")]
-        w(".subckt sram_64x128_array " + " ".join(pins) + " VDD VSS")
-        for p in range(128):
-            out.extend(standin_20ff(p, 64))
-        w(".ends")
-    else:
-        reduced_array(w)
+    reduced_array(w, ops=[] if variant == "empty" else None)
 
     def source(pin: str, card: str) -> None:
         n = net(pin)
