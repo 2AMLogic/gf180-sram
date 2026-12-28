@@ -203,7 +203,7 @@ TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
 D_ZERO_RECORD = "sim/macro-timing/records/20261222-123920-f385d44c.md"
 D_ZERO_DECK = "arc_d_zero"
 # Input pin capacitance (issue #1014): its own record and role.
-CAP_RECORD = "sim/pin-cap/records/20261225-173755-9b6b11a4.md"
+CAP_RECORD = "sim/pin-cap/records/20261228-034142-6c814211.md"
 CAP_PINS = ("A", "CEN", "GWEN", "D", "WEN")  # the data pins, the record's column order
 CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
 CAP_CLK_SECTION = "Device load of `CLK` (fF)"
