@@ -3,7 +3,9 @@
 **Status**: Proposed for ratification via PR approval (2AMLogic/2am#357 standing
 policy — the operator's PR approval is the ratification act; see
 "Ratification mechanism" below). Amended 2026-12-26 (issue #1010): see
-"Amendment 2026-12-26" for what changed against the #1009 text.
+"Amendment 2026-12-26" for what changed against the #1009 text. Amended
+2026-12-29 (issue #1104): the Liberty `min_pulse_width` values now state pairs
+recorded passing together; see "Amendment 2026-12-29".
 **Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
 bounds an integrator can design against"); its criteria 1 to 3 are not met
 **Amends**: nothing ratified. It states which measured values are the bound
@@ -45,19 +47,16 @@ off:**
   clean report says nothing about them (section 6).
 - **No minimum period.** No view states `min_period`, and this record supplies
   none. The consumer must supply one.
-- **Meeting both `min_pulse_width` tables at once is not shown to work at 9
-  of 27 corners.** Each table's number is the smallest width that passed with
-  the other phase at 10 ns, at the stand-in and at the layout-derived load;
-  a corner's high minimum together with its low minimum fails at 9 corners at
-  the layout-derived load (section 2). The joint limit is not expressible in
-  these views: each `min_pulse_width` entry checks one phase without regard to
-  the width of the other, and the header comment that records the failures is
-  not read by a timing tool.
+- **Only the stated `CLK` pair is shown, not every wider clock.** Each view's
+  two `min_pulse_width` values are one pair recorded passing with both phases
+  applied ("Amendment 2026-12-29"). The attribute implies that every wider
+  clock passes; only the clocks run are measured. The values are not the
+  per-phase minima at 9 of 27 corners, where those fail together (section 2).
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
-| `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in); the Liberty `min_pulse_width` `rise_constraint` of that corner |
-| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`; the Liberty `fall_constraint` |
+| `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in). The Liberty `rise_constraint` is at or above this width ("Amendment 2026-12-29") |
+| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`. The Liberty `fall_constraint` is at or above this width |
 | The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
 | The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures (section 3) | the two sweep records; the `sim/clk-pattern` record |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
@@ -89,10 +88,9 @@ FAIL; `records/20261222-123251-f385d44c.md` is the same table at the stand-in):
 
 This table gives each corner's minimum on each axis **separately**: the high
 minimum was found with `CLK` low at 10 ns, the low minimum with `CLK` high at
-10 ns. The Liberty views carry the same numbers as an unconditional
-`min_pulse_width` on `CLK` (8 / 6 ns in `sram_256x32__ss_125C_2v97.lib`). The
-tables still use the stand-in's record. Each view's header explains the
-separate sweeps and the combined-clock failures in section 2.
+10 ns. The Liberty views do not carry these numbers at the corners where they
+fail together: see "Amendment 2026-12-29" (10 / 6 ns in
+`sram_256x32__ss_125C_2v97.lib`).
 
 **The sweep's shape, which is the bound's shape.** High and low were swept
 separately, the other phase held at 10 ns: high in {4, 6, 8, 10, 12, 14} ns,
@@ -379,11 +377,27 @@ covers"):
   minimum clock pulse stays *recorded, no pass threshold*; no clock period,
   frequency or cycle time is ratified; `spec/write-pulse-width-decision.md`'s
   2 ns is unchanged.
-- The Liberty timing arcs and `min_pulse_width` tables. The tables still come
-  from the stand-in's record and equal the layout-derived load's sweep on
-  each axis alone.
+- The Liberty timing arcs and `min_pulse_width` tables. (The tables were
+  changed later, by issue #1104: "Amendment 2026-12-29".)
 - Any committed `sim/` record. Nothing measured before is re-read, relaxed or
   removed.
+
+## Amendment 2026-12-29 (issue #1104)
+
+The `min_pulse_width` group of each Liberty view now states a `CLK` high / low
+pair recorded **passing with both applied** at the layout-derived load, so
+that a timing tool is not given a combination measured to fail:
+
+- 18 corners: the corner's two per-phase minima (its `PASS` row in
+  `sim/clk-pattern/records/20261226-022308-4771ff4c.md`).
+- 8 corners: 8 ns / 6 ns, that record's run that fails only at
+  `ss/2.970V/125C`.
+- `ss/2.970V/125C`: 10 ns / 6 ns, the low-axis point of
+  `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`.
+
+This changes no measured value, ratified row or threshold, and adds no
+simulation. The per-phase minima of this record's tables stand as measured.
+`min_pulse_width` implies that every wider clock passes; that is not shown.
 
 ## Amendment 2026-12-26 (issue #1010)
 

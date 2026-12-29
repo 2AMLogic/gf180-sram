@@ -8,6 +8,7 @@
     "pulse_record": "sim/min-clock-pulse/records/20261222-123251-f385d44c.md",
     "d_zero_record": "sim/macro-timing/records/20261222-123920-f385d44c.md",
     "cap_record": "sim/pin-cap/records/20261228-034142-6c814211.md",
+    "pair_record": "sim/clk-pattern/records/20261226-022308-4771ff4c.md",
     "interface_decision": "spec/macro-interface-decision.md",
     "lef": "views/sram_256x32.lef"
   },
@@ -30,7 +31,7 @@
       "hold": "closed end of T_h (earliest passing departure)",
       "clk_to_q": "last 50 % crossing, slowest bit and read",
       "transition": "largest 10-90 % transition, slowest bit and read",
-      "pulse": "smallest swept width that passed (2 ns grid, 4 ns floor)"
+      "pulse": "a CLK high/low pair recorded passing with both applied (each tables[].pair.basis)"
     }
   },
   "cell": {
@@ -631,7 +632,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -657,7 +663,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -1313,7 +1324,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "4.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -1339,7 +1355,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "4.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -1995,7 +2016,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "4.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -2021,7 +2047,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "4.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -2677,7 +2708,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -2703,7 +2739,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -3359,7 +3400,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -3385,7 +3431,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -4041,7 +4092,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -4067,7 +4123,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -4719,11 +4780,16 @@
             false
           ],
           "values": [
-            "6.00"
+            "8.00"
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -4745,11 +4811,16 @@
             true
           ],
           "values": [
-            "4.00"
+            "6.00"
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -5405,7 +5476,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -5431,7 +5507,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -6087,7 +6168,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -6113,7 +6199,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -6769,7 +6860,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -6795,7 +6891,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -7451,7 +7552,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -7477,7 +7583,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -8133,7 +8244,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -8159,7 +8275,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -8811,11 +8932,16 @@
             false
           ],
           "values": [
-            "6.00"
+            "8.00"
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -8837,11 +8963,16 @@
             true
           ],
           "values": [
-            "4.00"
+            "6.00"
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -9497,7 +9628,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -9523,7 +9659,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -10179,7 +10320,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -10205,7 +10351,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -10861,7 +11012,12 @@
           ],
           "record": [
             "8 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -10883,11 +11039,16 @@
             true
           ],
           "values": [
-            "4.00"
+            "6.00"
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -11539,11 +11700,16 @@
             false
           ],
           "values": [
-            "6.00"
+            "8.00"
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -11565,11 +11731,16 @@
             true
           ],
           "values": [
-            "4.00"
+            "6.00"
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -12221,11 +12392,16 @@
             false
           ],
           "values": [
-            "6.00"
+            "8.00"
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -12247,11 +12423,16 @@
             true
           ],
           "values": [
-            "4.00"
+            "6.00"
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -12903,11 +13084,16 @@
             false
           ],
           "values": [
-            "6.00"
+            "8.00"
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -12929,11 +13115,16 @@
             true
           ],
           "values": [
-            "4.00"
+            "6.00"
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -13589,7 +13780,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -13615,7 +13811,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -14271,7 +14472,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -14297,7 +14503,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -14953,7 +15164,12 @@
           ],
           "record": [
             "8 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "8.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -14979,7 +15195,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "8.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -15631,11 +15852,16 @@
             false
           ],
           "values": [
-            "6.00"
+            "8.00"
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -15657,11 +15883,16 @@
             true
           ],
           "values": [
-            "4.00"
+            "6.00"
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -16317,7 +16548,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -16343,7 +16579,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "6.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -16995,11 +17236,16 @@
             false
           ],
           "values": [
-            "8.00"
+            "10.00"
           ],
           "record": [
             "8 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "sweep_point",
+            "high": "10.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -17025,7 +17271,12 @@
           ],
           "record": [
             "6 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "sweep_point",
+            "high": "10.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -17681,7 +17932,12 @@
           ],
           "record": [
             "8 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         },
         {
           "pin": "CLK",
@@ -17703,11 +17959,16 @@
             true
           ],
           "values": [
-            "4.00"
+            "6.00"
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "common_pair",
+            "high": "8.00",
+            "low": "6.00"
+          }
         }
       ],
       "unmeasured": [],
@@ -18363,7 +18624,12 @@
           ],
           "record": [
             "8 ns"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "8.00",
+            "low": "4.00"
+          }
         },
         {
           "pin": "CLK",
@@ -18389,7 +18655,12 @@
           ],
           "record": [
             "4 ns (grid floor)"
-          ]
+          ],
+          "pair": {
+            "basis": "stated_pair",
+            "high": "8.00",
+            "low": "4.00"
+          }
         }
       ],
       "unmeasured": [],

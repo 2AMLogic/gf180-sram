@@ -32,7 +32,8 @@ repo-relative, that both generators resolve their default from (#939): the
 timing renderer's reused width table and the Liberty generator's
 ``minimum_pulse_width`` tables are read from that one path, so a refreshed
 sweep moves both consumers with one edit and the generator's pulse-reuse
-equality check keeps holding between them.
+equality check keeps holding between them. (Which high / low pair a view
+states is chosen from ``sim/clk-pattern``'s record, issue #1104.)
 
 :data:`PULSE_RECORD_LAYOUT` pins the same sweep's record at the
 layout-derived bit-line load (#1010), which states the same widths (no row

@@ -158,13 +158,16 @@ Ratified spec and decision records for this block.
   out of scope and unchanged. No geometry, Liberty view or ratified value
   changes.
 - [`clock-pulse-bound-decision.md`](clock-pulse-bound-decision.md) —
-  for #1006, amended for #1010: states, for the macro as delivered, the
-  `CLK` high and low widths shown per corner (the `sim/min-clock-pulse`
-  records at the 20 fF stand-in and at the layout-derived bit-line load,
-  which the Liberty `min_pulse_width` tables carry) as a bound **each phase
-  alone, the other at 10 ns**; the two minimums applied together fail at 9
-  of 27 corners at the layout-derived load (`sim/clk-pattern`), so the pair
-  is not a bound there and 8 ns / 6 ns is no one bound for every corner. The
+  for #1006, amended for #1010 and #1104: states, for the macro as
+  delivered, the `CLK` high and low widths shown per corner (the
+  `sim/min-clock-pulse` records at the 20 fF stand-in and at the
+  layout-derived bit-line load) as a bound **each phase alone, the other at
+  10 ns**; the two minimums applied together fail at 9 of 27 corners at the
+  layout-derived load (`sim/clk-pattern`), so the pair is not a bound there
+  and 8 ns / 6 ns is no one bound for every corner. Since Amendment
+  2026-12-29 the Liberty `min_pulse_width` tables carry one pair per corner
+  recorded passing with both phases applied, not the per-phase minima at
+  those 9 corners; that every wider clock passes is not shown. The
   `wl_en` pulse at the stated pairs is at least 2 ns at every corner; the
   width at the row driver and wordline, where the write margin's 2 ns
   applies, is not measured. The cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
