@@ -5,7 +5,9 @@ policy — the operator's PR approval is the ratification act; see
 "Ratification mechanism" below). Amended 2026-12-26 (issue #1010): see
 "Amendment 2026-12-26" for what changed against the #1009 text. Amended
 2026-12-29 (issue #1104): the Liberty `min_pulse_width` values now state pairs
-recorded passing together; see "Amendment 2026-12-29".
+recorded passing together; see "Amendment 2026-12-29". Amended 2026-12-29
+(issue #1027): a demonstrated clock period is stated, and no minimum period is
+derived; see "Clock period".
 **Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
 bounds an integrator can design against"); its criteria 1 to 3 are not met
 **Amends**: nothing ratified. It states which measured values are the bound
@@ -45,8 +47,9 @@ off:**
   in hold, `WEN` rise in setup and `WEN` fall in hold.** The views are not
   signoff-usable for these four: a timing tool checks nothing there, so a
   clean report says nothing about them (section 6).
-- **No minimum period.** No view states `min_period`, and this record supplies
-  none. The consumer must supply one.
+- **No minimum period.** No view states `min_period`: the records do not
+  support one. A 20 ns clock is demonstrated at all 27 corners, which is not
+  a minimum ("Clock period").
 - **Only the stated `CLK` pair is shown, not every wider clock.** Each view's
   two `min_pulse_width` values are one pair recorded passing with both phases
   applied ("Amendment 2026-12-29"). The attribute implies that every wider
@@ -309,6 +312,60 @@ covers"):
   edge (3 ns at a 4 ns low) and hold through the following cycle.
 - Schematic level, nominal devices, no wire RC; not a Monte Carlo result.
 
+## Clock period
+
+*Added 2026-12-29 (issue #1027). It reads existing records and adds no
+simulation.*
+
+**Demonstrated: 10 ns high and 10 ns low (a 20 ns period), passing at all 27
+corners** at the layout-derived bit-line load
+(`sim/macro-smoke/records/20261222-033529-7051582.md`). This is a period that
+was run, **not the minimum period**. The record reports the seven expected
+words and states no clock; the clock is the stimulus: `V1CLK` in
+`sim/macro-smoke/testbench/tb_macro_write_read_blload.klt.spice`, and
+`PERIOD = 20.0`, `CLK_HIGH = 10.0` in `sim/macro-smoke/smoke.py`. The record
+itself claims no pulse width, cycle time or access time.
+
+Conditions of that run:
+
+- schematic netlist, at all 27 corners, with nominal devices;
+- reduced array (rows 0, 15 and 41 populated), with the layout-derived lumped
+  load on each bit line and **no bit-line series resistance**;
+- one data pattern sequence, written to and read from two addresses (`0xA7`,
+  `0x3C`);
+- `Q` sampled 9 ns after the edge (`SAMPLE`), inputs changing 6 ns before the
+  edge (`SETUP`), 0.1 ns ramps.
+
+**Shortest passing period among the clocks run.** Each row is one uniform
+clock that passed with both phases applied, at the same load:
+
+| `CLK` high / low | Period | Corners | Where it passed |
+|---|---|---|---|
+| 4 / 4 ns | 8 ns | 2: `ff/3.300V/-40C`, `ff/3.630V/-40C` | the pair record (section 2) |
+| 6 / 4 ns | 10 ns | the 14 other corners that pass their own 6 / 4 ns pair | the pair record |
+| 8 / 4 ns | 12 ns | 2: `ss/2.970V/25C`, `ss/3.630V/125C` | the pair record |
+| 8 / 6 ns | 14 ns | the 8 corners other than `ss/2.970V/125C` that fail their own pair | the pair record's all-corner run |
+| 10 / 6 ns | 16 ns | 1: `ss/2.970V/125C` | the low-axis run of the layout-load sweep record |
+
+**No minimum period is derived, at any corner.**
+
+- The shortest passing period is not bracketed. At the 9 corners that fail
+  their own pair, shorter combinations were never run (6 / 6 ns or 8 / 4 ns
+  where 6 / 4 ns fails, or 8 / 8 ns at `ss/2.970V/125C`). At the 18 corners
+  that pass their own pair, those are the two per-phase minima, but no width
+  below 4 ns was run, nor a width below a corner's minimum with the other
+  phase shorter than 10 ns. A shorter period is neither shown to work nor
+  shown to fail.
+- `min_period` says that every clock at or above the value works (with the
+  pulse widths met). Only the clocks listed above and in the two sweep records
+  were run, and the cause of the pair failures is not established
+  (section 3), so passing and failing clocks cannot be interpolated between.
+
+So the table above is **not** a table of minimum periods, and no Liberty view
+carries `min_period`. A view's two `min_pulse_width` values still imply a
+period equal to their sum, with the limit of "Amendment 2026-12-29". A minimum
+would need runs that sweep both phases together until each corner fails.
+
 ## Not covered
 
 - Any pair of both phases under 10 ns outside the runs in section 2.
@@ -325,8 +382,8 @@ covers"):
   normal cycles (section 5).
 - Post-layout timing: every number here is schematic-level on the reduced
   array.
-- A minimum period: no Liberty view states `min_period`, and this record
-  ratifies none. The consumer must supply one.
+- A minimum period: the records do not support one ("Clock period"), no
+  Liberty view states `min_period`, and this record ratifies none.
 - Setup/hold polarities listed above as unconstrained: the timing views are
   not signoff-usable for them.
 - `CLK` slew: every width is at one 0.1 ns ramp from an ideal source

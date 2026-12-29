@@ -117,8 +117,10 @@ measured, not extrapolated: #838 collected every ``Q`` bit's 10 % and 90 %
 crossing series on the CLK-to-Q deck's own circuit, stimulus and load, and
 ``rise_transition`` / ``fall_transition`` hold the record's own numbers at
 10-90 % of VDD. Nothing else is extrapolated: no
-``max_capacitance``, no ``min_period`` (no cycle time is ratified,
-``spec/macro-interface-decision.md``).
+``max_capacitance``, and no ``min_period``: the records support no minimum
+period at any corner (issue #1027, ``spec/clock-pulse-bound-decision.md``,
+"Clock period"), and no cycle time is ratified
+(``spec/macro-interface-decision.md``).
 
 ## Input pin capacitance (issue #1014)
 
@@ -1442,7 +1444,10 @@ def header_lines(
         f"bit. Record: {citations['cap_record']}.",
         load_paragraph,
         pair_paragraph,
-        "Not in this file because it was not measured: max_capacitance, min_period, any "
+        "Clock period (issue #1027): no min_period is written, because the records support no minimum "
+        "period. Demonstrated, not a minimum: 10 ns high / 10 ns low (20 ns), passing at all 27 corners at "
+        "the layout-derived bit-line load. See spec/clock-pulse-bound-decision.md.",
+        "Not in this file because it was not measured: max_capacitance, any "
         "power, and dependence on slew or load beyond the points above. The address trials "
         "moved A[0], A[1], A[3], A[4], A[7] as a group and each D / WEN bit supplied one grid offset, so "
         "bit-to-bit equivalence is not shown.",

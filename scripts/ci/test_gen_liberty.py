@@ -816,6 +816,22 @@ class GeneratorTest(Scratch):
                 self.assertEqual(header.count(gl.PULSE_RECORD_LAYOUT), 1)
                 self.assertLess(header.index(gl.PULSE_RECORD), header.index(gl.PULSE_RECORD_LAYOUT))
 
+    def test_no_view_states_a_minimum_period(self):
+        """The records support no minimum period (issue #1027): no view
+        carries ``min_period`` or a ``minimum_period`` timing type, and each
+        header says so and names the demonstrated clock as not a minimum."""
+        out = self.gen()
+        names = sorted((out / gl.LIB_SUBDIR).glob("*.lib"))
+        self.assertEqual(len(names), 27)
+        for path in names:
+            text = path.read_text(encoding="ascii")
+            body = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+            with self.subTest(corner=path.name):
+                self.assertNotRegex(body, r"min_period|minimum_period")
+                header = decoded_header(text)
+                self.assertIn("no min_period is written, because the records support no minimum period", header)
+                self.assertIn("Demonstrated, not a minimum: 10 ns high / 10 ns low (20 ns)", header)
+
     def test_the_load_statement_follows_the_selected_pulse_record(self):
         """``--pulse-record`` moves the header's bit-line load with it: the
         layout-load record is a source at its own load, never at 20 fF and

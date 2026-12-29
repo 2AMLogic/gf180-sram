@@ -56,6 +56,12 @@ byte-identical to the #1014 run, so the numbers below stand. The run record
 differs from the #1095 one in the Liberty view's and the place-and-route
 report's sha256 and in the wall times (58.6 s and 87.0 s).
 
+Issue #1027 added the clock-period statement to the Liberty header (comment
+text only) and ran the request again with the same klt and OpenROAD builds.
+The DEF and the DRC report are byte-identical to the #1014 run. The run record
+differs from the #1104 one in the Liberty view's and the place-and-route
+report's sha256 and in the wall times (57.8 s and 94.3 s).
+
 ## Verdict
 
 | | |
@@ -210,7 +216,7 @@ The last one is a staleness gate. The run record pins
 ```
 385e99f2590df8370b7ccbc9a1f7bcc7e2f0659329f8def7f36660c6e8a38787  views/sram_256x32.lef
 ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe  layout/macro/sram_256x32.gds
-97132153b59e0ff32a0bbacda87f4b3addc44fd866adc22470ea583e01fc8c4f  views/liberty/sram_256x32__tt_025C_3v30.lib
+f57ed093a95c38a4e00212be7c34c5f329c7009476fdab0cec03bd0a9be1df50  views/liberty/sram_256x32__tt_025C_3v30.lib
 ```
 
 and a change to any of them fails CI with "the route is stale, re-run
