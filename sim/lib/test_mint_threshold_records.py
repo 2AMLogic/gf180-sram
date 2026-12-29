@@ -131,6 +131,22 @@ def _reduced_and_request(td):
     return reduced, request
 
 
+def _mint(exp, reduced, klt, record_id="r", **kw):
+    mc = exp / "mc"
+    kw = {"timestamp": "t", "git_sha": "g", "author": "a", **kw}
+    return mt.mint(
+        reduced,
+        "sim/sa-offset",
+        mc / "yield-reports",
+        mc / "raw-logs" / record_id,
+        mc / "records",
+        mc / "samples",
+        record_id=record_id,
+        klt=str(klt),
+        **kw,
+    )
+
+
 def _mint_canned(td, reduced, reports, record_id="r"):
     """Mint with `klt yield-threshold` answering from `reports` by kind."""
     exp = Path(td) / "sim" / "sa-offset"
@@ -140,19 +156,7 @@ def _mint_canned(td, reduced, reports, record_id="r"):
         return reports[kind], f"text report for {report_stem}"
 
     with patch.object(mt, "run_yield_threshold", canned):
-        _rid, summary = mt.mint(
-            reduced,
-            "sim/sa-offset",
-            exp / "mc" / "yield-reports",
-            exp / "mc" / "raw-logs" / record_id,
-            exp / "mc" / "records",
-            exp / "mc" / "samples",
-            record_id=record_id,
-            timestamp="t",
-            git_sha="g",
-            author="a",
-            klt=str(_stub_klt(td)),
-        )
+        _rid, summary = _mint(exp, reduced, _stub_klt(td), record_id)
     return (exp / "mc" / "records" / f"{record_id}.md").read_text(), summary
 
 
@@ -207,19 +211,15 @@ def test_mint():
         os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
         Path(os.environ["KLT_CALLS"]).write_text("")
         exp = Path(td) / "sim" / "sa-offset"
-        rid, _summary = mt.mint(
+        rid, _summary = _mint(
+            exp,
             reduced,
-            "sim/sa-offset",
-            exp / "mc" / "yield-reports",
-            exp / "mc" / "raw-logs" / "20261221-000000-abc1234",
-            exp / "mc" / "records",
-            exp / "mc" / "samples",
-            record_id="20261221-000000-abc1234",
+            klt,
+            "20261221-000000-abc1234",
             timestamp="2026-12-21T00:00:00Z",
             git_sha="abc1234",
             expected_klt_ver="klt 0.0.0-stub",
             author="agent-builder",
-            klt=str(klt),
         )
         check("mint returns id", rid == "20261221-000000-abc1234")
         mc = exp / "mc"
@@ -309,19 +309,7 @@ def test_mint():
             s["yield_threshold_status"]["mm"] == "no limits declared, ok at 2/2 corners",
         )
         try:
-            mt.mint(
-                reduced,
-                "sim/sa-offset",
-                exp / "mc" / "yield-reports",
-                exp / "mc" / "raw-logs" / "20261221-000000-abc1234",
-                exp / "mc" / "records",
-                exp / "mc" / "samples",
-                record_id="20261221-000000-abc1234",
-                timestamp="t",
-                git_sha="g",
-                author="a",
-                klt=str(klt),
-            )
+            _mint(exp, reduced, klt, "20261221-000000-abc1234")
             check("refuse to re-mint an id", False, "accepted")
         except SystemExit:
             pass
@@ -351,19 +339,7 @@ def test_mint():
                 check("missing or wrong PDK refused before writing", "PDK" in str(e) and not dest.exists())
         reduced["overall"] = "OPEN"
         try:
-            mt.mint(
-                reduced,
-                "sim/sa-offset",
-                exp / "mc" / "yield-reports",
-                exp / "mc" / "raw-logs" / "x",
-                exp / "mc" / "records",
-                exp / "mc" / "samples",
-                record_id="x",
-                timestamp="t",
-                git_sha="g",
-                author="a",
-                klt=str(klt),
-            )
+            _mint(exp, reduced, klt, "x")
             check("refuse an OPEN reduction", False, "accepted")
         except SystemExit:
             pass
@@ -387,19 +363,7 @@ def test_mint_errored_draw():
                         error="engine timed out",
                     )
                 )
-        mt.mint(
-            reduced,
-            "sim/sa-offset",
-            exp / "mc" / "yield-reports",
-            exp / "mc" / "raw-logs" / "r",
-            exp / "mc" / "records",
-            exp / "mc" / "samples",
-            record_id="r",
-            timestamp="t",
-            git_sha="g",
-            author="a",
-            klt=str(klt),
-        )
+        _mint(exp, reduced, klt)
         check(
             "errored draw is a record, not an outcome",
             {"stimulus": 0.2, "status": "errored"}
@@ -416,19 +380,7 @@ def test_mint_absent_corner_and_undetected_control():
         exp = Path(td) / "sim" / "sa-offset"
         reduced["corners"] = reduced["corners"][:1]  # the other member never arrived
         merged = tc.merge_reductions([reduced])
-        mt.mint(
-            merged,
-            "sim/sa-offset",
-            exp / "mc" / "yield-reports",
-            exp / "mc" / "raw-logs" / "r",
-            exp / "mc" / "records",
-            exp / "mc" / "samples",
-            record_id="r",
-            timestamp="t",
-            git_sha="g",
-            author="a",
-            klt=str(klt),
-        )
+        _mint(exp, merged, klt)
         record = (exp / "mc/records/r.md").read_text()
         check("absent corner row", "| `ss_125c_3.63v` | not collected |" in record)
         check(
@@ -506,19 +458,7 @@ def test_mint_replays_only_the_corners_that_ran():
         os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
         reduced["corners"] = reduced["corners"][:1]
         exp = Path(td) / "sim" / "sa-offset"
-        _rid, summary = mt.mint(
-            reduced,
-            "sim/sa-offset",
-            exp / "mc" / "yield-reports",
-            exp / "mc" / "raw-logs" / "r",
-            exp / "mc" / "records",
-            exp / "mc" / "samples",
-            record_id="r",
-            timestamp="t",
-            git_sha="g",
-            author="a",
-            klt=str(_stub_klt(td)),
-        )
+        _rid, summary = _mint(exp, reduced, _stub_klt(td))
         ran = ["tt_25c_3.30v"]
         check("provenance corners", summary["provenance"]["corners"] == ran, summary["provenance"]["corners"])
         check("request corners", summary["request_meta"]["corners"] == ran)
