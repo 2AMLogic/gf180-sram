@@ -60,9 +60,14 @@ resistance is not modelled. Clock, stimulus and measurements are unchanged, and
 
 Each load has its own record: `20261222-123251-f385d44c` at the stand-in and
 `20261226-022307-4771ff4c` at the layout-derived load. At the 2 ns grid no row moved
-between the two (the Records table), so the Liberty `min_pulse_width` tables,
-which read the stand-in's record, carry the same numbers as the sweep at the
-layout's load.
+between the two (the Records table).
+
+These are per-phase minima, each found with the other phase at 10 ns, and they
+are **not usable together**: applied as a pair at the layout-derived load they
+fail at 9 of 27 corners (`sim/clk-pattern`). The Liberty `min_pulse_width`
+tables therefore state one pair per corner recorded passing together, which at
+those corners is not these minima (issue #1104; see "The `CLK` widths" in
+[`../../views/README.md`](../../views/README.md)).
 
 ## Grading
 

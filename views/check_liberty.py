@@ -171,6 +171,7 @@ PULSE_SECTION = "Result"
 # read, the one pair it ran at every corner and that variant's totals row.
 PAIR_HEAD = ["Corner", "stated pair (high, low)", "variant", "verdict"]
 COMMON_PAIR = (Decimal(8), Decimal(6))
+COMMON_VARIANT = "`h08_l06_blload`"
 _COMMON_TOTALS = re.compile(
     r"^\| `h08_l06_blload` \| 8 / 6 ns \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|", re.M
 )
@@ -560,7 +561,10 @@ def pair_record(path: Path) -> Pairs:
         m = re.fullmatch(r"(\d+) / (\d+) ns", cells[1])
         if not m or cells[3] not in ("**PASS**", "**FAIL**"):
             raise LibertyError(f"{path.name}: cannot read the CLK pair row {cells}")
-        rows[label] = ((Decimal(m.group(1)), Decimal(m.group(2))), cells[3].strip("*"))
+        pair = (Decimal(m.group(1)), Decimal(m.group(2)))
+        if pair == COMMON_PAIR and cells[2] != COMMON_VARIANT:
+            raise LibertyError(f"{path.name}: an 8 / 6 ns row is not from {COMMON_VARIANT}: {cells}")
+        rows[label] = (pair, cells[3].strip("*"))
     fails = {k for k, (p, v) in rows.items() if p == COMMON_PAIR and v == "FAIL"}
     totals = [tuple(map(int, t)) for t in _COMMON_TOTALS.findall(path.read_text())]
     known = totals == [(len(rows), len(rows) - len(fails), len(fails), 0)]

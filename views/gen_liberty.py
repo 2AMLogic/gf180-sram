@@ -794,6 +794,10 @@ def parse_pairs(path: Path) -> dict[str, dict]:
             raise RecordError(f"{where}: cannot read the row {row}")
         pair = (int(stated.group(1)), int(stated.group(2)))
         passed = row[3] == "**PASS**"
+        if pair == COMMON_PAIR and row[2] != COMMON_VARIANT:
+            raise RecordError(
+                f"{where}: a {COMMON_PAIR} row is not from {COMMON_VARIANT}: {row}"
+            )
         out[cid] = {"stated": pair, "passed": passed}
         if pair == COMMON_PAIR and not passed:
             common_fails.add(cid)

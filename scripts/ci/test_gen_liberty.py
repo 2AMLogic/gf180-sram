@@ -620,7 +620,7 @@ def view_pair(text: str) -> tuple[int, int]:
 def graded_fail() -> dict[str, set[tuple[int, int]]]:
     """``{view file name: pairs graded FAIL there}``, split from the pair
     record's own text through neither reader: the failing rows of its
-    per-corner table, and 8 / 6 ns where its Limits state that run fails."""
+    per-corner table."""
     out: dict[str, set[tuple[int, int]]] = {}
     for line in PAIR.read_text().splitlines():
         m = re.match(r"\| `(\w+)/([\d.]+)V/(-?\d+)C` \| (\d+) / (\d+) ns \|", line)
@@ -729,6 +729,15 @@ class ClkPairTest(Scratch):
         with self.assertRaisesRegex(gl.RecordError, "does not show which corners pass"):
             gl.parse_pairs(record)
         self.assertIsNone(cl.pair_record(record).common_fails)
+
+    def test_a_common_pair_row_from_another_variant_is_refused(self):
+        record = self.rewritten(
+            PAIR, [("| 8 / 6 ns | `h08_l06_blload` |", "| 8 / 6 ns | `h06_l04_blload` |")]
+        )
+        with self.assertRaisesRegex(gl.RecordError, "is not from"):
+            gl.parse_pairs(record)
+        with self.assertRaisesRegex(cl.LibertyError, "is not from"):
+            cl.pair_record(record)
 
 
 class GeneratorTest(Scratch):

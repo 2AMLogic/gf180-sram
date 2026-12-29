@@ -334,3 +334,14 @@ together fail at 9 of 27 corners at that load
 corners by clocks that do not work: meeting both tables at once is not a
 shown bound there. The tables are unchanged. What the sentence forbids still
 holds. No pin, width, corner or name changes.
+
+## Addendum 2026-12-29 — the Liberty `CLK` widths are pairs that passed together (issue #1104)
+
+The addendum above describes the `min_pulse_width` tables as they were then.
+Each view now states one `CLK` high / low pair recorded passing with both
+phases applied at the layout-derived load, so meeting both tables no longer
+asks for a combination measured to fail ("Amendment 2026-12-29" of
+`spec/clock-pulse-bound-decision.md` lists the pair per group of corners).
+`min_pulse_width` also implies that every wider clock passes; that is not
+shown. No pin, bus width, corner or name changes, and no minimum cycle time is
+ratified.

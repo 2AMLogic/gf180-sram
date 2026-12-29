@@ -49,6 +49,13 @@ differs in invocation and container ids, log paths and script hashes, and in
 nothing else; the run record differs in the Liberty view's and that report's
 sha256 and in the wall times (74.7 s and 152.9 s).
 
+Issue #1104 changed the `CLK` pulse-width statement in the Liberty header. The
+view this run links, `tt_025C_3v30`, keeps its 6 / 4 ns values. The request was
+run again with the same klt and OpenROAD builds. The DEF and the DRC report are
+byte-identical to the #1014 run, so the numbers below stand. The run record
+differs from the #1095 one in the Liberty view's and the place-and-route
+report's sha256 and in the wall times (58.6 s and 87.0 s).
+
 ## Verdict
 
 | | |
