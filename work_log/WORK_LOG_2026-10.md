@@ -2,6 +2,13 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-29
+
+- **PR #289**: fix(sim): find repo root by .git marker instead of parents[2]
+- **Issue #287** (closed): Signoff scripts default repo root to parents[2], wrong if relocated deeper than sim/lib/
+- **PR #283**: ci: add drift check for tracked generated array schematics
+- **Issue #274** (closed): Stop tracking generated array schematics (sram_256x32_array.sch, sram_64x128_array.sch): ~180k lines of regenerable output
+
 ### 2026-10-28
 
 - **PR #286**: feat(signoff): bind array GDS to T1 item 2 via generic layout envelope
