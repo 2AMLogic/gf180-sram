@@ -13,6 +13,9 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-28
 
+- **PR #1107**: chore(loom): resync installed Loom to v0.20.199
+- **PR #1106**: refactor(sim/pin-cap): build the empty-array control with reduced_array()
+- **Issue #1105** (closed): Build the pin-cap empty-array control with reduced_array() instead of a hand-written copy
 - **PR #1101**: chore(loom): resync installed Loom to v0.20.196
 - **PR #1039**: feat: measured input pin capacitance in the Liberty views (#1014)
 - **Issue #1014** (closed): Measure input pin capacitance and write it into the 27 Liberty views
@@ -799,11 +802,4 @@ by the Guide role's document maintenance phase. Newest entries first.
 ### 2026-10-31
 
 - **PR #296**: Bump Repo Skills 0.24.7 -> 0.25.1
-
-### 2026-10-29
-
-- **PR #289**: fix(sim): find repo root by .git marker instead of parents[2]
-- **Issue #287** (closed): Signoff scripts default repo root to parents[2], wrong if relocated deeper than sim/lib/
-- **PR #283**: ci: add drift check for tracked generated array schematics
-- **Issue #274** (closed): Stop tracking generated array schematics (sram_256x32_array.sch, sram_64x128_array.sch): ~180k lines of regenerable output
 
