@@ -94,6 +94,7 @@ from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
     grade_ops_corner,
+    print_variant_verdicts,
     pwl,
     q_probes,
     refuse_repeated_corners,
@@ -301,20 +302,7 @@ def check_klt(report) -> int:
         tag, verdicts = grade_report(report)
     except DuplicateCornerError as e:
         return e.print_errors()
-    fail = open_ = 0
-    for cid, v in verdicts.items():
-        fail += v["status"] == FAIL
-        open_ += v["status"] == OPEN
-        extra = f" words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']}"
-        if v["status"] == OPEN:
-            extra += f" klt_status={v['klt_status']}"
-        elif v["status"] == PASS:
-            extra += f" undefined_bits={v['undefined_bits']}"
-        print(f"RESULT: {cid} {tag} {v['status']} ({extra.strip()})")
-    print(
-        f"RESULT: {tag} = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'}"
-        f" over {len(verdicts)} corners"
-    )
+    fail, open_ = print_variant_verdicts(tag, verdicts)
     return 1 if fail else 2 if open_ else 0
 
 

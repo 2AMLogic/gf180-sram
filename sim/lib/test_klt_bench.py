@@ -778,5 +778,32 @@ class DuplicateCornerGuardTest(unittest.TestCase):
         )
 
 
+class PrintVariantVerdictsTest(unittest.TestCase):
+    """The one report printer of the clock graders (#1110): the full line text,
+    which the graders' own tests check only by prefix."""
+
+    def test_lines_and_counts(self):
+        base = {"words_bad": 1, "unmeasured_bits": 2, "undefined_bits": 3, "klt_status": "error"}
+        verdicts = {
+            "a": {**base, "status": "PASS", "wl": {"wlen_1": 1.5}},
+            "b": {**base, "status": "FAIL", "wl": {}},
+            "c": {**base, "status": "OPEN"},
+        }
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            counts = klt_bench.print_variant_verdicts("v", verdicts)
+        self.assertEqual(counts, (1, 1))
+        self.assertEqual(
+            out.getvalue().splitlines(),
+            [
+                "RESULT: a v PASS (words_bad=1 unmeasured_bits=2 undefined_bits=3)",
+                'WL: {"corner": "a", "variant": "v", "wlen_1": 1.5}',
+                "RESULT: b v FAIL (words_bad=1 unmeasured_bits=2)",
+                "RESULT: c v OPEN (words_bad=1 unmeasured_bits=2 klt_status=error)",
+                "RESULT: v = FAIL over 3 corners",
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

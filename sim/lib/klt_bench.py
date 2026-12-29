@@ -102,6 +102,12 @@ breakpoints in with the ramp time as an argument: a bench keeps its own time
 arithmetic and only the format of the edge is shared, so the four benches'
 committed decks regenerate byte for byte through it.
 
+The min-clock-pulse and clock-pattern graders also print a graded report the
+same way (#1110): one `RESULT:` line per corner, then the report's own rollup
+line. Each had its own copy of that loop, so the line format could drift
+between them. `print_variant_verdicts` is the one printer; it returns the FAIL
+and OPEN counts, and each grader still decides its own exit status from them.
+
 Consumers import via the `sys.path.insert` sibling-import pattern
 (`sim/lib/repo_root.py` sets the precedent), then call:
 
@@ -118,6 +124,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     index_corners(corners)                          # a report's corners, grouped
     refuse_repeated_corners(tag, corners)           # one row per corner_id, or DuplicateCornerError
     report_label(process, vdd, temp)                # a report corner's label
+    print_variant_verdicts(tag, verdicts)           # one report's RESULT lines -> (fail, open)
 
 Generated artifacts are unaffected by construction: each bench's committed
 request JSON and testbench must regenerate byte-identically (pinned by the
@@ -126,6 +133,7 @@ sharing the skeleton instead of copying it buys.
 """
 from __future__ import annotations
 
+import json
 import math
 import sys
 from collections import Counter
@@ -453,3 +461,28 @@ def refuse_repeated_corners(tag: str, corners) -> None:
     rows = Counter(c["corner_id"] for c in corners)
     if repeated := {cid: n for cid, n in rows.items() if n > 1}:
         raise DuplicateCornerError(tag, repeated)
+
+
+def print_variant_verdicts(tag: str, verdicts: dict) -> tuple[int, int]:
+    """Print one graded report's `RESULT:` lines in the repo convention: one
+    per corner of `verdicts` (`{corner_id: verdict}`), then the report's own
+    rollup line under `tag`. Return `(fail_count, open_count)` over its
+    corners, for the caller's exit status.
+
+    A verdict is `grade_ops_words`' four fields plus `klt_status`. One that
+    also carries a non-empty `wl` mapping gets a `WL:` JSON line after its
+    `RESULT:` line."""
+    fail = open_ = 0
+    for cid, v in verdicts.items():
+        fail += v["status"] == "FAIL"
+        open_ += v["status"] == "OPEN"
+        extra = f"words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']}"
+        if v["status"] == "OPEN":
+            extra += f" klt_status={v['klt_status']}"
+        elif v["status"] == "PASS":
+            extra += f" undefined_bits={v['undefined_bits']}"
+        print(f"RESULT: {cid} {tag} {v['status']} ({extra})")
+        if v.get("wl"):
+            print("WL: " + json.dumps({"corner": cid, "variant": tag, **v["wl"]}))
+    print(f"RESULT: {tag} = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(verdicts)} corners")
+    return fail, open_
