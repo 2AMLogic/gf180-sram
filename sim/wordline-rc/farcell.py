@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import argparse
 import collections
-import hashlib
 import json
 import os
 import re
@@ -124,10 +123,6 @@ VDD_KEY = "write_vdd_v"
 SEG_RE = re.compile(r"^(RWL0_seg\d+ \S+ \S+ )(\S+)$", re.M)
 PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
 SUBCKT_RE = re.compile(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", re.M | re.I)
-
-
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 # --------------------------------------------------------------------------
@@ -506,7 +501,7 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
         entry["timeout_s"] = 900
         decks.append(entry)
         units.append({"id": uid, "corner_id": cid, "process": process, "temp": temp, "vdd": vdd,
-                      "pulse": pulse, "corner_inc_sha256": _sha256(inc.encode("utf-8"))})
+                      "pulse": pulse, "corner_inc_sha256": da._sha256(inc.encode("utf-8"))})
     request = da._base_deck_request(decks, pdk_dir)
     request["options"]["timeout_s"] = 900
     request["x_gf180_sram_adapter"] = {
@@ -515,14 +510,14 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
         "variant": variant,
         "mode": "direct",
         "testbench": TESTBENCH,
-        "testbench_sha256": _sha256(tb_bytes),
-        "composed_deck_sha256": _sha256(deck_bytes),
+        "testbench_sha256": da._sha256(tb_bytes),
+        "composed_deck_sha256": da._sha256(deck_bytes),
         "corners": [corner_id(*c) for c in selected],
         "corner_count": len(units),
-        "spiceinit_sha256": _sha256(da.SPICEINIT_TEXT.encode("utf-8")),
+        "spiceinit_sha256": da._sha256(da.SPICEINIT_TEXT.encode("utf-8")),
         "full_grid": len(selected) == len(corner_ids()),
         "operating_widths": widths,
-        "staged_inputs": [{"path": rel, "sha256": _sha256(data)} for rel, data in staged],
+        "staged_inputs": [{"path": rel, "sha256": da._sha256(data)} for rel, data in staged],
         "units": units,
     }
     return request
@@ -604,7 +599,7 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
         else:
             run_dir = da._unit_stream_paths(base, unit, uid)[0].parent
             expected_inc = inc_of.get(uid) or expected_corner_inc(uid)
-            input_errors, _ = tc.staged_input_errors(run_dir, meta, _sha256(expected_inc.encode("utf-8")),
+            input_errors, _ = tc.staged_input_errors(run_dir, meta, da._sha256(expected_inc.encode("utf-8")),
                                                      shard_prefixes.get(uid, init_prefix))
             if input_errors:
                 entry["errors"] += input_errors
@@ -1002,10 +997,10 @@ def mint(reduced_path, *, record_id=None, repo_root=REPO_ROOT, timestamp=None, a
     ts = timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     text = render_record(reduced, record_id, timestamp=ts, author=author)
     farcell_deck = da.compose_deck((root / TESTBENCH).read_text(encoding="utf-8"))
-    if _sha256(farcell_deck.encode("utf-8")) != reduced["variants"]["floor"]["composed_deck_sha256"]:
+    if da._sha256(farcell_deck.encode("utf-8")) != reduced["variants"]["floor"]["composed_deck_sha256"]:
         raise SystemExit("refusing to mint: the testbench no longer composes to the deck that ran")
     ideal_deck = (root / IDEAL_SNAPSHOT).read_text(encoding="utf-8")
-    if _sha256(ideal_deck.encode("utf-8")) != reduced["variants"]["ideal"]["composed_deck_sha256"]:
+    if da._sha256(ideal_deck.encode("utf-8")) != reduced["variants"]["ideal"]["composed_deck_sha256"]:
         raise SystemExit("refusing to mint: the frozen control deck no longer composes to the deck that ran")
     record.parent.mkdir(parents=True, exist_ok=True)
     snapshot_f.parent.mkdir(parents=True, exist_ok=True)
