@@ -11,6 +11,18 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #1114**: refactor(sim): build the threshold-record mint test's repeated mint() call in one helper
+- **PR #1111**: views: state the bit-line load of the Liberty CLK pulse-width tables (#1095)
+- **PR #1112**: refactor(sim): share one per-report RESULT printer between the two clock graders
+- **PR #1053**: sim: sweep the CLK pulse width at the layout-derived bit-line load and collect sim/clk-pattern (#1010)
+- **PR #1109**: chore(loom): resync installed Loom to v0.20.200
+- **Issue #1113** (closed): Build the threshold-record mint test's repeated mint() call in one helper
+- **Issue #1095** (closed): State the measurement load of the Liberty CLK pulse-width tables
+- **Issue #1110** (closed): Share one per-report RESULT printer between the two clock graders
+- **Issue #1010** (closed): sim: sweep the CLK pulse width at the layout-derived bit-line load and collect sim/clk-pattern (follow-up to #1006)
+
 ### 2026-12-28
 
 - **PR #1107**: chore(loom): resync installed Loom to v0.20.199
