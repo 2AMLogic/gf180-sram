@@ -47,12 +47,13 @@ with its own table, a pulse table that is not exactly the ratified matrix
 the run; nothing is dropped silently. The ``arc_d_zero`` record must also
 state the DUT revision and reduced array of the timing record, so a bracket
 measured on another circuit is never written beside the others. The header
-names the bit-line load of the pulse widths (issue #1095): they are the sweep
-at the 20 fF lumped stand-in per bit line, and the same sweep at the
-layout-derived load -- ``record_markdown.PULSE_RECORD_LAYOUT`` (issue #1010),
-whose ``Result`` rows are that record's -- is cited as a cross-check only: not
-as their source, and not as covering bit-line series resistance or the two
-minima applied together.
+names the bit-line load of the pulse widths (issue #1095) as the selected pulse
+record states it (:func:`pulse_load`). Only when that record is, byte for byte,
+the committed ``record_markdown.PULSE_RECORD`` (the 20 fF lumped stand-in) is
+the same sweep at the layout-derived load --
+``record_markdown.PULSE_RECORD_LAYOUT`` (issue #1010), whose ``Result`` rows
+are that record's -- cited as a cross-check: not as their source, and not as
+covering bit-line series resistance or the two minima applied together.
 
 ## Which corners ship
 
@@ -730,6 +731,32 @@ def parse_pulse(path: Path) -> dict[str, dict]:
     return out
 
 
+# How a pulse record states the bit-line load it was swept at, in its own
+# reduced-array bullet, and how the header names that load.
+_PULSE_LOADS = (
+    ("every bit line carries a 20 fF lumped stand-in", "the 20 fF lumped stand-in per bit line"),
+    (
+        "every bit line carries the layout-derived **lumped** load",
+        "the layout-derived lumped load per bit line",
+    ),
+)
+
+
+def pulse_load(path: Path) -> tuple[str, bool]:
+    """``(load, cross_checked)`` of the selected pulse record (issue #1095):
+    the bit-line load its own text states, and whether the layout-load
+    cross-check :data:`record_markdown.PULSE_RECORD_LAYOUT` applies to it.
+    That comparison was made against :data:`record_markdown.PULSE_RECORD`
+    only, so it applies to that record's bytes, under any name, and to no
+    other. A record stating neither load, or both, fails the run."""
+    data = path.read_bytes()
+    text = data.decode()
+    loads = [load for statement, load in _PULSE_LOADS if statement in text]
+    if len(loads) != 1:
+        raise RecordError(f"{citation(path)}: does not state exactly one known bit-line load")
+    return loads[0], data == (ROOT / PULSE_RECORD).read_bytes()
+
+
 def parse_pulse_reuse(section: str) -> dict[str, tuple[str, str, str, str]]:
     """The timing record's reused pulse table as {corner id: (high, high map, low, low map)}."""
     rows = table_rows(section, PULSE_REUSE_SECTION)
@@ -1167,7 +1194,11 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
 
 
 def header_lines(
-    entry: dict, provenance: dict, sources: dict, d_zero: bool = False
+    entry: dict,
+    provenance: dict,
+    sources: dict,
+    load: tuple[str, bool],
+    d_zero: bool = False,
 ) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it.
@@ -1176,6 +1207,7 @@ def header_lines(
     name the corner here by the fields the filename and the library group are
     written from (#1078). `sources` is the coverage report's own citation of
     each record, so the header names the records the run read (issue #940).
+    `load` is :func:`pulse_load` of the pulse record the run read.
     `d_zero` says whether this corner carries the `arc_d_zero` brackets: the
     `D` polarities a reader gets a check for are stated as the file has them."""
     # Percent-encode filesystem bytes for the ASCII comment. The raw paths
@@ -1184,6 +1216,18 @@ def header_lines(
         role: quote_from_bytes(os.fsencode(path)) for role, path in sources.items()
     }
     vdd = entry["nom_voltage_v"]
+    pulse_load_name, cross_checked = load
+    load_paragraph = (
+        f"Bit-line load of the min_pulse_width values (issue #1095): they come from the sweep at {pulse_load_name} "
+        "for the rows the bench leaves unpopulated, the pulse record cited above."
+    )
+    if cross_checked:
+        load_paragraph += (
+            " A cross-check, not their source: the same sweep at the layout-derived bit-line load, "
+            f"{quote_from_bytes(os.fsencode(PULSE_RECORD_LAYOUT))} (issue #1010), reproduced every per-phase "
+            "row of that record at all 27 corners. That cross-check models no bit-line series resistance and "
+            "swept each phase alone, so it does not cover the two minima applied together."
+        )
     d_use = (
         "D carries both polarities: its setup is checked for a rise and for a fall into the edge, its hold "
         "for a fall and for a rise out of it. Only the polarity a deck exercised carries a constraint "
@@ -1204,8 +1248,8 @@ def header_lines(
         f"{citations['timing_record']} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
         f"{citations['slew_record']} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
-        f"{citations['pulse_record']} (issue #328: the external CLK high/low widths, swept at the 20 fF "
-        "lumped stand-in per bit line: the source of the min_pulse_width values); "
+        f"{citations['pulse_record']} (issue #328: the external CLK high/low widths, swept at "
+        f"{pulse_load_name}: the source of the min_pulse_width values); "
         f"{citations['d_zero_record']} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
         "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
@@ -1230,12 +1274,7 @@ def header_lines(
         "extracted from the macro layout (INCLUDED; lumped ground plus coupling, nominal interconnect, the same "
         f"at every corner, no wire resistance); capacitance is the larger of the two; a bus carries its largest "
         f"bit. Record: {citations['cap_record']}.",
-        "Bit-line load of the min_pulse_width values (issue #1095): they come from the sweep at the 20 fF "
-        "lumped stand-in per bit line for the rows the bench leaves unpopulated, the pulse record cited "
-        "above. A cross-check, not their source: the same sweep at the layout-derived bit-line load, "
-        f"{quote_from_bytes(os.fsencode(PULSE_RECORD_LAYOUT))} (issue #1010), reproduced every per-phase "
-        "row of that record at all 27 corners. That cross-check models no bit-line series resistance and "
-        "swept each phase alone, so it does not cover the two minima applied together.",
+        load_paragraph,
         "CLK pulse-width checks apply separately. The sweep held the opposite phase at 10 ns. At the "
         "layout-derived bit-line load, the two per-corner minima applied together failed at 9 of 27 corners. "
         "See spec/clock-pulse-bound-decision.md for the measured clock pairs and their limits.",
@@ -1287,7 +1326,12 @@ def render_timing(
 
 
 def render_liberty(
-    entry: dict, area: str, provenance: dict, widths: dict[str, int], sources: dict
+    entry: dict,
+    area: str,
+    provenance: dict,
+    widths: dict[str, int],
+    sources: dict,
+    load: tuple[str, bool],
 ) -> str:
     """The Liberty text of one shipped coverage entry: the library and its
     operating conditions are named by the entry's `liberty_corner` at the
@@ -1305,6 +1349,7 @@ def render_liberty(
                 entry,
                 provenance,
                 sources,
+                load,
                 any(D_ZERO_DECK in t["deck"] for t in tables),
             )
         ]
@@ -1527,13 +1572,14 @@ def generate_views(
     coverage = coverage_report(
         provenance, per_corner, missing, interface, area, sources, zero_unmeasured, capacitance
     )
+    load = pulse_load(records["pulse_record"])
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for entry in coverage["shipped"]:
         path = out_dir / entry["file"]
         path.write_text(
-            render_liberty(entry, area, provenance, widths, coverage["sources"])
+            render_liberty(entry, area, provenance, widths, coverage["sources"], load)
         )
         written.append(path)
     for stale in lib_dir.glob(f"{MACRO}__*.lib"):

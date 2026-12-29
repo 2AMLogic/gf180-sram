@@ -59,7 +59,11 @@ rule that must catch it:
   load -- ``record_markdown.PULSE_RECORD_LAYOUT``, the one pin, whose
   ``Result`` rows are held equal to that record's -- is cited once, after it,
   as a cross-check that reproduced every per-phase row and that models no
-  bit-line series resistance and swept each phase alone, never as the source;
+  bit-line series resistance and swept each phase alone, never as the source.
+  The load follows the selected record: a renamed copy of the default keeps
+  both statements, the layout-load record selected as the source is named at
+  its own load with no cross-check against itself, a changed record claims no
+  cross-check, and a record that states no load fails the run;
 * the checker reads the pulse record's ``Result`` table, the section the
   generator reads, and only under the pulse header: the same intact table
   under another heading supplies no citation (#731);
@@ -677,6 +681,47 @@ class GeneratorTest(Scratch):
                 )
                 self.assertEqual(header.count(gl.PULSE_RECORD_LAYOUT), 1)
                 self.assertLess(header.index(gl.PULSE_RECORD), header.index(gl.PULSE_RECORD_LAYOUT))
+
+    def test_the_load_statement_follows_the_selected_pulse_record(self):
+        """``--pulse-record`` moves the header's bit-line load with it: the
+        layout-load record is a source at its own load, never at 20 fF and
+        never cross-checked against itself (the generate and the fresh check
+        both accept it); the cross-check follows the default record's bytes
+        under any name, not a changed record; a record that states no load is
+        refused."""
+        stand_in = "the 20 fF lumped stand-in per bit line"
+        layout = "the layout-derived lumped load per bit line"
+        renamed = self.tmp / "renamed.md"
+        renamed.write_bytes(PULSE.read_bytes())
+        changed = self.rewritten(PULSE, [("Functional only:", "Functional checks only:")])
+        for record, load, cross_checked in (
+            (PULSE_LAYOUT, layout, False),
+            (renamed, stand_in, True),
+            (changed, stand_in, False),
+        ):
+            with self.subTest(record=record.name):
+                out = self.gen(pulse=record)
+                self.assertEqual(fresh(out, TIMING, record), [])
+                cited = gl.citation(record)
+                names = sorted((out / gl.LIB_SUBDIR).glob("*.lib"))
+                self.assertEqual(len(names), 27)
+                for path in names:
+                    header = decoded_header(path.read_text(encoding="ascii"))
+                    self.assertIn(
+                        f"{cited} (issue #328: the external CLK high/low widths, swept at "
+                        f"{load}: the source of the min_pulse_width values);",
+                        header,
+                    )
+                    self.assertIn(f"they come from the sweep at {load} for", header)
+                    self.assertEqual("A cross-check, not their source" in header, cross_checked)
+                    if record == PULSE_LAYOUT:
+                        self.assertNotIn(stand_in, header)
+                        self.assertEqual(header.count(cited), 1)
+
+        unstated = self.rewritten(PULSE, [("20 fF lumped stand-in", "lumped stand-in")])
+        said = generate(self.tmp / "unstated", TIMING, unstated, SLEW)
+        self.assertNotEqual(said.returncode, 0)
+        self.assertIn("does not state exactly one known bit-line load", said.stdout + said.stderr)
 
     def test_output_is_deterministic_and_fresh(self):
         out = self.gen()

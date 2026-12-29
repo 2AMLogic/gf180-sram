@@ -201,8 +201,8 @@ and the run record, and fails unless:
 The last one is a staleness gate. The run record pins
 
 ```
-c8f7dd1a8a04c7651ac0388700ca0fe41b8ef320c88123d710dc688b6c67486a  views/sram_256x32.lef
-3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260  layout/macro/sram_256x32.gds
+385e99f2590df8370b7ccbc9a1f7bcc7e2f0659329f8def7f36660c6e8a38787  views/sram_256x32.lef
+ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe  layout/macro/sram_256x32.gds
 97132153b59e0ff32a0bbacda87f4b3addc44fd866adc22470ea583e01fc8c4f  views/liberty/sram_256x32__tt_025C_3v30.lib
 ```
 
