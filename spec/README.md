@@ -173,8 +173,9 @@ Ratified spec and decision records for this block.
   applies, is not measured. The cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
   are the input timing bound, with the unconstrained polarities and
   measurement limits listed. The timing views are not signoff-usable for the
-  four unconstrained polarities, and state no minimum period, so the
-  consumer must supply one. A `CEN`-high edge on its own, a single altered
+  four unconstrained polarities. For #1027 it states a demonstrated 20 ns
+  clock period at all 27 corners, and why the records support no minimum
+  period, so the views state no `min_period`. A `CEN`-high edge on its own, a single altered
   phase between normal cycles and any pair but the four run are each named as
   not shown, as are bit-line series resistance and the stand-in's pairs;
   `sim/clk-pattern/` is the bench that closes the clock-shape items. The

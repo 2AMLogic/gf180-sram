@@ -241,8 +241,9 @@ to make a failing corner disappear.
   (the other at 10 ns); the two minimums applied together fail at 9 of 27
   corners at the layout-derived load. The decision record lists the passing
   pairs. The timing views are not signoff-usable for the four unconstrained
-  `CEN` / `WEN` polarities and state no minimum period (the consumer supplies
-  one). The minimum clock pulse row stays recorded with no pass threshold;
+  `CEN` / `WEN` polarities. A 10 ns high / 10 ns low clock (20 ns period) is
+  demonstrated at all 27 corners (#1027); it is not a minimum, the records
+  support no minimum period, and the views state no `min_period`. The minimum clock pulse row stays recorded with no pass threshold;
   changes no corner, axis, or Signoff threshold.
 - `README.md`, "Target specification (DRAFT...)" section — the pre-existing
   draft table this record ratifies and supersedes.
