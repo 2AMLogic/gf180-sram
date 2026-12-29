@@ -359,6 +359,21 @@ class GraderTest(unittest.TestCase):
                 self.assertIn(f"RESULT: tt/3.300V/25C phase {status[case]} (", out)
                 self.assertIn(f"RESULT: phase = {status[case]} over 1 corners", out)
 
+    def test_check_klt_reads_each_report_once(self):
+        """Verdicts and label come from one read of each file (#1116)."""
+        reps = [
+            fixture("phase", {"tt/3.300V/25C": "P"}),
+            fixture("idle", {"tt/3.300V/25C": "F"}),
+            fixture("h04_l04", {"ff/3.300V/-40C": "E"}, load="_blload"),
+        ]
+        with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read, \
+                patch.object(pattern.json, "loads", wraps=json.loads) as decode:
+            code, out = self.run_cmd("check-klt", reps)
+        self.assertEqual(code, 1)
+        self.assertIn("RESULT: h04_l04_blload = OPEN over 1 corners", out)
+        self.assertEqual([c.args[0].name for c in read.call_args_list], ["0.json", "1.json", "2.json"])
+        self.assertEqual(decode.call_count, 3)
+
     def test_pair_wlen_is_graded_against_2ns(self):
         for width, status, code in ((2.0e-9, "PASS", 0), (1.9e-9, "FAIL", 1), (None, "OPEN", 2)):
             with self.subTest(width=width):
@@ -511,9 +526,8 @@ class GraderTest(unittest.TestCase):
         self.assertIn("RESULT: ff/3.300V/-40C h04_l04_blload PASS (", out)
         self.assertIn("RESULT: h04_l04_blload = PASS over 1 corners", out)
         self.assertIn('"variant": "h04_l04_blload"', out)
-        self.assertEqual(pattern.report_tag(rep), "h04_l04_blload")
-        self.assertEqual(pattern.report_variant(rep), ("h04_l04", "layout"))
-        self.assertEqual(pattern.report_variant(fixture("idle", {})), ("idle", "20ff"))
+        self.assertEqual(pattern.parse_report(rep), ("h04_l04", "layout", rep))
+        self.assertEqual(pattern.parse_report(fixture("idle", {}))[:2], ("idle", "20ff"))
         with contextlib.redirect_stderr(io.StringIO()) as err:
             code, out = self.run_cmd("fold-pairs", [rep, fixture("h06_l04", {"ff/2.970V/-40C": "P"})])
         self.assertEqual(code, 1)
