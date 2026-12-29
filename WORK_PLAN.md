@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-29T07:32:35Z (snapshot; compare against live labels)_
+_Generated: 2026-12-29T16:05:48Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -16,16 +16,14 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#1104**: Liberty min_pulse_width tables state two CLK minima that fail when applied together
+- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
 
 ## Important
 
 `loom:important`; taken before unlabelled work.
 
-- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(held)*
-- **#1027**: spec: state a clock period for the 256x32 macro (market finding F1 on #1009)
 - **#1097**: Track the nine CLK pair failures at the layout-derived bit-line load
 
 ## Ready
@@ -44,14 +42,13 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#1104**: Liberty min_pulse_width tables state two CLK minima that fail when applied together
-- **#1116**: Decode each clock-pattern report only once per command
+_None._
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#1115**: views: state CLK pulse-width pairs recorded passing together (#1104)
+- **#1122**: chore(loom): resync installed Loom to v0.20.203
 
 ## Approved (Awaiting Merge)
 
@@ -66,10 +63,8 @@ Issues carrying `loom:curated`.
 - **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against *(curated)*
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(curated)* *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(curated)* *(held)*
-- **#1027**: spec: state a clock period for the 256x32 macro (market finding F1 on #1009) *(curated)*
 - **#1097**: Track the nine CLK pair failures at the layout-derived bit-line load *(curated)*
 - **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners *(curated)* *(held)*
-- **#1104**: Liberty min_pulse_width tables state two CLK minima that fail when applied together *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -86,13 +81,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 5 |
+| Important | 3 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 2 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 7 |
+| Curated | 5 |
 | Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

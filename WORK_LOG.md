@@ -13,6 +13,15 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-29
 
+- **PR #1121**: refactor(sim): share deck_adapter's SHA-256 helper (#1120)
+- **PR #1119**: spec: state the demonstrated clock period of the 256x32 macro (#1027)
+- **PR #1118**: refactor(sim): decode each clock-pattern report once per command
+- **PR #1115**: views: state CLK pulse-width pairs recorded passing together (#1104)
+- **Issue #1120** (closed): Share deck_adapter's SHA-256 helper in the threshold and far-cell campaigns
+- **Issue #1027** (closed): spec: state a clock period for the 256x32 macro (market finding F1 on #1009)
+- **Issue #1116** (closed): Decode each clock-pattern report only once per command
+- **Issue #1104** (closed): Liberty min_pulse_width tables state two CLK minima that fail when applied together
+
 - **PR #1114**: refactor(sim): build the threshold-record mint test's repeated mint() call in one helper
 - **PR #1111**: views: state the bit-line load of the Liberty CLK pulse-width tables (#1095)
 - **PR #1112**: refactor(sim): share one per-report RESULT printer between the two clock graders
