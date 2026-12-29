@@ -13,6 +13,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-29
 
+- **PR #1122**: chore(loom): resync installed Loom to v0.20.203
 - **PR #1121**: refactor(sim): share deck_adapter's SHA-256 helper (#1120)
 - **PR #1119**: spec: state the demonstrated clock period of the 256x32 macro (#1027)
 - **PR #1118**: refactor(sim): decode each clock-pattern report once per command
