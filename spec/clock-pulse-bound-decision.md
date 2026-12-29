@@ -56,6 +56,9 @@ off:**
   applied ("Amendment 2026-12-29"). The attribute implies that every wider
   clock passes; only the clocks run are measured. The values are not the
   per-phase minima at 9 of 27 corners, where those fail together (section 2).
+- **Write margin at the stated clock widths is OPEN at all 27 corners.**
+  The functional readbacks establish word equality. Applying the 2 ns margin
+  requires measuring the pulse delivered during each write (section 3).
 
 | Quantity | What is stated | Evidence |
 |---|---|---|

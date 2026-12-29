@@ -10,6 +10,10 @@ Run: python3 sim/lib/test_write_pulse.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import json
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,19 +26,29 @@ sys.path.insert(0, str(LIB.parent / "write-pulse"))
 import writepulse as wp  # noqa: E402
 
 
-def corner(drv_ns=3.0, skip=None):
-    """A report row whose every sampled word matches."""
-    meas = []
+def corner(high=6, low=4, drv_ns=3.0, label="tt/3.300V/-40C"):
+    """A synthetic report row with complete pulses and matching Q samples."""
+    process, supply, temp = label.split("/")
+    vdd = float(supply.removesuffix("V"))
+    values = {}
     for i, op in enumerate(wp.OPS):
         if op[6] is not None:
-            meas += [
-                {"name": f"q{b}_op{i}", "value": 3.3 if op[6] >> b & 1 else 0.0} for b in range(32)
-            ]
-    for name in wp.width_names():
-        meas.append({"name": name, "value": (drv_ns if name.startswith("wdrv50") else 3.0) * 1e-9})
+            for b in range(32):
+                values[f"q{b}_op{i}"] = vdd if op[6] >> b & 1 else 0.0
     for i, _ in wp.WRITES:
-        meas += [{"name": f"t{k}_op{i}", "value": 1.5e-9} for k in ("drv", "wl")]
-    return {"corner_id": "c", "status": "pass", "supply_v": {"vvdd": 3.3}, "measurements": [m for m in meas if m["name"] != skip]}
+        start = wp.FIRST_EDGE + i * (high + low)
+        for kind, width in (("drv", drv_ns), ("wl", 3.0)):
+            for level, offset in ((10, -0.2), (50, 0.0), (90, 0.2)):
+                values[f"rise_{kind}{level}_op{i}"] = (start + 1 + offset) / 1e9
+                values[f"fall_{kind}{level}_op{i}"] = (start + 1 + width - offset) / 1e9
+    return {
+        "corner_id": label,
+        "process": process,
+        "temperature_c": int(temp.removesuffix("C")),
+        "status": "pass",
+        "supply_v": {"vvdd": vdd},
+        "measurements": [{"name": name, "value": v} for name, v in values.items()],
+    }
 
 
 class Clocks(unittest.TestCase):
@@ -64,6 +78,42 @@ class Generated(unittest.TestCase):
                 committed = wp.HERE / path.relative_to(d)
                 self.assertEqual(path.read_bytes(), committed.read_bytes(), committed)
 
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
+    def test_later_read_cannot_supply_a_write_crossing(self):
+        # The 15–25 ns write to row 41 peaks at 80%. Its subsequent read and
+        # masked write reach full swing. Exercise the generated comparator and
+        # measurement cards together, with ideal signals in place of the DUT.
+        lines = ["Write and read on the same row", "Vdd vdd 0 1"]
+        waves = {
+            41: "0 0 16n 0 17n 0.8 20n 0.8 21n 0 36n 0 37n 1 40n 1 41n 0 56n 0 57n 1 60n 1 61n 0",
+            15: "0 0 26n 0 27n 1 30n 1 31n 0",
+        }
+        for row, wave in waves.items():
+            for kind, node in wp.nodes(row).items():
+                lines.append(f"V{kind}{row} {node} 0 PWL({wave})")
+        lines.extend(wp.tail())
+        lines.append(".tran 0.02n 65n")
+        cards = wp.pulse_measures(6, 4)
+        lines.extend(m["spice"] for m in cards)
+        lines.append(".end")
+        with tempfile.TemporaryDirectory() as d:
+            deck = Path(d) / "test.cir"
+            deck.write_text("\n".join(lines) + "\n")
+            run = subprocess.run(["ngspice", "-b", str(deck)], cwd=d, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        times = dict(re.findall(r"^((?:rise|fall)_\w+)\s+=\s+([0-9.eE+-]+)", run.stdout, re.MULTILINE))
+        missing = {m["name"] for m in cards} - times.keys()
+        self.assertEqual(missing, {f"{edge}_{kind}90_op1" for kind in ("drv", "wl")
+                                   for edge in ("rise", "fall")}, run.stderr)
+        report = corner()
+        report["measurements"] = [m for m in report["measurements"] if m["name"].startswith("q")]
+        report["measurements"].extend({"name": name, "value": t} for name, t in times.items())
+        result = wp.grade(report, 6, 4)
+        self.assertEqual(result["status"], wp.OPEN)
+        self.assertGreater(result["drv50"], wp.PW_MIN)
+        self.assertIsNone(result["drv90"])
+        self.assertIsNone(result["wl90"])
+
 
 class Grade(unittest.TestCase):
     def test_pass(self):
@@ -72,8 +122,51 @@ class Grade(unittest.TestCase):
     def test_short_driver_pulse_is_open(self):
         self.assertEqual(wp.grade(corner(drv_ns=1.9), 6, 4)["status"], wp.OPEN)
 
-    def test_missing_width_is_open(self):
-        self.assertEqual(wp.grade(corner(skip="wwl50_op2"), 6, 4)["status"], wp.OPEN)
+    def test_minimum_driver_pulse_passes(self):
+        self.assertEqual(wp.grade(corner(drv_ns=2.0), 6, 4)["status"], wp.PASS)
+
+    def test_invalid_crossings_are_open(self):
+        # Op 1 writes row 41 at 15–25 ns. Op 3 reads the same row at 35–45 ns.
+        for rise, fall in ((36.09e-9, 38.51e-9), (16e-9, 38.51e-9), (16e-9, 25e-9),
+                           (14e-9, 18e-9), (18e-9, 16e-9), (18e-9, 18e-9),
+                           (None, 18e-9), (16e-9, None)):
+            for probe in ("drv10", "drv50", "drv90", "wl10", "wl50", "wl90"):
+                with self.subTest(rise=rise, fall=fall, probe=probe):
+                    row = corner()
+                    samples = {m["name"]: m for m in row["measurements"]}
+                    samples[f"rise_{probe}_op1"]["value"] = rise
+                    samples[f"fall_{probe}_op1"]["value"] = fall
+                    result = wp.grade(row, 6, 4)
+                    self.assertEqual(result["status"], wp.OPEN)
+                    self.assertIsNone(result[probe])
+
+    def test_word_mismatch_fails_on_a_completed_solve(self):
+        row = corner()
+        next(m for m in row["measurements"] if m["name"] == "q0_op3")["value"] = 0.0
+        self.assertEqual(wp.grade(row, 6, 4)["status"], wp.FAIL)
+        row["status"] = "inconclusive"
+        self.assertEqual(wp.grade(row, 6, 4)["status"], wp.OPEN)
+
+    def test_inconclusive_corner_in_full_cli_report_set(self):
+        with tempfile.TemporaryDirectory() as d:
+            reports = []
+            for tag, ((high, low), labels) in wp.variants().items():
+                corners = []
+                for label in labels:
+                    row = corner(high, low, label=label)
+                    if label == "ss/2.970V/125C" and (high, low) == (10, 6):
+                        row["status"] = "inconclusive"
+                    corners.append(row)
+                path = Path(d) / f"{tag}.json"
+                path.write_text(json.dumps({
+                    "netlist": {"path": f"tb_wrpulse_{tag}.klt.spice"}, "corners": corners,
+                }))
+                reports.append(path)
+            run = subprocess.run([sys.executable, wp.__file__, "check-klt", *reports],
+                                 capture_output=True, text=True)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertRegex(run.stdout, r"ss/2\.970V/125C liberty clk=10/6 OPEN .*klt_status=inconclusive")
+        self.assertEqual(run.stdout.splitlines()[-1], "RESULT: PASS=53 FAIL=0 OPEN=1 MISSING=0")
 
 
 if __name__ == "__main__":

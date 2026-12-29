@@ -17,11 +17,11 @@ A clock is one uniform (high, low) variant; its request carries only the
 corners that offer it. The stimulus rule is `sim/clk-pattern`'s:
 SETUP = min(6, low - 1), SAMPLE = min(high, 10) - 1 (ns).
 
-`check-klt` grades each corner of each variant: FAIL on a word mismatch; else
-OPEN if a width is missing, the pulse does not start inside its own cycle, or
-the 50 % width at the driver input is under the 2 ns the far-cell write-margin
-bench applies (margin would then need a run at that width); else PASS. Exit 0
-all PASS, 1 any FAIL or refused report, 2 any OPEN or a corner not covered.
+A PASS requires a passing KLT solve, matching Q samples, a rise followed by a
+fall inside the write cycle at each probe level, and a 50 % driver-input width
+of at least 2 ns on every write. A completed solve with a word mismatch is
+FAIL. Incomplete evidence or a shorter pulse is OPEN. Exit 0 for all PASS,
+1 for any FAIL or refused report, and 2 for OPEN or missing coverage.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ import argparse
 import json
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,7 +49,7 @@ from klt_bench import (  # noqa: E402
     report_label,
 )
 from record_markdown import PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
-from pulse import load_banner, variant_tag  # noqa: E402
+from pulse import layout_load_details, variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, OPS, TRISE, op_bits, render_body  # noqa: E402
 import bl_load  # noqa: E402
 
@@ -155,7 +156,8 @@ def body(tag: str, pair: tuple[float, float]) -> str:
         "* and wordline of every write cycle. The DUT include is",
         "* sram_256x32.noarray.spice, the array-stripped copy of",
         "* design/netlist/sram_256x32.spice.",
-        *load_banner("layout"),
+        "* Rows 0, 15 and 41 are populated, with the layout-derived",
+        *layout_load_details(),
         "*",
         f"* Variant {tag}: uniform CLK high {high:g} ns / low {low:g} ns.",
     ]
@@ -167,27 +169,28 @@ def body(tag: str, pair: tuple[float, float]) -> str:
     )
 
 
-def width_names() -> list[str]:
-    return [f"w{k}{lv}_op{i}" for i, _ in WRITES for k in ("drv", "wl") for lv in LEVELS]
+def write_windows(high: float, low: float):
+    """Yield each write's op, row and CLK-rise to next CLK-rise interval (ns)."""
+    rises = timing(high, low)["rises"]
+    for i, row in WRITES:
+        yield i, row, rises[i], rises[i] + high + low
 
 
 def pulse_measures(high: float, low: float) -> list[dict]:
-    """Per write cycle: each width, searched from that cycle's CLK rise, and
-    the delay from the CLK rise to the 50 % rise (`t<kind>_op<i>`)."""
-    rises = timing(high, low)["rises"]
+    """Measure absolute crossing times at each level within the write cycle."""
     out = []
-    for i, row in WRITES:
-        td = f"td={rises[i]:g}n"
-        for k in ("drv", "wl"):
-            for lv in LEVELS:
-                v = f"v({probe(k, row, lv)}) val=0.5"
-                name = f"w{k}{lv}_op{i}"
-                out.append({"name": name, "unit": "s",
-                            "spice": f".meas tran {name} trig {v} {td} rise=1 targ {v} {td} fall=1"})
-            name = f"t{k}_op{i}"
-            v = f"v({probe(k, row, 50)}) val=0.5"
-            out.append({"name": name, "unit": "s",
-                        "spice": f".meas tran {name} trig at={rises[i]:g}n targ {v} {td} rise=1"})
+    for i, row, start, end in write_windows(high, low):
+        window = f"FROM={start:g}n TO={end:g}n"
+        for kind in ("drv", "wl"):
+            for level in LEVELS:
+                node = probe(kind, row, level)
+                for edge in ("rise", "fall"):
+                    name = f"{edge}_{kind}{level}_op{i}"
+                    out.append({
+                        "name": name,
+                        "unit": "s",
+                        "spice": f".meas tran {name} WHEN v({node})=0.5 {edge.upper()}=1 {window}",
+                    })
     return out
 
 
@@ -221,23 +224,38 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     return written
 
 
+def pulse_width_ns(values: dict, suffix: str, start_ns: float, end_ns: float) -> float | None:
+    rise = values.get(f"rise_{suffix}")
+    fall = values.get(f"fall_{suffix}")
+    if rise is None or fall is None or not (start_ns / 1e9 <= rise < fall < end_ns / 1e9):
+        return None
+    # Subtract the reported decimal times so an exact 2 ns pulse meets the floor.
+    return float((Decimal(str(fall)) - Decimal(str(rise))) * 10**9)
+
+
 def grade(corner: dict, high: float, low: float) -> dict:
-    """One corner of one variant: verdict and the per-kind shortest widths (ns)."""
-    status = grade_ops_corner(corner, list(OPS))["status"]
-    vals = measurement_values(corner)
-    ns = lambda name: None if vals.get(name) is None else vals[name] * 1e9  # noqa: E731
+    """One corner's verdict and the shortest complete width per probe (ns)."""
+    klt_status = corner.get("status", "?")
+    if klt_status == "pass":
+        status = grade_ops_corner(corner, OPS)["status"]
+        values = measurement_values(corner)
+    else:
+        status = OPEN
+        values = {}
+
+    windows = list(write_windows(high, low))
     mins = {}
-    for k in ("drv", "wl"):
-        for lv in LEVELS:
-            got = [ns(f"w{k}{lv}_op{i}") for i, _ in WRITES]
-            mins[f"{k}{lv}"] = None if None in got else min(got)
-        got = [ns(f"t{k}_op{i}") for i, _ in WRITES]
-        mins[f"t{k}"] = None if None in got else max(got)
-    if status == PASS:
-        missing = any(x is None for x in mins.values())
-        if missing or not (mins["tdrv"] < high + low and mins["twl"] < high + low) or mins["drv50"] < PW_MIN:
-            status = OPEN
-    return {"status": status, **mins}
+    for kind in ("drv", "wl"):
+        for level in LEVELS:
+            key = f"{kind}{level}"
+            widths = [
+                pulse_width_ns(values, f"{key}_op{i}", start, end)
+                for i, _, start, end in windows
+            ]
+            mins[key] = None if None in widths else min(widths)
+    if status == PASS and (None in mins.values() or mins["drv50"] < PW_MIN):
+        status = OPEN
+    return {"status": status, "klt_status": klt_status, **mins}
 
 
 REPORT_TAG = re.compile(r"tb_wrpulse_(h\d+_l\d+)\.klt\.spice")
@@ -284,6 +302,7 @@ def check_klt(reports) -> int:
             f"PULSE: {label} {src} clk={r['pair'][0]:g}/{r['pair'][1]:g} {r['status']}"
             f" drv10/50/90={fmt(r['drv10'])}/{fmt(r['drv50'])}/{fmt(r['drv90'])}"
             f" wl10/50/90={fmt(r['wl10'])}/{fmt(r['wl50'])}/{fmt(r['wl90'])} ns"
+            f" klt_status={r['klt_status']}"
         )
     print("RESULT: " + " ".join(f"{k}={v}" for k, v in counts.items()))
     return 1 if counts[FAIL] else 2 if counts[OPEN] or counts["MISSING"] else 0
