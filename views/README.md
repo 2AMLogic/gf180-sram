@@ -102,7 +102,8 @@ end of a cell in a clean PASS row of the record it cites, and
 | Clock-to-Q | one input slew (0.08 ns) by two `Q` loads (20 fF, 100 fF per bit): rise 2.569 .. 6.039 ns and fall 2.546 .. 5.980 ns at 20 fF, 2.972 .. 6.885 ns and 2.923 .. 6.729 ns at 100 fF over the 27 corners -- the last 50 % crossing of the slowest bit and read. Since #939's re-collection these are 80..194 ps later at every corner and load than the pre-#869 record (2.485 .. 5.845 and 2.466 .. 5.795 ns at 20 fF; at `tt_025C_3v30` rise 3.622 -> 3.745 ns, fall 3.590 -> 3.708 ns), where the sense latch's pull-up gates moved onto `wl_en` |
 | `Q` transition | one input slew (0.08 ns) by the same two `Q` loads, 10-90 % of VDD, the elapsed time between each bit's own threshold crossings (t90 - t10 for a rise, t10 - t90 for a fall): rise 0.272 .. 0.567 ns and fall 0.235 .. 0.484 ns at 20 fF, 1.136 .. 2.366 ns rise and 0.947 .. 1.923 ns fall at 100 fF over the 27 corners -- the largest paired transition of all 32 bits and timed reads (#838), unchanged within 3 ps by #869; OpenSTA propagates these on `Q` instead of a zero slew |
 | Setup / hold | the closed end of each bracket: `A`, `CEN` and `GWEN` 0.00 ns setup and 0.75 ns hold in read and in write mode; `D` setup -0.60 .. -0.30 ns for a rising input and -0.60 .. -0.20 ns for a falling one, hold 0.30 .. 0.70 ns for a falling input and 0.40 .. 0.80 ns for a rising one (the falling-setup and rising-hold tables at all 27 corners); `WEN` setup -0.60 .. -0.20 ns and hold 0.40 .. 0.70 ns -- every bracket unchanged by #869 and #939's re-collection, because the capture edge is the macro's own buffered clock, ahead of the sense latch the fix moved. The `D` and `WEN` setup values are negative by measurement |
-| Min `CLK` width | high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` -- re-collected by #939 on the committed netlist with no row of the sweep moved at its 2 ns grid |
+| `CLK` widths stated | One pair per corner, recorded passing with both phases applied (#1104): high / low 4 / 4 ns at 2 corners, 6 / 4 ns at 14, 8 / 4 ns at 2, 8 / 6 ns at 8 and 10 / 6 ns at `ss_125c_2.97v`. See "The `CLK` widths" below |
+| Min `CLK` width per phase | each with the other phase at 10 ns, not usable together at 9 corners: high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` -- re-collected by #939 on the committed netlist with no row of the sweep moved at its 2 ns grid |
 | `views/check_liberty.py --fresh` | **pass** -- regenerates the views twice (byte-identical to each other and to the committed files) and reads every file back with its own Liberty parser: the 109-pin interface, each corner's own operating conditions, every timing check the acceptance criteria list, every value traced to a clean PASS row of the record it cites, and each shipped corner's two `arc_d_zero` tables either written or listed as unmeasured with the cells of its own row. Runs in CI (`npm run test:liberty`); its tests are `scripts/ci/test_gen_liberty.py` (`npm run test`) |
 | `views/check_liberty_sta.py` | **pass** -- OpenROAD's OpenSTA reads all 27 views beside the macro LEF (no pin in one and not the other, no error, no warning -- the `STA-1210` a view without `Q` transitions raised is gone) and uses the views' own numbers in 41 checks per corner: setup / hold, CLK-to-Q, the `Q` slew OpenSTA propagates to the output port for a rise and a fall at both loads, and the pulse widths, the falling-`D` setup and rising-`D` hold among them wherever the corner carries the table. Not in CI: it needs `openroad` and the PDK |
 | `klt liberty check --lef` | **pass** across all 27 views, with zero findings and matching pin sets for every corner. See [the committed report](reports/sram_256x32.liberty-check.json). |
@@ -612,7 +613,9 @@ on every run of the checker.
 #559 delay and setup / hold decks, re-collected in one campaign on the
 committed netlist), the `Q` transition record
 `sim/macro-timing/records/20261222-143706-d6f81402.md` (issue #838, re-collected in the same
-campaign) and the pulse-width record
+campaign), the applied-together `CLK` pair record
+`sim/clk-pattern/records/20261226-022308-4771ff4c.md` (issue #1006, see "The
+`CLK` widths" below) and the pulse-width record
 `sim/min-clock-pulse/records/20261222-123251-f385d44c.md` (issue #328, re-collected) that
 the timing record reuses -- one pin, `record_markdown.PULSE_RECORD`, names
 that pulse record for this generator and the timing renderer alike; it does
@@ -680,9 +683,29 @@ bit crossed twice at any corner. A `Q` transition is the *largest* 10-90 %
 transition, the same rule (take the slowest) applied to the edge's own
 duration: the transition record pairs the 10 % and 90 % crossings of one
 bit's own edge in one read, and the view takes the slowest of those 160
-pairs at each load. A pulse width is the smallest swept width
+pairs at each load. A per-phase minimum pulse width is the smallest swept width
 that passed, so a corner at the sweep's 4 ns floor states 4 ns, which is the
 floor and not a measured minimum; the coverage report marks those 28 axes.
+
+**The `CLK` widths** (issue #1104). A timing tool reads the two values of a
+`min_pulse_width` group as usable together, but each per-phase minimum was
+found with the other phase at 10 ns, and applied together at the
+layout-derived bit-line load the two minima failed at 9 of 27 corners. So a
+view states a pair that was recorded **passing with both phases applied**,
+never one graded `FAIL`; neither width is under the corner's minimum, and at
+some corners one or both are above it. Each coverage entry names the choice in
+its `CLK` tables' `pair.basis`:
+
+| `pair.basis` | Pair | Corners | Evidence |
+|---|---|---|---|
+| `stated_pair` | the corner's two minima | 18 | that corner's `PASS` row in the pair record |
+| `common_pair` | 8 ns high / 6 ns low | 8 (`ff_125c_2.97v`, `tt_25c_2.97v`, `tt_125c_2.97v`, `tt_125c_3.30v`, `tt_125c_3.63v`, `ss_-40c_2.97v`, `ss_25c_3.30v`, `ss_125c_3.30v`) | the pair record's 8 / 6 ns run, which fails only at `ss_125c_2.97v` |
+| `sweep_point` | 10 ns high / 6 ns low | 1 (`ss_125c_2.97v`) | the low-axis sweep point of the layout-load record `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` |
+
+`min_pulse_width` implies that every wider clock passes. **That is not shown**:
+only the clocks actually run are measured. `--pair-record` selects another
+pair record, and `check_liberty.py` refuses a view stating a pair the selected
+record grades `FAIL`, or one no record shows passing.
 
 **Table shape: what was measured, stated.** One input slew (the bench's
 0.1 ns linear ramp, 0 to 100 % of VDD, 0.08 ns at the library's 10-90 %
@@ -710,7 +733,7 @@ write and idle cycles:
 | `D` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `rise_constraint` / `fall_constraint` (the edge captures 1) | `arc_d` |
 | `D` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `fall_constraint` / `rise_constraint` (the edge captures 0), only at a corner whose row is a clean PASS | `arc_d_zero` |
 | `WEN` (bus) | `setup_rising` / `hold_rising` | `!CEN & !GWEN` | `fall_constraint` / `rise_constraint` | `arc_wen` |
-| `CLK` | `min_pulse_width` | -- | `rise_constraint` (the high width), `fall_constraint` (the low width) | `sim/min-clock-pulse` |
+| `CLK` | `min_pulse_width` | -- | `rise_constraint` (the high width), `fall_constraint` (the low width) | `sim/min-clock-pulse`, `sim/clk-pattern` |
 
 `A` carries both rise and fall because its deck moved the address
 `0xA7 <-> 0x3C` as a group, bits `A[0]`, `A[1]`, `A[7]` falling while
@@ -746,8 +769,10 @@ with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
   `set_case_analysis` has none either. A consumer whose `WEN` or `CEN`
   changes in the other polarity gets no report on it; that is the honest
   content of the evidence, not an oversight.
-* `rise_constraint` is the minimum high pulse and `fall_constraint` the
-  minimum low pulse; the 1 x 2 tables interpolate linearly between the two
+* `min_pulse_width`'s `rise_constraint` is the high width and
+  `fall_constraint` the low width of one pair recorded passing together (see
+  "The `CLK` widths"), not necessarily each minimum.
+* The 1 x 2 tables interpolate linearly between the two
   measured loads (3.80 ns at 0.06 pF between 3.622 and 4.185 ns) and a
   reader extrapolates outside them on its own.
 * `Q` carries `rise_transition` / `fall_transition` (#838), so OpenSTA

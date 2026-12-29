@@ -167,6 +167,14 @@ PULSE_HEAD = [
     "low-axis map",
 ]
 PULSE_SECTION = "Result"
+# The record of CLK high/low pairs applied together (issue #1104): the columns
+# read, the one pair it ran at every corner and that variant's totals row.
+PAIR_HEAD = ["Corner", "stated pair (high, low)", "variant", "verdict"]
+COMMON_PAIR = (Decimal(8), Decimal(6))
+_COMMON_TOTALS = re.compile(
+    r"^\| `h08_l06_blload` \| 8 / 6 ns \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|", re.M
+)
+HELD_NS = Decimal(10)  # the other phase of each of the pulse sweep's two sweeps
 # The tables a shipped corner may lack (issue #840): the `arc_d_zero` record's
 # two brackets, `D` setup of a falling input and `D` hold of a rising one.
 # Each is in the corner's `tables`, traced to a clean PASS row of that record,
@@ -531,6 +539,66 @@ def pulse_row(tables: dict[str, dict], label: str) -> list[str] | None:
     if table is None or table["head"] != PULSE_HEAD:
         return None
     return table["rows"].get(label)
+
+
+class Pairs(NamedTuple):
+    """The applied-together record: per corner label, ``(pair, verdict)``,
+    and the labels where :data:`COMMON_PAIR` failed, or ``None`` when its
+    totals do not show which."""
+
+    rows: dict[str, tuple[tuple[Decimal, ...], str]]
+    common_fails: set[str] | None
+
+
+def pair_record(path: Path) -> Pairs:
+    """This checker's own reading of the record of CLK pairs."""
+    table = record_tables(path).get(PULSE_SECTION)
+    if table is None or (table["head"] or [])[: len(PAIR_HEAD)] != PAIR_HEAD:
+        raise LibertyError(f"{path.name}: no table of CLK pairs under {PULSE_SECTION!r}")
+    rows = {}
+    for label, cells in table["rows"].items():
+        m = re.fullmatch(r"(\d+) / (\d+) ns", cells[1])
+        if not m or cells[3] not in ("**PASS**", "**FAIL**"):
+            raise LibertyError(f"{path.name}: cannot read the CLK pair row {cells}")
+        rows[label] = ((Decimal(m.group(1)), Decimal(m.group(2))), cells[3].strip("*"))
+    fails = {k for k, (p, v) in rows.items() if p == COMMON_PAIR and v == "FAIL"}
+    totals = [tuple(map(int, t)) for t in _COMMON_TOTALS.findall(path.read_text())]
+    known = totals == [(len(rows), len(rows) - len(fails), len(fails), 0)]
+    return Pairs(rows, fails if known else None)
+
+
+def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
+    """The two ``CLK`` widths of one shipped corner were recorded passing
+    together and were not graded FAIL (issue #1104)."""
+    cid = entry["corner_id"]
+    clk = {t["table"]: t for t in entry["tables"] if t["timing_type"] == "min_pulse_width"}
+    if sorted(clk) != ["fall_constraint", "rise_constraint"]:
+        return [f"{cid}: does not carry both CLK widths"]
+    high, low = (Decimal(clk[t]["values"][0]) for t in ("rise_constraint", "fall_constraint"))
+    labels = {clk[t]["record_corner"][0] for t in clk}
+    label = labels.pop() if len(labels) == 1 else None
+    row = pulse_row(pulse, label)
+    if row is None or len(row) != len(PULSE_HEAD):
+        return []  # `check_traced` reports the missing pulse row
+    if label not in pairs.rows:
+        return [f"{cid}: the CLK pair record has no row {label!r}"]
+    shown_pair = f"{high} ns high / {low} ns low"
+    stated, verdict = pairs.rows[label]
+    common_failed = pairs.common_fails is not None and label in pairs.common_fails
+    if (verdict == "FAIL" and stated == (high, low)) or (common_failed and COMMON_PAIR == (high, low)):
+        return [f"{cid}: states the CLK pair {shown_pair}, which the pair record grades FAIL"]
+
+    def swept(axis: str, width: Decimal) -> bool:
+        return f"{int(width)}:P" in pulse_axis(row, axis)[1].split() and width == int(width)
+
+    if (
+        (verdict == "PASS" and stated == (high, low))
+        or (pairs.common_fails is not None and not common_failed and COMMON_PAIR == (high, low))
+        or (high == HELD_NS and swept("low", low))
+        or (low == HELD_NS and swept("high", high))
+    ):
+        return []
+    return [f"{cid}: states the CLK pair {shown_pair}, which no record shows passing together"]
 
 
 def repeated_attributes(g: Group, above: str = "") -> list[str]:
@@ -928,6 +996,7 @@ def check_traced(
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
+            paired = record_file == "pulse_record"
             if record_file == "pulse_record":
                 row = pulse_row(pulse, t["record_corner"][i])
                 if row is None or len(row) != len(PULSE_HEAD):
@@ -1000,7 +1069,15 @@ def check_traced(
                 continue
             try:
                 expected = conservative(record, transition=t["table"] in SLEW_COLUMNS)
-                if expected != Decimal(value):
+                # A CLK width is one of a pair (#1104): never under the
+                # per-phase minimum here, and held to the pair record by
+                # `check_pair`.
+                if paired:
+                    if Decimal(value) < expected:
+                        errors.append(
+                            f"{cid}: {t['pin']} {t['table']} writes {value}, under the minimum {record!r}"
+                        )
+                elif expected != Decimal(value):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} writes {value}, but the conservative end of {record!r} is {expected}"
                     )
@@ -1289,7 +1366,7 @@ class DeliveredFiles(dict[Path, bytes]):
 
 class Selection(NamedTuple):
     """One invocation's reading of the coverage report under an out-dir and
-    the record it selected for each of the five roles, by the key the report
+    the record it selected for each of the six roles, by the key the report
     cites the role under. `report` is the parsed report, or `None` beside
     `unread`, the reason it could not be read. `records` holds every role's
     record, or -- beside `unselected`, the reason a role without an override
@@ -1310,6 +1387,7 @@ def select_records(
     slew: Path | None = None,
     d_zero: Path | None = None,
     cap: Path | None = None,
+    pair: Path | None = None,
 ) -> Selection:
     """Parse the coverage report under `out_dir` and select the record each
     role is read from, once per invocation, for validation and regeneration
@@ -1324,6 +1402,7 @@ def select_records(
         "slew_record": slew,
         "d_zero_record": d_zero,
         "cap_record": cap,
+        "pair_record": pair,
     }
     report = unread = unselected = None
     try:
@@ -1361,7 +1440,7 @@ def validate_selected(
     sources = report.get("sources", {})
     if not isinstance(sources, dict) or not set(selection.records) <= set(sources):
         return [
-            f"{report_path}: names no timing_record, slew_record, pulse_record, d_zero_record and cap_record"
+            f"{report_path}: names no timing_record, slew_record, pulse_record, d_zero_record, cap_record and pair_record"
         ], None
     errors = []
     parsed: dict[Path, RecordTables] = {}
@@ -1383,6 +1462,7 @@ def validate_selected(
         slew_tables = parse(selection.records["slew_record"])
         d_zero_tables = parse(selection.records["d_zero_record"])
         cap_tables = parse(selection.records["cap_record"])
+        pairs = pair_record(selection.records["pair_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
     area = str(report.get("cell", {}).get("area_um2", ""))
@@ -1399,6 +1479,7 @@ def validate_selected(
             errors += check_traced(entry, timing_tables, pulse_tables, slew_tables, d_zero_tables)
             errors += check_unmeasured(entry, d_zero_tables)
             errors += check_capacitance(text, path, entry, cap_tables)
+            errors += check_pair(entry, pulse_tables, pairs)
         except (KeyError, TypeError, ValueError, IndexError) as exc:
             errors.append(
                 f"{path.name}: coverage entry cannot be read: {type(exc).__name__}: {exc}"
@@ -1424,7 +1505,7 @@ def check_fresh_selected(
     runs are given the record `selection` holds for each role, under the flag
     that is the role's own words, so they read the records validation read: a
     role's explicit override wins, and every other role follows the report's
-    own citation, for all five alike (issue #940), and the selected input and
+    own citation, for all six alike (issue #940), and the selected input and
     the cited input cannot diverge. A role it selected none for -- no
     override, and a missing or malformed report -- is left to the generator's
     default, and the byte comparison fails on that report."""
@@ -1504,6 +1585,11 @@ def main(argv=None) -> int:
         help="read this pin-capacitance record instead of the committed one",
     )
     ap.add_argument(
+        "--pair-record",
+        type=Path,
+        help="read this CLK pair record instead of the committed one",
+    )
+    ap.add_argument(
         "--fresh",
         action="store_true",
         help="also regenerate (twice) and compare byte for byte",
@@ -1511,7 +1597,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     delivered = DeliveredFiles()
     selection = select_records(
-        a.out_dir, delivered, a.timing_record, a.pulse_record, a.slew_record, a.d_zero_record, a.cap_record
+        a.out_dir, delivered, a.timing_record, a.pulse_record, a.slew_record, a.d_zero_record, a.cap_record, a.pair_record
     )
     errors, summary = validate_selected(a.out_dir, delivered, selection)
     if a.fresh:

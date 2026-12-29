@@ -4,7 +4,7 @@
     python3 views/gen_liberty.py [--out-dir DIR] [--timing-record PATH]
                                  [--pulse-record PATH] [--slew-record PATH]
                                  [--d-zero-record PATH]
-                                 [--cap-record PATH]
+                                 [--cap-record PATH] [--pair-record PATH]
 
 writes, under ``DIR`` (default: this repository's ``views/``),
 * ``liberty/sram_256x32__<corner>.lib`` -- one NLDM Liberty per shipped corner,
@@ -55,6 +55,17 @@ the same sweep at the layout-derived load --
 are that record's -- cited as a cross-check: not as their source, and not as
 covering bit-line series resistance or the two minima applied together.
 
+## The CLK widths are one pair, run together (issue #1104)
+
+A timing tool reads a ``min_pulse_width`` group's two values as usable
+together, and each per-phase minimum was swept with the other phase at 10 ns.
+So the pair written is one recorded PASS with both phases applied
+(:func:`choose_pair`): the corner's two minima where ``sim/clk-pattern``'s
+record grades them PASS, else that record's 8 ns / 6 ns run where it passes,
+else a point of the sweep at the layout-derived load. A pair the record grades
+FAIL is never written. Only the clocks run are measured; that every wider
+clock passes is what the attribute implies, not what was shown.
+
 ## Which corners ship
 
 A corner ships only when every deck the #200 acceptance criteria need --
@@ -90,9 +101,10 @@ over the same 32 bits and timed reads, at each measured load: the rule the
 delay already uses (take the slowest), applied to the edge's own duration
 rather than to its arrival -- the record pairs the 10 % and 90 % crossings
 of one bit's own edge in one read, and the view takes the slowest of those
-pairs. A minimum pulse width is the smallest swept width that passed, which
-over-constrains the floor-limited corners and is marked as such in the
-coverage report.
+pairs. A per-phase minimum pulse width is the smallest swept width that
+passed, which over-constrains the floor-limited corners and is marked as such
+in the coverage report; the width written is that of the corner's pair above,
+never smaller than the minimum.
 
 ## Table shape: what was measured, stated
 
@@ -167,6 +179,7 @@ from record_markdown import (  # noqa: E402
     PULSE_RECORD_LAYOUT,
     PULSE_REUSE_HEAD,
     PULSE_REUSE_SECTION,
+    PULSE_SECTION,
     RecordError,
     SLEW_HEAD,
     pulse_result_rows,
@@ -210,6 +223,20 @@ TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
 # row's own cells.
 D_ZERO_RECORD = "sim/macro-timing/records/20261222-123920-f385d44c.md"
 D_ZERO_DECK = "arc_d_zero"
+# The CLK high / low pairs applied together at the layout-derived load (#1104).
+PAIR_RECORD = "sim/clk-pattern/records/20261226-022308-4771ff4c.md"
+PAIR_HEAD = [
+    "Corner",
+    "stated pair (high, low)",
+    "variant",
+    "verdict",
+    "shortest `wl_en` (ns)",
+    "`CLK` rise to `wl_en` rise (ns)",
+]
+# The one pair that record ran at every corner, and its per-variant row.
+COMMON_PAIR = (8, 6)
+COMMON_VARIANT = "`h08_l06_blload`"
+HELD_NS = 10  # the other phase of each of the sweep's two 1-D sweeps
 # Input pin capacitance (issue #1014): its own record and role.
 CAP_RECORD = "sim/pin-cap/records/20261228-034142-6c814211.md"
 CAP_PINS = ("A", "CEN", "GWEN", "D", "WEN")  # the data pins, the record's column order
@@ -644,9 +671,14 @@ def citation(record: Path) -> str:
 
 
 def resolve_records(
-    timing: Path, pulse: Path, slew: Path, d_zero: Path | None, cap: Path | None = None
+    timing: Path,
+    pulse: Path,
+    slew: Path,
+    d_zero: Path | None,
+    cap: Path | None = None,
+    pair: Path | None = None,
 ) -> dict[str, Path]:
-    """``{role: path}`` of the five characterization records a run reads, in
+    """``{role: path}`` of the six characterization records a run reads, in
     the coverage report's order: the selected path of each -- the committed
     `arc_d_zero` record when none is given -- resolved once. Every record is
     read from the path here and cited by it (:func:`citation`), so no output
@@ -657,6 +689,7 @@ def resolve_records(
         "pulse_record": pulse.resolve(),
         "d_zero_record": (ROOT / D_ZERO_RECORD if d_zero is None else d_zero).resolve(),
         "cap_record": (ROOT / CAP_RECORD if cap is None else cap).resolve(),
+        "pair_record": (ROOT / PAIR_RECORD if pair is None else pair).resolve(),
     }
 
 
@@ -729,6 +762,95 @@ def parse_pulse(path: Path) -> dict[str, dict]:
     if missing:
         raise RecordError(f"{label}: no pulse row for {', '.join(missing)}")
     return out
+
+
+def parse_pairs(path: Path) -> dict[str, dict]:
+    """``{corner id: {"stated": (high, low), "passed": bool, "common_passed":
+    bool}}`` of the applied-together record: its per-corner table, plus the
+    verdict of :data:`COMMON_PAIR` at every corner, which follows from the
+    per-variant table only when that variant ran all corners and every one of
+    its failures is a row of the per-corner table. Anything else fails."""
+    label = citation(path)
+    sections = read_sections(path.read_text(), path.name)
+    if PULSE_SECTION not in sections:
+        raise RecordError(f"{label}: no {PULSE_SECTION!r} section")
+    section = sections[PULSE_SECTION]
+    where = f"{label}: {PULSE_SECTION}"
+    rows = table_rows(section, where)
+    if rows[0] != PAIR_HEAD:
+        raise RecordError(f"{where}: header is {rows[0]}, expected {PAIR_HEAD}")
+    corner_of = {
+        (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
+    }
+    out: dict[str, dict] = {}
+    common_fails = set()
+    for row in rows[1:]:
+        m = _PULSE_CORNER.match(row[0])
+        stated = re.match(r"^(\d+) / (\d+) ns$", row[1])
+        cid = m and corner_of.get(
+            (m.group("process"), m.group("temp"), int(Decimal(m.group("volt")) * 1000))
+        )
+        if not cid or cid in out or not stated or row[3] not in ("**PASS**", "**FAIL**"):
+            raise RecordError(f"{where}: cannot read the row {row}")
+        pair = (int(stated.group(1)), int(stated.group(2)))
+        passed = row[3] == "**PASS**"
+        out[cid] = {"stated": pair, "passed": passed}
+        if pair == COMMON_PAIR and not passed:
+            common_fails.add(cid)
+    missing = [c for c in corner_of.values() if c not in out]
+    if missing:
+        raise RecordError(f"{where}: no pair row for {', '.join(missing)}")
+    totals = [
+        [c.strip() for c in line.strip()[1:-1].split("|")]
+        for line in section.splitlines()
+        if line.startswith(f"| {COMMON_VARIANT} |")
+    ]
+    n = len(out)
+    want = [str(n), str(n - len(common_fails)), str(len(common_fails)), "0"]
+    if len(totals) != 1 or totals[0][2:6] != want:
+        raise RecordError(
+            f"{where}: the {COMMON_VARIANT} row does not show which corners pass {COMMON_PAIR}"
+        )
+    for cid, entry in out.items():
+        entry["common_passed"] = cid not in common_fails
+    return out
+
+
+def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
+    """The ``CLK`` (high, low) pair written for one corner (issue #1104), as
+    ``{"basis", "high", "low"}``: one recorded PASS with both phases applied,
+    neither width under the corner's per-phase minimum. In order: the two
+    minima (`stated_pair`); :data:`COMMON_PAIR` (`common_pair`); the shortest
+    point of the two sweeps, one phase held at :data:`HELD_NS`, that both the
+    selected `pulse` row and the `layout`-load row pass (`sweep_point`)."""
+    high, low = (int(Decimal(pulse[a]["ns"])) for a in ("high", "low"))
+    row = pairs[cid]
+    failed = set() if row["passed"] else {row["stated"]}
+    if not row["common_passed"]:
+        failed.add(COMMON_PAIR)
+
+    def stated(basis: str, pair: tuple[int, int]) -> dict:
+        return {"basis": basis, "high": f"{pair[0]:.2f}", "low": f"{pair[1]:.2f}"}
+
+    if row["passed"] and row["stated"] == (high, low):
+        return stated("stated_pair", (high, low))
+    if row["common_passed"] and COMMON_PAIR[0] >= high and COMMON_PAIR[1] >= low:
+        return stated("common_pair", COMMON_PAIR)
+
+    def passes(axis: str, width: int) -> bool:
+        return all(f"{width}:P" in r[axis]["map"].split() for r in (pulse, layout))
+
+    points = [
+        pair
+        for pair, axis, width in (
+            ((HELD_NS, low), "low", low),
+            ((high, HELD_NS), "high", high),
+        )
+        if pair[0] >= high and pair[1] >= low and pair not in failed and passes(axis, width)
+    ]
+    if not points:
+        raise RecordError(f"{cid}: no CLK pair recorded as passing applied together")
+    return stated("sweep_point", min(points, key=sum))
 
 
 # How a pulse record states the bit-line load it was swept at, in its own
@@ -1162,8 +1284,9 @@ def corner_tables(entry: dict) -> list[dict]:
             "record_corner": [entry["pulse"]["record_corner"]],
             "map": [entry["pulse"][axis]["map"]],
             "grid_floor": [entry["pulse"][axis]["grid_floor"]],
-            "values": [entry["pulse"][axis]["ns"]],
+            "values": [entry["pair"][axis]],
             "record": [entry["pulse"][axis]["record"]],
+            "pair": entry["pair"],
         }
         for table, axis in (("rise_constraint", "high"), ("fall_constraint", "low"))
     )
@@ -1217,8 +1340,45 @@ def header_lines(
     }
     vdd = entry["nom_voltage_v"]
     pulse_load_name, cross_checked = load
+    layout_record = quote_from_bytes(os.fsencode(PULSE_RECORD_LAYOUT))
+    clk = next(t for t in entry["tables"] if t["timing_type"] == "min_pulse_width")
+    high, low = (number(clk["pair"][a]) for a in ("high", "low"))
+    minima = {
+        t["deck"][0]: t["record"][0].split()[0]
+        for t in entry["tables"]
+        if t["timing_type"] == "min_pulse_width"
+    }
+    if clk["pair"]["basis"] == "stated_pair":
+        basis = (
+            "It is this corner's two per-phase minima, graded PASS applied together by "
+            f"{citations['pair_record']}."
+        )
+    else:
+        basis = (
+            f"It is not this corner's two per-phase minima ({minima['high']} ns high / {minima['low']} ns low): "
+            f"{citations['pair_record']} does not grade them PASS applied together. "
+        )
+        if clk["pair"]["basis"] == "common_pair":
+            basis += "It is that record's 8 ns / 6 ns run, which passes at this corner."
+        else:
+            if cross_checked:
+                sweep = "the layout-load sweep record named above"
+            elif citations["pulse_record"] == layout_record:
+                sweep = "the pulse record cited above"
+            else:
+                sweep = layout_record
+            basis += (
+                "That record's 8 ns / 6 ns run is not usable here either, so it is a point of the sweep at the "
+                f"layout-derived load, one phase held at {HELD_NS} ns, graded PASS in {sweep}."
+            )
+    pair_paragraph = (
+        f"CLK widths are one pair (issue #1104): {high} ns high and {low} ns low. A timing tool reads them as "
+        "usable together, so they are widths recorded passing with both applied at the layout-derived "
+        f"bit-line load. {basis} Only the clocks actually run are measured: min_pulse_width implies that "
+        "every wider clock passes, and that is not shown. See spec/clock-pulse-bound-decision.md."
+    )
     load_paragraph = (
-        f"Bit-line load of the min_pulse_width values (issue #1095): they come from the sweep at {pulse_load_name} "
+        f"Bit-line load of the per-phase CLK minima (issue #1095): they come from the sweep at {pulse_load_name} "
         "for the rows the bench leaves unpopulated, the pulse record cited above."
     )
     if cross_checked:
@@ -1249,7 +1409,9 @@ def header_lines(
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
         f"{citations['slew_record']} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
         f"{citations['pulse_record']} (issue #328: the external CLK high/low widths, swept at "
-        f"{pulse_load_name}: the source of the min_pulse_width values); "
+        f"{pulse_load_name}: the source of the per-phase CLK minima); "
+        f"{citations['pair_record']} (issue #1006: CLK high/low pairs applied together at the layout-derived "
+        "load: which pair is written as min_pulse_width); "
         f"{citations['d_zero_record']} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
         "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
@@ -1265,9 +1427,9 @@ def header_lines(
         "input slew; setup_rising -- the "
         "closed end of T_su, the latest passing "
         "arrival (the capture edge is the macro's buffered clock, so these values are NEGATIVE); hold_rising -- "
-        "the closed end of T_h, the earliest passing departure; min_pulse_width -- rise_constraint is the "
-        "smallest swept CLK high width that passed and fall_constraint the low width (2 ns grid, 4 ns floor; a "
-        "4 ns value is the grid floor, not a measured minimum).",
+        "the closed end of T_h, the earliest passing departure; min_pulse_width -- rise_constraint is the CLK "
+        "high width and fall_constraint the low width of one pair run together (below), not each the "
+        "smallest; the per-phase minima are on a 2 ns grid with a 4 ns floor.",
         "Input pin capacitance (issue #1014): rise_capacitance / fall_capacitance are the device load measured "
         "at this corner as the pin current integrated over a full swing divided by VDD (data pins with CLK low, "
         "the larger of the two CLK levels; CLK the larger of its input states), PLUS the wire capacitance "
@@ -1275,9 +1437,7 @@ def header_lines(
         f"at every corner, no wire resistance); capacitance is the larger of the two; a bus carries its largest "
         f"bit. Record: {citations['cap_record']}.",
         load_paragraph,
-        "CLK pulse-width checks apply separately. The sweep held the opposite phase at 10 ns. At the "
-        "layout-derived bit-line load, the two per-corner minima applied together failed at 9 of 27 corners. "
-        "See spec/clock-pulse-bound-decision.md for the measured clock pairs and their limits.",
+        pair_paragraph,
         "Not in this file because it was not measured: max_capacitance, min_period, any "
         "power, and dependence on slew or load beyond the points above. The address trials "
         "moved A[0], A[1], A[3], A[4], A[7] as a group and each D / WEN bit supplied one grid offset, so "
@@ -1457,7 +1617,7 @@ def coverage_report(
     shipped corner states its `unmeasured` tables: the `arc_d_zero` brackets
     it does not carry, each with the cells of its own row (`unmeasured`, by
     corner id), and an empty list where both are written. `records` cites
-    the five characterization records the run read, ``{role: citation}``
+    the six characterization records the run read, ``{role: citation}``
     (:func:`citation`); beside the interface decision and the LEF they are
     the report's `sources`, the one set of citations the Liberty header is
     written from."""
@@ -1511,7 +1671,7 @@ def coverage_report(
                 "hold": "closed end of T_h (earliest passing departure)",
                 "clk_to_q": "last 50 % crossing, slowest bit and read",
                 "transition": "largest 10-90 % transition, slowest bit and read",
-                "pulse": "smallest swept width that passed (2 ns grid, 4 ns floor)",
+                "pulse": "a CLK high/low pair recorded passing with both applied (each tables[].pair.basis)",
             },
         },
         "cell": {"name": MACRO, "area_um2": area, "area_source": f"{LEF} SIZE"},
@@ -1533,6 +1693,7 @@ def generate_views(
     lef_path: Path,
     d_zero: Path | None = None,
     cap: Path | None = None,
+    pair: Path | None = None,
 ) -> tuple[list[Path], str]:
     """Write `liberty/` and the coverage report under `out_dir`: the paths
     written and the summary line the CLI prints, whose counts are the report's
@@ -1544,13 +1705,13 @@ def generate_views(
     file the run did not write and no file states a corner its entry does
     not (#1078). `d_zero` is the `arc_d_zero` record (the committed one when
     not given): a shipped corner takes its two brackets from a clean PASS row
-    there and is listed as not carrying them otherwise. The five
+    there and is listed as not carrying them otherwise. The six
     characterization records are resolved once (:func:`resolve_records`):
     each is read from that path and cited by it, and the coverage report's
     `sources` is the one set of citations every Liberty header is written
     from (issue #940)."""
     interface = interface_mapping(interface_path)
-    records = resolve_records(timing, pulse, slew, d_zero, cap)
+    records = resolve_records(timing, pulse, slew, d_zero, cap, pair)
     sources = {role: citation(record) for role, record in records.items()}
     provenance, values, missing = collect(
         records["timing_record"], records["pulse_record"], records["slew_record"]
@@ -1561,6 +1722,10 @@ def generate_views(
     for cid, entry in values.items():
         if cid in zero_values:
             entry[D_ZERO_DECK] = zero_values[cid]
+    pairs = parse_pairs(records["pair_record"])
+    layout = parse_pulse(ROOT / PULSE_RECORD_LAYOUT)
+    for cid, entry in values.items():
+        entry["pair"] = choose_pair(cid, entry["pulse"], layout[cid], pairs)
     widths = pin_widths()
     if widths != {"A": 8, "D": 32, "WEN": 32, "Q": 32}:
         raise RecordError(
@@ -1634,6 +1799,12 @@ def main(argv=None) -> int:
         help="the sim/pin-cap record to read",
     )
     ap.add_argument(
+        "--pair-record",
+        type=Path,
+        default=ROOT / PAIR_RECORD,
+        help="the sim/clk-pattern record of CLK pairs applied together",
+    )
+    ap.add_argument(
         "--interface-decision",
         type=Path,
         default=ROOT / INTERFACE_DECISION,
@@ -1656,6 +1827,7 @@ def main(argv=None) -> int:
             a.lef,
             a.d_zero_record,
             a.cap_record,
+            a.pair_record,
         )
     except (RecordError, OSError, KeyError, ValueError) as exc:
         print(f"FAIL: {type(exc).__name__}: {exc}")

@@ -110,14 +110,14 @@ rule that must catch it:
   the delay and the transition source is read and split once, the transition
   role taking its decks from the delay role's text, and each distinct source
   once (#922);
-* the five characterization records are resolved once per run and cited as
+* the six characterization records are resolved once per run and cited as
   they were selected (issue #940): a renamed pulse record and a scratch
   ``arc_d_zero`` record are named in the coverage report and every Liberty
   header by the path the generator read, inside the checkout relative to the
   repository root and outside it absolute, and the checker's ``--fresh`` run
-  on the out-dir alone follows those citations for all five roles, an
+  on the out-dir alone follows those citations for all six roles, an
   explicit record flag still winning over the citation;
-* the checker parses the delivered coverage report and selects the five
+* the checker parses the delivered coverage report and selects the six
   records once per invocation (issue #964): validation parses the records
   both regenerations of a ``--fresh`` run are given, the roles are selected
   together -- an override first, then the report's citation, and none from
@@ -187,6 +187,7 @@ PULSE_LAYOUT = ROOT / gl.PULSE_RECORD_LAYOUT
 SLEW = ROOT / gl.SLEW_RECORD
 D_ZERO = ROOT / gl.D_ZERO_RECORD
 CAP = ROOT / gl.CAP_RECORD
+PAIR = ROOT / gl.PAIR_RECORD
 # The DUT revision the records of reference state ("DUT
 # `design/netlist/sram_256x32.spice` at `<rev>`"), read from the timing
 # record so the "another DUT revision" cases follow a refresh of the records
@@ -607,6 +608,129 @@ PASS_LINE = (
 FRESH = "; a regeneration is byte-identical\n"
 
 
+def view_pair(text: str) -> tuple[int, int]:
+    """The ``CLK`` (high, low) widths one Liberty text states."""
+    clk = text[text.index("    pin (CLK)") : text.index("    bus (D)")]
+    return tuple(
+        int(Decimal(re.search(table + r' \(scalar\) \{\s*values \("([\d.]+)"\)', clk).group(1)))
+        for table in ("rise_constraint", "fall_constraint")
+    )
+
+
+def graded_fail() -> dict[str, set[tuple[int, int]]]:
+    """``{view file name: pairs graded FAIL there}``, split from the pair
+    record's own text through neither reader: the failing rows of its
+    per-corner table, and 8 / 6 ns where its Limits state that run fails."""
+    out: dict[str, set[tuple[int, int]]] = {}
+    for line in PAIR.read_text().splitlines():
+        m = re.match(r"\| `(\w+)/([\d.]+)V/(-?\d+)C` \| (\d+) / (\d+) ns \|", line)
+        if not m:
+            continue
+        process, volt, temp, high, low = m.groups()
+        cid = next(
+            corner_id
+            for p, t, v in gl.corners()
+            if (p, t, Decimal(v)) == (process, temp, Decimal(volt))
+            for corner_id in [gl.corner_id(p, t, v)]
+        )
+        name = f"sram_256x32__{gl.liberty_corner(cid)}.lib"
+        out[name] = {(int(high), int(low))} if "**FAIL**" in line else set()
+    return out
+
+
+class ClkPairTest(Scratch):
+    """The two ``CLK`` widths of a view are read by a timing tool as usable
+    together (issue #1104)."""
+
+    def test_no_shipped_view_states_a_pair_graded_fail(self):
+        failed = graded_fail()
+        self.assertEqual(len(failed), 27)
+        self.assertEqual(sum(bool(f) for f in failed.values()), 9)
+        for name, pairs in failed.items():
+            with self.subTest(corner=name):
+                self.assertNotIn(view_pair((ROOT / "views/liberty" / name).read_text()), pairs)
+
+    def test_each_corner_states_a_pair_recorded_passing(self):
+        """The corner's two minima where they pass together, else 8 / 6 ns,
+        and 10 / 6 ns at the one corner where that fails too."""
+        out = self.gen()
+        failed = graded_fail()
+        for entry in coverage(out)["shipped"]:
+            name = Path(entry["file"]).name
+            clk = [t for t in entry["tables"] if t["pin"] == "CLK"]
+            minima = tuple(int(t["record"][0].split()[0]) for t in clk)
+            basis, want = "stated_pair", minima
+            if failed[name]:
+                basis, want = "common_pair", (8, 6)
+            if entry["corner_id"] == SLOW:
+                basis, want = "sweep_point", (10, 6)
+            with self.subTest(corner=name):
+                self.assertEqual(clk[0]["pair"]["basis"], basis)
+                self.assertEqual(view_pair((out / entry["file"]).read_text()), want)
+
+    def test_the_checker_refuses_a_pair_graded_fail_or_never_run(self):
+        out = self.gen()
+        report = coverage(out)
+        pulse = cl.record_tables(PULSE)
+        pairs = cl.pair_record(PAIR)
+
+        def checked(cid: str, high: str, low: str) -> list[str]:
+            entry = copy.deepcopy(next(s for s in report["shipped"] if s["corner_id"] == cid))
+            for t in entry["tables"]:
+                if t["pin"] == "CLK":
+                    t["values"] = [high if t["table"] == "rise_constraint" else low]
+            return cl.check_pair(entry, pulse, pairs)
+
+        stated = f"{SLOW}: states the CLK pair "
+        self.assertEqual(checked(SLOW, "10.00", "6.00"), [])
+        self.assertEqual(checked(SLOW, "8.00", "10.00"), [])
+        for high, low in (("8.00", "6.00"),):
+            self.assertEqual(
+                checked(SLOW, high, low),
+                [stated + "8.00 ns high / 6.00 ns low, which the pair record grades FAIL"],
+            )
+        self.assertEqual(
+            checked(SLOW, "12.00", "8.00"),
+            [stated + "12.00 ns high / 8.00 ns low, which no record shows passing together"],
+        )
+        self.assertIn("grades FAIL", checked("tt_25c_2.97v", "6.00", "4.00")[0])
+
+    def test_a_pair_that_newly_fails_is_no_longer_written(self):
+        """A superseding record that fails a corner's minima moves that view
+        to 8 / 6 ns, and the views written from the old one are refused."""
+        old = self.gen()
+        record = self.rewritten(
+            PAIR,
+            [
+                (
+                    "| `tt/3.300V/25C` | 6 / 4 ns | `h06_l04_blload` | **PASS** |",
+                    "| `tt/3.300V/25C` | 6 / 4 ns | `h06_l04_blload` | **FAIL** |",
+                )
+            ],
+        )
+        out = self.tmp / "superseded"
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "views/gen_liberty.py"), "--out-dir", str(out), "--pair-record", str(record)],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(view_pair((out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib").read_text()), (8, 6))
+        rc, said = cli(cl, "--out-dir", old, "--pair-record", record)
+        self.assertEqual(rc, 1)
+        self.assertIn("6.00 ns high / 4.00 ns low, which the pair record grades FAIL", said)
+
+    def test_a_pair_record_that_hides_a_failure_is_refused(self):
+        """8 / 6 ns is read at a corner only while every one of that run's
+        failures is a row of the per-corner table."""
+        record = self.rewritten(
+            PAIR, [("| 8 / 6 ns | 27 | 26 | 1 | 0 |", "| 8 / 6 ns | 27 | 25 | 2 | 0 |")]
+        )
+        with self.assertRaisesRegex(gl.RecordError, "does not show which corners pass"):
+            gl.parse_pairs(record)
+        self.assertIsNone(cl.pair_record(record).common_fails)
+
+
 class GeneratorTest(Scratch):
     def test_committed_records_ship_every_corner_and_the_checker_passes(self):
         out = self.gen()
@@ -627,8 +751,8 @@ class GeneratorTest(Scratch):
         self.assertEqual(diagnostics(out, TIMING, PULSE), [])
         for name in names:
             header = decoded_header((out / gl.LIB_SUBDIR / name).read_text(encoding="ascii"))
-            self.assertIn("The sweep held the opposite phase at 10 ns.", header, name)
-            self.assertIn("minima applied together failed at 9 of 27 corners.", header, name)
+            self.assertIn("CLK widths are one pair (issue #1104)", header, name)
+            self.assertIn("every wider clock passes, and that is not shown.", header, name)
             self.assertIn("spec/clock-pulse-bound-decision.md", header, name)
         self.assertEqual(
             report["sources"],
@@ -638,6 +762,7 @@ class GeneratorTest(Scratch):
                 "pulse_record": gl.PULSE_RECORD,
                 "d_zero_record": gl.D_ZERO_RECORD,
                 "cap_record": gl.CAP_RECORD,
+                "pair_record": gl.PAIR_RECORD,
                 "interface_decision": gl.INTERFACE_DECISION,
                 "lef": gl.LEF,
             },
@@ -668,7 +793,7 @@ class GeneratorTest(Scratch):
                 self.assertIn(
                     f"{gl.PULSE_RECORD} (issue #328: the external CLK high/low widths, swept at "
                     "the 20 fF lumped stand-in per bit line: the source of the "
-                    "min_pulse_width values);",
+                    "per-phase CLK minima);",
                     header,
                 )
                 self.assertIn(
@@ -709,7 +834,7 @@ class GeneratorTest(Scratch):
                     header = decoded_header(path.read_text(encoding="ascii"))
                     self.assertIn(
                         f"{cited} (issue #328: the external CLK high/low widths, swept at "
-                        f"{load}: the source of the min_pulse_width values);",
+                        f"{load}: the source of the per-phase CLK minima);",
                         header,
                     )
                     self.assertIn(f"they come from the sweep at {load} for", header)
@@ -780,7 +905,7 @@ class GeneratorTest(Scratch):
         run still fails that comparison when its clean bytes are put back
         before a second open (#716). The coverage JSON is parsed once per
         invocation as well, and the records it cites are selected once
-        (#964): validation parses the five records both regenerations are
+        (#964): validation parses the six records both regenerations are
         given, and the two regenerations write the same bytes."""
         lib = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
         records = {
@@ -789,6 +914,7 @@ class GeneratorTest(Scratch):
             "--slew-record": str(SLEW),
             "--d-zero-record": str(D_ZERO),
             "--cap-record": str(CAP),
+            "--pair-record": str(PAIR),
         }
         for edited in (False, True):
             with self.subTest(edited=edited):
@@ -825,7 +951,7 @@ class GeneratorTest(Scratch):
                 )
                 self.assertEqual(runs, [(records, generated)] * 2)
 
-    def test_the_five_records_are_selected_together(self):
+    def test_the_six_records_are_selected_together(self):
         """One selection serves both checks (#964): a role's override wins,
         every other role follows the report's citation -- rooted at the
         checkout when relative, as written when absolute -- and when a role
@@ -841,6 +967,7 @@ class GeneratorTest(Scratch):
             "slew_record": gl.SLEW_RECORD,
             "d_zero_record": gl.D_ZERO_RECORD,
             "cap_record": gl.CAP_RECORD,
+            "pair_record": gl.PAIR_RECORD,
         }
 
         def selected(**overrides: Path) -> cl.Selection:
@@ -858,6 +985,7 @@ class GeneratorTest(Scratch):
                     "slew_record": D_ZERO,
                     "d_zero_record": D_ZERO,
                     "cap_record": CAP,
+                    "pair_record": PAIR,
                 },
                 None,
             ),
@@ -868,12 +996,13 @@ class GeneratorTest(Scratch):
             "slew_record": D_ZERO,
             "d_zero_record": None,
             "cap_record": None,
+            "pair_record": None,
         }
         cases = (
             (
                 ...,
                 KeyError,
-                f"{report}: names no timing_record, slew_record, pulse_record, d_zero_record and cap_record",
+                f"{report}: names no timing_record, slew_record, pulse_record, d_zero_record, cap_record and pair_record",
             ),
             (
                 5,
@@ -904,6 +1033,7 @@ class GeneratorTest(Scratch):
                         "slew_record": SLEW,
                         "d_zero_record": D_ZERO,
                         "cap_record": CAP,
+                        "pair_record": PAIR,
                     },
                 )
                 self.assertIsNone(selection.unselected)
@@ -939,7 +1069,7 @@ class GeneratorTest(Scratch):
         self.assertIn('rise_constraint (scalar) {\n          values ("6.00");', clk)
         self.assertIn('fall_constraint (scalar) {\n          values ("4.00");', clk)
         slow = (out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib").read_text()
-        self.assertIn('rise_constraint (scalar) {\n          values ("8.00");', slow)
+        self.assertIn('rise_constraint (scalar) {\n          values ("10.00");', slow)
         self.assertIn('fall_constraint (scalar) {\n          values ("6.00");', slow)
         self.assertIn(values(SLOW_RISE) + ";", slow)
         a = slow[slow.index("    bus (A)") : slow.index("    pin (CEN)")]
@@ -1150,7 +1280,7 @@ class GeneratorTest(Scratch):
             self.assertEqual(read, sources)
             self.assertEqual(
                 [c.args[1] for c in split.call_args_list],
-                [s.name for s in sources] + [D_ZERO.name, CAP.name],
+                [s.name for s in sources] + [D_ZERO.name, PAIR.name, CAP.name],
             )
             return out
 
@@ -1161,7 +1291,7 @@ class GeneratorTest(Scratch):
                 cl, "record_tables", wraps=cl.record_tables
             ) as parsed:
                 result = cli(cl, "--out-dir", out, "--fresh")
-            self.assertEqual([c.args[0] for c in parsed.call_args_list], [*records, CAP])
+            self.assertEqual([c.args[0] for c in parsed.call_args_list], [*records, CAP, PAIR])
             return result
 
         timing, slew = TIMING.read_text(), SLEW.read_text()
@@ -1571,7 +1701,7 @@ class GeneratorTest(Scratch):
                 )
 
     def test_selected_records_are_cited_in_both_artifacts(self):
-        """The report retains all five non-ASCII record paths for --fresh.
+        """The report retains all six non-ASCII record paths for --fresh.
         Each Liberty header cites the same paths in reversible ASCII,
         including the supplemental D citation for an unmeasured corner.
         An explicit D override still takes precedence over the report.
@@ -3237,7 +3367,6 @@ class CheckerTest(Scratch):
             [
                 "ss_125c_2.97v: CLK fall_constraint cites '4 ns (grid floor)' on the low axis, which is not that cell of pulse row "
                 "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:F 6:P 8:P 10:P`']",
-                "ss_125c_2.97v: CLK fall_constraint writes 6.00, but the conservative end of '4 ns (grid floor)' is 4",
             ],
         )
         bad_map = self.rewritten(
@@ -3845,11 +3974,11 @@ class OpenStaTest(Scratch):
         ]
         lib = out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib"
         text = lib.read_text()
-        lib.write_text(text.replace('values ("8.00");', 'values ("6.00");', 1))
+        lib.write_text(text.replace('values ("10.00");', 'values ("6.00");', 1))
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1)
         self.assertIn(
-            "ss_125C_2v97: read: CLK high width: OpenSTA used 6.0000, the view states 8.00",
+            "ss_125C_2v97: read: CLK high width: OpenSTA used 6.0000, the view states 10.00",
             said,
         )
         # The rising-`D` hold table of `arc_d_zero` (issue #840) is one of the
