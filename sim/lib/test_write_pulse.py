@@ -78,16 +78,11 @@ class Generated(unittest.TestCase):
                 committed = wp.HERE / path.relative_to(d)
                 self.assertEqual(path.read_bytes(), committed.read_bytes(), committed)
 
-    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
-    def test_later_read_cannot_supply_a_write_crossing(self):
-        # The 15–25 ns write to row 41 peaks at 80%. Its subsequent read and
-        # masked write reach full swing. Exercise the generated comparator and
-        # measurement cards together, with ideal signals in place of the DUT.
-        lines = ["Write and read on the same row", "Vdd vdd 0 1"]
-        waves = {
-            41: "0 0 16n 0 17n 0.8 20n 0.8 21n 0 36n 0 37n 1 40n 1 41n 0 56n 0 57n 1 60n 1 61n 0",
-            15: "0 0 26n 0 27n 1 30n 1 31n 0",
-        }
+    def simulate(self, waves):
+        """Run the generated probes and measurement cards in ngspice on ideal
+        node waveforms (row -> PWL, VDD = 1 V) and grade the result at 6/4 ns.
+        Returns (crossing times, missing card names, grade)."""
+        lines = ["Ideal write-pulse waveforms", "Vdd vdd 0 1"]
         for row, wave in waves.items():
             for kind, node in wp.nodes(row).items():
                 lines.append(f"V{kind}{row} {node} 0 PWL({wave})")
@@ -102,17 +97,51 @@ class Generated(unittest.TestCase):
             run = subprocess.run(["ngspice", "-b", str(deck)], cwd=d, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
         times = dict(re.findall(r"^((?:rise|fall)_\w+)\s+=\s+([0-9.eE+-]+)", run.stdout, re.MULTILINE))
-        missing = {m["name"] for m in cards} - times.keys()
-        self.assertEqual(missing, {f"{edge}_{kind}90_op1" for kind in ("drv", "wl")
-                                   for edge in ("rise", "fall")}, run.stderr)
         report = corner()
         report["measurements"] = [m for m in report["measurements"] if m["name"].startswith("q")]
         report["measurements"].extend({"name": name, "value": t} for name, t in times.items())
-        result = wp.grade(report, 6, 4)
+        return times, {m["name"] for m in cards} - times.keys(), wp.grade(report, 6, 4)
+
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
+    def test_later_read_cannot_supply_a_write_crossing(self):
+        # The 15–25 ns write to row 41 peaks at 80%. Its subsequent read and
+        # masked write reach full swing.
+        _, missing, result = self.simulate({
+            41: "0 0 16n 0 17n 0.8 20n 0.8 21n 0 36n 0 37n 1 40n 1 41n 0 56n 0 57n 1 60n 1 61n 0",
+            15: "0 0 26n 0 27n 1 30n 1 31n 0",
+        })
+        self.assertEqual(missing, {f"{edge}_{kind}90_op1" for kind in ("drv", "wl")
+                                   for edge in ("rise", "fall")})
         self.assertEqual(result["status"], wp.OPEN)
         self.assertGreater(result["drv50"], wp.PW_MIN)
         self.assertIsNone(result["drv90"])
         self.assertIsNone(result["wl90"])
+
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
+    def test_near_floor_pulse_is_timed_on_the_analog_waveform(self):
+        # Op 1's 50% width is 1.994 ns; a 0/1 comparator read it as 2.014 ns.
+        _, missing, result = self.simulate({
+            41: "0 0 16n 0 16.1n 1 17.994n 1 18.094n 0 56n 0 57n 1 60n 1 61n 0",
+            15: "0 0 26n 0 27n 1 30n 1 31n 0",
+        })
+        self.assertEqual(missing, set())
+        self.assertAlmostEqual(result["drv50"], 1.994, places=3)
+        self.assertAlmostEqual(result["wl50"], 1.994, places=3)
+        self.assertEqual(result["status"], wp.OPEN)
+
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
+    def test_levels_from_two_pulses_are_not_combined(self):
+        # Within op 1: a long pulse to 80%, then a short full-swing one.
+        times, missing, result = self.simulate({
+            41: "0 0 16n 0 16.1n 0.8 19n 0.8 19.1n 0 20n 0 20.1n 1 20.7n 1 20.8n 0 "
+                "56n 0 57n 1 60n 1 61n 0",
+            15: "0 0 26n 0 27n 1 30n 1 31n 0",
+        })
+        self.assertEqual(missing, set())
+        self.assertGreater(float(times["rise_drv90_op1"]), float(times["fall_drv50_op1"]))
+        self.assertEqual(result["status"], wp.OPEN)
+        for key in ("drv10", "drv50", "drv90", "wl10", "wl50", "wl90"):
+            self.assertIsNone(result[key], key)
 
 
 class Grade(unittest.TestCase):

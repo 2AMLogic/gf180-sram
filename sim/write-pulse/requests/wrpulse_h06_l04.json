@@ -1304,182 +1304,182 @@
     {
       "name": "rise_drv10_op1",
       "unit": "s",
-      "spice": ".meas tran rise_drv10_op1 WHEN v(d10_drv41)=0.5 RISE=1 FROM=15n TO=25n"
+      "spice": ".meas tran rise_drv10_op1 WHEN v(d10_drv41)=0 RISE=1 FROM=15n TO=25n"
     },
     {
       "name": "fall_drv10_op1",
       "unit": "s",
-      "spice": ".meas tran fall_drv10_op1 WHEN v(d10_drv41)=0.5 FALL=1 FROM=15n TO=25n"
+      "spice": ".meas tran fall_drv10_op1 WHEN v(d10_drv41)=0 FALL=1 FROM=15n TO=25n"
     },
     {
       "name": "rise_drv50_op1",
       "unit": "s",
-      "spice": ".meas tran rise_drv50_op1 WHEN v(d50_drv41)=0.5 RISE=1 FROM=15n TO=25n"
+      "spice": ".meas tran rise_drv50_op1 WHEN v(d50_drv41)=0 RISE=1 FROM=15n TO=25n"
     },
     {
       "name": "fall_drv50_op1",
       "unit": "s",
-      "spice": ".meas tran fall_drv50_op1 WHEN v(d50_drv41)=0.5 FALL=1 FROM=15n TO=25n"
+      "spice": ".meas tran fall_drv50_op1 WHEN v(d50_drv41)=0 FALL=1 FROM=15n TO=25n"
     },
     {
       "name": "rise_drv90_op1",
       "unit": "s",
-      "spice": ".meas tran rise_drv90_op1 WHEN v(d90_drv41)=0.5 RISE=1 FROM=15n TO=25n"
+      "spice": ".meas tran rise_drv90_op1 WHEN v(d90_drv41)=0 RISE=1 FROM=15n TO=25n"
     },
     {
       "name": "fall_drv90_op1",
       "unit": "s",
-      "spice": ".meas tran fall_drv90_op1 WHEN v(d90_drv41)=0.5 FALL=1 FROM=15n TO=25n"
+      "spice": ".meas tran fall_drv90_op1 WHEN v(d90_drv41)=0 FALL=1 FROM=15n TO=25n"
     },
     {
       "name": "rise_wl10_op1",
       "unit": "s",
-      "spice": ".meas tran rise_wl10_op1 WHEN v(d10_wl41)=0.5 RISE=1 FROM=15n TO=25n"
+      "spice": ".meas tran rise_wl10_op1 WHEN v(d10_wl41)=0 RISE=1 FROM=15n TO=25n"
     },
     {
       "name": "fall_wl10_op1",
       "unit": "s",
-      "spice": ".meas tran fall_wl10_op1 WHEN v(d10_wl41)=0.5 FALL=1 FROM=15n TO=25n"
+      "spice": ".meas tran fall_wl10_op1 WHEN v(d10_wl41)=0 FALL=1 FROM=15n TO=25n"
     },
     {
       "name": "rise_wl50_op1",
       "unit": "s",
-      "spice": ".meas tran rise_wl50_op1 WHEN v(d50_wl41)=0.5 RISE=1 FROM=15n TO=25n"
+      "spice": ".meas tran rise_wl50_op1 WHEN v(d50_wl41)=0 RISE=1 FROM=15n TO=25n"
     },
     {
       "name": "fall_wl50_op1",
       "unit": "s",
-      "spice": ".meas tran fall_wl50_op1 WHEN v(d50_wl41)=0.5 FALL=1 FROM=15n TO=25n"
+      "spice": ".meas tran fall_wl50_op1 WHEN v(d50_wl41)=0 FALL=1 FROM=15n TO=25n"
     },
     {
       "name": "rise_wl90_op1",
       "unit": "s",
-      "spice": ".meas tran rise_wl90_op1 WHEN v(d90_wl41)=0.5 RISE=1 FROM=15n TO=25n"
+      "spice": ".meas tran rise_wl90_op1 WHEN v(d90_wl41)=0 RISE=1 FROM=15n TO=25n"
     },
     {
       "name": "fall_wl90_op1",
       "unit": "s",
-      "spice": ".meas tran fall_wl90_op1 WHEN v(d90_wl41)=0.5 FALL=1 FROM=15n TO=25n"
+      "spice": ".meas tran fall_wl90_op1 WHEN v(d90_wl41)=0 FALL=1 FROM=15n TO=25n"
     },
     {
       "name": "rise_drv10_op2",
       "unit": "s",
-      "spice": ".meas tran rise_drv10_op2 WHEN v(d10_drv15)=0.5 RISE=1 FROM=25n TO=35n"
+      "spice": ".meas tran rise_drv10_op2 WHEN v(d10_drv15)=0 RISE=1 FROM=25n TO=35n"
     },
     {
       "name": "fall_drv10_op2",
       "unit": "s",
-      "spice": ".meas tran fall_drv10_op2 WHEN v(d10_drv15)=0.5 FALL=1 FROM=25n TO=35n"
+      "spice": ".meas tran fall_drv10_op2 WHEN v(d10_drv15)=0 FALL=1 FROM=25n TO=35n"
     },
     {
       "name": "rise_drv50_op2",
       "unit": "s",
-      "spice": ".meas tran rise_drv50_op2 WHEN v(d50_drv15)=0.5 RISE=1 FROM=25n TO=35n"
+      "spice": ".meas tran rise_drv50_op2 WHEN v(d50_drv15)=0 RISE=1 FROM=25n TO=35n"
     },
     {
       "name": "fall_drv50_op2",
       "unit": "s",
-      "spice": ".meas tran fall_drv50_op2 WHEN v(d50_drv15)=0.5 FALL=1 FROM=25n TO=35n"
+      "spice": ".meas tran fall_drv50_op2 WHEN v(d50_drv15)=0 FALL=1 FROM=25n TO=35n"
     },
     {
       "name": "rise_drv90_op2",
       "unit": "s",
-      "spice": ".meas tran rise_drv90_op2 WHEN v(d90_drv15)=0.5 RISE=1 FROM=25n TO=35n"
+      "spice": ".meas tran rise_drv90_op2 WHEN v(d90_drv15)=0 RISE=1 FROM=25n TO=35n"
     },
     {
       "name": "fall_drv90_op2",
       "unit": "s",
-      "spice": ".meas tran fall_drv90_op2 WHEN v(d90_drv15)=0.5 FALL=1 FROM=25n TO=35n"
+      "spice": ".meas tran fall_drv90_op2 WHEN v(d90_drv15)=0 FALL=1 FROM=25n TO=35n"
     },
     {
       "name": "rise_wl10_op2",
       "unit": "s",
-      "spice": ".meas tran rise_wl10_op2 WHEN v(d10_wl15)=0.5 RISE=1 FROM=25n TO=35n"
+      "spice": ".meas tran rise_wl10_op2 WHEN v(d10_wl15)=0 RISE=1 FROM=25n TO=35n"
     },
     {
       "name": "fall_wl10_op2",
       "unit": "s",
-      "spice": ".meas tran fall_wl10_op2 WHEN v(d10_wl15)=0.5 FALL=1 FROM=25n TO=35n"
+      "spice": ".meas tran fall_wl10_op2 WHEN v(d10_wl15)=0 FALL=1 FROM=25n TO=35n"
     },
     {
       "name": "rise_wl50_op2",
       "unit": "s",
-      "spice": ".meas tran rise_wl50_op2 WHEN v(d50_wl15)=0.5 RISE=1 FROM=25n TO=35n"
+      "spice": ".meas tran rise_wl50_op2 WHEN v(d50_wl15)=0 RISE=1 FROM=25n TO=35n"
     },
     {
       "name": "fall_wl50_op2",
       "unit": "s",
-      "spice": ".meas tran fall_wl50_op2 WHEN v(d50_wl15)=0.5 FALL=1 FROM=25n TO=35n"
+      "spice": ".meas tran fall_wl50_op2 WHEN v(d50_wl15)=0 FALL=1 FROM=25n TO=35n"
     },
     {
       "name": "rise_wl90_op2",
       "unit": "s",
-      "spice": ".meas tran rise_wl90_op2 WHEN v(d90_wl15)=0.5 RISE=1 FROM=25n TO=35n"
+      "spice": ".meas tran rise_wl90_op2 WHEN v(d90_wl15)=0 RISE=1 FROM=25n TO=35n"
     },
     {
       "name": "fall_wl90_op2",
       "unit": "s",
-      "spice": ".meas tran fall_wl90_op2 WHEN v(d90_wl15)=0.5 FALL=1 FROM=25n TO=35n"
+      "spice": ".meas tran fall_wl90_op2 WHEN v(d90_wl15)=0 FALL=1 FROM=25n TO=35n"
     },
     {
       "name": "rise_drv10_op5",
       "unit": "s",
-      "spice": ".meas tran rise_drv10_op5 WHEN v(d10_drv41)=0.5 RISE=1 FROM=55n TO=65n"
+      "spice": ".meas tran rise_drv10_op5 WHEN v(d10_drv41)=0 RISE=1 FROM=55n TO=65n"
     },
     {
       "name": "fall_drv10_op5",
       "unit": "s",
-      "spice": ".meas tran fall_drv10_op5 WHEN v(d10_drv41)=0.5 FALL=1 FROM=55n TO=65n"
+      "spice": ".meas tran fall_drv10_op5 WHEN v(d10_drv41)=0 FALL=1 FROM=55n TO=65n"
     },
     {
       "name": "rise_drv50_op5",
       "unit": "s",
-      "spice": ".meas tran rise_drv50_op5 WHEN v(d50_drv41)=0.5 RISE=1 FROM=55n TO=65n"
+      "spice": ".meas tran rise_drv50_op5 WHEN v(d50_drv41)=0 RISE=1 FROM=55n TO=65n"
     },
     {
       "name": "fall_drv50_op5",
       "unit": "s",
-      "spice": ".meas tran fall_drv50_op5 WHEN v(d50_drv41)=0.5 FALL=1 FROM=55n TO=65n"
+      "spice": ".meas tran fall_drv50_op5 WHEN v(d50_drv41)=0 FALL=1 FROM=55n TO=65n"
     },
     {
       "name": "rise_drv90_op5",
       "unit": "s",
-      "spice": ".meas tran rise_drv90_op5 WHEN v(d90_drv41)=0.5 RISE=1 FROM=55n TO=65n"
+      "spice": ".meas tran rise_drv90_op5 WHEN v(d90_drv41)=0 RISE=1 FROM=55n TO=65n"
     },
     {
       "name": "fall_drv90_op5",
       "unit": "s",
-      "spice": ".meas tran fall_drv90_op5 WHEN v(d90_drv41)=0.5 FALL=1 FROM=55n TO=65n"
+      "spice": ".meas tran fall_drv90_op5 WHEN v(d90_drv41)=0 FALL=1 FROM=55n TO=65n"
     },
     {
       "name": "rise_wl10_op5",
       "unit": "s",
-      "spice": ".meas tran rise_wl10_op5 WHEN v(d10_wl41)=0.5 RISE=1 FROM=55n TO=65n"
+      "spice": ".meas tran rise_wl10_op5 WHEN v(d10_wl41)=0 RISE=1 FROM=55n TO=65n"
     },
     {
       "name": "fall_wl10_op5",
       "unit": "s",
-      "spice": ".meas tran fall_wl10_op5 WHEN v(d10_wl41)=0.5 FALL=1 FROM=55n TO=65n"
+      "spice": ".meas tran fall_wl10_op5 WHEN v(d10_wl41)=0 FALL=1 FROM=55n TO=65n"
     },
     {
       "name": "rise_wl50_op5",
       "unit": "s",
-      "spice": ".meas tran rise_wl50_op5 WHEN v(d50_wl41)=0.5 RISE=1 FROM=55n TO=65n"
+      "spice": ".meas tran rise_wl50_op5 WHEN v(d50_wl41)=0 RISE=1 FROM=55n TO=65n"
     },
     {
       "name": "fall_wl50_op5",
       "unit": "s",
-      "spice": ".meas tran fall_wl50_op5 WHEN v(d50_wl41)=0.5 FALL=1 FROM=55n TO=65n"
+      "spice": ".meas tran fall_wl50_op5 WHEN v(d50_wl41)=0 FALL=1 FROM=55n TO=65n"
     },
     {
       "name": "rise_wl90_op5",
       "unit": "s",
-      "spice": ".meas tran rise_wl90_op5 WHEN v(d90_wl41)=0.5 RISE=1 FROM=55n TO=65n"
+      "spice": ".meas tran rise_wl90_op5 WHEN v(d90_wl41)=0 RISE=1 FROM=55n TO=65n"
     },
     {
       "name": "fall_wl90_op5",
       "unit": "s",
-      "spice": ".meas tran fall_wl90_op5 WHEN v(d90_wl41)=0.5 FALL=1 FROM=55n TO=65n"
+      "spice": ".meas tran fall_wl90_op5 WHEN v(d90_wl41)=0 FALL=1 FROM=55n TO=65n"
     }
   ],
   "netlist_source": "schematic",

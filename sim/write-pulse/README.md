@@ -25,7 +25,11 @@ is FAIL.
 
 Each width uses the first rise and fall at that level between the write's
 rising CLK edge (inclusive) and the next rising edge (exclusive). Both
-crossings must exist in that window, with the rise first. The printed
+crossings must exist in that window, with the rise first. Crossings are the
+zero crossings of `v(node) - fraction*v(VDD)`, so they are interpolated on the
+analog waveform. For each write and node, the 90 % interval must lie inside the
+50 % interval, and that inside the 10 % one; otherwise the levels belong to
+different pulses and that node has no valid width at any level. The printed
 10/50/90 % widths are the shortest across all three writes at each node and
 level. A dash means the set of writes lacks a valid width at that level.
 

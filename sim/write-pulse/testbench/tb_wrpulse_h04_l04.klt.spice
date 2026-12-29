@@ -1104,16 +1104,16 @@ CQ28 Q[28] 0 20f
 CQ29 Q[29] 0 20f
 CQ30 Q[30] 0 20f
 CQ31 Q[31] 0 20f
-Bd10_drv15 d10_drv15 0 V='v(xdut.xxrow.ph1) > 0.1*v(VDD) ? 1 : 0'
-Bd50_drv15 d50_drv15 0 V='v(xdut.xxrow.ph1) > 0.5*v(VDD) ? 1 : 0'
-Bd90_drv15 d90_drv15 0 V='v(xdut.xxrow.ph1) > 0.9*v(VDD) ? 1 : 0'
-Bd10_wl15 d10_wl15 0 V='v(xdut.wl15) > 0.1*v(VDD) ? 1 : 0'
-Bd50_wl15 d50_wl15 0 V='v(xdut.wl15) > 0.5*v(VDD) ? 1 : 0'
-Bd90_wl15 d90_wl15 0 V='v(xdut.wl15) > 0.9*v(VDD) ? 1 : 0'
-Bd10_drv41 d10_drv41 0 V='v(xdut.xxrow.ph5) > 0.1*v(VDD) ? 1 : 0'
-Bd50_drv41 d50_drv41 0 V='v(xdut.xxrow.ph5) > 0.5*v(VDD) ? 1 : 0'
-Bd90_drv41 d90_drv41 0 V='v(xdut.xxrow.ph5) > 0.9*v(VDD) ? 1 : 0'
-Bd10_wl41 d10_wl41 0 V='v(xdut.wl41) > 0.1*v(VDD) ? 1 : 0'
-Bd50_wl41 d50_wl41 0 V='v(xdut.wl41) > 0.5*v(VDD) ? 1 : 0'
-Bd90_wl41 d90_wl41 0 V='v(xdut.wl41) > 0.9*v(VDD) ? 1 : 0'
+Bd10_drv15 d10_drv15 0 V='v(xdut.xxrow.ph1) - 0.1*v(VDD)'
+Bd50_drv15 d50_drv15 0 V='v(xdut.xxrow.ph1) - 0.5*v(VDD)'
+Bd90_drv15 d90_drv15 0 V='v(xdut.xxrow.ph1) - 0.9*v(VDD)'
+Bd10_wl15 d10_wl15 0 V='v(xdut.wl15) - 0.1*v(VDD)'
+Bd50_wl15 d50_wl15 0 V='v(xdut.wl15) - 0.5*v(VDD)'
+Bd90_wl15 d90_wl15 0 V='v(xdut.wl15) - 0.9*v(VDD)'
+Bd10_drv41 d10_drv41 0 V='v(xdut.xxrow.ph5) - 0.1*v(VDD)'
+Bd50_drv41 d50_drv41 0 V='v(xdut.xxrow.ph5) - 0.5*v(VDD)'
+Bd90_drv41 d90_drv41 0 V='v(xdut.xxrow.ph5) - 0.9*v(VDD)'
+Bd10_wl41 d10_wl41 0 V='v(xdut.wl41) - 0.1*v(VDD)'
+Bd50_wl41 d50_wl41 0 V='v(xdut.wl41) - 0.5*v(VDD)'
+Bd90_wl41 d90_wl41 0 V='v(xdut.wl41) - 0.9*v(VDD)'
 .option method=gear reltol=2e-3 abstol=1e-12 itl4=100

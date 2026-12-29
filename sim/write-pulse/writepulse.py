@@ -77,9 +77,11 @@ def probe(kind: str, row: int, level: int) -> str:
 
 
 def tail() -> list[str]:
-    """B-source comparators: 1 while the node is above `level` % of VDD."""
+    """B-sources carrying node - `level` % of VDD, so each crossing is the
+    analog waveform's zero crossing (a 0/1 comparator would lose where inside
+    the timestep it happened)."""
     return [
-        f"B{probe(k, r, lv)} {probe(k, r, lv)} 0 V='v({node}) > {lv / 100:g}*v(VDD) ? 1 : 0'"
+        f"B{probe(k, r, lv)} {probe(k, r, lv)} 0 V='v({node}) - {lv / 100:g}*v(VDD)'"
         for r in ROWS
         for k, node in nodes(r).items()
         for lv in LEVELS
@@ -189,7 +191,7 @@ def pulse_measures(high: float, low: float) -> list[dict]:
                     out.append({
                         "name": name,
                         "unit": "s",
-                        "spice": f".meas tran {name} WHEN v({node})=0.5 {edge.upper()}=1 {window}",
+                        "spice": f".meas tran {name} WHEN v({node})=0 {edge.upper()}=1 {window}",
                     })
     return out
 
@@ -224,13 +226,25 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     return written
 
 
-def pulse_width_ns(values: dict, suffix: str, start_ns: float, end_ns: float) -> float | None:
+def crossings(values: dict, suffix: str, start_ns: float, end_ns: float) -> tuple[float, float] | None:
+    """(rise, fall) in seconds, or None unless ordered inside the window."""
     rise = values.get(f"rise_{suffix}")
     fall = values.get(f"fall_{suffix}")
     if rise is None or fall is None or not (start_ns / 1e9 <= rise < fall < end_ns / 1e9):
         return None
+    return rise, fall
+
+
+def pulse_widths_ns(values: dict, suffix: str, start_ns: float, end_ns: float) -> list[float | None]:
+    """One write's widths on one node, in LEVELS order. Each higher level's
+    interval must lie inside every lower one's; otherwise the levels describe
+    different pulses and none of them is usable."""
+    found = [crossings(values, f"{suffix.format(level=lv)}", start_ns, end_ns) for lv in LEVELS]
+    present = [c for c in found if c is not None]
+    if any(not (lo[0] <= hi[0] and hi[1] <= lo[1]) for lo, hi in zip(present, present[1:])):
+        return [None] * len(LEVELS)
     # Subtract the reported decimal times so an exact 2 ns pulse meets the floor.
-    return float((Decimal(str(fall)) - Decimal(str(rise))) * 10**9)
+    return [None if c is None else float((Decimal(str(c[1])) - Decimal(str(c[0]))) * 10**9) for c in found]
 
 
 def grade(corner: dict, high: float, low: float) -> dict:
@@ -246,13 +260,12 @@ def grade(corner: dict, high: float, low: float) -> dict:
     windows = list(write_windows(high, low))
     mins = {}
     for kind in ("drv", "wl"):
-        for level in LEVELS:
-            key = f"{kind}{level}"
-            widths = [
-                pulse_width_ns(values, f"{key}_op{i}", start, end)
-                for i, _, start, end in windows
-            ]
-            mins[key] = None if None in widths else min(widths)
+        per_write = [
+            pulse_widths_ns(values, f"{kind}{{level}}_op{i}", start, end)
+            for i, _, start, end in windows
+        ]
+        for level, widths in zip(LEVELS, zip(*per_write)):
+            mins[f"{kind}{level}"] = None if None in widths else min(widths)
     if status == PASS and (None in mins.values() or mins["drv50"] < PW_MIN):
         status = OPEN
     return {"status": status, "klt_status": klt_status, **mins}
