@@ -38,7 +38,8 @@ equality check keeps holding between them.
 layout-derived bit-line load (#1010), which states the same widths (no row
 moved against :data:`PULSE_RECORD`) and is the record ``sim/clk-pattern``
 reads each corner's stated pair from at that load; the Liberty generators
-still read :data:`PULSE_RECORD`.
+still read :data:`PULSE_RECORD`, and cite :data:`PULSE_RECORD_LAYOUT` in each
+header as the cross-check on those rows, never as their source (#1095).
 
 :data:`CLKQ_HEAD`, :data:`SLEW_HEAD`, :data:`PULSE_REUSE_HEAD` and the section
 titles :data:`PULSE_REUSE_SECTION` and :data:`EXERCISED_SECTION` are the
