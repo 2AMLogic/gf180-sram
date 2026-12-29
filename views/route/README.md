@@ -40,6 +40,15 @@ place-and-route report differs in invocation and container ids, log paths and
 script hashes; the run record differs in the Liberty view's and that report's
 sha256 and in the wall times (40.5 s and 60.0 s).
 
+Issue #1095 stated the bit-line load of the `min_pulse_width` values in the
+Liberty header -- the 20 fF stand-in as their source, the layout-derived load
+as a cross-check -- and ran the request again, with the same klt and OpenROAD
+builds, on a shared host. The DEF and the DRC report are byte-identical to
+the #1014 run again, so the numbers below stand. The place-and-route report
+differs in invocation and container ids, log paths and script hashes, and in
+nothing else; the run record differs in the Liberty view's and that report's
+sha256 and in the wall times (74.7 s and 152.9 s).
+
 ## Verdict
 
 | | |
@@ -52,7 +61,7 @@ sha256 and in the wall times (40.5 s and 60.0 s).
 | Antenna violations | **0**, after one diode, with the macro's antenna areas read from the LEF (issue #1059): the net to its `CLK` is now checked, at 31.58 on Metal2 against 400. The router does not see the metal inside the macro and does not check a `Q` net on its own, so its zero is not the deck's -- see "Antenna" |
 | Timing, on the measured view at `tt_025C_3v30` | **0 setup and 0 hold violations**: worst setup slack 15.85 ns, worst hold slack **168.8 ps**, at `A[3]`. Ideal clock, one corner, one placement (see "The measured Liberty view, linked") |
 | **`klt drc --deck gf180mcu` on the merged GDS** | **`clean`, 0 violations**, row end caps on (see "DRC of the merged GDS") |
-| Wall time | 46.2 s for place-and-route and 68.3 s for the DRC on the #1014 re-run (58.8 s and 98.0 s on the #1059 run), one OpenROAD process, 2 threads |
+| Wall time | 46.2 s for place-and-route and 68.3 s for the DRC on the #1014 re-run (58.8 s and 98.0 s on the #1059 run; 74.7 s and 152.9 s on the #1095 re-run, on a shared host), one OpenROAD process, 2 threads |
 
 So the abstract is **routable** -- every pin is reached and the power grid
 lands on both straps, with no routing violation -- the assembled block is
@@ -194,7 +203,7 @@ The last one is a staleness gate. The run record pins
 ```
 c8f7dd1a8a04c7651ac0388700ca0fe41b8ef320c88123d710dc688b6c67486a  views/sram_256x32.lef
 3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260  layout/macro/sram_256x32.gds
-150806644e19a508fd7fd560611b20cdf21a7a6ca0bf81e771a90c4748b5daeb  views/liberty/sram_256x32__tt_025C_3v30.lib
+97132153b59e0ff32a0bbacda87f4b3addc44fd866adc22470ea583e01fc8c4f  views/liberty/sram_256x32__tt_025C_3v30.lib
 ```
 
 and a change to any of them fails CI with "the route is stale, re-run

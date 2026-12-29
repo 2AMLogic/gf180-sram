@@ -12,7 +12,8 @@
  * sim/macro-timing/records/20261222-143706-d6f81402.md (issue #838: the Q
  * transition times, on that netlist, array and read stimulus);
  * sim/min-clock-pulse/records/20261222-123251-f385d44c.md (issue #328: the
- * external CLK high/low widths);
+ * external CLK high/low widths, swept at the 20 fF lumped stand-in per bit
+ * line: the source of the min_pulse_width values);
  * sim/macro-timing/records/20261222-123920-f385d44c.md (issue #840: D setup of
  * a falling input and D hold of a rising input, on the same netlist, reduced
  * array, load, slew and offset grid); spec/macro-interface-decision.md (pin
@@ -47,6 +48,15 @@
  * nominal interconnect, the same at every corner, no wire resistance);
  * capacitance is the larger of the two; a bus carries its largest bit. Record:
  * sim/pin-cap/records/20261228-034142-6c814211.md.
+ *
+ * Bit-line load of the min_pulse_width values (issue #1095): they come from
+ * the sweep at the 20 fF lumped stand-in per bit line for the rows the bench
+ * leaves unpopulated, the pulse record cited above. A cross-check, not their
+ * source: the same sweep at the layout-derived bit-line load,
+ * sim/min-clock-pulse/records/20261226-022307-4771ff4c.md (issue #1010),
+ * reproduced every per-phase row of that record at all 27 corners. That
+ * cross-check models no bit-line series resistance and swept each phase alone,
+ * so it does not cover the two minima applied together.
  *
  * CLK pulse-width checks apply separately. The sweep held the opposite phase
  * at 10 ns. At the layout-derived bit-line load, the two per-corner minima

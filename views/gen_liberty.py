@@ -46,7 +46,13 @@ with its own table, a pulse table that is not exactly the ratified matrix
 (#585), a transition record whose circuit is not the timing record's, all fail
 the run; nothing is dropped silently. The ``arc_d_zero`` record must also
 state the DUT revision and reduced array of the timing record, so a bracket
-measured on another circuit is never written beside the others.
+measured on another circuit is never written beside the others. The header
+names the bit-line load of the pulse widths (issue #1095): they are the sweep
+at the 20 fF lumped stand-in per bit line, and the same sweep at the
+layout-derived load -- ``record_markdown.PULSE_RECORD_LAYOUT`` (issue #1010),
+whose ``Result`` rows are that record's -- is cited as a cross-check only: not
+as their source, and not as covering bit-line series resistance or the two
+minima applied together.
 
 ## Which corners ship
 
@@ -157,6 +163,7 @@ from record_markdown import (  # noqa: E402
     CLKQ_HEAD,
     EXERCISED_SECTION,
     PULSE_RECORD,
+    PULSE_RECORD_LAYOUT,
     PULSE_REUSE_HEAD,
     PULSE_REUSE_SECTION,
     RecordError,
@@ -1197,7 +1204,8 @@ def header_lines(
         f"{citations['timing_record']} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
         f"{provenance['circuit']} -- at schematic level with nominal devices); "
         f"{citations['slew_record']} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
-        f"{citations['pulse_record']} (issue #328: the external CLK high/low widths); "
+        f"{citations['pulse_record']} (issue #328: the external CLK high/low widths, swept at the 20 fF "
+        "lumped stand-in per bit line: the source of the min_pulse_width values); "
         f"{citations['d_zero_record']} (issue #840: D setup of a falling input and D hold of a rising input, on the same "
         "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
@@ -1222,6 +1230,12 @@ def header_lines(
         "extracted from the macro layout (INCLUDED; lumped ground plus coupling, nominal interconnect, the same "
         f"at every corner, no wire resistance); capacitance is the larger of the two; a bus carries its largest "
         f"bit. Record: {citations['cap_record']}.",
+        "Bit-line load of the min_pulse_width values (issue #1095): they come from the sweep at the 20 fF "
+        "lumped stand-in per bit line for the rows the bench leaves unpopulated, the pulse record cited "
+        "above. A cross-check, not their source: the same sweep at the layout-derived bit-line load, "
+        f"{quote_from_bytes(os.fsencode(PULSE_RECORD_LAYOUT))} (issue #1010), reproduced every per-phase "
+        "row of that record at all 27 corners. That cross-check models no bit-line series resistance and "
+        "swept each phase alone, so it does not cover the two minima applied together.",
         "CLK pulse-width checks apply separately. The sweep held the opposite phase at 10 ns. At the "
         "layout-derived bit-line load, the two per-corner minima applied together failed at 9 of 27 corners. "
         "See spec/clock-pulse-bound-decision.md for the measured clock pairs and their limits.",

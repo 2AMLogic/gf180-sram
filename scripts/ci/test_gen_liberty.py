@@ -53,6 +53,13 @@ rule that must catch it:
   row, an off-grid supply, a missing row, a minimum its own map contradicts
   and a misstated floor marker each fail, and the timing record's reused copy
   must agree with the pulse record;
+* every header states the bit-line load of the ``min_pulse_width`` values
+  (issue #1095): the sweep at the 20 fF lumped stand-in per bit line is
+  their source, cited by its record, and the same sweep at the layout-derived
+  load -- ``record_markdown.PULSE_RECORD_LAYOUT``, the one pin, whose
+  ``Result`` rows are held equal to that record's -- is cited once, after it,
+  as a cross-check that reproduced every per-phase row and that models no
+  bit-line series resistance and swept each phase alone, never as the source;
 * the checker reads the pulse record's ``Result`` table, the section the
   generator reads, and only under the pulse header: the same intact table
   under another heading supplies no citation (#731);
@@ -172,6 +179,7 @@ import record_markdown as rm  # noqa: E402
 TIMING = ROOT / gl.TIMING_RECORD
 FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
 PULSE = ROOT / gl.PULSE_RECORD
+PULSE_LAYOUT = ROOT / gl.PULSE_RECORD_LAYOUT
 SLEW = ROOT / gl.SLEW_RECORD
 D_ZERO = ROOT / gl.D_ZERO_RECORD
 CAP = ROOT / gl.CAP_RECORD
@@ -630,6 +638,45 @@ class GeneratorTest(Scratch):
                 "lef": gl.LEF,
             },
         )
+
+    def test_every_header_states_the_load_of_the_pulse_widths(self):
+        """Each header says which bit-line load the ``min_pulse_width`` values
+        were swept at and which load the cross-check ran at (issue #1095):
+        the sweep at the 20 fF lumped stand-in per bit line, cited by its
+        record, is their source; the same sweep at the layout-derived load,
+        cited once and after it by ``record_markdown.PULSE_RECORD_LAYOUT`` --
+        the one pin, not a copy -- reproduced every per-phase row and is named
+        a cross-check, never the source, and one that models no bit-line
+        series resistance and swept each phase alone. The claim is held to the
+        two records: their ``Result`` rows are the same, so a source record
+        refreshed past the cross-check fails here until the header follows."""
+        self.assertIs(gl.PULSE_RECORD_LAYOUT, rm.PULSE_RECORD_LAYOUT)
+        self.assertEqual(
+            gl.pulse_result_rows(PULSE, "pulse"),
+            gl.pulse_result_rows(PULSE_LAYOUT, "layout"),
+        )
+        out = self.gen()
+        names = sorted((out / gl.LIB_SUBDIR).glob("*.lib"))
+        self.assertEqual(len(names), 27)
+        for path in names:
+            header = decoded_header(path.read_text(encoding="ascii"))
+            with self.subTest(corner=path.name):
+                self.assertIn(
+                    f"{gl.PULSE_RECORD} (issue #328: the external CLK high/low widths, swept at "
+                    "the 20 fF lumped stand-in per bit line: the source of the "
+                    "min_pulse_width values);",
+                    header,
+                )
+                self.assertIn(
+                    "A cross-check, not their source: the same sweep at the layout-derived "
+                    f"bit-line load, {gl.PULSE_RECORD_LAYOUT} (issue #1010), reproduced every "
+                    "per-phase row of that record at all 27 corners. That cross-check models "
+                    "no bit-line series resistance and swept each phase alone, so it does not "
+                    "cover the two minima applied together.",
+                    header,
+                )
+                self.assertEqual(header.count(gl.PULSE_RECORD_LAYOUT), 1)
+                self.assertLess(header.index(gl.PULSE_RECORD), header.index(gl.PULSE_RECORD_LAYOUT))
 
     def test_output_is_deterministic_and_fresh(self):
         out = self.gen()
