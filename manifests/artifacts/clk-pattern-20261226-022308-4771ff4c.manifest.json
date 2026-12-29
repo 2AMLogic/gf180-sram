@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "ae5694741e016327e1ecbc560f654a72f319bcc9438ab86135bfd4d60dca56ac",
+      "size": 619,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1015+g2b2b58a2ad81",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "4771ff4c64364488be6a006e608b8371781f1a31"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/ae/ae5694741e016327e1ecbc560f654a72f319bcc9438ab86135bfd4d60dca56ac",
+      "name": "clk-pattern/20261226-022308-4771ff4c/clkpat_h04_l04_blload/batch-receipt.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "df181826c21962ef74ddbaf97fcc9fcc5327ad95e4ce83b0800b870110682729",
+      "size": 279040,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1015+g2b2b58a2ad81",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "4771ff4c64364488be6a006e608b8371781f1a31"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/df/df181826c21962ef74ddbaf97fcc9fcc5327ad95e4ce83b0800b870110682729",
+      "name": "clk-pattern/20261226-022308-4771ff4c/clkpat_h04_l04_blload/klt-sim-report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "9ac2906a99bb1f7a62d4866afa1f0842fb1aa6a1ac9238e8f49f77c7cbf0e1d4",
+      "size": 620,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1015+g2b2b58a2ad81",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "4771ff4c64364488be6a006e608b8371781f1a31"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/9a/9ac2906a99bb1f7a62d4866afa1f0842fb1aa6a1ac9238e8f49f77c7cbf0e1d4",
+      "name": "clk-pattern/20261226-022308-4771ff4c/clkpat_h06_l04_blload/batch-receipt.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "95e469c0a681be1917b09e222734991f19cc12edd398b1bd97b25b5018e6490c",
+      "size": 1855182,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1015+g2b2b58a2ad81",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "4771ff4c64364488be6a006e608b8371781f1a31"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/95/95e469c0a681be1917b09e222734991f19cc12edd398b1bd97b25b5018e6490c",
+      "name": "clk-pattern/20261226-022308-4771ff4c/clkpat_h06_l04_blload/klt-sim-report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "4743966c07543eb5fb06376a2b37e0d1252361975c43c369bf49f568caa2ce0b",
+      "size": 619,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1015+g2b2b58a2ad81",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "4771ff4c64364488be6a006e608b8371781f1a31"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/47/4743966c07543eb5fb06376a2b37e0d1252361975c43c369bf49f568caa2ce0b",
+      "name": "clk-pattern/20261226-022308-4771ff4c/clkpat_h08_l04_blload/batch-receipt.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "f91f029492c3d994ad7240b39f48077a554a986bd10fb81bcba60b7b5d4f1dee",
+      "size": 454288,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1015+g2b2b58a2ad81",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "4771ff4c64364488be6a006e608b8371781f1a31"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/f9/f91f029492c3d994ad7240b39f48077a554a986bd10fb81bcba60b7b5d4f1dee",
+      "name": "clk-pattern/20261226-022308-4771ff4c/clkpat_h08_l04_blload/klt-sim-report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "0bdcc064dc7885b311f085bb4425f703286966aed8257ac622320c249abef112",
+      "size": 620,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1015+g2b2b58a2ad81",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "4771ff4c64364488be6a006e608b8371781f1a31"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/0b/0bdcc064dc7885b311f085bb4425f703286966aed8257ac622320c249abef112",
+      "name": "clk-pattern/20261226-022308-4771ff4c/clkpat_h08_l06_blload/batch-receipt.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "48514f23353a72965b5fa5c10afcdbac26a0a58b6ca9c6ecaabcfe99d513ef58",
+      "size": 2468021,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.11.dev1015+g2b2b58a2ad81",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "4771ff4c64364488be6a006e608b8371781f1a31"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/48/48514f23353a72965b5fa5c10afcdbac26a0a58b6ca9c6ecaabcfe99d513ef58",
+      "name": "clk-pattern/20261226-022308-4771ff4c/clkpat_h08_l06_blload/klt-sim-report.json",
+      "media_type": "application/json"
+    }
+  ]
+}

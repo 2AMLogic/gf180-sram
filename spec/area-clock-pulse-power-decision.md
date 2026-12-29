@@ -105,3 +105,15 @@ current netlist in `records/20261222-123251-f385d44c.md`, and
 showed, at its 20 fF bit-line stand-in only; none is a bound at the
 layout-derived load. The dated table is left as written. The row's form
 does not change: still recorded, no pass threshold, no Signoff criterion.
+
+## Addendum 2026-12-26 — the minimum clock pulse at the layout-derived load (issue #1010)
+
+The addendum above is superseded in reading on one point: the sweep has since
+been run at the layout-derived bit-line load too
+(`sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`), and no row of its table
+moved against the stand-in's. `spec/clock-pulse-bound-decision.md` now offers
+each phase's minimum as a bound alone, the other phase at 10 ns, at that load;
+the two applied together fail at 9 of 27 corners there
+(`sim/clk-pattern/records/20261226-022308-4771ff4c.md`) and are not a bound at those
+corners. Both addenda are left as written. The row's form still does not
+change: recorded, no pass threshold, no Signoff criterion.

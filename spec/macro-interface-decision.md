@@ -320,3 +320,17 @@ setup and fall hold, which are unconstrained, and state no minimum period, so
 the consumer must supply one. What
 the sentence forbids still holds: no minimum cycle time or clock-to-`Q` target
 is ratified. No pin, width, corner or name changes.
+
+## Addendum 2026-12-26 — the `CLK` widths at the layout-derived load (issue #1010)
+
+The addendum above says the `CLK` widths are not a bound at the
+layout-derived load. The sweep has since been run at that load
+(`sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`, no row moved against the
+stand-in's record), and `spec/clock-pulse-bound-decision.md` now offers each
+phase's minimum as a bound alone, the other phase at 10 ns. The two applied
+together fail at 9 of 27 corners at that load
+(`sim/clk-pattern/records/20261226-022308-4771ff4c.md`), so the Liberty
+`min_pulse_width` tables, which state each phase on its own, are met at those
+corners by clocks that do not work: meeting both tables at once is not a
+shown bound there. The tables are unchanged. What the sentence forbids still
+holds. No pin, width, corner or name changes.

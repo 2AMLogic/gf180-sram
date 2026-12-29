@@ -58,8 +58,11 @@ row. Each such body names the load file and its sha256. Bit-line series
 resistance is not modelled. Clock, stimulus and measurements are unchanged, and
 `grade-set` refuses reports that mix the two loads.
 
-**No record exists at the layout-derived load yet**, so these decks state no
-width.
+Each load has its own record: `20261222-123251-f385d44c` at the stand-in and
+`20261226-022307-4771ff4c` at the layout-derived load. At the 2 ns grid no row moved
+between the two (the Records table), so the Liberty `min_pulse_width` tables,
+which read the stand-in's record, carry the same numbers as the sweep at the
+layout's load.
 
 ## Grading
 
@@ -127,3 +130,4 @@ match, `undefined_bits=0`) — that equivalence is also pinned offline by
 |---|---|
 | `records/20261115-010427-185a422.md` | collection complete: 243/243 corner-runs ran (`klt sim` status `pass`; two-phase: batch-set + 51 re-collected `lost_shard` corners), functional grading 212/243 PASS, 31 FAIL -- the fails are the sub-minimum widths the sweep exists to find (9 variants x 27 corners); min CLK high = 4 ns at the two `ff`/−40 C/fast-supply corners (grid floor), 6 ns at 20 corners, 8 ns at 5 corners (`ss` 125 C at every supply, `tt/2.970V/125C`, `ss/2.970V/25C`); min CLK low = 4 ns (grid floor) at 26 of 27 corners, 6 ns at `ss_125c_2.97v` |
 | [`records/20261222-123251-f385d44c.md`](records/20261222-123251-f385d44c.md) | re-collection on the committed netlist (issue #939; #869 moved the sense latch's pull-up gates onto `wl_en`): collection complete, 243/243 corner-runs (`klt sim` status `pass`; one Spot-interrupted shard of `h04_l10` resumed, nothing re-billed), functional grading 212/243 PASS, 31 FAIL -- the same 31 sub-minimum widths as before; **no row of the result moved at the 2 ns grid**: min CLK high = 4 ns at the two `ff`/high-supply/-40 C corners (grid floor), 6 ns at 20 corners, 8 ns at 5 corners; min CLK low = 4 ns (grid floor) at 26 of 27 corners, 6 ns at `ss_125c_2.97v`. The Liberty views take their `CLK` width tables from this record |
+| [`records/20261226-022307-4771ff4c.md`](records/20261226-022307-4771ff4c.md) | the same grid at the **layout-derived bit-line load** (issue #1010; decks `tb_min_clk_<h>_<l>_blload.klt.spice`): collection complete over two fleet sessions, 243/243 corner-runs (`klt sim` status `pass`), functional grading 212/243 PASS, 31 FAIL -- **no row of the result moved against `20261222-123251-f385d44c`**: min CLK high = 4 ns (grid floor) at 2 corners, 6 ns at 20, 8 ns at 5; min CLK low = 4 ns (grid floor) at 26, 6 ns at `ss/2.970V/125C`. Each width is shown alone, the other phase at 10 ns; the pairs applied together are `sim/clk-pattern/records/20261226-022308-4771ff4c.md` (18 of 27 corners pass their own pair, 9 fail) |

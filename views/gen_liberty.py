@@ -1222,6 +1222,9 @@ def header_lines(
         "extracted from the macro layout (INCLUDED; lumped ground plus coupling, nominal interconnect, the same "
         f"at every corner, no wire resistance); capacitance is the larger of the two; a bus carries its largest "
         f"bit. Record: {citations['cap_record']}.",
+        "CLK pulse-width checks apply separately. The sweep held the opposite phase at 10 ns. At the "
+        "layout-derived bit-line load, the two per-corner minima applied together failed at 9 of 27 corners. "
+        "See spec/clock-pulse-bound-decision.md for the measured clock pairs and their limits.",
         "Not in this file because it was not measured: max_capacitance, min_period, any "
         "power, and dependence on slew or load beyond the points above. The address trials "
         "moved A[0], A[1], A[3], A[4], A[7] as a group and each D / WEN bit supplied one grid offset, so "

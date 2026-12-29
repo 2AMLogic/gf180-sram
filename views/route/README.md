@@ -33,6 +33,13 @@ paragraph says it is from an earlier one. With the loads stated, the flow
 placed and routed differently: the resizer inserted no hold buffer (the
 earlier run had 7) and the worst hold slack moved from 6.8 ps to 168.8 ps.
 
+PR #1053 added the clock pulse-width caveat to the Liberty header and ran the
+request again, with the same klt and OpenROAD builds. The DEF and the DRC
+report are byte-identical to the #1014 run, so the numbers below stand. The
+place-and-route report differs in invocation and container ids, log paths and
+script hashes; the run record differs in the Liberty view's and that report's
+sha256 and in the wall times (40.5 s and 60.0 s).
+
 ## Verdict
 
 | | |
@@ -187,7 +194,7 @@ The last one is a staleness gate. The run record pins
 ```
 c8f7dd1a8a04c7651ac0388700ca0fe41b8ef320c88123d710dc688b6c67486a  views/sram_256x32.lef
 3c76850d0922adcf8635e8687324e6c1ff45c773a8abdef23df52761200b8260  layout/macro/sram_256x32.gds
-48f376b2ba198eeb0d47d1fcd98f0fb4ec6ba1fd51f655ceebb7f15677a81756  views/liberty/sram_256x32__tt_025C_3v30.lib
+150806644e19a508fd7fd560611b20cdf21a7a6ca0bf81e771a90c4748b5daeb  views/liberty/sram_256x32__tt_025C_3v30.lib
 ```
 
 and a change to any of them fails CI with "the route is stale, re-run
