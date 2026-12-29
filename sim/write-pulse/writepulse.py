@@ -266,9 +266,11 @@ def fold(reports) -> dict:
     by_tag: dict[str, dict] = {}
     for rep in reports:
         rep = rep if isinstance(rep, dict) else json.loads(Path(rep).read_text())
-        m = REPORT_TAG.search(rep.get("netlist", {}).get("path", ""))
+        netlist = rep.get("netlist")
+        path = netlist.get("path") if isinstance(netlist, dict) else None
+        m = REPORT_TAG.search(path) if isinstance(path, str) else None
         if not m:
-            raise ValueError(f"report is not a write-pulse variant: {rep.get('netlist')}")
+            raise ValueError(f"report is not a write-pulse variant: {netlist}")
         tag = m.group(1)
         if tag in by_tag:
             raise ValueError(f"{tag} appears in more than one report")

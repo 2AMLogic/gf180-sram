@@ -147,6 +147,11 @@ class Grade(unittest.TestCase):
         row["status"] = "inconclusive"
         self.assertEqual(wp.grade(row, 6, 4)["status"], wp.OPEN)
 
+    def test_external_netlist_without_a_variant_is_refused(self):
+        report = {"netlist": {"path": None, "scope": "external"}, "corners": []}
+        with self.assertRaisesRegex(ValueError, "not a write-pulse variant"):
+            wp.fold([report])
+
     def test_inconclusive_corner_in_full_cli_report_set(self):
         with tempfile.TemporaryDirectory() as d:
             reports = []
