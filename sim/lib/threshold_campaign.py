@@ -46,7 +46,6 @@ Kinds, as in the bitcell campaigns: `mm` (mismatch, the measurement), `ctrl`
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -183,10 +182,6 @@ def compose_unit_inc(model_file, m, stimulus_param):
     )
 
 
-def _sha256(data):
-    return hashlib.sha256(data).hexdigest()
-
-
 def build_request(
     family,
     stage_dir,
@@ -241,7 +236,7 @@ def build_request(
     decks = []
     for m in manifest:
         inc = compose_unit_inc(model_file, m, fam["stimulus_param"])
-        m["corner_inc_sha256"] = _sha256(inc.encode("utf-8"))
+        m["corner_inc_sha256"] = da._sha256(inc.encode("utf-8"))
         decks.append(da._stage_unit(stage, m["id"], tb_name, deck_bytes, inc, needs_staging, staged, None))
 
     request = da._base_deck_request(decks, pdk_dir)
@@ -252,8 +247,8 @@ def build_request(
         "stimulus_param": fam["stimulus_param"],
         "unit": fam["unit"],
         "testbench": f"{fam['exp_dir']}/testbench/{tb_name}",
-        "testbench_sha256": _sha256(tb_bytes),
-        "composed_deck_sha256": _sha256(deck_bytes),
+        "testbench_sha256": da._sha256(tb_bytes),
+        "composed_deck_sha256": da._sha256(deck_bytes),
         "base_seed": seed,
         "corners": cids,
         "levels": [{"index": li, "stimulus": value, "text": text} for li, (text, value) in enumerate(levels)],
@@ -261,8 +256,8 @@ def build_request(
         "n_determinism_control": n_control,
         "n_negative_control": n_nc,
         "nc_mismatch_scale": nc_mismatch_scale,
-        "spiceinit_sha256": _sha256(da.SPICEINIT_TEXT.encode("utf-8")),
-        "staged_inputs": [{"path": rel, "sha256": _sha256(data)} for rel, data in staged],
+        "spiceinit_sha256": da._sha256(da.SPICEINIT_TEXT.encode("utf-8")),
+        "staged_inputs": [{"path": rel, "sha256": da._sha256(data)} for rel, data in staged],
         "units": manifest,
     }
     return request
@@ -308,7 +303,7 @@ def _worker_init_prefix(environment, requested_threads):
     if (
         init.get("source") == "thread_pin"
         and init.get("lines") == [line]
-        and init.get("sha256") == "sha256:" + _sha256(prefix)
+        and init.get("sha256") == "sha256:" + da._sha256(prefix)
     ):
         return prefix
     return None
@@ -383,7 +378,7 @@ def staged_input_errors(run_dir, meta, corner_inc_sha256, init_prefix):
                 errors.append(f"{name} differs from the worker launch configuration")
                 continue
             data = data[len(init_prefix) :]
-        if _sha256(data) != want and not (name == "corner.inc" and _sha256(_as_requested(data)) == want):
+        if da._sha256(data) != want and not (name == "corner.inc" and da._sha256(_as_requested(data)) == want):
             errors.append(f"{name} differs from the request")
         elif name == "corner.inc":
             corner_bytes = data
