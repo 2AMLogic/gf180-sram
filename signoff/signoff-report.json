@@ -801,18 +801,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:9e70406c9c6c2435ca25119b9817d634cb2f5c5c69308230eaad7aeaf8de5f1f",
+        "content_hash": "sha256:dba42aeb723fd20ec7e87061540690adbb5d53b143e874fcd6c6b13b7ad1b491",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": null,
-          "content_hash": "sha256:9e70406c9c6c2435ca25119b9817d634cb2f5c5c69308230eaad7aeaf8de5f1f",
+          "content_hash": "sha256:dba42aeb723fd20ec7e87061540690adbb5d53b143e874fcd6c6b13b7ad1b491",
           "input_verified": true,
           "members": [
             {
               "path": "README.md",
-              "content_hash": "sha256:5a62cfc61a99d11b497c6f78d23787bd3ee8890c9293030494300bebb961cce8",
+              "content_hash": "sha256:cd59fcfcc977a8d1a83eaafd430fc543e5452503e2c9bfac46f182777c21ac90",
               "status": "verified"
             },
             {
