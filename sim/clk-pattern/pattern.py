@@ -404,37 +404,25 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
 REPORT_TAG = re.compile(r"tb_clkpat_(\w+?)(_blload)?\.klt\.spice")
 
 
-def load_report(report) -> dict:
-    if isinstance(report, dict):
-        return report
-    return json.loads(Path(report).read_text())
-
-
-def report_variant(rep: dict) -> tuple[str, str]:
-    """(variant_tag, load) of one report, from its netlist path: the load is
-    the deck's `_blload` suffix (`LOADS`)."""
+def parse_report(report) -> tuple[str, str, dict]:
+    """(variant_tag, load, decoded report) of a report path or an already
+    decoded report. The variant and load come from its netlist path: the load
+    is the deck's `_blload` suffix (`LOADS`). A path is read once, so a
+    command's verdicts and label come from one snapshot of the file."""
+    rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
     m = REPORT_TAG.search(rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a clk-pattern variant: {rep.get('netlist')}")
     load = next(k for k, s in LOADS.items() if s == (m.group(2) or ""))
-    return m.group(1), load
+    return m.group(1), load, rep
 
 
-def report_tag(rep: dict) -> str:
-    """The variant as its deck's name carries it, load suffix included
-    (`h06_l04_blload`): how RESULT lines name a report."""
-    tag, load = report_variant(rep)
-    return tag + LOADS[load]
-
-
-def grade_report(report) -> tuple[str, dict]:
-    """(variant_tag, {corner_id: verdict}) of one report; a repeated corner_id
-    is refused by the shared guard before the map is built (#839). A pair
-    report then derives the width names it expects once (#1055) and grades
-    each corner's own measurements against them."""
-    rep = load_report(report)
-    tag, _ = report_variant(rep)
-    refuse_repeated_corners(report_tag(rep), rep["corners"])
+def grade_corners(tag: str, load: str, rep: dict) -> dict:
+    """{corner_id: verdict} of one parsed report; a repeated corner_id is
+    refused by the shared guard before the map is built (#839). A pair report
+    then derives the width names it expects once (#1055) and grades each
+    corner's own measurements against them."""
+    refuse_repeated_corners(tag + LOADS[load], rep["corners"])
     names = wlen_names(tag) if tag in PAIRS and rep["corners"] else []
     verdicts = {}
     for c in rep["corners"]:
@@ -444,7 +432,14 @@ def grade_report(report) -> tuple[str, dict]:
         if tag in PAIRS:
             v["status"] = grade_widths(names, v["status"], v["wl"])
         verdicts[c["corner_id"]] = v
-    return tag, verdicts
+    return verdicts
+
+
+def grade_report(report) -> tuple[str, dict]:
+    """(variant_tag, {corner_id: verdict}) of one report (`parse_report`,
+    then `grade_corners`)."""
+    tag, load, rep = parse_report(report)
+    return tag, grade_corners(tag, load, rep)
 
 
 def widths(corner) -> dict:
@@ -478,11 +473,12 @@ def check_klt(reports) -> int:
     1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
     any_fail = any_open = False
     for path in reports:
+        tag, load, rep = parse_report(path)
         try:
-            tag, verdicts = grade_report(path)
+            verdicts = grade_corners(tag, load, rep)
         except DuplicateCornerError as e:
             return e.print_errors()
-        fail, open_ = print_variant_verdicts(report_tag(load_report(path)), verdicts)
+        fail, open_ = print_variant_verdicts(tag + LOADS[load], verdicts)
         any_fail |= bool(fail)
         any_open |= bool(open_)
     return 1 if any_fail else 2 if any_open else 0
@@ -500,14 +496,14 @@ def fold_pairs(reports) -> int:
     by_tag: dict[str, dict] = {}
     load = None
     for path in reports:
+        tag, rep_load, rep = parse_report(path)
+        if load is None:
+            load = rep_load
+        elif rep_load != load:
+            print(f"ERROR: {tag}{LOADS[rep_load]} is at the {rep_load} load, the others at {load}", file=sys.stderr)
+            return 1
         try:
-            rep = load_report(path)
-            if load is None:
-                load = report_variant(rep)[1]
-            elif report_variant(rep)[1] != load:
-                print(f"ERROR: {report_tag(rep)} is at the {report_variant(rep)[1]} load, the others at {load}", file=sys.stderr)
-                return 1
-            tag, verdicts = grade_report(rep)
+            verdicts = grade_corners(tag, rep_load, rep)
         except DuplicateCornerError as e:
             return e.print_errors()
         if tag not in PAIRS:
