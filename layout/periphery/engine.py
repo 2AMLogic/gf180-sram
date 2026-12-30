@@ -625,13 +625,13 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                     ctx.term(net, [(M1, col, r) for r in range(lo, hi + 1)])
 
     # ---- gates -----------------------------------------------------
-    def gate_pad(xg, jg, net):
-        ctx.box(L_POLY2, xg - HPAD, Y(jg) - HPAD, xg + HPAD, Y(jg) + HPAD)
-        ctx.box(L_CONTACT, xg - HCO, Y(jg) - HCO, xg + HCO, Y(jg) + HCO)
-        ctx.metal1((xg - HPAD, Y(jg) - HPAD, xg + HPAD, Y(jg) + HPAD), net)
-        c = int(round((xg - X0) / G))
-        ctx.router.noviablock.add((c, jg))
-        ctx.term(net, [(M1, c, jg)])
+    def gate_pad(col: int, jg: int, net: str) -> None:
+        xg, yg = X(col), Y(jg)
+        ctx.box(L_POLY2, xg - HPAD, yg - HPAD, xg + HPAD, yg + HPAD)
+        ctx.box(L_CONTACT, xg - HCO, yg - HCO, xg + HCO, yg + HCO)
+        ctx.metal1((xg - HPAD, yg - HPAD, xg + HPAD, yg + HPAD), net)
+        ctx.router.noviablock.add((col, jg))
+        ctx.term(net, [(M1, col, jg)])
 
     if strip.strap:
         for kind in ("N", "P"):
@@ -645,15 +645,15 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                     side = "A" if kind == kind_a else "B"
                     infos = [by_col[p.cg][side] for p in grp]
                     pad = max(i_[3] for i_ in infos) if side == "A" else min(i_[3] for i_ in infos)
-                    xs = [X(p.cg) for p in grp]
                     for (p, yb, yt, _) in infos:
                         hg = hgate(p.dev)
                         if side == "A":
                             ctx.box(L_POLY2, X(p.cg) - hg, yb - POLY_EXT, X(p.cg) + hg, Y(pad) + HGATE)
                         else:
                             ctx.box(L_POLY2, X(p.cg) - hg, Y(pad) - HGATE, X(p.cg) + hg, yt + POLY_EXT)
-                    ctx.box(L_POLY2, xs[0] - HGATE, Y(pad) - HGATE, xs[-1] + HGATE, Y(pad) + HGATE)
-                    gate_pad(xs[len(xs) // 2], pad, grp[0].dev.g)
+                    ctx.box(L_POLY2, X(grp[0].cg) - HGATE, Y(pad) - HGATE,
+                            X(grp[-1].cg) + HGATE, Y(pad) + HGATE)
+                    gate_pad(grp[len(grp) // 2].cg, pad, grp[0].dev.g)
                     for p in grp:
                         by_col[p.cg].pop(side, None)
                     i = j + 1
@@ -666,20 +666,20 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
             xg = X(col)
             hg = hgate(a[0].dev)
             ctx.box(L_POLY2, xg - hg, a[1] - POLY_EXT, xg + hg, b[2] + POLY_EXT)
-            gate_pad(xg, common_pad, a[0].dev.g)
+            gate_pad(col, common_pad, a[0].dev.g)
             continue
         if a:
             p, yb, yt, pad = a
             xg = X(col)
             hg = hgate(p.dev)
             ctx.box(L_POLY2, xg - hg, yb - POLY_EXT, xg + hg, Y(pad) + HGATE)
-            gate_pad(xg, pad, p.dev.g)
+            gate_pad(col, pad, p.dev.g)
         if b:
             p, yb, yt, pad = b
             xg = X(col)
             hg = hgate(p.dev)
             ctx.box(L_POLY2, xg - hg, Y(pad) - HGATE, xg + hg, yt + POLY_EXT)
-            gate_pad(xg, pad, p.dev.g)
+            gate_pad(col, pad, p.dev.g)
     return jrt
 
 
