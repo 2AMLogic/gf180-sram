@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -718,6 +719,34 @@ def test_merge_reductions():
             check("merge refuses nothing", False, "accepted")
         except ValueError:
             pass
+
+
+def test_merge_cli_combined_stream_order():
+    """Summary, then coverage, then infrastructure, with both streams on one pipe."""
+    with tempfile.TemporaryDirectory() as td:
+        req = _build(td)
+        res = tc.reduce_report("sa-offset", req, _stub(req, Path(td) / "out"), outdir=Path(td) / "out")
+        res["coverage_errors"] = ["missing units: [x]"]
+        res["infra_failures"] = [{"id": "u1", "reason": "engine timed out"}]
+        res["overall"] = "OPEN"
+        reduced = Path(td) / "reduced.json"
+        reduced.write_text(json.dumps(res))
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
+        p = subprocess.run(
+            [sys.executable, str(REPO / "sim/lib/threshold_campaign.py"), "merge", str(reduced)]
+            + ["--json-out", str(Path(td) / "merged.json")],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=env,
+        )
+        lines = p.stdout.splitlines()
+        check("merge CLI exit OPEN", p.returncode == 1, p.stdout)
+        check(
+            "merge CLI combined order",
+            [line.split()[0] for line in lines] == ["merged", "COVERAGE:", "OPEN:"],
+            p.stdout,
+        )
 
 
 if __name__ == "__main__":

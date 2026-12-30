@@ -94,7 +94,13 @@ from klt_bench import (  # noqa: E402
     refuse_repeated_corners,
     report_label,
 )
-from record_markdown import PULSE_RECORD, PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
+from record_markdown import (  # noqa: E402
+    PULSE_RECORD,
+    PULSE_RECORD_LAYOUT,
+    RecordError,
+    pulse_result_rows,
+)
+from pulse import CLK_HIGH_GRID, CLK_LOW_GRID  # noqa: E402
 from pulse import LOADS as _PULSE_LOADS  # noqa: E402
 from pulse import load_banner_and_standin, variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
@@ -173,19 +179,37 @@ PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
 
 # A record cell stating a minimum: the width, and the sweep's own floor marker.
 _MIN_CELL = re.compile(r"^(\d+) ns( \(grid floor\))?$")
+RecordedPairs = dict[str, tuple[float, float] | None]
 
 
-def recorded_pairs(load: str) -> dict[str, tuple[float, float] | None]:
+def recorded_pairs(load: str) -> RecordedPairs:
     """label -> (high, low) the load's min-clock-pulse record states, read
     from its Result table (`record_markdown.pulse_result_rows`, the one
     lookup the Liberty generator and the timing renderer share); None where
     the record states no width on an axis (its `OPEN` / `>= <max grid>`
-    sentinels), which is never presented as a minimum."""
+    sentinels), which is never presented as a minimum.
+
+    Each ratified corner must appear once, and every width must be a minimum
+    or one of those two sentinels. Otherwise raise `RecordError`."""
     rel = PULSE_RECORDS[load]
-    pairs: dict[str, tuple[float, float] | None] = {}
+    expected = {report_label(p, v, t) for p, v, t in matrix_keys()}
+    pairs: RecordedPairs = {}
     for label, high, _hmap, low, _lmap in pulse_result_rows(ROOT / rel, rel):
-        mh, ml = _MIN_CELL.match(high), _MIN_CELL.match(low)
-        pairs[label.strip("`")] = (float(mh.group(1)), float(ml.group(1))) if mh and ml else None
+        where = f"{rel}: {label}"
+        label = label.strip("`")
+        if label not in expected or label in pairs:
+            raise RecordError(f"{where}: not a ratified corner, or listed twice")
+        widths = []
+        for axis, cell, grid in (("high", high, CLK_HIGH_GRID), ("low", low, CLK_LOW_GRID)):
+            m = _MIN_CELL.match(cell)
+            if m:
+                widths.append(float(m.group(1)))
+            elif cell not in (OPEN, f">= {max(grid):g} ns"):
+                raise RecordError(f"{where}: cannot read the {axis} width: {cell!r}")
+        pairs[label] = (widths[0], widths[1]) if len(widths) == 2 else None
+    missing = sorted(expected - set(pairs))
+    if missing:
+        raise RecordError(f"{rel}: no row for {', '.join(missing)}")
     return pairs
 
 
@@ -322,25 +346,26 @@ def body(tag: str, load: str = "20ff") -> str:
     return "\n".join(lines)
 
 
-def stated_corners(tag: str, load: str = "20ff") -> list[str]:
+def stated_corners(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> list[str]:
     """Labels of the ratified corners whose stated minimum pair (at this
     load) is `tag`, in matrix order; a corner the record states no pair for
     is in none."""
-    pairs = recorded_pairs(load)
+    if pairs is None:
+        pairs = recorded_pairs(load)
     return [report_label(p, v, t) for p, v, t in matrix_keys() if pairs.get(report_label(p, v, t)) == PAIRS[tag]]
 
 
-def corners_of(tag: str, load: str = "20ff") -> dict:
+def corners_of(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> dict:
     """The request's `corners` block: the ratified 27 for a pattern variant
     and for `h08_l06` (which names every corner through `corners.units`), or
     only the corners whose stated minimum pair this pair variant is."""
     if tag not in PAIRS:
         return corners_block()
-    stated = set(stated_corners(tag, load))
+    stated = set(stated_corners(tag, load, pairs=pairs))
     return corner_units(key for key in matrix_keys() if tag == ENVELOPE or report_label(*key) in stated)
 
 
-def request(tag: str, load: str = "20ff") -> dict:
+def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> dict:
     """The klt sim request of one variant: the shared skeleton, the OPS
     sample times of this variant's clock, and for a pair variant the `wl_en`
     probes."""
@@ -356,7 +381,7 @@ def request(tag: str, load: str = "20ff") -> dict:
     )
     if tag in PAIRS:
         req["measurements"] += wlen_measures(tag)
-    req["corners"] = corners_of(tag, load)
+    req["corners"] = corners_of(tag, load, pairs=pairs)
     return req
 
 
@@ -369,9 +394,14 @@ def tags(load: str = "20ff") -> list[str]:
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
-    """Write every variant's body + request at one load, plus the DUT copy. A
-    pure function of this module, the committed DUT copy source and (at the
-    layout-derived load) the committed load file."""
+    """Write every variant's body and request plus the DUT copy, using one
+    read of this load's minimum-width record for all pair variants. Every
+    stated pair must have a variant before generation can write files."""
+    pairs = recorded_pairs(load)
+    for label, pair in pairs.items():
+        if pair is not None and pair not in PAIRS.values():
+            raise RecordError(f"{PULSE_RECORDS[load]}: {label}: no pair variant runs the stated pair {pair}")
+
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
@@ -380,7 +410,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     for tag in tags(load):
         stem = f"clkpat_{tag}{LOADS[load]}"
         (out_tb / f"tb_{stem}.klt.spice").write_text(body(tag, load))
-        (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load), indent=2) + "\n")
+        (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load, pairs=pairs), indent=2) + "\n")
         written += [out_tb / f"tb_{stem}.klt.spice", out_req / f"{stem}.json"]
     return written
 
