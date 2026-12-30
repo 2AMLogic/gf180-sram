@@ -268,18 +268,17 @@ def inverted_dut(text=None):
             f"polarity: {RECORDED_DUT} has {len(io)} XXio instance lines, expected 32 -- "
             "the macro top netlist changed; re-derive the inverted DUT before regenerating."
         )
-    out = list(lines)
     for i in io:
-        tokens = out[i].split(" ")
-        if tokens.count("wl_en_n") != 1 or " ".join(tokens) != out[i]:
+        tokens = lines[i].split(" ")
+        if tokens.count("wl_en_n") != 1:
             raise SystemExit(
                 f"polarity: {RECORDED_DUT} line {i + 1} is an XXio instance that does not "
                 "name wl_en_n exactly once; the io_slice pin order or the latch gate "
                 "wiring changed -- re-derive the inverted DUT before regenerating."
             )
         tokens[tokens.index("wl_en_n")] = "wl_en"
-        out[i] = " ".join(tokens)
-    return INVERTED_HEADER + "\n".join(out) + "\n"
+        lines[i] = " ".join(tokens)
+    return INVERTED_HEADER + "\n".join(lines) + "\n"
 
 
 def banner(leg):
