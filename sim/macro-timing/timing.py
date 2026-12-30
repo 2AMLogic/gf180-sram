@@ -1122,10 +1122,8 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
                 continue
             c = duplicate_corner(len(rows)) if len(rows) > 1 else rows[0]
             prev = picked.get(cid)
-            if ran(c):
-                if prev is None or not ran(prev[1]):  # the first report with values wins
-                    picked[cid] = (len(srcs) - 1, c)
-            elif prev is None or not ran(prev[1]):  # else the latest attempt's record
+            # Keep the latest attempt until a report supplies a value.
+            if prev is None or not ran(prev[1]):
                 picked[cid] = (len(srcs) - 1, c)
     return decks
 
