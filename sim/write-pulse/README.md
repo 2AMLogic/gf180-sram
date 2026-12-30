@@ -105,6 +105,13 @@ For batch runs it matches each corner ID to its job and uses the job's
 `runner_models_lib_sha256` and `runner_model_library_closure`. A missing or
 mismatched model hash prevents the report from supplying evidence.
 
+Every request pins ngspice to the `set` lines of `deck_adapter.SPICEINIT_TEXT`
+through `options.ngspice_init`
+([decision](../../spec/environment-pin-decision.md)). Each worker that supplies
+a row must record those lines (`worker_environment.ngspice_init`). A row KLT
+marks as never run, for example after a lost shard, is OPEN with KLT's reason;
+the other shards' rows are still graded.
+
 Published headroom is rounded down to 1 mV. With a valid preset, a zero-floor
 cell that settles back to its old state is a failed write, including when the
 DUT's low line stays above VDD/2 or a wordline crossing is absent. A corner
@@ -112,6 +119,10 @@ with a completed transient can carry a `not_reached` result for each missed
 wordline crossing. The pulse width is then unknown, but an independently
 measured wrong word or failed baseline write still yields FAIL. A KLT error
 or an unexplained missing crossing leaves the corner OPEN.
+
+The KLT client and the worker build must both emit
+`model_library_closure`. Commit `f3c51ea0` does; release `v0.10.16` does not,
+and its reports are rejected.
 
 ```bash
 python3 sim/write-pulse/writemargin.py gen-klt

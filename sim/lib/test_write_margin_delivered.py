@@ -9,11 +9,13 @@ Run: python3 sim/lib/test_write_margin_delivered.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
@@ -58,6 +60,23 @@ def model_group(section):
              "files": {"sm141064.spice": MODEL_SHA}}]
 
 
+def init_record(threads=None, lines=None) -> dict:
+    lines = list(wm.INIT_LINES if lines is None else lines)
+    if threads:
+        lines.insert(0, f"set num_threads={threads}")
+    digest = "sha256:" + sha256("".join(x + "\n" for x in lines).encode()).hexdigest()
+    return {"ngspice_init": {"source": "request", "lines": lines, "sha256": digest},
+            "threads_per_worker": threads}
+
+
+def lose(corner: dict, reason="shard lost: interrupted") -> None:
+    """Rewrite a row into the shape KLT synthesises for a unit that never ran."""
+    for field in ("process_sections", "process_section_lib_sha256"):
+        corner.pop(field, None)
+    corner.update(status="error", runtime_s=0.0, measurements=[{"name": "vdd_v", "value": None}],
+                  diagnostics=[{"severity": "error", "code": "lost_shard", "message": reason}])
+
+
 def local_report(tag: str) -> dict:
     deck = wm.deck_name(tag)
     req = wm.committed_request(deck)
@@ -75,6 +94,7 @@ def local_report(tag: str) -> dict:
     env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure,
            "request_identity": wm.request_identity(req), "models_lib_sha256": MODEL_SHA,
            "backend": {"resolved": "local"}, "model_library_closure": [model_group(s) for s in sorted(sections)]}
+    env |= init_record()
     return {"netlist": {"path": deck}, "environment": env, "corners": corners}
 
 
@@ -83,6 +103,7 @@ def batch_report(sharded: bool):
     env = report["environment"]
     env["backend"] = {"resolved": "batch"}
     groups = env.pop("model_library_closure")
+    del env["ngspice_init"], env["threads_per_worker"]
     jobs = []
     selections = [[group] for group in groups] if sharded else [groups]
     for selection in selections:
@@ -91,6 +112,7 @@ def batch_report(sharded: bool):
             "corner_ids": [c["corner_id"] for c in report["corners"] if c["process_sections"][0] in sections],
             "runner_models_lib_sha256": MODEL_SHA,
             "runner_model_library_closure": selection,
+            "worker_environment": init_record(threads=1),
         })
     env["remote"] = {"fleet": jobs} if sharded else jobs[0]
     return report, jobs
@@ -197,6 +219,85 @@ class Generated(unittest.TestCase):
             # E and B sources may only read `xdut.` nodes; no element connects to one
             terminals = tokens[1:3] if tokens[0][0] in "EBVR" else tokens[1:-1]
             self.assertFalse([t for t in terminals if t.startswith("xdut.")], line)
+
+
+class EnvironmentPin(unittest.TestCase):
+    def test_every_generated_request_declares_the_pinned_init(self):
+        want = [x for x in wm.SPICEINIT_TEXT.splitlines() if x.startswith("set ")]
+        self.assertIn("set ngbehavior=hsa", want)
+        for tag, (pair, labels) in wm.wp.variants(wm.wp.offered()).items():
+            with self.subTest(tag=tag):
+                self.assertEqual(wm.request(tag, pair, labels)["options"]["ngspice_init"], want)
+
+    def test_local_report_requires_the_applied_init(self):
+        report = local_report("h06_l04")
+        fold_report(report)
+        report["environment"] |= init_record(threads=4)
+        fold_report(report)
+        for block in (None, {"source": "none", "lines": None, "sha256": None},
+                      init_record(lines=wm.INIT_LINES[1:])["ngspice_init"],
+                      init_record()["ngspice_init"] | {"sha256": "sha256:" + "0" * 64}):
+            report["environment"]["ngspice_init"] = block
+            with self.subTest(block=block), self.assertRaisesRegex(ValueError, "ngspice_init"):
+                fold_report(report)
+
+    def test_each_batch_worker_must_record_the_applied_init(self):
+        for sharded in (False, True):
+            report, jobs = batch_report(sharded)
+            # the client's own block must not stand in for a worker's
+            report["environment"] |= init_record()
+            for worker in (None, {}, init_record(lines=["set ngbehavior=ps"])):
+                jobs[-1]["worker_environment"] = worker
+                with self.subTest(sharded=sharded, worker=worker), \
+                        self.assertRaisesRegex(ValueError, "worker_environment: missing or mismatched ngspice_init"):
+                    fold_report(report)
+
+
+class UnrunRows(unittest.TestCase):
+    def mixed(self):
+        report, jobs = batch_report(sharded=True)
+        lost = set(jobs[-1]["corner_ids"])
+        for corner in report["corners"]:
+            if corner["corner_id"] in lost:
+                lose(corner, "shard lost: interrupted | SIGINT\nby operator")
+        report["environment"]["remote"]["fleet"][-1] = None
+        return report, lost
+
+    def test_lost_shard_is_open_with_its_reason_and_keeps_the_other_rows(self):
+        report, lost = self.mixed()
+        result = fold_report(report)
+        for corner in report["corners"]:
+            row = result[corner["corner_id"], "liberty"]
+            self.assertEqual(row["status"], wm.OPEN)
+            want = "not run: lost_shard: shard lost" if corner["corner_id"] in lost else "klt status error"
+            self.assertIn(want, row["why"])
+        rows = [x for x in wm.table(result) if "lost_shard" in x]
+        self.assertEqual(len(rows), len(lost))
+        self.assertTrue(all("interrupted / SIGINT by operator |" in x for x in rows))
+
+    def test_check_klt_prints_the_mixed_table(self):
+        report, _ = self.mixed()
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "report.json"
+            path.write_text(json.dumps(report))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(wm.main(["check-klt", str(path)]), 2)
+        self.assertIn("not run: lost_shard", out.getvalue())
+        self.assertIn("RESULT: PASS=0 FAIL=0 OPEN=54", out.getvalue())
+
+    def test_a_row_with_evidence_cannot_pose_as_unrun(self):
+        for evidence in ({"engine_exit_code": 0}, {"measurements": [{"name": "vdd_v", "value": 3.0}]}):
+            report, lost = self.mixed()
+            next(c for c in report["corners"] if c["corner_id"] in lost).update(evidence)
+            with self.subTest(evidence=evidence), self.assertRaisesRegex(ValueError, "process_sections"):
+                fold_report(report)
+
+    def test_a_ran_row_without_a_worker_is_refused(self):
+        report, _ = self.mixed()
+        report["environment"]["remote"]["fleet"][0] = None
+        with self.assertRaisesRegex(ValueError, "no executing worker"):
+            fold_report(report)
 
 
 class CaseRules(unittest.TestCase):

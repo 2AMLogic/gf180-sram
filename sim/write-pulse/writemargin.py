@@ -30,7 +30,10 @@ positive headroom for each sampled old-to-new data combination. A test cell that
 not flip on the unclipped trial is FAIL, with or without a measured wordline
 crossing. Anything incomplete, a non-monotonic ladder or a failed preset is OPEN.
 
-The verifier checks the committed request and model files for each worker.
+The requests pin the ngspice environment to the `set` lines of
+`deck_adapter.SPICEINIT_TEXT` (spec/environment-pin-decision.md). The verifier
+checks the committed request, the model files and the init lines recorded by
+each worker that supplies evidence. A row KLT marks as never run is OPEN.
 KLT records an unreached far-cell crossing as a structured null when the
 transient completes. Independent readback and cell results can still show FAIL.
 """
@@ -45,6 +48,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import writepulse as wp
+from deck_adapter import SPICEINIT_TEXT
 from klt_bench import base_request, corner_units, grade_ops_corner, measurement_values, q_probes
 from smoke import OPS
 
@@ -58,6 +62,11 @@ PASS, FAIL, OPEN = wp.PASS, wp.FAIL, wp.OPEN
 FLOORS = (0.0, 0.1) + tuple(round(0.2 + 0.025 * i, 3) for i in range(19))
 RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
 FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
+INIT_LINES = [line for line in SPICEINIT_TEXT.splitlines() if line.startswith("set ")]
+# diagnostic codes `klt sim` puts on the rows it synthesises for units that never ran
+UNRUN_CODES = frozenset(
+    ("lost_shard", "batch_job_interrupted", "budget_exceeded", "orphaned", "timeout_budget_unreachable")
+)
 # The extracted row's far cell (column 63) gates BL from WL0__t120 and BLB from
 # WL0__t19, the far-end node the row exposes as `mfar`.
 TAP_BL = "wl0__t120"
@@ -218,6 +227,7 @@ def request(tag: str, pair: tuple[float, float], labels: list[str]) -> dict:
     meas = q_probes((f"op{i}", tm["rises"][i] + tm["sample"]) for i, o in enumerate(OPS) if o[6] is not None)
     req = base_request(f"../testbench/{deck_name(tag)}", f"0.02n {tm['end']:g}n", meas)
     req["measurements"] += margin_measures(*pair)
+    req["options"]["ngspice_init"] = list(INIT_LINES)
     req["corners"] = corner_units(k for k in wp.matrix_keys() if wp.report_label(*k) in labels)
     return req
 
@@ -273,9 +283,25 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
     return out | {"status": PASS}
 
 
+def unrun_reason(corner: dict) -> str | None:
+    """Why KLT never ran this row, or None. A row that carries an engine exit or
+    any measured value is not one, whatever its diagnostics say."""
+    if corner.get("status") != "error" or corner.get("engine_exit_code") is not None:
+        return None
+    if any(not isinstance(m, dict) or m.get("value") is not None for m in corner.get("measurements") or []):
+        return None
+    for d in corner.get("diagnostics") or []:
+        if isinstance(d, dict) and d.get("code") in UNRUN_CODES:
+            return f"{d['code']}: {d.get('message') or 'no message'}"
+    return None
+
+
 def grade(corner: dict, high: float, low: float) -> dict:
     """Grade a corner/clock row on its readback and every sampled transition."""
     klt_status = corner.get("status", "?")
+    reason = unrun_reason(corner)
+    if reason is not None:
+        return {"status": OPEN, "why": f"not run: {reason}", "cases": {}, "klt_status": klt_status}
     # An unreached crossing is a structured null in a completed run. Any KLT
     # error still leaves the solve or its measurements inconclusive.
     if klt_status != "pass":
@@ -343,12 +369,15 @@ def verify(report: dict, deck: str) -> None:
     if env.get("models_lib_sha256") != model_sha:
         raise ValueError(f"{deck}: missing or mismatched environment.models_lib_sha256 for open_pdks {revision}")
     sections = {u["process"]["name"]: u["process"]["sections"] for u in req["corners"]["units"]}
-    selections = {}
+    selections, unrun = {}, set()
     for corner in report["corners"]:
         corner_id = corner.get("corner_id")
         if not isinstance(corner_id, str):
             raise ValueError(f"{deck}: missing or invalid corner_id")
         label = f"{deck}: {corner_id}"
+        if unrun_reason(corner) is not None:  # supplies no evidence: nothing to bind
+            unrun.add(corner_id)
+            continue
         want = sections.get(corner.get("process"))
         if want is None or corner.get("process_sections") != want:
             raise ValueError(f"{label}: missing or mismatched process_sections, request selects {want}")
@@ -356,11 +385,32 @@ def verify(report: dict, deck: str) -> None:
             raise ValueError(f"{label}: missing or mismatched process_section_lib_sha256")
         selections[corner_id] = tuple(want)
     if selections:
-        verify_worker_models(env, selections, sections, model_files, deck)
+        verify_workers(env, selections, unrun, sections, model_files, deck)
 
 
-def verify_worker_models(env: dict, selections: dict, sections: dict, model_files: dict, deck: str) -> None:
-    """Join each reported corner to the model files observed on its executing host."""
+def verify_init(record: dict, where: str) -> None:
+    """Require the pinned init lines in an executing host's `ngspice_init`
+    record, with or without the thread pin klt prepends for that host."""
+    block, threads = record.get("ngspice_init"), record.get("threads_per_worker")
+    accepted = [INIT_LINES]
+    if type(threads) is int and threads > 0:
+        accepted.append([f"set num_threads={threads}", *INIT_LINES])
+    if (
+        not isinstance(block, dict)
+        or block.get("source") != "request"
+        or block.get("lines") not in accepted
+        or block.get("sha256") != "sha256:" + hashlib.sha256(
+            "".join(line + "\n" for line in block["lines"]).encode()
+        ).hexdigest()
+    ):
+        raise ValueError(f"{where}: missing or mismatched ngspice_init, the pinned lines were not applied")
+
+
+def verify_workers(
+    env: dict, selections: dict, unrun: set, sections: dict, model_files: dict, deck: str
+) -> None:
+    """Join each corner that ran to the model files and ngspice init observed on
+    its executing host."""
     # KLT groups the .lib cards in deck order, once per distinct selection.
     expected = {
         tuple(selection): [
@@ -384,6 +434,7 @@ def verify_worker_models(env: dict, selections: dict, sections: dict, model_file
     resolved = backend.get("resolved") if isinstance(backend, dict) else None
     if resolved in ("local", "local-parallel") and "remote" not in env:
         check_closure(env.get("model_library_closure"), selections.values(), "environment.model_library_closure")
+        verify_init(env, f"{deck}: environment")
         return
 
     remote = env.get("remote")
@@ -392,16 +443,25 @@ def verify_worker_models(env: dict, selections: dict, sections: dict, model_file
     jobs = remote.get("fleet", [remote])
     if not isinstance(jobs, list) or not jobs:
         raise ValueError(f"{deck}: missing executing worker records in environment.remote.fleet")
-    unassigned = selections.copy()
+    unassigned, unclaimed_unrun = selections.copy(), set(unrun)
     for index, job in enumerate(jobs):
+        if job is None and "fleet" in remote:  # a lost shard's empty slot
+            continue
         where = f"environment.remote.fleet[{index}]" if "fleet" in remote else "environment.remote"
         if not isinstance(job, dict) or not isinstance(job.get("corner_ids"), list):
             raise ValueError(f"{deck}: missing {where}.corner_ids")
         selected = set()
         for corner_id in job["corner_ids"]:
+            if isinstance(corner_id, str) and corner_id in unclaimed_unrun:
+                unclaimed_unrun.remove(corner_id)
+                continue
             if not isinstance(corner_id, str) or corner_id not in unassigned:
                 raise ValueError(f"{deck}: unknown or repeated {where}.corner_ids entry {corner_id!r}")
             selected.add(unassigned.pop(corner_id))
+        if not selected:  # nothing this job returned is evidence
+            continue
+        worker = job.get("worker_environment")
+        verify_init(worker if isinstance(worker, dict) else {}, f"{deck}: {where}.worker_environment")
         if job.get("runner_models_lib_sha256") != model_files["sm141064.ngspice"]:
             raise ValueError(f"{deck}: missing or mismatched {where}.runner_models_lib_sha256")
         check_closure(job.get("runner_model_library_closure"), selected, f"{where}.runner_model_library_closure")
@@ -448,10 +508,11 @@ def table(result: dict) -> list[str]:
         f = lambda x, n=3: "-" if x is None else f"{x:.{n}f}"  # noqa: E731
         # a published lower bound is rounded down (epsilon: binary float noise)
         head = f(math.floor(w["headroom"] * 1000 + 1e-6) / 1000) if r["status"] == PASS else "-"
+        why = " ".join(r["why"].replace("|", "/").split())  # KLT reasons are free text
         out.append(
             f"| `{label}` | {src} | {r['pair'][0]:g} / {r['pair'][1]:g} | **{r['status']}** | {head} | "
             f"{'op ' + worst if worst else '-'} | {f(w.get('floor'))} | {f(w.get('vmin'))} | "
-            f"{f(min(widths) if widths else None)} | {f(min(peaks) if peaks else None)} | {r['why'] or '-'} |"
+            f"{f(min(widths) if widths else None)} | {f(min(peaks) if peaks else None)} | {why or '-'} |"
         )
     return out
 

@@ -2557,6 +2557,11 @@
   ],
   "netlist_source": "schematic",
   "options": {
-    "timeout_s": 1500
+    "timeout_s": 1500,
+    "ngspice_init": [
+      "set ngbehavior=hsa",
+      "set num_threads=1",
+      "set wnflag=1"
+    ]
   }
 }
