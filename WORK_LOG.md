@@ -25,6 +25,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1657**: Derive pin-cap request and deck names from one variant stem
 - **Issue #1629** (closed): Use one artifact manifest directory in the writer and CI checker
 - **PR #1655**: Use one artifact manifest directory in the writer and CI checker
+- **Issue #1061** (closed): Remove the unreachable unknown-deck fallback from macro timing followups
 - **PR #1649**: Drop unreachable unknown-deck fallback from macro timing followups
 - **Issue #1616** (closed): Draw both bitcell storage-node straps with one loop
 - **PR #1628**: Draw both bitcell storage-node straps with one loop
@@ -53,7 +54,6 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1627**: Drop the flattened verdict list from macro timing sweep checks
 - **Issue #1586** (closed): Share the column and control layout routing retry loop
 - **PR #1602**: Share the column and control layout routing retry loop
-- **PR #1609**: docs: Guide document maintenance update
 - **Issue #1575** (closed): Remove the unused LEF path from views/antenna.py
 - **PR #1592**: Remove the unused LEF path from views/antenna.py
 - **Issue #1584** (closed): Compute strip implant extents without rescanning gate columns
