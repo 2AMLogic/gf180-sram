@@ -500,17 +500,18 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
                       "pulse": pulse, "corner_inc_sha256": da._sha256(inc.encode("utf-8"))})
     request = da._base_deck_request(decks, pdk_dir)
     request["options"]["timeout_s"] = 900
+    digests = da._deck_digests(tb_bytes, deck_bytes)
     request["x_gf180_sram_adapter"] = {
         "campaign": CAMPAIGN,
         "family": "write-margin",
         "variant": variant,
         "mode": "direct",
         "testbench": TESTBENCH,
-        "testbench_sha256": da._sha256(tb_bytes),
-        "composed_deck_sha256": da._sha256(deck_bytes),
+        "testbench_sha256": digests["testbench_sha256"],
+        "composed_deck_sha256": digests["composed_deck_sha256"],
         "corners": [unit["corner_id"] for unit in units],
         "corner_count": len(units),
-        "spiceinit_sha256": da._sha256(da.SPICEINIT_TEXT.encode("utf-8")),
+        "spiceinit_sha256": digests["spiceinit_sha256"],
         "full_grid": len(selected) == len(corner_ids()),
         "operating_widths": widths,
         "staged_inputs": [{"path": rel, "sha256": da._sha256(data)} for rel, data in staged],

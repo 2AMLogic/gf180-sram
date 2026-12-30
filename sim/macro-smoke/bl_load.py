@@ -319,6 +319,13 @@ def diff_probes() -> list:
     return meas
 
 
+def _latch_sides(word: int):
+    """Yield each slice's index, stored bit, low-going node and opposite node."""
+    for bit in range(WORD_BITS):
+        data = (word >> bit) & 1
+        yield bit, data, SIDES[data], SIDES[1 - data]
+
+
 def path_probes() -> list:
     """Per read cycle (#869): the `wl_en` rising and falling and the `q_clk`
     rising crossings; every slice's stored-bit side (`low<b>_qclk`: `mbl` for
@@ -335,12 +342,10 @@ def path_probes() -> list:
         at_qclk = _when("p_qclk", i)
         at_sen = _when("p_sen", i)
         at_end = f"AT={smoke.edge(i) + smoke.SAMPLE:g}n"
-        for b in range(WORD_BITS):
-            low = _low_side(o[6] >> b & 1)
+        for b, _, low, other in _latch_sides(o[6]):
             meas.append(_find(f"low{b}_qclk_op{i}", latch(b, low), at_qclk))
             if b not in LATCH_BITS:
                 continue
-            other = SIDES[1 - SIDES.index(low)]
             meas.append(_find(f"high{b}_qclk_op{i}", latch(b, other), at_qclk))
             for side in SIDES:
                 meas.append(_find(f"{side}{b}_sen_op{i}", latch(b, side), at_sen))
@@ -432,12 +437,6 @@ def _unreached(corner) -> set:
     return never - twice
 
 
-def _low_side(data: int) -> str:
-    """The latch node a read of `data` pulls down: `mbl` for a stored 0 (it is
-    what the flop clocks), `mblb` for a stored 1."""
-    return "mblb" if data else "mbl"
-
-
 def _classify(half: dict, low: str, to_qclk: float) -> str:
     """How a probed bit-read went, from its two half-VDD crossings (seconds
     after `s_en`, None where the cycle never reached them) and the `s_en` to
@@ -504,10 +503,7 @@ def grade_path(corner, vals: dict) -> dict:
             continue
         reads[i] = {"t": {k: v - lo for k, v in t.items()}, "bits": {}}
         bits = reads[i]["bits"]
-        for b in range(WORD_BITS):
-            data = o[6] >> b & 1
-            low = _low_side(data)
-            other = SIDES[1 - SIDES.index(low)]
+        for b, data, low, other in _latch_sides(o[6]):
             row = {
                 "data": data,
                 "low": low,

@@ -428,6 +428,24 @@ class LoadSweepTest(unittest.TestCase):
                 sweep.collect(root / "stage", root / "out", root / "kept")
             self.assertFalse((root / "kept" / "shipped").exists())
 
+    def test_collect_refuses_an_unverified_deck_digest_without_writing_evidence(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            fabricate_run(EVIDENCE, root / "stage", root / "out")
+            report = root / "out" / "shipped" / "report.json"
+            original = report.read_text()
+            for digest, error in (
+                (None, "deck_sha256 not reported"),
+                ("0" * 64, "deck bytes differ"),
+            ):
+                with self.subTest(digest=digest):
+                    data = json.loads(original)
+                    data["units"][0]["deck_sha256"] = digest
+                    report.write_text(json.dumps(data, indent=2) + "\n")
+                    with self.assertRaisesRegex(ValueError, error):
+                        sweep.collect(root / "stage", root / "out", root / "kept")
+                    self.assertFalse((root / "kept").exists())
+
     def test_kept_reports_carry_no_host_paths(self):
         original = (EVIDENCE / "shipped/report.json").read_text()
         report = json.loads(original)

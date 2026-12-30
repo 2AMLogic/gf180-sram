@@ -324,9 +324,9 @@ def check_raw_run_outputs(
             f"{RAW_BASELINE} is missing: grandfathered raw run output "
             "cannot be told from new"
         )
-    for path in sorted(tracked):
+    for path in sorted(tracked - baseline.keys()):
         kind = raw_run_output_kind(path)
-        if kind is not None and path not in baseline:
+        if kind is not None:
             errors.append(new_raw_output_message(path, kind))
     for path, pinned in sorted(baseline.items()):
         if raw_run_output_kind(path) is None:
@@ -471,19 +471,6 @@ def walk_files_table_sections(doc_text: str) -> Iterator[FilesTableSection]:
         yield FilesTableSection(heading.group(1), header_line, rows)
 
 
-def consumed_header_lines(
-    sections: Iterable[FilesTableSection],
-) -> set[int]:
-    """The header-row line indices the gate's walk consumed.
-
-    Takes what :func:`walk_files_table_sections` yielded and drops the
-    ``-1`` of a section with no table (it gates nothing). The
-    ungated-table warning treats exactly these ``| File | What |`` rows
-    as gated (issue #702).
-    """
-    return {section.header_line for section in sections if section.header_line >= 0}
-
-
 def glob_segment_match(pattern: str, path: str) -> bool:
     """fnmatch per path segment, so `*` (a `<...>` placeholder) stays
     inside one directory level -- `<a>/<b>/f.txt` must not be satisfied
@@ -511,6 +498,8 @@ def resolve_files_tables(
     sections: Iterable[FilesTableSection],
     base_dir: str,
     file_list: Iterable[str],
+    *,
+    header_lines: set[int] | None = None,
 ) -> tuple[list[tuple[str, str]], FilesTableCoverage]:
     """Resolve a receipt's parsed "Files in" tables against committed files.
 
@@ -532,6 +521,12 @@ def resolve_files_tables(
     the segment and depth rules. A ``file_list`` that is not already a
     set is materialized into one here, once, so any iterable serves
     every token.
+
+    ``sections`` is consumed once, so a one-shot iterable serves. A
+    caller that also runs the ungated-table warning passes
+    ``header_lines``, and each section's header-row line index is added
+    to it as the section is resolved; the ``-1`` of a section with no
+    header row is left out (it gates nothing).
     """
     findings: list[tuple[str, str]] = []
     table_count = rows = rows_exempt = 0
@@ -539,6 +534,8 @@ def resolve_files_tables(
     files = file_list if is_set else set(file_list)
     for section in sections:
         table_count += 1
+        if header_lines is not None and section.header_line >= 0:
+            header_lines.add(section.header_line)
         prefix = f"{base_dir.rstrip('/')}/{section.dir_name}"
         for tokens, exempt in section.rows:
             if exempt:
@@ -590,15 +587,19 @@ def check_receipt_files_tables(
             # Unreadable: already reported by check_markdown_links.
             continue
         base_dir = Path(doc.path).parent.as_posix()
-        sections = list(walk_files_table_sections(doc.text))
-        findings, coverage = resolve_files_tables(sections, base_dir, tracked)
+        gated_headers: set[int] = set()
+        findings, coverage = resolve_files_tables(
+            walk_files_table_sections(doc.text),
+            base_dir,
+            tracked,
+            header_lines=gated_headers,
+        )
         tables += coverage.tables
         rows += coverage.rows
         rows_exempt += coverage.rows_exempt
         for token, pattern in findings:
             errors.append(files_table_error(doc.path, token, pattern))
         if is_receipt_doc(doc.path):
-            gated_headers = consumed_header_lines(sections)
             for heading, reason in ungated_receipt_headings(doc.text, gated_headers):
                 warning = ungated_files_table_warning(doc.path, heading, reason)
                 warnings.append(warning)
@@ -627,7 +628,7 @@ def ungated_receipt_headings(
 
     ``gated_headers`` are the header-row line indices the gate's walk
     (:func:`walk_files_table_sections`) consumed in this same text, as
-    :func:`consumed_header_lines` extracts them. Gated-ness is decided by
+    :func:`resolve_files_tables` collects them. Gated-ness is decided by
     that walk, not re-derived: every ``| File | What |`` header row whose
     line index is in the set is gated, and every other one is ungated
     (issue #408). The scan takes the set from its caller rather than

@@ -52,7 +52,7 @@ from pathlib import Path
 
 import writepulse as wp
 from deck_adapter import SPICEINIT_TEXT
-from klt_bench import base_request, corner_units, grade_ops_corner, measurement_values, q_probes
+from klt_bench import base_request, corner_units, grade_ops_corner, measurement_values, ops_q_probes
 from smoke import OPS
 
 HERE, TB_DIR, REQ_DIR = wp.HERE, wp.TB_DIR, wp.REQ_DIR
@@ -67,11 +67,13 @@ RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
 FLIP = Decimal("0.9")  # |Q - QB| / VDD that counts as a settled state
 MILLIVOLT = Fraction(1, 1000)
 INIT_LINES = [line for line in SPICEINIT_TEXT.splitlines() if line.startswith("set ")]
-# KLT f3c51ea0: sim_batch_resume.UNRUN_BATCH_CODES and sim_batch_worker_skips.WORKER_SKIP_CODES.
+# KLT f3c51ea0: batch resume/worker skip diagnostics and the two PDK stamp
+# diagnoses for which sim_batch replaces the worker results with empty rows.
 UNRUN_CODES = frozenset({
     "lost_shard", "batch_launch_credentials", "batch_job_failed", "batch_job_timeout",
     "batch_poll_timeout", "batch_job_interrupted",
     "budget_exceeded", "orphaned", "timeout_budget_unreachable",
+    "pdk_stamp_mismatch", "pdk_stamp_not_comparable",
 })
 # The extracted row's far cell (column 63) gates BL from WL0__t120 and BLB from
 # WL0__t19, the far-end node the row exposes as `mfar`.
@@ -229,7 +231,7 @@ def body(tag: str, pair: tuple[float, float]) -> str:
 
 def request(tag: str, pair: tuple[float, float], labels: list[str]) -> dict:
     tm = wp.timing(*pair)
-    meas = q_probes((f"op{i}", tm["rises"][i] + tm["sample"]) for i, o in enumerate(OPS) if o[6] is not None)
+    meas = ops_q_probes(OPS, lambda i: tm["rises"][i] + tm["sample"])
     req = base_request(f"../testbench/{deck_name(tag)}", f"0.02n {tm['end']:g}n", meas)
     req["measurements"] += margin_measures(*pair)
     req["options"]["ngspice_init"] = list(INIT_LINES)
@@ -351,7 +353,7 @@ def grade(corner: dict, high: float, low: float) -> dict:
     why = "; ".join(f"op {k}: {c['why']}" for k, c in res.items() if c["why"])
     if readback != PASS:
         why = f"readback {readback}" + (f"; {why}" if why else "")
-    return {"status": status, "why": why, "cases": res, "klt_status": klt_status}
+    return {"status": status, "readback_status": readback, "why": why, "cases": res, "klt_status": klt_status}
 
 
 def request_identity(req: dict) -> str:
@@ -374,11 +376,19 @@ def committed_request(deck: str) -> dict:
     return json.loads((REQ_DIR / f"wrmargin_{tag}.json").read_text())
 
 
-def verify(report: dict, deck: str, include_shas: dict[str, str] | None = None) -> None:
+def verify(
+    report: dict, deck: str, include_shas: dict[str, str] | None = None, *, batch_only=False,
+) -> None:
     wp.verify_netlist(report, deck, include_shas, extra_includes=(ROW_DUT,))
     # the netlist digests do not cover the `.meas` cards, which the request holds
-    req = committed_request(deck)
+    verify_request(report, deck, committed_request(deck), batch_only=batch_only)
+
+
+def verify_request(report: dict, deck: str, req: dict, *, batch_only=False) -> dict:
+    """Bind the measurements and model selections to their executing jobs."""
     env = report["environment"]
+    if batch_only and env.get("backend", {}).get("resolved") != "batch":
+        raise ValueError(f"{deck}: campaign evidence must come from the batch fleet")
     if env.get("request_identity") != request_identity(req):
         raise ValueError(f"{deck}: missing or mismatched environment.request_identity for the committed request")
     revision = (HERE.parent / "lib" / "pdk_pin.txt").read_text().strip()
@@ -388,7 +398,18 @@ def verify(report: dict, deck: str, include_shas: dict[str, str] | None = None) 
     model_sha = model_files["sm141064.ngspice"]
     if env.get("models_lib_sha256") != model_sha:
         raise ValueError(f"{deck}: missing or mismatched environment.models_lib_sha256 for open_pdks {revision}")
-    sections = {u["process"]["name"]: u["process"]["sections"] for u in req["corners"]["units"]}
+    # KLT excludes the grid from request_identity. Compare its units at the
+    # report's JSON decimal precision, before any row can supply evidence.
+    units = json.loads(json.dumps(req["corners"]["units"]), parse_float=Decimal)
+    requested_axes = [
+        (unit["process"]["name"], unit["supply_v"], unit["temperature_c"], unit.get("params", {}))
+        for unit in units
+    ]
+    sections = {u["process"]["name"]: u["process"]["sections"] for u in units}
+    # These benches vary only those axes and, for the MC campaign, the device draw.
+    overrides = ("analysis_args", "nodeset", "initial_conditions", "options", "supply_waveforms", "variant")
+    if "monte_carlo" not in req:
+        overrides += ("monte_carlo",)
     selections, producers = {}, {}
     for corner in report["corners"]:
         corner_id = corner.get("corner_id")
@@ -398,14 +419,28 @@ def verify(report: dict, deck: str, include_shas: dict[str, str] | None = None) 
         label = f"{deck}: {corner_id}"
         if unrun_reason(corner) is not None:  # supplies no evidence: nothing to bind
             continue
-        want = sections.get(corner.get("process"))
-        if want is None or corner.get("process_sections") != want:
+        reported_axes = (corner.get("process"), corner.get("supply_v"),
+                         corner.get("temperature_c"), corner.get("params", {}))
+        if reported_axes not in requested_axes:
+            raise ValueError(f"{label}: reported axes or parameters differ from the requested units")
+        for field in overrides:
+            if corner.get(field):
+                raise ValueError(f"{label}: unexpected corner override {field}")
+        want = sections[corner["process"]]
+        if corner.get("process_sections") != want:
             raise ValueError(f"{label}: missing or mismatched process_sections, request selects {want}")
         if corner.get("process_section_lib_sha256") != [model_sha] * len(want):
             raise ValueError(f"{label}: missing or mismatched process_section_lib_sha256")
         selections[corner_id] = tuple(want)
-    if selections:
-        verify_workers(env, selections, producers, sections, model_files, deck)
+    if not selections:
+        return {}
+    jobs = verify_workers(env, selections, producers, sections, model_files, deck)
+    if batch_only:
+        for cid in selections:
+            job = jobs.get(cid)
+            if not isinstance(job, str) or not job.strip():
+                raise ValueError(f"{deck}: missing producing batch job for {cid}")
+    return jobs
 
 
 def verify_init(record: dict, where: str) -> None:
@@ -426,8 +461,8 @@ def verify_init(record: dict, where: str) -> None:
         raise ValueError(f"{where}: missing or mismatched ngspice_init, the pinned lines were not applied")
 
 
-def batch_job_sections(remote, producers, selections, deck):
-    """Yield each executing batch job with the sections its own rows require."""
+def batch_job_corners(remote, producers, selections, deck):
+    """Yield each executing batch job with the corner IDs it produced."""
     run = remote.get("run", {})
     history = isinstance(run, dict) and "jobs" in run
     if history:
@@ -468,7 +503,7 @@ def batch_job_sections(remote, producers, selections, deck):
         if claimed & owned:
             raise ValueError(f"{deck}: repeated worker claim in {where}.corner_ids")
         claimed.update(owned)
-        selected = {selections[cid] for cid in owned & selections.keys()}
+        selected = owned & selections.keys()
         if selected:
             yield where, job, selected
 
@@ -479,7 +514,7 @@ def batch_job_sections(remote, producers, selections, deck):
 
 def verify_workers(
     env: dict, selections: dict, producers: dict, sections: dict, model_files: dict, deck: str
-) -> None:
+) -> dict:
     """Join each corner that ran to the model files and ngspice init observed on
     its executing host."""
     # KLT groups the .lib cards in deck order, once per distinct selection.
@@ -506,33 +541,51 @@ def verify_workers(
     if resolved in ("local", "local-parallel") and "remote" not in env:
         check_closure(env.get("model_library_closure"), selections.values(), "environment.model_library_closure")
         verify_init(env, f"{deck}: environment")
-        return
+        return {}
 
     remote = env.get("remote")
     if resolved != "batch" or not isinstance(remote, dict):
         raise ValueError(f"{deck}: no executing worker model evidence for backend {resolved!r}")
-    for where, job, selected in batch_job_sections(remote, producers, selections, deck):
+    jobs = {}
+    for where, job, ids in batch_job_corners(remote, producers, selections, deck):
+        # KLT compares the staged bytes (including rewritten .include cards)
+        # on this job. An attach can hash client files after the job ran.
+        if (job.get("netlist_closure_verified_by") not in ("worker", "receipt")
+                or job.get("netlist_closure_unverified", []) != []):
+            raise ValueError(f"{deck}: {where} job {job.get('job_id')!r} lacks a verified staged netlist closure")
+        selected = {selections[cid] for cid in ids}
+        jobs.update(dict.fromkeys(ids, job.get("job_id")))
         worker = job.get("worker_environment")
         verify_init(worker if isinstance(worker, dict) else {}, f"{deck}: {where}.worker_environment")
         if job.get("runner_models_lib_sha256") != model_files["sm141064.ngspice"]:
             raise ValueError(f"{deck}: missing or mismatched {where}.runner_models_lib_sha256")
         check_closure(job.get("runner_model_library_closure"), selected, f"{where}.runner_model_library_closure")
+    return jobs
 
 
-def fold(reports) -> dict:
-    """{(label, source): row or None} over every offered clock."""
+def fold(reports, *, batch_only=False) -> dict:
+    """Grade every offered clock, including OPEN rows for missing corners."""
+    rows, _ = fold_with_hashes(reports, batch_only=batch_only)
+    return rows
+
+
+def fold_with_hashes(reports, *, batch_only=False) -> tuple[dict, dict]:
+    """Return grades and the SHA-256 of the exact report bytes used for each deck."""
     bounds = wp.offered()
     by_variant = wp.variants(bounds)
     decks = {deck_name(t): t for t in by_variant}
     by_tag: dict[str, dict] = {}
     include_shas: dict[str, str] = {}
+    hashes = {}
     for path in reports:
-        rep = json.loads(Path(path).read_text(), parse_float=Decimal)
+        raw = Path(path).read_bytes()
+        rep = json.loads(raw, parse_float=Decimal)
         deck = Path(str((rep.get("netlist") or {}).get("path"))).name
         tag = decks.get(deck)
         if tag is None or tag in by_tag:
             raise ValueError(f"{path}: not a write-margin variant, or repeated")
-        verify(rep, deck, include_shas)
+        verify(rep, deck, include_shas, batch_only=batch_only)
+        hashes[deck] = hashlib.sha256(raw).hexdigest()
         by_tag[tag] = wp.index_report(tag, rep["corners"], by_variant[tag][1])
     out = {}
     for label, clocks in bounds.items():
@@ -540,7 +593,7 @@ def fold(reports) -> dict:
             corner = by_tag.get(wp.variant_tag(*pair), {}).get(label)
             row = {"status": OPEN, "why": "not collected", "cases": {}} if corner is None else grade(corner, *pair)
             out[label, src] = {"pair": pair, **row}
-    return out
+    return out, hashes
 
 
 def table(result: dict) -> list[str]:

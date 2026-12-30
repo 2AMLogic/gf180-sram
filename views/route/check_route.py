@@ -86,7 +86,6 @@ RECORD_FILES = {
     "inputs": (LEF, GDS, LIBERTY, WRAPPER, "views/route/par_sram_256x32_wrap.json"),
     "outputs": (DEF, REPORT, DRC),
 }
-SUPPLY_PINS = {"VDD": "POWER", "VSS": "GROUND"}
 ORIENTATIONS = ("N", "S", "E", "W", "FN", "FS", "FE", "FW")
 
 
@@ -431,7 +430,7 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         if pin is None:
             errors.append(f"{name}: the LEF has no such PIN")
             continue
-        if pin["use"] in SUPPLY_PINS.values() or not pin["rects"]:
+        if pin["use"] in check_macro_pins.SUPPLY_USE.values() or not pin["rects"]:
             errors.append(f"{name}: the LEF PIN is {pin['use']} with {len(pin['rects'])} PORT rectangle(s), not a routable signal pin")
             continue
         names = nets_by_pin.get(name, [])
@@ -471,7 +470,7 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
     summary["signal_pin_access"] = dict(sorted(access.items()))
 
     # -- both required supply straps reached by the grid -------------------
-    for name, use in SUPPLY_PINS.items():
+    for name, use in check_macro_pins.SUPPLY_USE.items():
         summary["supply_strap_landings"][name] = 0
         pin = macro["pins"].get(name)
         if pin is None:
@@ -675,7 +674,7 @@ def main() -> int:
         artifacts[rel] = (path, hashlib.sha256(data).hexdigest())
         return data.decode("utf-8")
 
-    signal_pins = [name for name in check_macro_pins.expected() if name not in SUPPLY_PINS]
+    signal_pins = [name for name in check_macro_pins.expected() if name not in check_macro_pins.SUPPLY_USE]
     try:
         macro = read_lef_pins(read_artifact(LEF, args.lef))
         design = parse_def(read_artifact(DEF, args.def_path))

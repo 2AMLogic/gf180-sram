@@ -13,7 +13,8 @@ section 3.
 **Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
 bounds an integrator can design against"); its criterion 3 (write margin under
 the pulse the write path receives) is OPEN pending nominal-corner and
-device-mismatch evidence under the delivered drive (section 3).
+device-mismatch evidence under the delivered drive (section 3). The mismatch
+fixture and grader are available for collection.
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
@@ -62,14 +63,15 @@ off:**
 - **Far-cell write margin under the delivered pulse is OPEN.** The corrected
   fixture targets the corner's Liberty pair and its `CLK` high minimum with
   `CLK` low at 10 ns. Both the nominal collection and the mismatch evidence
-  described in section 3 are outstanding.
+  described in section 3 are outstanding. No corner/clock has a collected
+  corrected margin bound.
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
 | `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1). Far-cell write-margin qualification is OPEN (section 3) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in). The Liberty `rise_constraint` is at or above this width ("Amendment 2026-12-29") |
 | `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1). Far-cell write-margin qualification is OPEN (section 3) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`. The Liberty `fall_constraint` is at or above this width |
 | The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
-| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, which establishes the pulse width and readback at those 54 corner/clock rows. **Far-cell write margin under the delivered drive and bit-line waveforms is OPEN** (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md` |
+| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, which establishes the pulse width and readback at those 54 corner/clock rows. **Far-cell write margin under the delivered drive and bit-line waveforms is OPEN** at all 54 rows. Both the corrected nominal results and the mismatch controls are pending (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md` |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
 | `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
@@ -247,6 +249,13 @@ figures for criterion 3. Closure requires both forms of evidence below.
    [grounded-cell Monte Carlo record](../sim/write-margin/mc/records/20261222-153210-bd8afa6f.md)
    measures trip voltage under ideal drive. There is no verified bound
    relating that distribution to headroom with the delivered pulses.
+
+The [delivered-drive mismatch campaign](../sim/write-pulse/README.md#device-mismatch-under-the-delivered-drive)
+tests one six-device cell draw across all six write cases and every floor.
+Its two controls check nominal agreement and a disabled observer write.
+It selects both clocks at the limiting nominal corners and at typical and
+slow reference corners. Collection is pending. The fixed-draw fixture
+check establishes device-parameter reuse only.
 
 The [bench description](../sim/write-pulse/README.md#write-margin-at-the-far-cell),
 [fixture generator and grader](../sim/write-pulse/writemargin.py) and

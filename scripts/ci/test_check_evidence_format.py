@@ -66,8 +66,11 @@ def ungated_headings(doc_text: str) -> list[tuple[str, str]]:
     """The advisory scan over bare receipt text: walk the sections once and
     hand the scan the header positions that walk consumed, the way the
     entry point does (issue #702)."""
-    sections = list(cef.walk_files_table_sections(doc_text))
-    return cef.ungated_receipt_headings(doc_text, cef.consumed_header_lines(sections))
+    gated_headers: set[int] = set()
+    cef.resolve_files_tables(
+        cef.walk_files_table_sections(doc_text), "", (), header_lines=gated_headers
+    )
+    return cef.ungated_receipt_headings(doc_text, gated_headers)
 
 
 def parse_files_tables(

@@ -50,9 +50,9 @@ from klt_bench import (  # noqa: E402
     grade_ops_words,
     matrix_keys,
     measurement_values,
+    ops_q_probes,
     ops_words,
     pwl,
-    q_probes,
     refuse_repeated_corners,
     report_label,
 )
@@ -234,7 +234,7 @@ def request(tag: str, pair: tuple[float, float], corner_labels: list[str], *, tm
     high, low = pair
     if tm is None:
         tm = timing(high, low)
-    meas = q_probes((f"op{i}", tm["rises"][i] + tm["sample"]) for i, o in enumerate(OPS) if o[6] is not None)
+    meas = ops_q_probes(OPS, lambda i: tm["rises"][i] + tm["sample"])
     meas.extend(pulse_measures(write_windows(high, low, tm["rises"])))
     return base_request(
         f"../testbench/{deck_name(tag)}",
@@ -313,8 +313,9 @@ def verify_netlist(
 
     Pass one `include_shas` dict to every report of a grading invocation: each
     include is read once, when first required, and every report is compared
-    against that digest. The body is read per report. The source hashes describe the files before any run-time replacement, so a
-    report that declares one is refused: the committed requests declare none."""
+    against that digest. The body is read per report. The source hashes describe
+    the files before any run-time replacement, so a report that declares one is
+    refused: the committed requests declare none."""
     env = report.get("environment")
     if not isinstance(env, dict):
         raise ValueError(f"{deck}: missing report environment")
@@ -345,6 +346,8 @@ def verify_netlist(
         ]
         if hashes != [digest]:
             raise ValueError(f"{deck}: missing, ambiguous or mismatched netlist closure entry for {name}")
+    if len(closure) != len(expected):
+        raise ValueError(f"{deck}: unexpected netlist closure entries beyond the committed circuit")
 
 
 def index_report(tag: str, corners, expected: list[str]) -> dict:

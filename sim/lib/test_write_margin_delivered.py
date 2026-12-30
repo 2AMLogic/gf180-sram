@@ -112,6 +112,7 @@ def batch_report(sharded: bool):
         sections = [group[0]["section"] for group in selection]
         jobs.append({
             "corner_ids": [c["corner_id"] for c in report["corners"] if c["process_sections"][0] in sections],
+            "netlist_closure_verified_by": "receipt",
             "runner_models_lib_sha256": MODEL_SHA,
             "runner_model_library_closure": selection,
             "worker_environment": init_record(threads=1),
@@ -401,6 +402,8 @@ class UnrunRows(unittest.TestCase):
             ("batch_job_timeout", "timeout"),
             ("batch_poll_timeout", "running"),
             ("batch_job_interrupted", "interrupted"),
+            ("pdk_stamp_mismatch", "succeeded"),
+            ("pdk_stamp_not_comparable", "succeeded"),
         ):
             with self.subTest(code=code):
                 job = {"job_id": "job-b", "state": state} if state else None
@@ -798,6 +801,13 @@ class ReportRules(unittest.TestCase):
                         f"netlist closure entry for {name}"
                 with self.subTest(include=name, fault=fault), self.assertRaisesRegex(ValueError, re.escape(error)):
                     fold_report(*bad)
+
+    def test_fold_rejects_extra_closure_entries_after_caching_includes(self):
+        reports = self.variant_reports()
+        closure = reports[-1]["environment"]["netlist_closure"]
+        closure.append({"path": "unrequested.spice", "sha256": closure[0]["sha256"]})
+        with self.assertRaisesRegex(ValueError, "unexpected netlist closure entries"):
+            fold_report(*reports)
 
     def test_include_digests_do_not_outlive_one_fold(self):
         reports = self.variant_reports()

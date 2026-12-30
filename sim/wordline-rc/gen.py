@@ -33,10 +33,14 @@ PDK-characterized bound and not a corner (spec/wordline-rc-decision.md).
 import json
 import os
 import re
+import sys
 
 import wl0_segments
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
+from klt_bench import base_request  # noqa: E402
+
 RSCALE = 1.5
 W_FLOOR_NS = 2.0  # spec/write-pulse-width-decision.md
 W_MACRO_NS = 5.88  # wr_wl_en_width at ss_125c_2.97v, sim/macro-smoke record 20261018-082301-37ba562
@@ -55,8 +59,8 @@ def write(rel: str, text: str) -> None:
 PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
 
 
-def prepare(dut: str) -> dict:
-    """Return the DUT's subckt name, pin list and chain end nodes; write x1/x1p5 ported copies."""
+def prepare(dut: str) -> list[str]:
+    """Write the x1/x1p5 ported copies and return the original subcircuit pins."""
     base = read(f"{dut}.extracted.spice")
     m = re.search(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", base, re.M | re.I)
     pins = m.group(2).replace("\n+", " ").split()
@@ -70,11 +74,11 @@ def prepare(dut: str) -> dict:
     for tag, text in (("x1", base), ("x1p5", scaled)):
         ported = PORT_LINE.sub(rf"\1 WL0__t0 {far}", text)
         write(f"dut/{dut}.{tag}.ported.spice", ported)
-    return {"pins": pins, "far": far}
+    return pins
 
 
-def inst(label: str, dut: str, info: dict, pad: str, far: str) -> str:
-    conn = ["VDD" if p.startswith("BL") else p for p in info["pins"]]  # BL/BLB precharged
+def inst(label: str, dut: str, pad: str, far: str) -> str:
+    conn = ["VDD" if p.startswith("BL") else p for p in PINS[dut]]  # BL/BLB precharged
     conn[conn.index("WL0")] = f"mid_{label}"  # the extractor's mid-chain pin: undriven
     return f"X{label} " + " ".join(conn) + f" {pad} {far} {dut}"
 
@@ -120,19 +124,10 @@ PROBES = probes()
 
 
 def body(topo: str, tag: str, label: str) -> str:
-    if topo == "row128":
-        insts = [inst("A", "wl_row_128", INFO["wl_row_128"], "wl_pad", "wl_far")]
-        dutfiles = ["wl_row_128"]
-    elif topo == "row64":
-        insts = [inst("A", "wl_row_64", INFO["wl_row_64"], "wl_pad", "wl_far")]
-        dutfiles = ["wl_row_64"]
-    else:  # centre: two halves fed from their pad ends by one driver
-        insts = [
-            inst("A", "wl_row_64", INFO["wl_row_64"], "wl_pad", "wl_far"),
-            inst("B", "wl_row_64", INFO["wl_row_64"], "wl_pad", "wl_far_b"),
-        ]
-        dutfiles = ["wl_row_64"]
-    includes = "\n".join(f".include '../dut/{d}.{tag}.ported.spice'" for d in dutfiles)
+    dut = "wl_row_128" if topo == "row128" else "wl_row_64"
+    insts = [inst("A", dut, "wl_pad", "wl_far")]
+    if topo == "centre":  # one driver feeds both halves from their pad ends
+        insts.append(inst("B", dut, "wl_pad", "wl_far_b"))
     return f"""* Wordline RC gate: {topo}, {label} -- klt sim circuit BODY (issue #204;
 * spec/periphery-architecture.md "Wordline RC gate"). A real `rowdrv`
 * (design/netlist/rowdrv.spice, W=6u/3u output stage) drives the extracted wordline from
@@ -141,7 +136,7 @@ def body(topo: str, tag: str, label: str) -> str:
 * control block makes at ss_125c_2.97v (sim/macro-smoke record 20261018-082301-37ba562).
 * Both rowdrv inputs get the pulse with 0.1 ns edges (an ideal stand-in for predecode).
 .include '../../../design/netlist/rowdrv.spice'
-{includes}
+.include '../dut/{dut}.{tag}.ported.spice'
 .options rshunt=1e12
 
 * PDK default params normally supplied by design.ngspice (via corner.inc)
@@ -167,23 +162,20 @@ def request(tb: str) -> dict:
     meas = [{"name": n, "spice": f".meas tran {n} {s}", "unit": "s"}
             for n, s in MEAS]
     meas += [{"name": n, "spice": f".meas tran {n} {s}", "unit": "V"} for n, s in PEAKS]
-    return {
-        "netlist": f"../testbench/{tb}",
-        "engine": "ngspice",
-        "models": {"lib": "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"},
-        "corners": {
+    return base_request(
+        f"../testbench/{tb}",
+        "0.005n 30n",
+        meas,
+        corners={
             "process": [{"name": "ss", "sections": ["ss"]}],
             "supply_v": {"vvdd": [2.97]},
             "temperature_c": [125],
         },
-        "analysis": {"kind": "tran", "args": "0.005n 30n"},
-        "measurements": meas,
-        "netlist_source": "schematic",
-        "options": {"timeout_s": 900},
-    }
+        timeout_s=900,
+    )
 
 
-INFO = {d: prepare(d) for d in ("wl_row_128", "wl_row_64")}
+PINS = {d: prepare(d) for d in ("wl_row_128", "wl_row_64")}
 for topo in ("row128", "centre", "row64"):
     for tag, label in (("x1", "extracted Poly2 R"), ("x1p5", f"extracted Poly2 R x{RSCALE}")):
         name = f"{topo}_{tag}"

@@ -27,7 +27,7 @@ the only change to the file.
 |---|---|
 | Measured on the GDS | `views/antenna.py` measures each pin's net the way the PDK's antenna deck does (`rule_decks/antenna.rb`) and reproduces the table of issue #1059: a 0.4200 um^2 gate on `CLK` and on each `Q[*]`, a 1.0350 um^2 diffusion on every signal pin but `CLK`. 33 `ANTENNAGATEAREA` and 106 `ANTENNADIFFAREA` on the 107 signal pins, none on `VDD`/`VSS` |
 | `views/check_lef.py` | **pass** -- each statement equals a fresh measurement within 0.00005 um^2, and with `--controls` (which `verify.sh` runs) a gate area written 0.01 um^2 off, a missing diffusion area and a statement on `VDD` are each reported |
-| `./views/verify.sh` step 3 | **pass** -- `klt lef-abstract` (0.10.1) followed by `views/antenna.py` reproduces the committed LEF byte for byte |
+| `./views/verify.sh` steps 3-4 | **pass** -- `klt lef-abstract` (0.10.1) followed by `views/antenna.py`'s statements reproduces the committed LEF byte for byte |
 | OpenROAD 26Q3-1510 | reads the LEF: `views/route/run.sh` re-run against it reproduces the DEF and the DRC report byte for byte, `antenna_violation_count: 0`, and its `check_antennas` now checks the net to the macro's `CLK` (35.77 on Metal2 against 400), which it did not check before (`route/README.md`, "Antenna") |
 | `views/check_liberty_sta.py` | **pass** -- OpenSTA reads all 27 views beside this LEF, 1107 checks, no error and no warning |
 | `klt liberty check --lef` | **pass** -- 27 views, 0 findings (`reports/sram_256x32.liberty-check.json`) |
@@ -347,13 +347,16 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
    `klt-lef-version` names (both through `uvx`), fails unless every
    pin is `drawn`, `unroutable_pins[]` and `warnings[]` are empty and the
    `self_check` and `power_pins` verdicts pass, and compares the LEF's
-   bytes to the committed LEF. For the full macro, `views/antenna.py` adds
-   the antenna areas it measures on the GDS to the signal pins of klt's
-   file first (issue #1059): the two-step output is what is compared.
-4. It runs `views/check_lef.py --controls`: the full macro's LEF against
-   the macro GDS, the #198 pin list and the behavioural model, its antenna
-   statements against a fresh measurement, and three negative controls on
-   those statements (the klayout module only, no PDK).
+   bytes to the committed LEF. The full macro's comparison is made in step 4,
+   because klt's file does not carry the antenna areas (issue #1059).
+4. It runs `views/check_lef.py --abstract <klt's macro LEF> --controls`,
+   which measures the macro GDS once (issue #1723). `views/antenna.py`'s
+   `add_to_lef` adds the areas to the signal pins of klt's file, and that
+   two-step output must equal the committed LEF byte for byte. Then the
+   committed LEF is checked against the macro GDS, the #198 pin list and the
+   behavioural model, its antenna statements against the same measurement,
+   with three negative controls on those statements (the klayout module only,
+   no PDK).
 5. It fails if anything but the host provenance in the two committed
    `sram_256x32` reports differs from this run's.
 6. The PDK-free model check of "The behavioural Verilog model" above

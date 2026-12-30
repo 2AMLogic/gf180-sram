@@ -223,22 +223,44 @@ class GenKltTest(unittest.TestCase):
                     self.assertEqual(p1.read_bytes(), p2.read_bytes(), p1.name)
 
     def test_gen_all_regenerates_the_committed_files(self):
-        """Every committed body and request is what
-        gen-klt writes today: the 9 decks behind the recorded sweep did not
-        move when their body became smoke.render_body()'s (#837)."""
+        """Both loads regenerate every committed byte with one schedule per point."""
         with tempfile.TemporaryDirectory() as tmp:
             tb, rq = Path(tmp) / "testbench", Path(tmp) / "requests"
-            with patch.object(pulse.bl_load, "LOAD_JSON", wraps=pulse.bl_load.LOAD_JSON) as source:
+            with (
+                patch.object(pulse.bl_load, "LOAD_JSON", wraps=pulse.bl_load.LOAD_JSON) as source,
+                patch.object(pulse, "derived", wraps=pulse.derived) as constants,
+                patch.object(pulse, "edge", wraps=pulse.edge) as edges,
+            ):
                 pulse.gen_all(tb, rq)
                 source.read_bytes.assert_not_called()
                 pulse.gen_all(tb, rq, load="layout")
                 source.read_bytes.assert_called_once_with()
+            self.assertEqual([call.args for call in constants.call_args_list], pulse.grid_points() * 2)
+            self.assertEqual(edges.call_count, constants.call_count * len(pulse.OPS))
             for new, committed in ((tb, pulse.TB_DIR), (rq, pulse.REQ_DIR)):
                 self.assertEqual(
                     {p.name: p.read_bytes() for p in new.iterdir()},
                     {p.name: p.read_bytes() for p in committed.iterdir()},
                     "run: python3 sim/min-clock-pulse/pulse.py gen-klt [--load layout]",
                 )
+
+    def test_standalone_fractional_timing(self):
+        # CEN changes before the second CLK rise. Q is first sampled at op 3.
+        for pair, second_rise, cen_change, q_sample, stop in (
+            ((6.25, 4.5), 15.75, 12.25, 42.5, 112.5),
+            ((8.5, 7.25), 20.75, 14.75, 59.75, 162.5),
+        ):
+            for load in pulse.LOADS:
+                with self.subTest(pair=pair, load=load):
+                    body = pulse.gen_klt(*pair, load)
+                    clock = next(line for line in body.splitlines() if line.startswith("V1CLK "))
+                    self.assertIn(f" {second_rise:g}n 0 {second_rise + pulse.TRISE:g}n 1 ", clock)
+                    self.assertIn(f"V1CEN CEN_s 0 PWL(0 1 {cen_change:g}n 1 ", body)
+                    req = pulse.klt_request(*pair, load)
+                    self.assertEqual(
+                        req["measurements"][0]["spice"], f".meas tran q0_op3 FIND v(Q[0]) AT={q_sample:g}n"
+                    )
+                    self.assertEqual(req["analysis"]["args"], f"0.02n {stop:g}n")
 
     def test_layout_load_changes_only_banner_and_standin(self):
         """The `_blload` deck (#1010) is the 20 fF deck with the array
@@ -308,39 +330,33 @@ class FoldAxisTest(unittest.TestCase):
     """The per-axis reduction rule, directly."""
 
     def test_monotonic_knee(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
         s = {4.0: "FAIL", 6.0: "FAIL", 8.0: "PASS", 10.0: "PASS"}
-        self.assertEqual(pulse.fold_axis(s, grid), ("8 ns", ""))
+        self.assertEqual(pulse.fold_axis(s), ("8 ns", ""))
 
     def test_smallest_width_passing(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
-        s = {w: "PASS" for w in grid}
-        self.assertEqual(pulse.fold_axis(s, grid), ("4 ns", ""))
+        s = dict.fromkeys((4.0, 6.0, 8.0, 10.0), "PASS")
+        self.assertEqual(pulse.fold_axis(s), ("4 ns", ""))
 
     def test_no_passing_width_is_open(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
-        s = {w: "FAIL" for w in grid}
-        display, note = pulse.fold_axis(s, grid)
+        s = dict.fromkeys((4.0, 6.0, 8.0, 10.0), "FAIL")
+        display, note = pulse.fold_axis(s)
         self.assertEqual(display, "OPEN")
         self.assertIn("no passing width", note)
 
     def test_pass_island_not_smoothed(self):
-        grid = (4.0, 6.0, 8.0, 10.0, 12.0, 14.0)
         s = {4.0: "FAIL", 6.0: "PASS", 8.0: "FAIL", 10.0: "PASS", 12.0: "PASS", 14.0: "PASS"}
-        display, note = pulse.fold_axis(s, grid)
+        display, note = pulse.fold_axis(s)
         self.assertEqual(display, "10 ns")
         self.assertIn("pass island at 6 ns", note)
 
     def test_min_at_largest_grid_point_is_sentinel(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
         s = {4.0: "FAIL", 6.0: "FAIL", 8.0: "FAIL", 10.0: "PASS"}
-        display, _ = pulse.fold_axis(s, grid)
+        display, _ = pulse.fold_axis(s)
         self.assertEqual(display, ">= 10 ns")
 
     def test_unmeasured_width_is_open(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
         s = {4.0: "PASS", 6.0: "OPEN", 8.0: "PASS", 10.0: "PASS"}
-        display, note = pulse.fold_axis(s, grid)
+        display, note = pulse.fold_axis(s)
         self.assertEqual(display, "OPEN")
         self.assertIn("unmeasured", note)
 

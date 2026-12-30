@@ -35,10 +35,11 @@ from klt_bench import (  # noqa: E402
     grade_ops_words,
     index_corners,
     matrix_keys,
+    ops_q_probes,
     ops_words,
     pwl,
-    q_probes,
     report_label,
+    sampled_ops,
 )
 
 PERIOD = 20.0  # ns
@@ -206,9 +207,7 @@ def klt_request():
     """The klt sim request for gen_klt(): the ratified corner matrix (27 corners
     today, via the shared sim/lib/klt_bench.py skeleton), one FIND per sampled
     Q bit."""
-    meas = q_probes(
-        (f"op{i}", edge(i) + SAMPLE) for i, o in enumerate(OPS) if o[6] is not None
-    )
+    meas = ops_q_probes(OPS, lambda i: edge(i) + SAMPLE)
     return base_request(
         "../testbench/tb_macro_write_read.klt.spice",
         f"0.02n {edge(len(OPS) - 1) + PERIOD:g}n",
@@ -271,9 +270,10 @@ def check_klt(report, full_sweep=False, *, words=False):
             f"unmeasured_bits={v['unmeasured_bits']} undefined_bits={v['undefined_bits']})"
         )
     schedule = "scheduled" if open_ else "sampled"
+    words_per_corner = sum(1 for _ in sampled_ops(OPS))
     print(
         f"RESULT: smoke = {'FAIL' if fail else 'OPEN' if open_ else 'PASS'} over {len(corners)} corners "
-        f"({sum(o[6] is not None for o in OPS)} {schedule} words per corner, {total_words} words, {total_probes} bit probes)"
+        f"({words_per_corner} {schedule} words per corner, {total_words} words, {total_probes} bit probes)"
     )
     return 1 if fail else 2 if open_ else 0
 

@@ -204,7 +204,7 @@ own antenna count is unchanged at 0):
 
 If klayout-tools#11330 lands, `klt lef-abstract` writes the statements
 itself and `views/antenna.py`'s `add_to_lef` refuses a text that already
-carries an `ANTENNA` statement. `views/verify.sh` step 3 then fails until
+carries an `ANTENNA` statement. `views/verify.sh` step 4 then fails until
 the step is removed: the LEF is regenerated from klt alone and
 `views/check_lef.py --controls` still holds every value to the GDS, so the
 checker outlives the generator step.

@@ -1,0 +1,635 @@
+"""Contracts for the delivered-drive Monte Carlo fixture. Synthetic grades are not evidence."""
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from copy import deepcopy
+from hashlib import sha256
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "write-pulse"))
+
+import check_margin_mc as check
+import margin_mc as mc
+from test_write_margin_delivered import (
+    init_record,
+    local_report,
+    lose,
+    model_group,
+    passing_samples,
+    resumed_report,
+)
+
+wm, wp = mc.wm, mc.wp
+LABEL, CLOCK, SEED = "ss/2.970V/125C", "liberty", 20261230
+
+
+def nominal_report(tag, labels=(LABEL,)):
+    """Measured batch corners of the corrected nominal clock variant."""
+    report = local_report(tag)
+    if labels is not None:
+        report["corners"] = [c for c in report["corners"] if c["corner_id"] in labels]
+    pair, _ = wp.variants(wp.offered())[tag]
+    for corner in report["corners"]:
+        values = passing_samples(*pair, vdd=corner["supply_v"]["vvdd"])
+        corner.update(status="pass", job_id="producer", engine_exit_code=0,
+                      measurements=[{"name": k, "value": v} for k, v in values.items()])
+    env = report["environment"]
+    env["backend"] = {"resolved": "batch"}
+    sections = sorted({c["process_sections"][0] for c in report["corners"]})
+    env["remote"] = {"job_id": "producer", "corner_ids": [c["corner_id"] for c in report["corners"]],
+                     "netlist_closure_verified_by": "receipt",
+                     "worker_environment": init_record(),
+                     "runner_models_lib_sha256": env["models_lib_sha256"],
+                     "runner_model_library_closure": [model_group(s) for s in sections]}
+    return report
+
+
+def response(tag, request, seeds, *, missing=(), failures=()):
+    """Batch draws on the requested clock, with the given missing and failed indices."""
+    report = nominal_report(tag)
+    env = report["environment"]
+    deck = mc.deck_name(tag)
+    report["netlist"] = {"path": deck}
+    closure = [deck, mc.OVERLAY, wm.deck_name(tag), wp.DUT_COPY, wm.ROW_DUT]
+    env["netlist_closure"] = [{"path": n, "sha256": sha256((wm.TB_DIR / n).read_bytes()).hexdigest()} for n in closure]
+    env["netlist_sha256"] = env["netlist_closure"][0]["sha256"]
+    env["request_identity"] = wm.request_identity(request)
+    env["monte_carlo"] = {k: request["monte_carlo"][k] for k in ("seed", "n", "injected_scale", "vary")}
+    enabled = request["corners"]["units"][0]["params"]["wmwrite"]
+    template, = report["corners"]
+    rows = []
+    for index, seed in enumerate(seeds):
+        if index in missing:
+            continue
+        values = {m["name"]: m["value"] for m in template["measurements"]}
+        values["write_enabled"] = enabled
+        for injection in seed["injected"]:
+            values[mc.coefficient_probe(injection)] = float(f"{injection['relative_delta']:.6g}")
+        if index in failures:
+            values["end1d0f0"] = values["pre1d0f0"]
+        rows.append(template | {"corner_id": f"{LABEL}/params:wmwrite={enabled}/mc{index}",
+                                "params": {"wmwrite": enabled}, "monte_carlo": seed,
+                                "measurements": [{"name": n, "value": v} for n, v in values.items()]})
+    report["corners"] = rows
+    env["remote"]["corner_ids"] = [r["corner_id"] for r in rows]
+    return report
+
+
+class Campaign(unittest.TestCase):
+    def test_all_floor_replicas_share_the_physical_draw_and_keep_independent_resistors(self):
+        overlay = (wm.TB_DIR / mc.OVERLAY).read_text()
+        instances = [l.split() for l in overlay.splitlines() if l.startswith("Xmcc")]
+        self.assertEqual(len(instances), len(list(wm.cases())) * len(wm.FLOORS))
+        expected = []
+        for case in wm.cases():
+            for j in range(len(wm.FLOORS)):
+                key = case.key
+                trial = f"{key}f{j}"
+                lo, hi = f"l{trial}", f"bh{key}"
+                expected.append([f"Xmcc{trial}", *((lo, hi) if case.data == 0 else (hi, lo)),
+                                 f"mcwlc{key}", f"mcwlcb{key}", "VDD", "0", f"mcs{trial}", "wm_trial"])
+        self.assertEqual(instances, expected)
+        self.assertIn(f"Rbl bl_src bl {wm.RBL}\nRblb blb_src blb {wm.RBL}", overlay)
+        self.assertIn(f"Xcell bl blb wl wlb vdd vss {mc.CELL}", overlay)
+        self.assertNotIn("agauss", overlay)
+        for name, _ in mc.devices():
+            dev = "xdraw" + name.lower().removeprefix("xm")
+            self.assertEqual(overlay.count(f"coeff_vth='mc_inj_{dev}_vth_delta'"), 1)
+            self.assertEqual(overlay.count(f"coeff_k='mc_inj_{dev}_k_delta'"), 1)
+
+    def test_stage_replays_and_every_top_uses_the_corresponding_nominal_bench(self):
+        pins = json.loads((wm.HERE.parent / "testbenches.signoff.json").read_text())["provenance"]["input"]["paths"]
+        pinned = {p["path"]: p["content_hash"] for p in pins}
+        for tag in wp.variants(wp.offered()):
+            self.assertEqual((wm.TB_DIR / mc.deck_name(tag)).read_text(), mc.top(tag))
+            for n in (mc.deck_name(tag), mc.OVERLAY):
+                f = wm.TB_DIR / n
+                self.assertEqual(pinned[str(f.relative_to(wp.ROOT))], "sha256:" + sha256(f.read_bytes()).hexdigest())
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = (Path(tmp) / n for n in ("a", "b"))
+            for out in (a, b):
+                stems = mc.stage(out, [(LABEL, CLOCK), (LABEL, "high")], (3, 2, 1), SEED)
+                self.assertEqual(len(stems), 6)
+                for name in stems:
+                    req = json.loads((out / "requests" / f"{name}.json").read_text())
+                    deck = (out / "requests" / req["netlist"]).resolve()
+                    self.assertEqual(deck.parent, wm.TB_DIR)
+                    self.assertIn("sha256:" + sha256(deck.read_bytes()).hexdigest(), pinned.values())
+            for f in a.rglob("*"):
+                if f.is_file():
+                    self.assertEqual(f.read_bytes(), (b / f.relative_to(a)).read_bytes())
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                mc.stage(a, [(LABEL, CLOCK)], (3, 2, 1), SEED)
+        seeds = set()
+        for clock, pair in ((CLOCK, (10, 6)), ("high", (8, 10))):
+            for kind in mc.KINDS:
+                tag, req = mc.make_request(LABEL, clock, kind, 3, SEED, "../testbench")
+                self.assertEqual(tag, wp.variant_tag(*pair))
+                unit, = req["corners"]["units"]
+                self.assertEqual(unit["params"], {"wmwrite": int(kind != "nc")})
+                spec = req["monte_carlo"]
+                self.assertEqual(spec["injected_scale"], int(kind != "ctrl"))
+                self.assertEqual(len({(x["instance"], x["parameter"]) for x in spec["injected"]}), 12)
+                for m in req["measurements"]:
+                    if m["name"].startswith(("pre", "end")):
+                        self.assertIn("FIND v(mcs", m["spice"])
+                seeds.add(spec["seed"])
+        self.assertEqual(len(seeds), 6)
+
+    def test_selects_both_clocks_at_every_tied_or_failed_limiting_corner(self):
+        from fractions import Fraction
+        points = {(c, s): {"status": wm.PASS, "cases": {"a": {"headroom": Fraction(3, 2)}}}
+                  for c, clocks in wp.offered().items() for s, _ in clocks}
+        c1, c2, c3 = "ff/2.970V/25C", "tt/3.630V/125C", "ss/3.300V/125C"
+        points[c1, "high"]["cases"]["a"]["headroom"] = Fraction(9019, 10000)
+        points[c2, CLOCK]["cases"]["a"]["headroom"] = Fraction(901, 1000)
+        points[c3, CLOCK]["status"] = wm.FAIL
+        with patch.object(wm, "fold", return_value=points) as fold:
+            selection = mc.sampling_points(["fleet.json"])
+            fold.assert_called_once_with(["fleet.json"], batch_only=True)
+            self.assertEqual(set(selection), {(c, s) for c in (c1, c2, c3, LABEL, "tt/3.300V/25C")
+                                              for s in (CLOCK, "high")})
+            points[c1, "high"]["status"] = wm.OPEN
+            with self.assertRaisesRegex(ValueError, "1 nominal rows OPEN"):
+                mc.sampling_points(["fleet.json"])
+
+
+class Evidence(unittest.TestCase):
+    def setUp(self):
+        self.tag, self.request = mc.make_request(LABEL, CLOCK, "mm", 2, SEED, "../testbench")
+        self.seeds = [{"sample_index": i, "seed": 432 + i, "process_seed": 1, "mismatch_seed": 32 + i,
+                       "injected": [{"instance": "xdrawpl", "parameter": "k", "draw": i, "relative_delta": 0.0}]} for i in range(2)]
+        self.report = response(self.tag, self.request, self.seeds, missing=(1,))
+
+    def read(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(check, "expected_samples", return_value=self.seeds):
+            path = Path(tmp) / "report.json"
+            path.write_text(json.dumps(self.report))
+            return check.read_population(path, LABEL, (10, 6), self.tag, self.request)
+
+    def test_positive_or_missing_draw_and_missing_job(self):
+        good, missing = self.read()["draws"]
+        self.assertEqual((good["status"], good["job_id"], len(good["cases"])), (wm.PASS, "producer", 6))
+        self.assertGreater(good["headroom_mv"], 0)
+        self.assertEqual(missing["status"], wm.OPEN)
+        self.report["environment"]["remote"].pop("job_id")
+        self.report["corners"][0].pop("job_id")
+        with self.assertRaisesRegex(ValueError, "producing batch job"):
+            self.read()
+
+    def test_refuses_stale_deck_seed_device_draw_and_duplicate_index(self):
+        saved = deepcopy(self.report)
+        self.report["environment"]["netlist_closure"][1]["sha256"] = "stale"
+        with self.assertRaisesRegex(ValueError, "netlist closure"):
+            self.read()
+        for key in ("seed", "mismatch_seed", "injected"):
+            self.report = deepcopy(saved)
+            self.report["corners"][0]["monte_carlo"][key] = None
+            with self.assertRaisesRegex(ValueError, "seed or injected"):
+                self.read()
+        self.report = deepcopy(saved)
+        self.report["corners"] *= 2
+        with self.assertRaisesRegex(ValueError, "repeated"):
+            self.read()
+
+    def test_wrong_enable_is_open_and_measured_write_failure_is_preserved(self):
+        corner = self.report["corners"][0]
+        ms = {m["name"]: m for m in corner["measurements"]}
+        ms["write_enabled"]["value"] = 0
+        self.assertEqual(self.read()["draws"][0]["status"], wm.OPEN)
+        ms["write_enabled"]["value"] = 1
+        ms["mc_inj_xdrawpl_k_delta"]["value"] = 1e-8
+        self.assertEqual(self.read()["draws"][0]["status"], wm.OPEN)
+        ms["mc_inj_xdrawpl_k_delta"]["value"] = 0.0
+        ms["end1d0f0"]["value"] = ms["pre1d0f0"]["value"]
+        population = self.read()
+        self.assertEqual(population["draws"][0]["status"], wm.FAIL)
+        self.assertEqual(check.yield_population(population), {"samples": [], "failed_unmeasurable": 1, "errored": 1})
+
+    def test_worker_or_receipt_must_bind_the_draws_staged_inputs(self):
+        env = self.report["environment"]
+        env["netlist_closure_scope"] = "client-at-collection"
+        worker = env["remote"]
+        env["remote"] = {"fleet": [worker]}
+        for basis in ("worker", "receipt"):
+            worker["netlist_closure_verified_by"] = basis
+            self.assertEqual(self.read()["counts"][wm.PASS], 1)
+        del worker["netlist_closure_verified_by"]
+        with self.assertRaisesRegex(ValueError, "netlist closure"):
+            self.read()
+        worker["netlist_closure_verified_by"] = "worker"
+        worker["netlist_closure_unverified"] = [{"target": mc.OVERLAY, "unhashed_reason": "missing"}]
+        with self.assertRaisesRegex(ValueError, "netlist closure"):
+            self.read()
+        # A fresh dispatch can list a worker-read include only in the client closure.
+        del worker["netlist_closure_unverified"]
+        env["netlist_closure"].append({"target": "$PDK_ROOT/extra.spice", "sha256": None})
+        with self.assertRaisesRegex(ValueError, "unexpected netlist closure"):
+            self.read()
+
+    def test_macro_readback_qualifies_the_cell_draw(self):
+        self.report = response(self.tag, self.request, self.seeds)
+        for corner, readback in zip(self.report["corners"], (wm.OPEN, wm.FAIL), strict=True):
+            bit = next(m for m in corner["measurements"] if m["name"] == "q0_op3")
+            bit["value"] = None if readback == wm.OPEN else corner["supply_v"]["vvdd"] - bit["value"]
+        population = self.read()
+        self.assertEqual(population["counts"], {wm.PASS: 0, wm.FAIL: 0, wm.OPEN: 2})
+        for draw, readback in zip(population["draws"], (wm.OPEN, wm.FAIL), strict=True):
+            self.assertEqual(draw["readback_status"], readback)
+            self.assertIn(f"readback {readback}", draw["why"])
+            self.assertEqual([c["status"] for c in draw["cases"].values()], [wm.PASS] * 6)
+            self.assertEqual(draw["headroom_mv"], 816)
+        for binary in (True, False):
+            samples = check.yield_population(population, binary=binary)
+            self.assertEqual((samples["samples"], samples["errored"]), ([], 2))
+
+    def test_controls_must_repeat_per_case_before_the_nominal_tolerance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            mc.stage(stage, [(LABEL, CLOCK)], (2, 2, 2), SEED)
+            nominal = root / "nominal.json"
+            nominal.write_text(json.dumps(nominal_report(self.tag)))
+            for kind in mc.KINDS:
+                stem = mc.request_stem(LABEL, CLOCK, kind)
+                req = json.loads((stage / "requests" / f"{stem}.json").read_text())
+                report = response(self.tag, req, self.seeds, failures=(0, 1) if kind == "nc" else ())
+                path = root / "reports" / stem / "report.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(report))
+                if kind == "ctrl":
+                    ctrl_path = path
+                    ctrl = report
+            # Only one slice changes. Both 815 and 817 mV lie within 1 mV of nominal.
+            for minima, anchored in (((0.001, -0.001), False), ((0.001, 0.001), True)):
+                for row, vmin in zip(ctrl["corners"], minima, strict=True):
+                    next(m for m in row["measurements"] if m["name"] == "vmin1d0")["value"] = vmin
+                ctrl_path.write_text(json.dumps(ctrl))
+                with self.subTest(minima=minima), patch.object(check, "expected_samples", return_value=self.seeds):
+                    draws, samples = check.reduce_campaign(stage, root / "reports", [nominal])
+                    point, = draws["points"]
+                    self.assertEqual(point["controls_match_nominal"], anchored)
+                    self.assertEqual(bool(samples["measurements"]), anchored)
+
+    def test_anchor_checks_all_slices_including_floor_and_resolution(self):
+        self.report = response(self.tag, self.request, self.seeds)
+        controls = self.read()["draws"]
+        ref = deepcopy(controls[0])
+        first = next(iter(ref["cases"].values()))
+        first["headroom_mv"] += 1
+        self.assertFalse(check.controls_match_nominal(controls[:1], ref))
+        self.assertTrue(check.controls_match_nominal(controls, ref))
+        first["headroom_mv"] += 1
+        self.assertFalse(check.controls_match_nominal(controls, ref))
+        first["headroom_mv"] -= 2
+        first["floor"] = 0.625
+        self.assertFalse(check.controls_match_nominal(controls, ref))
+
+
+class NominalEvidence(unittest.TestCase):
+    def test_retained_nominal_uses_its_own_jobs_netlist_verification(self):
+        report = resumed_report(sharded=True)
+        env = report["environment"]
+        env["netlist_closure_scope"] = "client-at-collection"
+        first, lost, retry = env["remote"]["run"]["jobs"]
+        retry["netlist_closure_verified_by"] = "worker"
+        self.assertNotIn("netlist_closure_verified_by", lost)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nominal.json"
+            path.write_text(json.dumps(report))
+            rows = wm.fold([path], batch_only=True)
+            bad_readback = rows[report["corners"][0]["corner_id"], CLOCK]
+            self.assertEqual(check.summarize(bad_readback, nominal=True)["status"], wm.FAIL)
+            self.assertEqual(check.summarize(bad_readback)["status"], wm.OPEN)
+            self.assertEqual(rows[report["corners"][1]["corner_id"], CLOCK]["status"], wm.PASS)
+            del first["netlist_closure_verified_by"]
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "netlist closure"):
+                wm.fold([path], batch_only=True)
+
+    def test_nominal_anchor_uses_only_the_requested_corner_settings(self):
+        report = nominal_report("h10_l06")
+        nominal, = report["corners"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nominal.json"
+            path.write_text(json.dumps(report))
+            self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.PASS)
+            for field, value in (
+                ("analysis_args", "0.2n 165n"),
+                ("nodeset", {"q": 0}),
+                ("initial_conditions", {"q": 0}),
+                ("options", {"reltol": 0.1}),
+                ("params", {"wmwrite": 0}),
+                ("supply_v", {"vvdd": 2.9701}),  # Same three-decimal corner ID.
+                ("supply_waveforms", {"vvdd": {"scale": 0.5}}),
+                ("variant", "other"),
+                ("monte_carlo", {"sample_index": 0}),
+            ):
+                report["corners"] = [nominal | {field: value}]
+                path.write_text(json.dumps(report))
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, LABEL):
+                    wm.fold([path], batch_only=True)
+
+    def test_nominal_selection_rechecked_against_the_reports_used_for_reduction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = []
+            for tag in wp.variants(wp.offered()):
+                path = root / f"{tag}.json"
+                path.write_text(json.dumps(nominal_report(tag, labels=None)))
+                paths.append(path)
+            stage = root / "stage"
+            cmd = [sys.executable, wm.HERE / "margin_mc.py", "stage", stage, "--nominal", *paths,
+                   "--seed", str(SEED), "--samples", "2", "--controls", "2", "--negative", "2"]
+            subprocess.run(cmd, check=True, capture_output=True)
+            # Changing the serialized reports is fine while the same points are limiting.
+            paths[0].write_bytes(paths[0].read_bytes() + b"\n")
+            with patch.object(check, "expected_samples", return_value=[{"sample_index": 0}, {"sample_index": 1}]):
+                draws, _ = check.reduce_campaign(stage, root / "reports", paths)
+                label = "ff/3.630V/-40C"
+                self.assertNotIn(label, {p["corner"] for p in draws["points"]})
+                pair = dict(wp.offered()[label])[CLOCK]
+                changed = root / f"{wp.variant_tag(*pair)}.json"
+                report = json.loads(changed.read_text())
+                corner = next(c for c in report["corners"] if c["corner_id"] == label)
+                next(m for m in corner["measurements"] if m["name"] == "vmin1d0")["value"] = 0.97
+                changed.write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, "nominal selection"):
+                    check.reduce_campaign(stage, root / "reports", paths)
+            self.assertEqual(draws["campaign"]["selection"], "nominal")
+
+    def test_explicit_stage_checks_the_entire_request_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            mc.stage(stage, [(LABEL, CLOCK)], (2, 2, 2), SEED)
+            manifest = stage / "campaign.json"
+            plan = json.loads(manifest.read_text())
+            path = root / "nominal.json"
+            path.write_text(json.dumps(nominal_report("h10_l06")))
+            with patch.object(check, "expected_samples", return_value=[{"sample_index": 0}, {"sample_index": 1}]):
+                manifest.write_text(json.dumps(plan | {"points": []}))
+                with self.assertRaisesRegex(ValueError, "no points"):
+                    check.reduce_campaign(stage, root / "reports", [path])
+                manifest.write_text(json.dumps(plan))
+                extra = stage / "requests/extra.json"
+                extra.write_text("{}")
+                with self.assertRaisesRegex(ValueError, "extra.json"):
+                    check.reduce_campaign(stage, root / "reports", [path])
+                extra.unlink()
+                draws, _ = check.reduce_campaign(stage, root / "reports", [path])
+                self.assertEqual(draws["campaign"]["selection"], "explicit")
+                next((stage / "requests").glob("*.json")).unlink()
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    check.reduce_campaign(stage, root / "reports", [path])
+
+    def test_anchor_digest_identifies_the_bytes_graded_before_a_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            mc.stage(stage, [(LABEL, CLOCK)], (2, 2, 2), SEED)
+            nominal = nominal_report("h10_l06")
+            path = root / "nominal.json"
+            original = (json.dumps(nominal, indent=1) + "\n").encode()
+            path.write_bytes(original)
+            vals = {m["name"]: m for m in nominal["corners"][0]["measurements"]}
+            vals["end1d0f0"]["value"] = vals["pre1d0f0"]["value"]
+            replacement = root / "resumed.json"
+            replacement.write_text(json.dumps(nominal))
+
+            def pending_draws(request):
+                if replacement.exists():
+                    replacement.replace(path)
+                return [{"sample_index": i} for i in range(request["monte_carlo"]["n"])]
+
+            with patch.object(check, "expected_samples", side_effect=pending_draws):
+                draws, _ = check.reduce_campaign(stage, root / "reports", [path])
+            self.assertEqual(draws["points"][0]["nominal"]["status"], wm.PASS)
+            self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.FAIL)
+            self.assertEqual(draws["nominal_report_sha256"], {wm.deck_name("h10_l06"): sha256(original).hexdigest()})
+
+    def test_measured_anchor_needs_a_producing_job_but_unrun_rows_remain_open(self):
+        report = nominal_report("h10_l06")
+        corner, = report["corners"]
+        worker = report["environment"]["remote"]
+        del worker["job_id"], corner["job_id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nominal.json"
+            for job_id in (None, "   "):
+                if job_id is not None:
+                    worker["job_id"] = job_id
+                path.write_text(json.dumps(report))
+                with self.subTest(job_id=job_id), self.assertRaisesRegex(ValueError, "producing batch job"):
+                    wm.fold([path], batch_only=True)
+            lose(corner, "batch_job_timeout", "no worker result")
+            path.write_text(json.dumps(report))
+            self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.OPEN)
+
+
+class YieldPipeline(unittest.TestCase):
+    def test_binary_yield_counts_measured_failures_and_excludes_unresolved_draws(self):
+        def population(*statuses):
+            return check.population_record([{"status": status} for status in statuses], None)
+
+        one_numeric = population(wm.PASS, wm.FAIL, wm.OPEN)
+        two_numeric = population(wm.PASS, wm.PASS, wm.OPEN)
+        one_failure = population(wm.FAIL, wm.OPEN)
+        two_failures = population(wm.FAIL, wm.FAIL)
+        self.assertIn("measured mismatch", check.yield_unavailable_reason(True, True, one_failure, two_failures))
+        self.assertIn("disabled-write", check.yield_unavailable_reason(True, True, two_numeric, one_failure))
+        self.assertIsNone(check.yield_unavailable_reason(True, True, one_numeric, two_failures))
+        measurement = check.yield_measurement(LABEL, CLOCK, one_numeric, two_failures)
+        self.assertEqual(measurement["samples"], [1, 0])
+        self.assertEqual(measurement["errored"], 1)
+        self.assertEqual(measurement["limits"], {"min": 1})
+        self.assertEqual(measurement["negative_control"]["samples"], [0, 0])
+
+    def collection_klt(self):
+        try:
+            import klt_yield_native  # noqa: F401
+            from klayout_tools.sim_monte_carlo import derive_mc_seed  # noqa: F401
+        except ImportError:
+            self.skipTest("integration needs the collection klt with its yield extra")
+        return Path(sys.executable).parent / "klt"
+
+    def collect(self, stage, reports, clock, tag, kind, *, missing=(), failures=()):
+        stem = mc.request_stem(LABEL, clock, kind)
+        req = json.loads((stage / "requests" / f"{stem}.json").read_text())
+        seeds = list(check.expected_samples(req))
+        report = response(tag, req, seeds, missing=missing, failures=failures)
+        (reports / stem).mkdir(parents=True)
+        (reports / stem / "report.json").write_text(json.dumps(report))
+        return seeds
+
+    def reduce(self, klt, stage, reports, nominal_paths, out, expected_exit):
+        result = subprocess.run(
+            [sys.executable, wm.HERE / "check_margin_mc.py", stage, reports,
+             "--nominal", *nominal_paths, "--out", out, "--klt", klt],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, expected_exit, result.stderr or result.stdout)
+        return json.loads((out / "draws.json").read_text())
+
+    def test_single_control_cannot_qualify_an_explicit_run(self):
+        klt = self.collection_klt()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nominal = root / "nominal.json"
+            nominal.write_text(json.dumps(nominal_report("h10_l06")))
+            for count in (1, 2):
+                stage, reports, out = (root / f"{name}-{count}" for name in ("stage", "reports", "out"))
+                mc.stage(stage, [(LABEL, CLOCK)], (14, count, 12), SEED)
+                self.collect(stage, reports, CLOCK, "h10_l06", "mm")
+                self.collect(stage, reports, CLOCK, "h10_l06", "ctrl")
+                self.collect(stage, reports, CLOCK, "h10_l06", "nc", failures=range(12))
+                draws = self.reduce(klt, stage, reports, [nominal], out, 2 if count == 1 else 0)
+                self.assertEqual(draws["points"][0]["controls_match_nominal"], count == 2)
+                self.assertEqual((out / "yield-reports/yield.json").exists(), count == 2)
+            # The same complete population predating selection tracking is still usable.
+            manifest = stage / "campaign.json"
+            plan = json.loads(manifest.read_text())
+            del plan["selection"]
+            manifest.write_text(json.dumps(plan))
+            legacy = self.reduce(klt, stage, reports, [nominal], root / "legacy", 2)
+            self.assertEqual(legacy["campaign"]["selection"], "unrecorded")
+            self.assertEqual(legacy["points"], draws["points"])
+
+    def test_pdk_withheld_draws_preserve_the_other_shards_interval(self):
+        klt = self.collection_klt()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage, reports, out = root / "stage", root / "reports", root / "results"
+            nominal = root / "nominal.json"
+            nominal.write_text(json.dumps(nominal_report("h10_l06")))
+            mc.stage(stage, [(LABEL, CLOCK)], (16, 2, 12), SEED)
+            for kind in mc.KINDS:
+                self.collect(stage, reports, CLOCK, "h10_l06", kind, failures=range(12) if kind == "nc" else ())
+            path = reports / mc.request_stem(LABEL, CLOCK, "mm") / "report.json"
+            report = json.loads(path.read_bytes())
+            verified = report["environment"]["remote"]
+            codes = ("pdk_stamp_mismatch", "pdk_stamp_not_comparable")
+            shards = [verified]
+            for code, corner in zip(codes, report["corners"][-2:], strict=True):
+                verified["corner_ids"].remove(corner["corner_id"])
+                lose(corner, code, "PDK stamp check withheld this result")
+                corner["job_id"] = code
+                shards.append({"job_id": code, "corner_ids": [corner["corner_id"]]})
+            report["environment"]["remote"] = {"fleet": shards}
+            path.write_text(json.dumps(report))
+            point, = self.reduce(klt, stage, reports, [nominal], out, 2)["points"]
+            mm = point["populations"]["mm"]
+            self.assertEqual(mm["counts"], {wm.PASS: 14, wm.FAIL: 0, wm.OPEN: 2})
+            for draw, code in zip(mm["draws"][-2:], codes, strict=True):
+                self.assertEqual(draw["why"], f"{code}: PDK stamp check withheld this result")
+            stat, = json.loads((out / "yield-reports/yield.json").read_text())["measurements"]
+            self.assertEqual((stat["errored"], stat["yield"]["empirical"]["n"]), (2, 14))
+
+            # A diagnostic on a row with a measured value cannot bypass verification.
+            corner["measurements"][0]["value"] = 2.97
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "process_sections"):
+                check.reduce_campaign(stage, reports, [nominal])
+
+    def test_all_failures_at_one_clock_preserve_draws_and_the_other_clocks_interval(self):
+        klt = self.collection_klt()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage, reports, out = root / "stage", root / "reports", root / "out"
+            clocks = ((CLOCK, "h10_l06"), ("high", "h08_l10"))
+            mc.stage(stage, [(LABEL, clock) for clock, _ in clocks], (20, 2, 10), SEED)
+            nominal_paths = []
+            for clock, tag in clocks:
+                path = root / f"nominal-{tag}.json"
+                path.write_text(json.dumps(nominal_report(tag)))
+                nominal_paths.append(str(path))
+                for kind in mc.KINDS:
+                    missing, failures = (), ()
+                    if kind == "nc":
+                        failures = range(10)
+                    elif kind == "mm" and clock == "high":
+                        failures = range(20)
+                    elif kind == "mm":
+                        missing, failures = (1,), (2,)
+                    seeds = self.collect(stage, reports, clock, tag, kind, missing=missing, failures=failures)
+                    self.assertEqual(len({s["mismatch_seed"] for s in seeds}), len(seeds))
+                    self.assertEqual(len(seeds[0]["injected"]), 12)
+                    self.assertEqual(all(x["relative_delta"] == 0 for x in seeds[0]["injected"]), kind == "ctrl")
+                    if kind == "mm" and clock == CLOCK:
+                        self.assertEqual(seeds[0]["seed"], 385655195)
+            point, failed = self.reduce(klt, stage, reports, nominal_paths, out, 2)["points"]
+            self.assertTrue(failed["controls_match_nominal"])
+            self.assertTrue(failed["disabled_write_failed"])
+            self.assertIs(failed["negative_control_detected"], False)
+            self.assertIsNone(failed["yield_unavailable_reason"])
+            mm = failed["populations"]["mm"]
+            self.assertEqual(mm["counts"], {wm.PASS: 0, wm.FAIL: 20, wm.OPEN: 0})
+            self.assertEqual([d["sample_index"] for d in mm["draws"]], list(range(20)))
+            self.assertTrue(all(d["status"] == wm.FAIL and d["cases"]["1d0"]["status"] == wm.FAIL
+                                for d in mm["draws"]))
+            self.assertTrue(point["controls_match_nominal"])
+            stat, binary = json.loads((out / "yield-reports/yield.json").read_text())["measurements"]
+            self.assertEqual(binary["name"], f"far_cell_positive_headroom@{LABEL}/high")
+            self.assertEqual(binary["unit"], "1")
+            empirical = binary["yield"]["empirical"]
+            self.assertEqual((empirical["estimate"], empirical["n"], empirical["confidence"]), (0, 20, 0.95))
+            self.assertEqual(empirical["confidence_interval"]["low"], 0)
+            self.assertAlmostEqual(empirical["confidence_interval"]["high"], 0.16843347)
+            self.assertEqual(stat["name"], f"far_cell_headroom@{LABEL}/{CLOCK}")
+            self.assertEqual(stat["errored"], 1)
+            self.assertEqual(stat["failed_unmeasurable"], 1)
+            self.assertEqual(stat["yield"]["empirical"]["n"], 19)
+            self.assertIsNotNone(stat["yield"]["empirical"]["confidence_interval"]["low"])
+            self.assertTrue(point["negative_control_detected"])
+            self.assertEqual(stat["negative_control"]["yield"]["empirical"]["estimate"], 0)
+
+
+class PinnedModel(unittest.TestCase):
+    def test_fixed_coefficients_at_two_different_floors_in_ngspice(self):
+        root = Path(os.environ.get("PDK_ROOT", Path.home() / ".ciel"))
+        model = root / "gf180mcuD/libs.tech/ngspice/sm141064.spice"
+        if not (shutil.which("ngspice") and model.is_file()):
+            self.skipTest("single-point model check needs ngspice and the pinned gf180mcuD PDK")
+        overlay = mc.overlay(model)
+        self.assertEqual(overlay, (wm.TB_DIR / mc.OVERLAY).read_text())
+        lines = ["* Fixed (nonrandom) instance parameter check", f".lib '{model.with_suffix('.ngspice')}' ss",
+                 ".temp 125", ".param sw_stat_global=0 sw_stat_mismatch=0 mc_skew=3 res_mc_skew=3 cap_mc_skew=3 fnoicor=0"]
+        devices = []
+        for i, (name, _) in enumerate(mc.devices(), 1):
+            dev = "xdraw" + name.lower().removeprefix("xm")
+            devices.append(dev)
+            lines.extend([f".param mc_inj_{dev}_k_delta={0.001*i}", f".param mc_inj_{dev}_vth_delta={-0.001*i}"])
+        lines.extend([overlay.split("Bmc_enabled")[0], "Vdd vdd 0 2.97", "Vfloor floor 0 0.5",
+                      "Xtrial0 0 vdd vdd vdd vdd 0 s0 wm_trial", "Xtrial1 floor vdd vdd vdd vdd 0 s1 wm_trial",
+                      ".control", "set numdgt=15", "op"])
+        wants = {}
+        for i, dev in enumerate(devices, 1):
+            width = float(re.search(rf"^{dev} .+ W=([\d.]+)u ", overlay, re.MULTILINE)[1])
+            delta = 0.001 * i * 0.7071 / math.sqrt((0.28 - 0.15) * (width + 0.1))
+            for trial in (0, 1):
+                for name, value in (("delvto", -delta), ("mulu0", 1-delta)):
+                    param = f"@m.xtrial{trial}.xcell.{dev}.m0[{name}]"
+                    lines.append(f"print {param}")
+                    wants[param] = value
+        lines.extend(["quit", ".endc", ".end"])
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / ".spiceinit").write_text("\n".join(wm.INIT_LINES) + "\n")
+            (work / "probe.spice").write_text("\n".join(lines) + "\n")
+            proc = subprocess.run(["ngspice", "-b", "probe.spice"], cwd=work, capture_output=True, text=True, check=True)
+        values = dict(re.findall(r"^(@\S+) = (\S+)$", proc.stdout, re.MULTILINE))
+        self.assertEqual(values.keys(), wants.keys())
+        for name, want in wants.items():
+            self.assertAlmostEqual(float(values[name]), want, places=10, msg=name)
+
+
+if __name__ == "__main__":
+    unittest.main()

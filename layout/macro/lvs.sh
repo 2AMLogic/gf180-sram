@@ -67,31 +67,34 @@ KLT=(uvx --from "klayout-tools==$(cat "$MACRO_DIR/klt-version")" \
 EXPECT_DEVICES=4476
 EXPECT_PINS=109
 
-verdict() {
-  python3 $MACRO_DIR/lvs_verdict.py "$1" "$2" "$3" "$4" \
-    --devices "$EXPECT_DEVICES" --pins "$EXPECT_PINS" "${@:5}"
+compare_and_grade() {
+  local stem="$W/$1" expected_rc="$2" rc=0
+  local report="$stem-raw.json" progress="$stem-progress.log"
+  shift 2
+
+  "${KLT[@]}" lvs "$stem-request.json" --progress --format json \
+    > "$report" 2> "$progress" || rc=$?
+  if [ "$rc" -ne "$expected_rc" ]; then
+    if [ "$expected_rc" -eq 0 ]; then
+      echo "FAIL: klt lvs on the macro did not exit $expected_rc (3 = mismatch, 4 = inconclusive, 1 = error)" >&2
+    else
+      echo "FAIL: klt lvs on the macro with the $CUT_NET stub cut exited $rc, want $expected_rc (mismatch)" >&2
+    fi
+    return 1
+  fi
+
+  python3 "$MACRO_DIR/lvs_verdict.py" "$report" "$progress" "$@" \
+    --devices "$EXPECT_DEVICES" --pins "$EXPECT_PINS"
 }
 
 mkdir -p "$W"
 $PY $MACRO_DIR/lvs_inputs.py "$W" ${CUT:+--cut-net "$CUT_NET"}
 
 # 2, the intact macro.
-if ! "${KLT[@]}" lvs "$W/lvs-macro-request.json" --progress --format json \
-    > "$W/lvs-macro-raw.json" 2> "$W/lvs-macro-progress.log"; then
-  echo "FAIL: klt lvs on the macro did not exit 0 (3 = mismatch, 4 = inconclusive, 1 = error)" >&2
-  exit 1
-fi
-verdict "$W/lvs-macro-raw.json" "$W/lvs-macro-progress.log" match \
+compare_and_grade lvs-macro 0 match \
   "macro LVS vs design/netlist/sram_256x32.spice" --gds "$MACRO_GDS"
 
 if [ -n "$CUT" ]; then
-  rc=0
-  "${KLT[@]}" lvs "$W/lvs-macro-cut-request.json" --progress --format json \
-    > "$W/lvs-macro-cut-raw.json" 2> "$W/lvs-macro-cut-progress.log" || rc=$?
-  if [ "$rc" -ne 3 ]; then
-    echo "FAIL: klt lvs on the macro with the $CUT_NET stub cut exited $rc, want 3 (mismatch)" >&2
-    exit 1
-  fi
-  verdict "$W/lvs-macro-cut-raw.json" "$W/lvs-macro-cut-progress.log" mismatch \
+  compare_and_grade lvs-macro-cut 3 mismatch \
     "negative control, $CUT_NET stub cut" --refused "$CUT_NET"
 fi

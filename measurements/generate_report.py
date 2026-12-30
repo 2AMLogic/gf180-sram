@@ -170,8 +170,8 @@ def mc_summary(record: Path, lines: list[str]) -> dict:
     data_rows = table[2:]  # skip header + separator
     # Columns: Corner | N | errored | mean | stddev | empirical yield lower
     # bound | Cpk | sigma-to-spec | sample-size verdict | negative control
-    cpks = [float(r[6]) for r in data_rows if r[6] not in ("", "-")]
-    sigmas = [float(r[7]) for r in data_rows if r[7] not in ("", "-")]
+    cpks = (float(r[6]) for r in data_rows if r[6] not in ("", "-"))
+    sigmas = (float(r[7]) for r in data_rows if r[7] not in ("", "-"))
     detected = sum(1 for r in data_rows if r[9] == "detected")
 
     record_id, sha = record_id_and_sha(record)
@@ -181,8 +181,8 @@ def mc_summary(record: Path, lines: list[str]) -> dict:
         "sha": sha,
         "timestamp": record_timestamp(lines),
         "n_corners": len(data_rows),
-        "min_cpk": min(cpks) if cpks else None,
-        "min_sigma_to_spec": min(sigmas) if sigmas else None,
+        "min_cpk": min(cpks, default=None),
+        "min_sigma_to_spec": min(sigmas, default=None),
         "negative_control_detected": detected,
     }
 
