@@ -1057,12 +1057,16 @@ class GradePathTest(unittest.TestCase):
         vals = bl.measurement_values(c)
         p = bl.grade_path(c, vals)
         self.assertEqual(sorted(p["latch_sen"]), [3, 4, 6, 7, 9])
-        for where, expected in (("latch_sen", LATCH_DIFF), ("latch_end", 3.3 - 0.02 * 3.3)):
-            for op, rows in p[where].items():
-                self.assertEqual(sorted(rows), [0, 4])
-                for bit, (signed, mbl, mblb) in rows.items():
-                    self.assertAlmostEqual(signed, expected)
-                    self.assertEqual((mbl > mblb), bool(smoke.OPS[op][6] >> bit & 1))
+        for op, rows in p["latch_sen"].items():
+            self.assertEqual(sorted(rows), [0, 4])
+            for bit, (signed, mbl, mblb) in rows.items():
+                data = smoke.OPS[op][6] >> bit & 1
+                self.assertAlmostEqual(signed, LATCH_DIFF)
+                self.assertEqual(mbl > mblb, bool(data))
+
+                end = p["reads"][op]["bits"][bit]["end"]
+                end_diff = end["mbl"] - end["mblb"]
+                self.assertAlmostEqual(end_diff if data else -end_diff, 3.3 - 0.02 * 3.3)
         d = bl.grade_diff(vals)
         self.assertAlmostEqual(d["read1"][0], DIFF)
 
