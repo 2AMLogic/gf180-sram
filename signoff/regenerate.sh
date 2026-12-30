@@ -136,18 +136,26 @@ EOF
 #     provenance.input.content_hash (per part for item 11's list), so a
 #     re-minted report is never re-pinned by hand: the manifest only ever
 #     relays a pin the cited file already records. A cited file that records
-#     none (item 6's yield report) is left as it is.
+#     none (item 6's yield report) is left as it is. Each file is read once,
+#     so every citation of it gets the same pin.
 python3 - <<'EOF'
+import functools
 import json
 import pathlib
+
+
+@functools.cache
+def input_pin(file):
+    cited = json.loads(pathlib.Path(file).read_text())
+    provenance = cited.get("provenance") or {}
+    return (provenance.get("input") or {}).get("content_hash")
+
 
 manifest_path = pathlib.Path("signoff/block-manifest.json")
 manifest = json.loads(manifest_path.read_text())
 for entry in manifest["evidence"].values():
     for citation in entry if isinstance(entry, list) else [entry]:
-        cited = json.loads(pathlib.Path(citation["file"]).read_text())
-        provenance = cited.get("provenance") or {}
-        own_pin = (provenance.get("input") or {}).get("content_hash")
+        own_pin = input_pin(citation["file"])
         if own_pin:
             citation["content_hash"] = own_pin
 manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
