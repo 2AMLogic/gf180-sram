@@ -33,7 +33,6 @@ that shape.
 from __future__ import annotations
 
 import fnmatch
-import hashlib
 import json
 import re
 import subprocess
@@ -48,6 +47,8 @@ sys.path.insert(0, str(SIM_LIB))
 from repo_root import find_repo_root  # noqa: E402  (path-injected import)
 
 REPO_ROOT = find_repo_root(Path(__file__))
+sys.path.insert(1, str(REPO_ROOT / "scripts"))  # behind SIM_LIB
+from check_artifact_manifests import sha256_of  # noqa: E402  (path-injected import)
 
 # Top-level directories that must always carry a README.md describing scope.
 DELIVERABLE_DIRS = ["design", "sim", "layout", "views", "measurements", "signoff"]
@@ -303,14 +304,6 @@ def changed_raw_output_message(path: str, pinned: str, found: str) -> str:
         f"Restore the committed bytes (`git checkout -- {path}`); re-pinning "
         "the line is a decision, not a fix"
     )
-
-
-def sha256_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def check_raw_run_outputs(
