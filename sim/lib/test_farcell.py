@@ -240,18 +240,17 @@ def test_build_stages_pulse_per_corner():
 # --------------------------------------------------------------------------
 
 
-def _unit_dir(root: Path, uid: str, inc_text: str, log: str, spiceinit: str | None = da.SPICEINIT_TEXT):
+def _unit_dir(root: Path, uid: str, inc_text: str, log: str):
     d = root / uid
     d.mkdir(parents=True)
     (d / "corner.inc").write_text(inc_text)
-    (d / ".spiceinit").write_text(spiceinit if spiceinit is not None else da.SPICEINIT_TEXT)
+    (d / ".spiceinit").write_text(da.SPICEINIT_TEXT)
     for rel in fc.STAGED:
         p = d / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes((REPO / rel).read_bytes())
     (d / "stdout.bin").write_text(log)
     (d / "stderr.bin").write_text("")
-    return d
 
 
 GOOD_LOG = (
@@ -285,17 +284,15 @@ def _stub_pair(td: Path, variant: str, cids, logs=None):
     return req, out
 
 
-def _report(req, out: Path, overrides=None):
-    overrides = overrides or {}
+def _report(req):
     units = []
     for d in req["decks"]:
         uid = d["id"]
         unit = {"id": uid, "status": "pass", "exit_code": 0, "timed_out": False, "duration_s": 1.0,
                 "deck_sha256": req["x_gf180_sram_adapter"]["composed_deck_sha256"],
                 "stdout": f"{uid}/stdout.bin", "stderr": f"{uid}/stderr.bin", "outputs": [], "missing_outputs": []}
-        unit.update(overrides.get(uid, {}))
         units.append(unit)
-    return {"mode": "decks", "status": overrides.pop("__status__", "pass"), "unit_count": len(units),
+    return {"mode": "decks", "status": "pass", "unit_count": len(units),
             "passed": len(units), "errored": 0, "timed_out": 0, "units": units,
             "outdir": {"path": None, "scope": "external"}, "environment": {"engine": "ngspice", "engine_version": "47",
             "klt_version": "x", "max_workers": 2, "remote": {"job_id": "klt-sim-stub", "instance_type": "stub",
@@ -307,7 +304,7 @@ def test_reduce_recorded_and_graded():
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         req, out = _stub_pair(td, "floor", cids)
-        r = fc.reduce_variant("floor", req, _report(req, out), out)
+        r = fc.reduce_variant("floor", req, _report(req), out)
         check("coverage clean", r["coverage_errors"] == [] and r["infra_failures"] == [], r["coverage_errors"])
         check("every unit recorded", all(u["status"] == "recorded" for u in r["units"].values()))
         u = r["units"]["floor_ss_125c_2.97v"]
@@ -328,7 +325,7 @@ def test_reduce_fails_closed():
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         req, out = _stub_pair(td, "floor", [cid])
-        rep = _report(req, out)
+        rep = _report(req)
         good = fc.reduce_variant("floor", req, copy.deepcopy(rep), out)
         check("stub baseline recorded", good["units"][uid]["status"] == "recorded", good["units"][uid])
 
@@ -378,7 +375,7 @@ def test_reduce_fails_closed():
                 (out2 / uid / ".spiceinit").write_text(spiceinit)
             if mutate:
                 mutate(out2 / uid)
-            return fc.reduce_variant("floor", req2, _report(req2, out2), out2)
+            return fc.reduce_variant("floor", req2, _report(req2), out2)
 
         relush = relaunch(log=GOOD_LOG.replace("write_trip_voltage_v = 1.53", "write_trip_voltage_v = -0.000181"))
         check("negative resolution sentinel recorded and graded FAIL",
@@ -409,7 +406,7 @@ def test_reduce_fails_closed():
         req2, out2 = _stub_pair(sub, "floor", [cid])
         p = out2 / uid / "corner.inc"
         p.write_text(re.sub(r"'\$PDK_ROOT/", "'/opt/pdk/", p.read_text()))
-        g = fc.reduce_variant("floor", req2, _report(req2, out2), out2)
+        g = fc.reduce_variant("floor", req2, _report(req2), out2)
         check("expanded $PDK_ROOT accepted", g["units"][uid]["status"] == "recorded", g["units"][uid]["errors"])
 
         # a worker that prepends the thread pin: accepted when the launch record says so, refused otherwise
@@ -417,7 +414,7 @@ def test_reduce_fails_closed():
         req2, out2 = _stub_pair(sub, "floor", [cid])
         p = out2 / uid / ".spiceinit"
         p.write_text("set num_threads=1\n" + da.SPICEINIT_TEXT)
-        rep2 = _report(req2, out2)
+        rep2 = _report(req2)
         g = fc.reduce_variant("floor", req2, rep2, out2)
         check("thread pin without a launch record refused", g["units"][uid]["status"] == "open"
               and any(".spiceinit differs from" in e for e in g["units"][uid]["errors"]), g["units"][uid]["errors"])
@@ -444,7 +441,7 @@ def test_reduce_split_batch():
         td = Path(td)
         req, out = _stub_pair(td, "floor", cids)
         (out / pinned / ".spiceinit").write_text(prefix + da.SPICEINIT_TEXT)
-        rep = _report(req, out)
+        rep = _report(req)
 
         def reduce(*shards):
             rep["environment"]["remote"].update(split=True, shards=list(shards))
@@ -485,7 +482,7 @@ def test_ideal_control_and_rollup():
         parts = {}
         for v in fc.VARIANTS:
             req, out = _stub_pair(td, v, cids)
-            parts[v] = {"request": req, "report": _report(req, out), "outdir": out}
+            parts[v] = {"request": req, "report": _report(req), "outdir": out}
         # a stub has every corner at 1.53 V; bound the collection to the two stub corners
         reduced = fc.reduce_collection(parts, repo_root=REPO, cids=cids)
         v = reduced["verdict"]
