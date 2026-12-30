@@ -57,6 +57,7 @@ append-only and untouched.
 from __future__ import annotations
 
 import argparse
+import collections
 import hashlib
 import json
 import os
@@ -190,9 +191,8 @@ def select_corners(corner_specs=None):
     """
     if not corner_specs:
         return corners()
-    wanted = [parse_corner_spec(s) for s in corner_specs]
-    ids = [corner_id(*c) for c in wanted]
-    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    wanted = collections.Counter(parse_corner_spec(s) for s in corner_specs)
+    dupes = sorted(corner_id(*c) for c, count in wanted.items() if count > 1)
     if dupes:
         raise ValueError(f"duplicate corners: {dupes}")
     return [c for c in corners() if c in wanted]

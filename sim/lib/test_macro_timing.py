@@ -986,6 +986,19 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(maps[("A", "read", "hold")], {0.0: "FAIL", 0.75: "PASS"})
         self.assertEqual(mt.bracket_text(mt.fold(maps[("A", "read", "hold")], "hold"), "hold"), "0.00 < T_h <= +0.75 ns")
 
+    def test_whole_word_trial_ranks_an_unmeasured_bit_above_a_wrong_one(self):
+        dk, rep, trials = self.arc_a_read_corner()
+        k = trials[("setup", 0.0)]  # a trial that passes
+        for missing, want in ((True, "OPEN"), (False, "FAIL")):
+            with self.subTest(missing=missing):
+                c = copy.deepcopy(rep["corners"][0])
+                samples = {m["name"]: m for m in c["measurements"]}
+                samples[f"q0_op{k}"]["value"] = 0.0 if dk.ops[k][6] & 1 else c["supply_v"]["vvdd"]
+                if missing:
+                    samples[f"q1_op{k}"]["value"] = None
+                maps = mt.grade_arc(c, dk)["maps"]
+                self.assertEqual(maps[("A", "read", "setup")][0.0], want)
+
     def test_precondition_miss_makes_the_trial_open(self):
         dk0 = mt.deck_arc_cen("r")
         idle = [t["pre"][0] for t in dk0.trials if t["kind"] == "setup" and t["mode"] == "read"]
