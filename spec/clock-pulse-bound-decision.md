@@ -243,7 +243,12 @@ measurement below.
 - **Drive.** Copies of the selected row driver's two delivered input waveforms
   drive a `rowdrv` into the extracted centre-fed row at 15 ohm/sq. The
   grounded test cell takes BL's access gate from `WL0__t120` and BLB's from
-  `WL0__t19` for both write polarities.
+  `WL0__t19` for both write polarities. During the selected write cycle,
+  each observer multiplies both taps by the same window. It rises from 0
+  to 1 in the first 0.1 ns after the clock rise, stays at 1, and falls to 0
+  in the last 0.1 ns before the next clock rise. The gates receive the full
+  tap voltages while the window is at 1. A wordline tail that reaches the
+  closing ramp is attenuated there and cut off at the next rise.
 - **Bit lines.** Each trial sees the DUT's layout-loaded BL and BLB waveforms
   through its own 111.1 ohm resistors. Ops 1 and 2 each sample a write-0 and
   a write-1 on a previously unwritten word. Op 5 samples both bit 16, which

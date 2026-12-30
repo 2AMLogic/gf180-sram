@@ -61,7 +61,6 @@ import hashlib
 import json
 import os
 import sys
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -475,35 +474,42 @@ def _check_deck_coverage(report, expected, expected_deck_sha256, *, missing_labe
         units = []
     else:
         units = report["units"]
-    ids = [u.get("id") for u in units]
-    id_counts = Counter(ids)
-    dupes = sorted((i for i, n in id_counts.items() if n > 1), key=str)
-    if dupes:
-        coverage_errors.append(f"duplicate unit ids: {dupes}")
+    by_id = {}
+    duplicates = set()
     expected_set = set(expected)
-    missing = [c for c in expected if c not in id_counts]
-    extra = [i for i in ids if i not in expected_set]
+    extra = []
+    drifted = []
+    unreported = []
+    for unit in units:
+        uid = unit.get("id")
+        if uid in by_id:
+            duplicates.add(uid)
+        else:
+            by_id[uid] = unit
+        if uid not in expected_set:
+            extra.append(uid)
+        if expected_deck_sha256 is not None:
+            digest = unit.get("deck_sha256")
+            if digest is None:
+                unreported.append(uid)
+            elif digest != expected_deck_sha256:
+                drifted.append(uid)
+
+    if duplicates:
+        # Break equal string sort keys by the order the IDs first appeared.
+        dupes = sorted((uid for uid in by_id if uid in duplicates), key=str)
+        coverage_errors.append(f"duplicate unit ids: {dupes}")
+    missing = [uid for uid in expected if uid not in by_id]
     if missing:
         coverage_errors.append(f"missing {missing_label}: {missing}")
     if extra:
         coverage_errors.append(f"unexpected unit ids: {extra}")
-    if expected_deck_sha256 is not None:
-        drifted = sorted(
-            (u.get("id") for u in units
-             if u.get("deck_sha256") is not None and u.get("deck_sha256") != expected_deck_sha256),
-            key=str,
-        )
-        if drifted:
-            coverage_errors.append(f"deck bytes differ from the composed deck for: {drifted}")
-        unreported = sorted(
-            (u.get("id") for u in units if u.get("deck_sha256") is None),
-            key=str,
-        )
-        if unreported:
-            coverage_errors.append(f"deck_sha256 not reported for: {unreported}")
-    by_id = {}
-    for u in units:
-        by_id.setdefault(u.get("id"), u)
+    if drifted:
+        drifted.sort(key=str)
+        coverage_errors.append(f"deck bytes differ from the composed deck for: {drifted}")
+    if unreported:
+        unreported.sort(key=str)
+        coverage_errors.append(f"deck_sha256 not reported for: {unreported}")
     return coverage_errors, by_id
 
 

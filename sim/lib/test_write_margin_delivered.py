@@ -159,6 +159,17 @@ class Generated(unittest.TestCase):
                 committed = (wm.TB_DIR if path.parent == tb else wm.REQ_DIR) / path.name
                 self.assertEqual(path.read_bytes(), committed.read_bytes(), path.name)
 
+    def test_item_9_pins_the_margin_decks_and_both_includes(self):
+        sim_dir = LIB.parent
+        wrapper = json.loads((sim_dir / "testbenches.signoff.json").read_text())
+        pinned = {member["path"] for member in wrapper["provenance"]["input"]["paths"]}
+        tags = wm.wp.variants(wm.wp.offered())
+        inputs = [wm.deck_name(tag) for tag in tags] + [wm.wp.DUT_COPY, wm.ROW_DUT]
+        for name in inputs:
+            path = (wm.TB_DIR / name).relative_to(sim_dir.parent).as_posix()
+            with self.subTest(path=path):
+                self.assertIn(path, pinned)
+
     def test_floor_trials_are_electrically_independent(self):
         """Trials may share only nodes an ideal source holds, or a supply."""
         lines = [t for t in (x.split() for x in wm.fixture(6.0, 4.0)) if t and t[0][0] in "BXR"]
