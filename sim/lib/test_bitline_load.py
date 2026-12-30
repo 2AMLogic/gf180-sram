@@ -220,13 +220,13 @@ class CommittedDecksTest(unittest.TestCase):
 
     def test_committed_control_body_and_request_match_the_generator(self):
         """The 20 fF control of the read-path sweep (#869) is committed too."""
-        self.assertEqual((SMOKE_DIR / bl.CONTROL_BODY).read_text(), bl.gen_klt("20ff"))
-        request = json.loads((SMOKE_DIR / bl.CONTROL_REQUEST).read_text())
-        self.assertEqual((SMOKE_DIR / bl.CONTROL_REQUEST).read_text(), json.dumps(request, indent=2) + "\n")
-        self.assertEqual(request["netlist"], "../" + bl.CONTROL_BODY)
-        for key in ("engine", "models", "corners", "analysis", "measurements", "netlist_source", "options", "remote"):
-            self.assertEqual(request[key], bl.klt_request()[key], key)
-        ctl = cards((SMOKE_DIR / bl.CONTROL_BODY).read_text())
+        deck = (SMOKE_DIR / bl.CONTROL_BODY).read_text()
+        self.assertEqual(deck, bl.gen_klt("20ff"))
+        self.assertEqual(
+            (SMOKE_DIR / bl.CONTROL_REQUEST).read_text(),
+            json.dumps(bl.klt_request("../" + bl.CONTROL_BODY), indent=2) + "\n",
+        )
+        ctl = cards(deck)
         self.assertIn("Cbl0 BL0 VSS 20f", ctl)
         self.assertFalse(any(ln.startswith("XJ") for ln in ctl))
 
