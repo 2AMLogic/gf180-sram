@@ -13,6 +13,16 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **Issue #1580** (closed): Count parsed corners once in bounded deck selection
+- **PR #1589**: Count parsed corners once in bounded deck selection
+- **Issue #1568** (closed): Use direct region subtraction for macro pin coverage
+- **PR #1594**: refactor: use direct region subtraction for macro pin coverage
+- **Issue #1560** (closed): Classify bit-line coupling partners in one pass
+- **PR #1574**: refactor: classify bit-line coupling partners in one pass
+- **Issue #1562** (closed): Share sense-enable trigger clauses between sample and timestamp cards
+- **PR #1573**: Share sense-enable crossings between sample and timestamp cards
+- **Issue #1555** (closed): Keep the matching column index in Liberty reason checks
+- **PR #1566**: Keep the matching column index in Liberty reason checks
 - **Issue #1526** (closed): Reuse the first-row index for simulation deck coverage
 - **PR #1572**: Reuse the first-row index for simulation deck coverage
 - **Issue #1563** (closed): Declare the macro bottom-channel nets by source block
