@@ -492,10 +492,13 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         batches = reduced["batches"].get(cid, {})
         log_lines = []
         counts = {}
+        det_values = set()
         for kind, _sw in deck_adapter.MC_KINDS:
-            batch = batches.get(kind)
-            if batch is None:
+            # An explicit null control batch is malformed, not absent: let it
+            # raise below, before anything is published.
+            if kind not in batches or (batches[kind] is None and kind != "ctrl"):
                 continue
+            batch = batches[kind]
             heading = {
                 "mm": f"=== corner {cid} -- mismatch samples (sw_stat_mismatch=1) ===",
                 "ctrl": f"=== corner {cid} -- determinism control (sw_stat_mismatch=0) ===",
@@ -511,14 +514,14 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
                     log_lines.append(f"sample {i} seed={seed}: OPEN -- {reason}")
                 else:
                     ok += 1
+                    if kind == "ctrl":
+                        det_values.add(results[key])
                     log_lines.append(f"sample {i} seed={seed}: RESULT: {key} = {results[key]!r}")
             counts[kind] = (ok, errored)
             log_lines.append("")
         raw_logs[logs_dir / f"{cid}.log"] = "\n".join(log_lines).rstrip("\n") + "\n"
 
-        det_batch = batches.get("ctrl", {"samples": []})
-        det_values = [s[1][key] for s in det_batch["samples"] if not s[2] and key in s[1]]
-        det_distinct = sorted(set(det_values))
+        det_distinct = sorted(det_values)
         per_corner_summary.append({
             "corner_id": cid,
             "mm_n_ok": counts.get("mm", (0, 0))[0],

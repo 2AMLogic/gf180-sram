@@ -211,6 +211,59 @@ def test_mc_mint(tmp: Path) -> None:
     check("no absolute host path in the record", str(tmp) not in text)
 
 
+def test_mc_determinism_control(tmp: Path) -> None:
+    """The control tally and distinct-value list cover the successful control
+    draws only; an absent or empty batch is zero draws, a null one refuses."""
+    tmp.mkdir()
+    family = "read-snm"
+    cid = "tt_25c_3.30v"
+    rid = "20270101-000001-abc0001"
+    request, reduced, _ = stub_mc_request(tmp)
+    shim = install_stub_klt(tmp)
+    doc = json.loads(reduced.read_text())
+    mixed = {"seed_labels": ["a", "b", "c", "d", "e"], "samples": [
+        (0, {"stub_v": 0.3}, []), (1, {"stub_v": 0.2}, []), (2, {"stub_v": 0.3}, []),
+        (3, {"stub_v": 0.9}, ["RESULT-ERROR: boom"]), (4, {}, [])]}
+    with patch.object(mint_records, "pdk_identity", lambda: dict(STUB_PDK)):
+        for case, ctrl, n_ok, n_errored, distinct, verdict in [
+            ("mixed", mixed, 3, 2, [0.2, 0.3], "**NOT PINNED**"),
+            ("empty", {"seed_labels": [], "samples": []}, 0, 0, [], "PINNED"),
+            ("absent", None, 0, 0, [], "PINNED"),
+        ]:
+            batches = doc["batches"][cid]
+            batches.pop("ctrl", None)
+            if ctrl is not None:
+                batches["ctrl"] = ctrl
+            reduced.write_text(json.dumps(doc))
+            repo = tmp / case
+            record = mint_records.mint_mc(family, request, reduced, supersedes="",
+                                          record_id=rid, repo_root=repo, klt_bin=str(shim))
+            summary = json.loads((repo / "sim" / family / "mc" / "raw-logs" / rid
+                                  / "summary.json").read_text())["corners"][0]
+            got = [summary[k] for k in
+                   ("det_n_ok", "det_n_errored", "det_distinct_values", "det_pinned")]
+            want = [n_ok, n_errored, distinct, len(distinct) <= 1]
+            check(f"{case} control summary", got == want, str(got))
+            row = (f"| `{cid}` | {n_ok} | {n_errored} | "
+                   f"{', '.join(map(repr, distinct))}")
+            line = [ln for ln in record.read_text().splitlines() if ln.startswith(row)
+                    and ln.endswith(f"| {verdict} |")]
+            check(f"{case} control row", len(line) == 1, row)
+
+        doc["batches"][cid]["ctrl"] = None
+        reduced.write_text(json.dumps(doc))
+        repo = tmp / "null"
+        try:
+            mint_records.mint_mc(family, request, reduced, supersedes="",
+                                 record_id=rid, repo_root=repo, klt_bin=str(shim))
+        except TypeError:
+            check("null control batch refuses", True)
+        else:
+            check("null control batch refuses", False)
+        leftovers = [p for p in repo.rglob("*") if p.is_file() or p.name == rid]
+        check("null control batch publishes nothing", not leftovers, str(leftovers))
+
+
 def test_mc_yield_failures(tmp: Path) -> None:
     """A failed yield command or incomplete JSON must leave the ID available."""
     tmp.mkdir()
@@ -510,6 +563,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         test_mc_mint(tmp / "t3")
+        test_mc_determinism_control(tmp / "det")
         test_mc_default_key(tmp / "t5")
         test_mc_reused_id_preserves_evidence(tmp / "t4")
         test_mc_output_dir_follows_adapter(tmp / "t6")
