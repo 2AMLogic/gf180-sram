@@ -92,7 +92,7 @@ from layout.periphery.engine import (  # noqa: E402
     emit_routes,
     layout_cells,
     load_devices,
-    route,
+    route_with_bumps,
     to_cell,
 )
 
@@ -228,18 +228,9 @@ def build(block: str, bump: int = 0):
 
 
 def build_cell(layout: kdb.Layout, block: str):
-    last = None
-    for bump in range(MAX_BUMP + 1):
-        ctx = build(block, bump)
-        try:
-            route(ctx, block)
-        except RuntimeError as exc:
-            last = exc
-            print(f"  {block}: chan_bump={bump}: {exc}", file=sys.stderr)
-            continue
-        emit_routes(ctx)
-        return to_cell(layout, block, ctx), bump
-    raise last
+    ctx, _, bump = route_with_bumps(lambda b: (build(block, b), None), block, MAX_BUMP)
+    emit_routes(ctx)
+    return to_cell(layout, block, ctx), bump
 
 
 def main() -> None:
