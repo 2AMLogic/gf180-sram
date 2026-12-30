@@ -305,8 +305,9 @@ def body(tag: str, load: str = "20ff", *, tm: dict | None = None) -> str:
     """The klt sim circuit BODY with this variant's per-cycle clock.
 
     `tm` is the variant's `timing()`, computed here when omitted. Each input
-    changes at `rises[i] - setups[i]`, the time it gives cycle i. A cycle without an edge has no such time, and no input changes
-    in one (pinned by the offline test), so its breakpoint carries 0."""
+    changes at `rises[i] - setups[i]`, the time it gives cycle i. A cycle
+    without an edge has no such time, and no input changes in one (pinned by
+    the offline test), so its breakpoint carries 0."""
     if tm is None:
         tm = timing(tag)
     ops, sched = tm["ops"], tm["sched"]
