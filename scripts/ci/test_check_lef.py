@@ -22,9 +22,8 @@ on a four-pin block small enough to read, with no PDK, no klt and no netlist:
 * geometry other than RECT and POLYGON is refused by name, in a PORT and in
   an OBS alike: it is outside what ``klt lef-abstract`` emits, and ignoring
   it would grade an abstract against metal it never read;
-* the PASS line the CLI prints is built from the same parse and GDS load as
-  the checks, so each input is read once and no summary stands beside a
-  diagnostic;
+* standalone and combined ``--abstract`` checks each parse the committed LEF
+  once, load the GDS once and measure its antenna areas once;
 * each signal pin's ``ANTENNAGATEAREA`` and ``ANTENNADIFFAREA`` equal the
   areas ``views/antenna.py`` measures on the GDS (issue #1059): a missing
   statement, one the GDS does not back, a value off by 0.01 um^2, a
@@ -50,12 +49,15 @@ Run: python3 scripts/ci/test_check_lef.py   (or via `npm run test`)
 from __future__ import annotations
 
 import importlib.util
+import io
 import os
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
@@ -613,16 +615,34 @@ class CheckLef(unittest.TestCase):
     def bare(text: str) -> str:
         return "".join(l for l in text.splitlines(keepends=True) if "ANTENNA" not in l)
 
+    def run_cli(self, *args: str) -> tuple[int, str]:
+        argv = ["check_lef.py", "--lef", self.lef, "--gds", self.gds, *args]
+        stdout = io.StringIO()
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(check_lef, "TOP", TOP),
+            patch.object(check_lef.check_macro_pins, "expected", return_value=NAMES),
+            redirect_stdout(stdout),
+        ):
+            status = check_lef.main()
+        return status, stdout.getvalue()
+
     def test_annotated_abstract_equal_to_the_lef_has_no_diff(self):
         bare = self.bare(ANTENNA_FULL_LEF)
         committed = antenna.add_to_lef(bare, ANTENNA_AREAS).encode()
         self.assertEqual(self.abstract_diff(bare, committed), [])
 
     def test_regeneration_drift_is_a_readable_diff(self):
-        bare = self.bare(ANTENNA_FULL_LEF)
-        committed = antenna.add_to_lef(bare, ANTENNA_AREAS)
-        diff = self.abstract_diff(bare.replace("SIZE 20.0000", "SIZE 21.0000"), committed.encode())
-        self.assertEqual(diff[:2], ["--- regenerated", "+++ committed"])
+        self._write_fixture(ANTENNA_FULL_LEF, ANTENNA_GDS)
+        bare = self.dir / "bare.lef"
+        bare.write_text(mutated(("SIZE 20.0000", "SIZE 21.0000"), text=self.bare(ANTENNA_FULL_LEF)))
+        status, output = self.run_cli("--abstract", str(bare), "--controls")
+        self.assertEqual(status, 1, output)
+        diff = output.splitlines()
+        self.assertEqual(diff[:3], [
+            f"FAIL: regenerated LEF differs from the committed {os.path.relpath(self.lef, ROOT)}",
+            "--- regenerated", "+++ committed",
+        ])
         self.assertTrue(any(l.startswith("-") and "SIZE 21.0000" in l for l in diff), diff)
         self.assertTrue(any(l.startswith("+") and "SIZE 20.0000" in l for l in diff), diff)
 
@@ -651,32 +671,30 @@ class CheckLef(unittest.TestCase):
                                         top=TOP, names=NAMES, directions=DIRECTIONS)
         self.assertIsNone(summary)
 
-    def test_each_input_is_read_once_on_the_pass_path(self):
-        reads = []
+    def test_cli_parses_the_lef_and_loads_and_measures_the_gds_once(self):
+        self._write_fixture(ANTENNA_FULL_LEF, ANTENNA_GDS)
+        bare = self.dir / "bare.lef"
+        bare.write_text(self.bare(ANTENNA_FULL_LEF))
 
         class CountingLayout(kdb.Layout):
             def read(self, path, *options):
-                reads.append("gds")
+                reads.append(path)
                 return super().read(path, *options)
 
-        class Proxy:
-            Layout = CountingLayout
-
-            def __getattr__(self, name):
-                return getattr(kdb, name)
-
-        parse = check_lef.parse_lef
-
-        def counting_parse(text):
-            reads.append("lef")
-            return parse(text)
-
-        check_lef.parse_lef, check_lef.kdb = counting_parse, Proxy()
-        try:
-            self.assertEqual(self.validate(), ([], PASS))
-        finally:
-            check_lef.parse_lef, check_lef.kdb = parse, kdb
-        self.assertEqual(sorted(reads), ["gds", "lef"])
+        for args in ((), ("--abstract", str(bare))):
+            with self.subTest(args=args):
+                reads = []
+                with (
+                    patch.object(kdb, "Layout", CountingLayout),
+                    patch.object(check_lef, "parse_lef", wraps=check_lef.parse_lef) as parse,
+                    patch.object(check_lef, "measure", wraps=check_lef.measure) as measure,
+                ):
+                    status, output = self.run_cli("--controls", *args)
+                self.assertEqual(status, 0, output)
+                self.assertEqual(output.splitlines()[-1], ANTENNA_PASS + "; 3 negative controls reported")
+                self.assertEqual(reads, [self.gds])
+                parse.assert_called_once_with(ANTENNA_FULL_LEF)
+                measure.assert_called_once()
 
     def test_gds_layers_are_enumerated_once(self):
         calls = []
