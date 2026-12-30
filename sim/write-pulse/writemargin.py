@@ -377,7 +377,11 @@ def committed_request(deck: str) -> dict:
 def verify(report: dict, deck: str) -> None:
     wp.verify_netlist(report, deck, extra_includes=(ROW_DUT,))
     # the netlist digests do not cover the `.meas` cards, which the request holds
-    req = committed_request(deck)
+    verify_request(report, deck, committed_request(deck))
+
+
+def verify_request(report: dict, deck: str, req: dict) -> dict:
+    """Bind the measurements and model selections to their executing jobs."""
     env = report["environment"]
     if env.get("request_identity") != request_identity(req):
         raise ValueError(f"{deck}: missing or mismatched environment.request_identity for the committed request")
@@ -405,7 +409,8 @@ def verify(report: dict, deck: str) -> None:
             raise ValueError(f"{label}: missing or mismatched process_section_lib_sha256")
         selections[corner_id] = tuple(want)
     if selections:
-        verify_workers(env, selections, producers, sections, model_files, deck)
+        return verify_workers(env, selections, producers, sections, model_files, deck)
+    return {}
 
 
 def verify_init(record: dict, where: str) -> None:
@@ -426,8 +431,8 @@ def verify_init(record: dict, where: str) -> None:
         raise ValueError(f"{where}: missing or mismatched ngspice_init, the pinned lines were not applied")
 
 
-def batch_job_sections(remote, producers, selections, deck):
-    """Yield each executing batch job with the sections its own rows require."""
+def batch_job_corners(remote, producers, selections, deck):
+    """Yield each executing batch job with the corner IDs it produced."""
     run = remote.get("run", {})
     history = isinstance(run, dict) and "jobs" in run
     if history:
@@ -468,7 +473,7 @@ def batch_job_sections(remote, producers, selections, deck):
         if claimed & owned:
             raise ValueError(f"{deck}: repeated worker claim in {where}.corner_ids")
         claimed.update(owned)
-        selected = {selections[cid] for cid in owned & selections.keys()}
+        selected = owned & selections.keys()
         if selected:
             yield where, job, selected
 
@@ -479,7 +484,7 @@ def batch_job_sections(remote, producers, selections, deck):
 
 def verify_workers(
     env: dict, selections: dict, producers: dict, sections: dict, model_files: dict, deck: str
-) -> None:
+) -> dict:
     """Join each corner that ran to the model files and ngspice init observed on
     its executing host."""
     # KLT groups the .lib cards in deck order, once per distinct selection.
@@ -506,20 +511,24 @@ def verify_workers(
     if resolved in ("local", "local-parallel") and "remote" not in env:
         check_closure(env.get("model_library_closure"), selections.values(), "environment.model_library_closure")
         verify_init(env, f"{deck}: environment")
-        return
+        return {}
 
     remote = env.get("remote")
     if resolved != "batch" or not isinstance(remote, dict):
         raise ValueError(f"{deck}: no executing worker model evidence for backend {resolved!r}")
-    for where, job, selected in batch_job_sections(remote, producers, selections, deck):
+    jobs = {}
+    for where, job, ids in batch_job_corners(remote, producers, selections, deck):
+        selected = {selections[cid] for cid in ids}
+        jobs.update(dict.fromkeys(ids, job.get("job_id")))
         worker = job.get("worker_environment")
         verify_init(worker if isinstance(worker, dict) else {}, f"{deck}: {where}.worker_environment")
         if job.get("runner_models_lib_sha256") != model_files["sm141064.ngspice"]:
             raise ValueError(f"{deck}: missing or mismatched {where}.runner_models_lib_sha256")
         check_closure(job.get("runner_model_library_closure"), selected, f"{where}.runner_model_library_closure")
+    return jobs
 
 
-def fold(reports) -> dict:
+def fold(reports, *, batch_only=False) -> dict:
     """{(label, source): row or None} over every offered clock."""
     bounds = wp.offered()
     by_variant = wp.variants(bounds)
@@ -532,6 +541,8 @@ def fold(reports) -> dict:
         if tag is None or tag in by_tag:
             raise ValueError(f"{path}: not a write-margin variant, or repeated")
         verify(rep, deck)
+        if batch_only and rep["environment"].get("backend", {}).get("resolved") != "batch":
+            raise ValueError(f"{path}: a nominal fleet report is required")
         by_tag[tag] = wp.index_report(tag, rep["corners"], by_variant[tag][1])
     out = {}
     for label, clocks in bounds.items():
