@@ -245,8 +245,6 @@ class Macro:
         return register_layer(self.ly, lp, _LAYER_NAMES)
 
     def box(self, lp, x0, y0, x1, y1) -> None:
-        x0, x1 = sorted((x0, x1))
-        y0, y1 = sorted((y0, y1))
         self.top.shapes(self.li(lp)).insert(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1)))
 
     def wire(self, lp, x0, y0, x1, y1, hw=HW) -> None:
