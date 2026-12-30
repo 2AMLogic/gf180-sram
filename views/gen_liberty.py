@@ -1102,7 +1102,7 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
 
 
 def collect_slew(
-    slew: Path, want: dict, parsed: tuple[str, dict[str, str]] | None = None
+    slew: Path, want: dict, shared: tuple[dict[str, str], dict[str, dict]] | None = None
 ) -> tuple[dict, dict]:
     """``(tables, absent)`` of the transition record: `tables[deck]` is the
     corner-indexed transition table of each transition deck the record
@@ -1114,30 +1114,33 @@ def collect_slew(
     the transition columns are read at, and its circuit must be the timing record's `want`
     (`dut` and `circuit`): the transitions are written onto the delay arc
     only because they were measured on the circuit the delays were.
-    `parsed` is the ``(text, sections)`` the delay role already read when
-    both roles resolve to one record (#922); ``None``, the record is read
-    and split here, once. Either way the transition decks, conditions and
-    provenance are this role's own reads of that one text."""
-    if parsed is None:
+    `shared` is the ``(sections, summary)`` the delay role already read and
+    validated when both roles resolve to one record (#922): its required
+    sections, stimulus, provenance and summary are not checked or parsed
+    again. ``None``, the record is distinct and all of those are this role's
+    own. Either way the transition thresholds, pairing and decks are checked
+    here."""
+    if shared is None:
         text = slew.read_text()
         sections = read_sections(text, slew.name)
+        for name in (SUMMARY_SECTION, CONDITIONS_SECTION):
+            if name not in sections:
+                raise RecordError(f"{slew.name}: no {name!r} section")
+        check_conditions(sections[CONDITIONS_SECTION])
     else:
-        text, sections = parsed
-    for name in (SUMMARY_SECTION, CONDITIONS_SECTION):
-        if name not in sections:
-            raise RecordError(f"{slew.name}: no {name!r} section")
+        sections, summary = shared
     conditions = sections[CONDITIONS_SECTION]
-    check_conditions(conditions)
     if SLEW_THRESHOLDS not in conditions:
         raise RecordError(f"{CONDITIONS_SECTION}: {slew.name} no longer states {SLEW_THRESHOLDS!r}")
     if not any(pairing in conditions for pairing in SLEW_PAIRINGS):
         raise RecordError(f"{CONDITIONS_SECTION}: {slew.name} no longer states the transition pairing: {SLEW_PAIRINGS}")
-    got = record_provenance(text, sections, slew.name)
-    if got != want:
-        raise RecordError(
-            f"{slew.name}: states the circuit {got['dut']}, {got['circuit']}; the timing record's is {want['dut']}, {want['circuit']}"
-        )
-    summary = parse_summary(sections[SUMMARY_SECTION])
+    if shared is None:
+        got = record_provenance(text, sections, slew.name)
+        if got != want:
+            raise RecordError(
+                f"{slew.name}: states the circuit {got['dut']}, {got['circuit']}; the timing record's is {want['dut']}, {want['circuit']}"
+            )
+        summary = parse_summary(sections[SUMMARY_SECTION])
     tables = deck_tables(sections, slew.name, SLEW_DECKS)
     for deck, rows in tables.items():
         # The summary's PASS count grades klt sim collection. A collected
@@ -1154,8 +1157,9 @@ def collect(
     with a clean PASS row, `missing[cid]` the record's own text for each deck
     any other corner lacks. Each role still resolves its own record, but one
     both resolve to is read and split once: the transition role takes its
-    decks from the delay role's text, so a scratch record replaced between
-    two reads cannot give the two roles different contents (#922).
+    decks from the delay role's sections and validated summary, so a scratch
+    record replaced between two reads cannot give the two roles different
+    contents (#922).
     `pulse_text`, when given, is `pulse` as the caller already loaded it."""
     text = timing.read_text()
     sections = read_sections(text, timing.name)
@@ -1183,8 +1187,8 @@ def collect(
                 f"{timing.name}: reused pulse row {cid} {got} differs from {citation(pulse)} {want}"
             )
     provenance = record_provenance(text, sections, timing.name)
-    parsed = (text, sections) if timing.resolve() == slew.resolve() else None
-    slew_tables, slew_absent = collect_slew(slew, provenance, parsed)
+    shared = (sections, summary) if timing.resolve() == slew.resolve() else None
+    slew_tables, slew_absent = collect_slew(slew, provenance, shared)
     tables = deck_tables(sections, timing.name, TIMING_DECKS)
     for deck, rows in tables.items():
         passed = (

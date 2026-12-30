@@ -319,20 +319,14 @@ def fold_axis(statuses: dict, grid: tuple) -> tuple:
     any unmeasured width -> OPEN (the sweep is incomplete at this corner); no
     passing width -> OPEN; smallest passing width == largest grid point ->
     `>= <max grid>` (the grid does not bracket the minimum from above)."""
-    measured = {w: s for w, s in statuses.items() if s != OPEN}
-    if len(measured) != len(statuses):
-        unmeas = sorted(w for w, s in statuses.items() if s == OPEN)
+    unmeas = sorted(w for w, s in statuses.items() if s == OPEN)
+    if unmeas:
         return OPEN, f"unmeasured at {[f'{w:g} ns' for w in unmeas]}"
-    if not measured:
-        return OPEN, "no passing width in the swept grid"
-    passing = sorted(w for w, s in measured.items() if s == PASS)
+    passing = sorted(w for w, s in statuses.items() if s == PASS)
     if not passing:
         return OPEN, "no passing width in the swept grid"
-    w_star = None
-    for w in passing:
-        if all(measured[u] == PASS for u in grid if u > w):
-            w_star = w
-            break
+    last_fail = max((w for w in grid if statuses[w] != PASS), default=float("-inf"))
+    w_star = next((w for w in passing if w > last_fail), None)
     if w_star is None:
         return f">= {max(grid):g} ns", (
             "every passing width has a failing width above it (pass islands);"

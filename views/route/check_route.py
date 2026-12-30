@@ -571,14 +571,14 @@ def check_drc(drc: dict, summary: dict) -> list[str]:
         listed = []
         if isinstance(violations, list):
             scale = drc.get("dbu_um")
-            for violation in violations:
+            for violation in violations[:3]:
                 box = violation.get("bbox") or {}
                 try:
                     left, bottom, right, top = (box[key] * scale for key in ("left", "bottom", "right", "top"))
                     listed.append(f"{violation.get('rule')} at ({left:.3f}, {bottom:.3f}) .. ({right:.3f}, {top:.3f}) um")
                 except (KeyError, TypeError):
                     listed.append(f"{violation.get('rule')} with no readable bbox")
-            detail = f"{len(violations)} violation(s) listed, e.g. {'; '.join(listed[:3])}"
+            detail = f"{len(violations)} violation(s) listed, e.g. {'; '.join(listed)}"
         else:
             detail = f"violations is {violations!r}, expected an empty list"
         errors.append(f"drc: {detail}")

@@ -46,9 +46,10 @@ from klt_bench import (  # noqa: E402
     base_request,
     corner_key,
     corner_units,
-    grade_ops_corner,
+    grade_ops_words,
     matrix_keys,
     measurement_values,
+    ops_words,
     pwl,
     q_probes,
     refuse_repeated_corners,
@@ -258,8 +259,8 @@ def grade(corner: dict, high: float, low: float) -> dict:
     """One corner's verdict and the shortest complete width per probe (ns)."""
     klt_status = corner.get("status", "?")
     if klt_status == "pass":
-        status = grade_ops_corner(corner, OPS)["status"]
         values = measurement_values(corner)
+        status = grade_ops_words(ops_words(corner, OPS, values))["status"]
     else:
         status = OPEN
         values = {}

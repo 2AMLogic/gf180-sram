@@ -714,6 +714,12 @@ class CommittedRoute(unittest.TestCase):
                            violations=[dict(EDGE_NWELL_VIOLATION, rule=rule)])
                 self.assertIn(f"e.g. {rule} at (65.680, 365.055) .. (69.820, 365.435) um", self.drc_errors(drc)[2])
 
+    def test_the_diagnostic_counts_every_marker_and_shows_the_first_three(self):
+        markers = [dict(EDGE_NWELL_VIOLATION, rule=f"rule{n}") for n in range(4)]
+        detail = self.drc_errors(dict(self.drc, violations=markers))[-1]
+        self.assertTrue(detail.startswith("drc: 4 violation(s) listed, e.g. rule0 at "), detail)
+        self.assertEqual(re.findall(r"rule\d", detail), ["rule0", "rule1", "rule2"])
+
     def test_a_clean_status_that_disagrees_with_its_violations_fails(self):
         listed = self.drc_errors(dict(self.drc, violations=[EDGE_NWELL_VIOLATION]))
         self.assertEqual(listed, ["drc: 1 violation(s) listed, e.g. nwell.enclosing.comp.1 at (65.680, 365.055) "
