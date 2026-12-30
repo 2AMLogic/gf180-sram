@@ -1061,9 +1061,20 @@ def test_mc_reduce_shapes():
               [f["id"] for f in r["infra_failures"]] == [left], json.dumps(r["infra_failures"]))
     with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
         req = _mc_build("write-margin", bd)
-        r = da.reduce_mc_report("write-margin", req, _mc_stub("write-margin", req, rd), outdir=rd)
-        vals = r["batches"]["tt_25c_3.30v"]["mm"]["samples"][0][1]
-        check("direct results shape", set(vals) == {"write_trip_voltage_v"} and isinstance(vals["write_trip_voltage_v"], float))
+        rep = _mc_stub("write-margin", req, rd)
+        cid = "tt_25c_3.30v"
+        uid = da.mc_unit_id(cid, "mm", 0)
+        errors = ["RESULT-ERROR: first diagnostic  ", "RESULT-ERROR: second diagnostic\t"]
+        with (Path(rd) / uid / "stdout.bin").open("a", encoding="utf-8") as log:
+            log.write("RESULT: blank_v = \nRESULT: write_trip_voltage_v = 2.5e-1\n")
+            log.write("\n".join(errors) + "\n")
+        r = da.reduce_mc_report("write-margin", req, rep, outdir=rd)
+        sample = r["batches"][cid]["mm"]["samples"][0]
+        check("mc direct keeps the last result and verbatim diagnostics",
+              sample == (0, {"write_trip_voltage_v": 0.25}, errors), repr(sample))
+        measurement = next(m for m in r["measurements"] if m["source_corners"] == [cid])
+        check("mc direct diagnostics count as one errored sample",
+              measurement["errored"] == 1 and len(measurement["samples"]) == 2, repr(measurement))
 
 
 def test_mc_reduce_failure_outside_emitted_corners():
