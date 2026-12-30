@@ -601,6 +601,41 @@ class CheckLef(unittest.TestCase):
         self.assertEqual(self.antenna(ANTENNA_FULL_LEF, nothing)[:1],
                          ["A[0]: ANTENNADIFFAREA 0.3600, the GDS measures no diffusion on the pin's net"])
 
+    # -- the bare klt abstract compared with the LEF (issue #1723) -----------
+
+    def abstract_diff(self, bare: str, committed: bytes, areas=ANTENNA_AREAS) -> list[str]:
+        abstract, lef = self.dir / "bare.lef", self.dir / "committed.lef"
+        abstract.write_text(bare)
+        lef.write_bytes(committed)
+        return check_lef.abstract_diff(abstract, lef, areas)
+
+    @staticmethod
+    def bare(text: str) -> str:
+        return "".join(l for l in text.splitlines(keepends=True) if "ANTENNA" not in l)
+
+    def test_annotated_abstract_equal_to_the_lef_has_no_diff(self):
+        bare = self.bare(ANTENNA_FULL_LEF)
+        committed = antenna.add_to_lef(bare, ANTENNA_AREAS).encode()
+        self.assertEqual(self.abstract_diff(bare, committed), [])
+
+    def test_regeneration_drift_is_a_readable_diff(self):
+        bare = self.bare(ANTENNA_FULL_LEF)
+        committed = antenna.add_to_lef(bare, ANTENNA_AREAS)
+        diff = self.abstract_diff(bare.replace("SIZE 20.0000", "SIZE 21.0000"), committed.encode())
+        self.assertEqual(diff[:2], ["--- regenerated", "+++ committed"])
+        self.assertTrue(any(l.startswith("-") and "SIZE 21.0000" in l for l in diff), diff)
+        self.assertTrue(any(l.startswith("+") and "SIZE 20.0000" in l for l in diff), diff)
+
+    def test_a_line_ending_difference_alone_is_shown(self):
+        bare = self.bare(ANTENNA_FULL_LEF)
+        committed = antenna.add_to_lef(bare, ANTENNA_AREAS).replace("\n", "\r\n")
+        diff = self.abstract_diff(bare, committed.encode())
+        self.assertTrue(any("\\r\\n" in l for l in diff), diff)
+
+    def test_an_abstract_that_already_carries_statements_is_refused(self):
+        with self.assertRaisesRegex(check_lef.AntennaError, "already carries an ANTENNA"):
+            self.abstract_diff(ANTENNA_FULL_LEF, ANTENNA_FULL_LEF.encode())
+
     # -- the PASS line the CLI prints ----------------------------------------
 
     def test_pass_line_comes_from_the_validated_inputs(self):

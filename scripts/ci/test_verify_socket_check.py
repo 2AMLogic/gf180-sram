@@ -28,8 +28,9 @@ noexec:
 * socket-check emits the fixture report. At LEF abstraction the stub checks
   that the report is intact and that no status file was written.
 * the array abstract matches its committed LEF directly. The macro abstract
-  contains a marker that the antenna stub must read before it writes the
-  matching LEF. The log records the GDS used by each tool.
+  contains a marker that the check_lef stub must be handed as ``--abstract``
+  (the script neither compares nor annotates it itself). The log records the
+  GDS used by each tool.
 
 A passing run reaches step 4 (where the stub exits 99) from a plain scratch
 directory or one whose name holds an apostrophe. A failing or malformed
@@ -71,19 +72,20 @@ CHECKED_BOTH_VIEWS = [
     f"klt lef-abstract {ARRAY} {ARRAY_GDS} report=identical status-file=absent",
     f"{SOCKET_CHECK} {MACRO_GDS}",
     f"klt lef-abstract {MACRO} {MACRO_GDS} report=identical status-file=absent",
-    f"uv antenna {MACRO_GDS}",
+    f"uv check_lef {MACRO_GDS} abstract=bare controls=yes",
 ]
 
 STUBS = f"""\
 record() {{ printf '%s\\n' "$*" >> "$VERIFY_STUB_LOG"; }}
 uv() {{
-  local script='' out='' macro_out='' lef='' gds=''
+  local script='' out='' macro_out='' abstract='' gds='' controls=no
   while [ $# -gt 0 ]; do
     case "$1" in
       views/*.py) script=$1; shift ;;
       --out|-o) out=$2; shift 2 ;;
       --macro-out) macro_out=$2; shift 2 ;;
-      --lef) lef=$2; shift 2 ;;
+      --abstract) abstract=$2; shift 2 ;;
+      --controls) controls=yes; shift ;;
       --gds) gds=$2; shift 2 ;;
       *) shift ;;
     esac
@@ -93,11 +95,10 @@ uv() {{
       cp "views/${{out##*/}}" "$out"
       cp "views/${{macro_out##*/}}" "$macro_out"
       record "{GEN_SOCKET}" ;;
-    views/antenna.py)
-      [[ $(< "$lef") == 'bare macro abstract' ]]
-      cp "views/{MACRO}.lef" "$out"
-      record "uv antenna $gds" ;;
-    views/check_lef.py) exit {REFUSED} ;;
+    views/check_lef.py)
+      [[ $(< "$abstract") == 'bare macro abstract' ]]
+      record "uv check_lef $gds abstract=bare controls=$controls"
+      exit {REFUSED} ;;
     *) return 1 ;;
   esac
 }}
@@ -191,12 +192,13 @@ class SocketCheckVerdict(unittest.TestCase):
                          (REFUSED, "", CHECKED_BOTH_VIEWS), proc.stdout)
         self.assertEqual(self.verdicts(proc), [PASS.format(322), PASS.format(109)], proc.stdout)
         for name in (ARRAY, MACRO):
-            self.assertIn(
+            # only the array is compared by the script; check_lef compares the macro
+            (self.assertIn if name == ARRAY else self.assertNotIn)(
                 f"PASS: regenerated LEF is byte-identical to the committed views/{name}.lef",
                 proc.stdout.splitlines(),
             )
 
-    def test_passing_report_checks_both_views_and_annotates_only_the_macro(self):
+    def test_passing_report_checks_both_views_and_hands_the_macro_abstract_to_check_lef(self):
         self.assert_passing_report("plain")
 
     def test_passing_report_passes_from_a_scratch_directory_with_an_apostrophe(self):
