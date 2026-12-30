@@ -1472,34 +1472,29 @@ def header_lines(
     return out[:-1]
 
 
-def render_timing(
-    pin: str, timing_type: str, when: str | None, groups: list[dict], indent: str
-) -> list[str]:
+def render_timing(pin: str, timing_type: str, when: str | None, groups: list[dict]) -> list[str]:
+    """One `timing ()` group, at the fixed depth of a pin or bus member."""
     out = [
-        f"{indent}timing () {{",
-        f'{indent}  related_pin : "CLK";',
-        f"{indent}  timing_type : {timing_type};",
+        "      timing () {",
+        '        related_pin : "CLK";',
+        f"        timing_type : {timing_type};",
     ]
     if pin == "Q":
-        out += [f"{indent}  timing_sense : non_unate;"]
+        out += ["        timing_sense : non_unate;"]
     if when is not None:
-        out += [f'{indent}  when : "{when}";']
+        out += [f'        when : "{when}";']
     for g in groups:
+        out += [f"        {g['table']} ({g['template']}) {{"]
         if g["template"] == "scalar":
-            out += [
-                f"{indent}  {g['table']} (scalar) {{",
-                f'{indent}    values ("{g["values"][0]}");',
-                f"{indent}  }}",
-            ]
+            values = g["values"][0]
         else:
             out += [
-                f"{indent}  {g['table']} ({g['template']}) {{",
-                f'{indent}    index_1 ("{", ".join(g["index_1"])}");',
-                f'{indent}    index_2 ("{", ".join(g["index_2"])}");',
-                f'{indent}    values ("{", ".join(g["values"])}");',
-                f"{indent}  }}",
+                f'          index_1 ("{", ".join(g["index_1"])}");',
+                f'          index_2 ("{", ".join(g["index_2"])}");',
             ]
-    out += [f"{indent}}}"]
+            values = ", ".join(g["values"])
+        out += [f'          values ("{values}");', "        }"]
+    out += ["      }"]
     return out
 
 
@@ -1601,7 +1596,7 @@ def render_liberty(
                 for attr in ("capacitance", "rise_capacitance", "fall_capacitance")
             ]
         for (timing_type, when), group in timing_by_pin.get(name, {}).items():
-            out += render_timing(name, timing_type, when, group, "      ")
+            out += render_timing(name, timing_type, when, group)
         out += ["    }"]
     for pg, kind in (("VDD", "primary_power"), ("VSS", "primary_ground")):
         out += [
