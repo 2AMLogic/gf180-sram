@@ -1338,7 +1338,6 @@ def header_lines(
     provenance: dict,
     sources: dict,
     load: tuple[str, bool],
-    d_zero: bool = False,
 ) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it.
@@ -1347,9 +1346,8 @@ def header_lines(
     name the corner here by the fields the filename and the library group are
     written from (#1078). `sources` is the coverage report's own citation of
     each record, so the header names the records the run read (issue #940).
-    `load` is :func:`pulse_load` of the pulse record the run read.
-    `d_zero` says whether this corner carries the `arc_d_zero` brackets: the
-    `D` polarities a reader gets a check for are stated as the file has them."""
+    `load` is :func:`pulse_load` of the pulse record the run read. The entry's
+    timing tables supply the CLK widths and identify the measured D polarities."""
     # Percent-encode filesystem bytes for the ASCII comment. The raw paths
     # in the coverage report remain usable for opening the records.
     citations = {
@@ -1358,14 +1356,14 @@ def header_lines(
     vdd = entry["nom_voltage_v"]
     pulse_load_name, cross_checked = load
     layout_record = quote_from_bytes(os.fsencode(PULSE_RECORD_LAYOUT))
-    clk = next(t for t in entry["tables"] if t["timing_type"] == "min_pulse_width")
-    high, low = (number(clk["pair"][a]) for a in ("high", "low"))
+    tables = entry["tables"]
+    pulse_tables = [t for t in tables if t["timing_type"] == "min_pulse_width"]
+    pair = pulse_tables[0]["pair"]
+    high, low = (number(pair[a]) for a in ("high", "low"))
     minima = {
-        t["deck"][0]: t["record"][0].split()[0]
-        for t in entry["tables"]
-        if t["timing_type"] == "min_pulse_width"
+        t["deck"][0]: t["record"][0].split()[0] for t in pulse_tables
     }
-    if clk["pair"]["basis"] == "stated_pair":
+    if pair["basis"] == "stated_pair":
         basis = (
             "It is this corner's two per-phase minima, graded PASS applied together by "
             f"{citations['pair_record']}."
@@ -1375,7 +1373,7 @@ def header_lines(
             f"It is not this corner's two per-phase minima ({minima['high']} ns high / {minima['low']} ns low): "
             f"{citations['pair_record']} does not grade them PASS applied together. "
         )
-        if clk["pair"]["basis"] == "common_pair":
+        if pair["basis"] == "common_pair":
             basis += "It is that record's 8 ns / 6 ns run, which passes at this corner."
         else:
             if cross_checked:
@@ -1410,7 +1408,7 @@ def header_lines(
         "for a fall and for a rise out of it. Only the polarity a deck exercised carries a constraint "
         "elsewhere, so a reader reports no check for a CEN rise (setup) or fall (hold) or a WEN rise (setup) "
         "or fall (hold)"
-        if d_zero
+        if any(D_ZERO_DECK in t["deck"] for t in tables)
         else "Only the polarity each deck exercised carries a constraint, "
         "so a reader reports no check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise (hold), "
         "or a WEN rise (setup) or fall (hold) -- the D fall (setup) and rise (hold) brackets of "
@@ -1525,13 +1523,7 @@ def render_liberty(
         ["/*"]
         + [
             f" * {line}" if line else " *"
-            for line in header_lines(
-                entry,
-                provenance,
-                sources,
-                load,
-                any(D_ZERO_DECK in t["deck"] for t in tables),
-            )
+            for line in header_lines(entry, provenance, sources, load)
         ]
         + [" */"]
     )
