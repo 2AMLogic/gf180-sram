@@ -34,7 +34,7 @@ crossing. Anything incomplete, a non-monotonic ladder or a failed preset is OPEN
 The requests pin the ngspice environment to the `set` lines of
 `deck_adapter.SPICEINIT_TEXT` (spec/environment-pin-decision.md). The verifier
 checks the committed request, the model files and the init lines recorded by
-each worker that supplies evidence. A row KLT marks as never run is OPEN.
+each worker that supplies evidence. A row KLT marks as unmeasured is OPEN.
 KLT records an unreached far-cell crossing as a structured null when the
 transient completes. Independent readback and cell results can still show FAIL.
 """
@@ -64,10 +64,12 @@ FLOORS = (0.0, 0.1) + tuple(round(0.2 + 0.025 * i, 3) for i in range(19))
 RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
 FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
 INIT_LINES = [line for line in SPICEINIT_TEXT.splitlines() if line.startswith("set ")]
-# diagnostic codes `klt sim` puts on the rows it synthesises for units that never ran
-UNRUN_CODES = frozenset(
-    ("lost_shard", "batch_job_interrupted", "budget_exceeded", "orphaned", "timeout_budget_unreachable")
-)
+# KLT f3c51ea0: sim_batch_resume.UNRUN_BATCH_CODES and sim_batch_worker_skips.WORKER_SKIP_CODES.
+UNRUN_CODES = frozenset({
+    "lost_shard", "batch_launch_credentials", "batch_job_failed", "batch_job_timeout",
+    "batch_poll_timeout", "batch_job_interrupted",
+    "budget_exceeded", "orphaned", "timeout_budget_unreachable",
+})
 # The extracted row's far cell (column 63) gates BL from WL0__t120 and BLB from
 # WL0__t19, the far-end node the row exposes as `mfar`.
 TAP_BL = "wl0__t120"
@@ -285,9 +287,9 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
 
 
 def unrun_reason(corner: dict) -> str | None:
-    """Why KLT never ran this row, or None. A row that carries an engine exit or
-    any measured value is not one, whatever its diagnostics say."""
-    if corner.get("status") != "error" or corner.get("engine_exit_code") is not None:
+    """KLT's diagnostic for a synthetic error row with no engine result or measurements."""
+    if (corner.get("status") != "error" or corner.get("engine_exit_code") is not None
+            or corner.get("engine_killed_by_signal") is not None):
         return None
     if any(not isinstance(m, dict) or m.get("value") is not None for m in corner.get("measurements") or []):
         return None
@@ -302,7 +304,7 @@ def grade(corner: dict, high: float, low: float) -> dict:
     klt_status = corner.get("status", "?")
     reason = unrun_reason(corner)
     if reason is not None:
-        return {"status": OPEN, "why": f"not run: {reason}", "cases": {}, "klt_status": klt_status}
+        return {"status": OPEN, "why": f"no measurements: {reason}", "cases": {}, "klt_status": klt_status}
     # An unreached crossing is a structured null in a completed run. Any KLT
     # error still leaves the solve or its measurements inconclusive.
     if klt_status != "pass":
@@ -444,21 +446,23 @@ def verify_workers(
     jobs = remote.get("fleet", [remote])
     if not isinstance(jobs, list) or not jobs:
         raise ValueError(f"{deck}: missing executing worker records in environment.remote.fleet")
-    unassigned, unclaimed_unrun = selections.copy(), set(unrun)
+    unclaimed = selections.keys() | unrun
     for index, job in enumerate(jobs):
         if job is None and "fleet" in remote:  # a lost shard's empty slot
             continue
         where = f"environment.remote.fleet[{index}]" if "fleet" in remote else "environment.remote"
-        if not isinstance(job, dict) or not isinstance(job.get("corner_ids"), list):
-            raise ValueError(f"{deck}: missing {where}.corner_ids")
+        # KLT records job state even if it collected no worker report. Such a
+        # record claims no corners. All evidence rows still need a verified worker.
+        corner_ids = job.get("corner_ids", []) if isinstance(job, dict) else None
+        if not isinstance(corner_ids, list):
+            raise ValueError(f"{deck}: invalid {where}.corner_ids")
         selected = set()
-        for corner_id in job["corner_ids"]:
-            if isinstance(corner_id, str) and corner_id in unclaimed_unrun:
-                unclaimed_unrun.remove(corner_id)
-                continue
-            if not isinstance(corner_id, str) or corner_id not in unassigned:
+        for corner_id in corner_ids:
+            if not isinstance(corner_id, str) or corner_id not in unclaimed:
                 raise ValueError(f"{deck}: unknown or repeated {where}.corner_ids entry {corner_id!r}")
-            selected.add(unassigned.pop(corner_id))
+            unclaimed.remove(corner_id)
+            if corner_id in selections:
+                selected.add(selections[corner_id])
         if not selected:  # nothing this job returned is evidence
             continue
         worker = job.get("worker_environment")
@@ -466,8 +470,9 @@ def verify_workers(
         if job.get("runner_models_lib_sha256") != model_files["sm141064.ngspice"]:
             raise ValueError(f"{deck}: missing or mismatched {where}.runner_models_lib_sha256")
         check_closure(job.get("runner_model_library_closure"), selected, f"{where}.runner_model_library_closure")
-    if unassigned:
-        raise ValueError(f"{deck}: no executing worker for {', '.join(sorted(unassigned))}")
+    missing_workers = unclaimed.intersection(selections)
+    if missing_workers:
+        raise ValueError(f"{deck}: no executing worker for {', '.join(sorted(missing_workers))}")
 
 
 def fold(reports) -> dict:

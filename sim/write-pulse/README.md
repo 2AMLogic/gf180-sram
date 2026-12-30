@@ -111,9 +111,11 @@ mismatched model hash prevents the report from supplying evidence.
 Every request pins ngspice to the `set` lines of `deck_adapter.SPICEINIT_TEXT`
 through `options.ngspice_init`
 ([decision](../../spec/environment-pin-decision.md)). Each worker that supplies
-a row must record those lines (`worker_environment.ngspice_init`). A row KLT
-marks as never run, for example after a lost shard, is OPEN with KLT's reason;
-the other shards' rows are still graded.
+a measured row must record those lines (`worker_environment.ngspice_init`).
+When KLT reports a lost shard, failed job, timeout or other recognized skip
+with no engine result or measured values, the row is OPEN with KLT's reason.
+A job that returned no corner IDs supplies no evidence. The grader checks
+and publishes the other workers' rows, including any measured failures.
 
 Published headroom is rounded down to 1 mV. With a valid preset, a zero-floor
 cell that settles back to its old state is a failed write, including when the

@@ -264,8 +264,9 @@ measurement below.
   to 0.65 × VDD in steps of 0.025 × VDD. The floor-0 trial takes the actual
   waveform, unclipped (it can undershoot ground), and alone decides a failed
   test-cell write.
-  The ladder gives a lower bound by degrading the low level only, with timing
-  preserved.
+  The ladder gives a lower bound on headroom for the tested family of clipped
+  source waveforms. Each trial uses the same clock and wordline schedule.
+  Raising the floor can remove a bit-line threshold crossing.
 - **Limits.** The bench covers nominal devices and uniform clocks. The write
   driver discharges lumped bit-line capacitance in the schematic reduced-array
   DUT. Only the observer path includes bit-line series resistance. Every BL and

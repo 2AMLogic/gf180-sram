@@ -9,13 +9,12 @@ Run: python3 sim/lib/test_write_margin_delivered.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
-import io
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
@@ -69,12 +68,13 @@ def init_record(threads=None, lines=None) -> dict:
             "threads_per_worker": threads}
 
 
-def lose(corner: dict, reason="shard lost: interrupted") -> None:
-    """Rewrite a row into the shape KLT synthesises for a unit that never ran."""
+def lose(corner: dict, code: str, message: str) -> None:
+    """Replace a row with a KLT diagnostic and null measurements."""
     for field in ("process_sections", "process_section_lib_sha256"):
         corner.pop(field, None)
-    corner.update(status="error", runtime_s=0.0, measurements=[{"name": "vdd_v", "value": None}],
-                  diagnostics=[{"severity": "error", "code": "lost_shard", "message": reason}])
+    corner.update(status="error", runtime_s=0.0, engine_exit_code=None, engine_killed_by_signal=None,
+                  measurements=[{"name": "vdd_v", "value": None, "status": "error", "margin": None}],
+                  diagnostics=[{"severity": "error", "code": code, "message": message}])
 
 
 def local_report(tag: str) -> dict:
@@ -276,13 +276,13 @@ class EnvironmentPin(unittest.TestCase):
 
 
 class UnrunRows(unittest.TestCase):
-    def mixed(self):
+    def mixed(self, code="lost_shard", message="shard lost: interrupted | SIGINT\nby operator", job=None):
         report, jobs = batch_report(sharded=True)
         lost = set(jobs[-1]["corner_ids"])
         for corner in report["corners"]:
             if corner["corner_id"] in lost:
-                lose(corner, "shard lost: interrupted | SIGINT\nby operator")
-        report["environment"]["remote"]["fleet"][-1] = None
+                lose(corner, code, message)
+        jobs[-1] = job
         return report, lost
 
     def test_lost_shard_is_open_with_its_reason_and_keeps_the_other_rows(self):
@@ -291,34 +291,86 @@ class UnrunRows(unittest.TestCase):
         for corner in report["corners"]:
             row = result[corner["corner_id"], "liberty"]
             self.assertEqual(row["status"], wm.OPEN)
-            want = "not run: lost_shard: shard lost" if corner["corner_id"] in lost else "klt status error"
+            want = "lost_shard: shard lost" if corner["corner_id"] in lost else "klt status error"
             self.assertIn(want, row["why"])
         rows = [x for x in wm.table(result) if "lost_shard" in x]
         self.assertEqual(len(rows), len(lost))
         self.assertTrue(all("interrupted / SIGINT by operator |" in x for x in rows))
 
-    def test_check_klt_prints_the_mixed_table(self):
-        report, _ = self.mixed()
+    def check_klt(self, report, expected_exit):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "report.json"
             path.write_text(json.dumps(report))
-            out = io.StringIO()
-            with redirect_stdout(out):
-                self.assertEqual(wm.main(["check-klt", str(path)]), 2)
-        self.assertIn("not run: lost_shard", out.getvalue())
-        self.assertIn("RESULT: PASS=0 FAIL=0 OPEN=54", out.getvalue())
+            run = subprocess.run([sys.executable, wm.__file__, "check-klt", str(path)],
+                                 check=False, capture_output=True, text=True)
+        self.assertEqual(run.stderr, "")
+        self.assertEqual(run.returncode, expected_exit)
+        return run.stdout
+
+    def test_check_klt_prints_the_open_table(self):
+        report, _ = self.mixed()
+        output = self.check_klt(report, 2)
+        self.assertIn("lost_shard: shard lost", output)
+        self.assertIn("RESULT: PASS=0 FAIL=0 OPEN=54", output)
+
+    def test_check_klt_keeps_a_verified_failure_beside_unmeasured_batch_rows(self):
+        for code, state in (
+            ("lost_shard", None),
+            ("batch_launch_credentials", None),
+            ("batch_job_failed", "failed"),
+            ("batch_job_timeout", "timeout"),
+            ("batch_poll_timeout", "running"),
+            ("batch_job_interrupted", "interrupted"),
+        ):
+            with self.subTest(code=code):
+                job = {"job_id": "job-b", "state": state} if state else None
+                report, lost = self.mixed(code, "no worker results", job)
+                failed_id = "ff/2.970V/-40C"
+                self.assertNotIn(failed_id, lost)
+                failed = next(c for c in report["corners"] if c["corner_id"] == failed_id)
+                samples = passing_samples(6, 4)
+                samples["q0_op3"] = VDD - samples["q0_op3"]
+                failed.update(status="pass", engine_exit_code=0, measurements=[
+                    {"name": k, "value": v} for k, v in samples.items()
+                ])
+                output = self.check_klt(report, 1)
+                rows = [line for line in output.splitlines() if line.startswith("| `")]
+                self.assertEqual(len(rows), 54)
+                self.assertTrue(any(f"`{failed_id}` | liberty | 6 / 4 | **FAIL**" in row
+                                    and "readback FAIL" in row for row in rows))
+                for corner_id in lost:
+                    self.assertTrue(any(f"`{corner_id}` | liberty | 6 / 4 | **OPEN**" in row
+                                        and f"{code}: no worker results" in row for row in rows))
+                self.assertIn("RESULT: PASS=0 FAIL=1 OPEN=53", output)
 
     def test_a_row_with_evidence_cannot_pose_as_unrun(self):
-        for evidence in ({"engine_exit_code": 0}, {"measurements": [{"name": "vdd_v", "value": 3.0}]}):
-            report, lost = self.mixed()
+        for evidence in ({"engine_exit_code": 0}, {"engine_killed_by_signal": 9},
+                         {"measurements": [{"name": "vdd_v", "value": 3.0}]}):
+            report, lost = self.mixed("batch_job_timeout", "job timed out", {"state": "timeout"})
             next(c for c in report["corners"] if c["corner_id"] in lost).update(evidence)
             with self.subTest(evidence=evidence), self.assertRaisesRegex(ValueError, "process_sections"):
                 fold_report(report)
 
     def test_a_ran_row_without_a_worker_is_refused(self):
         report, _ = self.mixed()
-        report["environment"]["remote"]["fleet"][0] = None
+        report["environment"]["remote"]["fleet"][0] = {"state": "interrupted"}
         with self.assertRaisesRegex(ValueError, "no executing worker"):
+            fold_report(report)
+
+    def test_timeout_does_not_exempt_a_job_that_returned_measurements(self):
+        report, jobs = batch_report(sharded=True)
+        job = jobs[0]
+        job["state"] = "timeout"
+        rows = [c for c in report["corners"] if c["corner_id"] in job["corner_ids"]]
+        lose(rows[0], "batch_job_timeout", "no result for this corner")
+        samples = passing_samples(6, 4)
+        rows[1].update(status="pass", engine_exit_code=0,
+                       measurements=[{"name": k, "value": v} for k, v in samples.items()])
+        result = fold_report(report)
+        self.assertEqual(result[rows[0]["corner_id"], "liberty"]["status"], wm.OPEN)
+        self.assertEqual(result[rows[1]["corner_id"], "liberty"]["status"], wm.PASS)
+        del job["runner_model_library_closure"]
+        with self.assertRaisesRegex(ValueError, "runner_model_library_closure"):
             fold_report(report)
 
 
