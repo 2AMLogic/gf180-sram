@@ -83,67 +83,64 @@ class HashTests(unittest.TestCase):
 
 
 class CheckTests(unittest.TestCase):
-    def run_check(self, repo):
-        return chk.check(repo.root)
-
     def test_good_manifest(self):
         with tempfile.TemporaryDirectory() as t:
             r = Repo(t)
             r.manifest([entry()])
-            self.assertEqual(self.run_check(r), 0)
+            self.assertEqual(chk.check(r.root), 0)
 
     def test_empty_dir_ok(self):
         with tempfile.TemporaryDirectory() as t:
-            self.assertEqual(self.run_check(Repo(t)), 0)
+            self.assertEqual(chk.check(Repo(t).root), 0)
 
     def test_non_artifact_uri(self):
         with tempfile.TemporaryDirectory() as t:
             r = Repo(t)
             r.manifest([entry(uri=f"https://example.invalid/{SHA}")])
-            self.assertEqual(self.run_check(r), 1)
+            self.assertEqual(chk.check(r.root), 1)
 
     def test_s3_string_rejected(self):
         with tempfile.TemporaryDirectory() as t:
             r = Repo(t)
             r.manifest([entry(uri="s3://bucket/key")])
-            self.assertEqual(self.run_check(r), 1)
+            self.assertEqual(chk.check(r.root), 1)
             r.manifest([entry(name="bench/s3://x")])
-            self.assertEqual(self.run_check(r), 1)
+            self.assertEqual(chk.check(r.root), 1)
 
     def test_committed_duplicate_of_stored_object(self):
         with tempfile.TemporaryDirectory() as t:
             r = Repo(t)
             r.manifest([entry()])
             r.track("sim/bench/copy.dat", BLOB)
-            self.assertEqual(self.run_check(r), 1)
+            self.assertEqual(chk.check(r.root), 1)
 
     def test_same_size_different_bytes_ok(self):
         with tempfile.TemporaryDirectory() as t:
             r = Repo(t)
             r.manifest([entry()])
             r.track("sim/bench/other.dat", b"x" * len(BLOB))
-            self.assertEqual(self.run_check(r), 0)
+            self.assertEqual(chk.check(r.root), 0)
 
     def test_key_must_end_in_sha(self):
         with tempfile.TemporaryDirectory() as t:
             r = Repo(t)
             r.manifest([entry(uri="artifact:evidence/o__r/" + "0" * 64)])
-            self.assertEqual(self.run_check(r), 1)
+            self.assertEqual(chk.check(r.root), 1)
 
     def test_unknown_field_and_duplicate_name(self):
         with tempfile.TemporaryDirectory() as t:
             r = Repo(t)
             r.manifest([entry(extra=1)])
-            self.assertEqual(self.run_check(r), 1)
+            self.assertEqual(chk.check(r.root), 1)
             r.manifest([entry(), entry()])
-            self.assertEqual(self.run_check(r), 1)
+            self.assertEqual(chk.check(r.root), 1)
 
     def test_stray_file_rejected(self):
         with tempfile.TemporaryDirectory() as t:
             r = Repo(t)
             r.manifest([entry()])
             (r.root / "manifests/artifacts/notes.txt").write_text("x")
-            self.assertEqual(self.run_check(r), 1)
+            self.assertEqual(chk.check(r.root), 1)
 
 
 class WriterFailClosedTests(unittest.TestCase):
