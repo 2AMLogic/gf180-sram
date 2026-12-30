@@ -151,11 +151,16 @@ def parse_variant(tag: str) -> tuple[float, float]:
     return (float(m.group(1)), float(m.group(2)))
 
 
+def _axis_points(axis: str) -> list[tuple[float, float]]:
+    """One axis's (clk_high, clk_low) points; both include the 10/10 ns baseline."""
+    if axis == "high":
+        return [(h, CLK_LOW_HELD) for h in CLK_HIGH_GRID]
+    return [(CLK_HIGH_HELD, l) for l in CLK_LOW_GRID]
+
+
 def grid_points() -> list[tuple[float, float]]:
     """Every swept (clk_high, clk_low); the 10/10 ns baseline appears once."""
-    pts = [(h, CLK_LOW_HELD) for h in CLK_HIGH_GRID]
-    pts += [(CLK_HIGH_HELD, l) for l in CLK_LOW_GRID if l != CLK_LOW_HELD]
-    return pts
+    return list(dict.fromkeys(_axis_points("high") + _axis_points("low")))
 
 
 def derived(clk_high: float, clk_low: float) -> dict[str, float]:
@@ -484,9 +489,7 @@ def grade_set(reports) -> int:
 
 def grid_tags(axis: str) -> list[str]:
     """variant_tag for every grid point on one axis."""
-    if axis == "high":
-        return [variant_tag(h, CLK_LOW_HELD) for h in CLK_HIGH_GRID]
-    return [variant_tag(CLK_HIGH_HELD, l) for l in CLK_LOW_GRID]
+    return [variant_tag(h, l) for h, l in _axis_points(axis)]
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
