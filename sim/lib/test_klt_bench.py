@@ -262,6 +262,10 @@ class BaseRequestTest(unittest.TestCase):
         default_axes.assert_not_called()
         self.assertIs(req["corners"], corners)
 
+    def test_supplied_timeout(self):
+        req = klt_bench.base_request("n", "a", [], timeout_s=900)
+        self.assertEqual(req["options"], {"timeout_s": 900})
+
     def test_key_order_is_the_committed_json_order(self):
         """json.dumps preserves dict insertion order, so this order IS the
         committed requests' byte format."""
