@@ -13,6 +13,23 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **PR #1503**: Collect provenance finding keys directly and drop the unused value map
+- **PR #1497**: Keep antenna pin probes with their routing-layer region
+- **PR #1493**: Derive clock-pattern width probes from active operations
+- **PR #1491**: refactor: use one OpenSTA Tcl formatter for setup and hold constraints
+- **PR #1475**: refactor: share the in-cycle crossing formatter in macro smoke probes
+- **PR #1482**: refactor: use census mode for bit-line net discovery
+- **PR #1477**: refactor: reuse the periphery router's immutable terminal sets
+- **PR #1490**: refactor: bind signoff voltage and time formatters to str.format
+- **PR #1486**: docs: Guide document maintenance update
+- **PR #1473**: refactor: drop unused units from far-cell result keys
+- **PR #1488**: Read each macro timing report’s netlist identity once
+- **PR #1468**: refactor: validate each Liberty capacitance header once
+- **PR #1487**: refactor: make the CLK crossing threshold explicit
+- **PR #1467**: refactor: use direct terminal lookups for bit-line diffusion geometry
+- **PR #1471**: refactor: fold macro timing sweeps in one traversal
+- **PR #1469**: Reuse the stored write-margin record ID for the delta
+- **PR #1470**: refactor: compare macro report fields using dictionary key views
 - **PR #1466**: refactor: index source labels during macro layout import
 - **PR #1464**: refactor: grade clock-pattern wordline widths in one pass
 - **PR #1465**: refactor: build the evidence checker's tracked path set in tracked_files()
