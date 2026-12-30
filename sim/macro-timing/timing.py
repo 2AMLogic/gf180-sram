@@ -1297,15 +1297,14 @@ def source_lines(decks) -> list[str]:
     no report has values for, grouped by the latest attempt's diagnostic. A
     deck whose every corner was collected says `none` in that column."""
     rows = ["| Deck | Report | Corners read from it | Not collected |", "|---|---|---|---|"]
-    for name, (dk, _, srcs, picked) in decks.items():
-        for i, src in enumerate(srcs):
-            got = [cid for cid in corner_ids() if picked.get(cid, (None,))[0] == i and ran(picked[cid][1])]
-            rows.append(f"| `{name}` | `{src}` | {len(got)}: {ids_text(got)} | -- |")
-        lost = [cid for cid in corner_ids() if not ran(picked.get(cid, (None, None))[1])]
-        by = {}
-        for cid in lost:
-            by.setdefault(not_collected(picked.get(cid, (None, None))[1]), []).append(cid)
-        for why, cids in by.items():
+    for name, (_, _, srcs, picked) in decks.items():
+        got, lost = [[] for _ in srcs], {}
+        for cid in corner_ids():
+            i, c = picked.get(cid, (None, None))
+            (got[i] if ran(c) else lost.setdefault(not_collected(c), [])).append(cid)
+        for src, cids in zip(srcs, got):
+            rows.append(f"| `{name}` | `{src}` | {len(cids)}: {ids_text(cids)} | -- |")
+        for why, cids in lost.items():
             rows.append(f"| `{name}` | -- | 0 | {len(cids)} {why}: {ids_text(cids)} |")
         if not lost:
             rows.append(f"| `{name}` | -- | 0 | none |")
