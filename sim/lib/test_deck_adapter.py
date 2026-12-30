@@ -249,6 +249,32 @@ def test_deck_source_freezes_deck():
             check("a token-bearing deck_source refuses", False, "no error raised")
 
 
+def test_deck_source_read_errors():
+    """Both sources must be readable UTF-8 before token handling or DUT staging."""
+    exp_dir, tb_name, _, _ = da.FAMILIES["write-margin"]
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        for deck_source in (None, "frozen.spice"):
+            source = root / (deck_source or Path(exp_dir) / "testbench" / tb_name)
+            source.parent.mkdir(parents=True, exist_ok=True)
+            build = partial(da.build_request, "write-margin", root / "stage",
+                            repo_root=root, deck_source=deck_source)
+            try:
+                build()
+            except FileNotFoundError as exc:
+                check(f"missing deck {source.name}", exc.filename == str(source), str(exc))
+            else:
+                check(f"missing deck {source.name}", False, "accepted missing source")
+
+            source.write_bytes(da.REPO_ROOT_TOKEN.encode() + b"\xff")
+            try:
+                build()
+            except UnicodeDecodeError as exc:
+                check(f"decode {source.name} as UTF-8", exc.encoding == "utf-8", str(exc))
+            else:
+                check(f"decode {source.name} as UTF-8", False, "accepted invalid source")
+
+
 def test_klt_accepts_requests():
     """If klayout_tools is importable, its own deck planner must accept every request."""
     try:
