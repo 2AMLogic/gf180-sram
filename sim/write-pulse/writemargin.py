@@ -67,11 +67,13 @@ RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
 FLIP = Decimal("0.9")  # |Q - QB| / VDD that counts as a settled state
 MILLIVOLT = Fraction(1, 1000)
 INIT_LINES = [line for line in SPICEINIT_TEXT.splitlines() if line.startswith("set ")]
-# KLT f3c51ea0: sim_batch_resume.UNRUN_BATCH_CODES and sim_batch_worker_skips.WORKER_SKIP_CODES.
+# KLT f3c51ea0: batch resume/worker skip diagnostics and the two PDK stamp
+# diagnoses for which sim_batch replaces the worker results with empty rows.
 UNRUN_CODES = frozenset({
     "lost_shard", "batch_launch_credentials", "batch_job_failed", "batch_job_timeout",
     "batch_poll_timeout", "batch_job_interrupted",
     "budget_exceeded", "orphaned", "timeout_budget_unreachable",
+    "pdk_stamp_mismatch", "pdk_stamp_not_comparable",
 })
 # The extracted row's far cell (column 63) gates BL from WL0__t120 and BLB from
 # WL0__t19, the far-end node the row exposes as `mfar`.
@@ -351,7 +353,7 @@ def grade(corner: dict, high: float, low: float) -> dict:
     why = "; ".join(f"op {k}: {c['why']}" for k, c in res.items() if c["why"])
     if readback != PASS:
         why = f"readback {readback}" + (f"; {why}" if why else "")
-    return {"status": status, "why": why, "cases": res, "klt_status": klt_status}
+    return {"status": status, "readback_status": readback, "why": why, "cases": res, "klt_status": klt_status}
 
 
 def request_identity(req: dict) -> str:
@@ -544,6 +546,11 @@ def verify_workers(
         raise ValueError(f"{deck}: no executing worker model evidence for backend {resolved!r}")
     jobs = {}
     for where, job, ids in batch_job_corners(remote, producers, selections, deck):
+        # KLT compares the staged bytes (including rewritten .include cards)
+        # on this job. An attach can hash client files after the job ran.
+        if (job.get("netlist_closure_verified_by") not in ("worker", "receipt")
+                or job.get("netlist_closure_unverified", []) != []):
+            raise ValueError(f"{deck}: {where} job {job.get('job_id')!r} lacks a verified staged netlist closure")
         selected = {selections[cid] for cid in ids}
         jobs.update(dict.fromkeys(ids, job.get("job_id")))
         worker = job.get("worker_environment")

@@ -25,6 +25,7 @@ from test_write_margin_delivered import (
     lose,
     model_group,
     passing_samples,
+    resumed_report,
 )
 
 wm, wp = mc.wm, mc.wp
@@ -45,6 +46,7 @@ def nominal_report(tag, labels=(LABEL,)):
     env["backend"] = {"resolved": "batch"}
     sections = sorted({c["process_sections"][0] for c in report["corners"]})
     env["remote"] = {"job_id": "producer", "corner_ids": [c["corner_id"] for c in report["corners"]],
+                     "netlist_closure_verified_by": "receipt",
                      "worker_environment": init_record(),
                      "runner_models_lib_sha256": env["models_lib_sha256"],
                      "runner_model_library_closure": [model_group(s) for s in sections]}
@@ -213,6 +215,43 @@ class Evidence(unittest.TestCase):
         self.assertEqual(population["draws"][0]["status"], wm.FAIL)
         self.assertEqual(check.yield_population(population), {"samples": [], "failed_unmeasurable": 1, "errored": 1})
 
+    def test_worker_or_receipt_must_bind_the_draws_staged_inputs(self):
+        env = self.report["environment"]
+        env["netlist_closure_scope"] = "client-at-collection"
+        worker = env["remote"]
+        env["remote"] = {"fleet": [worker]}
+        for basis in ("worker", "receipt"):
+            worker["netlist_closure_verified_by"] = basis
+            self.assertEqual(self.read()["counts"][wm.PASS], 1)
+        del worker["netlist_closure_verified_by"]
+        with self.assertRaisesRegex(ValueError, "netlist closure"):
+            self.read()
+        worker["netlist_closure_verified_by"] = "worker"
+        worker["netlist_closure_unverified"] = [{"target": mc.OVERLAY, "unhashed_reason": "missing"}]
+        with self.assertRaisesRegex(ValueError, "netlist closure"):
+            self.read()
+        # A fresh dispatch can list a worker-read include only in the client closure.
+        del worker["netlist_closure_unverified"]
+        env["netlist_closure"].append({"target": "$PDK_ROOT/extra.spice", "sha256": None})
+        with self.assertRaisesRegex(ValueError, "unexpected netlist closure"):
+            self.read()
+
+    def test_macro_readback_qualifies_the_cell_draw(self):
+        self.report = response(self.tag, self.request, self.seeds)
+        for corner, readback in zip(self.report["corners"], (wm.OPEN, wm.FAIL), strict=True):
+            bit = next(m for m in corner["measurements"] if m["name"] == "q0_op3")
+            bit["value"] = None if readback == wm.OPEN else corner["supply_v"]["vvdd"] - bit["value"]
+        population = self.read()
+        self.assertEqual(population["counts"], {wm.PASS: 0, wm.FAIL: 0, wm.OPEN: 2})
+        for draw, readback in zip(population["draws"], (wm.OPEN, wm.FAIL), strict=True):
+            self.assertEqual(draw["readback_status"], readback)
+            self.assertIn(f"readback {readback}", draw["why"])
+            self.assertEqual([c["status"] for c in draw["cases"].values()], [wm.PASS] * 6)
+            self.assertEqual(draw["headroom_mv"], 816)
+        for binary in (True, False):
+            samples = check.yield_population(population, binary=binary)
+            self.assertEqual((samples["samples"], samples["errored"]), ([], 2))
+
     def test_controls_must_repeat_per_case_before_the_nominal_tolerance(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -257,6 +296,26 @@ class Evidence(unittest.TestCase):
 
 
 class NominalEvidence(unittest.TestCase):
+    def test_retained_nominal_uses_its_own_jobs_netlist_verification(self):
+        report = resumed_report(sharded=True)
+        env = report["environment"]
+        env["netlist_closure_scope"] = "client-at-collection"
+        first, lost, retry = env["remote"]["run"]["jobs"]
+        retry["netlist_closure_verified_by"] = "worker"
+        self.assertNotIn("netlist_closure_verified_by", lost)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nominal.json"
+            path.write_text(json.dumps(report))
+            rows = wm.fold([path], batch_only=True)
+            bad_readback = rows[report["corners"][0]["corner_id"], CLOCK]
+            self.assertEqual(check.summarize(bad_readback, nominal=True)["status"], wm.FAIL)
+            self.assertEqual(check.summarize(bad_readback)["status"], wm.OPEN)
+            self.assertEqual(rows[report["corners"][1]["corner_id"], CLOCK]["status"], wm.PASS)
+            del first["netlist_closure_verified_by"]
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "netlist closure"):
+                wm.fold([path], batch_only=True)
+
     def test_nominal_anchor_uses_only_the_requested_corner_settings(self):
         report = nominal_report("h10_l06")
         nominal, = report["corners"]
@@ -443,6 +502,42 @@ class YieldPipeline(unittest.TestCase):
             legacy = self.reduce(klt, stage, reports, [nominal], root / "legacy", 2)
             self.assertEqual(legacy["campaign"]["selection"], "unrecorded")
             self.assertEqual(legacy["points"], draws["points"])
+
+    def test_pdk_withheld_draws_preserve_the_other_shards_interval(self):
+        klt = self.collection_klt()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage, reports, out = root / "stage", root / "reports", root / "results"
+            nominal = root / "nominal.json"
+            nominal.write_text(json.dumps(nominal_report("h10_l06")))
+            mc.stage(stage, [(LABEL, CLOCK)], (16, 2, 12), SEED)
+            for kind in mc.KINDS:
+                self.collect(stage, reports, CLOCK, "h10_l06", kind, failures=range(12) if kind == "nc" else ())
+            path = reports / mc.request_stem(LABEL, CLOCK, "mm") / "report.json"
+            report = json.loads(path.read_bytes())
+            verified = report["environment"]["remote"]
+            codes = ("pdk_stamp_mismatch", "pdk_stamp_not_comparable")
+            shards = [verified]
+            for code, corner in zip(codes, report["corners"][-2:], strict=True):
+                verified["corner_ids"].remove(corner["corner_id"])
+                lose(corner, code, "PDK stamp check withheld this result")
+                corner["job_id"] = code
+                shards.append({"job_id": code, "corner_ids": [corner["corner_id"]]})
+            report["environment"]["remote"] = {"fleet": shards}
+            path.write_text(json.dumps(report))
+            point, = self.reduce(klt, stage, reports, [nominal], out, 2)["points"]
+            mm = point["populations"]["mm"]
+            self.assertEqual(mm["counts"], {wm.PASS: 14, wm.FAIL: 0, wm.OPEN: 2})
+            for draw, code in zip(mm["draws"][-2:], codes, strict=True):
+                self.assertEqual(draw["why"], f"{code}: PDK stamp check withheld this result")
+            stat, = json.loads((out / "yield-reports/yield.json").read_text())["measurements"]
+            self.assertEqual((stat["errored"], stat["yield"]["empirical"]["n"]), (2, 14))
+
+            # A diagnostic on a row with a measured value cannot bypass verification.
+            corner["measurements"][0]["value"] = 2.97
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "process_sections"):
+                check.reduce_campaign(stage, reports, [nominal])
 
     def test_all_failures_at_one_clock_preserve_draws_and_the_other_clocks_interval(self):
         klt = self.collection_klt()

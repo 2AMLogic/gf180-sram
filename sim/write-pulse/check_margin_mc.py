@@ -32,16 +32,20 @@ def expected_samples(request):
                "mismatch_seed": mismatch, "process_seed": proc, "injected": injected}
 
 
-def summarize(row):
-    """Keep the actual case verdicts and the lower bounds at publication precision."""
+def summarize(row, *, nominal=False):
+    """Keep the observer bounds and qualify cell draws with the macro readback."""
     cases = {}
     for key, case in row["cases"].items():
         result = {"status": case["status"], "why": case["why"], "floor": case["floor"]}
         if case["status"] == wm.PASS:
             result["headroom_mv"] = int(case["headroom"] // wm.MILLIVOLT)
         cases[key] = result
-    result = {"status": row["status"], "why": row["why"], "cases": cases}
-    if row["status"] == wm.PASS:
+    # The nominal row grades the macro and observers together. An isolated
+    # cell draw can enter the yield denominator only with a qualified drive.
+    readback = row.get("readback_status")
+    status = row["status"] if nominal or readback == wm.PASS else wm.OPEN
+    result = {"status": status, "why": row["why"], "readback_status": readback, "cases": cases}
+    if cases and all(c["status"] == wm.PASS for c in cases.values()):
         result["headroom_mv"] = min(c["headroom_mv"] for c in cases.values())
     return result
 
@@ -206,7 +210,7 @@ def reduce_campaign(stage, reports, nominal_reports):
     points, measurements = [], []
     for label, clock in plan["points"]:
         row = nominal[label, clock]
-        anchor = summarize(row)
+        anchor = summarize(row, nominal=True)
         populations = {}
         for kind in mc.KINDS:
             tag, req = mc.make_request(label, clock, kind, plan["counts"][kind], plan["seed"],
@@ -218,8 +222,8 @@ def reduce_campaign(stage, reports, nominal_reports):
 
         mm, nc = populations["mm"], populations["nc"]
         anchored = controls_match_nominal(populations["ctrl"]["draws"], anchor)
-        degraded = any(c["why"] == "test cell not written by the actual waveforms"
-                       for d in nc["draws"] for c in d.get("cases", {}).values())
+        # A qualified FAIL is a measured failure to write at the baseline floor.
+        degraded = nc["counts"][wm.FAIL] > 0
         reason = yield_unavailable_reason(anchored, degraded, mm, nc)
         measurement = None
         if reason is None:

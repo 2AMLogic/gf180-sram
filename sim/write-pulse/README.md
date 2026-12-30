@@ -105,7 +105,9 @@ sections and the hash of the pinned `sm141064.ngspice` library. Those sections
 load the transistor parameters from `sm141064.spice`, so the grader also
 requires that file's hash in each selection's `model_library_closure`.
 For batch runs it checks the producing job's `runner_models_lib_sha256` and
-`runner_model_library_closure`. When a resume report lists
+`runner_model_library_closure`. For each measured row, the same job must
+carry KLT's worker or receipt verification of the staged deck and all its
+includes (`netlist_closure_verified_by`). When a resume report lists
 `environment.remote.run.jobs`, each measured corner's `job_id` must name an
 observed record that lists the corner. An earlier job may also list a corner
 that it skipped. Missing producer evidence prevents credit for the report.
@@ -116,6 +118,8 @@ through `options.ngspice_init`
 a measured row must record those lines (`worker_environment.ngspice_init`).
 When KLT reports a lost shard, failed job, timeout or other recognized skip
 with no engine result or measured values, the row is OPEN with KLT's reason.
+The same rule applies when KLT withholds a worker's measurements because
+its PDK stamp differs or cannot be compared.
 A job that returned no corner IDs supplies no evidence. The grader checks
 and publishes the other workers' rows, including any measured failures.
 
@@ -232,6 +236,9 @@ partial collection, run the reduction on the reports that returned.
 when observed, and all six case verdicts for each graded draw. The recorded
 digests identify the exact report bytes used to grade both nominal and
 mismatch results. Each measured row must trace to a producing batch job.
+The macro readback qualifies the drive for each cell draw. A wrong word or
+missing bit makes the draw OPEN for yield. The record retains the readback
+verdict, each observer case and the minimum headroom when all six cases pass.
 At least two measured mismatch-off draws are required. All requested
 mismatch-off draws must agree exactly on each case at the published
 millivolt resolution. Their common result must reproduce the corrected
