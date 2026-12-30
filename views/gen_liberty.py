@@ -673,12 +673,10 @@ def check_conditions(section: str) -> None:
 
 
 def citation(record: Path) -> str:
-    """How a record is named in the coverage report, the Liberty header and
-    every diagnostic: relative to the repository root when it sits inside the
-    checkout, so the committed views are portable, and by its absolute path
-    when it is a scratch record outside it, so the checker can still follow
-    it (issue #940)."""
-    record = record.resolve()
+    """Format an already resolved record path for reports, headers and
+    diagnostics. Paths inside the checkout are relative to the repository
+    root for portability. Scratch paths outside it stay absolute so the
+    checker can follow them (issue #940)."""
     return str(record.relative_to(ROOT) if record.is_relative_to(ROOT) else record)
 
 
@@ -1157,11 +1155,10 @@ def collect(
     """``(provenance, values, missing)`` over the ratified matrix:
     `values[cid]` holds every number of a corner each required deck covers
     with a clean PASS row, `missing[cid]` the record's own text for each deck
-    any other corner lacks. Each role still resolves its own record, but one
-    both resolve to is read and split once: the transition role takes its
-    decks from the delay role's sections and validated summary, so a scratch
-    record replaced between two reads cannot give the two roles different
-    contents (#922).
+    any other corner lacks. The caller supplies resolved record paths. When
+    timing and slew select the same path, the transition role takes its decks
+    from the delay role's sections and validated summary. Both roles then
+    use the contents of a single read (#922).
     `pulse_text`, when given, is `pulse` as the caller already loaded it."""
     text = timing.read_text()
     sections = read_sections(text, timing.name)
@@ -1189,7 +1186,7 @@ def collect(
                 f"{timing.name}: reused pulse row {cid} {got} differs from {citation(pulse)} {want}"
             )
     provenance = record_provenance(text, sections, timing.name)
-    shared = (sections, summary) if timing.resolve() == slew.resolve() else None
+    shared = (sections, summary) if timing == slew else None
     slew_tables, slew_absent = collect_slew(slew, provenance, shared)
     tables = deck_tables(sections, timing.name, TIMING_DECKS)
     for deck, rows in tables.items():
