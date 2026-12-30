@@ -55,6 +55,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import NamedTuple
@@ -85,7 +86,7 @@ def hold(pin: str, edge: str) -> str:
 
 
 class Check(NamedTuple):
-    """One report: its label, commands, how to read the report, the Liberty
+    """One check: its label, commands, how to read the report, the Liberty
     table it must match, and which of that table's values (the load index).
     `optional` marks a table a corner may list as `unmeasured` instead of
     carrying: the check is then that OpenSTA reports none. Checks of one
@@ -105,16 +106,6 @@ def report_id(scene: str, index: int, check: Check) -> str:
     """The id of the transcript block that `check`, the `index`th of `scene`,
     reads."""
     return f"{scene}|{check.report or index}"
-
-
-def to_q(edge: tuple[str, str], load: str | None, slew: bool = False) -> list[str]:
-    """The commands of one read-mode Q report at `edge` (`(rise, max)` or
-    `(fall, min)`): `set_load` first when a load is given, then the path
-    report -- with the slew column when the check reads the slew OpenSTA
-    propagates to the port."""
-    return ([f"set_load {load} [get_ports Q]"] if load else []) + [
-        f"report_checks -path_delay {edge[1]} -{edge[0]}_to [get_ports {{Q[0]}}]{' -fields {slew}' if slew else ''}"
-    ]
 
 
 def timing_check(
@@ -151,18 +142,28 @@ Q_RISE, Q_FALL, Q_SLEW_RISE, Q_SLEW_FALL = (
     ("Q", "rising_edge", READ, "rise_transition"),
     ("Q", "rising_edge", READ, "fall_transition"),
 )
+Q_RISE_PATH = "report_checks -path_delay max -rise_to [get_ports {Q[0]}]"
+Q_FALL_PATH = "report_checks -path_delay min -fall_to [get_ports {Q[0]}]"
 # The two ordered Q loads (pF), matching the coverage values' load index.
 Q_LOADS = [("20 fF", "0.020"), ("100 fF", "0.100")]
-Q_ARRIVALS = [
-    check
-    for index, (label, load) in enumerate(Q_LOADS)
-    for check in (
-        Check(f"Q rise at {label}", to_q(("rise", "max"), load), ARRIVAL, Q_RISE, index),
-        Check(f"Q fall at {label}", to_q(("fall", "min"), None), ARRIVAL, Q_FALL, index),
-        Check(f"Q rise slew at {label}", to_q(("rise", "max"), None, slew=True), SLEW_RISE, Q_SLEW_RISE, index),
-        Check(f"Q fall slew at {label}", to_q(("fall", "min"), None, slew=True), SLEW_FALL, Q_SLEW_FALL, index),
-    )
-]
+
+
+def q_checks() -> Iterator[Check]:
+    """Read the arrival and port slew from the same path at each edge and load."""
+    for index, (label, load) in enumerate(Q_LOADS):
+        rise = [f"set_load {load} [get_ports Q]", Q_RISE_PATH + " -fields {slew}"]
+        fall = [Q_FALL_PATH + " -fields {slew}"]
+        rise_id, fall_id = f"q_rise_{load}", f"q_fall_{load}"
+        yield Check(f"Q rise at {label}", rise, ARRIVAL, Q_RISE, index, report=rise_id)
+        yield Check(f"Q fall at {label}", fall, ARRIVAL, Q_FALL, index, report=fall_id)
+        yield Check(
+            f"Q rise slew at {label}", rise, SLEW_RISE, Q_SLEW_RISE, index, report=rise_id
+        )
+        yield Check(
+            f"Q fall slew at {label}", fall, SLEW_FALL, Q_SLEW_FALL, index, report=fall_id
+        )
+
+
 SCENES = [
     (
         "read",
@@ -172,7 +173,7 @@ SCENES = [
             timing_check("A setup fall", "A[1]", "fall", "setup", READ),
             timing_check("A hold rise", "A[3]", "rise", "hold", READ),
             timing_check("A hold fall", "A[7]", "fall", "hold", READ),
-            *Q_ARRIVALS,
+            *q_checks(),
             Check(
                 "D has no setup check in read mode",
                 [setup("D[0]", "rise")],
@@ -246,7 +247,7 @@ SCENES = [
             ),
             Check(
                 "Q has no arc in write mode",
-                to_q(("rise", "max"), None),
+                [Q_RISE_PATH],
                 ABSENT,
                 None,
             ),
