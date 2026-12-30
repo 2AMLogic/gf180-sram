@@ -952,7 +952,7 @@ class CommittedRoute(unittest.TestCase):
         run = self.dir / "place-and-route"
         run.mkdir()
         gds = run / "sram_256x32_wrap.gds"
-        # longer than two of sha256()'s 1 MiB blocks, with a partial last one
+        # longer than two of the 1 MiB blocks sha256() reads in, with a partial last one
         gds.write_bytes(bytes(range(256)) * 8193)
         lateral = self.dir / "lateral.json"
         lateral.write_text(json.dumps(self.record["lateral_clearance"]))
