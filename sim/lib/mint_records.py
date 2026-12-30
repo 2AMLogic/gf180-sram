@@ -99,10 +99,6 @@ def _rel(path: Path, repo_root: Path = REPO_ROOT) -> str:
     return str(Path(path).resolve().relative_to(Path(repo_root).resolve()))
 
 
-def _load(json_path: Path) -> dict:
-    return json.loads(Path(json_path).read_text(encoding="utf-8"))
-
-
 # --------------------------------------------------------------------------
 # Monte Carlo records
 # --------------------------------------------------------------------------
@@ -424,8 +420,8 @@ def _check_infra_accounted(request: dict, reduced: dict) -> list[dict]:
 def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str,
             record_id: str | None = None, repo_root: Path = REPO_ROOT,
             now: datetime | None = None, klt_bin: str | None = None) -> Path:
-    request = _load(request_path)
-    reduced = _load(reduced_path)
+    request = json.loads(Path(request_path).read_text(encoding="utf-8"))
+    reduced = json.loads(Path(reduced_path).read_text(encoding="utf-8"))
     meta = request.get("x_gf180_sram_adapter") or {}
     if meta.get("campaign") != "monte-carlo" or meta.get("family") != family:
         raise SystemExit(f"request is not a Monte Carlo request for {family!r}")
