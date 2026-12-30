@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the macro's band rail bounds (issue #821).
+"""Tests for the macro's supply lookups (issues #821 and #1329).
 
 ``layout/macro/generate.py`` wires each supply rail of the io and the
 precharge band to its trunk (a Metal1 bar and a Via1 onto the Metal2 trunk)
@@ -17,6 +17,8 @@ blocks, with no PDK:
   each, so the trunk bars on both sides and the seam bridges on both sides
   read one set of bounds. ``rail_at_edge`` is local to ``wire_macro``, so
   its calls are counted through a profile hook, not the module namespace.
+* VDD and VSS share one recursive read of each slice's Metal1 and each
+  decoder or control block's Metal2.
 
 Loading ``layout/macro/generate.py`` needs ``klayout``, which it imports at
 module level; without it every test here is skipped. Run it under the
@@ -35,6 +37,7 @@ import os
 import sys
 import unittest
 from collections import Counter
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
@@ -75,6 +78,26 @@ def rail_lookups() -> Counter:
 class RailBounds(unittest.TestCase):
     def test_each_slice_and_supply_is_looked_up_once_per_build(self):
         self.assertEqual(rail_lookups(), ONCE_PER_SLICE_AND_SUPPLY)
+
+    def test_reads_each_supply_source_layer_once_per_build(self):
+        reads = Counter()
+        begin_shapes_rec = gen.kdb.Cell.begin_shapes_rec
+
+        def count_read(cell, layer_index):
+            layer = cell.layout().get_info(layer_index)
+            reads[cell.name, (layer.layer, layer.datatype)] += 1
+            return begin_shapes_rec(cell, layer_index)
+
+        with (
+            mock.patch.object(gen.kdb.Cell, "begin_shapes_rec", count_read),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            gen.build()
+
+        for block, layer in (("io_slice", gen.L_M1), ("precharge_slice", gen.L_M1),
+                             ("row_path", gen.L_M2), ("sram_ctrl", gen.L_M2), ("col_decode", gen.L_M2)):
+            with self.subTest(block=block, layer=layer):
+                self.assertEqual(reads[block, layer], 1)
 
 
 if __name__ == "__main__":
