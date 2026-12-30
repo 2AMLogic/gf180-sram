@@ -32,10 +32,10 @@
 #     branch), and each `--native` form reaching its native sub-branch
 #     (`0n.`; `0mn.` for `--macro --native`, section 9), with GF180_PDK_PATH
 #     pointed at a nonexistent dir so sim/lib/pdk_env.sh refuses the install
-#     check right after the banner — deterministic, no PDK needed. Section 7
-#     reads the
-#     call log this mode leaves for the DRC summaries' --print and any
-#     read-only `status` call (issue #661). Section 8 pins tool selection:
+#     check right after the banner — deterministic, no PDK needed. Sections
+#     7–9 check the destinations and --print arguments on each DRC write,
+#     including native writes against a fixture PDK (issues #661, #1220).
+#     Section 8 pins tool selection:
 #     the --macro block's LVS alone reaches klt through uvx at the released
 #     package in layout/macro/klt-version (issues #665, #835), and every other
 #     uvx call still selects klt through the T1 pin in signoff/klt-version --
@@ -70,7 +70,7 @@ REPO_ROOT="$(cd "$TEST_DIR/../../.." && pwd)"
 source "$TEST_DIR/fixture-dir.sh"
 
 # make_stubs <dir> — build the stub set under <dir>/bin. One stub under
-# four names. It never touches the filesystem beyond the call log —
+# four names. It never touches the filesystem beyond the test logs —
 # that is what makes a played-through run safe.
 make_stubs() {
     mkdir -p "$1/bin"
@@ -78,6 +78,20 @@ make_stubs() {
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$STUB_LOG"
 if [[ -n "${STUB_FAIL_CALL:-}" && "${0##*/} $*" == "$STUB_FAIL_CALL" ]]; then exit "${STUB_FAIL_CALL_RC:-1}"; fi
+# Record one row per DRC write, even when --print is absent. Read the
+# template as one argument so an unquoted, word-split summary fails too.
+if [[ -n ${DRC_LOG:-} && ${0##*/} == python3 && ${1:-} == */commit_report.py &&
+      ${2:-} == commit && ${4:-} == layout/reports/drc-* ]]; then
+    {
+        printf '%s' "$4"
+        shift 4
+        while (( $# )); do
+            if [[ $1 == --print ]]; then printf '\t%s' "${2:-}"; fi
+            shift
+        done
+        printf '\n'
+    } >> "$DRC_LOG"
+fi
 exit "${STUB_EXIT:-1}"
 STUB
     chmod +x "$1/bin/stub"
@@ -104,7 +118,8 @@ run_gen() {
     local mode="$1" rc=0
     shift
     : > "$CALL_LOG"
-    STUB_LOG="$CALL_LOG" \
+    : > "$FX/drc-writes"
+    STUB_LOG="$CALL_LOG" DRC_LOG="$FX/drc-writes" \
     STUB_EXIT="$([ "$mode" = pt ] && echo 0 || echo 1)" \
     PATH="$FX/bin:$PATH" \
     "$GEN" "$@" >"$FX/out" 2>"$FX/err" || rc=$?
@@ -263,36 +278,41 @@ else
 fi
 
 echo "=== 7. DRC summaries print from the write itself: no read-only status call (pass-through stubs) ==="
-while read -r mode reports; do
-    run_gen pt "$mode"
+# Compare the complete sequence. A missing, additional or duplicate write
+# changes a row, as does a summary attached to the wrong destination.
+check_drc_writes() {
+    local mode="$1" report label summary
+    shift
     if [ "$RC" -ne 0 ]; then
-        fail "$mode pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
-        continue
+        fail "$mode pass-through — rc $RC, want 0"
+        return
     fi
-    bad=0
-    for report in $reports; do
-        writes="$(grep -cE "commit_report\.py commit \S+ $report " "$CALL_LOG" || true)"
-        if [ "$writes" -ne 1 ]; then
-            fail "$mode — $report written $writes time(s), want 1"
-            bad=1
-        elif ! grep -E "commit_report\.py commit \S+ $report " "$CALL_LOG" | grep -qF ' --print '; then
-            fail "$mode — the $report write carries no --print"
-            bad=1
+    for report in "$@"; do
+        label="$report"
+        case "$report" in drc-bitcell|drc-array) label=status ;; esac
+        summary="$label: {status} | violations: {violation_count}"
+        if [[ $report == drc-native-macro ]]; then
+            summary+=' | rule categories: {coverage_assertion[observed]}/{coverage_assertion[expected]}'
         fi
-    done
-    reads="$(grep -cF 'commit_report.py status ' "$CALL_LOG" || true)"
-    if [ "$reads" -ne 0 ]; then
-        fail "$mode — $reads read-only commit_report.py status call(s), want 0"
-        bad=1
+        printf 'layout/reports/%s.json\t%s\n' "$report" "$summary"
+    done > "$FX/expected-drc"
+    if ! diff -u "$FX/expected-drc" "$FX/drc-writes"; then
+        fail "$mode — DRC destinations or write-time summaries differ"
+    elif grep -qF 'commit_report.py status ' "$CALL_LOG"; then
+        fail "$mode — unexpected read-only status call"
+    else
+        pass "$mode — every expected DRC report written once with its own summary"
     fi
-    if [ "$bad" -eq 0 ]; then
-        pass "$mode — every DRC write prints its own summary; 0 read-only status calls"
-    fi
-done <<'EOF'
---row-path layout/reports/drc-row-path.json
---control layout/reports/drc-sram-ctrl.json layout/reports/drc-col-decode.json
---column-path layout/reports/drc-column-precharge-slice.json layout/reports/drc-column-io-slice.json layout/reports/drc-column-band.json layout/reports/drc-column-abut.json
-EOF
+}
+row_reports=(drc-row-path)
+control_reports=(drc-sram-ctrl drc-col-decode)
+column_reports=(drc-column-precharge-slice drc-column-io-slice drc-column-band drc-column-abut)
+run_gen pt --row-path
+check_drc_writes --row-path "${row_reports[@]}"
+run_gen pt --control
+check_drc_writes --control "${control_reports[@]}"
+run_gen pt --column-path
+check_drc_writes --column-path "${column_reports[@]}"
 
 echo "=== 8. tool selection: the macro LVS alone runs at its own klt pin; every other uvx keeps the T1 pin (pass-through stubs) ==="
 # layout/macro/lvs.sh is the --macro block's LVS (issue #665): one `klt lvs`
@@ -329,6 +349,14 @@ else
     pass "--macro — one klt lvs through uvx at layout/macro/klt-version; no standalone macro extract; one klt erc at the T1 pin"
 fi
 run_gen pt
+check_drc_writes "full run" "${row_reports[@]}" "${control_reports[@]}" "${column_reports[@]}" \
+    drc-bitcell drc-array drc-array-64x128 drc-macro
+ARRAY64_DRC="uvx --from $T1_PIN --with klayout==0.30.12 klt drc --deck gf180mcu --format json layout/sram_64x128/sram_64x128_array.gds"
+if [[ $(grep -cxF -- "$ARRAY64_DRC" "$CALL_LOG" || true) == 1 ]]; then
+    pass "full run — the 64 x 128 array DRC uses the pinned klt and KLayout"
+else
+    fail "full run — expected one pinned 64 x 128 array DRC call"
+fi
 OTHER_UVX="$(grep -E '^uvx ' "$CALL_LOG" | grep -cvF -- 'lvs-macro-request.json' || true)"
 OTHER_PINNED="$(grep -E '^uvx ' "$CALL_LOG" | grep -vF -- 'lvs-macro-request.json' | grep -cF -- "$T1_PIN" || true)"
 if [ "$RC" -ne 0 ]; then
@@ -339,7 +367,7 @@ else
     pass "full run — all $OTHER_UVX uvx call(s) outside the macro LVS still select $T1_PIN"
 fi
 
-echo "=== 9. --macro --native reaches its native sub-branch at the T1 pin (pass-through stubs) ==="
+echo "=== 9. native DRC writes and macro deck selection (pass-through stubs) ==="
 # Issue #849: the 0mn. block runs the pinned PDK tree's own deck through
 # `uvx --from klayout-tools==<signoff/klt-version> --with klayout==0.30.12
 # klt drc --engine klayout --deck-file <pdk>/libs.tech/klayout/tech/drc/
@@ -357,29 +385,28 @@ mkdir -p "$FAKE_PDK/libs.tech/ngspice" "$FAKE_PDK/libs.tech/klayout/tech/drc"
 : > "$FAKE_PDK/libs.tech/ngspice/sm141064.ngspice"
 : > "$FAKE_PDK/libs.tech/ngspice/design.ngspice"
 : > "$FAKE_PDK/libs.tech/klayout/tech/drc/gf180mcu.drc"
+: > "$FAKE_PDK/libs.tech/klayout/tech/drc/run_drc.py"
 printf 'open_pdks %s\n' "$PIN" > "$FAKE_PDK/SOURCES"
+GF180_PDK_PATH="$FAKE_PDK" run_gen pt --column-path --native
+check_drc_writes "--column-path --native" "${column_reports[@]}" \
+    drc-native-column-precharge-slice drc-native-column-io-slice drc-native-column-abut
 NATIVE_PIN="uvx --from klayout-tools==$(cat "$REPO_ROOT/signoff/klt-version") --with klayout==0.30.12 klt drc --engine klayout --deck-file $FAKE_PDK/libs.tech/klayout/tech/drc/gf180mcu.drc "
-: > "$CALL_LOG"
-rc=0
-STUB_LOG="$CALL_LOG" STUB_EXIT=0 PATH="$FX/bin:$PATH" GF180_PDK_PATH="$FAKE_PDK" \
-    "$GEN" --macro --native >"$FX/out" 2>"$FX/err" || rc=$?
+GF180_PDK_PATH="$FAKE_PDK" run_gen pt --macro --native
+check_drc_writes "--macro --native" drc-macro drc-native-macro
 GOT="$(keys_line "$FX/out")"
 NATIVE_CALLS="$(grep -cF -- "$NATIVE_PIN" "$CALL_LOG" || true)"
 WANT_N="$(sed -n '/^  "coverage_assertion": {/,/^  }/ s/^ *"expected": \([0-9][0-9]*\),$/\1/p' "$REPO_ROOT/layout/reports/drc-native-macro.json" | head -n 1)"
 NATIVE_N="$(grep -F -- "$NATIVE_PIN" "$CALL_LOG" | sed -n 's/.*--expect-rule-categories \([0-9][0-9]*\) .*/\1/p' | head -n 1)"
-WRITES="$(grep -cE 'commit_report\.py commit \S+ layout/reports/drc-native-macro\.json ' "$CALL_LOG" || true)"
-if [ "$rc" -ne 0 ]; then
-    fail "--macro --native pass-through — rc $rc, want 0 (stubs succeed, nothing to write)"
+if [ "$RC" -ne 0 ]; then
+    fail "--macro --native pass-through — rc $RC, want 0 (stubs succeed, nothing to write)"
 elif [ "$GOT" != "0m. 0me. 0mn." ]; then
     fail "--macro --native — stage banners '$GOT', want '0m. 0me. 0mn.'"
 elif [ "$NATIVE_CALLS" != 1 ]; then
     fail "--macro --native — $NATIVE_CALLS native klt drc call(s) at the T1 pin over the resolved PDK's deck; want 1"
 elif [ -z "$WANT_N" ] || [ "$NATIVE_N" != "$WANT_N" ]; then
     fail "--macro --native — asserts '$NATIVE_N' rule categories; the committed drc-native-macro.json recorded '$WANT_N'"
-elif [ "$WRITES" != 1 ] || ! grep -E 'commit_report\.py commit \S+ layout/reports/drc-native-macro\.json ' "$CALL_LOG" | grep -qF ' --print '; then
-    fail "--macro --native — drc-native-macro.json written $WRITES time(s) through commit_report with a --print; want 1"
 else
-    pass "--macro --native — one klt drc at the T1 pin over the resolved PDK's deck, asserting the committed report's $WANT_N categories; one --print commit"
+    pass "--macro --native — one klt drc at the T1 pin over the resolved PDK's deck, asserting the committed report's $WANT_N categories"
 fi
 : > "$CALL_LOG"
 rc=0

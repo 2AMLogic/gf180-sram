@@ -83,6 +83,19 @@ commit_report() {
   python3 "$REPORT_PY" commit "$1" "$2" --root "$ROOT" --work "$WORK" "${@:3}"
 }
 
+# --- the curated-deck DRC report every host-klt caller shares (issue #1220) --
+#   run_host_drc <gds> <scratch-tag> <report-basename> <summary-label> [writer-arg...]
+# runs the host `klt drc`, then commits $OUT/<report-basename>.json and prints
+# "<summary-label>: {status} | violations: N". Any further arguments go to
+# commit_report (the abutment's `--set file=...`). The 64 x 128 array (0a, a
+# released klt through uvx) and the native-deck runs are not callers.
+run_host_drc() {
+  local gds="$1" tag="$2" name="$3" label="$4"
+  klt drc --deck gf180mcu --format json "$gds" > "$WORK/drc-$tag-raw.json"
+  commit_report "$WORK/drc-$tag-raw.json" "$OUT/$name.json" "${@:5}" \
+    --print "$label"': {status} | violations: {violation_count}'
+}
+
 # --- the flat-block sequence five cells share (issue #500) -------------------
 # row_path, sram_ctrl, col_decode, precharge_slice, io_slice: flat single-top
 # cells all checked the same way -- curated-deck DRC, extract, then LVS inline
@@ -95,9 +108,7 @@ commit_report() {
 # `netlist_path` basenames (`$cell.spice`) unchanged.
 run_flat_block() {
   local gds="$1" cell="$2" prefix="$3"
-  klt drc --deck gf180mcu --format json "$gds" > "$WORK/drc-$cell-raw.json"
-  commit_report "$WORK/drc-$cell-raw.json" "$OUT/drc-$prefix.json" \
-    --print "drc-$prefix: {status} | violations: {violation_count}"
+  run_host_drc "$gds" "$cell" "drc-$prefix" "drc-$prefix"
   klt extract --deck gf180mcu --format json "$gds" -o "$WORK/$cell.spice" > "$WORK/extract-$cell-raw.json"
   commit_report "$WORK/extract-$cell-raw.json" "$OUT/extract-$prefix.json"
   flat_block_lvs_request "$gds" "$cell" > "$WORK/lvs-$cell-request.json"
@@ -198,9 +209,7 @@ MACRO_REF=design/netlist/sram_256x32.spice
 MACRO_LVS_NOTE='layout input is the committed layout/macro/sram_256x32.gds, compared as it is: environment.layout_sha256 and provenance.input.content_hash are its sha256 (the hash drc-macro.json and extract-macro.json record). `macro-with-stub.spice`, the reference, is design/netlist/sram_256x32.spice (sha256 __SHA256__) with .subckt bitcell_6t replaced by a pin-only stub at its 8,192 calls, so environment.reference_sha256 hashes the scratch copy, not the committed netlist. The five bitcell pin texts the array generator suppresses are declared to klt (abstract_cell_pins) at the cell-local positions of layout/bitcell/sram_bitcell_6t.gds, whose drawing layout/macro/lvs_inputs.py asserts identical to the macro leaf; klt draws them in memory, so the file on disk is the one hashed. The 8,192 bitcells are black boxes here (abstracted_cells): their 49,152 transistors are compared once, by lvs-bitcell.json. The 109 pins are anchored by name (top_level_pin_anchoring) and derived_net_anchors.pairs are the net pairs klt derived inside the compare (options.derive_net_anchors); the `$<id>` layout names belong to this one extraction. Minted with the released klt layout/macro/klt-version names (provenance.klt_version, provenance.klt_reinstall_spec) through layout/macro/lvs.sh. Regenerate via layout/reports/generate.sh --macro.'
 run_macro() {
 hr "0m. macro (issues #326, #247): DRC, extract, LVS"
-klt drc --deck gf180mcu --format json "$MACRO_GDS" > "$WORK/drc-macro-raw.json"
-commit_report "$WORK/drc-macro-raw.json" "$OUT/drc-macro.json" \
-  --print 'drc-macro: {status} | violations: {violation_count}'
+run_host_drc "$MACRO_GDS" macro drc-macro drc-macro
 # Every transistor of the committed GDS, bitcells included (~2 min): the one
 # macro report whose input hash is the committed file's own.
 klt extract --deck gf180mcu --format json "$MACRO_GDS" -o "$WORK/macro-flat.spice" \
@@ -349,14 +358,10 @@ for cell in precharge_slice io_slice; do
   name="${cell//_/-}"
   run_flat_block "$COLUMN_DIR/$cell.gds" "$cell" "column-$name"
 done
-klt drc --deck gf180mcu --format json "$COLUMN_DIR/column_band.gds" > "$WORK/drc-column-band-raw.json"
-commit_report "$WORK/drc-column-band-raw.json" "$OUT/drc-column-band.json" \
-  --print 'drc-column-band: {status} | violations: {violation_count}'
+run_host_drc "$COLUMN_DIR/column_band.gds" column-band drc-column-band drc-column-band
 uv run --with klayout python3 "$COLUMN_DIR/generate.py" --abut layout/sram_64x128/sram_64x128_array.gds -o "$WORK/column_abut.gds"
-klt drc --deck gf180mcu --format json "$WORK/column_abut.gds" > "$WORK/drc-column-abut-raw.json"
-commit_report "$WORK/drc-column-abut-raw.json" "$OUT/drc-column-abut.json" \
-  --set "file=$ABUT_FILE_NOTE" \
-  --print "drc-column-abut: {status} | violations: {violation_count}"
+run_host_drc "$WORK/column_abut.gds" column-abut drc-column-abut drc-column-abut \
+  --set "file=$ABUT_FILE_NOTE"
 if [ "${1:-}" = "--native" ]; then
   # The PDK's own native KLayout deck (all FEOL+BEOL rule tables), driven by
   # `klt drc --engine klayout`. Needs a gf180mcuD install (`klt pdk find`) and
@@ -433,14 +438,10 @@ hr "5. ERC: array supply + tie read vs erc-supply-spec.json (klt erc, T1 item 11
 
 run_core_and_erc() {
 hr "1. DRC: bitcell (klt drc --deck gf180mcu)"
-klt drc --deck gf180mcu --format json "$BITCELL_GDS" > "$WORK/drc-bitcell-raw.json"
-commit_report "$WORK/drc-bitcell-raw.json" "$OUT/drc-bitcell.json" \
-  --print 'status: {status} | violations: {violation_count}'
+run_host_drc "$BITCELL_GDS" bitcell drc-bitcell status
 
 hr "2. DRC: full 256x32 array (klt drc --deck gf180mcu, ~30-60s)"
-klt drc --deck gf180mcu --format json "$ARRAY_GDS" > "$WORK/drc-array-raw.json"
-commit_report "$WORK/drc-array-raw.json" "$OUT/drc-array.json" \
-  --print 'status: {status} | violations: {violation_count}'
+run_host_drc "$ARRAY_GDS" array drc-array status
 
 hr "3. Extract + LVS: bitcell vs $BITCELL_REF"
 klt extract --deck gf180mcu --format json "$BITCELL_GDS" -o "$WORK/bitcell.spice" > "$WORK/extract-bitcell-raw.json"
