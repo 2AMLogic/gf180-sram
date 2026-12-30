@@ -69,6 +69,14 @@ def recorded_pairs(record=MIN_PULSE_RECORD) -> dict:
     return pairs
 
 
+def unit_labels(request: dict) -> list[str]:
+    """Labels of a request's `corners.units`, in request order."""
+    return [
+        report_label(u["process"]["name"], u["supply_v"]["vvdd"], u["temperature_c"])
+        for u in request["corners"]["units"]
+    ]
+
+
 def vclk(body: str) -> str:
     return next(l for l in body.splitlines() if l.startswith("V1CLK "))
 
@@ -104,20 +112,22 @@ class StatedPairTest(unittest.TestCase):
         for load in self.LOADS:
             pairs = pattern.recorded_pairs(load)
             labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
-            seen = []
             for label in labels:
-                tag = pulse.variant_tag(*pairs[label])
-                self.assertIn(tag, pattern.PAIRS, (load, label))
-                if tag != pattern.ENVELOPE:
-                    seen.append(label)
-                    self.assertIn(label, pattern.stated_corners(tag, load), (load, label))
-            self.assertEqual(sorted(seen), sorted(set(seen)))
-            self.assertEqual(len(seen), 26, load)
-            self.assertEqual(pattern.stated_corners(pattern.ENVELOPE, load), ["ss/2.970V/125C"])  # its one tight corner; its request runs all 27
+                self.assertIn(pulse.variant_tag(*pairs[label]), pattern.PAIRS, (load, label))
+            recorded = recorded_pairs(REPO / pattern.PULSE_RECORDS[load])
+            seen = []
             for tag, (high, low) in pattern.PAIRS.items():
                 self.assertEqual(tag, pulse.variant_tag(high, low))
-                for label in pattern.stated_corners(tag, load):
-                    self.assertEqual(pairs[label], (high, low))
+                stated = [label for label in labels if recorded[label] == (high, low)]
+                got = unit_labels(pattern.request(tag, load))
+                if tag == pattern.ENVELOPE:
+                    self.assertEqual(stated, ["ss/2.970V/125C"])  # its one tight corner; its request runs all 27
+                    self.assertEqual(got, labels, load)
+                else:
+                    self.assertEqual(got, stated, (load, tag))
+                    seen += got
+            self.assertEqual(sorted(seen), sorted(set(seen)))
+            self.assertEqual(len(seen), 26, load)
 
     def test_requests_carry_the_stated_corners(self):
         for load in self.LOADS:
@@ -139,8 +149,9 @@ class StatedPairTest(unittest.TestCase):
             pairs = pattern.recorded_pairs("20ff")
             self.assertIsNone(pairs[rows[0][0]])
             self.assertEqual(pairs[rows[1][0]], (6.0, 4.0))
-            self.assertNotIn(rows[0][0], pattern.stated_corners("h06_l04"))
-            self.assertEqual(len(pattern.request("h06_l04")["corners"]["units"]), 26)  # the other 26 corners all state (6, 4) here
+            got = unit_labels(pattern.request("h06_l04"))
+            self.assertNotIn(rows[0][0], got)
+            self.assertEqual(got, [row[0] for row in rows[1:]])  # the other 26 corners all state (6, 4) here
 
 
 class ScheduleTest(unittest.TestCase):
