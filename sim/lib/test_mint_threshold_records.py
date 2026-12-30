@@ -194,10 +194,8 @@ def test_helpers():
     check("touching intervals", not mt.intervals_disjoint({"upper": 0.25}, {"lower": 0.25}))
     row = {"name": "tt_25c_3.30v", "n_samples": 3, "excluded": {"errored": 2}, "fit": None, "goodness_of_fit": {"p_value": 0.0}}
     report = {"corners": [row, dict(row, fit=_fit(0.99, 0.09), goodness_of_fit={"p_value": 0.9})]}
-    check(
-        "first matching report row",
-        mt.report_row(report, "tt_25c_3.30v") is row and mt.report_row(report, "ss_125c_3.63v") is None,
-    )
+    index = mt.report_rows(report)
+    check("first matching report row", index.get("tt_25c_3.30v") is row and index.get("ss_125c_3.63v") is None)
     check("absent row", mt.fit_cells(None) == (None, None, None) and mt.gof_p(None) is None)
     check("present row with an empty fit", mt.fit_cells(row) == ({}, 3, 2))
     check("zero and absent p-values", mt.gof_p(row) == 0 and mt.gof_p({"name": "tt_25c_3.30v"}) is None)
