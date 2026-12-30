@@ -873,6 +873,46 @@ class GeneratorTest(Scratch):
         self.assertNotEqual(said.returncode, 0)
         self.assertIn("does not state exactly one known bit-line load", said.stdout + said.stderr)
 
+    def test_the_selected_pulse_record_is_read_once(self):
+        """Widths, load statement and cross-check eligibility come from one
+        read of the selected record (issue #1128), which also serves the
+        layout role when the selection resolves to that record. The canonical
+        record is opened once: as the selection, or to compare an override."""
+        copy = self.tmp / "copy.md"
+        copy.write_bytes(PULSE.read_bytes())
+        changed = self.rewritten(PULSE, [("Functional only:", "Functional checks only:")])
+        link = self.tmp / "link.md"
+        link.symlink_to(PULSE_LAYOUT)
+        canonical, layout = PULSE.resolve(), PULSE_LAYOUT.resolve()
+        for record in (PULSE, copy, changed, link):
+            watched = {record.resolve(), canonical, layout}
+            with self.subTest(record=record.name):
+                with read_opens(lambda p: p.resolve() in watched) as opens:
+                    gl.generate_views(
+                        self.tmp / "out", TIMING, record, SLEW,
+                        ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF,
+                    )
+                self.assertCountEqual([p.resolve() for p in opens], watched)
+
+    def test_a_replaced_pulse_record_cannot_split_widths_from_load(self):
+        """A record replaced after it is first opened, by one that differs
+        only in its load statement, does not relabel the rows already read."""
+        record = (self.tmp / "replaced.md").resolve()
+        record.write_bytes(PULSE.read_bytes())
+        (stand_in, stand_in_name), (layout, _) = gl._PULSE_LOADS
+        replacement = self.rewritten(PULSE, [(stand_in, layout)]).read_bytes()
+        out = self.tmp / "out"
+        with read_opens(lambda p: p == record, (record, replacement)):
+            gl.generate_views(
+                out, TIMING, record, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+            )
+        names = sorted((out / gl.LIB_SUBDIR).glob("*.lib"))
+        self.assertEqual(len(names), 27)
+        for path in names:
+            header = decoded_header(path.read_text(encoding="ascii"))
+            self.assertIn(f"they come from the sweep at {stand_in_name} for", header)
+            self.assertIn("A cross-check, not their source", header)
+
     def test_output_is_deterministic_and_fresh(self):
         out = self.gen()
         self.assertEqual(fresh(out, TIMING, PULSE), [])

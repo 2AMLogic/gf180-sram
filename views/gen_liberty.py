@@ -702,7 +702,7 @@ _PULSE_MIN = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 _PULSE_MAP = re.compile(r"^(?:\d+:[PF] )*\d+:[PF]$")
 
 
-def parse_pulse(path: Path) -> dict[str, dict]:
+def parse_pulse(path: Path, text: str | None = None) -> dict[str, dict]:
     """The pulse sweep's per-corner minimum CLK high/low widths, joined to the
     ratified matrix by numeric axes at millivolt precision (#585): the rows
     must be exactly the matrix, each once, each map monotonic and consistent
@@ -711,13 +711,14 @@ def parse_pulse(path: Path) -> dict[str, dict]:
     which resolves every row and orders the missing-row report (#603). The
     rows are the record's ``Result`` table under its pulse header
     (:func:`record_markdown.pulse_result_rows`), the ones the timing
-    renderer's reuse table is held to."""
+    renderer's reuse table is held to. `text`, when given, is the record as
+    already loaded, and `path` only names it."""
     label = citation(path)
     out: dict[str, dict] = {}
     corner_of = {
         (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
     }
-    for row in pulse_result_rows(path, label):
+    for row in pulse_result_rows(path, label, text):
         where = f"{label}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:
@@ -870,19 +871,21 @@ _PULSE_LOADS = (
 )
 
 
-def pulse_load(path: Path) -> tuple[str, bool]:
-    """``(load, cross_checked)`` of the selected pulse record (issue #1095):
+def pulse_load(path: Path, data: bytes) -> tuple[str, bool]:
+    """``(load, cross_checked)`` of the selected pulse record (issue #1095),
+    from `data`, the bytes its rows were read from (`path`, resolved, names
+    it and is not opened again):
     the bit-line load its own text states, and whether the layout-load
     cross-check :data:`record_markdown.PULSE_RECORD_LAYOUT` applies to it.
     That comparison was made against :data:`record_markdown.PULSE_RECORD`
     only, so it applies to that record's bytes, under any name, and to no
     other. A record stating neither load, or both, fails the run."""
-    data = path.read_bytes()
     text = data.decode()
     loads = [load for statement, load in _PULSE_LOADS if statement in text]
     if len(loads) != 1:
         raise RecordError(f"{citation(path)}: does not state exactly one known bit-line load")
-    return loads[0], data == (ROOT / PULSE_RECORD).read_bytes()
+    canonical = (ROOT / PULSE_RECORD).resolve()
+    return loads[0], path == canonical or data == canonical.read_bytes()
 
 
 def parse_pulse_reuse(section: str) -> dict[str, tuple[str, str, str, str]]:
@@ -1127,14 +1130,17 @@ def collect_slew(
     return tables, absent
 
 
-def collect(timing: Path, pulse: Path, slew: Path) -> tuple[dict, dict, dict]:
+def collect(
+    timing: Path, pulse: Path, slew: Path, pulse_text: str | None = None
+) -> tuple[dict, dict, dict]:
     """``(provenance, values, missing)`` over the ratified matrix:
     `values[cid]` holds every number of a corner each required deck covers
     with a clean PASS row, `missing[cid]` the record's own text for each deck
     any other corner lacks. Each role still resolves its own record, but one
     both resolve to is read and split once: the transition role takes its
     decks from the delay role's text, so a scratch record replaced between
-    two reads cannot give the two roles different contents (#922)."""
+    two reads cannot give the two roles different contents (#922).
+    `pulse_text`, when given, is `pulse` as the caller already loaded it."""
     text = timing.read_text()
     sections = read_sections(text, timing.name)
     for name in (
@@ -1148,7 +1154,7 @@ def collect(timing: Path, pulse: Path, slew: Path) -> tuple[dict, dict, dict]:
     summary = parse_summary(sections[SUMMARY_SECTION])
     check_conditions(sections[CONDITIONS_SECTION])
     check_exercised(sections[EXERCISED_SECTION])
-    widths = parse_pulse(pulse)
+    widths = parse_pulse(pulse, pulse_text)
     for cid, got in parse_pulse_reuse(sections[PULSE_REUSE_SECTION]).items():
         want = (
             widths[cid]["high"]["record"],
@@ -1718,12 +1724,19 @@ def generate_views(
     characterization records are resolved once (:func:`resolve_records`):
     each is read from that path and cited by it, and the coverage report's
     `sources` is the one set of citations every Liberty header is written
-    from (issue #940)."""
+    from (issue #940). The pulse sweep is loaded once (#1128): its widths,
+    the header's load statement and the cross-check's eligibility all come
+    from those bytes, as does the layout role when it is the same file."""
     interface = interface_mapping(interface_path)
     records = resolve_records(timing, pulse, slew, d_zero, cap, pair)
     sources = {role: citation(record) for role, record in records.items()}
+    pulse_data = records["pulse_record"].read_bytes()
+    pulse_text = pulse_data.decode()
     provenance, values, missing = collect(
-        records["timing_record"], records["pulse_record"], records["slew_record"]
+        records["timing_record"],
+        records["pulse_record"],
+        records["slew_record"],
+        pulse_text,
     )
     zero_values, zero_unmeasured = collect_d_zero(
         records["d_zero_record"], provenance
@@ -1732,7 +1745,11 @@ def generate_views(
         if cid in zero_values:
             entry[D_ZERO_DECK] = zero_values[cid]
     pairs = parse_pairs(records["pair_record"])
-    layout = parse_pulse(ROOT / PULSE_RECORD_LAYOUT)
+    layout_record = (ROOT / PULSE_RECORD_LAYOUT).resolve()
+    layout = parse_pulse(
+        layout_record,
+        pulse_text if records["pulse_record"] == layout_record else None,
+    )
     for cid, entry in values.items():
         entry["pair"] = choose_pair(cid, entry["pulse"], layout[cid], pairs)
     widths = pin_widths()
@@ -1746,7 +1763,7 @@ def generate_views(
     coverage = coverage_report(
         provenance, per_corner, missing, interface, area, sources, zero_unmeasured, capacitance
     )
-    load = pulse_load(records["pulse_record"])
+    load = pulse_load(records["pulse_record"], pulse_data)
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
     written = []
