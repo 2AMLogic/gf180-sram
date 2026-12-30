@@ -176,6 +176,14 @@ from liberty_corner import (  # noqa: E402
     liberty_corner as liberty_corner,  # re-export (#690)
 )
 from record_markdown import (  # noqa: E402
+    CAP_CLK_HEAD,
+    CAP_CLK_SECTION,
+    CAP_LOW_HEAD,
+    CAP_LOW_SECTION,
+    CAP_PINS,
+    CAP_SPREAD_SECTION,
+    CAP_WIRE_HEAD,
+    CAP_WIRE_SECTION,
     CLKQ_HEAD,
     EXERCISED_SECTION,
     PULSE_RECORD,
@@ -244,15 +252,7 @@ COMMON_VARIANT = "`h08_l06_blload`"
 HELD_NS = 10  # the other phase of each of the sweep's two 1-D sweeps
 # Input pin capacitance (issue #1014): its own record and role.
 CAP_RECORD = "sim/pin-cap/records/20261228-034142-6c814211.md"
-CAP_PINS = ("A", "CEN", "GWEN", "D", "WEN")  # the data pins, the record's column order
-CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
-CAP_CLK_SECTION = "Device load of `CLK` (fF)"
-CAP_WIRE_SECTION = "Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)"
-CAP_SPREAD_SECTION = "Bit spread"
 CAP_MAX_SPREAD_PCT = Decimal("1")  # a bus carries its largest bit
-CAP_LOW_HEAD = ["Corner"] + [f"{p} {e}" for p in CAP_PINS for e in ("rise", "fall")]
-CAP_CLK_HEAD = ["Corner", "rise, inputs 0", "fall, inputs 0", "rise, inputs 1", "fall, inputs 1"]
-CAP_WIRE_HEAD = ["Pin", "bits", "smallest", "largest"]
 D_ZERO_TITLE = "D (write, capturing 0)"
 D_ZERO_EXERCISED = {
     "`D` (write, capturing 0)": (

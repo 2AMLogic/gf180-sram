@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Single owner of the Markdown record reading shared by the two generators
-that take the CLK pulse sweep's per-corner table: ``views/gen_liberty.py``
-(the Liberty views) and ``sim/macro-timing/timing.py`` (the timing record's
-renderer).
+"""Single owner of the Markdown record shape shared between record writers and
+readers: the reading of the CLK pulse sweep's per-corner table, taken by two
+generators, ``views/gen_liberty.py`` (the Liberty views) and
+``sim/macro-timing/timing.py`` (the timing record's renderer), and the headings
+of the timing and pin-capacitance records.
 
 :func:`read_sections` splits a record into its ``###`` / ``####`` sections
 and :func:`table_rows` reads the first Markdown table of one, every row under
@@ -49,6 +50,13 @@ timing record's own headings, defined here once for the same two files
 a table under any other, so a column renamed on one side cannot leave the
 other silently reading the old shape. ``views/check_liberty.py`` keeps its
 own copies of the two table headers for the reason above.
+
+:data:`CAP_LOW_SECTION`, :data:`CAP_CLK_SECTION`, :data:`CAP_WIRE_SECTION`,
+:data:`CAP_SPREAD_SECTION`, the table headers :data:`CAP_LOW_HEAD`,
+:data:`CAP_CLK_HEAD` and :data:`CAP_WIRE_HEAD`, and the data pin order
+:data:`CAP_PINS` are the pin-capacitance record's, shared the same way by its
+writer ``sim/pin-cap/pincap.py`` and the Liberty generator (#1800).
+``views/check_liberty.py`` keeps its own section names, for the same reason.
 """
 
 from __future__ import annotations
@@ -149,6 +157,16 @@ PULSE_REUSE_HEAD = [
 ]
 PULSE_REUSE_SECTION = "External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)"
 EXERCISED_SECTION = "Exercised patterns (what each setup / hold bracket covers)"
+
+
+CAP_PINS = ("A", "CEN", "GWEN", "D", "WEN")  # the data pins, the record's column order
+CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
+CAP_CLK_SECTION = "Device load of `CLK` (fF)"
+CAP_WIRE_SECTION = "Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)"
+CAP_SPREAD_SECTION = "Bit spread"
+CAP_LOW_HEAD = ["Corner"] + [f"{p} {e}" for p in CAP_PINS for e in ("rise", "fall")]
+CAP_CLK_HEAD = ["Corner", "rise, inputs 0", "fall, inputs 0", "rise, inputs 1", "fall, inputs 1"]
+CAP_WIRE_HEAD = ["Pin", "bits", "smallest", "largest"]
 
 
 def pulse_result_rows(
