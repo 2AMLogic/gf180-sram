@@ -51,6 +51,7 @@ import builtins
 import collections
 import copy
 import importlib.util
+import hashlib
 import io
 import json
 import os
@@ -934,7 +935,8 @@ class CommittedRoute(unittest.TestCase):
         run = self.dir / "place-and-route"
         run.mkdir()
         gds = run / "sram_256x32_wrap.gds"
-        gds.write_bytes(b"stand-in for the merged GDS")
+        # longer than two of sha256()'s 1 MiB blocks, with a partial last one
+        gds.write_bytes(bytes(range(256)) * 8193)
         lateral = self.dir / "lateral.json"
         lateral.write_text(json.dumps(self.record["lateral_clearance"]))
         d = self.dir / "route"
@@ -952,7 +954,7 @@ class CommittedRoute(unittest.TestCase):
         committed = (REPORTS / "sram_256x32_wrap.run.json").read_text()
         merged = self.record["merged_gds_sha256"]["place_and_route"]
         self.assertEqual(committed.count(merged), 1)
-        self.assertEqual(written.read_text(), committed.replace(merged, check_route.sha256(str(gds))))
+        self.assertEqual(written.read_text(), committed.replace(merged, hashlib.sha256(gds.read_bytes()).hexdigest()))
         record = json.loads(written.read_text())
         for section in ("inputs", "outputs"):
             self.assertEqual(list(record[section]), list(check_route.RECORD_FILES[section]))
