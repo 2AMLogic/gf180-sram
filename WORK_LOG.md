@@ -13,6 +13,114 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **Issue #1769** (closed): Clip each macro supply slice edge once
+- **PR #1789**: Clip each macro supply slice edge once
+- **Issue #1767** (closed): Use one access-device terminal decision for bit-line pairing and diffusion
+- **PR #1785**: Use one access-device terminal decision for bit-line pairing and diffusion
+- **Issue #1715** (closed): Share numeric RESULT parsing between the Monte Carlo and far-cell reducers
+- **PR #1732**: Share numeric RESULT parsing between the Monte Carlo and far-cell reducers
+- **Issue #1714** (closed): Read the route report once when writing its run record
+- **PR #1749**: Read the route report once when writing its run record
+- **Issue #1770** (closed): Give each shared OpenSTA report one Tcl command declaration
+- **PR #1786**: Give each shared OpenSTA report one Tcl command declaration
+- **Issue #1764** (closed): Compute bit-line seam probe offsets once
+- **PR #1784**: Compute bit-line seam probe offsets once
+- **Issue #1752** (closed): Make collect and parse_pulse require loaded text
+- **PR #1773**: Require loaded pulse text in the Liberty generator
+- **Issue #1756** (closed): Store the s_en sample with its graded bit-read
+- **PR #1778**: Store the s_en sample with its graded bit-read
+- **Issue #1761** (closed): Define the write and read charge probes once for both benches
+- **PR #1774**: refactor: share charge cycle definitions across both energy benches
+- **Issue #1765** (closed): Use deck names to select macro timing source rows
+- **PR #1776**: Use deck names to select macro timing source rows
+- **Issue #1708** (closed): Use the array symbol ports for the macro schematic’s Xarray bindings
+- **PR #1740**: Derive Xarray bindings from the array cell ports
+- **Issue #1768** (closed): Reuse CLK edge times across each minimum-pulse deck and request
+- **PR #1783**: Reuse CLK edge times across each minimum-pulse deck and request
+- **Issue #1718** (closed): Stream Monte Carlo minima in the characterization report
+- **PR #1735**: Stream Monte Carlo minima in the characterization report
+- **Issue #1766** (closed): Derive measured pin-capacitance edges from their grading windows
+- **PR #1777**: Derive pin-cap stimulus edges from grading windows
+- **Issue #1771** (closed): Resolve the Monte Carlo record root once for all four artifact paths
+- **PR #1781**: refactor: resolve the Monte Carlo record root once
+- **PR #1682**: feat: add a delivered-drive far-cell mismatch campaign
+- **Issue #1697** (closed): Choose the row DUT once per wordline RC topology
+- **PR #1731**: Choose the extracted row once per wordline RC topology
+- **Issue #1759** (closed): Fold clock-pulse minima from the validated verdict map
+- **PR #1775**: refactor(sim): fold pulse minima from validated verdict maps
+- **Issue #1709** (closed): Remove unreachable fallbacks from SNM crossing selection
+- **PR #1737**: Remove unreachable fallbacks from SNM crossing selection
+- **Issue #1721** (closed): Use the verified arm deck digest when archiving sense-amp sweep logs
+- **PR #1744**: Use the verified arm deck digest when archiving sense-amp sweep logs
+- **Issue #1725** (closed): Collect receipt header positions while resolving file tables
+- **PR #1745**: Collect receipt header positions while resolving file tables
+- **Issue #1739** (closed): Use one scratch-file stem per macro LVS compare
+- **PR #1760**: Use one scratch-file stem per macro LVS compare
+- **Issue #1722** (closed): Share the transient request envelope with the wordline-RC gate
+- **PR #1746**: Share the transient request builder with the wordline-RC gate
+- **Issue #1723** (closed): Measure macro antenna areas once during LEF verification
+- **PR #1757**: views: measure macro antenna areas once during LEF verification
+- **Issue #1743** (closed): Replace periphery router obstacle sets with one net or a blocked marker
+- **PR #1758**: Store one nearby net or a conflict marker per routing obstacle
+- **Issue #1726** (closed): Remove the second UTF-8 decode of the Liberty pulse sweep
+- **PR #1748**: Remove the second UTF-8 decode of the Liberty pulse sweep
+- **Issue #1712** (closed): Use one negative-control fit status when rendering threshold records
+- **PR #1747**: refactor: reuse the negative-control fit status in threshold records
+- **Issue #1707** (closed): Share sampled Q operation selection between requests and grading
+- **PR #1753**: Share sampled Q operations between requests and grading
+- **Issue #1716** (closed): Reuse the coverage filename for each OpenSTA session and verdict
+- **PR #1750**: Reuse the coverage filename for each OpenSTA session and verdict
+- **Issue #1720** (closed): Compute the three deck request hashes in one place across four builders
+- **PR #1751**: Compute the three deck request hashes in one place across four builders
+- **Issue #1713** (closed): Derive each smoke read’s mbl and mblb pair from the stored bit in one place
+- **PR #1738**: Share the latch-side mapping for macro smoke reads
+- **Issue #1717** (closed): Use one axis grid to generate and grade the minimum clock pulse sweep
+- **PR #1742**: Use one axis grid to generate and grade the minimum clock pulse sweep
+- **Issue #1724** (closed): Register each drawn layer once per SRAM macro build
+- **PR #1741**: Register each drawn layer once per SRAM macro build
+- **Issue #1699** (closed): Read the operating widths once in the far-cell staging test
+- **PR #1727**: Read the expected operating widths once in the far-cell staging test
+- **Issue #1710** (closed): Classify tracked raw-output baseline paths once
+- **PR #1736**: Classify each raw-output baseline path once
+- **Issue #1719** (closed): Use one macro supply-pin mapping in the socket, LEF, and route tools
+- **PR #1730**: Use one macro supply-pin mapping in the socket, LEF, and route tools
+- **Issue #1693** (closed): Share GDS paths between the layout generator stubs and precheck expectations
+- **PR #1729**: Share GDS paths in the layout regeneration fixture
+- **Issue #1704** (closed): Reuse iter_cell_texts for the array socket’s two label layers
+- **PR #1728**: Reuse iter_cell_texts for the array socket's two label layers
+- **Issue #1698** (closed): Use one DUT selection when rendering wordline-RC decks
+- **PR #1683**: Use the shared macro DUT in clock-pattern decks
+- **Issue #1645** (closed): Use one write-pulse schedule for the SPICE deck and request windows
+- **PR #1660**: Use one write-pulse schedule for the SPICE deck and request windows
+- **Issue #1648** (closed): Derive both Liberty Q deck families from the measured loads
+- **PR #1679**: Derive Liberty delay and slew decks from measured Q loads
+- **Issue #1668** (closed): Inline the two private _load calls in mint_mc
+- **PR #1700**: Inline the two private _load calls in mint_mc
+- **Issue #1661** (closed): Reuse the threshold reducer’s decisions in the sense-amp load sweep
+- **PR #1680**: Reuse the threshold reducer’s decisions in the sense-amp load sweep
+- **Issue #1688** (closed): Use one item index for both sides of the signoff freshness diff
+- **PR #1703**: Use one item index for both sides of the signoff freshness diff
+- **Issue #1686** (closed): Reuse one write-case list in the delivered margin grader
+- **PR #1705**: Reuse the ordered write cases when grading a corner
+- **Issue #1687** (closed): Share the deterministic SNM sweep lookup between grading and record minting
+- **PR #1701**: Share deterministic SNM sweep lookup between grading and record minting
+- **Issue #1653** (closed): Grade the routed wrapper from the same fields the checker prints
+- **PR #1684**: Grade the routed wrapper from the values in its report summary
+- **Issue #1690** (closed): Share the BL/BLB stub plan across column slice generation and seam checks
+- **PR #1695**: Share the BL/BLB stub plan across column slice generation and seam checks
+- **PR #1692**: docs: Guide document maintenance update
+- **Issue #1672** (closed): Reuse the duplicate-corner diagnostic in macro timing records
+- **PR #1702**: Reuse the duplicate-corner diagnostic in macro timing records
+- **Issue #1667** (closed): Share one stage banner parser across the two dispatch suites
+- **PR #1678**: Share stage banner parsing across dispatch tests
+- **Issue #1689** (closed): Reuse the corner totals in the minted simulation envelope
+- **PR #1696**: Reuse corner counts in the simulation evidence envelope
+- **Issue #1666** (closed): Use the sense-latch nominal tuple directly for grading and retire nominal_key()
+- **PR #1673**: Use the sense-latch nominal tuple directly and retire nominal_key()
+- **Issue #1651** (closed): Reuse each far-cell floor delta across the record summary and table
+- **PR #1677**: Reuse each far-cell floor delta across the record summary and table
+- **Issue #1675** (closed): Return the pinned testbench path set directly from pinned_attestation_paths
+- **PR #1694**: refactor: return pinned testbench paths as a set
 - **Issue #1659** (closed): Reuse the checked schematic port order in macro LVS requests
 - **PR #1669**: Reuse the checked schematic port order in macro LVS requests
 - **Issue #1633** (closed): Share clock variant report parsing and bit-line load attribution

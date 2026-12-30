@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T18:57:38Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T22:12:19Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -16,7 +16,7 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
+- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against *(held)*
 
 ## Important
 
@@ -29,7 +29,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#1796**: Share the macro supply top-edge tolerance between GDS and LEF checks
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -41,59 +41,64 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
-- **#1058**: Use the shared macro DUT in clock-pattern decks and remove the local copy
-- **#1642**: Use one slice count for macro band placement and pin numbering
-- **#1645**: Use one write-pulse schedule for the SPICE deck and request windows
-- **#1648**: Derive both Liberty Q deck families from the measured loads
-- **#1651**: Reuse each far-cell floor delta across the record summary and table
-- **#1653**: Grade the routed wrapper from the same fields the checker prints
-- **#1661**: Reuse the threshold reducer’s decisions in the sense-amp load sweep
-- **#1666**: Use the sense-latch nominal tuple directly for grading and retire nominal_key()
-- **#1667**: Share one stage banner parser across the two dispatch suites
-- **#1668**: Inline the two private _load calls in mint_mc
-- **#1672**: Reuse the duplicate-corner diagnostic in macro timing records
-- **#1675**: Return the pinned testbench path set directly from pinned_attestation_paths
-- **#1686**: Reuse one write-case list in the delivered margin grader
-- **#1687**: Share the deterministic SNM sweep lookup between grading and record minting
-- **#1688**: Use one item index for both sides of the signoff freshness diff
-- **#1689**: Reuse the corner totals in the minted simulation envelope
-- **#1690**: Share the BL/BLB stub plan across column slice generation and seam checks
+- **#1706**: Use one net order for macro top-channel pin lookup and routing (PR #1734)
+- **#1711**: Hash the delivered-margin SPICE includes once per invocation (PR #1733)
+- **#1754**: Read file type and size together when indexing artifact candidates (PR #1782)
+- **#1762**: Build the fill-area repair command from parsed arguments (PR #1787)
+- **#1763**: Share the synthetic manifest setup for artifact-store preflight probes (PR #1780)
+- **#1772**: Remove the redundant _b wrapper from the bitcell generator (PR #1790)
+- **#1779**: Keep integer columns through periphery gate-pad placement (PR #1820)
+- **#1788**: Share Metal1–Metal3 GDS numbers between LEF validation and antenna extraction (PR #1806)
+- **#1791**: Stop SNM bisection at floating-point convergence (PR #1810)
+- **#1792**: Reuse the loaded macro layout during combined LEF verification (PR #1819)
+- **#1793**: Keep PDK discovery scratch variables local to the sourced resolver (PR #1818)
+- **#1794**: Inline request_specs in the sense-amp load sweep (PR #1809)
+- **#1795**: Index terminal occurrences directly in nets_by_pin (PR #1812)
+- **#1797**: Derive clock-pattern widths from the declared variant tags (PR #1816)
+- **#1798**: Reuse scratch_file for raw baseline fixtures in evidence format tests (PR #1807)
+- **#1799**: Share one clock schedule across each delivered write-margin deck and request (PR #1815)
+- **#1800**: Use one set of headings for pin-capacitance records (PR #1814)
+- **#1801**: Construct far-cell timeouts directly in the shared deck builders
+- **#1802**: Read each evidence input pin once during signoff regeneration (PR #1808)
+- **#1803**: Reuse the binding corner in the signoff aggregate and write-margin footnote (PR #1813)
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#1682**: feat: add a delivered-drive far-cell mismatch campaign
-- **#1683**: Use the shared macro DUT in clock-pattern decks
-- **#1696**: Reuse corner counts in the simulation evidence envelope
-- **#1700**: Inline the two private _load calls in mint_mc
-- **#1701**: Share deterministic SNM sweep lookup between grading and record minting
-- **#1702**: Reuse the duplicate-corner diagnostic in macro timing records
-- **#1703**: Use one item index for both sides of the signoff freshness diff
+- **#1820**: Use grid columns directly for periphery gate pads
+- **#1819**: fix: reuse the measured GDS layout for macro LEF checks
+- **#1818**: Keep PDK discovery scratch variables local to the sourced resolver
+- **#1816**: Derive clock-pattern widths from the declared variant tags
+- **#1815**: refactor: share one clock schedule per write-margin variant
+- **#1814**: Use one set of headings for pin-capacitance records
+- **#1813**: Reuse the binding corner in the signoff aggregate and write-margin footnote
+- **#1810**: perf(sim): stop SNM bisection at floating-point convergence
+- **#1809**: refactor: read load-sweep corners directly from request metadata
+- **#1808**: Read each evidence input pin once during signoff regeneration
+- **#1806**: views: share the Metal1–Metal3 GDS numbers between LEF validation and antenna extraction
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#1660**: Use one write-pulse schedule for the SPICE deck and request windows — closes #1645
-- **#1671**: Share the slice count between macro bands and pin stubs — closes #1642
-- **#1673**: Use the sense-latch nominal tuple directly and retire nominal_key() — closes #1666
-- **#1677**: Reuse each far-cell floor delta across the record summary and table — closes #1651
-- **#1678**: Share stage banner parsing across dispatch tests — closes #1667
-- **#1679**: Derive Liberty delay and slew decks from measured Q loads — closes #1648
-- **#1680**: Reuse the threshold reducer’s decisions in the sense-amp load sweep — closes #1661
-- **#1684**: Grade the routed wrapper from the values in its report summary — closes #1653
-- **#1694**: refactor: return pinned testbench paths as a set — closes #1675
+- **#1812**: Index route nets directly for each macro pin terminal
+- **#1807**: Reuse scratch_file for raw baseline fixtures
+- **#1790**: Use kdb.DBox directly in the bitcell generator
+- **#1787**: Build the fill-area repair command from parsed arguments
+- **#1782**: Index artifact candidates with one metadata lookup
+- **#1780**: Share the synthetic manifest setup for artifact-store preflight probes
+- **#1734**: Use one net order for macro top-channel pin lookup and routing
+- **#1733**: Hash the delivered-margin SPICE includes once per invocation
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against *(curated)*
+- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against *(curated)* *(held)*
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(curated)* *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(curated)* *(held)*
-- **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners *(curated)* *(held)*
+- **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -109,11 +114,12 @@ Issues carrying `loom:curated`.
 - **#1654**: Import array and bitcell generators by qualified name *(hermit)* *(held)*
 - **#1664**: Remove the empty-sweep fallback from macro timing records *(hermit)* *(held)*
 - **#1691**: Should the Liberty generator still expose liberty_corner after #690? *(hermit)* *(held)*
-- **#1693**: Share GDS paths between the layout generator stubs and precheck expectations *(hermit)*
-- **#1697**: Choose the row DUT once per wordline RC topology *(hermit)*
-- **#1698**: Use one DUT selection when rendering wordline-RC decks *(hermit)*
-- **#1699**: Read the operating widths once in the far-cell staging test *(hermit)*
-- **#1704**: Reuse iter_cell_texts for the array socket’s two label layers *(hermit)*
+- **#1755**: Drop the test-only stimulus cycle from macro timing trial descriptors *(hermit)* *(held)*
+- **#1804**: Build the macro LVS leaf-call matcher once per rewrite *(hermit)*
+- **#1805**: Buffer wrapped LEF statements and split only the leading keyword *(hermit)*
+- **#1811**: Stop rereading the Liberty views for every mismatch population *(hermit)*
+- **#1817**: Reuse one measurement list for the main, empty and solo KLT requests *(hermit)*
+- **#1821**: Remove the fixed indent argument from Liberty timing rendering *(hermit)*
 
 ## Epics
 
@@ -126,12 +132,12 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
 | Important | 2 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 18 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 20 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 7 |
-| Approved PRs awaiting merge | 9 |
+| PRs awaiting review | 11 |
+| Approved PRs awaiting merge | 8 |
 | Curated | 4 |
-| Architect / Hermit proposals | 17 |
+| Architect / Hermit proposals | 18 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
