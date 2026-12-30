@@ -365,10 +365,13 @@ def check_bitline_seams(layout: kdb.Layout, top: kdb.Cell, x_off: int, arr_h: in
     """Assert every bit line of every slice is one Metal1 polygon across the
     array/band seam (stub and array stripe share x and width, so they merge).
 
-    Returns the number of bit lines checked (2 seams x 32 slices x 8 lines).
+    Returns the number of bit lines checked. The probes come from the same
+    plan that draws the stubs, so the count of distinct crossings is held to
+    2 seams x 32 slices x 8 lines independently of it: a dropped or repeated
+    plan entry raises.
     """
     li = layout.layer(*L_METAL1)
-    checked = 0
+    checked = set()
     for seam_y, label in ((0, "io_band/array"), (arr_h, "array/precharge_band")):
         for i in range(N_SLICES):
             for _net, x_um, _toward in _bl_stub_plan():
@@ -384,8 +387,11 @@ def check_bitline_seams(layout: kdb.Layout, top: kdb.Cell, x_off: int, arr_h: in
                         break
                 else:
                     raise RuntimeError(f"bit line at x={x * 0.001:.3f} (slice {i}) does not cross the {label} seam")
-                checked += 1
-    return checked
+                checked.add((seam_y, x))
+    expected = 2 * N_SLICES * 8
+    if len(checked) != expected:
+        raise RuntimeError(f"checked {len(checked)} distinct bit-line crossings, expected {expected}")
+    return len(checked)
 
 
 def main() -> None:
