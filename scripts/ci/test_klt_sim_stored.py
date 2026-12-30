@@ -20,8 +20,6 @@ Run: python3 scripts/ci/test_klt_sim_stored.py   (or via `npm test`)
 """
 from __future__ import annotations
 
-import shutil
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -29,7 +27,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fixture_dir import StubToolCase  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[2]
 RUNNER = "scripts/klt_sim_stored.sh"
 STORE = "store_artifacts.py"
 BENCH, RUN_ID = "macro-smoke", "20261224-120000-abcdef0"
@@ -81,17 +78,12 @@ sys.exit(3)
 
 class Scratch(StubToolCase):
     def setUp(self):
-        self.set_up_tree("test_klt_sim_stored", "klt-stored.", "the wrapper")
-        self.runner = self.tree / RUNNER
-        self.runner.parent.mkdir(parents=True)
-        shutil.copyfile(REPO / RUNNER, self.runner)
-        self.runner.chmod(0o755)
+        self.set_up_tree("test_klt_sim_stored", "klt-stored.", "the wrapper", RUNNER)
         (self.tree / "scripts" / "store_artifacts.py").write_text("# stub target\n")
         request = self.tree / REQUEST
         request.parent.mkdir(parents=True)
         request.write_text("{}\n")
         self.install_stubs(STUB, ("klt", "python3"))
-        self.log.write_text("")
 
     def env(self, fail=""):
         env = super().env()
@@ -100,12 +92,9 @@ class Scratch(StubToolCase):
         return env
 
     def run_wrapper(self, *extra, fail=""):
-        self.log.write_text("")
         # The wrapper is run from outside the tree; the request resolves
         # against the caller's directory, so it is handed over absolute.
-        return subprocess.run(
-            [str(self.runner), BENCH, RUN_ID, str(self.tree / REQUEST), *extra],
-            cwd=self.tree.parent, env=self.env(fail), capture_output=True, text=True, timeout=60)
+        return self.run_runner(BENCH, RUN_ID, str(self.tree / REQUEST), *extra, env=self.env(fail))
 
     def steps(self):
         steps = []

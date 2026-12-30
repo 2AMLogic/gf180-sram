@@ -38,8 +38,6 @@ Run: python3 scripts/ci/test_write_margin_generate.py   (or via `npm run test`)
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -48,7 +46,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fixture_dir import StubToolCase  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[2]
 RUNNER = "sim/pex/write-margin/generate.sh"
 
 SCH, EXT = "pex-write-margin-schematic", "pex-write-margin-extracted"
@@ -153,11 +150,7 @@ printf '{"tool": "dut/generate.sh", "argv": []}\\n' >> "$WM_LOG"
 
 class Scratch(StubToolCase):
     def setUp(self):
-        self.set_up_tree("test_write_margin_generate", "wm-generate.", "the runner")
-        self.gen = self.tree / RUNNER
-        self.gen.parent.mkdir(parents=True)
-        shutil.copyfile(REPO / RUNNER, self.gen)
-        self.gen.chmod(0o755)
+        self.set_up_tree("test_write_margin_generate", "wm-generate.", "the runner", RUNNER)
         dut = self.tree / "sim/pex/write-margin/dut/generate.sh"
         dut.parent.mkdir(parents=True)
         dut.write_text(DUT_STUB)
@@ -171,9 +164,7 @@ class Scratch(StubToolCase):
         return env
 
     def generate(self, **scenario):
-        self.log.write_text("")
-        return subprocess.run([str(self.gen)], cwd=self.tree.parent, env=self.env(**scenario),
-                              capture_output=True, text=True, timeout=60)
+        return self.run_runner(env=self.env(**scenario))
 
     def python_calls_to(self, script):
         return [call["argv"] for call in self.calls()

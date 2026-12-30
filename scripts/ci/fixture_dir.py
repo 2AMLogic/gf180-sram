@@ -31,6 +31,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+REPO = Path(__file__).resolve().parents[2]
+
 
 def exec_capable_dir(suite: str, prefix: str, guarded: str) -> Path:
     """A new temporary directory where an executable file really runs: the
@@ -60,12 +62,18 @@ def exec_capable_dir(suite: str, prefix: str, guarded: str) -> Path:
 
 
 class StubToolCase(unittest.TestCase):
-    """Scratch tree and logged Python tool stubs for the runner tests."""
+    """Scratch tree, shell runner and logged Python tool stubs for the runner tests."""
 
-    def set_up_tree(self, suite, prefix, guarded):
+    def set_up_tree(self, suite, prefix, guarded, runner):
+        """A scratch tree holding an executable copy of ``runner``, a path
+        relative to the repository root, at the same relative path."""
         tmp = exec_capable_dir(suite, prefix, guarded)
         self.addCleanup(shutil.rmtree, tmp, True)
         self.tree = tmp / "tree"
+        self.runner = self.tree / runner
+        self.runner.parent.mkdir(parents=True)
+        shutil.copyfile(REPO / runner, self.runner)
+        self.runner.chmod(0o755)
 
     def install_stubs(self, stub, names, **expected_probe_fields):
         self.bin = self.tree.parent / "bin"
@@ -91,6 +99,13 @@ class StubToolCase(unittest.TestCase):
         env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
         env["TMPDIR"] = str(self.tree.parent)
         return env
+
+    def run_runner(self, *args, env):
+        """Run the copied runner from outside its tree, with an empty call log
+        so that the log holds only this invocation."""
+        self.log.write_text("")
+        return subprocess.run([str(self.runner), *args], cwd=self.tree.parent, env=env,
+                              capture_output=True, text=True, timeout=60)
 
     def records(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]

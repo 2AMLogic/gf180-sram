@@ -26,8 +26,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -35,7 +33,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fixture_dir import StubToolCase  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[2]
 RUNNER = "sim/pex/access-time/generate.sh"
 STORE = "store_artifacts.py"
 BENCHES = ("write-access-time", "read-access-time")
@@ -138,11 +135,7 @@ export GF180_VARIANT_DIR
 
 class Scratch(StubToolCase):
     def setUp(self):
-        self.set_up_tree("test_pex_access_time_generate", "pex-access-time.", "the runner")
-        self.runner = self.tree / RUNNER
-        self.runner.parent.mkdir(parents=True)
-        shutil.copyfile(REPO / RUNNER, self.runner)
-        self.runner.chmod(0o755)
+        self.set_up_tree("test_pex_access_time_generate", "pex-access-time.", "the runner", RUNNER)
         self.pdk_env = self.tree / "sim/lib/pdk_env.sh"
         self.pdk_env.parent.mkdir(parents=True)
         self.pdk_env.write_text(PDK_ENV_STUB)
@@ -160,7 +153,6 @@ class Scratch(StubToolCase):
         self.put(COMMITTED_ARTIFACT, "committed extracted netlist\n")
         self.before = self.under_sim()
         self.install_stubs(STUB, ("klt", "python3", "git", "date"), cwd=os.getcwd())
-        self.log.write_text("")
 
     def put(self, rel: str, text: str) -> None:
         path = self.tree / rel
@@ -176,11 +168,9 @@ class Scratch(StubToolCase):
         return env
 
     def generate(self, fail="", pex_exit="1"):
-        self.log.write_text("")
         env = self.env(fail)
         env["PX_PEX_EXIT"] = pex_exit
-        return subprocess.run([str(self.runner)], cwd=self.tree.parent, env=env,
-                              capture_output=True, text=True, timeout=60)
+        return self.run_runner(env=env)
 
     def steps(self):
         """The run as ordered step labels."""
