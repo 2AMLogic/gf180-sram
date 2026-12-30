@@ -522,7 +522,8 @@ def gen_klt(dk: Deck) -> str:
         "* same 0.1 ns linear input ramps as sim/macro-smoke.",
     ]
     stimulus = {s: pwl(bps, TRISE) for s, bps in signals(dk).items()}
-    return render_body(banner, stimulus, [edge(i) for i in range(len(dk.ops))], CLK_HIGH, dut_include=DUT_INCLUDE, ops=dk.ops, **clkq)
+    pulses = ((edge(i), CLK_HIGH) for i in range(len(dk.ops)))
+    return render_body(banner, stimulus, pulses, dut_include=DUT_INCLUDE, ops=dk.ops, **clkq)
 
 
 def half_vdd(signal: str, edge_kind: str = "either") -> dict:

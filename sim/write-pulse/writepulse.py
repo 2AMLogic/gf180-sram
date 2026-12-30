@@ -174,8 +174,9 @@ def body(tag: str, pair: tuple[float, float]) -> str:
     ]
     changes = [0.0] + [r - tm["setup"] for r in tm["rises"][1:]]
     stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
+    pulses = ((rise, high) for rise in tm["rises"])
     return render_body(
-        banner, stimulus, tm["rises"], high, dut_include=DUT_INCLUDE, ops=OPS, tail=tail(),
+        banner, stimulus, pulses, dut_include=DUT_INCLUDE, ops=OPS, tail=tail(),
         standin=standin,
     )
 
