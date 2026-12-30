@@ -57,11 +57,6 @@ Issues currently being built (`loom:building`).
 - **#1823**: Compare Liberty regenerations one file at a time (PR #1832)
 - **#1805**: Buffer wrapped LEF statements and split only the leading keyword (PR #1833)
 - **#1804**: Build the macro LVS leaf-call matcher once per rewrite (PR #1834)
-- **#1805**: Buffer wrapped LEF statements and split only the leading keyword (PR #1833)
-- **#1817**: Reuse one measurement list for the main, empty and solo KLT requests (PR #1828)
-- **#1821**: Remove the fixed indent argument from Liberty timing rendering (PR #1830)
-- **#1823**: Compare Liberty regenerations one file at a time (PR #1832)
-- **#1824**: Select macro smoke reads directly in read_ops and retire is_read (PR #1829)
 - **#1827**: Reuse the observer sample index for Monte Carlo readback (PR #1836)
 
 ## PRs Awaiting Review

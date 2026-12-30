@@ -22,8 +22,12 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1790**: Use kdb.DBox directly in the bitcell generator
 - **Issue #1793** (closed): Keep PDK discovery scratch variables local to the sourced resolver
 - **PR #1818**: Keep PDK discovery scratch variables local to the sourced resolver
+- **Issue #1706** (closed): Use one net order for macro top-channel pin lookup and routing
+- **PR #1734**: Use one net order for macro top-channel pin lookup and routing
 - **Issue #1788** (closed): Share Metal1–Metal3 GDS numbers between LEF validation and antenna extraction
 - **PR #1806**: views: share the Metal1–Metal3 GDS numbers between LEF validation and antenna extraction
+- **Issue #1711** (closed): Hash the delivered-margin SPICE includes once per invocation
+- **PR #1733**: Hash the delivered-margin SPICE includes once per invocation
 - **Issue #1802** (closed): Read each evidence input pin once during signoff regeneration
 - **PR #1808**: Read each evidence input pin once during signoff regeneration
 - **Issue #1798** (closed): Reuse scratch_file for raw baseline fixtures in evidence format tests
