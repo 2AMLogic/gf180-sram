@@ -62,7 +62,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
 
 from design.check_macro_pins import ports as subckt_ports  # noqa: E402
-from layout.common import ROOT, save_options  # noqa: E402
+from layout.common import ROOT, iter_cell_texts, save_options  # noqa: E402
 
 MACRO_GDS = os.path.join(HERE, "sram_256x32.gds")
 BITCELL_GDS = os.path.join(ROOT, "layout", "bitcell", "sram_bitcell_6t.gds")
@@ -94,11 +94,6 @@ def read(path: str) -> kdb.Layout:
     return ly
 
 
-def all_texts(ly: kdb.Layout, cell: kdb.Cell) -> list[str]:
-    return sorted(s.text.string for li in ly.layer_indexes()
-                  for s in cell.shapes(li).each(kdb.Shapes.STexts))
-
-
 def assert_leaf_identical(macro: kdb.Layout, bitcell: kdb.Layout) -> None:
     """Fail unless the macro's leaf cell is the standalone bitcell, drawing layer
     for drawing layer (datatype 0), so that the pins declared from the one name
@@ -124,12 +119,9 @@ def leaf_pin_declarations(bitcell: kdb.Layout) -> dict:
     """Build ``layout.abstract_cell_pins`` from the bitcell labels in cell-local database units."""
     source = bitcell.top_cell()
     pins: dict[str, list[list[int]]] = {}
-    for li in bitcell.layer_indexes():
-        info = bitcell.get_info(li)
-        for shape in source.shapes(li).each(kdb.Shapes.STexts):
-            text = shape.text
-            if text.string in LEAF_PORTS:
-                pins.setdefault(text.string, []).append([info.layer, info.datatype, text.x, text.y])
+    for layer_pair, text in iter_cell_texts(bitcell, source):
+        if text.string in LEAF_PORTS:
+            pins.setdefault(text.string, []).append([*layer_pair, text.x, text.y])
     got = sorted(name for name, locations in pins.items() for _ in locations)
     wanted = sorted(LEAF_PORTS)
     if got != wanted:
@@ -273,7 +265,7 @@ def main() -> int:
           f"{LEAF_CELL} at {calls} calls; {len(ports)} ports")
 
     macro = read(MACRO_GDS)
-    top_labels = all_texts(macro, macro.cell(TOP))
+    top_labels = sorted(text.string for _, text in iter_cell_texts(macro, macro.cell(TOP)))
     if sorted(ports) != top_labels:
         fail(f"the stub netlist's {len(ports)} ports differ from the macro's "
              f"{len(top_labels)} labels")

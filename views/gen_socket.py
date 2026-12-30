@@ -117,7 +117,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(_HERE, "..")))
 
 from design import check_macro_pins  # noqa: E402  (repo root put on sys.path above)
-from layout.common import L_METAL3, ROOT, load_module  # noqa: E402  (repo root put on sys.path above)
+from layout.common import L_METAL3, ROOT, iter_cell_texts, load_module  # noqa: E402  (repo root put on sys.path above)
 
 MACRO_GDS = "layout/macro/sram_256x32.gds"
 MACRO_MODEL = "views/sram_256x32.v"
@@ -217,11 +217,8 @@ def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
     dbu = layout.dbu
     bbox = top.bbox()
     labels = {}
-    for layer_index in layout.layer_indexes():
-        info = layout.get_info(layer_index)
-        for shape in top.shapes(layer_index).each(kdb.Shapes.STexts):
-            text = shape.text
-            labels.setdefault(text.string, []).append(((info.layer, info.datatype), text.x, text.y))
+    for layer_pair, text in iter_cell_texts(layout, top):
+        labels.setdefault(text.string, []).append((layer_pair, text.x, text.y))
 
     pins = []
     for name in names:

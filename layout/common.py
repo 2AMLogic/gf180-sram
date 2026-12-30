@@ -16,9 +16,8 @@ repository root (``.git`` present), matching ``sim/lib/repo_root.py``'s
 fail-loudly convention rather than a fixed parent depth that silently points
 at the wrong tree when a script is relocated.
 
-Importing this module needs no ``klayout``: ``save_options`` and
-``register_layer`` lazy-import it, so ``ROOT`` / ``load_module`` / ``nm`` /
-the layer constants stay usable in klayout-less environments.
+Helpers that use KLayout import it locally, so ``ROOT``, ``load_module``,
+``nm`` and the layer constants stay usable in klayout-less environments.
 """
 
 from __future__ import annotations
@@ -103,6 +102,17 @@ def register_layer(layout, lp: tuple[int, int], names: dict[tuple[int, int], str
     if name is not None:
         layout.set_info(li, kdb.LayerInfo(lp[0], lp[1], name))
     return li
+
+
+def iter_cell_texts(layout, cell):
+    """Yield ((layer, datatype), text) for direct cell texts in layer-index and shape order."""
+    import klayout.db as kdb
+
+    for li in layout.layer_indexes():
+        info = layout.get_info(li)
+        layer_pair = (info.layer, info.datatype)
+        for shape in cell.shapes(li).each(kdb.Shapes.STexts):
+            yield layer_pair, shape.text
 
 
 def nm(v: float) -> int:
