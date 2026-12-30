@@ -249,10 +249,10 @@ class TestRequests(unittest.TestCase):
                 self.assertEqual(cards[name], f".meas tran {name} INTEG i(vvdd) FROM={t0:g}n TO={t1:g}n")
 
     def test_rise_ordinals_follow_the_ops_table(self):
-        i = pol.op_index("read A7")
+        i = pol.ap.op_index("read A7")
         self.assertEqual(pol.rise_ordinal(i, "wl_en"), 3)  # after the two writes
         self.assertEqual(pol.rise_ordinal(i, "s_en"), 1)   # first read
-        self.assertEqual(pol.rise_ordinal(pol.op_index("read 3C"), "s_en"), 2)
+        self.assertEqual(pol.rise_ordinal(pol.ap.op_index("read 3C"), "s_en"), 2)
         self.assertEqual(pol.rise_ordinal(i, "q_clk"), 1)
 
     def test_probe_nodes_are_the_latch_pins_inside_the_dut(self):
@@ -267,7 +267,7 @@ class TestRequests(unittest.TestCase):
                          ".meas tran eqn_sen_rdA7 FIND v(xdut.wl_en) WHEN v(xdut.s_en)=1.65 RISE=1")
         self.assertEqual(base["eqn_idle_40n"], ".meas tran eqn_idle_40n FIND v(xdut.wl_en_n) AT=40n")
         self.assertEqual(inv["eqn_idle_40n"], ".meas tran eqn_idle_40n FIND v(xdut.wl_en) AT=40n")
-        i = pol.op_index(pol.IDLE_LABEL)
+        i = pol.ap.op_index(pol.IDLE_LABEL)
         self.assertEqual(inv["eqn_idle_174n"],
                          f".meas tran eqn_idle_174n FIND v(xdut.wl_en) AT={smoke.edge(i) + smoke.SAMPLE:g}n")
         # the latch's bl/blb pins resolve to the slice's mbl/mblb
