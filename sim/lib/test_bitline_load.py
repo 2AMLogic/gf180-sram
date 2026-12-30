@@ -712,6 +712,33 @@ class DeriveLoadTest(unittest.TestCase):
             self.assertFalse(load.exists())
             self.assertFalse(slim.exists())
 
+    def test_a_supply_name_on_a_bit_line_is_refused(self):
+        rep, lines = pex_report()
+        for d in rep["devices"]:
+            d["nets"] = {t: "VDD" if net == lines[3] else net for t, net in d["nets"].items()}
+        # The label moved off the rail, so the scoped pass no longer has the rail.
+        nets = [n for n in rep["parasitics"]["nets"] if n["net"] != "VDD"]
+        for n in nets:
+            n["coupled"] = [
+                {**c, "net": "VDD" if c["net"] == lines[3] else c["net"]} for c in n["coupled"] if c["net"] != "VDD"
+            ]
+            if n["net"] == lines[3]:
+                n["net"] = "VDD"
+        rep["parasitics"]["nets"] = nets
+        with tempfile.TemporaryDirectory() as d:
+            raw, request, load, slim = (Path(d) / f"{name}.json" for name in ("raw", "request", "load", "slim"))
+            raw.write_text(json.dumps(rep))
+            for args in (
+                ["request", str(raw), "--gds", "a.gds", "--netlist-out", "a.spice", "-o", str(request)],
+                ["load", str(raw), "--report", "report.json", "-o", str(load), "--slim-out", str(slim)],
+            ):
+                with self.assertRaises(SystemExit) as error:
+                    derive.main(args)
+                self.assertEqual(str(error.exception), "derive: supply names on bit lines: VDD")
+            self.assertFalse(request.exists())
+            self.assertFalse(load.exists())
+            self.assertFalse(slim.exists())
+
     def test_per_net_sum_and_the_deck_value(self):
         rep, lines = pex_report()
         doc = derive_load(rep)
@@ -751,6 +778,21 @@ class DeriveLoadTest(unittest.TestCase):
         nb = derive_load(rep)["wire"]["neighbours"]
         self.assertEqual((nb["to_own_complement_ff_max"], nb["to_same_column_select_ff_max"]), (0.7, 1.1))
 
+    def test_repeated_partners_keep_the_ordered_sum_for_each_class(self):
+        rep, lines = pex_report()
+        caps = [1e16, 1.0, 1.0]
+        rep["parasitics"]["nets"][0]["coupled"] = [
+            {"net": partner, "capacitance_ff": cap} for cap in caps for partner in (lines[1], "VDD")
+        ]
+        doc = derive_load(rep)
+        row = doc["nets"][0]
+        neighbours = doc["wire"]["neighbours"]
+        expected = sum(caps)
+        self.assertEqual(row["bit_line_coupling_ff"], expected)
+        self.assertEqual(row["supply_coupling_ff"], expected)
+        self.assertEqual(neighbours["to_own_complement_ff_max"], expected)
+        self.assertEqual(neighbours["to_same_column_select_ff_max"], expected)
+
     def test_lines_that_do_not_pair_or_group_are_refused(self):
         rep, _ = pex_report()
         rep["devices"].append(access("$stray", "VSS", "\\$q9_0", w=0.36, g="\\$q4_0"))
@@ -782,10 +824,14 @@ class DeriveLoadTest(unittest.TestCase):
             derive_load(rep)
 
     def test_coupling_to_an_unscoped_net_is_refused(self):
-        rep, _ = pex_report()
-        rep["parasitics"]["nets"][5]["coupled"].append({"net": "wl", "capacitance_ff": 0.3})
-        with self.assertRaises(SystemExit):
+        rep, lines = pex_report()
+        rep["parasitics"]["nets"][5]["coupled"] += [
+            {"net": "wl", "capacitance_ff": 0.3},
+            {"net": "addr", "capacitance_ff": 0.2},
+        ]
+        with self.assertRaises(SystemExit) as error:
             derive_load(rep)
+        self.assertEqual(str(error.exception), f"derive: {lines[5]} couples to a net outside the scoped set: wl")
 
     def test_a_pass_without_lateral_coupling_is_refused(self):
         rep, _ = pex_report()
