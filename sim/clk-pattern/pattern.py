@@ -82,6 +82,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "min-clock-pulse
 from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
+    corner_units,
     corners_block,
     grade_ops_words,
     matrix_keys,
@@ -188,9 +189,8 @@ def recorded_pairs(load: str) -> RecordedPairs:
     the record states no width on an axis (its `OPEN` / `>= <max grid>`
     sentinels), which is never presented as a minimum.
 
-    The rows must be the ratified corners, each once, every width a minimum
-    or one of those two sentinels, and a stated pair one of `PAIRS`; anything
-    else is a `RecordError`, never a corner quietly left out of a variant."""
+    Each ratified corner must appear once, and every width must be a minimum
+    or one of those two sentinels. Otherwise raise `RecordError`."""
     rel = PULSE_RECORDS[load]
     expected = {report_label(p, v, t) for p, v, t in matrix_keys()}
     pairs: RecordedPairs = {}
@@ -206,10 +206,7 @@ def recorded_pairs(load: str) -> RecordedPairs:
                 widths.append(float(m.group(1)))
             elif cell not in (OPEN, f">= {max(grid):g} ns"):
                 raise RecordError(f"{where}: cannot read the {axis} width: {cell!r}")
-        pair = tuple(widths) if len(widths) == 2 else None
-        if pair is not None and pair not in PAIRS.values():
-            raise RecordError(f"{where}: no pair variant runs the stated pair {pair}")
-        pairs[label] = pair
+        pairs[label] = (widths[0], widths[1]) if len(widths) == 2 else None
     missing = sorted(expected - set(pairs))
     if missing:
         raise RecordError(f"{rel}: no row for {', '.join(missing)}")
@@ -362,16 +359,10 @@ def corners_of(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = No
     """The request's `corners` block: the ratified 27 for a pattern variant
     and for `h08_l06` (which names every corner through `corners.units`), or
     only the corners whose stated minimum pair this pair variant is."""
-    block = corners_block()
     if tag not in PAIRS:
-        return block
-    procs = {p["name"]: p for p in block["process"]}
+        return corners_block()
     stated = set(stated_corners(tag, load, pairs=pairs))
-    units = []
-    for p, v, t in matrix_keys():
-        if tag == ENVELOPE or report_label(p, v, t) in stated:
-            units.append({"process": procs[p], "supply_v": {"vvdd": v}, "temperature_c": t})
-    return {"units": units}
+    return corner_units(key for key in matrix_keys() if tag == ENVELOPE or report_label(*key) in stated)
 
 
 def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> dict:
@@ -404,8 +395,13 @@ def tags(load: str = "20ff") -> list[str]:
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
     """Write every variant's body and request plus the DUT copy, using one
-    read of this load's minimum-width record for all pair variants."""
+    read of this load's minimum-width record for all pair variants. Every
+    stated pair must have a variant before generation can write files."""
     pairs = recorded_pairs(load)
+    for label, pair in pairs.items():
+        if pair is not None and pair not in PAIRS.values():
+            raise RecordError(f"{PULSE_RECORDS[load]}: {label}: no pair variant runs the stated pair {pair}")
+
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY

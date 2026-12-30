@@ -419,17 +419,20 @@ _SLEW_SPAN = re.compile(r"(\d+\.\d+)\.\.(\d+\.\d+)")
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 
 
-def record_tables(path: Path) -> RecordTables:
+def record_tables(path: Path, *, text: str | None = None) -> RecordTables:
     """``{section heading: {"head": columns, "rows": {label: cells}}}`` over the
     first markdown table of every ``###``/``####`` section of a record (the
     per-corner table; the raw pass/fail maps that follow an arc table are not
     read). One table is active at a time: every heading ends it -- a ``###`` /
     ``####`` heading opens the next, a ``#`` / ``##`` heading opens none, so
     the lines after it belong to no section -- and a line that is not a
-    table row ends it once its header is read."""
+    table row ends it once its header is read. Pass ``text`` to parse a record
+    the caller has already read."""
+    if text is None:
+        text = path.read_text()
     out = RecordTables()
     table = None
-    for line in path.read_text().splitlines():
+    for line in text.splitlines():
         m = _HEADING.match(line)
         if m:
             table = None
@@ -572,7 +575,8 @@ class Pairs(NamedTuple):
 
 def pair_record(path: Path) -> Pairs:
     """This checker's own reading of the record of CLK pairs."""
-    table = record_tables(path).get(PULSE_SECTION)
+    text = path.read_text()
+    table = record_tables(path, text=text).get(PULSE_SECTION)
     if table is None or (table["head"] or [])[: len(PAIR_HEAD)] != PAIR_HEAD:
         raise LibertyError(f"{path.name}: no table of CLK pairs under {PULSE_SECTION!r}")
     rows = {}
@@ -585,7 +589,7 @@ def pair_record(path: Path) -> Pairs:
             raise LibertyError(f"{path.name}: an 8 / 6 ns row is not from {COMMON_VARIANT}: {cells}")
         rows[label] = (pair, cells[3].strip("*"))
     fails = {k for k, (p, v) in rows.items() if p == COMMON_PAIR and v == "FAIL"}
-    totals = [tuple(map(int, t)) for t in _COMMON_TOTALS.findall(path.read_text())]
+    totals = [tuple(map(int, t)) for t in _COMMON_TOTALS.findall(text)]
     known = totals == [(len(rows), len(rows) - len(fails), len(fails), 0)]
     return Pairs(rows, fails if known else None)
 

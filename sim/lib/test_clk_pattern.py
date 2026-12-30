@@ -276,7 +276,6 @@ class GenKltTest(unittest.TestCase):
             "invalid high width": (with_first(first.replace("| 6 ns |", "| corrupt |")), "cannot read the high width"),
             "invalid low width": (with_first(first.replace("| 4 ns (grid floor) |", "| |")), "cannot read the low width"),
             "wrong sentinel": (with_first(first.replace("| 6 ns |", "| >= 10 ns |")), "cannot read the high width"),
-            "pair no variant runs": (with_first(first.replace("| 6 ns |", "| 16 ns |")), "no pair variant runs"),
         }
         for name, (bad, error) in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
@@ -608,6 +607,37 @@ class GraderTest(unittest.TestCase):
         self.assertIn("variant=h08_l06 OPEN", out)
         code, out = self.run_cmd("fold-pairs", [fixture("phase", {"tt/3.300V/25C": "P"})])
         self.assertEqual(code, 1)
+
+    def test_unrun_stated_pair_is_missing_when_folded_and_refused_before_generation(self):
+        corner = "ff/2.970V/-40C"
+        text = MIN_PULSE_RECORD.read_text()
+        row = next(line for line in text.splitlines() if line.startswith(f"| `{corner}` |"))
+        updated = row.replace(
+            "| 4 ns (grid floor) | `4:P 6:P 8:P 10:P` |",
+            "| 6 ns | `4:F 6:P 8:P 10:P` |",
+        )
+        self.assertNotEqual(updated, row)
+        report = fixture("h04_l04", {"ff/3.300V/-40C": "P"})
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            record = out / "widths.md"
+            record.write_text(text.replace(row, updated, 1))
+            tb, req = out / "testbench", out / "requests"
+            tb.mkdir()
+            req.mkdir()
+            existing = {tb / pattern.DUT_COPY: b"previous DUT\n", req / "clkpat_h06_l04.json": b"{}\n"}
+            for path, content in existing.items():
+                path.write_bytes(content)
+            with patch.dict(pattern.PULSE_RECORDS, {"20ff": str(record)}):
+                with self.assertRaisesRegex(pattern.RecordError, rf"{re.escape(corner)}.*no pair variant runs"):
+                    pattern.gen_all(tb, req)
+                code, output = self.run_cmd("fold-pairs", [report])
+            self.assertEqual({path: path.read_bytes() for path in [*tb.iterdir(), *req.iterdir()]}, existing)
+
+        self.assertEqual(code, 2)
+        self.assertEqual(sum(line.startswith("PAIR:") for line in output.splitlines()), 27)
+        self.assertIn(f"PAIR: {corner} stated=(6,6) variant=h06_l06 MISSING", output)
+        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS", output)
 
     def test_layout_reports_are_graded_and_named_with_their_load(self):
         """A `_blload` report is the same variant at the layout-derived load

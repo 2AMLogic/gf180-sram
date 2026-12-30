@@ -88,7 +88,9 @@ class Check(NamedTuple):
     """One report: its label, commands, how to read the report, the Liberty
     table it must match, and which of that table's values (the load index).
     `optional` marks a table a corner may list as `unmeasured` instead of
-    carrying: the check is then that OpenSTA reports none."""
+    carrying: the check is then that OpenSTA reports none. Checks of one
+    scene naming the same `report` read one transcript block, whose commands
+    run once; a check naming none has a block of its own."""
 
     label: str
     commands: list[str]
@@ -96,6 +98,13 @@ class Check(NamedTuple):
     key: tuple | None
     value_index: int = 0
     optional: bool = False
+    report: str | None = None
+
+
+def report_id(scene: str, index: int, check: Check) -> str:
+    """The id of the transcript block that `check`, the `index`th of `scene`,
+    reads."""
+    return f"{scene}|{check.report or index}"
 
 
 def to_q(edge: tuple[str, str], load: str | None, slew: bool = False) -> list[str]:
@@ -194,12 +203,14 @@ SCENES = [
                 [PULSE],
                 PULSE_HIGH,
                 ("CLK", "min_pulse_width", None, "rise_constraint"),
+                report="pulse_width",
             ),
             Check(
                 "CLK low width",
                 [PULSE],
                 PULSE_LOW,
                 ("CLK", "min_pulse_width", None, "fall_constraint"),
+                report="pulse_width",
             ),
         ],
     ),
@@ -348,23 +359,28 @@ def tcl_script(work: Path, tech: Path, lef: Path) -> str:
         "foreach p {CEN GWEN A D WEN} { set_input_delay 0 -clock clk [get_ports $p] }",
         "set_output_delay 0 -clock clk [get_ports Q]",
     ]
+    emitted: set[str] = set()
     for scene, analysis, checks in SCENES:
         lines.append(analysis)
         for i, check in enumerate(checks):
-            lines.append(f'puts "LIBSTA: BEGIN {scene}|{i}"')
+            block_id = report_id(scene, i, check)
+            if block_id in emitted:
+                continue
+            emitted.add(block_id)
+            lines.append(f'puts "LIBSTA: BEGIN {block_id}"')
             lines += [
                 f"{c} -digits 4 -format full_clock_expanded"
                 if c.startswith("report_checks")
                 else c
                 for c in check.commands
             ]
-            lines.append(f'puts "LIBSTA: END {scene}|{i}"')
+            lines.append(f'puts "LIBSTA: END {block_id}"')
     lines.append('puts "LIBSTA: DONE"')
     return "\n".join(lines) + "\n"
 
 
 def report_blocks(output: str) -> dict[str, str]:
-    """Every report the transcript closed, keyed ``scene|index``: the lines
+    """Every report the transcript closed, keyed by its `report_id`: the lines
     between a BEGIN marker and the END marker carrying the same full id, read
     in one pass. A BEGIN while a report is still open abandons that one (its
     END never printed), so each later report is still read on its own."""
@@ -408,7 +424,7 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
     for scene, _analysis, checks in SCENES:
         for i, check in enumerate(checks):
             label, kind, key = check.label, check.kind, check.key
-            block = blocks.get(f"{scene}|{i}")
+            block = blocks.get(report_id(scene, i, check))
             if block is None:
                 errors.append(f"{name}: {scene}: {label}: no report")
                 continue

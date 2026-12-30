@@ -81,6 +81,7 @@ from repo_root import find_repo_root  # noqa: E402
 REPO_ROOT = find_repo_root(Path(__file__))
 
 AUTHOR = "agent-builder"
+MINT_SCRIPT = "sim/lib/mint_records.py"
 
 MC_CLAIMS = {
     "read-snm": "spec/sram.md Characterization -- read SNM (Monte Carlo device mismatch, combined with the ratified 9-corner PVT matrix)",
@@ -374,7 +375,7 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
         "# and:  python3 sim/lib/deck_adapter.py mc-reduce <family> <request> <report> ...",
         "```",
         "",
-        f"Minted by `sim/lib/mint_records.py` ({minted}); grading by "
+        f"Minted by `{MINT_SCRIPT}` ({minted}); grading by "
         "`deck_adapter.py mc-reduce` (deck bytes and per-unit seeds asserted by the reducer; "
         "exit 0 is never a PASS).",
         "",
@@ -558,7 +559,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         "author": AUTHOR,
     }
     record_text = render_mc_record(summary, json_proc.stdout, text_proc.stdout,
-                                   supersedes, f"{rid} ({minted_by()})",
+                                   supersedes, f"{rid} ({MINT_SCRIPT})",
                                    nc_infra=infra_accounted)
 
     # The yield reports now cover the requested corners. Only the writer
@@ -595,10 +596,6 @@ def _id_occupied(rid: str, path: Path):
         "--record-id) so two records minted in the same second do not "
         "collide. Nothing was written."
     )
-
-
-def minted_by() -> str:
-    return "sim/lib/mint_records.py"
 
 
 def main(argv=None) -> int:

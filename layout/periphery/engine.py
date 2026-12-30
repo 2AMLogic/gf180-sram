@@ -532,7 +532,7 @@ def place_chain(devs: list[Dev], c0: int, hint: str | None = None) -> list[Place
     return out
 
 
-def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloor: int = 1):
+def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloor: int = 1) -> int:
     """Draw one strip whose bottom rail row is ``jrb``; return its top rail row."""
     kind_a = strip.a_kind
     kind_b = "P" if kind_a == "N" else "N"
@@ -683,7 +683,7 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
             hg = hgate(p.dev)
             ctx.box(L_POLY2, xg - hg, Y(pad) - HGATE, xg + hg, yt + POLY_EXT)
             gate_pad(xg, pad, p.dev.g)
-    return jrt, {"ja0": ja0, "jb0": jb0, "jrb": jrb, "jrt": jrt}
+    return jrt
 
 
 # ---------------------------------------------------------------------------
@@ -796,12 +796,12 @@ class Plan:
         self.vdd_rows: dict[int, list[int]] = {}
 
 
-def layout_cells(ctx, plan: Plan, devmap, strip, jrb, c_vss, c_vdd, c_end):
+def layout_cells(ctx, plan: Plan, devmap, strip, jrb, c_vss, c_vdd, c_end) -> int:
     """Run ``layout_strip`` for one strip and record the per-strip rails /
     implant extents (its own ``ctx.rails`` / ``ctx.rows`` are keyed by row
     alone, so they are taken out after each strip)."""
     ctx.rails, ctx.rows = {}, []
-    jrt, info = layout_strip(ctx, strip, devmap, jrb)
+    jrt = layout_strip(ctx, strip, devmap, jrb)
     xl = X(min(c_vss, c_vdd)) - WELL_EDGE
     xr = X(c_end) + X0
     for j, net in ctx.rails.items():
@@ -810,7 +810,7 @@ def layout_cells(ctx, plan: Plan, devmap, strip, jrb, c_vss, c_vdd, c_end):
             c_vss if net == "VSS" else c_vdd, []).append(j)
     for (kind, side, ymin, ymax, rail_y) in ctx.rows:
         plan.rows.append((kind, side, ymin, ymax, rail_y, xl, xr))
-    return jrt, info
+    return jrt
 
 
 def draw_plan(ctx, plan: Plan) -> None:
