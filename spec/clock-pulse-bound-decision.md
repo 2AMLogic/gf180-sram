@@ -234,6 +234,13 @@ the same 54 corner/clock rows: **54 PASS, 0 FAIL, 0 OPEN**, each with matching
 readback in the same run. The pulse-width record above is not by itself a
 margin result; this one is.
 
+**Recollection pending (EE review of PR #1393).** That record was collected on
+a fixture whose floor trials shared one high-side resistor per write and which
+added a second far-cell gate load to the row. `writemargin.py` and its decks
+are corrected, and the 54 rows have not yet been regraded on them. The counts
+and headroom stated here are those of the earlier fixture and are not shown to
+be a lower bound.
+
 - **What is supported.** At every ratified corner, both offered clocks: the
   Liberty `min_pulse_width` pair, and the section 1 high minimum with `CLK` low
   at 10 ns (at `ss/2.970V/125C`, 10 / 6 ns and 8 / 10 ns).
@@ -264,8 +271,9 @@ wordline decay, and a **floating cell VSS**: it was collected on the untied
 bitcell from before #950 and not re-collected (`sim/README.md`). The 1.53032 V
 is not a grounded-cell value. On the ideal-wordline control, grounding VSS
 lowered the trip voltage at `ss/2.970V/-40C` from 1.76978 V to 1.33762 V
-(`sim/vss-tie/records/20261222-143535-cf8844d0.md`). The far cell itself has
-not been re-run grounded.
+(`sim/vss-tie/records/20261222-143535-cf8844d0.md`). This 2 ns ideal-drive
+far-cell bench has not been re-run grounded (the delivered-pulse record above
+is a different bench, with grounded test cells).
 
 **What the `wl_en` width does not show.** The 2 ns belongs to a write margin of
 the cell, not to a test of the rest of the read or write sequence, so a `wl_en`
