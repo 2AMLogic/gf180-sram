@@ -230,6 +230,21 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _deck_digests(tb_bytes: bytes, deck_bytes: bytes) -> dict:
+    """The three deck digests every request records, keyed by request field.
+
+    `testbench_sha256` is the source file as read, `composed_deck_sha256` the
+    bytes the units actually run, `spiceinit_sha256` the pinned `.spiceinit`
+    as `_stage_unit` writes it (UTF-8). Builders place each at its own
+    position in `x_gf180_sram_adapter`.
+    """
+    return {
+        "testbench_sha256": _sha256(tb_bytes),
+        "composed_deck_sha256": _sha256(deck_bytes),
+        "spiceinit_sha256": _sha256(SPICEINIT_TEXT.encode("utf-8")),
+    }
+
+
 def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root, deck_source=None):
     """(tb_bytes, deck_bytes, staged) for one family's testbench.
 
@@ -369,17 +384,18 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
         ))
 
     request = _base_deck_request(units, pdk_dir)
+    digests = _deck_digests(tb_bytes, deck_bytes)
     meta = {
         "family": family,
         "mode": mode,
         "testbench": deck_source or f"{exp_dir}/testbench/{tb_name}",
-        "testbench_sha256": _sha256(tb_bytes),
-        "composed_deck_sha256": _sha256(deck_bytes),
+        "testbench_sha256": digests["testbench_sha256"],
+        "composed_deck_sha256": digests["composed_deck_sha256"],
         "corners": [unit["id"] for unit in units],
         "corner_count": len(units),
         # The pinned .spiceinit every unit carries (#338); recorded so the
         # environment the request ran under is auditable from the request.
-        "spiceinit_sha256": _sha256(SPICEINIT_TEXT.encode("utf-8")),
+        "spiceinit_sha256": digests["spiceinit_sha256"],
         "full_grid": len(selected) == len(corners()),
     }
     # Per-family DUT staging audit (#437): the launcher-equivalent default
@@ -788,20 +804,21 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
                                  staged, datafile))
 
     request = _base_deck_request(decks, pdk_dir)
+    digests = _deck_digests(tb_bytes, deck_bytes)
     request["x_gf180_sram_adapter"] = {
         "campaign": "monte-carlo",
         "family": family,
         "mode": format_mc_mode(kind, datafile, label),
         "key": key,
         "testbench": f"{exp_dir}/testbench/{tb_name}",
-        "testbench_sha256": _sha256(tb_bytes),
-        "composed_deck_sha256": _sha256(deck_bytes),
+        "testbench_sha256": digests["testbench_sha256"],
+        "composed_deck_sha256": digests["composed_deck_sha256"],
         "base_seed": seed,
         "corners": cids,
         "n_mismatch": n, "n_determinism_control": n_control, "n_negative_control": n_nc,
         "nc_mismatch_scale": nc_mismatch_scale, "nc_vdd": nc_vdd,
         # The pinned .spiceinit every unit carries (#338); see build_request.
-        "spiceinit_sha256": _sha256(SPICEINIT_TEXT.encode("utf-8")),
+        "spiceinit_sha256": digests["spiceinit_sha256"],
         "units": manifest,
     }
     return request
