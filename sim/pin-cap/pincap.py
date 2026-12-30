@@ -62,11 +62,8 @@ GROUPS = {
 }
 DATA_PINS = [p for pins in GROUPS.values() for p in pins]
 
-# Schedule (ns). CLK edges, and the data-pin edges, each alone in its window.
-CLK_EDGES = ((14, 1), (34, 0), (48, 1), (68, 0))
-DATA_EDGES = ((2, 1), (8, 0), (22, 1), (28, 0), (42, 1), (56, 0), (62, 1))
 TSTOP = 77
-# window name -> (start, end, direction); `lo` = CLK low, `h0` / `h1` = CLK
+# window name -> (start ns, end ns, direction); `lo` = CLK low, `h0` / `h1` = CLK
 # high after capturing 0 / 1 on every data pin.
 DATA_WINDOWS = {
     "lo_r": (2, 8, 1),
@@ -95,6 +92,12 @@ def net(pin: str) -> str:
     return pin.replace("[", "").replace("]", "")
 
 
+def window_wave(windows: dict[str, tuple[int, int, int]], *setup_edges: tuple[int, int]) -> str:
+    edges = [(start, 1 if direction > 0 else 0) for start, _, direction in windows.values()]
+    edges.extend(setup_edges)
+    return pwl([(0, 0), *sorted(edges)], TRISE)
+
+
 def body(variant: str) -> str:
     """The circuit body. `main`: every pin toggles on the smoke bench's reduced
     array. `empty`: the same with no bitcell at all (stand-ins only). `solo`:
@@ -117,8 +120,9 @@ def body(variant: str) -> str:
         w(f"Cq_{n} {n}_q 0 {QCAP_PF:g}p")
         w(f"Rq_{n} {n}_q 0 1e9")  # DC path: leakage x R is the offset; R x C = 1 ms >> the run
 
-    source("CLK", pwl([(0, 0), *CLK_EDGES], TRISE))
-    data_wave = pwl([(0, 0), *DATA_EDGES], TRISE)  # shared by the data pins and the reference
+    source("CLK", window_wave(CLK_WINDOWS))
+    # The unmeasured 42 ns rise sets up the 1 captured at the 48 ns CLK rise.
+    data_wave = window_wave(DATA_WINDOWS, (42, 1))
     for pin in DATA_PINS:
         toggles = variant != "solo" or pin in SOLO_PINS
         source(pin, data_wave if toggles else "DC 0")
