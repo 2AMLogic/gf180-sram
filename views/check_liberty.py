@@ -1534,12 +1534,11 @@ def check_fresh_selected(
     the cited input cannot diverge. A role it selected none for -- no
     override, and a missing or malformed report -- is left to the generator's
     default, and the byte comparison fails on that report."""
-    errors = []
     with (
         tempfile.TemporaryDirectory() as first,
         tempfile.TemporaryDirectory() as second,
     ):
-        runs = []
+        inventories = []
         for td in (first, second):
             cmd = [sys.executable, str(GENERATOR), "--out-dir", td]
             for role, record in selection.records.items():
@@ -1550,29 +1549,35 @@ def check_fresh_selected(
                 return [
                     f"the generator failed: {proc.stdout.strip()} {proc.stderr.strip()}"
                 ]
-            runs.append(
-                {
-                    str(p.relative_to(td)): p.read_bytes()
-                    for p in sorted(Path(td).rglob("*"))
-                    if p.is_file()
-                }
+            inventories.append(
+                {str(p.relative_to(td)) for p in Path(td).rglob("*") if p.is_file()}
             )
-        if runs[0] != runs[1]:
-            errors.append("the generator is not deterministic: two runs differ")
+        generated, repeated = inventories
         committed = {
-            str(p.relative_to(out_dir)): delivered.raw(p)
-            for p in sorted(
-                [*(out_dir / LIB_SUBDIR).glob("*"), out_dir / COVERAGE_REPORT]
-            )
+            str(p.relative_to(out_dir))
+            for p in [*(out_dir / LIB_SUBDIR).glob("*"), out_dir / COVERAGE_REPORT]
             if p.is_file()
         }
-        for name in sorted(set(committed) | set(runs[0])):
-            if name not in committed:
+        deterministic = True
+        errors = []
+        # One path at a time, so only that path's scratch bytes are held.
+        # `None` is an absent path, which a zero-byte file (`b""`) is not.
+        for name in sorted(generated | repeated | committed):
+            fresh = Path(first, name).read_bytes() if name in generated else None
+            again = Path(second, name).read_bytes() if name in repeated else None
+            shipped = delivered.raw(out_dir / name) if name in committed else None
+            if fresh != again:
+                deterministic = False
+            if shipped == fresh:
+                continue
+            if shipped is None:
                 errors.append(f"{name} is generated but not under {out_dir}")
-            elif name not in runs[0]:
+            elif fresh is None:
                 errors.append(f"{name} is under {out_dir} but no longer generated")
-            elif committed[name] != runs[0][name]:
+            else:
                 errors.append(f"{name} differs from a fresh regeneration")
+    if not deterministic:
+        errors.insert(0, "the generator is not deterministic: two runs differ")
     return errors
 
 
