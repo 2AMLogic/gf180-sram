@@ -231,14 +231,15 @@ def schedule(tag: str) -> list[tuple]:
 
 
 def timing(tag: str) -> dict:
-    """Per-cycle schedule resolved to absolute times (ns): the rise of each
+    """A variant's operation table (`ops`) and (high, low) schedule (`sched`),
+    with that schedule resolved to absolute times (ns): the rise of each
     cycle that has a pulse, the input-change time before it, the Q sample
     after it and the tran end (the last cycle's fall plus its low phase, as
     pulse.py's last edge plus one period). Constants follow pulse.py's
     `derived()` per cycle: a cycle's inputs change inside the low phase that
     precedes its edge (the previous cycle's `low`), and its Q is probed
     before its own fall."""
-    sched = schedule(tag)
+    ops, sched = ops_of(tag), schedule(tag)
     rises, setups, samples = [], [], []
     t = FIRST_EDGE
     for i, (high, low) in enumerate(sched):
@@ -248,21 +249,21 @@ def timing(tag: str) -> dict:
         if high is not None:
             t += high
         t += low
-    for i, op in enumerate(ops_of(tag)):
+    for i, op in enumerate(ops):
         if op[6] is not None:
             if rises[i] is None or samples[i] <= 0:
                 raise ValueError(f"{tag}: op {i} is sampled but its cycle has no valid high phase")
-    return {"rises": rises, "setups": setups, "samples": samples, "end": t}
+    return {"ops": ops, "sched": sched, "rises": rises, "setups": setups, "samples": samples, "end": t}
 
 
-def wlen_measures(tag: str) -> list[dict]:
+def wlen_measures(ops: list[tuple], sched: list[tuple]) -> list[dict]:
     """`wl_en` width and `CLK`-rise-to-`wl_en` for every active (CEN=0)
     cycle: the n-th `wl_en` pulse is the n-th active cycle, the n-th `CLK`
-    rise the n-th cycle with a pulse."""
+    rise the n-th cycle with a pulse. `ops` and `sched` are one variant's
+    `ops_of()` and `schedule()`."""
     out = []
-    sched = schedule(tag)
     rise_n = pulse_n = 0
-    for i, op in enumerate(ops_of(tag)):
+    for i, op in enumerate(ops):
         if sched[i][0] is not None:
             rise_n += 1
         if op[1]:
@@ -300,15 +301,18 @@ def bench_banner(load: str, load_lines: list[str]) -> list[str]:
     ]
 
 
-def body(tag: str, load: str = "20ff", *, prepared_load: PreparedLoad | None = None) -> str:
+def body(
+    tag: str, load: str = "20ff", *, prepared_load: PreparedLoad | None = None, tm: dict | None = None,
+) -> str:
     """The klt sim circuit BODY with this variant's per-cycle clock.
 
+    The caller can supply the run's prepared load and the variant's timing.
     Each input changes at `rises[i] - setups[i]`, the time `timing()` gives
     cycle i. A cycle without an edge has no such time, and no input changes
     in one (pinned by the offline test), so its breakpoint carries 0."""
-    ops = ops_of(tag)
-    tm = timing(tag)
-    sched = schedule(tag)
+    if tm is None:
+        tm = timing(tag)
+    ops, sched = tm["ops"], tm["sched"]
     if tag in PAIRS:
         high, low = sched[0]
         shape = f"uniform CLK high {high:g} ns / low {low:g} ns"
@@ -346,12 +350,13 @@ def corners_of(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = No
     )
 
 
-def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> dict:
+def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None, tm: dict | None = None) -> dict:
     """The klt sim request of one variant: the shared skeleton, the OPS
     sample times of this variant's clock, and for a pair variant the `wl_en`
-    probes."""
-    ops = ops_of(tag)
-    tm = timing(tag)
+    probes. `tm` is the variant's `timing()`, computed here when omitted."""
+    if tm is None:
+        tm = timing(tag)
+    ops = tm["ops"]
     meas = q_probes(
         (f"op{i}", tm["rises"][i] + tm["samples"][i]) for i, o in enumerate(ops) if o[6] is not None
     )
@@ -361,7 +366,7 @@ def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None)
         meas,
     )
     if tag in PAIRS:
-        req["measurements"] += wlen_measures(tag)
+        req["measurements"] += wlen_measures(ops, tm["sched"])
     req["corners"] = corners_of(tag, load, pairs=pairs)
     return req
 
@@ -375,9 +380,11 @@ def tags(load: str = "20ff") -> list[str]:
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
-    """Write every variant's body and request plus the DUT copy, using one
-    read of this load's minimum-width record for all pair variants. Every
-    stated pair must have a variant before generation can write files."""
+    """Write every variant's body and request plus the DUT copy.
+
+    Read the minimum-width record and prepare the load once per run. Share
+    each variant's timing between its body and request. Every stated pair
+    must have a variant before generation can write files."""
     pairs = recorded_pairs(load)
     for label, pair in pairs.items():
         if pair is not None and pair not in PAIRS.values():
@@ -391,8 +398,9 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     written = [out_tb / DUT_COPY]
     for tag in tags(load):
         stem = f"clkpat_{tag}{LOADS[load]}"
-        (out_tb / f"tb_{stem}.klt.spice").write_text(body(tag, load, prepared_load=prepared_load))
-        (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load, pairs=pairs), indent=2) + "\n")
+        tm = timing(tag)
+        (out_tb / f"tb_{stem}.klt.spice").write_text(body(tag, load, prepared_load=prepared_load, tm=tm))
+        (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load, pairs=pairs, tm=tm), indent=2) + "\n")
         written += [out_tb / f"tb_{stem}.klt.spice", out_req / f"{stem}.json"]
     return written
 
@@ -445,7 +453,7 @@ def grade_report(report) -> tuple[str, dict]:
 def wlen_names(tag: str) -> list[str]:
     """The `wl_en` width probes of a pair variant, in cycle order: what its
     request measures and `grade_widths` expects of every corner."""
-    return [m["name"] for m in wlen_measures(tag) if m["name"].startswith("wlen_")]
+    return [m["name"] for m in wlen_measures(ops_of(tag), schedule(tag)) if m["name"].startswith("wlen_")]
 
 
 def grade_widths(names, status: str, wl: dict) -> str:
