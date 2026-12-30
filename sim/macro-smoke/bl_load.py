@@ -709,7 +709,6 @@ def check_klt(report, subset=False) -> int:
     with open(report) as f:
         rep = json.load(f)
     rows = grade_report(rep, subset)
-    wants_path = declares_path(rep)
     if not rows:
         print("RESULT: smoke = OPEN over 0 corners")
         return 2
@@ -717,7 +716,7 @@ def check_klt(report, subset=False) -> int:
     open_ = sum(
         r["words"] == "OPEN"
         or not (r["diff"] and r["diff"]["collected"])
-        or (wants_path and not (r["path"] and r["path"]["collected"]))
+        or (r["path"] is not None and not r["path"]["collected"])
         for r in rows
     )
     for r in rows:
