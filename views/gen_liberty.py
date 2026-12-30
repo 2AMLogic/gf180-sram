@@ -173,7 +173,7 @@ from lef_syntax import LefError, parse_lef  # noqa: E402
 from liberty_corner import (  # noqa: E402
     CornerTableError,
     corner_table,
-    liberty_corner,
+    liberty_corner as liberty_corner,  # re-export (#690)
 )
 from record_markdown import (  # noqa: E402
     CLKQ_HEAD,
@@ -1647,13 +1647,14 @@ def coverage_report(
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
+        row = interface[cid]
         base = {
             "corner_id": cid,
-            "liberty_corner": liberty_corner(cid),
+            "liberty_corner": row["liberty"],
             "process": process,
             "nom_temperature_c": int(temp),
             "nom_voltage_v": vdd,
-            "logic_library_partner": interface[cid]["partner"],
+            "logic_library_partner": row["partner"],
         }
         if cid in missing:
             omitted.append({**base, "missing": missing[cid]})
