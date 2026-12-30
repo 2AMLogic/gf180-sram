@@ -384,7 +384,7 @@ def staged_input_errors(run_dir, meta, corner_inc_sha256, init_prefix):
 
 
 def check_unit_inputs(run_dir, meta, m, init_prefix):
-    """Return input errors and the PDK identity from the verified corner.inc.
+    """`(errors, PDK identity, corner.inc bytes)` from the verified corner.inc.
 
     The deck is identical across units and the unit ids do not encode the seed
     or the stimulus, so neither binds a report to a request. The unit's run
@@ -404,8 +404,8 @@ def check_unit_inputs(run_dir, meta, m, init_prefix):
         except ValueError as exc:
             errors.append(str(exc))
         else:
-            return errors, pdk
-    return errors, None
+            return errors, pdk, corner_bytes
+    return errors, None, b""
 
 
 def unit_failure_reasons(unit):
@@ -422,7 +422,7 @@ def unit_failure_reasons(unit):
     return reasons
 
 
-def reduce_report(family, request, report, *, outdir=None, streams=None):
+def reduce_report(family, request, report, *, outdir=None, streams=None, corner_incs=None):
     """Regroup a deck report into per-level `(index, seed, outcome)` draws.
 
     Returns `{"corners": [{"corner_id", "kinds": {kind: {"levels": [{"level_index",
@@ -435,7 +435,8 @@ def reduce_report(family, request, report, *, outdir=None, streams=None):
     directory (`resolve_run_dir`).
 
     A `streams` dict receives `{unit id: stdout+stderr text}`: the very text
-    graded, for each unit that passed the input checks.
+    graded, for each unit that passed the input checks. A `corner_incs` dict
+    likewise receives `{unit id: corner.inc bytes}`: the very bytes verified.
     """
     fam = THRESHOLD_FAMILIES[family]
     key = fam["key"]
@@ -476,7 +477,7 @@ def reduce_report(family, request, report, *, outdir=None, streams=None):
             infra.extend({"id": m["id"], "reason": reason} for reason in reasons)
         else:
             run_dir = da._unit_stream_paths(base, unit, m["id"])[0].parent
-            errors, pdk = check_unit_inputs(run_dir, meta, m, shard_prefixes.get(m["id"], init_prefix))
+            errors, pdk, corner_inc = check_unit_inputs(run_dir, meta, m, shard_prefixes.get(m["id"], init_prefix))
             if errors:
                 draw["error"] = "; ".join(errors)
                 unbound.append(f"{m['id']} ({draw['error']})")
@@ -485,6 +486,8 @@ def reduce_report(family, request, report, *, outdir=None, streams=None):
                 log = da._read_log(base, unit, m["id"])
                 if streams is not None:
                     streams[m["id"]] = log
+                if corner_incs is not None:
+                    corner_incs[m["id"]] = corner_inc
                 draw["outcome"], draw["error"] = outcome_from_log(log, key)
                 if draw["error"] and draw["error"].startswith("expected one RESULT"):
                     infra.append({"id": m["id"], "reason": draw["error"]})
