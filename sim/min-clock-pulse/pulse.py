@@ -81,6 +81,7 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
@@ -175,30 +176,25 @@ def edge(i: int, period: float) -> float:
     return FIRST_EDGE + period * i
 
 
-def load_banner(load: str) -> list[str]:
-    """The banner lines naming the deck's bit-line load."""
+def load_banner_and_standin(
+    load: str, *, layout_caption: str = "* Same reduced two-row array as sim/macro-smoke, with the layout-derived",
+) -> tuple[list[str], Callable[[int, int], list[str]]]:
+    """Return the load banner and card generator. Both use one snapshot of the layout load."""
     if load == "20ff":
         return [
             "* Same reduced two-row array and 20 fF bit-line stand-in as",
             "* sim/macro-smoke (records stay comparable with the 10/10 ns baseline).",
-        ]
-    # Keep the original caption when regenerating historical decks.
+        ], standin_20ff
+    data = bl_load.LOAD_JSON.read_bytes()
+    doc = json.loads(data)
+    sha = hashlib.sha256(data).hexdigest()
     return [
-        "* Same reduced two-row array as sim/macro-smoke, with the layout-derived",
-        *layout_load_details(),
-    ]
-
-
-def layout_load_details() -> list[str]:
-    """The layout-derived load's source, digest and model used in a deck."""
-    doc = bl_load.load_doc()
-    sha = hashlib.sha256(bl_load.LOAD_JSON.read_bytes()).hexdigest()
-    return [
+        layout_caption,
         f"* bit-line load (issue #1010) from {bl_load.LOAD_REL},",
         f"* sha256 {sha}:",
         f"* wire {doc['wire']['deck_ff']} fF per bit line to VSS, plus one off access device per replaced",
         "* row. Bit-line series resistance is NOT modelled.",
-    ]
+    ], bl_load.standin_layout(doc)
 
 
 def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
@@ -210,6 +206,7 @@ def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
     """
     d = derived(clk_high, clk_low)
     period, setup = d["PERIOD"], d["SETUP"]
+    load_lines, standin = load_banner_and_standin(load)
     banner = [
         f"* Minimum clock pulse width, variant {variant_tag(clk_high, clk_low)}",
         f"* (CLK high {clk_high:g} ns / low {clk_low:g} ns) -- klt sim circuit BODY (issue #328).",
@@ -217,9 +214,8 @@ def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
         "*",
         f"* Derived stimulus constants for this variant: PERIOD={period:g},"
         f" SETUP={setup:g}, SAMPLE={d['SAMPLE']:g} (ns).",
-        *load_banner(load),
+        *load_lines,
     ]
-    standin = standin_20ff if load == "20ff" else bl_load.standin_layout(bl_load.load_doc())
     changes = [0.0] + [edge(i, period) - setup for i in range(1, len(OPS))]
     stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
     return render_body(

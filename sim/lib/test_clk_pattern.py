@@ -26,12 +26,14 @@ Run: python3 sim/lib/test_clk_pattern.py   (or via `npm run test`)
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import re
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,10 +42,12 @@ sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(LIB.parent / "macro-smoke"))
 sys.path.insert(0, str(LIB.parent / "min-clock-pulse"))
 sys.path.insert(0, str(LIB.parent / "clk-pattern"))
+sys.path.insert(0, str(LIB.parent / "write-pulse"))
 
 import pattern  # noqa: E402
 import pulse  # noqa: E402
 import smoke  # noqa: E402
+import writepulse  # noqa: E402
 import klt_bench  # noqa: E402
 from klt_bench import matrix_keys, report_label  # noqa: E402
 from record_markdown import read_sections, table_rows  # noqa: E402
@@ -283,15 +287,58 @@ class LayoutLoadTest(unittest.TestCase):
             self.assertNotIn(" VSS 20f\n", b)  # no bit-line stand-in left; the Q loads' 20 fF are not the bit lines
 
     def test_layout_deck_names_the_load_file_its_hash_and_the_unmodelled_part(self):
-        sha = __import__("hashlib").sha256(pulse.bl_load.LOAD_JSON.read_bytes()).hexdigest()
+        data = pulse.bl_load.LOAD_JSON.read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        wire = json.loads(data)["wire"]["deck_ff"]
         for tag in pattern.PAIRS:
-            banner = pattern.bench_banner("layout")
+            banner = pattern.body(tag, "layout").split("\n.include", 1)[0].splitlines()
             self.assertIn(f"* bit-line load (issue #1010) from {pulse.bl_load.LOAD_REL},", banner)
             self.assertIn(f"* sha256 {sha}:", banner)
             self.assertTrue(any(l.endswith("Bit-line series resistance is NOT modelled.") for l in banner), tag)
-            self.assertTrue(any(l.startswith(f"* wire {pulse.bl_load.load_doc()['wire']['deck_ff']} fF per bit line to VSS") for l in banner), tag)
-        self.assertNotIn("20 fF", "\n".join(pattern.bench_banner("layout")))
-        self.assertEqual(pattern.bench_banner("20ff"), pattern.BANNER)
+            self.assertTrue(any(l.startswith(f"* wire {wire} fF per bit line to VSS") for l in banner), tag)
+            self.assertNotIn("20 fF", "\n".join(banner))
+            self.assertTrue(pattern.body(tag).startswith("\n".join(pattern.BANNER) + "\n"), tag)
+
+    def test_fixed_load_does_not_open_the_layout_file(self):
+        with patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened:
+            pulse.gen_klt(6, 4, "20ff")
+            pattern.body("h06_l04", "20ff")
+        self.assertNotIn(pulse.bl_load.LOAD_JSON, [call.args[0] for call in opened.call_args_list])
+
+    def test_renderers_use_one_read_for_layout_banner_and_cards(self):
+        original = pulse.bl_load.LOAD_JSON.read_bytes()
+        replacement = json.loads(original)
+        wire = replacement["wire"]["deck_ff"]
+        replacement["wire"]["deck_ff"] = 77
+        open_path = Path.open
+        for render in (
+            partial(pulse.gen_klt, 6, 4, "layout"),
+            partial(pattern.body, "h06_l04", "layout"),
+            partial(writepulse.body, "h06_l04", (6, 4)),
+        ):
+            with self.subTest(bench=render.func.__module__), tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / "load.json"
+                updated = Path(tmp) / "updated.json"
+                source.write_bytes(original)
+                updated.write_text(json.dumps(replacement))
+                opens = 0
+
+                def replace_after_open(path, *args, **kwargs):
+                    nonlocal opens
+                    stream = open_path(path, *args, **kwargs)
+                    if path == source:
+                        opens += 1
+                        if opens == 1:
+                            updated.replace(source)
+                    return stream
+
+                with patch.object(pulse.bl_load, "LOAD_JSON", source), patch.object(Path, "open", replace_after_open):
+                    deck = render()
+                self.assertIn(f"* sha256 {hashlib.sha256(original).hexdigest()}:\n", deck)
+                self.assertIn(f"* wire {wire} fF per bit line", deck)
+                self.assertIn(f"Cbl0 BL0 VSS {wire}f\n", deck)
+                self.assertIn(f"Cblb0 BLB0 VSS {wire}f\n", deck)
+                self.assertEqual(opens, 1)
 
     def test_layout_requests_differ_from_the_stand_in_only_in_the_netlist_path(self):
         for tag in pattern.PAIRS:
