@@ -861,6 +861,26 @@ class LefSyntax(unittest.TestCase):
                                                 text=ANTENNA_LEF))
         self.assertEqual(macro["pins"][0]["antenna"], [("ANTENNADIFFAREA", 0.36, None)])
 
+    def test_a_wrapped_polygon_is_converted_like_an_unwrapped_one(self):
+        flat = "POLYGON 3.0000 5.0000 7.0000 5.0000 7.0000 6.0000 4.0000 6.0000 4.0000 7.0000 3.0000 7.0000 ;"
+        text = mutated((flat, "POLYGON  # first vertices\n\t3.0000 5.0000 7.0000 5.0000\n\n"
+                              "  # a comment line ;\n  7.0000 6.0000 4.0000 6.0000   # not the end ;\n"
+                              "  4.0000 7.0000 3.0000 7.0000\n  ;  # done"))
+        coordinates = flat.split()[1:-1]
+        for number in (float, Decimal):
+            with self.subTest(number=number.__name__):
+                macro, = lef_syntax.parse_lef(text, number=number)
+                kind, values = macro["obs"][0]["layers"][0][1][0]
+                self.assertEqual((kind, values), ("POLYGON", [number(w) for w in coordinates]))
+                self.assertEqual({type(v) for v in values}, {number})
+                self.assertEqual(macro, lef_syntax.parse_lef(LEF, number=number)[0])
+
+    def test_an_unfinished_statement_is_quoted_without_its_comments(self):
+        text = "  SIZE 20.0000  # width\n\n# a whole-line comment ;\n\tBY 30.0000   # height ;\n"
+        with self.assertRaises(lef_syntax.LefError) as caught:
+            lef_syntax.parse_lef(text)
+        self.assertEqual(str(caught.exception), "unterminated statement 'SIZE 20.0000 BY 30.0000'")
+
     def test_skipping_the_obstructions_leaves_the_pins_whole(self):
         macro, = lef_syntax.parse_lef(LEF, number=Decimal, skip_obs=True)
         self.assertEqual(macro["obs"], [])
