@@ -82,6 +82,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "min-clock-pulse
 from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
+    corner_units,
     corners_block,
     grade_ops_words,
     matrix_keys,
@@ -333,16 +334,10 @@ def corners_of(tag: str, load: str = "20ff") -> dict:
     """The request's `corners` block: the ratified 27 for a pattern variant
     and for `h08_l06` (which names every corner through `corners.units`), or
     only the corners whose stated minimum pair this pair variant is."""
-    block = corners_block()
     if tag not in PAIRS:
-        return block
-    procs = {p["name"]: p for p in block["process"]}
+        return corners_block()
     stated = set(stated_corners(tag, load))
-    units = []
-    for p, v, t in matrix_keys():
-        if tag == ENVELOPE or report_label(p, v, t) in stated:
-            units.append({"process": procs[p], "supply_v": {"vvdd": v}, "temperature_c": t})
-    return {"units": units}
+    return corner_units(key for key in matrix_keys() if tag == ENVELOPE or report_label(*key) in stated)
 
 
 def request(tag: str, load: str = "20ff") -> dict:

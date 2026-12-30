@@ -79,10 +79,10 @@ EOF
 
 # klt socket-check + klt lef-abstract of one committed view, each re-run and
 # the LEF compared byte for byte. The descriptor itself was regenerated in
-# step 1. A fifth argument names the GDS whose pin nets' antenna areas
-# views/antenna.py adds to the signal pins before the comparison.
-check_view() { # step name gds pin_count [antenna_gds]
-  local step=$1 name=$2 gds=$3 pins=$4 antenna_gds=${5:-}
+# step 1. For the full macro, add antenna areas from the same GDS before
+# comparing the LEF.
+check_view() { # step name gds pin_count
+  local step=$1 name=$2 gds=$3 pins=$4
   local socket="views/$name.socket.json" lef="views/$name.lef"
 
   hr "$step. $name: klt socket-check (released klt $KLT_VERSION)"
@@ -108,10 +108,10 @@ check_view() { # step name gds pin_count [antenna_gds]
   echo "wrote $WORK/$name.regen.lef"
   require_abstract_verdicts "$WORK/$name.lef-abstract.json" "$name"
   local expected="$WORK/$name.regen.lef"
-  if [[ -n "$antenna_gds" ]]; then
+  if [[ "$name" == "$MACRO" ]]; then
     # klt lef-abstract writes no antenna statement (klayout-tools#11330);
     # the repo step adds the areas measured on the GDS
-    $PY views/antenna.py --lef "$expected" --gds "$antenna_gds" -o "$WORK/$name.antenna.lef"
+    $PY views/antenna.py --lef "$expected" --gds "$gds" -o "$WORK/$name.antenna.lef"
     expected="$WORK/$name.antenna.lef"
   fi
 
@@ -141,7 +141,7 @@ for name in "$ARRAY" "$MACRO"; do
 done
 
 check_view 2 "$ARRAY" layout/sram_256x32/sram_256x32_array.gds 322
-check_view 3 "$MACRO" layout/macro/sram_256x32.gds 109 layout/macro/sram_256x32.gds
+check_view 3 "$MACRO" layout/macro/sram_256x32.gds 109
 
 hr "4. $MACRO: the LEF against the GDS, the #198 pin list and the model (views/check_lef.py)"
 # Independently compare the delivered FOREIGN offset with the GDS lower-left,

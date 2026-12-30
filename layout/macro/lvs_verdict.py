@@ -80,9 +80,7 @@ def check(report: dict, progress: str, wanted: str, label: str, gds: str | None,
     if wanted == "match":
         if report["error_count"]:
             raise Fail(f"{label}: `status: match` with {report['error_count']} error(s) ({detail})")
-        if counts["nets"]["layout"] != counts["nets"]["reference"]:
-            raise Fail(f"{label}: nets {counts['nets']['layout']}/{counts['nets']['reference']}, "
-                       "want equal")
+        want_count("nets", None)
         bound = report["environment"]["layout_sha256"]
         if gds is None or bound != hashlib.sha256(Path(gds).read_bytes()).hexdigest():
             raise Fail(f"{label}: the report binds layout sha256 {bound}, not {gds}")

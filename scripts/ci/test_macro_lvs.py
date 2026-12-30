@@ -289,6 +289,12 @@ class TestVerdict(unittest.TestCase):
         with self.assertRaisesRegex(verdict.Fail, "binds layout sha256"):
             self.check(self.bound(report("match")), "match", gds=NETLIST)
 
+    def test_a_match_must_have_equal_net_counts(self):
+        split = self.bound(report("match"))
+        split["counts"]["nets"]["layout"] = 1864
+        with self.assertRaisesRegex(verdict.Fail, "nets 1864/1863 per side, want equal"):
+            self.check(split, "match")
+
     def test_a_match_must_compare_the_whole_periphery_and_derive_its_pairs(self):
         small = self.bound(report("match"))
         small["counts"]["devices"]["layout"] = 4000

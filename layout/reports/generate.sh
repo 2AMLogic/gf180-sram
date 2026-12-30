@@ -58,6 +58,9 @@ BITCELL_GDS=layout/bitcell/sram_bitcell_6t.gds
 ARRAY_GDS=layout/sram_256x32/sram_256x32_array.gds
 BITCELL_REF=design/netlist/bitcell_6t.spice
 ARRAY_REF=design/netlist/sram_256x32_array.spice
+# The T1 release requirement every uvx call below selects. `|| true`: a missing
+# pin must not stop argument checks or the modes that only use host tools.
+T1_KLT_FROM="klayout-tools==$(cat "$ROOT/signoff/klt-version")" || true
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -143,12 +146,12 @@ commit_compact_extract() {
 # does 0me's N-well box check, which refuses the run before any of this.
 run_supply_erc() {
   local gds="$1" spec="$2" name="$3" prefix="$4"
-  local klt_erc=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" klt)
+  local klt_erc=(uvx --from "$T1_KLT_FROM" klt)
   "${klt_erc[@]}" erc "$gds" "$spec" --findings-only --omit-antenna-tables \
     --format json > "$WORK/$name-raw.json" || test $? -eq 4
   commit_report "$WORK/$name-raw.json" "$OUT/$name.json" \
     --print "$prefix"'{status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
-  uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
+  uvx --from "$T1_KLT_FROM" \
     python3 "$ROOT/scripts/ci/coverage_contract.py" "$OUT/$name.json"
 }
 
@@ -239,7 +242,7 @@ run_macro_native() {
   }
   local top=sram_256x32
   uv run --with klayout==0.30.12 python3 "$OUT/check_sramcore_scope.py" "$MACRO_GDS" "$top"
-  local klt_native=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" --with klayout==0.30.12 klt)
+  local klt_native=(uvx --from "$T1_KLT_FROM" --with klayout==0.30.12 klt)
   "${klt_native[@]}" drc --engine klayout --deck-file "$deck" --min-klayout-version 0.30.12 \
     --deck-var "topcell=$top" \
     --deck-var variant=gf180mcuD --deck-var metal_top=11K --deck-var metal_level=5LM \
@@ -273,7 +276,7 @@ run_macro_erc() {
   hr "0me. macro ERC: supply + tie read of the committed macro GDS (klt erc, T1 item 11)"
   # Check the fixed row boxes and re-derive the periphery boxes from the GDS.
   # Both sets must exclude drawn N-well before klt can use them as substrate.
-  uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" \
+  uvx --from "$T1_KLT_FROM" \
     python3 "$ROOT/layout/macro/erc_periphery_boxes.py" "$MACRO_GDS" "$MACRO_ERC_SPEC"
   run_supply_erc "$MACRO_GDS" "$MACRO_ERC_SPEC" erc-macro-supply 'erc-macro-supply: '
 }
@@ -300,7 +303,7 @@ ARRAY64_GDS=layout/sram_64x128/sram_64x128_array.gds
 ARRAY64_REF=design/netlist/sram_64x128_array.spice
 run_array64() {
 hr "0a. 64 x 128 array (issue #327): DRC, extract, LVS"
-KLT64=(uvx --from "klayout-tools==$(cat "$ROOT/signoff/klt-version")" --with klayout==0.30.12 klt)
+KLT64=(uvx --from "$T1_KLT_FROM" --with klayout==0.30.12 klt)
 "${KLT64[@]}" drc --deck gf180mcu --format json "$ARRAY64_GDS" > "$WORK/drc-array64-raw.json"
 commit_report "$WORK/drc-array64-raw.json" "$OUT/drc-array-64x128.json" \
   --print 'drc-array-64x128: {status} | violations: {violation_count}'

@@ -219,9 +219,7 @@ def build_request(
         deck_bytes = deck_variant(deck_bytes.decode("utf-8")).encode("utf-8")
     if pdk_dir is not None:
         pdk_dir = str(Path(pdk_dir).resolve())
-        model_file = f"{pdk_dir}/libs.tech/ngspice/sm141064.ngspice"
-    else:
-        model_file = f"$PDK_ROOT/{da.MODEL_REL}"
+    model_file = da.pdk_include_path(da.MODEL_REL, pdk_dir)
 
     cids, manifest = plan(
         corner_specs,
@@ -676,7 +674,8 @@ def main(argv=None):
         merged = merge_reductions([json.loads(Path(p).read_text()) for p in args.reduced])
         Path(args.json_out).write_text(json.dumps(merged, indent=2) + "\n")
         print(
-            f"merged {len(merged['corners'])} corners from {len(args.reduced)} reductions; overall: {merged['overall']}"
+            f"merged {len(merged['corners'])} corners from {len(args.reduced)} reductions; overall: {merged['overall']}",
+            flush=True,  # ahead of the stderr diagnostics when both share a pipe
         )
         return da.report_mc_outcome(merged)
     request = json.loads(Path(args.request).read_text())

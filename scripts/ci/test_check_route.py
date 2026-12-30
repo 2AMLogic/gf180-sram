@@ -738,8 +738,7 @@ class CommittedRoute(unittest.TestCase):
     # -- the run record ------------------------------------------------------
 
     def test_the_record_hashes_the_committed_files(self):
-        graded = {"place_and_route": self.drc}
-        self.assertEqual(check_route.check_record(self.record, str(ROOT), graded), [])
+        self.assertEqual(check_route.check_record(self.record, str(ROOT), self.drc), [])
         for path in ("views/sram_256x32.lef", "layout/macro/sram_256x32.gds", check_route.LIBERTY,
                      "views/route/sram_256x32_wrap.v", "views/route/par_sram_256x32_wrap.json"):
             self.assertEqual(self.record["inputs"][path], check_route.sha256(str(ROOT / path)), path)
@@ -859,12 +858,12 @@ class CommittedRoute(unittest.TestCase):
     def test_a_drc_report_of_another_gds_fails(self):
         record = copy.deepcopy(self.record)
         record["merged_gds_sha256"]["place_and_route"] = "0" * 64
-        errors = check_route.check_record(record, str(ROOT), {"place_and_route": self.drc})
+        errors = check_route.check_record(record, str(ROOT), self.drc)
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("record: the place_and_route DRC report graded sha256:", errors[0])
 
     def test_an_empty_record_fails_and_keeps_the_other_findings(self):
-        errors = check_route.check_record({}, str(ROOT), {"place_and_route": self.drc})
+        errors = check_route.check_record({}, str(ROOT), self.drc)
         self.assertTrue(any("record: the place_and_route DRC report graded sha256:" in error for error in errors), errors)
         self.assertIn("record: missing or invalid merged GDS sha256 for place_and_route", errors)
         self.assertIn(f"record: missing required inputs entry for {check_route.LEF}", errors)

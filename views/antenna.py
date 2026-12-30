@@ -164,8 +164,9 @@ def measure(layout: kdb.Layout, *, top: str = TOP) -> dict[str, dict]:
     pins: dict[str, dict] = {}
     for net in circuit.each_net():
         hits = []
+        regions: dict[str, kdb.Region] = {}  # this net's probed layers
         for name, probe in probes.items():
-            shapes = l2n.shapes_of_net(net, layers[name], True)
+            shapes = regions[name] = l2n.shapes_of_net(net, layers[name], True)
             if shapes.is_empty() or shapes.interacting(probe).is_empty():
                 continue
             hits += [pin for pin, (layer, box) in labels.items()
@@ -176,7 +177,7 @@ def measure(layout: kdb.Layout, *, top: str = TOP) -> dict[str, dict]:
                   for name in ("gate", "n_diode", "p_diode", "nwell")}
         metal = {}
         for name in METAL:
-            shapes = l2n.shapes_of_net(net, layers[name], True)
+            shapes = regions[name] if name in regions else l2n.shapes_of_net(net, layers[name], True)
             metal[name] = {"area": um2(shapes.area()),
                            "side": shapes.perimeter() * layout.dbu * THICKNESS_UM}
         for pin in hits:

@@ -232,11 +232,6 @@ class ControlFlow(Scratch):
         self.assertEqual([argv[-2:] for argv in mints],
                          [["--claim", CLAIM.format("SCHEMATIC")],
                           ["--claim", CLAIM.format("EXTRACTED")]])
-        # the per-corner logs are minted into the store staging tree, never
-        # the repo's corners/ (issue #262: raw run output is not committed)
-        for argv, store in zip(mints, self.python_calls_to(STORE)[1:]):
-            scratch = Path(store[3]).parent
-            self.assertEqual(argv[argv.index("--corner-logs-to") + 1], str(scratch / f"store-{argv[1]}"))
         # ... and the comparator reads the two minted records
         self.assertEqual(self.python_calls_to("compare_corner_records.py"),
                          [[COMPARE, "sim/pex/write-margin/records", RECORD_IDS[SCH], RECORD_IDS[EXT],
@@ -245,10 +240,14 @@ class ControlFlow(Scratch):
                          {f"{RECORD_IDS[SCH]}_vs_{RECORD_IDS[EXT]}.md": "stub delta table\n"})
         stores = self.python_calls_to(STORE)
         self.assertEqual(stores[0][1:], ["--preflight"])
-        for call, family in zip(stores[1:], (SCH, EXT)):
+        for mint, call, family in zip(mints, stores[1:], (SCH, EXT)):
             argv = call[1:]
             scratch = Path(argv[2]).parent
-            self.assertEqual(argv[:3], [family, RECORD_IDS[family], str(scratch / f"store-{family}")])
+            staging = str(scratch / f"store-{family}")
+            # the per-corner logs are minted into the store staging tree, never
+            # the repo's corners/ (issue #262: raw run output is not committed)
+            self.assertEqual(mint[mint.index("--corner-logs-to") + 1], staging)
+            self.assertEqual(argv[:3], [family, RECORD_IDS[family], staging])
             self.assertEqual(argv[3:5], ["--skip-committed", "--note"])
             self.assertIn(f"records/{RECORD_IDS[family]}.md", argv[5])
             self.assertNotIn(str(scratch), argv[5], "the note must not name the host scratch path")

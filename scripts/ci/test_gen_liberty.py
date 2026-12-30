@@ -728,7 +728,11 @@ class ClkPairTest(Scratch):
         )
         with self.assertRaisesRegex(gl.RecordError, "does not show which corners pass"):
             gl.parse_pairs(record)
-        self.assertIsNone(cl.pair_record(record).common_fails)
+        # A second read would see the committed totals and hide the discrepancy.
+        with read_opens(lambda p: p == record, (record, PAIR.read_bytes())) as reads:
+            pairs = cl.pair_record(record)
+        self.assertIsNone(pairs.common_fails)
+        self.assertEqual(reads, [record])
 
     def test_a_common_pair_row_from_another_variant_is_refused(self):
         record = self.rewritten(
@@ -2036,6 +2040,25 @@ class GeneratorTest(Scratch):
                     f"Logic-library partner: {entry['logic_library_partner']}.",
                     decoded_header((out / entry["file"]).read_text()),
                 )
+
+    def test_a_corner_without_capacitance_fails_before_any_view_is_written(self):
+        """A shipped corner absent from the collected capacitance map is not
+        rendered with no input capacitance: the report build raises for that
+        corner, before the output directory is touched (#1228)."""
+        collected = gl.collect_capacitance
+
+        def without_tt(record: Path) -> dict:
+            values = collected(record)
+            del values[TT]
+            return values
+
+        out = self.tmp / "no_cap"
+        with mock.patch.object(gl, "collect_capacitance", without_tt):
+            with self.assertRaisesRegex(KeyError, TT):
+                gl.generate_views(
+                    out, TIMING, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+                )
+        self.assertFalse(out.exists())
 
     def test_a_corner_that_stops_shipping_leaves_no_stale_file(self):
         """A run into a directory an earlier run filled removes every Liberty
