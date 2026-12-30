@@ -8,7 +8,8 @@ build -- an order-dependent hazard the moment two generators share one
 process. It lives here once now, unchanged in behaviour:
 
 * the layer / geometry constants of the 0.65 um routing grid,
-* the SPICE subckt parser and flattener (``parse_spice`` / ``flatten``),
+* the SPICE subckt parser and device-map loader (``parse_spice`` /
+  ``load_devices``),
 * the 3-layer grid A* ``Router`` -- whose A* bound is the per-column
   ``bisect`` Manhattan minimum (the fast bound #299 introduced as
   ``FastRouter``; the naive min-scan version computed the same value and is
@@ -123,7 +124,7 @@ def Y(j: float) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Netlist reader (SPICE subckts -> flat transistor list)
+# Netlist reader (SPICE subckts -> name-keyed transistor map)
 # ---------------------------------------------------------------------------
 @dataclass
 class Dev:
@@ -183,8 +184,11 @@ def parse_spice(path: str) -> dict[str, Subckt]:
     return subs
 
 
-def flatten(subs: dict[str, Subckt], top: str) -> list[Dev]:
-    devs: list[Dev] = []
+def load_devices(top: str) -> dict[str, Dev]:
+    """Flatten ``design/netlist/<top>.spice`` below subckt ``top``, keyed by
+    hierarchical device name in netlist walk order."""
+    subs = parse_spice(os.path.join(NETLIST_DIR, f"{top}.spice"))
+    devs: dict[str, Dev] = {}
 
     def walk(name: str, path: str, netmap: dict[str, str]) -> None:
         sub = subs[name]
@@ -195,12 +199,11 @@ def flatten(subs: dict[str, Subckt], top: str) -> list[Dev]:
             return f"{path}{n}" if path else n
 
         for (dn, d, g, s, b, model, w, l) in sub.mos:
-            devs.append(
-                Dev(
-                    name=f"{path}{dn}",
-                    kind="N" if model.startswith("nfet") else "P",
-                    w=w, l=l, d=net(d), g=net(g), s=net(s),
-                )
+            name = f"{path}{dn}"
+            devs[name] = Dev(
+                name=name,
+                kind="N" if model.startswith("nfet") else "P",
+                w=w, l=l, d=net(d), g=net(g), s=net(s),
             )
         for (iname, nets, sname) in sub.insts:
             child = subs[sname]

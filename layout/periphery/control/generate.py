@@ -80,7 +80,6 @@ from layout.periphery.engine import (  # noqa: E402
     L_METAL2_LBL,
     M1_WIDE_SPACE,
     M2,
-    NETLIST_DIR,
     X,
     Y,
     Ctx,
@@ -91,9 +90,8 @@ from layout.periphery.engine import (  # noqa: E402
     dff_chains,
     draw_plan,
     emit_routes,
-    flatten,
     layout_cells,
-    parse_spice,
+    load_devices,
     route,
     to_cell,
 )
@@ -105,10 +103,6 @@ INV_KINDS = {"inv": 1, "inv_x4": 1, "inv_x8": 1, "inv_x16": 1, "inv_dly": 1}
 PIN_C0 = 4  # first pin column
 EDGE_ROWS = 3  # rows of clear space between the outermost rail and a pin edge
 MAX_BUMP = 4
-
-
-def netlist(block: str) -> str:
-    return os.path.join(NETLIST_DIR, f"{block}.spice")
 
 
 # ---------------------------------------------------------------------------
@@ -206,8 +200,7 @@ def add_top_pin(ctx, net: str, c: int, j: int, y_top: float) -> None:
 def build(block: str, bump: int = 0):
     cfg = BLOCKS[block]
     ncols = cfg["ncols"]
-    subs = parse_spice(netlist(block))
-    devmap = {d.name: d for d in flatten(subs, block)}
+    devmap = load_devices(block)
 
     ctx = Ctx(row_lo=1, row_hi=10_000, ncols=ncols)
     plan = Plan()
