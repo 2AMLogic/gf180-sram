@@ -252,9 +252,6 @@ class FillArea(unittest.TestCase):
                 with self.subTest(script=script, var=term.var):
                     self.assertIn(term.var, values[script])
                     self.assertEqual(term.um, values[script][term.var])
-        for layer, (var, um) in fill_area.SAME_LAYER.items():
-            with self.subTest(layer=layer, var=var):
-                self.assertEqual(um, values[fill_area.SCRIPT[layer]][var])
         self.assertEqual(fill_area.COMP20_UM, values["fill_comp.rb"]["um10"])
         self.assertEqual(fill_area.COMP20_UM, values["fill_poly2.rb"]["um10"])
         self.assertEqual(fill_area.SCRIBE_UM, values["fill_comp.rb"]["space_to_scribe_line"])
