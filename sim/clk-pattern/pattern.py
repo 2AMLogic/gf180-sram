@@ -103,7 +103,7 @@ from record_markdown import (  # noqa: E402
     pulse_result_rows,
 )
 from pulse import CLK_HIGH_GRID, CLK_LOW_GRID, DUT_INCLUDE  # noqa: E402
-from pulse import LOADS, PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
+from pulse import LOADS, PreparedLoad, load_banner_and_standin, parse_variant, variant_tag  # noqa: E402
 from pulse import parse_report as parse_variant_report  # noqa: E402
 from smoke import FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
 
@@ -119,12 +119,7 @@ WLEN_MIN = 2.0  # ns: the wordline pulse the ratified write margin is measured a
 # The distinct (high, low) pairs a min-clock-pulse record states, as the four
 # pair variants. The offline test re-derives the membership from each load's
 # record.
-PAIRS = {
-    "h06_l04": (6.0, 4.0),
-    "h04_l04": (4.0, 4.0),
-    "h08_l04": (8.0, 4.0),
-    "h08_l06": (8.0, 6.0),
-}
+PAIRS = {tag: parse_variant(tag) for tag in ("h06_l04", "h04_l04", "h08_l04", "h08_l06")}
 # `h08_l06` (the largest of each stated minimum) is tested at all 27 corners,
 # so its request carries all of them; each other pair variant's request
 # carries only the corners whose stated minimum pair it is. It is a tested
