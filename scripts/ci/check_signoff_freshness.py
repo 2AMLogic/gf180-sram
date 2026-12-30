@@ -88,14 +88,14 @@ def summarize_item_differences(
             f"T1 met count: committed {committed.get('t1_met_count')}"
             f" -> fresh {fresh.get('t1_met_count')}"
         )
-    fresh_items = {
-        (i.get("tier"), i.get("id"), i.get("title")): i
-        for i in fresh.get("items", [])
-    }
-    committed_items = {
-        (i.get("tier"), i.get("id"), i.get("title")): i
-        for i in committed.get("items", [])
-    }
+    def index_items(report: dict) -> dict:
+        return {
+            (i.get("tier"), i.get("id"), i.get("title")): i
+            for i in report.get("items", [])
+        }
+
+    fresh_items = index_items(fresh)
+    committed_items = index_items(committed)
     for key in sorted(
         set(fresh_items) | set(committed_items),
         key=lambda k: (str(k[0]), -1 if k[1] is None else k[1]),
