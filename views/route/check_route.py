@@ -439,13 +439,14 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         rects = placed_rects(name)
         how = None
         for path in net["paths"]:
+            via_points = {(x, y) for x, y, _ in path["vias"]}
             for layer, rect in rects:
                 if any(_inside((x, y), rect) and layer in _via_layers(via, path["layer"], design["vias"])
                        for x, y, via in path["vias"]):
                     how = how or "via"
                 if path["layer"] == layer and any(
                         _inside(point, rect) for point in path["points"]
-                        if point not in {(x, y) for x, y, _ in path["vias"]}):
+                        if point not in via_points):
                     how = "wire"
         if how is None:
             layers = sorted({layer for layer, _ in rects})
