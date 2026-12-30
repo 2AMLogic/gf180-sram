@@ -151,9 +151,9 @@ def _mint_canned(td, reduced, reports, record_id="r"):
     """Mint with `klt yield-threshold` answering from `reports` by kind."""
     exp = Path(td) / "sim" / "sa-offset"
 
-    def canned(_samples_path, report_stem, _yield_dir, _klt="klt"):
-        kind = {suffix: k for k, suffix in mt.KIND_DOCS}[report_stem[len(record_id):]]
-        return reports[kind], f"text report for {report_stem}"
+    def canned(stem, _yield_dir, _klt="klt"):
+        kind = {suffix: k for k, suffix in mt.KIND_DOCS}[stem[len(record_id):]]
+        return reports[kind], f"text report for {stem}"
 
     with patch.object(mt, "run_yield_threshold", canned):
         _rid, summary = _mint(exp, reduced, _stub_klt(td), record_id)

@@ -238,15 +238,20 @@ resistors and preserves both physical bit-line-to-gate connections.
   grounded test cell takes BL's access gate from `WL0__t120` and BLB's from
   `WL0__t19` for both write polarities.
 - **Bit lines.** Each trial sees the DUT's layout-loaded BL and BLB waveforms
-  through its own 111.1 ohm resistors for the writes at ops 1, 2 and 5.
+  through its own 111.1 ohm resistors. Ops 1 and 2 each sample a write-0 and
+  a write-1 on a previously unwritten word. Op 5 samples both bit 16, which
+  holds 1, and bit 17, which switches from 0 to 1. Both masked-write waveforms
+  enter the worst-case grade. Each observer starts in the opposite state to
+  the target bit.
 - **Metric.** Headroom is the highest floor on the low bit line at which the
-  cell still writes (a ladder of 0.025 VDD steps) minus the lowest level that
-  line actually reaches. The ladder gives a lower bound by degrading the low
+  cell still writes minus the lowest level that line actually reaches. Floors
+  rise from 0 to 0.20 × VDD in steps of 0.10 × VDD, then to 0.65 × VDD in
+  steps of 0.025 × VDD. The ladder gives a lower bound by degrading the low
   level only, with timing preserved.
-- **Limits.** Nominal devices, no mismatch; uniform clocks only; a schematic,
-  reduced-array DUT with lumped bit-line capacitance, so bit-line resistance in
-  the write driver's discharge of the line is not modelled; one bit slice per
-  data value (op 5 writes only ones).
+- **Limits.** The bench covers nominal devices and uniform clocks. The write
+  driver discharges lumped bit-line capacitance in the schematic reduced-array
+  DUT. Only the observer path includes bit-line series resistance. One enabled
+  slice represents each distinct combination of prior and target data in a write.
 
 **The write margin at the far cell.** The cell-level record above drives an
 ideal wordline, and `sim/clk-pattern` has no wordline wire RC. The far-cell

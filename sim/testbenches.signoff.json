@@ -6,7 +6,7 @@
   "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches (the macro smoke also at the layout-derived bit-line load, issue #851), the wordline-RC benches and the far-cell write-margin bench (issue #848: the write-trip search with the far end of the extracted centre-fed wordline at 15 ohm/sq as the cell's wordline, one deck per pulse variant), the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point, at the 20 fF stand-in and, issue #1010, again at the layout-derived bit-line load), the clock-pattern bench (issue #1006: the stated minimum CLK high/low pair applied together with the internal wordline pulse, single short or stretched phases between normal cycles, and runt CLK pulses on CEN-high cycles, one generated body per variant; its four pair-variant bodies again at the layout-derived bit-line load, issue #1010), the write-pulse bench (issue #1006: the macro smoke circuit at the layout-derived load probing the assertion overlap of both selected row driver inputs and the wordline in every write cycle, one generated body per offered CLK high/low clock), the delivered-pulse write-margin bench (issue #1006: the write-pulse circuit plus observers that replay the DUT's row-driver inputs into the extracted centre-fed wordline and its bit lines into grounded test cells over a low-level floor ladder, one generated body per offered clock), the macro input pin capacitance bench (issue #1014: the 27-corner body and its no-bitcell and one-bit-toggling checks), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), the same layout-derived-load bench's 20 fF control body (the read-path sweep at the committed stand-in, issue #869) and its three simulation-only read-path variant bodies (one generated body per candidate cause, issue #869), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI.",
   "provenance": {
     "input": {
-      "content_hash": "sha256:ec96c7213fe4f894c3701abb724038fffc37b210727d4018f62a2f568ac3449c",
+      "content_hash": "sha256:99d30b1abf7193f6094f9e315ebf8e60e9957f2b35da5a625d56a22dda71d35c",
       "paths": [
         {
           "path": "sim/README.md",
@@ -74,7 +74,7 @@
         },
         {
           "path": "sim/lib/deck_adapter.py",
-          "content_hash": "sha256:3686b7e3604e5c47b60bf5df816680469e3dcae429d5002e959d9b91ed46f05b"
+          "content_hash": "sha256:96c839d0da398de8617150104cf94f010fe22641a702a815d241b7e26376290b"
         },
         {
           "path": "sim/lib/pdk_pin.txt",
@@ -310,35 +310,35 @@
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrmargin_h04_l04.klt.spice",
-          "content_hash": "sha256:5da4fe2cd6e3fb1599c2f1d0aab9a756ec7d1c64229b88b27eaa540280d02576"
+          "content_hash": "sha256:92257e8b436381e4d1dcbb05cceb1b0d60237b54978afc53359945a0a223744f"
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrmargin_h04_l10.klt.spice",
-          "content_hash": "sha256:a17f2c35eeb5663dd93ec0c81a64279e20129faeed3f4ff567c9a8f4c54f4ff9"
+          "content_hash": "sha256:9fae13a46ccf6090723457303d5f3cd46f2916b0e22d89e9a38175569c0b2a14"
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrmargin_h06_l04.klt.spice",
-          "content_hash": "sha256:6cc498172b14e03461fefce1ba900fe1ca2fbd694eac81af8f83067f9d966c46"
+          "content_hash": "sha256:4ae19eab09d0aa15ec5859504d6020c7d29539ade418429390803fe36e811785"
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrmargin_h06_l10.klt.spice",
-          "content_hash": "sha256:554b9e38d2c14b5f97f7dfba3170408b5b4f7464ffea33f62adfb36e62748daf"
+          "content_hash": "sha256:2797646a8da86d4b49d50c7095ae9cb0bc4fa784de76383f3bef2a71dc73a6a2"
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrmargin_h08_l04.klt.spice",
-          "content_hash": "sha256:96818904ff3ca8ef2bf1950040343ebffe5fb25cbb50e9679a175f9c8a07400a"
+          "content_hash": "sha256:ce0f1065b619f36588da26926695ddba59c832199246896a0a73f912860474c9"
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrmargin_h08_l06.klt.spice",
-          "content_hash": "sha256:db8a138afbd0e93ffefe160d0df39812ccce5d6af618f3dad1a1803f8964202b"
+          "content_hash": "sha256:26ce9ec8dc23b691a5db9d0f9c912c9be1b682e9c628529c57512944e2e03620"
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrmargin_h08_l10.klt.spice",
-          "content_hash": "sha256:72c5013cf99c6cd67588100be86273e05ef3d951c909e6af2940c13868085058"
+          "content_hash": "sha256:0166ab2ea646fcc9186bbad1cead1239b86d15f33e32f816f765362491bffb16"
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrmargin_h10_l06.klt.spice",
-          "content_hash": "sha256:389981e3e39b9e4da5664670d15eb4ddc2f03fb448670c687d8bf5ee82f6f167"
+          "content_hash": "sha256:7291fa2c5d8824ef0c00efda6edc250078bc68dd6ec6f1a9fbe9b24591aeddde"
         },
         {
           "path": "sim/write-pulse/testbench/tb_wrpulse_h04_l04.klt.spice",

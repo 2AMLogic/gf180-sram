@@ -686,6 +686,9 @@ class Antenna(unittest.TestCase):
 
     def test_the_areas_are_the_hand_computed_ones(self):
         areas = antenna.measure(self.layout, top=TOP)
+        lef_areas = antenna.measure(self.layout, top=TOP, include_metal=False)
+        self.assertEqual(lef_areas, {pin: {"gate": values["gate"], "diff": values["diff"]}
+                                     for pin, values in areas.items()})
         self.assertEqual(sorted(areas), sorted(ANTENNA_AREAS))
         for pin, expected in ANTENNA_AREAS.items():
             for kind in ("gate", "diff"):

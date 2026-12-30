@@ -102,7 +102,17 @@ from record_markdown import (  # noqa: E402
 )
 from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
 from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
-from smoke import FIRST_EDGE, M32, TRISE, render_body  # noqa: E402
+from smoke import (  # noqa: E402
+    CLK_HIGH,
+    FIRST_EDGE,
+    M32,
+    PERIOD,
+    SAMPLE,
+    SETUP,
+    TRISE,
+    edge,
+    render_body,
+)
 
 HERE = Path(__file__).resolve().parent
 TB_DIR = HERE / "testbench"
@@ -110,11 +120,6 @@ REQ_DIR = HERE / "requests"
 FOLLOWUP_DIR = REQ_DIR / "followup"  # requests limited to a report's uncollected corners
 # one checked-in DUT netlist, the macro-smoke bench's; this bench keeps no copy
 DUT_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
-
-PERIOD = 20.0  # ns, the ratified 10/10 ns operating point of sim/macro-smoke
-CLK_HIGH = 10.0
-SETUP = 6.0  # ns before the edge: every non-trial input transition
-SAMPLE = 9.0  # ns after the edge: every Q sample (smoke.py's own probe time)
 
 # The two words the macro-smoke bench populates (rows 41 and 15 of the array).
 P_ADDR, T_ADDR = 0xA7, 0x3C
@@ -144,10 +149,6 @@ PIN_OFFSETS = (0.0, 0.75)
 # `arc_d` / `arc_wen` fine grid: their 32 per-bit pins run 32 parallel trials
 # at 0.1 ns steps over [-1.6, +1.5], bit i at grid point i.
 BIT_OFFSETS = tuple(round(-1.6 + 0.1 * i, 2) for i in range(32))
-
-
-def edge(i: int) -> float:
-    return FIRST_EDGE + PERIOD * i
 
 
 # --- deck construction --------------------------------------------------------
@@ -595,9 +596,10 @@ def uncollected(picked) -> list[str]:
     return [cid for cid in corner_ids() if not ran(picked.get(cid, (None, None))[1])]
 
 
-def followup_request(dk: Deck, picked, out_dir: Path) -> dict | None:
+def followup_request(dk: Deck, missing: list[str], out_dir: Path) -> dict | None:
     """`dk`'s request with `corners` replaced by the units no report has
-    values for, or None when every ratified corner is collected.
+    values for (`missing`, as `uncollected` lists them), or None when every
+    ratified corner is collected.
 
     `corners.units` runs each record exactly as given, so the batch holds
     only the missing deck/corner pairs (the deck's own request sweeps the
@@ -606,7 +608,6 @@ def followup_request(dk: Deck, picked, out_dir: Path) -> dict | None:
     else differs from the deck's request: same body, measurements, analysis
     and per-unit timeout. `netlist` is made relative to `out_dir`.
     """
-    missing = set(uncollected(picked))
     if not missing:
         return None
     req = klt_request(dk)
@@ -636,7 +637,8 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
     written = []
     for name in [n for n in DECKS if n in decks] + [n for n in decks if n not in DECKS]:
         dk, picked, srcs = decks[name]
-        req = followup_request(dk, picked, out_dir)
+        missing = uncollected(picked)
+        req = followup_request(dk, missing, out_dir)
         p = out_dir / f"{name}.json"
         if req is None:
             p.unlink(missing_ok=True)
@@ -644,7 +646,7 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
             continue
         p.write_text(json.dumps(req, indent=2) + "\n")
         written.append(p)
-        print(f"wrote {p} ({len(req['corners']['units'])} corners: {ids_text(uncollected(picked))})")
+        print(f"wrote {p} ({len(req['corners']['units'])} corners: {ids_text(missing)})")
     return written
 
 

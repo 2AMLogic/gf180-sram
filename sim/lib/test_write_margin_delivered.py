@@ -9,10 +9,12 @@ Run: python3 sim/lib/test_write_margin_delivered.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 
 LIB = Path(__file__).resolve().parent
@@ -24,12 +26,12 @@ import writemargin as wm  # noqa: E402
 VDD = 3.0
 
 
-def values(passing: int, vmin: float = 0.0, d: int = 0) -> dict:
+def values(passing: int, vmin: float = 0.0, d: int = 0, *, key=None, start=21.0) -> dict:
     """A case whose first `passing` floors write and the rest do not."""
-    key = f"1d{d}"
+    key = key or f"1d{d}"
     preset = 1.0 if d == 0 else -1.0
     v = {"vdd_v": VDD, f"vmin{key}": vmin, f"farpk{key}": VDD,
-         f"farrise{key}": 22e-9, f"farfall{key}": 25e-9}
+         f"farrise{key}": (start + 1) / 1e9, f"farfall{key}": (start + 4) / 1e9}
     for j in range(len(wm.FLOORS)):
         v[f"pre{key}f{j}"] = preset
         v[f"end{key}f{j}"] = -preset if j < passing else preset
@@ -41,6 +43,14 @@ def grade(v: dict, d: int = 0) -> dict:
 
 
 class Generated(unittest.TestCase):
+    def test_masked_write_samples_held_and_switching_dut_bits(self):
+        masked = [c for c in wm.cases() if c.op == 5]
+        self.assertEqual([(c.bit, c.previous, c.data) for c in masked], [(16, 1, 1), (17, 0, 1)])
+        for c in masked:
+            self.assertEqual(wm.OPS[5][5] >> c.bit & 1, 0)
+            self.assertEqual(wm.OPS[1][4] >> c.bit & 1, c.previous)
+            self.assertEqual(wm.OPS[5][4] >> c.bit & 1, c.data)
+
     def test_committed_inputs_are_current(self):
         with tempfile.TemporaryDirectory() as d:
             tb, req = Path(d) / "testbench", Path(d) / "requests"
@@ -57,7 +67,7 @@ class Generated(unittest.TestCase):
         owner: dict[str, str] = {}
         trials = set()
         for t in lines:
-            m = re.fullmatch(r"(?:Rl|Rh|Xc)(\d+d[01]f\d+)", t[0])
+            m = re.fullmatch(r"(?:Rl|Rh|Xc)(\d+d[01](?:from[01])?f\d+)", t[0])
             if not m:
                 continue
             trials.add(m[1])
@@ -83,9 +93,9 @@ class Generated(unittest.TestCase):
             fields = line.split(maxsplit=1)
             if fields and fields[0][0] in "BRX":
                 components[fields[0]] = fields[1]
-        for i, row, col, d, bit in wm.cases():
-            key = f"{i}d{d}"
-            index = 4 * bit + col
+        for case in wm.cases():
+            key, row, d = case.key, case.row, case.data
+            index = 4 * case.bit + case.col
             bl = f"xdut.bl{index}"
             blb = f"xdut.blb{index}"
             low, high = (bl, blb) if d == 0 else (blb, bl)
@@ -132,8 +142,9 @@ class CaseRules(unittest.TestCase):
 
     def test_actual_waveform_not_writing_is_fail(self):
         for d in (0, 1):
-            with self.subTest(data=d):
-                self.assertEqual(grade(values(0, d=d), d)["status"], wm.FAIL)
+            for vmin in (0, 1.6):
+                with self.subTest(data=d, vmin=vmin):
+                    self.assertEqual(grade(values(0, vmin=vmin, d=d), d)["status"], wm.FAIL)
 
     def test_only_the_actual_waveform_writing_is_open(self):
         self.assertEqual(grade(values(1, vmin=0.001))["status"], wm.OPEN)
@@ -159,6 +170,50 @@ class CaseRules(unittest.TestCase):
         result = wm.fold([])
         self.assertEqual(len(result), 54)
         self.assertEqual(wm.counts(result), {wm.PASS: 0, wm.FAIL: 0, wm.OPEN: 54})
+
+
+class ReportRules(unittest.TestCase):
+    def test_each_masked_write_slice_can_limit_or_fail_the_row(self):
+        start = {i: s for i, _, s, _ in wm.wp.write_windows(8, 4)}
+        samples = {}
+        for i, op in enumerate(wm.OPS):
+            if op[6] is not None:
+                for bit in range(32):
+                    samples[f"q{bit}_op{i}"] = VDD * (op[6] >> bit & 1)
+        for case in wm.cases():
+            samples.update(values(6, d=case.data, key=case.key, start=start[case.op]))
+        for key in ("5d1from0", "5d1from1"):
+            for passing, expected in ((3, wm.PASS), (0, wm.FAIL)):
+                with self.subTest(case=key, passing=passing):
+                    data = samples | values(passing, d=1, key=key, start=start[5])
+                    row = wm.grade({"status": "pass", "supply_v": {"vvdd": VDD},
+                                    "measurements": [{"name": k, "value": v} for k, v in data.items()]}, 8, 4)
+                    self.assertEqual(row["status"], expected)
+                    self.assertEqual(row["cases"][key]["status"], expected)
+                    if expected == wm.PASS:
+                        line = wm.table({("test", "liberty"): row | {"pair": (8, 4)}})[-1]
+                        self.assertIn(f"| {wm.FLOORS[passing - 1] * VDD:.3f} | op {key} |", line)
+
+    def test_fold_requires_pinned_model_and_extracted_row(self):
+        deck = wm.deck_name("h08_l04")
+        closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
+                   for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
+        env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure}
+        model = {"models_lib_sha256": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"}
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "report.json"
+
+            def fold(environment):
+                report = {"netlist": {"path": deck}, "environment": environment, "corners": []}
+                path.write_text(json.dumps(report))
+                return wm.fold([path])
+
+            self.assertEqual(wm.counts(fold(env | model))[wm.OPEN], 54)
+            for field in ({}, {"models_lib_sha256": "0" * 64}):
+                with self.subTest(model=field), self.assertRaisesRegex(ValueError, "environment.models_lib_sha256"):
+                    fold(env | field)
+            with self.assertRaisesRegex(ValueError, wm.ROW_DUT):
+                fold(env | model | {"netlist_closure": closure[:-1]})
 
 
 if __name__ == "__main__":

@@ -2083,234 +2083,464 @@
       "spice": ".meas tran end2d1f20 FIND v(s2d1f20) AT=41n"
     },
     {
-      "name": "vmin5d1",
+      "name": "vmin5d1from1",
       "unit": "V",
-      "spice": ".meas tran vmin5d1 MIN v(xdut.blb67) FROM=65n TO=77n"
+      "spice": ".meas tran vmin5d1from1 MIN v(xdut.blb67) FROM=65n TO=77n"
     },
     {
-      "name": "farpk5d1",
+      "name": "farpk5d1from1",
       "unit": "V",
-      "spice": ".meas tran farpk5d1 MAX v(mfar41) FROM=65n TO=77n"
+      "spice": ".meas tran farpk5d1from1 MAX v(mfar41) FROM=65n TO=77n"
     },
     {
-      "name": "farrise5d1",
+      "name": "farrise5d1from1",
       "unit": "s",
-      "spice": ".meas tran farrise5d1 WHEN v(d50_far41)=0 RISE=1 FROM=65n TO=77n"
+      "spice": ".meas tran farrise5d1from1 WHEN v(d50_far41)=0 RISE=1 FROM=65n TO=77n"
     },
     {
-      "name": "farfall5d1",
+      "name": "farfall5d1from1",
       "unit": "s",
-      "spice": ".meas tran farfall5d1 WHEN v(d50_far41)=0 FALL=1 FROM=65n TO=77n"
+      "spice": ".meas tran farfall5d1from1 WHEN v(d50_far41)=0 FALL=1 FROM=65n TO=77n"
     },
     {
-      "name": "pre5d1f0",
+      "name": "pre5d1from1f0",
       "unit": "V",
-      "spice": ".meas tran pre5d1f0 FIND v(s5d1f0) AT=65n"
+      "spice": ".meas tran pre5d1from1f0 FIND v(s5d1from1f0) AT=65n"
     },
     {
-      "name": "end5d1f0",
+      "name": "end5d1from1f0",
       "unit": "V",
-      "spice": ".meas tran end5d1f0 FIND v(s5d1f0) AT=77n"
+      "spice": ".meas tran end5d1from1f0 FIND v(s5d1from1f0) AT=77n"
     },
     {
-      "name": "pre5d1f1",
+      "name": "pre5d1from1f1",
       "unit": "V",
-      "spice": ".meas tran pre5d1f1 FIND v(s5d1f1) AT=65n"
+      "spice": ".meas tran pre5d1from1f1 FIND v(s5d1from1f1) AT=65n"
     },
     {
-      "name": "end5d1f1",
+      "name": "end5d1from1f1",
       "unit": "V",
-      "spice": ".meas tran end5d1f1 FIND v(s5d1f1) AT=77n"
+      "spice": ".meas tran end5d1from1f1 FIND v(s5d1from1f1) AT=77n"
     },
     {
-      "name": "pre5d1f2",
+      "name": "pre5d1from1f2",
       "unit": "V",
-      "spice": ".meas tran pre5d1f2 FIND v(s5d1f2) AT=65n"
+      "spice": ".meas tran pre5d1from1f2 FIND v(s5d1from1f2) AT=65n"
     },
     {
-      "name": "end5d1f2",
+      "name": "end5d1from1f2",
       "unit": "V",
-      "spice": ".meas tran end5d1f2 FIND v(s5d1f2) AT=77n"
+      "spice": ".meas tran end5d1from1f2 FIND v(s5d1from1f2) AT=77n"
     },
     {
-      "name": "pre5d1f3",
+      "name": "pre5d1from1f3",
       "unit": "V",
-      "spice": ".meas tran pre5d1f3 FIND v(s5d1f3) AT=65n"
+      "spice": ".meas tran pre5d1from1f3 FIND v(s5d1from1f3) AT=65n"
     },
     {
-      "name": "end5d1f3",
+      "name": "end5d1from1f3",
       "unit": "V",
-      "spice": ".meas tran end5d1f3 FIND v(s5d1f3) AT=77n"
+      "spice": ".meas tran end5d1from1f3 FIND v(s5d1from1f3) AT=77n"
     },
     {
-      "name": "pre5d1f4",
+      "name": "pre5d1from1f4",
       "unit": "V",
-      "spice": ".meas tran pre5d1f4 FIND v(s5d1f4) AT=65n"
+      "spice": ".meas tran pre5d1from1f4 FIND v(s5d1from1f4) AT=65n"
     },
     {
-      "name": "end5d1f4",
+      "name": "end5d1from1f4",
       "unit": "V",
-      "spice": ".meas tran end5d1f4 FIND v(s5d1f4) AT=77n"
+      "spice": ".meas tran end5d1from1f4 FIND v(s5d1from1f4) AT=77n"
     },
     {
-      "name": "pre5d1f5",
+      "name": "pre5d1from1f5",
       "unit": "V",
-      "spice": ".meas tran pre5d1f5 FIND v(s5d1f5) AT=65n"
+      "spice": ".meas tran pre5d1from1f5 FIND v(s5d1from1f5) AT=65n"
     },
     {
-      "name": "end5d1f5",
+      "name": "end5d1from1f5",
       "unit": "V",
-      "spice": ".meas tran end5d1f5 FIND v(s5d1f5) AT=77n"
+      "spice": ".meas tran end5d1from1f5 FIND v(s5d1from1f5) AT=77n"
     },
     {
-      "name": "pre5d1f6",
+      "name": "pre5d1from1f6",
       "unit": "V",
-      "spice": ".meas tran pre5d1f6 FIND v(s5d1f6) AT=65n"
+      "spice": ".meas tran pre5d1from1f6 FIND v(s5d1from1f6) AT=65n"
     },
     {
-      "name": "end5d1f6",
+      "name": "end5d1from1f6",
       "unit": "V",
-      "spice": ".meas tran end5d1f6 FIND v(s5d1f6) AT=77n"
+      "spice": ".meas tran end5d1from1f6 FIND v(s5d1from1f6) AT=77n"
     },
     {
-      "name": "pre5d1f7",
+      "name": "pre5d1from1f7",
       "unit": "V",
-      "spice": ".meas tran pre5d1f7 FIND v(s5d1f7) AT=65n"
+      "spice": ".meas tran pre5d1from1f7 FIND v(s5d1from1f7) AT=65n"
     },
     {
-      "name": "end5d1f7",
+      "name": "end5d1from1f7",
       "unit": "V",
-      "spice": ".meas tran end5d1f7 FIND v(s5d1f7) AT=77n"
+      "spice": ".meas tran end5d1from1f7 FIND v(s5d1from1f7) AT=77n"
     },
     {
-      "name": "pre5d1f8",
+      "name": "pre5d1from1f8",
       "unit": "V",
-      "spice": ".meas tran pre5d1f8 FIND v(s5d1f8) AT=65n"
+      "spice": ".meas tran pre5d1from1f8 FIND v(s5d1from1f8) AT=65n"
     },
     {
-      "name": "end5d1f8",
+      "name": "end5d1from1f8",
       "unit": "V",
-      "spice": ".meas tran end5d1f8 FIND v(s5d1f8) AT=77n"
+      "spice": ".meas tran end5d1from1f8 FIND v(s5d1from1f8) AT=77n"
     },
     {
-      "name": "pre5d1f9",
+      "name": "pre5d1from1f9",
       "unit": "V",
-      "spice": ".meas tran pre5d1f9 FIND v(s5d1f9) AT=65n"
+      "spice": ".meas tran pre5d1from1f9 FIND v(s5d1from1f9) AT=65n"
     },
     {
-      "name": "end5d1f9",
+      "name": "end5d1from1f9",
       "unit": "V",
-      "spice": ".meas tran end5d1f9 FIND v(s5d1f9) AT=77n"
+      "spice": ".meas tran end5d1from1f9 FIND v(s5d1from1f9) AT=77n"
     },
     {
-      "name": "pre5d1f10",
+      "name": "pre5d1from1f10",
       "unit": "V",
-      "spice": ".meas tran pre5d1f10 FIND v(s5d1f10) AT=65n"
+      "spice": ".meas tran pre5d1from1f10 FIND v(s5d1from1f10) AT=65n"
     },
     {
-      "name": "end5d1f10",
+      "name": "end5d1from1f10",
       "unit": "V",
-      "spice": ".meas tran end5d1f10 FIND v(s5d1f10) AT=77n"
+      "spice": ".meas tran end5d1from1f10 FIND v(s5d1from1f10) AT=77n"
     },
     {
-      "name": "pre5d1f11",
+      "name": "pre5d1from1f11",
       "unit": "V",
-      "spice": ".meas tran pre5d1f11 FIND v(s5d1f11) AT=65n"
+      "spice": ".meas tran pre5d1from1f11 FIND v(s5d1from1f11) AT=65n"
     },
     {
-      "name": "end5d1f11",
+      "name": "end5d1from1f11",
       "unit": "V",
-      "spice": ".meas tran end5d1f11 FIND v(s5d1f11) AT=77n"
+      "spice": ".meas tran end5d1from1f11 FIND v(s5d1from1f11) AT=77n"
     },
     {
-      "name": "pre5d1f12",
+      "name": "pre5d1from1f12",
       "unit": "V",
-      "spice": ".meas tran pre5d1f12 FIND v(s5d1f12) AT=65n"
+      "spice": ".meas tran pre5d1from1f12 FIND v(s5d1from1f12) AT=65n"
     },
     {
-      "name": "end5d1f12",
+      "name": "end5d1from1f12",
       "unit": "V",
-      "spice": ".meas tran end5d1f12 FIND v(s5d1f12) AT=77n"
+      "spice": ".meas tran end5d1from1f12 FIND v(s5d1from1f12) AT=77n"
     },
     {
-      "name": "pre5d1f13",
+      "name": "pre5d1from1f13",
       "unit": "V",
-      "spice": ".meas tran pre5d1f13 FIND v(s5d1f13) AT=65n"
+      "spice": ".meas tran pre5d1from1f13 FIND v(s5d1from1f13) AT=65n"
     },
     {
-      "name": "end5d1f13",
+      "name": "end5d1from1f13",
       "unit": "V",
-      "spice": ".meas tran end5d1f13 FIND v(s5d1f13) AT=77n"
+      "spice": ".meas tran end5d1from1f13 FIND v(s5d1from1f13) AT=77n"
     },
     {
-      "name": "pre5d1f14",
+      "name": "pre5d1from1f14",
       "unit": "V",
-      "spice": ".meas tran pre5d1f14 FIND v(s5d1f14) AT=65n"
+      "spice": ".meas tran pre5d1from1f14 FIND v(s5d1from1f14) AT=65n"
     },
     {
-      "name": "end5d1f14",
+      "name": "end5d1from1f14",
       "unit": "V",
-      "spice": ".meas tran end5d1f14 FIND v(s5d1f14) AT=77n"
+      "spice": ".meas tran end5d1from1f14 FIND v(s5d1from1f14) AT=77n"
     },
     {
-      "name": "pre5d1f15",
+      "name": "pre5d1from1f15",
       "unit": "V",
-      "spice": ".meas tran pre5d1f15 FIND v(s5d1f15) AT=65n"
+      "spice": ".meas tran pre5d1from1f15 FIND v(s5d1from1f15) AT=65n"
     },
     {
-      "name": "end5d1f15",
+      "name": "end5d1from1f15",
       "unit": "V",
-      "spice": ".meas tran end5d1f15 FIND v(s5d1f15) AT=77n"
+      "spice": ".meas tran end5d1from1f15 FIND v(s5d1from1f15) AT=77n"
     },
     {
-      "name": "pre5d1f16",
+      "name": "pre5d1from1f16",
       "unit": "V",
-      "spice": ".meas tran pre5d1f16 FIND v(s5d1f16) AT=65n"
+      "spice": ".meas tran pre5d1from1f16 FIND v(s5d1from1f16) AT=65n"
     },
     {
-      "name": "end5d1f16",
+      "name": "end5d1from1f16",
       "unit": "V",
-      "spice": ".meas tran end5d1f16 FIND v(s5d1f16) AT=77n"
+      "spice": ".meas tran end5d1from1f16 FIND v(s5d1from1f16) AT=77n"
     },
     {
-      "name": "pre5d1f17",
+      "name": "pre5d1from1f17",
       "unit": "V",
-      "spice": ".meas tran pre5d1f17 FIND v(s5d1f17) AT=65n"
+      "spice": ".meas tran pre5d1from1f17 FIND v(s5d1from1f17) AT=65n"
     },
     {
-      "name": "end5d1f17",
+      "name": "end5d1from1f17",
       "unit": "V",
-      "spice": ".meas tran end5d1f17 FIND v(s5d1f17) AT=77n"
+      "spice": ".meas tran end5d1from1f17 FIND v(s5d1from1f17) AT=77n"
     },
     {
-      "name": "pre5d1f18",
+      "name": "pre5d1from1f18",
       "unit": "V",
-      "spice": ".meas tran pre5d1f18 FIND v(s5d1f18) AT=65n"
+      "spice": ".meas tran pre5d1from1f18 FIND v(s5d1from1f18) AT=65n"
     },
     {
-      "name": "end5d1f18",
+      "name": "end5d1from1f18",
       "unit": "V",
-      "spice": ".meas tran end5d1f18 FIND v(s5d1f18) AT=77n"
+      "spice": ".meas tran end5d1from1f18 FIND v(s5d1from1f18) AT=77n"
     },
     {
-      "name": "pre5d1f19",
+      "name": "pre5d1from1f19",
       "unit": "V",
-      "spice": ".meas tran pre5d1f19 FIND v(s5d1f19) AT=65n"
+      "spice": ".meas tran pre5d1from1f19 FIND v(s5d1from1f19) AT=65n"
     },
     {
-      "name": "end5d1f19",
+      "name": "end5d1from1f19",
       "unit": "V",
-      "spice": ".meas tran end5d1f19 FIND v(s5d1f19) AT=77n"
+      "spice": ".meas tran end5d1from1f19 FIND v(s5d1from1f19) AT=77n"
     },
     {
-      "name": "pre5d1f20",
+      "name": "pre5d1from1f20",
       "unit": "V",
-      "spice": ".meas tran pre5d1f20 FIND v(s5d1f20) AT=65n"
+      "spice": ".meas tran pre5d1from1f20 FIND v(s5d1from1f20) AT=65n"
     },
     {
-      "name": "end5d1f20",
+      "name": "end5d1from1f20",
       "unit": "V",
-      "spice": ".meas tran end5d1f20 FIND v(s5d1f20) AT=77n"
+      "spice": ".meas tran end5d1from1f20 FIND v(s5d1from1f20) AT=77n"
+    },
+    {
+      "name": "vmin5d1from0",
+      "unit": "V",
+      "spice": ".meas tran vmin5d1from0 MIN v(xdut.blb71) FROM=65n TO=77n"
+    },
+    {
+      "name": "farpk5d1from0",
+      "unit": "V",
+      "spice": ".meas tran farpk5d1from0 MAX v(mfar41) FROM=65n TO=77n"
+    },
+    {
+      "name": "farrise5d1from0",
+      "unit": "s",
+      "spice": ".meas tran farrise5d1from0 WHEN v(d50_far41)=0 RISE=1 FROM=65n TO=77n"
+    },
+    {
+      "name": "farfall5d1from0",
+      "unit": "s",
+      "spice": ".meas tran farfall5d1from0 WHEN v(d50_far41)=0 FALL=1 FROM=65n TO=77n"
+    },
+    {
+      "name": "pre5d1from0f0",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f0 FIND v(s5d1from0f0) AT=65n"
+    },
+    {
+      "name": "end5d1from0f0",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f0 FIND v(s5d1from0f0) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f1",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f1 FIND v(s5d1from0f1) AT=65n"
+    },
+    {
+      "name": "end5d1from0f1",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f1 FIND v(s5d1from0f1) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f2",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f2 FIND v(s5d1from0f2) AT=65n"
+    },
+    {
+      "name": "end5d1from0f2",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f2 FIND v(s5d1from0f2) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f3",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f3 FIND v(s5d1from0f3) AT=65n"
+    },
+    {
+      "name": "end5d1from0f3",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f3 FIND v(s5d1from0f3) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f4",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f4 FIND v(s5d1from0f4) AT=65n"
+    },
+    {
+      "name": "end5d1from0f4",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f4 FIND v(s5d1from0f4) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f5",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f5 FIND v(s5d1from0f5) AT=65n"
+    },
+    {
+      "name": "end5d1from0f5",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f5 FIND v(s5d1from0f5) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f6",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f6 FIND v(s5d1from0f6) AT=65n"
+    },
+    {
+      "name": "end5d1from0f6",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f6 FIND v(s5d1from0f6) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f7",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f7 FIND v(s5d1from0f7) AT=65n"
+    },
+    {
+      "name": "end5d1from0f7",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f7 FIND v(s5d1from0f7) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f8",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f8 FIND v(s5d1from0f8) AT=65n"
+    },
+    {
+      "name": "end5d1from0f8",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f8 FIND v(s5d1from0f8) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f9",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f9 FIND v(s5d1from0f9) AT=65n"
+    },
+    {
+      "name": "end5d1from0f9",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f9 FIND v(s5d1from0f9) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f10",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f10 FIND v(s5d1from0f10) AT=65n"
+    },
+    {
+      "name": "end5d1from0f10",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f10 FIND v(s5d1from0f10) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f11",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f11 FIND v(s5d1from0f11) AT=65n"
+    },
+    {
+      "name": "end5d1from0f11",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f11 FIND v(s5d1from0f11) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f12",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f12 FIND v(s5d1from0f12) AT=65n"
+    },
+    {
+      "name": "end5d1from0f12",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f12 FIND v(s5d1from0f12) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f13",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f13 FIND v(s5d1from0f13) AT=65n"
+    },
+    {
+      "name": "end5d1from0f13",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f13 FIND v(s5d1from0f13) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f14",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f14 FIND v(s5d1from0f14) AT=65n"
+    },
+    {
+      "name": "end5d1from0f14",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f14 FIND v(s5d1from0f14) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f15",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f15 FIND v(s5d1from0f15) AT=65n"
+    },
+    {
+      "name": "end5d1from0f15",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f15 FIND v(s5d1from0f15) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f16",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f16 FIND v(s5d1from0f16) AT=65n"
+    },
+    {
+      "name": "end5d1from0f16",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f16 FIND v(s5d1from0f16) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f17",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f17 FIND v(s5d1from0f17) AT=65n"
+    },
+    {
+      "name": "end5d1from0f17",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f17 FIND v(s5d1from0f17) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f18",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f18 FIND v(s5d1from0f18) AT=65n"
+    },
+    {
+      "name": "end5d1from0f18",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f18 FIND v(s5d1from0f18) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f19",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f19 FIND v(s5d1from0f19) AT=65n"
+    },
+    {
+      "name": "end5d1from0f19",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f19 FIND v(s5d1from0f19) AT=77n"
+    },
+    {
+      "name": "pre5d1from0f20",
+      "unit": "V",
+      "spice": ".meas tran pre5d1from0f20 FIND v(s5d1from0f20) AT=65n"
+    },
+    {
+      "name": "end5d1from0f20",
+      "unit": "V",
+      "spice": ".meas tran end5d1from0f20 FIND v(s5d1from0f20) AT=77n"
     }
   ],
   "netlist_source": "schematic",

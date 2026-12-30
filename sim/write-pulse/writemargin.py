@@ -24,8 +24,8 @@ bit-line timing:
     headroom = (highest floor that still writes) x VDD - (lowest level the
                actual low bit line reaches in the write cycle)
 
-It is a lower bound, quantised by the ladder. PASS needs matching readback and,
-for every write and data polarity, a positive headroom. A test cell that does
+It is a lower bound, quantised by the ladder. PASS needs matching readback and
+positive headroom for each sampled old-to-new data combination. A test cell that does
 not flip with no floor is FAIL. Anything incomplete, a non-monotonic ladder or
 a failed preset is OPEN.
 """
@@ -34,7 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from hashlib import sha256
+from dataclasses import dataclass
 from pathlib import Path
 
 import writepulse as wp
@@ -54,31 +54,49 @@ FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
 # WL0__t19, the far-end node the row exposes as `mfar`.
 TAP_BL = "wl0__t120"
 SPLIT = "bitcell_6t_wl2"
+# gf180mcuD/libs.tech/ngspice/sm141064.ngspice, keyed by open_pdks revision.
+MODEL_SHA256 = {
+    "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+}
 
 
-def writes() -> list[tuple[int, int, int, dict[int, int]]]:
-    """(op, row, column, {data value: a bit slice that writes it}) per write."""
-    out = []
+@dataclass(frozen=True)
+class WriteCase:
+    op: int
+    row: int
+    col: int
+    data: int
+    bit: int
+    previous: int | None
+
+    @property
+    def key(self) -> str:
+        key = f"{self.op}d{self.data}"
+        return key if self.previous is None else f"{key}from{self.previous}"
+
+
+def cases():
+    """One enabled DUT bit slice per (previous value, new value) in each write."""
+    history = {}
     for i, row in wp.WRITES:
         _, _, _, addr, data, wen, _ = OPS[i]
-        bits: dict[int, int] = {}
+        selected = {}
         for bit in range(32):
-            if not (wen >> bit) & 1:  # WEN is active low
-                bits.setdefault((data >> bit) & 1, bit)
-        out.append((i, row, addr & 3, bits))
-    return out
+            if (wen >> bit) & 1:  # WEN is active low
+                continue
+            previous = history.get((addr, bit))  # unknown until written
+            value = (data >> bit) & 1
+            history[addr, bit] = value
+            transition = (previous, value)
+            if transition not in selected:
+                selected[transition] = WriteCase(i, row, addr & 3, value, bit, previous)
+        yield from sorted(selected.values(), key=lambda case: (case.data, case.bit))
 
 
 def low_high(d: int, bit: int, col: int) -> tuple[str, str]:
     """The DUT bit line that goes low for data `d`, and its complement."""
     bl, blb = f"xdut.bl{4 * bit + col}", f"xdut.blb{4 * bit + col}"
     return (bl, blb) if d == 0 else (blb, bl)
-
-
-def cases():
-    for i, row, col, bits in writes():
-        for d, bit in sorted(bits.items()):
-            yield i, row, col, d, bit
 
 
 def fixture(high: float, low: float) -> list[str]:
@@ -104,12 +122,12 @@ def fixture(high: float, low: float) -> list[str]:
             f"Xmb{row} {vdd_ports} 0 mmidb{row} mpad{row} mfarb{row} wl_row_64",
             f"Bd50_far{row} d50_far{row} 0 V='v(mfar{row}) - 0.5*v(VDD)'",
         ]
-    for i, row, col, d, bit in cases():
-        start, end = windows[i]
-        key = f"{i}d{d}"
-        lo, hi = low_high(d, bit, col)
+    for case in cases():
+        start, end = windows[case.op]
+        key, row = case.key, case.row
+        lo, hi = low_high(case.data, case.bit, case.col)
         out += [
-            f"* op {i} (row {row}) writing {d}: bit slice {bit}, low line {lo}",
+            f"* op {case.op} (row {row}) writing {case.data}: bit slice {case.bit}, low line {lo}",
             f"Vwin{key} win{key} 0 PWL(0 0 {start:g}n 0 {start + 0.1:g}n 1 {end - 0.1:g}n 1 {end:g}n 0)",
             f"Bwl{key} wlc{key} 0 V='v(xma{row}.{TAP_BL})*v(win{key}) + v(VDD)*v(pw)'",
             f"Bwlb{key} wlcb{key} 0 V='v(mfar{row})*v(win{key}) + v(VDD)*v(pw)'",
@@ -118,7 +136,7 @@ def fixture(high: float, low: float) -> list[str]:
         for j, floor in enumerate(FLOORS):
             c = f"{key}f{j}"
             low_node, high_node = f"lr{c}", f"hr{c}"
-            bl, blb = (low_node, high_node) if d == 0 else (high_node, low_node)
+            bl, blb = (low_node, high_node) if case.data == 0 else (high_node, low_node)
             out += [
                 f"Bl{c} l{c} 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v({lo}), {floor}*v(VDD))'",
                 f"Rl{c} l{c} {low_node} {RBL}",
@@ -152,10 +170,10 @@ def margin_measures(high: float, low: float) -> list[dict]:
     def add(name: str, unit: str, text: str) -> None:
         out.append({"name": name, "unit": unit, "spice": f".meas tran {name} {text}"})
 
-    for i, row, col, d, bit in cases():
-        start, end = windows[i]
-        key = f"{i}d{d}"
-        lo, _ = low_high(d, bit, col)
+    for case in cases():
+        start, end = windows[case.op]
+        key, row = case.key, case.row
+        lo, _ = low_high(case.data, case.bit, case.col)
         span = f"FROM={start:g}n TO={end:g}n"
         add(f"vmin{key}", "V", f"MIN v({lo}) {span}")
         add(f"farpk{key}", "V", f"MAX v(mfar{row}) {span}")
@@ -202,7 +220,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
 
 
 def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
-    """One write and polarity: verdict, headroom (V) and the numbers behind it."""
+    """Verdict and headroom (V) for one observed bit slice in one write."""
     vdd, vmin = v.get("vdd_v"), v.get(f"vmin{key}")
     rise, fall = v.get(f"farrise{key}"), v.get(f"farfall{key}")
     # Q starts at the complement of the target data. Orient the signed
@@ -222,10 +240,10 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
     if rise is None or fall is None or not (start / 1e9 <= rise < fall < end / 1e9):
         return out | {"why": "no complete far-cell wordline pulse in the cycle"}
     out["width"] = (fall - rise) * 1e9
-    if vmin >= 0.5 * vdd:
-        return out | {"why": "chosen bit line never went low"}
     if ladder[0] is False:
         return out | {"status": FAIL, "why": "test cell not written by the actual waveforms"}
+    if vmin >= 0.5 * vdd:
+        return out | {"why": "chosen bit line never went low"}
     if None in ladder:
         return out | {"why": "test cell preset or final state not settled"}
     passed = ladder.index(False) if False in ladder else len(ladder)
@@ -240,13 +258,13 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
 
 
 def grade(corner: dict, high: float, low: float) -> dict:
-    """One corner/clock row: the worst of its readback and write/polarity cases."""
+    """Grade a corner/clock row on its readback and every sampled transition."""
     klt_status = corner.get("status", "?")
     if klt_status != "pass":
         return {"status": OPEN, "why": f"klt status {klt_status}", "cases": {}, "klt_status": klt_status}
     values = measurement_values(corner)
     windows = {i: (s, e) for i, _, s, e in wp.write_windows(high, low)}
-    res = {f"{i}d{d}": grade_case(values, f"{i}d{d}", d, *windows[i]) for i, _, _, d, _ in cases()}
+    res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in cases()}
     readback = grade_ops_corner(corner, OPS)["status"]
     states = [readback] + [c["status"] for c in res.values()]
     status = FAIL if FAIL in states else OPEN if any(s != PASS for s in states) else PASS
@@ -257,19 +275,12 @@ def grade(corner: dict, high: float, low: float) -> dict:
 
 
 def verify(report: dict, deck: str) -> None:
-    env = report.get("environment")
-    if not isinstance(env, dict):
-        raise ValueError(f"{deck}: missing report environment")
-    if any(k in env for k in wp.REPLACEMENTS):
-        raise ValueError(f"{deck}: the report replaces part of the committed circuit")
-    want = {n: sha256((TB_DIR / n).read_bytes()).hexdigest() for n in (deck, wp.DUT_COPY, ROW_DUT)}
-    if env.get("netlist_sha256") != want[deck]:
-        raise ValueError(f"{deck}: missing or mismatched environment.netlist_sha256")
-    closure = env.get("netlist_closure") or []
-    for name, expected in want.items():
-        got = [e.get("sha256") for e in closure if Path(str(e.get("path"))).name == name]
-        if got != [expected]:
-            raise ValueError(f"{deck}: missing or mismatched netlist closure entry for {name}")
+    wp.verify_netlist(report, deck, ROW_DUT)
+    revision = (HERE.parent / "lib" / "pdk_pin.txt").read_text().strip()
+    if revision not in MODEL_SHA256:
+        raise ValueError(f"{deck}: no model digest for pinned open_pdks {revision}")
+    if report["environment"].get("models_lib_sha256") != MODEL_SHA256[revision]:
+        raise ValueError(f"{deck}: missing or mismatched environment.models_lib_sha256 for open_pdks {revision}")
 
 
 def fold(reports) -> dict:

@@ -505,7 +505,7 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
         "testbench": TESTBENCH,
         "testbench_sha256": da._sha256(tb_bytes),
         "composed_deck_sha256": da._sha256(deck_bytes),
-        "corners": [corner_id(*c) for c in selected],
+        "corners": [unit["corner_id"] for unit in units],
         "corner_count": len(units),
         "spiceinit_sha256": da._sha256(da.SPICEINIT_TEXT.encode("utf-8")),
         "full_grid": len(selected) == len(corner_ids()),
