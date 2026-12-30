@@ -33,10 +33,14 @@ PDK-characterized bound and not a corner (spec/wordline-rc-decision.md).
 import json
 import os
 import re
+import sys
 
 import wl0_segments
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
+from klt_bench import base_request  # noqa: E402
+
 RSCALE = 1.5
 W_FLOOR_NS = 2.0  # spec/write-pulse-width-decision.md
 W_MACRO_NS = 5.88  # wr_wl_en_width at ss_125c_2.97v, sim/macro-smoke record 20261018-082301-37ba562
@@ -167,20 +171,17 @@ def request(tb: str) -> dict:
     meas = [{"name": n, "spice": f".meas tran {n} {s}", "unit": "s"}
             for n, s in MEAS]
     meas += [{"name": n, "spice": f".meas tran {n} {s}", "unit": "V"} for n, s in PEAKS]
-    return {
-        "netlist": f"../testbench/{tb}",
-        "engine": "ngspice",
-        "models": {"lib": "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"},
-        "corners": {
+    return base_request(
+        f"../testbench/{tb}",
+        "0.005n 30n",
+        meas,
+        corners={
             "process": [{"name": "ss", "sections": ["ss"]}],
             "supply_v": {"vvdd": [2.97]},
             "temperature_c": [125],
         },
-        "analysis": {"kind": "tran", "args": "0.005n 30n"},
-        "measurements": meas,
-        "netlist_source": "schematic",
-        "options": {"timeout_s": 900},
-    }
+        timeout_s=900,
+    )
 
 
 INFO = {d: prepare(d) for d in ("wl_row_128", "wl_row_64")}

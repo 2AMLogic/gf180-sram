@@ -232,12 +232,18 @@ def _gap(a, b) -> float:
     return math.hypot(dx, dy)
 
 
+def _record_obstacle(index: dict[tuple, str | None], key: tuple, net: str) -> None:
+    """Keep the sole nearby net, or None once distinct nets share the key."""
+    if index.setdefault(key, net) != net:
+        index[key] = None
+
+
 class Router:
     def __init__(self, row_lo: int, row_hi: int, ncols: int):
         self.rlo, self.rhi = row_lo, row_hi
         self.ncols = ncols
-        self.near: dict[tuple, set] = defaultdict(set)  # node -> nets of nearby statics
-        self.enear: dict[tuple, set] = defaultdict(set)  # edge -> nets
+        self.near: dict[tuple, str | None] = {}  # node -> sole nearby net or None
+        self.enear: dict[tuple, str | None] = {}  # edge -> sole nearby net or None
         self.noviablock: set[tuple] = set()  # (c, r) where Via1 is forbidden
         self.owner: dict[tuple, str] = {}
         self.terms: dict[str, list[frozenset]] = defaultdict(list)
@@ -258,21 +264,20 @@ class Router:
                 node = (layer, c, r)
                 cx, cy = X(c), Y(r)
                 if _gap((cx - hp, cy - hp, cx + hp, cy + hp), rect) < spacing - 1e-9:
-                    self.near[node].add(net)
+                    _record_obstacle(self.near, node, net)
                 for key, box in (
                     ((layer, c, r, "h"), (cx - HWIRE, cy - HWIRE, X(c + 1) + HWIRE, cy + HWIRE)),
                     ((layer, c, r, "v"), (cx - HWIRE, cy - HWIRE, cx + HWIRE, Y(r + 1) + HWIRE)),
                 ):
                     if _gap(box, rect) < spacing - 1e-9:
-                        self.enear[key].add(net)
+                        _record_obstacle(self.enear, key, net)
 
     # -- node / edge legality ------------------------------------------
     def node_ok(self, node, net) -> bool:
         _, c, r = node
         if c < 0 or c >= self.ncols or r < self.rlo or r > self.rhi:
             return False
-        near = self.near.get(node)
-        if near and (len(near) > 1 or net not in near):
+        if self.near.get(node, net) != net:
             return False
         o = self.owner.get(node)
         return o is None or o == net
@@ -280,8 +285,7 @@ class Router:
     def edge_ok(self, a, b, net) -> bool:
         (l, c, r), (_, c2, r2) = a, b
         key = (l, min(c, c2), min(r, r2), "h" if r == r2 else "v")
-        near = self.enear.get(key)
-        return not near or (len(near) == 1 and net in near)
+        return self.enear.get(key, net) == net
 
     # -- search --------------------------------------------------------
     def _heuristic(self, targets):

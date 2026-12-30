@@ -528,7 +528,8 @@ def main(argv=None) -> int:
         (work / "sta.tcl").write_text(tcl_script(work, tech, a.lef))
         for entry in report["shipped"]:
             name = entry["liberty_corner"]
-            lib = (a.lib_dir / Path(entry["file"]).name).resolve()
+            filename = Path(entry["file"]).name
+            lib = (a.lib_dir / filename).resolve()
             proc = subprocess.run(
                 [a.openroad, "-exit", "-no_init", str(work / "sta.tcl")],
                 capture_output=True,
@@ -544,7 +545,7 @@ def main(argv=None) -> int:
             errors += found
             print(
                 ("PASS" if not found else "FAIL")
-                + f": {name}: {per_corner} checks against {Path(entry['file']).name}",
+                + f": {name}: {per_corner} checks against {filename}",
                 flush=True,
             )
     for error in errors:

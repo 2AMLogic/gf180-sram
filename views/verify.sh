@@ -18,7 +18,9 @@
 # The full macro's LEF is klt lef-abstract's output with the antenna areas
 # views/antenna.py measures on the GDS added to its signal pins (issue #1059,
 # spec/antenna-decision.md): klt writes neither, so the committed LEF is
-# compared with the two-step result, not with klt's file alone.
+# compared with the two-step result, not with klt's file alone. Step 4 makes
+# that comparison and the checks of the committed LEF from one measurement of
+# the GDS (issue #1723).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -45,6 +47,7 @@ hr() { printf '\n=== %s ===\n' "$1"; }
 # 1RW macro abstracted from layout/macro/sram_256x32.gds (issue #199).
 ARRAY=sram_256x32_array
 MACRO=sram_256x32
+MACRO_GDS=layout/macro/sram_256x32.gds
 
 # Every verdict a klt lef-abstract report must carry for its LEF to be an
 # abstract a router can use: every declared pin found on drawn metal (an
@@ -79,8 +82,8 @@ EOF
 
 # klt socket-check + klt lef-abstract of one committed view, each re-run and
 # the LEF compared byte for byte. The descriptor itself was regenerated in
-# step 1. For the full macro, add antenna areas from the same GDS before
-# comparing the LEF.
+# step 1. The full macro's LEF is compared in step 4, which adds the antenna
+# areas to klt's output first.
 check_view() { # step name gds
   local step=$1 name=$2 gds=$3
   local socket="views/$name.socket.json" lef="views/$name.lef"
@@ -110,19 +113,17 @@ print(f"PASS: klt socket-check status=pass (outline + all {pins} pins)")
     -o "$WORK/$name.regen.lef" > "$WORK/$name.lef-abstract.json"
   echo "wrote $WORK/$name.regen.lef"
   require_abstract_verdicts "$WORK/$name.lef-abstract.json" "$name"
-  local expected="$WORK/$name.regen.lef"
+  # klt lef-abstract writes no antenna statement (klayout-tools#11330), so
+  # the macro's output is not the committed LEF until step 4 has added them.
   if [[ "$name" == "$MACRO" ]]; then
-    # klt lef-abstract writes no antenna statement (klayout-tools#11330);
-    # the repo step adds the areas measured on the GDS
-    $PY views/antenna.py --lef "$expected" --gds "$gds" -o "$WORK/$name.antenna.lef"
-    expected="$WORK/$name.antenna.lef"
+    return 0
   fi
 
-  if diff -q "$expected" "$lef" >/dev/null; then
+  if diff -q "$WORK/$name.regen.lef" "$lef" >/dev/null; then
     echo "PASS: regenerated LEF is byte-identical to the committed $lef"
   else
     echo "FAIL: regenerated LEF differs from the committed $lef"
-    diff "$expected" "$lef" | head -60
+    diff "$WORK/$name.regen.lef" "$lef" | head -60
     exit 1
   fi
 }
@@ -144,17 +145,19 @@ for name in "$ARRAY" "$MACRO"; do
 done
 
 check_view 2 "$ARRAY" layout/sram_256x32/sram_256x32_array.gds
-check_view 3 "$MACRO" layout/macro/sram_256x32.gds
+check_view 3 "$MACRO" "$MACRO_GDS"
 
 hr "4. $MACRO: the LEF against the GDS, the #198 pin list and the model (views/check_lef.py)"
-# Independently compare the delivered FOREIGN offset with the GDS lower-left,
+# First add the antenna areas measured on the GDS to step 3's klt output and
+# compare the result byte for byte with the committed LEF. Then, from the same
+# measurement, independently compare the delivered FOREIGN offset with the GDS lower-left,
 # the pin set with the ratified interface, each DIRECTION against
 # views/sram_256x32.v, every PIN + OBS coordinate against the drawn metal
 # with the GDS origin subtracted, and each signal pin's ANTENNAGATEAREA and
 # ANTENNADIFFAREA with the area measured on the GDS; --controls then requires
 # the antenna check to report a gate area 0.01 um^2 off, a missing diffusion
 # area and a statement on VDD. No PDK.
-$PY views/check_lef.py --controls
+$PY views/check_lef.py --gds "$MACRO_GDS" --abstract "$WORK/$MACRO.regen.lef" --controls
 
 hr "5. $MACRO: the committed reports carry the verdicts just regenerated"
 # The two reports under views/reports/ carry host-specific provenance (klt and

@@ -24,13 +24,16 @@ import sys
 from pathlib import Path
 
 DEFAULT = Path(__file__).parent / "netlist" / "sram_256x32.spice"
+# The macro's supply pins, in port order, with the LEF ``USE`` of each. The view
+# tools classify the macro's supplies from this.
+SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
 
 
 def expected():
     pins = [f"A[{i}]" for i in range(7, -1, -1)] + ["CEN", "GWEN", "CLK"]
     for bus in ("D", "WEN", "Q"):
         pins += [f"{bus}[{i}]" for i in range(31, -1, -1)]
-    return pins + ["VDD", "VSS"]
+    return pins + list(SUPPLY_USE)
 
 
 def ports(netlist):

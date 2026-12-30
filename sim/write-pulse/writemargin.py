@@ -52,7 +52,7 @@ from pathlib import Path
 
 import writepulse as wp
 from deck_adapter import SPICEINIT_TEXT
-from klt_bench import base_request, corner_units, grade_ops_corner, measurement_values, q_probes
+from klt_bench import base_request, corner_units, grade_ops_corner, measurement_values, ops_q_probes
 from smoke import OPS
 
 HERE, TB_DIR, REQ_DIR = wp.HERE, wp.TB_DIR, wp.REQ_DIR
@@ -231,7 +231,7 @@ def body(tag: str, pair: tuple[float, float]) -> str:
 
 def request(tag: str, pair: tuple[float, float], labels: list[str]) -> dict:
     tm = wp.timing(*pair)
-    meas = q_probes((f"op{i}", tm["rises"][i] + tm["sample"]) for i, o in enumerate(OPS) if o[6] is not None)
+    meas = ops_q_probes(OPS, lambda i: tm["rises"][i] + tm["sample"])
     req = base_request(f"../testbench/{deck_name(tag)}", f"0.02n {tm['end']:g}n", meas)
     req["measurements"] += margin_measures(*pair)
     req["options"]["ngspice_init"] = list(INIT_LINES)

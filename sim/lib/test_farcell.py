@@ -183,6 +183,7 @@ def test_gen_check_is_a_drift_test():
 
 
 def test_build_stages_pulse_per_corner():
+    expected_widths = fc.operating_widths()
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         for variant in ("floor", "oper"):
@@ -199,7 +200,7 @@ def test_build_stages_pulse_per_corner():
                   {s["path"] for s in meta["staged_inputs"]} == set(fc.STAGED))
             for unit in meta["units"]:
                 inc = (Path(td) / "units" / unit["id"] / "corner.inc").read_text()
-                want = fc.FLOOR_PULSE if variant == "floor" else fc.operating_widths()[unit["corner_id"]]
+                want = fc.FLOOR_PULSE if variant == "floor" else expected_widths[unit["corner_id"]]
                 check(f"{variant}: WPULSE line {unit['corner_id']}",
                       inc.endswith(f".param WPULSE={want}\n"), inc[-40:])
                 check(f"{variant}: corner.inc pinned {unit['corner_id']}",

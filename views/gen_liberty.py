@@ -884,15 +884,14 @@ _PULSE_LOADS = (
 
 def pulse_load(path: Path, data: bytes) -> tuple[str, bool]:
     """``(load, cross_checked)`` of the selected pulse record (issue #1095),
-    from `data`, the bytes its rows were read from (`path`, resolved, names
-    it and is not opened again):
+    from `data`, the bytes whose decoded text its rows were read from (`path`,
+    resolved, names it and is not opened again):
     the bit-line load its own text states, and whether the layout-load
     cross-check :data:`record_markdown.PULSE_RECORD_LAYOUT` applies to it.
     That comparison was made against :data:`record_markdown.PULSE_RECORD`
     only, so it applies to that record's bytes, under any name, and to no
     other. A record stating neither load, or both, fails the run."""
-    text = data.decode()
-    loads = [load for statement, load in _PULSE_LOADS if statement in text]
+    loads = [load for statement, load in _PULSE_LOADS if statement.encode("utf-8") in data]
     if len(loads) != 1:
         raise RecordError(f"{citation(path)}: does not state exactly one known bit-line load")
     canonical = (ROOT / PULSE_RECORD).resolve()
