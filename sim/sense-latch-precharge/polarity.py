@@ -95,9 +95,10 @@ from klt_bench import (  # noqa: E402
     index_corners,
     level,
     measurement_values,
-    q_probes,
+    ops_q_probes,
     read_word,
     report_label,
+    sampled_ops,
 )
 
 LEGS = ("baseline", "inverted")
@@ -215,11 +216,7 @@ def measurements(leg, *, include_q=True):
     loop diagnoses itself."""
     meas = ap.charge_probes()
     if include_q:
-        meas += q_probes(
-            (f"op{i}", smoke.edge(i) + smoke.SAMPLE)
-            for i, o in enumerate(smoke.OPS)
-            if o[6] is not None
-        )
+        meas += ops_q_probes(smoke.OPS, lambda i: smoke.edge(i) + smoke.SAMPLE)
 
     label, tag = READS[0]
     i0 = ap.op_index(label)
@@ -390,9 +387,7 @@ def grade_leg(leg, report):
     bad_bits = []
     missing_bits = []
     words_bad = 0
-    for i, o in enumerate(smoke.OPS):
-        if o[6] is None:
-            continue
+    for i, expected in sampled_ops(smoke.OPS):
         probes = [vals.get(f"q{b}_op{i}") for b in range(32)]
         word, undefined, unmeasured = read_word(probes, vdd)
         unresolved = []
@@ -404,7 +399,7 @@ def grade_leg(leg, report):
             elif level(v, vdd) == "mid":
                 word_failures.append(f"op{i} b{b} undefined ({v:.4f} V)")
                 unresolved.append(f"b{b}")
-            elif (word ^ o[6]) & (1 << b):
+            elif (word ^ expected) & (1 << b):
                 word_failures.append(f"op{i} b{b} wrong ({v:.4f} V)")
         words_bad += bool(word_failures)
         bad_bits.extend(word_failures)
