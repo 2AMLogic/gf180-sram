@@ -3,10 +3,11 @@
 
     derive.py request <plain-report.json> --gds PATH --netlist-out PATH -o <request.json>
     derive.py slim    <raw-report.json> -o <report.json>
-    derive.py load    <raw-report.json> --report <committed report path> -o <bitline-load.json>
+    derive.py load    <raw-report.json> --report <committed report path> -o <bitline-load.json> [--slim-out PATH]
 
-`generate.sh` runs the three in order around two `klt extract` passes; see
-README.md for why there are two.
+`generate.sh` runs `request` after the first extraction and `load --slim-out`
+after the second. The load table and slim report come from one read of that
+second extraction. See README.md for why there are two passes.
 
 The macro's 256 bit lines carry no label, so the extractor names them `$N`.
 `request` finds them in a parasitics-free extraction by what is attached: a
@@ -158,8 +159,8 @@ def cmd_request(a) -> int:
     return 0
 
 
-def cmd_slim(a) -> int:
-    rep = json.loads(Path(a.report).read_text())
+def write_slim(rep: dict, out: str) -> None:
+    """Trim the parsed report in place and write it for the provenance scrub."""
     par = rep["parasitics"]
     legs = sum(len(n.get("terminals") or []) for n in par["nets"])
     for n in par["nets"]:
@@ -173,7 +174,11 @@ def cmd_slim(a) -> int:
         f"({legs} legs), parasitics.leg_resistance_spread and {dropped} per-net leg-spread warnings; "
         "every capacitance, coupling pair, per-layer split and total is as klt wrote it"
     )
-    Path(a.out).write_text(json.dumps(rep, indent=2) + "\n")
+    Path(out).write_text(json.dumps(rep, indent=2) + "\n")
+
+
+def cmd_slim(a) -> int:
+    write_slim(json.loads(Path(a.report).read_text()), a.out)
     return 0
 
 
@@ -326,6 +331,8 @@ def cmd_load(a) -> int:
         f"to VDD/VSS {w['supply_coupling_ff']['min']}..{w['supply_coupling_ff']['max']} fF, "
         f"sum {w['total_ff']['min']}..{w['total_ff']['max']} fF -> deck {wire} fF ({heaviest})"
     )
+    if a.slim_out is not None:
+        write_slim(rep, a.slim_out)
     return 0
 
 
@@ -344,6 +351,7 @@ def main(argv=None) -> int:
     ld.add_argument("report")
     ld.add_argument("--report", dest="committed", required=True, help="repo-relative path of the committed report")
     ld.add_argument("-o", "--out", required=True)
+    ld.add_argument("--slim-out", metavar="PATH", help="also write the slim report after successful load derivation")
     a = ap.parse_args(argv)
     return {"request": cmd_request, "slim": cmd_slim, "load": cmd_load}[a.cmd](a)
 
