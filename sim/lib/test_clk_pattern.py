@@ -93,17 +93,16 @@ class StatedPairTest(unittest.TestCase):
             record = REPO / pattern.PULSE_RECORDS[load]
             recorded = recorded_pairs(record)
             self.assertEqual(len(recorded), 27, load)
-            for p, v, t in matrix_keys():
-                label = report_label(p, v, t)
-                self.assertEqual(pattern.stated_pair(label, load), recorded[label], (load, label))
+            self.assertEqual(pattern.recorded_pairs(load), recorded, load)
         self.assertEqual(pattern.PULSE_RECORDS["20ff"], "sim/min-clock-pulse/records/20261222-123251-f385d44c.md")
 
     def test_pair_variants_partition_the_matrix(self):
         for load in self.LOADS:
+            pairs = pattern.recorded_pairs(load)
             labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
             seen = []
             for label in labels:
-                tag = pulse.variant_tag(*pattern.stated_pair(label, load))
+                tag = pulse.variant_tag(*pairs[label])
                 self.assertIn(tag, pattern.PAIRS, (load, label))
                 if tag != pattern.ENVELOPE:
                     seen.append(label)
@@ -114,7 +113,7 @@ class StatedPairTest(unittest.TestCase):
             for tag, (high, low) in pattern.PAIRS.items():
                 self.assertEqual(tag, pulse.variant_tag(high, low))
                 for label in pattern.stated_corners(tag, load):
-                    self.assertEqual(pattern.stated_pair(label, load), (high, low))
+                    self.assertEqual(pairs[label], (high, low))
 
     def test_requests_carry_the_stated_corners(self):
         for load in self.LOADS:
@@ -131,8 +130,9 @@ class StatedPairTest(unittest.TestCase):
         rows = [(report_label(p, v, t), "6 ns", "", "4 ns", "") for p, v, t in matrix_keys()]
         rows[0] = (rows[0][0], ">= 14 ns", "", "4 ns", "")
         with patch.object(pattern, "pulse_result_rows", return_value=rows):
-            self.assertIsNone(pattern.stated_pair(rows[0][0]))
-            self.assertEqual(pattern.stated_pair(rows[1][0]), (6.0, 4.0))
+            pairs = pattern.recorded_pairs("20ff")
+            self.assertIsNone(pairs[rows[0][0]])
+            self.assertEqual(pairs[rows[1][0]], (6.0, 4.0))
             self.assertNotIn(rows[0][0], pattern.stated_corners("h06_l04"))
             self.assertEqual(len(pattern.request("h06_l04")["corners"]["units"]), 26)  # the other 26 corners all state (6, 4) here
 
@@ -498,7 +498,10 @@ class GraderTest(unittest.TestCase):
             fixture("h08_l04", {"ss/2.970V/25C": "P"}),
             fixture("h08_l06", {"ss/2.970V/125C": "P"}),
         ]
-        code, out = self.run_cmd("fold-pairs", reps)
+        with patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows:
+            code, out = self.run_cmd("fold-pairs", reps)
+        record = pattern.PULSE_RECORDS["20ff"]
+        read_rows.assert_called_once_with(REPO / record, record)
         self.assertEqual(code, 2)
         self.assertIn("PAIR: ff/2.970V/-40C stated=(6,4) variant=h06_l04 PASS wlen_min=2.500ns", out)
         self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS wlen_min=2.500ns", out)
@@ -528,12 +531,16 @@ class GraderTest(unittest.TestCase):
         self.assertIn('"variant": "h04_l04_blload"', out)
         self.assertEqual(pattern.parse_report(rep), ("h04_l04", "layout", rep))
         self.assertEqual(pattern.parse_report(fixture("idle", {}))[:2], ("idle", "20ff"))
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            code, out = self.run_cmd("fold-pairs", [rep, fixture("h06_l04", {"ff/2.970V/-40C": "P"})])
-        self.assertEqual(code, 1)
-        self.assertIn("h06_l04 is at the 20ff load, the others at layout", err.getvalue())
-        self.assertNotIn("PAIR:", out)
-        code, out = self.run_cmd("fold-pairs", [rep])
+        with patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows:
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                code, out = self.run_cmd("fold-pairs", [rep, fixture("h06_l04", {"ff/2.970V/-40C": "P"})])
+            read_rows.assert_not_called()
+            self.assertEqual(code, 1)
+            self.assertIn("h06_l04 is at the 20ff load, the others at layout", err.getvalue())
+            self.assertNotIn("PAIR:", out)
+            code, out = self.run_cmd("fold-pairs", [rep])
+        record = pattern.PULSE_RECORDS["layout"]
+        read_rows.assert_called_once_with(REPO / record, record)
         self.assertEqual(code, 2)
         self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04_blload PASS wlen_min=2.500ns", out)
         self.assertIn("at the layout load (0 FAIL, 26 OPEN, MISSING or UNSTATED)", out)

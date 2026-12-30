@@ -188,12 +188,6 @@ def recorded_pairs(load: str) -> dict[str, tuple[float, float] | None]:
     return pairs
 
 
-def stated_pair(label: str, load: str = "20ff") -> tuple[float, float] | None:
-    """The (high, low) minimum the load's min-clock-pulse record states for a
-    corner label (`ff/2.970V/-40C`), or None where it states none."""
-    return recorded_pairs(load)[label]
-
-
 def ops_of(tag: str) -> list[tuple]:
     return IDLE_OPS if tag == "idle" else list(OPS)
 
@@ -514,10 +508,11 @@ def fold_pairs(reports) -> int:
             print(f"ERROR: {tag} appears in more than one report", file=sys.stderr)
             return 1
         by_tag[tag] = verdicts
+    pairs = recorded_pairs(load)
     bad = open_ = 0
     for p, vdd, t in matrix_keys():
         label = report_label(p, vdd, t)
-        pair = stated_pair(label, load)
+        pair = pairs[label]
         if pair is None:
             print(f"PAIR: {label} stated=none UNSTATED (the record states no width for this corner)")
             open_ += 1
