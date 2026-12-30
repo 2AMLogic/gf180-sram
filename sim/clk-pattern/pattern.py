@@ -172,16 +172,17 @@ PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
 
 # A record cell stating a minimum: the width, and the sweep's own floor marker.
 _MIN_CELL = re.compile(r"^(\d+) ns( \(grid floor\))?$")
+RecordedPairs = dict[str, tuple[float, float] | None]
 
 
-def recorded_pairs(load: str) -> dict[str, tuple[float, float] | None]:
+def recorded_pairs(load: str) -> RecordedPairs:
     """label -> (high, low) the load's min-clock-pulse record states, read
     from its Result table (`record_markdown.pulse_result_rows`, the one
     lookup the Liberty generator and the timing renderer share); None where
     the record states no width on an axis (its `OPEN` / `>= <max grid>`
     sentinels), which is never presented as a minimum."""
     rel = PULSE_RECORDS[load]
-    pairs: dict[str, tuple[float, float] | None] = {}
+    pairs: RecordedPairs = {}
     for label, high, _hmap, low, _lmap in pulse_result_rows(ROOT / rel, rel):
         mh, ml = _MIN_CELL.match(high), _MIN_CELL.match(low)
         pairs[label.strip("`")] = (float(mh.group(1)), float(ml.group(1))) if mh and ml else None
@@ -321,15 +322,16 @@ def body(tag: str, load: str = "20ff") -> str:
     return "\n".join(lines)
 
 
-def stated_corners(tag: str, load: str = "20ff") -> list[str]:
+def stated_corners(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> list[str]:
     """Labels of the ratified corners whose stated minimum pair (at this
     load) is `tag`, in matrix order; a corner the record states no pair for
     is in none."""
-    pairs = recorded_pairs(load)
+    if pairs is None:
+        pairs = recorded_pairs(load)
     return [report_label(p, v, t) for p, v, t in matrix_keys() if pairs.get(report_label(p, v, t)) == PAIRS[tag]]
 
 
-def corners_of(tag: str, load: str = "20ff") -> dict:
+def corners_of(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> dict:
     """The request's `corners` block: the ratified 27 for a pattern variant
     and for `h08_l06` (which names every corner through `corners.units`), or
     only the corners whose stated minimum pair this pair variant is."""
@@ -337,7 +339,7 @@ def corners_of(tag: str, load: str = "20ff") -> dict:
     if tag not in PAIRS:
         return block
     procs = {p["name"]: p for p in block["process"]}
-    stated = set(stated_corners(tag, load))
+    stated = set(stated_corners(tag, load, pairs=pairs))
     units = []
     for p, v, t in matrix_keys():
         if tag == ENVELOPE or report_label(p, v, t) in stated:
@@ -345,7 +347,7 @@ def corners_of(tag: str, load: str = "20ff") -> dict:
     return {"units": units}
 
 
-def request(tag: str, load: str = "20ff") -> dict:
+def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> dict:
     """The klt sim request of one variant: the shared skeleton, the OPS
     sample times of this variant's clock, and for a pair variant the `wl_en`
     probes."""
@@ -361,7 +363,7 @@ def request(tag: str, load: str = "20ff") -> dict:
     )
     if tag in PAIRS:
         req["measurements"] += wlen_measures(tag)
-    req["corners"] = corners_of(tag, load)
+    req["corners"] = corners_of(tag, load, pairs=pairs)
     return req
 
 
@@ -374,9 +376,9 @@ def tags(load: str = "20ff") -> list[str]:
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
-    """Write every variant's body + request at one load, plus the DUT copy. A
-    pure function of this module, the committed DUT copy source and (at the
-    layout-derived load) the committed load file."""
+    """Write every variant's body and request plus the DUT copy, using one
+    read of this load's minimum-width record for all pair variants."""
+    pairs = recorded_pairs(load)
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
@@ -385,7 +387,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     for tag in tags(load):
         stem = f"clkpat_{tag}{LOADS[load]}"
         (out_tb / f"tb_{stem}.klt.spice").write_text(body(tag, load))
-        (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load), indent=2) + "\n")
+        (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load, pairs=pairs), indent=2) + "\n")
         written += [out_tb / f"tb_{stem}.klt.spice", out_req / f"{stem}.json"]
     return written
 

@@ -123,10 +123,12 @@ class StatedPairTest(unittest.TestCase):
         for load in self.LOADS:
             counts = {tag: len(pattern.request(tag, load)["corners"].get("units", [])) for tag in pattern.PAIRS}
             self.assertEqual(counts, {"h06_l04": 20, "h04_l04": 2, "h08_l04": 4, "h08_l06": 27}, load)
-        for tag in ("phase", "idle"):
-            block = pattern.request(tag)["corners"]
-            n = len(block["process"]) * len(block["supply_v"]["vvdd"]) * len(block["temperature_c"])
-            self.assertEqual(n, 27, tag)
+        with patch.object(pattern, "recorded_pairs") as read_pairs:
+            for tag in ("phase", "idle"):
+                block = pattern.request(tag)["corners"]
+                n = len(block["process"]) * len(block["supply_v"]["vvdd"]) * len(block["temperature_c"])
+                self.assertEqual(n, 27, tag)
+            read_pairs.assert_not_called()
 
     def test_a_sentinel_width_is_no_pair(self):
         """A record row whose width is a sentinel (`>= 14 ns`, `OPEN`) states
@@ -238,21 +240,35 @@ class ScheduleTest(unittest.TestCase):
 
 
 class GenKltTest(unittest.TestCase):
-    def test_gen_all_regenerates_the_committed_files(self):
-        for load in ("20ff", "layout"):
-            for p in pattern.gen_all(load=load):
-                self.assertTrue(p.exists(), (load, p))
+    def test_gen_all_reproduces_the_committed_files_from_one_read_per_run(self):
+        for load, count in (("20ff", 13), ("layout", 9)):
+            with self.subTest(load=load), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                record = pattern.PULSE_RECORDS[load]
+                for _ in range(2):  # regeneration in place must also be byte-identical
+                    with patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows:
+                        written = pattern.gen_all(out / "testbench", out / "requests", load)
+                    read_rows.assert_called_once_with(REPO / record, record)
+                    self.assertEqual(len(set(written)), count)
+                    for path in written:
+                        rel = path.relative_to(out)
+                        self.assertEqual(path.read_bytes(), (pattern.HERE / rel).read_bytes(), str(rel))
+                for tag in pattern.tags(load):
+                    path = out / "requests" / f"clkpat_{tag}{pattern.LOADS[load]}.json"
+                    self.assertEqual(json.loads(path.read_text()), pattern.request(tag, load))
 
-    def test_gen_all_is_idempotent(self):
-        before = {t: pattern.body(t) for t in pattern.tags()}
-        pattern.gen_all()
-        self.assertEqual(before, {t: pattern.body(t) for t in pattern.tags()})
-        self.assertEqual(json.loads((pattern.REQ_DIR / "clkpat_idle.json").read_text()), pattern.request("idle"))
-        lay = {t: pattern.body(t, "layout") for t in pattern.tags("layout")}
-        pattern.gen_all(load="layout")
-        self.assertEqual(lay, {t: pattern.body(t, "layout") for t in pattern.tags("layout")})
-        for tag in pattern.tags("layout"):
-            self.assertEqual(json.loads((pattern.REQ_DIR / f"clkpat_{tag}_blload.json").read_text()), pattern.request(tag, "layout"))
+    def test_bad_width_table_fails_before_writing_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            record = out / "widths.md"
+            record.write_text("### Result\n")
+            tb, req = out / "testbench", out / "requests"
+            tb.mkdir()
+            req.mkdir()
+            with patch.dict(pattern.PULSE_RECORDS, {"20ff": str(record)}):
+                with self.assertRaisesRegex(ValueError, "no markdown table"):
+                    pattern.gen_all(tb, req)
+            self.assertEqual(list(tb.iterdir()) + list(req.iterdir()), [])
 
 
 class LayoutLoadTest(unittest.TestCase):
@@ -264,7 +280,8 @@ class LayoutLoadTest(unittest.TestCase):
         self.assertEqual(pattern.tags("layout"), list(pattern.PAIRS))
         self.assertEqual(pattern.tags(), list(pattern.PAIRS) + ["phase", "idle"])
         self.assertEqual(pattern.LOADS, {"20ff": "", "layout": "_blload"})
-        written = [p.name for p in pattern.gen_all(load="layout")]
+        with tempfile.TemporaryDirectory() as tmp:
+            written = [p.name for p in pattern.gen_all(Path(tmp) / "testbench", Path(tmp) / "requests", "layout")]
         self.assertEqual(sorted(written), sorted(
             [pattern.DUT_COPY] + [f"tb_clkpat_{t}_blload.klt.spice" for t in pattern.PAIRS] + [f"clkpat_{t}_blload.json" for t in pattern.PAIRS]
         ))
