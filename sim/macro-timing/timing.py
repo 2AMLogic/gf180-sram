@@ -964,8 +964,7 @@ def fold(cells: dict, kind: str) -> dict:
     offset sits where the boundary would be read). A PASS or an unmeasured
     offset beyond the first failure is kept in `note`, not smoothed.
     """
-    offs = sorted(cells)
-    easy = offs if kind == "setup" else offs[::-1]
+    easy = iter(sorted(cells, reverse=kind != "setup"))
     star, first_bad = None, None
     for o in easy:
         if cells[o] == PASS:
@@ -975,9 +974,12 @@ def fold(cells: dict, kind: str) -> dict:
             break
     if first_bad is None:
         return {"kind": "floor", "pass": None, "fail": None, "note": ""}
-    beyond = easy[easy.index(first_bad) + 1 :]
-    passes = [o for o in beyond if cells[o] == PASS]
-    opens = [o for o in beyond if cells[o] == OPEN]
+    passes, opens = [], []
+    for o in easy:  # resumes beyond the first nonpassing offset
+        if cells[o] == PASS:
+            passes.append(o)
+        elif cells[o] == OPEN:
+            opens.append(o)
     note = []
     if passes:
         note.append("non-monotonic: PASS at " + ", ".join(f"{o:+g}" for o in passes))
