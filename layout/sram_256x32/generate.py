@@ -75,6 +75,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from functools import cache
 
 import klayout.db as kdb
 
@@ -155,23 +156,6 @@ assert min(WL_PAD_M1_W, WL_PAD_M1_H) >= M1_NARROW, "WL landing pad invites CO.6a
 assert WL_PAD_BAND >= WL_PAD_M1_W, "WL landing pad overruns its own band"
 
 
-def _insert_box(layout: kdb.Layout, cell: kdb.Cell, lp: tuple[int, int],
-                x0: float, y0: float, x1: float, y1: float) -> None:
-    cell.shapes(register_layer(layout, lp, ARRAY_LAYER_NAMES)).insert(
-        kdb.Box.from_dbox(kdb.DBox(x0, y0, x1, y1) * (1.0 / layout.dbu))
-    )
-
-
-def _insert_text(layout: kdb.Layout, cell: kdb.Cell, lp: tuple[int, int],
-                 text: str, x: float, y: float) -> None:
-    cell.shapes(register_layer(layout, lp, ARRAY_LAYER_NAMES)).insert(
-        kdb.Text(
-            text,
-            kdb.Trans(int(round(x / layout.dbu)), int(round(y / layout.dbu))),
-        )
-    )
-
-
 def build(rows: int = ROWS, cols: int = COLS,
           top_name: str = TOP_CELL) -> kdb.Layout:
     layout = kdb.Layout()
@@ -186,6 +170,20 @@ def build(rows: int = ROWS, cols: int = COLS,
     bitcell.draw(layout, cell, with_labels=False)
 
     top = layout.create_cell(top_name)
+
+    @cache
+    def shapes(lp: tuple[int, int]) -> kdb.Shapes:
+        return top.shapes(register_layer(layout, lp, ARRAY_LAYER_NAMES))
+
+    def insert_box(lp: tuple[int, int], x0: float, y0: float,
+                   x1: float, y1: float) -> None:
+        shapes(lp).insert(
+            kdb.Box.from_dbox(kdb.DBox(x0, y0, x1, y1) * (1.0 / layout.dbu))
+        )
+
+    def insert_text(lp: tuple[int, int], text: str, x: float, y: float) -> None:
+        position = kdb.Trans(int(round(x / layout.dbu)), int(round(y / layout.dbu)))
+        shapes(lp).insert(kdb.Text(text, position))
 
     pitch_x = int(round(bitcell.W_CELL / layout.dbu))
     pitch_y = int(round(bitcell.H_CELL / layout.dbu))
@@ -213,16 +211,16 @@ def build(rows: int = ROWS, cols: int = COLS,
     )
     for name, y0, stripe_cx in straps:
         y1 = y0 + M3_STRAP_W
-        _insert_box(layout, top, L_METAL3, x_off, y0, x_off + array_w, y1)
+        insert_box(L_METAL3, x_off, y0, x_off + array_w, y1)
         cy = 0.5 * (y0 + y1)
         for col in range(cols):
             cx = x_off + col * bitcell.W_CELL + stripe_cx
-            _insert_box(
-                layout, top, L_VIA2,
+            insert_box(
+                L_VIA2,
                 cx - 0.5 * V2_SIZE, cy - 0.5 * V2_SIZE,
                 cx + 0.5 * V2_SIZE, cy + 0.5 * V2_SIZE,
             )
-        _insert_text(layout, top, L_METAL3_LBL, name, x_off + 0.5 * array_w, cy)
+        insert_text(L_METAL3_LBL, name, x_off + 0.5 * array_w, cy)
 
     # -- Wordline landing pads: one Poly2 pad + contact + Metal1 pad per row --
     #
@@ -232,17 +230,17 @@ def build(rows: int = ROWS, cols: int = COLS,
     wl_y = 0.5 * (bitcell.Y_WL_BOT + bitcell.Y_WL_TOP)
     for row in range(rows):
         cy = row * bitcell.H_CELL + wl_y
-        _insert_box(
-            layout, top, bitcell.L_POLY2,
+        insert_box(
+            bitcell.L_POLY2,
             0.0, cy - 0.5 * WL_PAD_POLY_H, x_off, cy + 0.5 * WL_PAD_POLY_H,
         )
-        _insert_box(
-            layout, top, bitcell.L_CONTACT,
+        insert_box(
+            bitcell.L_CONTACT,
             WL_PAD_CO_CX - 0.5 * bitcell.CO_SIZE, cy - 0.5 * bitcell.CO_SIZE,
             WL_PAD_CO_CX + 0.5 * bitcell.CO_SIZE, cy + 0.5 * bitcell.CO_SIZE,
         )
-        _insert_box(
-            layout, top, bitcell.L_METAL1,
+        insert_box(
+            bitcell.L_METAL1,
             0.0, cy - 0.5 * WL_PAD_M1_H, WL_PAD_M1_W, cy + 0.5 * WL_PAD_M1_H,
         )
 
@@ -250,16 +248,14 @@ def build(rows: int = ROWS, cols: int = COLS,
     for col in range(cols):
         x0 = x_off + col * bitcell.W_CELL
         y = 0.5 * bitcell.H_CELL
-        _insert_text(layout, top, bitcell.L_METAL1_LBL, f"BL{col}",
-                     x0 + bitcell.X_BL_C, y)
-        _insert_text(layout, top, bitcell.L_METAL1_LBL, f"BLB{col}",
-                     x0 + bitcell.X_BLB_C, y)
+        insert_text(bitcell.L_METAL1_LBL, f"BL{col}", x0 + bitcell.X_BL_C, y)
+        insert_text(bitcell.L_METAL1_LBL, f"BLB{col}", x0 + bitcell.X_BLB_C, y)
     # WL<row> is labelled on its Metal1 landing pad, not on the Poly2 stripe:
     # Poly2 is not a routing-type layer, so a Poly2-labelled wordline has no
     # pin geometry any abstract or router can use (issue #121).
     for row in range(rows):
-        _insert_text(layout, top, bitcell.L_METAL1_LBL, f"WL{row}",
-                     0.5 * WL_PAD_M1_W, row * bitcell.H_CELL + wl_y)
+        insert_text(bitcell.L_METAL1_LBL, f"WL{row}",
+                    0.5 * WL_PAD_M1_W, row * bitcell.H_CELL + wl_y)
 
     return layout
 
