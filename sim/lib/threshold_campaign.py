@@ -422,7 +422,7 @@ def unit_failure_reasons(unit):
     return reasons
 
 
-def reduce_report(family, request, report, *, outdir=None):
+def reduce_report(family, request, report, *, outdir=None, streams=None):
     """Regroup a deck report into per-level `(index, seed, outcome)` draws.
 
     Returns `{"corners": [{"corner_id", "kinds": {kind: {"levels": [{"level_index",
@@ -433,6 +433,9 @@ def reduce_report(family, request, report, *, outdir=None):
     errored draw (RESULT-ERROR) stays in its level with `outcome: null`.
     Raises `ValueError` when neither `outdir` nor the report names the run
     directory (`resolve_run_dir`).
+
+    A `streams` dict receives `{unit id: stdout+stderr text}`: the very text
+    graded, for each unit that passed the input checks.
     """
     fam = THRESHOLD_FAMILIES[family]
     key = fam["key"]
@@ -479,7 +482,10 @@ def reduce_report(family, request, report, *, outdir=None):
                 unbound.append(f"{m['id']} ({draw['error']})")
             else:
                 pdks.add(pdk)
-                draw["outcome"], draw["error"] = outcome_from_log(da._read_log(base, unit, m["id"]), key)
+                log = da._read_log(base, unit, m["id"])
+                if streams is not None:
+                    streams[m["id"]] = log
+                draw["outcome"], draw["error"] = outcome_from_log(log, key)
                 if draw["error"] and draw["error"].startswith("expected one RESULT"):
                     infra.append({"id": m["id"], "reason": draw["error"]})
         lk = (m["corner_id"], m["kind"], m["level_index"])
