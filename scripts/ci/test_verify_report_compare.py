@@ -27,7 +27,6 @@ Run: python3 scripts/ci/test_verify_report_compare.py   (or via `npm run test`)
 
 from __future__ import annotations
 
-import copy
 import json
 import subprocess
 import sys
@@ -54,13 +53,13 @@ STALE = (
 
 
 def changed(report: dict, **fields) -> dict:
-    scratch = copy.deepcopy(report)
+    scratch = report.copy()
     scratch.update(fields)
     return scratch
 
 
 def without(report: dict, field: str) -> dict:
-    scratch = copy.deepcopy(report)
+    scratch = report.copy()
     del scratch[field]
     return scratch
 
