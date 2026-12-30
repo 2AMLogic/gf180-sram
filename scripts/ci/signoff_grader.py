@@ -32,7 +32,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_REL = "signoff/block-manifest.json"
-KLT_VERSION_FILE = REPO_ROOT / "signoff" / "klt-version"
 
 RENDERABLE_EXIT_CODES = {0, 3}  # 0 = tier T1; 3 = rendered, >=1 unmet item
 
