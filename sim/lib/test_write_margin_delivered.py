@@ -125,6 +125,31 @@ def fold_report(report):
         return wm.fold([path])
 
 
+def resumed_report(sharded):
+    """Three measured corners across two dispatches at the same clock."""
+    report, (original,) = batch_report(sharded=False)
+    corners = report["corners"] = report["corners"][:3]
+    for i, corner in enumerate(corners):
+        vdd = corner["supply_v"]["vvdd"]
+        samples = passing_samples(6, 4, vdd)
+        if i == 0:
+            samples["q0_op3"] = vdd - samples["q0_op3"]
+        corner.update(status="pass", job_id="retry" if i == 2 else "first", engine_exit_code=0,
+                      measurements=[{"name": k, "value": v} for k, v in samples.items()])
+    ids = [c["corner_id"] for c in corners]
+    # An unsharded first job reported its last corner as budget_exceeded.
+    # In a fleet the lost shard returned no corner IDs.
+    first = original | {"job_id": "first", "corner_ids": ids[:2] if sharded else ids}
+    retry = original | {"job_id": "retry", "corner_ids": ids[2:]}
+    history = [first, retry]
+    if sharded:
+        history.insert(1, {"job_id": "lost", "state": "failed"})
+    remote = {"fleet": [retry]} if sharded else dict(retry)
+    remote["run"] = {"jobs": [deepcopy(j) | {"record_status": "observed"} for j in history]}
+    report["environment"]["remote"] = remote
+    return report
+
+
 class Generated(unittest.TestCase):
     def test_low_line_minimum_is_measured_at_the_dut(self):
         probes = {m["name"]: m["spice"] for m in wm.margin_measures(8.0, 4.0)}
@@ -313,6 +338,58 @@ class UnrunRows(unittest.TestCase):
         self.assertIn("lost_shard: shard lost", output)
         self.assertIn("RESULT: PASS=0 FAIL=0 OPEN=54", output)
 
+    def test_check_klt_grades_retained_and_retried_corners_at_their_own_workers(self):
+        for sharded in (False, True):
+            with self.subTest(sharded=sharded):
+                report = resumed_report(sharded)
+                output = self.check_klt(report, 1)
+                self.assertIn("| `ff/2.970V/-40C` | liberty | 6 / 4 | **FAIL**", output)
+                self.assertIn("readback FAIL", output)
+                self.assertIn("RESULT: PASS=2 FAIL=1 OPEN=51", output)
+                # Replaying a complete checkpoint can leave only the run history.
+                remote = report["environment"]["remote"]
+                report["environment"]["remote"] = {"run": remote["run"]}
+                self.assertEqual(self.check_klt(report, 1), output)
+
+    def test_resume_requires_the_producing_jobs_observed_evidence(self):
+        report = resumed_report(sharded=False)
+        for field, value, error in (
+            ("job_id", "different-job", "executing worker"),
+            ("record_status", "unknown", "executing worker"),
+            ("corner_ids", [], "executing worker"),
+            ("worker_environment", {}, "ngspice_init"),
+            ("runner_models_lib_sha256", "0" * 64, "runner_models_lib_sha256"),
+            ("runner_model_library_closure", [], "runner_model_library_closure"),
+        ):
+            # Both jobs list the retry corner. Only its producer can vouch for it.
+            for index in (0, 1):
+                with self.subTest(field=field, job=index):
+                    bad = deepcopy(report)
+                    bad["environment"]["remote"]["run"]["jobs"][index][field] = value
+                    with self.assertRaisesRegex(ValueError, error):
+                        fold_report(bad)
+
+    def test_resume_requires_unambiguous_job_ids(self):
+        report = resumed_report(sharded=False)
+        del report["corners"][-1]["job_id"]
+        with self.assertRaisesRegex(ValueError, "executing worker"):
+            fold_report(report)
+        report["corners"][-1]["job_id"] = "retry"
+        jobs = report["environment"]["remote"]["run"]["jobs"]
+        jobs.append(deepcopy(jobs[0]))
+        with self.assertRaisesRegex(ValueError, "repeated"):
+            fold_report(report)
+
+    def test_single_dispatch_checks_the_named_producer(self):
+        report, (job,) = batch_report(sharded=False)
+        job["job_id"] = "current"
+        for corner in report["corners"]:
+            corner["job_id"] = "current"
+        fold_report(report)
+        report["corners"][0]["job_id"] = "earlier"
+        with self.assertRaisesRegex(ValueError, "job_id"):
+            fold_report(report)
+
     def test_check_klt_keeps_a_verified_failure_beside_unmeasured_batch_rows(self):
         for code, state in (
             ("lost_shard", None),
@@ -428,10 +505,10 @@ class CaseRules(unittest.TestCase):
         self.assertEqual(wm.counts(result), {wm.PASS: 0, wm.FAIL: 0, wm.OPEN: 54})
 
 
-def pass_report(**changed):
-    """A local report whose first corner passes, with `changed` probe values."""
+def pass_report(*, corner_id=None, **changed):
+    """A local report with passing samples and any changed probes at one corner."""
     report = local_report("h06_l04")
-    corner = report["corners"][0]
+    corner = next(c for c in report["corners"] if corner_id is None or c["corner_id"] == corner_id)
     vdd = corner["supply_v"]["vvdd"]
     samples = passing_samples(6, 4, vdd) | changed
     corner.update(status="pass", engine_exit_code=0,
@@ -461,7 +538,7 @@ class CreditedRows(unittest.TestCase):
                 self.assertEqual(row[0], verdict)
                 if verdict == "**OPEN**":
                     self.assertEqual(row[1], "-")
-                    self.assertIn(f"{vdd:.4f} V does not match the corner supply {supply:.4f} V", row[5])
+                    self.assertIn(f"{vdd} V does not match the corner supply {supply} V", row[5])
 
     def test_every_pass_publishes_a_positive_bound(self):
         _, _, supply = pass_report()
@@ -470,6 +547,39 @@ class CreditedRows(unittest.TestCase):
             with self.subTest(headroom=headroom):
                 row = self.cli_row(*pass_report(vmin1d0=top - headroom)[:2])
                 self.assertEqual(row[:3], [*want, "op 1d0"])
+
+    def test_rail_tolerance_includes_exactly_one_millivolt_on_both_sides(self):
+        corner = "ff/3.300V/25C"
+        samples = passing_samples(6, 4, 3.3)
+        wrong = 3.3 - samples["q0_op3"]
+        for rail, verdict in ((3.299, "**FAIL**"), (3.301, "**FAIL**"),
+                              (3.2989999999, "**OPEN**"), (3.3010000001, "**OPEN**")):
+            with self.subTest(rail=rail):
+                row = self.cli_row(*pass_report(corner_id=corner, q0_op3=wrong, vdd_v=rail)[:2])
+                self.assertEqual(row[0], verdict)
+                if verdict == "**OPEN**":
+                    self.assertIn(f"measured VDD {rail} V", row[5])
+
+    def test_publication_never_rounds_up_to_any_millivolt_boundary(self):
+        # The highest passing floor is 0.275 times 3.300 V, exactly 0.907500 V.
+        for vmin, verdict, bound in ((0.9065000005, "**OPEN**", "-"),
+                                     (0.9065000000, "**PASS**", "0.001"),
+                                     (0.9055000005, "**PASS**", "0.001"),
+                                     (0.9055000000, "**PASS**", "0.002")):
+            with self.subTest(vmin=vmin):
+                row = self.cli_row(*pass_report(corner_id="ff/3.300V/25C", vmin1d0=vmin)[:2])
+                self.assertEqual(row[:3], [verdict, bound, "op 1d0"])
+
+    def test_fold_preserves_the_decimal_literal_in_the_report(self):
+        report, corner_id, _ = pass_report(corner_id="ff/3.300V/25C", vmin1d0="minimum")
+        # As a binary float this number becomes 0.9065, exactly at the cutoff.
+        text = json.dumps(report).replace('"minimum"', "0.9065000000000000000000000000001")
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "report.json"
+            path.write_text(text)
+            row = wm.fold([path])[corner_id, "liberty"]
+        self.assertEqual(row["status"], wm.OPEN)
+        self.assertIn("below the 1 mV publication resolution", row["why"])
 
     def test_failed_write_names_the_failing_case(self):
         report, corner_id, _ = pass_report()

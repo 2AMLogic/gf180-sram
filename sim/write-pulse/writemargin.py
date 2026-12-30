@@ -44,9 +44,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import sys
 from dataclasses import dataclass
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 import writepulse as wp
@@ -63,8 +64,8 @@ PASS, FAIL, OPEN = wp.PASS, wp.FAIL, wp.OPEN
 # unclipped: it can undershoot ground)
 FLOORS = (0.0, 0.1) + tuple(round(0.2 + 0.025 * i, 3) for i in range(19))
 RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
-FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
-VDD_TOL = 1e-3  # V: measured rail against the credited corner's supply
+FLIP = Decimal("0.9")  # |Q - QB| / VDD that counts as a settled state
+MILLIVOLT = Fraction(1, 1000)
 INIT_LINES = [line for line in SPICEINIT_TEXT.splitlines() if line.startswith("set ")]
 # KLT f3c51ea0: sim_batch_resume.UNRUN_BATCH_CODES and sim_batch_worker_skips.WORKER_SKIP_CODES.
 UNRUN_CODES = frozenset({
@@ -248,9 +249,10 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     return written
 
 
-def published(headroom: float) -> float:
-    """A lower bound at table resolution: rounded down to 1 mV (epsilon: binary float noise)."""
-    return math.floor(headroom * 1000 + 1e-6) / 1000
+def published(headroom: Fraction) -> str:
+    """Format a passing lower bound in volts, rounded down to whole millivolts."""
+    volts, millivolts = divmod(int(headroom // MILLIVOLT), 1000)
+    return f"{volts}.{millivolts:03d}"
 
 
 def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
@@ -274,10 +276,10 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
     # the unclipped trial is a demonstrated write failure whatever else is missing
     if ladder[0] is False:
         return out | {"status": FAIL, "why": "test cell not written by the actual waveforms"}
-    if rise is None or fall is None or not (start / 1e9 <= rise < fall < end / 1e9):
+    if rise is None or fall is None or not (start <= rise * 10**9 < fall * 10**9 < end):
         return out | {"why": "no complete far-cell wordline pulse in the cycle"}
-    out["width"] = (fall - rise) * 1e9
-    if vmin >= 0.5 * vdd:
+    out["width"] = (fall - rise) * 10**9
+    if vmin * 2 >= vdd:
         return out | {"why": "chosen bit line never went low"}
     if None in ladder:
         return out | {"why": "test cell preset or final state not settled"}
@@ -286,11 +288,12 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
         return out | {"why": "floor ladder is not monotonic"}
     floor = FLOORS[passed - 1]
     # only the unclipped trial writing resolves no headroom, even if it undershoots
-    headroom = floor * vdd - vmin if passed > 1 else 0.0
+    # Exact ratios preserve a difference on either side of a millivolt boundary.
+    headroom = Fraction(str(floor)) * Fraction(str(vdd)) - Fraction(str(vmin)) if passed > 1 else 0
     out |= {"floor": floor, "headroom": headroom}
     if headroom <= 0:
         return out | {"why": "positive headroom not resolved by the ladder"}
-    if published(headroom) <= 0:
+    if headroom < MILLIVOLT:
         return out | {"why": "headroom below the 1 mV publication resolution"}
     return out | {"status": PASS}
 
@@ -318,11 +321,11 @@ def grade(corner: dict, high: float, low: float) -> dict:
     # error still leaves the solve or its measurements inconclusive.
     if klt_status != "pass":
         return {"status": OPEN, "why": f"klt status {klt_status}", "cases": {}, "klt_status": klt_status}
-    values = measurement_values(corner)
+    values = measurement_values(corner, as_decimal=True)
     # the corner label and readback use supply_v; the margin uses the measured rail
-    vdd, supply = values.get("vdd_v"), corner["supply_v"]["vvdd"]
-    if vdd is not None and abs(vdd - supply) > VDD_TOL:
-        why = f"measured VDD {vdd:.4f} V does not match the corner supply {supply:.4f} V"
+    vdd, supply = values.get("vdd_v"), Decimal(str(corner["supply_v"]["vvdd"]))
+    if vdd is not None and abs(Fraction(vdd) - Fraction(supply)) > MILLIVOLT:
+        why = f"measured VDD {vdd} V does not match the corner supply {supply} V"
         return {"status": OPEN, "why": why, "cases": {}, "klt_status": klt_status}
     crossings = (f"far{edge}{case.key}" for case in cases() for edge in ("rise", "fall"))
     missing = {name for name in crossings if values.get(name) is None}
@@ -386,14 +389,14 @@ def verify(report: dict, deck: str) -> None:
     if env.get("models_lib_sha256") != model_sha:
         raise ValueError(f"{deck}: missing or mismatched environment.models_lib_sha256 for open_pdks {revision}")
     sections = {u["process"]["name"]: u["process"]["sections"] for u in req["corners"]["units"]}
-    selections, unrun = {}, set()
+    selections, producers = {}, {}
     for corner in report["corners"]:
         corner_id = corner.get("corner_id")
         if not isinstance(corner_id, str):
             raise ValueError(f"{deck}: missing or invalid corner_id")
+        producers[corner_id] = corner.get("job_id")
         label = f"{deck}: {corner_id}"
         if unrun_reason(corner) is not None:  # supplies no evidence: nothing to bind
-            unrun.add(corner_id)
             continue
         want = sections.get(corner.get("process"))
         if want is None or corner.get("process_sections") != want:
@@ -402,7 +405,7 @@ def verify(report: dict, deck: str) -> None:
             raise ValueError(f"{label}: missing or mismatched process_section_lib_sha256")
         selections[corner_id] = tuple(want)
     if selections:
-        verify_workers(env, selections, unrun, sections, model_files, deck)
+        verify_workers(env, selections, producers, sections, model_files, deck)
 
 
 def verify_init(record: dict, where: str) -> None:
@@ -423,8 +426,59 @@ def verify_init(record: dict, where: str) -> None:
         raise ValueError(f"{where}: missing or mismatched ngspice_init, the pinned lines were not applied")
 
 
+def batch_job_sections(remote, producers, selections, deck):
+    """Yield each executing batch job with the sections its own rows require."""
+    run = remote.get("run", {})
+    history = isinstance(run, dict) and "jobs" in run
+    if history:
+        jobs, path = run["jobs"], "environment.remote.run.jobs"
+    elif "fleet" in remote:
+        jobs, path = remote["fleet"], "environment.remote.fleet"
+    else:
+        jobs, path = [remote], "environment.remote"
+    if not isinstance(jobs, list) or not jobs:
+        raise ValueError(f"{deck}: missing executing worker records in {path}")
+
+    claimed, seen_jobs = set(), set()
+    for index, job in enumerate(jobs):
+        where = path if job is remote else f"{path}[{index}]"
+        if job is None and not history and "fleet" in remote:  # a lost shard
+            continue
+        if not isinstance(job, dict):
+            raise ValueError(f"{deck}: invalid worker record in {where}")
+        job_id = job.get("job_id")
+        if history or job_id is not None:
+            if not isinstance(job_id, str) or not job_id or job_id in seen_jobs:
+                raise ValueError(f"{deck}: missing or repeated {where}.job_id")
+            seen_jobs.add(job_id)
+        if history and job.get("record_status") != "observed":
+            continue
+
+        ids = job.get("corner_ids", [])  # a failed job may have no worker output
+        if not isinstance(ids, list) or any(not isinstance(cid, str) or cid not in producers for cid in ids):
+            raise ValueError(f"{deck}: invalid {where}.corner_ids")
+        owned = set(ids)
+        if len(owned) != len(ids):
+            raise ValueError(f"{deck}: repeated {where}.corner_ids entry")
+        if history:
+            # A retry can run a corner that an earlier job listed as skipped.
+            owned = {cid for cid in owned if producers[cid] == job_id}
+        elif any(producers[cid] is not None and producers[cid] != job_id for cid in owned & selections.keys()):
+            raise ValueError(f"{deck}: corner job_id does not match its executing worker in {where}")
+        if claimed & owned:
+            raise ValueError(f"{deck}: repeated worker claim in {where}.corner_ids")
+        claimed.update(owned)
+        selected = {selections[cid] for cid in owned & selections.keys()}
+        if selected:
+            yield where, job, selected
+
+    missing = selections.keys() - claimed
+    if missing:
+        raise ValueError(f"{deck}: no executing worker for {', '.join(sorted(missing))}")
+
+
 def verify_workers(
-    env: dict, selections: dict, unrun: set, sections: dict, model_files: dict, deck: str
+    env: dict, selections: dict, producers: dict, sections: dict, model_files: dict, deck: str
 ) -> None:
     """Join each corner that ran to the model files and ngspice init observed on
     its executing host."""
@@ -457,36 +511,12 @@ def verify_workers(
     remote = env.get("remote")
     if resolved != "batch" or not isinstance(remote, dict):
         raise ValueError(f"{deck}: no executing worker model evidence for backend {resolved!r}")
-    jobs = remote.get("fleet", [remote])
-    if not isinstance(jobs, list) or not jobs:
-        raise ValueError(f"{deck}: missing executing worker records in environment.remote.fleet")
-    unclaimed = selections.keys() | unrun
-    for index, job in enumerate(jobs):
-        if job is None and "fleet" in remote:  # a lost shard's empty slot
-            continue
-        where = f"environment.remote.fleet[{index}]" if "fleet" in remote else "environment.remote"
-        # KLT records job state even if it collected no worker report. Such a
-        # record claims no corners. All evidence rows still need a verified worker.
-        corner_ids = job.get("corner_ids", []) if isinstance(job, dict) else None
-        if not isinstance(corner_ids, list):
-            raise ValueError(f"{deck}: invalid {where}.corner_ids")
-        selected = set()
-        for corner_id in corner_ids:
-            if not isinstance(corner_id, str) or corner_id not in unclaimed:
-                raise ValueError(f"{deck}: unknown or repeated {where}.corner_ids entry {corner_id!r}")
-            unclaimed.remove(corner_id)
-            if corner_id in selections:
-                selected.add(selections[corner_id])
-        if not selected:  # nothing this job returned is evidence
-            continue
+    for where, job, selected in batch_job_sections(remote, producers, selections, deck):
         worker = job.get("worker_environment")
         verify_init(worker if isinstance(worker, dict) else {}, f"{deck}: {where}.worker_environment")
         if job.get("runner_models_lib_sha256") != model_files["sm141064.ngspice"]:
             raise ValueError(f"{deck}: missing or mismatched {where}.runner_models_lib_sha256")
         check_closure(job.get("runner_model_library_closure"), selected, f"{where}.runner_model_library_closure")
-    missing_workers = unclaimed.intersection(selections)
-    if missing_workers:
-        raise ValueError(f"{deck}: no executing worker for {', '.join(sorted(missing_workers))}")
 
 
 def fold(reports) -> dict:
@@ -496,7 +526,7 @@ def fold(reports) -> dict:
     decks = {deck_name(t): t for t in by_variant}
     by_tag: dict[str, dict] = {}
     for path in reports:
-        rep = json.loads(Path(path).read_text())
+        rep = json.loads(Path(path).read_text(), parse_float=Decimal)
         deck = Path(str((rep.get("netlist") or {}).get("path"))).name
         tag = decks.get(deck)
         if tag is None or tag in by_tag:
@@ -533,7 +563,7 @@ def table(result: dict) -> list[str]:
         widths = [c["width"] for c in cs.values() if c["width"] is not None]
         peaks = [c["peak"] for c in cs.values() if c["peak"] is not None]
         f = lambda x, n=3: "-" if x is None else f"{x:.{n}f}"  # noqa: E731
-        head = f(published(w["headroom"])) if r["status"] == PASS else "-"
+        head = published(w["headroom"]) if r["status"] == PASS else "-"
         why = " ".join(r["why"].replace("|", "/").split())  # KLT reasons are free text
         out.append(
             f"| `{label}` | {src} | {r['pair'][0]:g} / {r['pair'][1]:g} | **{r['status']}** | {head} | "

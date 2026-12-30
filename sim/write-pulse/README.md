@@ -104,9 +104,11 @@ measurement request. For each corner it checks the requested process
 sections and the hash of the pinned `sm141064.ngspice` library. Those sections
 load the transistor parameters from `sm141064.spice`, so the grader also
 requires that file's hash in each selection's `model_library_closure`.
-For batch runs it matches each corner ID to its job and uses the job's
-`runner_models_lib_sha256` and `runner_model_library_closure`. A missing or
-mismatched model hash prevents the report from supplying evidence.
+For batch runs it checks the producing job's `runner_models_lib_sha256` and
+`runner_model_library_closure`. When a resume report lists
+`environment.remote.run.jobs`, each measured corner's `job_id` must name an
+observed record that lists the corner. An earlier job may also list a corner
+that it skipped. Missing producer evidence prevents credit for the report.
 
 Every request pins ngspice to the `set` lines of `deck_adapter.SPICEINIT_TEXT`
 through `options.ngspice_init`
@@ -140,7 +142,10 @@ PDK_ROOT=<pdk root> klt sim --batch-set sim/write-pulse/requests/wrmargin_*.json
 python3 sim/write-pulse/writemargin.py check-klt <outdir>/*/report.json
 ```
 
-**Current status: OPEN** pending evidence from the corrected fixture.
+**Criterion 3 is OPEN.** The corrected fixture still needs its 54 nominal
+corner/clock results. Closure also requires Monte Carlo evidence for the far
+cell under the delivered drive, as described in
+[section 3 of the clock-pulse decision](../../spec/clock-pulse-bound-decision.md#3-the-wordline-pulse-at-the-minimum-high-width).
 The [historical record](records/20261230-091500-a6e0c751.md) reported 54 passes
 and 1.188 V from a fixture with a shared high-side resistor and an added
 far-cell load. `check-klt` rejects its reports against the current decks.
