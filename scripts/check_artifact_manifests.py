@@ -26,10 +26,12 @@ Exit codes: 0 ok; 1 a manifest is invalid; 2 git error.
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import posixpath
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -128,10 +130,18 @@ def tracked_blobs(repo: Path, untracked: bool = False) -> dict[int, list[str]]:
         rel = raw.decode("utf-8", "surrogateescape")
         if rel.startswith(MANIFEST_DIR + "/"):
             continue
-        p = repo / rel
-        if p.is_symlink() or not p.is_file():
-            continue
-        by_size.setdefault(p.stat().st_size, []).append(rel)
+        try:
+            info = (repo / rel).lstat()
+        except OSError as exc:
+            # Match the missing-path errors ignored by Python 3.12's Path predicates.
+            if (exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.EBADF, errno.ELOOP)
+                    or getattr(exc, "winerror", None) in (21, 123, 1921)):
+                continue
+            raise
+        except ValueError:
+            continue  # Path cannot be encoded on this filesystem.
+        if stat.S_ISREG(info.st_mode):
+            by_size.setdefault(info.st_size, []).append(rel)
     return by_size
 
 
