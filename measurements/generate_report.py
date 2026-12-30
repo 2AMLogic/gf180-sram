@@ -43,8 +43,9 @@ from pathlib import Path
 SIM_LIB = Path(__file__).resolve().parents[1] / "sim" / "lib"
 sys.path.insert(0, str(SIM_LIB))
 import render_signoff_table as signoff  # noqa: E402  (path-injected import)
+from repo_root import find_repo_root  # noqa: E402  (path-injected import)
 
-REPO_ROOT = signoff.default_repo_root()  # (#337: via the tested helper, never a fixed depth)
+REPO_ROOT = find_repo_root(Path(signoff.__file__))  # (#337: via the tested helper, never a fixed depth)
 
 # The three stability-margin measurements that have Monte Carlo / yield
 # evidence (issue #26). Access time has no MC campaign -- it is not a
