@@ -327,17 +327,17 @@ def body(leg):
 def request(leg):
     """The `klt sim` request for `body(leg)`: the one nominal corner, the
     shared measurement set, the pinned ngspice environment and kept logs."""
+    process, vdd, temp = NOMINAL
     req = base_request(
         f"../testbench/tb_sa_polarity_{leg}.klt.spice",
         f"0.02n {smoke.edge(len(smoke.OPS) - 1) + smoke.PERIOD:g}n",
         measurements(leg),
+        corners={
+            "process": [{"name": process, "sections": [LIB_SECTION[process]]}],
+            "supply_v": {"vvdd": [float(vdd)]},
+            "temperature_c": [int(temp)],
+        },
     )
-    process, vdd, temp = NOMINAL
-    req["corners"] = {
-        "process": [{"name": process, "sections": [LIB_SECTION[process]]}],
-        "supply_v": {"vvdd": [float(vdd)]},
-        "temperature_c": [int(temp)],
-    }
     req["options"]["ngspice_init"] = [
         ln for ln in SPICEINIT_TEXT.splitlines() if ln.startswith("set ")
     ]

@@ -533,9 +533,9 @@ def transient_stop_ns(dk: Deck) -> float:
     return edge(len(dk.ops) - 1) + PERIOD
 
 
-def klt_request(dk: Deck) -> dict:
-    """The `klt sim` request of one deck: the ratified 27-corner matrix (the
-    shared skeleton), one FIND per sampled Q bit, and for the CLK-to-Q decks
+def klt_request(dk: Deck, *, corners: dict | None = None) -> dict:
+    """The `klt sim` request of one deck: the ratified 27-corner matrix by
+    default, one FIND per sampled Q bit, and for the CLK-to-Q decks
     the CLK and Q crossing series the delays are read from -- a transition
     deck's Q series at every level of its `levels`."""
     tstop = transient_stop_ns(dk)
@@ -545,7 +545,12 @@ def klt_request(dk: Deck) -> dict:
         for b in range(32):
             for fraction in dk.levels:
                 meas.append({"name": q_series(b, fraction), **vdd_fraction(f"Qn{b}", fraction)})
-    return base_request(f"../testbench/tb_macro_timing_{dk.name}.klt.spice", f"0.02n {tstop:g}n", meas)
+    return base_request(
+        f"../testbench/tb_macro_timing_{dk.name}.klt.spice",
+        f"0.02n {tstop:g}n",
+        meas,
+        corners=corners,
+    )
 
 
 def gen_all(names=None) -> list[Path]:
@@ -581,9 +586,8 @@ def uncollected(picked) -> list[str]:
 
 
 def followup_request(dk: Deck, missing: list[str], out_dir: Path) -> dict | None:
-    """`dk`'s request with `corners` replaced by the units no report has
-    values for (`missing`, as `uncollected` lists them), or None when every
-    ratified corner is collected.
+    """Request the `missing` corners of `dk` listed by `uncollected`.
+    Return None when every ratified corner is collected.
 
     `corners.units` runs each record exactly as given, so the batch holds
     only the missing deck/corner pairs (the deck's own request sweeps the
@@ -594,10 +598,10 @@ def followup_request(dk: Deck, missing: list[str], out_dir: Path) -> dict | None
     """
     if not missing:
         return None
-    req = klt_request(dk)
-    req["corners"] = corner_units(
+    units = corner_units(
         (p, float(v), int(t)) for p, t, v in corners() if corner_id(p, t, v) in missing
     )
+    req = klt_request(dk, corners=units)
     req["netlist"] = os.path.relpath(TB_DIR / f"tb_macro_timing_{dk.name}.klt.spice", out_dir)
     return req
 

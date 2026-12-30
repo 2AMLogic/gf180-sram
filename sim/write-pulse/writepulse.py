@@ -221,10 +221,15 @@ def request(tag: str, pair: tuple[float, float], corner_labels: list[str]) -> di
     high, low = pair
     tm = timing(high, low)
     meas = q_probes((f"op{i}", tm["rises"][i] + tm["sample"]) for i, o in enumerate(OPS) if o[6] is not None)
-    req = base_request(f"../testbench/{deck_name(tag)}", f"0.02n {tm['end']:g}n", meas)
-    req["measurements"] += pulse_measures(high, low)
-    req["corners"] = corner_units(key for key in matrix_keys() if report_label(*key) in corner_labels)
-    return req
+    meas.extend(pulse_measures(high, low))
+    return base_request(
+        f"../testbench/{deck_name(tag)}",
+        f"0.02n {tm['end']:g}n",
+        meas,
+        corners=corner_units(
+            key for key in matrix_keys() if report_label(*key) in corner_labels
+        ),
+    )
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:

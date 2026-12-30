@@ -154,8 +154,21 @@ def measurements() -> list[dict]:
 
 
 def request(variant: str) -> dict:
-    name = "tb_pin_cap" if variant == "main" else f"tb_pin_cap_{variant}"
-    req = base_request(f"../testbench/{name}.klt.spice", f"0.02n {TSTOP}n 0 0.02n", measurements())
+    name = "tb_pin_cap"
+    corners = None
+    if variant != "main":
+        name = f"tb_pin_cap_{variant}"
+        corners = {
+            "process": [{"name": "tt", "sections": ["typical"]}],
+            "supply_v": {"vvdd": [3.3]},
+            "temperature_c": [25],
+        }
+    req = base_request(
+        f"../testbench/{name}.klt.spice",
+        f"0.02n {TSTOP}n 0 0.02n",
+        measurements(),
+        corners=corners,
+    )
     req["options"] = {"timeout_s": 3000}
     if variant == "main":
         # A job runs its units concurrently on one instance. 7 per job keeps
@@ -163,12 +176,6 @@ def request(variant: str) -> dict:
         # stated job bound replaces the serial one (7 x 3000 s), which is over
         # the fleet's 3600 s whole-job ceiling.
         req["batch"] = {"max_units_per_job": 7, "job_timeout_s": 3600, "capacity_wait_s": 600}
-    else:
-        req["corners"] = {
-            "process": [{"name": "tt", "sections": ["typical"]}],
-            "supply_v": {"vvdd": [3.3]},
-            "temperature_c": [25],
-        }
     return req
 
 

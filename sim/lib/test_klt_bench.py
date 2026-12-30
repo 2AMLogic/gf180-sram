@@ -255,6 +255,13 @@ class BaseRequestTest(unittest.TestCase):
             },
         )
 
+    def test_supplied_corners_skip_default_axes(self):
+        corners = {"units": []}
+        with patch.object(klt_bench, "corners_block") as default_axes:
+            req = klt_bench.base_request("n", "a", [], corners=corners)
+        default_axes.assert_not_called()
+        self.assertIs(req["corners"], corners)
+
     def test_key_order_is_the_committed_json_order(self):
         """json.dumps preserves dict insertion order, so this order IS the
         committed requests' byte format."""
