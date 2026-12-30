@@ -93,7 +93,13 @@ from klt_bench import (  # noqa: E402
     refuse_repeated_corners,
     report_label,
 )
-from record_markdown import PULSE_RECORD, PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
+from record_markdown import (  # noqa: E402
+    PULSE_RECORD,
+    PULSE_RECORD_LAYOUT,
+    RecordError,
+    pulse_result_rows,
+)
+from pulse import CLK_HIGH_GRID, CLK_LOW_GRID  # noqa: E402
 from pulse import LOADS as _PULSE_LOADS  # noqa: E402
 from pulse import load_banner_and_standin, variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
@@ -180,12 +186,33 @@ def recorded_pairs(load: str) -> RecordedPairs:
     from its Result table (`record_markdown.pulse_result_rows`, the one
     lookup the Liberty generator and the timing renderer share); None where
     the record states no width on an axis (its `OPEN` / `>= <max grid>`
-    sentinels), which is never presented as a minimum."""
+    sentinels), which is never presented as a minimum.
+
+    The rows must be the ratified corners, each once, every width a minimum
+    or one of those two sentinels, and a stated pair one of `PAIRS`; anything
+    else is a `RecordError`, never a corner quietly left out of a variant."""
     rel = PULSE_RECORDS[load]
+    expected = {report_label(p, v, t) for p, v, t in matrix_keys()}
     pairs: RecordedPairs = {}
     for label, high, _hmap, low, _lmap in pulse_result_rows(ROOT / rel, rel):
-        mh, ml = _MIN_CELL.match(high), _MIN_CELL.match(low)
-        pairs[label.strip("`")] = (float(mh.group(1)), float(ml.group(1))) if mh and ml else None
+        where = f"{rel}: {label}"
+        label = label.strip("`")
+        if label not in expected or label in pairs:
+            raise RecordError(f"{where}: not a ratified corner, or listed twice")
+        widths = []
+        for axis, cell, grid in (("high", high, CLK_HIGH_GRID), ("low", low, CLK_LOW_GRID)):
+            m = _MIN_CELL.match(cell)
+            if m:
+                widths.append(float(m.group(1)))
+            elif cell not in (OPEN, f">= {max(grid):g} ns"):
+                raise RecordError(f"{where}: cannot read the {axis} width: {cell!r}")
+        pair = tuple(widths) if len(widths) == 2 else None
+        if pair is not None and pair not in PAIRS.values():
+            raise RecordError(f"{where}: no pair variant runs the stated pair {pair}")
+        pairs[label] = pair
+    missing = sorted(expected - set(pairs))
+    if missing:
+        raise RecordError(f"{rel}: no row for {', '.join(missing)}")
     return pairs
 
 

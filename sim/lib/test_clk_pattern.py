@@ -258,17 +258,39 @@ class GenKltTest(unittest.TestCase):
                     self.assertEqual(json.loads(path.read_text()), pattern.request(tag, load))
 
     def test_bad_width_table_fails_before_writing_outputs(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            record = out / "widths.md"
-            record.write_text("### Result\n")
-            tb, req = out / "testbench", out / "requests"
-            tb.mkdir()
-            req.mkdir()
-            with patch.dict(pattern.PULSE_RECORDS, {"20ff": str(record)}):
-                with self.assertRaisesRegex(ValueError, "no markdown table"):
-                    pattern.gen_all(tb, req)
-            self.assertEqual(list(tb.iterdir()) + list(req.iterdir()), [])
+        text = (REPO / pattern.PULSE_RECORDS["20ff"]).read_text()
+        lines = text.splitlines(keepends=True)
+        head = next(i for i, l in enumerate(lines) if l.startswith("| Corner | min CLK high"))
+        first = lines[head + 2]
+
+        def with_first(row):
+            return "".join(lines[: head + 2] + [row] + lines[head + 3 :])
+
+        cases = {
+            "no table": ("### Result\n", "no markdown table"),
+            "truncated at the separator": ("".join(lines[: head + 2]), "no row for"),
+            "truncated mid-table": ("".join(lines[: head + 12]), "no row for"),
+            "missing row": (with_first(""), "no row for"),
+            "repeated row": (with_first(first + first), "listed twice"),
+            "unknown corner": (with_first(first.replace("ff/", "fs/")), "not a ratified corner"),
+            "invalid high width": (with_first(first.replace("| 6 ns |", "| corrupt |")), "cannot read the high width"),
+            "invalid low width": (with_first(first.replace("| 4 ns (grid floor) |", "| |")), "cannot read the low width"),
+            "wrong sentinel": (with_first(first.replace("| 6 ns |", "| >= 10 ns |")), "cannot read the high width"),
+            "pair no variant runs": (with_first(first.replace("| 6 ns |", "| 16 ns |")), "no pair variant runs"),
+        }
+        for name, (bad, error) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                self.assertNotEqual(bad, text)
+                out = Path(tmp)
+                record = out / "widths.md"
+                record.write_text(bad)
+                tb, req = out / "testbench", out / "requests"
+                tb.mkdir()
+                req.mkdir()
+                with patch.dict(pattern.PULSE_RECORDS, {"20ff": str(record)}):
+                    with self.assertRaisesRegex(ValueError, error):
+                        pattern.gen_all(tb, req)
+                self.assertEqual(list(tb.iterdir()) + list(req.iterdir()), [])
 
 
 class LayoutLoadTest(unittest.TestCase):
