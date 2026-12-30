@@ -496,9 +496,9 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         for kind, _sw in deck_adapter.MC_KINDS:
             # An explicit null control batch is malformed, not absent: let it
             # raise below, before anything is published.
-            if kind not in batches or (batches[kind] is None and kind != "ctrl"):
+            batch = batches.get(kind)  # raises unless `batches` is a mapping
+            if batch is None and not (kind == "ctrl" and kind in batches):
                 continue
-            batch = batches[kind]
             heading = {
                 "mm": f"=== corner {cid} -- mismatch samples (sw_stat_mismatch=1) ===",
                 "ctrl": f"=== corner {cid} -- determinism control (sw_stat_mismatch=0) ===",

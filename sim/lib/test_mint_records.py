@@ -213,7 +213,8 @@ def test_mc_mint(tmp: Path) -> None:
 
 def test_mc_determinism_control(tmp: Path) -> None:
     """The control tally and distinct-value list cover the successful control
-    draws only; an absent or empty batch is zero draws, a null one refuses."""
+    draws only; an absent or empty batch is zero draws, a null one refuses, as
+    does a corner whose batches are not an object."""
     tmp.mkdir()
     family = "read-snm"
     cid = "tt_25c_3.30v"
@@ -262,6 +263,20 @@ def test_mc_determinism_control(tmp: Path) -> None:
             check("null control batch refuses", False)
         leftovers = [p for p in repo.rglob("*") if p.is_file() or p.name == rid]
         check("null control batch publishes nothing", not leftovers, str(leftovers))
+
+        for case, malformed in [("array", []), ("string", "malformed")]:
+            doc["batches"][cid] = malformed
+            reduced.write_text(json.dumps(doc))
+            repo = tmp / case
+            try:
+                mint_records.mint_mc(family, request, reduced, supersedes="",
+                                     record_id=rid, repo_root=repo, klt_bin=str(shim))
+            except AttributeError:
+                check(f"{case} corner batches refuse", True)
+            else:
+                check(f"{case} corner batches refuse", False)
+            leftovers = [p for p in repo.rglob("*") if p.is_file() or p.name == rid]
+            check(f"{case} corner batches publish nothing", not leftovers, str(leftovers))
 
 
 def test_mc_yield_failures(tmp: Path) -> None:
