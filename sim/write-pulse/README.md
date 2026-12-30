@@ -49,7 +49,10 @@ overlap is OPEN and needs a margin run at the measured width. Missing pulse
 evidence is OPEN. The far-cell bench drives both row-driver inputs with the
 same ideal 2 ns pulse and uses ideal bit-line sources. The 10 % and 90 % widths
 describe the delivered pulse shape. A direct margin measurement under that
-waveform would also capture the effect of its slew.
+waveform would also capture the effect of its slew. A PASS therefore does not
+show write margin: the far-cell bench also holds its bit-line differential
+through the wordline decay and has a floating cell VSS
+(`spec/clock-pulse-bound-decision.md` section 3).
 
 ```bash
 python3 sim/write-pulse/writepulse.py gen-klt
@@ -60,8 +63,8 @@ python3 scripts/store_artifacts.py write-pulse <record-id> <outdir> --skip-commi
 ```
 
 **Collected**: [`records/20261230-050300-e6bbf31a.md`](records/20261230-050300-e6bbf31a.md) has
-all 54 corner-runs (54 PASS). A PASS is a comparison with the far-cell 2 ns
-case, not a margin measurement under the delivered waveform. Records are
+all 54 corner-runs (54 PASS). A PASS is a pulse-width and readback check, not
+a write-margin result: margin under the delivered pulse is OPEN. Records are
 append-only. Offline tests: `sim/lib/test_write_pulse.py`.
 
 The record's reports are in the artifact store
