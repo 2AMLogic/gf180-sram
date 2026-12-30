@@ -153,18 +153,20 @@ def measurements() -> list[dict]:
     ]
 
 
+def variant_stem(variant: str) -> str:
+    return "pin_cap" if variant == "main" else f"pin_cap_{variant}"
+
+
 def request(variant: str) -> dict:
-    name = "tb_pin_cap"
     corners = None
     if variant != "main":
-        name = f"tb_pin_cap_{variant}"
         corners = {
             "process": [{"name": "tt", "sections": ["typical"]}],
             "supply_v": {"vvdd": [3.3]},
             "temperature_c": [25],
         }
     req = base_request(
-        f"../testbench/{name}.klt.spice",
+        f"../testbench/tb_{variant_stem(variant)}.klt.spice",
         f"0.02n {TSTOP}n 0 0.02n",
         measurements(),
         corners=corners,
@@ -183,10 +185,9 @@ def gen_klt() -> None:
     TB_DIR.mkdir(exist_ok=True)
     REQ_DIR.mkdir(exist_ok=True)
     for variant in ("main", "empty", "solo"):
-        stem = "tb_pin_cap" if variant == "main" else f"tb_pin_cap_{variant}"
-        (TB_DIR / f"{stem}.klt.spice").write_text(body(variant))
-        name = "pin_cap" if variant == "main" else f"pin_cap_{variant}"
-        (REQ_DIR / f"{name}.json").write_text(json.dumps(request(variant), indent=2) + "\n")
+        stem = variant_stem(variant)
+        (TB_DIR / f"tb_{stem}.klt.spice").write_text(body(variant))
+        (REQ_DIR / f"{stem}.json").write_text(json.dumps(request(variant), indent=2) + "\n")
 
 
 def grade_corner(corner: dict, pins=None) -> dict:
