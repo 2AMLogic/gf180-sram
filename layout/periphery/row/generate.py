@@ -237,16 +237,18 @@ def build():
     draw_plan(ctx, plan)
 
     # ---- straps / jumpers ----------------------------------------------------
-    pred_vss = [j for (j, net, c0, c1) in plan.rails if net == "VSS" and c0 == 0]
-    pred_vdd = [j for (j, net, c0, c1) in plan.rails if net == "VDD" and c0 == 1]
+    pred_vss = plan.rail_rows("VSS", 0)
+    pred_vdd = plan.rail_rows("VDD", 1)
     add_strap(ctx, "VSS", 0, pred_vss, min(pred_vss), j_vss_jump)
     add_strap(ctx, "VDD", 1, pred_vdd, min(pred_vdd), j_vdd_jump)
     jump_vss, jump_vdd = [0], [1]
     for b in range(NSTAG):
         cb = b * BLOCK_W
         c_vss, c_vdd = cb + N_TRUNK, cb + N_TRUNK + 1
-        add_strap(ctx, "VSS", c_vss, plan.vss_rows[c_vss], j_vss_jump, max(plan.vss_rows[c_vss]))
-        add_strap(ctx, "VDD", c_vdd, plan.vdd_rows[c_vdd], j_vdd_jump, max(plan.vdd_rows[c_vdd]))
+        drv_vss = plan.rail_rows("VSS", c_vss)
+        drv_vdd = plan.rail_rows("VDD", c_vdd)
+        add_strap(ctx, "VSS", c_vss, drv_vss, j_vss_jump, max(drv_vss))
+        add_strap(ctx, "VDD", c_vdd, drv_vdd, j_vdd_jump, max(drv_vdd))
         jump_vss.append(c_vss)
         jump_vdd.append(c_vdd)
     add_jumper(ctx, "VSS", j_vss_jump, jump_vss)
