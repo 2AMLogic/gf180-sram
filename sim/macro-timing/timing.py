@@ -1062,13 +1062,6 @@ def not_collected(corner) -> str:
     return f"not collected ({codes})" if codes else "not collected"
 
 
-def netlist_identity(rep) -> str | None:
-    """The netlist identity a report declares (`environment.netlist_identity`),
-    None when it declares none. The filename names a deck, not a circuit
-    revision, so reports merge only when their declared identities agree."""
-    return (rep.get("environment") or {}).get("netlist_identity")
-
-
 def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     """The decks of `paths` in first-seen order as `{name: (dk, ident,
     srcs, picked)}`: the deck, the netlist identity its first report
@@ -1092,13 +1085,14 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     decks: dict[str, tuple[Deck, str | None, list[str], dict]] = {}
     for path in paths:
         name, rep = deck_of(path)
+        report_identity = (rep.get("environment") or {}).get("netlist_identity")
         if name not in decks:
-            decks[name] = (DECKS[name](), netlist_identity(rep), [], {})
-        _, ident, srcs, picked = decks[name]
-        if netlist_identity(rep) != ident:
+            decks[name] = (DECKS[name](), report_identity, [], {})
+        _, first_identity, srcs, picked = decks[name]
+        if report_identity != first_identity:
             raise ValueError(
                 f"{path} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
-                f"({netlist_identity(rep)} vs {ident}): they measured different circuits and cannot merge"
+                f"({report_identity} vs {first_identity}): they measured different circuits and cannot merge"
             )
         srcs.append(str(path))
         for cid, rows in matrix_rows(rep):
