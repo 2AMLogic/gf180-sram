@@ -1240,15 +1240,24 @@ def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
     return errors
 
 
-def cap_values(tables: dict[str, dict], pin: str, cid: str) -> dict[str, Decimal]:
+def cap_columns(tables: dict[str, dict]) -> dict[str, dict[str, dict[str, str]]]:
+    """``{section: {row label: {column title: cell}}}`` of the pin-capacitance
+    record's three tables, the cells still text. A table the record lacks is
+    left out, for :func:`cap_values` to miss pin by pin."""
+    return {
+        section: {label: dict(zip(tables[section]["head"], row)) for label, row in tables[section]["rows"].items()}
+        for section in (CAP_LOW_SECTION, CAP_CLK_SECTION, CAP_WIRE_SECTION)
+        if section in tables
+    }
+
+
+def cap_values(columns: dict[str, dict], pin: str, cid: str) -> dict[str, Decimal]:
     """The three values (pF) the sim/pin-cap record gives `pin` at `cid`,
-    read by column title: the CLK-low load of a data pin, the larger of the
+    read by column title from :func:`cap_columns`: the CLK-low load of a data pin, the larger of the
     two input states for CLK, plus the pin's largest wire capacitance."""
     section = CAP_CLK_SECTION if pin == "CLK" else CAP_LOW_SECTION
-    table = tables[section]
-    row = dict(zip(table["head"], table["rows"][cid]))
-    wire = tables[CAP_WIRE_SECTION]
-    extra = Decimal(dict(zip(wire["head"], wire["rows"][pin]))["largest"])
+    row = columns[section][cid]
+    extra = Decimal(columns[CAP_WIRE_SECTION][pin]["largest"])
     out = {}
     for edge in ("rise", "fall"):
         titles = [f"{edge}, inputs 0", f"{edge}, inputs 1"] if pin == "CLK" else [f"{pin} {edge}"]
@@ -1258,7 +1267,7 @@ def cap_values(tables: dict[str, dict], pin: str, cid: str) -> dict[str, Decimal
     return out
 
 
-def check_capacitance(view: ParsedView, path: Path, entry: dict, tables: dict[str, dict]) -> list[str]:
+def check_capacitance(view: ParsedView, path: Path, entry: dict, columns: dict[str, dict]) -> list[str]:
     """Every input pin and bus of one Liberty file carries the record's three
     capacitances, the coverage entry states the same ones, and no other pin
     carries any (issue #1014)."""
@@ -1281,7 +1290,7 @@ def check_capacitance(view: ParsedView, path: Path, entry: dict, tables: dict[st
             continue
         inputs.add(g.arg)
         try:
-            want = cap_values(tables, g.arg, cid)
+            want = cap_values(columns, g.arg, cid)
         except (KeyError, ArithmeticError):
             errors.append(f"{where}: the pin-capacitance record has no value for {g.arg}")
             continue
@@ -1476,7 +1485,7 @@ def validate_selected(
         pulse_tables = parse(selection.records["pulse_record"])
         slew_tables = parse(selection.records["slew_record"])
         d_zero_tables = parse(selection.records["d_zero_record"])
-        cap_tables = parse(selection.records["cap_record"])
+        cap_cells = cap_columns(parse(selection.records["cap_record"]))
         pairs = pair_record(selection.records["pair_record"])
     except (LibertyError, KeyError, OSError, SystemExit, TypeError) as exc:
         return [f"cannot read the ratified interface or the records: {exc}"], None
@@ -1494,7 +1503,7 @@ def validate_selected(
             errors += check_lib(view, path, entry, area, spec, pins, directions)
             errors += check_traced(entry, timing_tables, pulse_tables, slew_tables, d_zero_tables)
             errors += check_unmeasured(entry, d_zero_tables)
-            errors += check_capacitance(view, path, entry, cap_tables)
+            errors += check_capacitance(view, path, entry, cap_cells)
             errors += check_pair(entry, pulse_tables, pairs)
         except (KeyError, TypeError, ValueError, IndexError) as exc:
             errors.append(
