@@ -485,11 +485,8 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
     )
     if pdk_dir is not None:
         pdk_dir = os.path.abspath(pdk_dir)
-        design_inc = f"{pdk_dir}/libs.tech/ngspice/design.ngspice"
-        model_file = f"{pdk_dir}/libs.tech/ngspice/sm141064.ngspice"
-    else:
-        design_inc = f"$PDK_ROOT/{da.DESIGN_INC_REL}"
-        model_file = f"$PDK_ROOT/{da.MODEL_REL}"
+    design_inc = da.pdk_include_path(da.DESIGN_INC_REL, pdk_dir)
+    model_file = da.pdk_include_path(da.MODEL_REL, pdk_dir)
     stage = Path(stage_dir)
     selected = da.select_corners(corner_specs)
     decks, units = [], []
