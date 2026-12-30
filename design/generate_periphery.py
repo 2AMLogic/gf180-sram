@@ -442,7 +442,7 @@ def ctrl():
     return c
 
 
-def top():
+def top(array):
     ins = ["A[7:0]", "CEN", "GWEN", "CLK", "D[31:0]", "WEN[31:0]"]
     c = Cell("sram_256x32", ins, ["Q[31:0]"])
     V = dict(VDD="VDD", VSS="VSS")
@@ -464,11 +464,7 @@ def top():
         cd[f"csel{s}"] = f"csel{s}"
         cd[f"cseln{s}"] = f"cseln{s}"
     c.x("Xcol", "col_decode", **cd, **V)
-    arr = {f"WL{r}": f"WL{r}" for r in range(ROWS)}
-    for p in range(COLS):
-        arr[f"BL{p}"] = f"BL{p}"
-        arr[f"BLB{p}"] = f"BLB{p}"
-    c.x("Xarray", "sram_64x128_array", **arr, **V)
+    c.x("Xarray", array.name, **{pin: pin for pin in array.ports})
     for i in range(IOS):
         pc = {f"csel{s}": f"csel{s}" for s in range(MUX)}
         for s in range(MUX):
@@ -535,7 +531,7 @@ def main(argv=None):
 
     cells = build()
     arr = array_cell()
-    t = top()
+    t = top(arr)
     allcells = cells + [t]
     symcells = cells + [arr]
     symcache = {cell.name: _stub_pin_sides(cell) for cell in symcells}
