@@ -81,7 +81,6 @@ SIGNAL_LAYER, SUPPLY_LAYER = "Metal2", "Metal3"
 # where only VDD touches it -- VSS's strap ends 2.5 um short of the edge and,
 # like VDD, runs out to the left and right edges.
 TOP_EDGE_UM = 12.0
-SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
 # views/antenna.py writes the areas with four decimals; a written value is
 # the measured one within half of that.
 ANTENNA_TOLERANCE_UM2 = 0.5e-4
@@ -107,7 +106,7 @@ def antenna_errors(pins: list[dict], areas: dict[str, dict]) -> list[str]:
         written: dict[str, list] = {}
         for kw, value, layer in p["antenna"]:
             written.setdefault(kw, []).append((value, layer))
-        supply = SUPPLY_USE.get(n, "SIGNAL") != "SIGNAL"
+        supply = check_macro_pins.SUPPLY_USE.get(n, "SIGNAL") != "SIGNAL"
         for kw, entries in written.items():
             if supply:
                 errors.append(f"{n}: carries {kw}, a supply pin carries no antenna statement")
@@ -235,12 +234,12 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
 
     for p in pins:
         n = p["name"]
-        supply = n in SUPPLY_USE
+        supply = n in check_macro_pins.SUPPLY_USE
         layer = SUPPLY_LAYER if supply else SIGNAL_LAYER
         if p["direction"] != directions.get(n):
             errors.append(f"{n}: DIRECTION {p['direction']}, the model declares {directions.get(n)}")
-        if p["use"] != SUPPLY_USE.get(n, "SIGNAL"):
-            errors.append(f"{n}: USE {p['use']}, expected {SUPPLY_USE.get(n, 'SIGNAL')}")
+        if p["use"] != check_macro_pins.SUPPLY_USE.get(n, "SIGNAL"):
+            errors.append(f"{n}: USE {p['use']}, expected {check_macro_pins.SUPPLY_USE.get(n, 'SIGNAL')}")
         ports = p["ports"]
         if (len(ports) != 1 or len(ports[0]["layers"]) != 1 or ports[0]["layers"][0][0] != layer
                 or [k for k, _v in ports[0]["layers"][0][1]] != ["RECT"]):
@@ -322,8 +321,8 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
     written = Counter(kw for p in pins for kw, _value, _layer in p["antenna"])
     return [], (f"PASS: MACRO {m['name']}, SIZE {m['size'][0]:g} BY {m['size'][1]:g} um, the GDS "
                 f"bounding box; {len(pins)} pins, exactly the #198 list, no duplicate; every "
-                f"DIRECTION is the model's; {len(pins) - len(SUPPLY_USE)} signal pins on "
-                f"{SIGNAL_LAYER} reach the bottom edge, {'/'.join(SUPPLY_USE)} on {SUPPLY_LAYER} lie "
+                f"DIRECTION is the model's; {len(pins) - len(check_macro_pins.SUPPLY_USE)} signal pins on "
+                f"{SIGNAL_LAYER} reach the bottom edge, {'/'.join(check_macro_pins.SUPPLY_USE)} on {SUPPLY_LAYER} lie "
                 f"in the top {TOP_EDGE_UM:g} um and touch an edge; PIN + OBS ({shapes} shapes) are "
                 f"exactly the drawn {'/'.join(ROUTING)} once the GDS origin ({origin[0]:g}, "
                 f"{origin[1]:g}) is subtracted; {written[GATE]} {GATE} and {written[DIFF]} {DIFF} "

@@ -122,7 +122,6 @@ from layout.common import L_METAL3, ROOT, iter_cell_texts, load_module  # noqa: 
 MACRO_GDS = "layout/macro/sram_256x32.gds"
 MACRO_MODEL = "views/sram_256x32.v"
 MACRO_TOP = "sram_256x32"
-SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
 
 
 def _classify(name: str) -> tuple[str, str]:
@@ -227,9 +226,9 @@ def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
             raise SystemExit(f"{gds_path}: {len(hits)} label(s) named {name} in {MACRO_TOP}, expected one")
         layer_pair, x, y = hits[0]
         pin = _serialize_base_pin(
-            name, layer_pair, x, y, directions[name], SUPPLY_USE.get(name, "SIGNAL"), dbu
+            name, layer_pair, x, y, directions[name], check_macro_pins.SUPPLY_USE.get(name, "SIGNAL"), dbu
         )
-        if name in SUPPLY_USE:
+        if name in check_macro_pins.SUPPLY_USE:
             pin["metal_layer"] = list(L_METAL3)
         pins.append(pin)
     if labels:

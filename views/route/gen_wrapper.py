@@ -53,7 +53,6 @@ CLOCK_BUFFER = CELL_LIBRARY + "__clkbuf_8"  # pins I, Z
 CLOCK_PIN = "CLK"
 CLOCK_PORT = "clk"
 CLOCK_NET = "clk_i"
-SUPPLIES = ("VDD", "VSS")
 
 _PIN = re.compile(r"(?P<bus>[A-Za-z_]\w*)(?:\[(?P<bit>\d+)\])?\Z")
 
@@ -64,7 +63,7 @@ def signal_pins() -> list[tuple[str, str | None, str]]:
     directions = check_macro_pins.verilog_port_directions(MODEL)
     pins = []
     for name in check_macro_pins.expected():
-        if name in SUPPLIES:
+        if name in check_macro_pins.SUPPLY_USE:
             continue
         match = _PIN.match(name)
         if not match:
