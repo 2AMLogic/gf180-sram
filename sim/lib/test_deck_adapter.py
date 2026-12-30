@@ -480,6 +480,13 @@ def test_coverage_check_indexed_diagnostics():
     check("drift and unreported keep multiplicity",
           errors == ["duplicate unit ids: ['a']", "deck bytes differ from the composed deck for: ['a', 'a']",
                      "deck_sha256 not reported for: ['b', 'c']"], str(errors))
+    # 1 and "1" tie under key=str. Duplicates follow first appearance;
+    # each digest diagnostic follows the rows that triggered it.
+    errors, _ = run([unit(1), unit("1", "wrong"), unit("1", None), unit(1, None), unit(1, "wrong")],
+                    [1, "1"], "0" * 64)
+    check("equal string sort keys retain the order for each diagnostic",
+          errors == ["duplicate unit ids: [1, '1']", "deck bytes differ from the composed deck for: ['1', 1]",
+                     "deck_sha256 not reported for: ['1', 1]"], str(errors))
     # not a deck-list report: one error, then every expected id is missing
     for report in ({"mode": "corners"}, {"mode": "decks", "units": "not-a-list"}, {"units": []}):
         errors, by_id = da._check_deck_coverage(report, ["a"], None, missing_label="corners")
