@@ -311,7 +311,7 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
     if errors:
         return errors, None
     try:
-        areas = measure(ly, top=top)
+        areas = measure(ly, top=top, include_metal=False)
     except AntennaError as exc:
         return [f"{gds_path}: antenna areas not measurable ({exc})"], None
     errors += antenna_errors(pins, areas)
