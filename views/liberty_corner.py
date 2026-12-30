@@ -81,7 +81,11 @@ def corner_parts(cid: str) -> tuple[str, str, str]:
 def liberty_corner(cid: str) -> str:
     """The Liberty corner name of the ``sim/`` corner id `cid` by the rule of
     `spec/macro-interface-decision.md`: ``tt_25c_3.30v`` gives ``tt_025C_3v30``."""
-    process, temp, vdd = corner_parts(cid)
+    return _format_liberty_corner(*corner_parts(cid))
+
+
+def _format_liberty_corner(process: str, temp: str, vdd: str) -> str:
+    """The Liberty corner name of the three :func:`corner_parts` of one id."""
     return f"{process}_{LIB_TEMP[temp]}_{vdd.replace('.', 'v')}"
 
 
@@ -134,8 +138,8 @@ def corner_table(path: Path) -> dict[str, dict[str, str]]:
             )
         if sim in out:
             raise CornerTableError(f"{label}: row {sim} appears twice")
-        vdd = corner_parts(sim)[2]
-        lib = liberty_corner(sim)
+        process, temp, vdd = corner_parts(sim)
+        lib = _format_liberty_corner(process, temp, vdd)
         if lib_cell != f"`{lib}`" or volt != vdd:
             raise CornerTableError(
                 f"{label}: row {sim} names {lib_cell} at {volt} V; "
