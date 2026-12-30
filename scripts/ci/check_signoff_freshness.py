@@ -52,7 +52,7 @@ from coverage_contract import (
 from repo_root import find_repo_root
 
 REPO_ROOT = find_repo_root(Path(__file__))
-MANIFEST = REPO_ROOT / "signoff" / "block-manifest.json"
+MANIFEST = REPO_ROOT / signoff_grader.MANIFEST_REL
 COMMITTED_REPORT = REPO_ROOT / "signoff" / "signoff-report.json"
 
 FATAL = "\033[31m"
