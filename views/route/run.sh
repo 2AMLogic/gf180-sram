@@ -104,6 +104,7 @@ uv run --with klayout python3 "$D/lateral_clearance.py" "$RUN/$TOP.gds" > "$WORK
 hr "4. the run record"
 python3 - "$D" "$TOP" "$RUN" "$KLT_RELEASE" "$WORK/lateral.json" \
   "$(elapsed "$t0" "$t1")" "$(elapsed "$t2" "$t3")" <<'EOF'
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -112,12 +113,13 @@ from pathlib import Path
 # requires. run.sh has cd'd to the repository root, which is where
 # python3 - resolves in-tree modules.
 from scripts.check_artifact_manifests import sha256_of
-from views.route.check_route import RECORD_FILES
+from views.route.check_route import RECORD_FILES, REPORT
 
 d, top, run, klt_release, lateral, route_s, drc_s = sys.argv[1:]
 
-
-report = json.load(open(f"{d}/reports/{top}.place-and-route.json"))
+report_bytes = Path(d, "reports", f"{top}.place-and-route.json").read_bytes()
+report = json.loads(report_bytes)
+report_sha256 = hashlib.sha256(report_bytes).hexdigest()
 record = {
     "issue": 855,
     "klt_release": klt_release,
@@ -131,7 +133,10 @@ record = {
         "drc": float(drc_s),
     },
     "inputs": {path: sha256_of(Path(path)) for path in RECORD_FILES["inputs"]},
-    "outputs": {path: sha256_of(Path(path)) for path in RECORD_FILES["outputs"]},
+    "outputs": {
+        path: report_sha256 if path == REPORT else sha256_of(Path(path))
+        for path in RECORD_FILES["outputs"]
+    },
     # Measured by lateral_clearance.py on the merged GDS the DRC report
     # grades: how far the neighbours' N-well reaches past the macro's outline
     # and how far the macro's own N-well and diffusion stay inside it.
