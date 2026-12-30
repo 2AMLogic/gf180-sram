@@ -698,6 +698,26 @@ class FilesTableCoverageTest(unittest.TestCase):
             [("## Files in `run-a/`", cef.UNGATED_REASON_CONSUMED)],
         )
 
+    def test_fenced_hash_line_is_quoted_for_a_later_ungated_table(self):
+        # Issue #1293: the heading named in the warning is the nearest
+        # preceding "#" line, even one inside an already-closed fence.
+        text = (
+            "## Files in `run-a/`\n\n"
+            "```sh\n"
+            "# regenerate the records\n"
+            "```\n\n"
+            "| File | What |\n"
+            "|---|---|\n"
+            "| `a.json` | one |\n\n"
+            "| File | What |\n"
+            "|---|---|\n"
+            "| `b.json` | two |\n"
+        )
+        self.assertEqual(
+            ungated_headings(text),
+            [("# regenerate the records", cef.UNGATED_REASON_GRAMMAR)],
+        )
+
     def test_fenced_example_between_heading_and_real_table_warns_consumed(self):
         # Issue #423: the gate's walk (walk_files_table_sections) is
         # fence-blind, so a fenced "| File | What |" example between the
