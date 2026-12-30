@@ -451,30 +451,23 @@ def grade_set(reports) -> int:
                     )
                 return 1
     # Fold pass: reached only when both axes' tags are complete, so every
-    # corner's axis map holds exactly the grid.
-    cells_by_cid = {}
+    # corner's axis map holds exactly the grid and no structural error can
+    # follow a printed MIN line.
+    def status_str(m):
+        return " ".join(f"{w:g}:{s[0]}" for w, s in sorted(m.items()))
+
     for cid in sorted(by_axis):
-        cells = {}
-        for axis, grid in (("high", CLK_HIGH_GRID), ("low", CLK_LOW_GRID)):
-            display, note = fold_axis(by_axis[cid][axis], grid)
-            cells[axis] = (display, note, by_axis[cid][axis])
-            if display == OPEN or display.startswith(">="):
-                sentinels += 1
-        cells_by_cid[cid] = cells
-
-    # Printing pass: reached only when every corner graded cleanly.
-    for cid, cells in cells_by_cid.items():
-
-        def status_str(m):
-            return " ".join(f"{w:g}:{s[0]}" for w, s in sorted(m.items()))
-
+        high, low = by_axis[cid]["high"], by_axis[cid]["low"]
+        high_min, high_note = fold_axis(high, CLK_HIGH_GRID)
+        low_min, low_note = fold_axis(low, CLK_LOW_GRID)
+        sentinels += sum(d == OPEN or d.startswith(">=") for d in (high_min, low_min))
         print(
-            f"MIN: {cid} high={cells['high'][0]} low={cells['low'][0]}"
-            f"  [high {status_str(cells['high'][2])} | low {status_str(cells['low'][2])}]"
+            f"MIN: {cid} high={high_min} low={low_min}"
+            f"  [high {status_str(high)} | low {status_str(low)}]"
         )
-        for axis in ("high", "low"):
-            if cells[axis][1]:
-                print(f"NOTE: {cid} {axis}: {cells[axis][1]}")
+        for axis, note in (("high", high_note), ("low", low_note)):
+            if note:
+                print(f"NOTE: {cid} {axis}: {note}")
     print(
         f"RESULT: grade-set over {len(by_axis)} corners x {len(reports)} variants"
         f" ({sentinels} sentinel axes: OPEN or >= max grid)"
