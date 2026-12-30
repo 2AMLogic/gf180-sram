@@ -339,14 +339,20 @@ def _layer_above(layer: str) -> str | None:
     return f"{match.group(1)}{int(match.group(2)) + 1}" if match else None
 
 
-def _via_layers(name: str, path_layer: str, defined: dict) -> set[str]:
-    if name in defined:
-        return set(defined[name])
-    return {path_layer, _layer_above(path_layer)} - {None}
-
-
 def _inside(point, rect) -> bool:
     return rect[0] <= point[0] <= rect[2] and rect[1] <= point[1] <= rect[3]
+
+
+def _via_lands(via, path_layer: str, layer: str, rect, defined: dict) -> bool:
+    """Whether the via ``(x, y, name)`` lands on ``rect`` on ``layer``. A via
+    the DEF defines reaches exactly its declared layers; any other reaches the
+    layer it is written on and the one above."""
+    x, y, name = via
+    if not _inside((x, y), rect):
+        return False
+    if name in defined:
+        return layer in defined[name]
+    return layer == path_layer or layer == _layer_above(path_layer)
 
 
 def _um(value: int, dbu: int) -> float:
@@ -450,8 +456,8 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
                     how = "wire"
                     break
                 if how is None and any(
-                        _inside((x, y), rect) and layer in _via_layers(via, path["layer"], design["vias"])
-                        for x, y, via in path["vias"]):
+                        _via_lands(via, path["layer"], layer, rect, design["vias"])
+                        for via in path["vias"]):
                     how = "via"
             if how == "wire":
                 break
@@ -483,8 +489,8 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         for layer, rect in placed_rects(name):
             for path in carriers[0]["paths"]:
                 landings += sum(
-                    1 for x, y, via in path["vias"]
-                    if _inside((x, y), rect) and layer in _via_layers(via, path["layer"], design["vias"])
+                    1 for via in path["vias"]
+                    if _via_lands(via, path["layer"], layer, rect, design["vias"])
                 )
         summary["supply_strap_landings"][name] = landings
         if landings < 1:
