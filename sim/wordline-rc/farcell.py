@@ -525,12 +525,6 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
 # --------------------------------------------------------------------------
 
 
-def parse_results(log: str) -> tuple[dict[str, float], list[str]]:
-    """`({key: value}, [RESULT-ERROR lines])` from one unit's captured text."""
-    errors = [e.strip() for e in da.RESULT_ERROR_RE.findall(log)]
-    return {k: float(v) for k, v in da.RESULT_RE.findall(log)}, errors
-
-
 CORNER_ID_RE = re.compile(r"^(ff|tt|ss)_(-?\d+)c_([0-9.]+)v$")
 
 
@@ -600,7 +594,8 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
                 entry["errors"] += input_errors
                 unbound.append(f"{uid} ({'; '.join(input_errors)})")
             else:
-                values, result_errors = parse_results(da._read_log(base, unit, uid))
+                values, result_errors = da.parse_results(da._read_log(base, unit, uid))
+                result_errors = [e.strip() for e in result_errors]
                 entry["values"] = values
                 entry["errors"] += result_errors
                 if result_errors:
