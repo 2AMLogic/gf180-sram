@@ -260,12 +260,13 @@ class CommittedDecksTest(unittest.TestCase):
                 for rel in pairs[standin] + pairs[other]:
                     (root / rel).parent.mkdir(exist_ok=True)
                     (root / rel).write_text("untouched")
-                with mock.patch.object(bl, "HERE", root):
+                load_path = bl.LOAD_JSON if standin == "layout" else root / "missing-bitline-load.json"
+                with mock.patch.object(bl, "HERE", root), mock.patch.object(bl, "LOAD_JSON", load_path):
                     self.assertEqual(bl.main(["gen-klt", "--standin", standin]), 0)
                 for rel in pairs[other]:
                     self.assertEqual((root / rel).read_text(), "untouched", rel)
                 for rel in pairs[standin]:
-                    self.assertEqual((root / rel).read_text(), (SMOKE_DIR / rel).read_text(), rel)
+                    self.assertEqual((root / rel).read_bytes(), (SMOKE_DIR / rel).read_bytes(), rel)
 
     def test_the_deck_differs_from_the_smoke_deck_only_in_standin_and_probes(self):
         theirs, ours = cards(smoke.gen_klt()), cards(bl.gen_klt())
