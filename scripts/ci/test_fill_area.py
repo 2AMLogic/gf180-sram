@@ -237,14 +237,29 @@ class FillArea(unittest.TestCase):
         gds = fixture_gds(str(self.tmp / "fixture layout.gds"))
         report = self.tmp / "cell's report.json"
         other = self.tmp / "other.json"
-        for check_args in (["--check", str(report)], [f"--check={report}"], ["--chec", str(report)]):
+        checkout_tmp = self.enterContext(tempfile.TemporaryDirectory(dir=ROOT))
+        macro_report = Path(checkout_tmp) / report.name
+        fixture_args = ["--top", TOP, gds]
+        fixture_repair = [f"--top={TOP}", f"--output={report}", "--", gds]
+        macro_repair = [
+            f"--top={fill_area.TOP}", f"--output={macro_report.relative_to(ROOT)}",
+            "--", fill_area.GDS,
+        ]
+        cases = [
+            (report, ["--check", str(report), *fixture_args], fixture_repair),
+            (report, [f"--check={report}", *fixture_args], fixture_repair),
+            (report, ["--chec", str(report), *fixture_args], fixture_repair),
+            (macro_report, ["--check", str(macro_report)], macro_repair),
+        ]
+        for target, check_args, repair_args in cases:
             with self.subTest(check_args=check_args):
-                report.unlink(missing_ok=True)
-                args = [*DOCUMENTED_LAUNCHER, *check_args, "--output", str(other), "--top", TOP, gds]
+                target.unlink(missing_ok=True)
+                args = [*DOCUMENTED_LAUNCHER, *check_args, "--output", str(other)]
                 checked = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(checked.returncode, 1, checked.stderr)
                 self.assertIn("Measure it again", checked.stderr)
                 command = checked.stderr.splitlines()[-1]
+                self.assertEqual(shlex.split(command), [*DOCUMENTED_LAUNCHER, *repair_args])
                 replay = subprocess.run(["/bin/sh", "-c", command], cwd=ROOT, env=env,
                                         capture_output=True, text=True)
                 self.assertEqual(replay.returncode, 0, replay.stderr)

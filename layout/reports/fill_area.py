@@ -224,6 +224,14 @@ def display_path(path: str | Path) -> str:
         return f"<scratch>/{Path(path).name}"
 
 
+def repair_path(path: str) -> str:
+    """Express absolute checkout paths relative to the root for shell replay."""
+    try:
+        return Path(path).relative_to(ROOT).as_posix()
+    except ValueError:
+        return path
+
+
 def pdk_pin() -> str:
     """The open_pdks revision ``sim/lib/pdk_pin.txt`` pins, which the keep-out
     values above were read at."""
@@ -414,7 +422,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         repair_command = shlex.join([
             "uv", "run", "--with", "klayout==0.30.12", "python3", GENERATOR,
-            f"--top={args.top}", f"--output={args.check}", "--", args.gds,
+            f"--top={args.top}", f"--output={repair_path(args.check)}",
+            "--", repair_path(args.gds),
         ])
         return check(args.check, fresh, doc, repair_command)
     if args.output:
