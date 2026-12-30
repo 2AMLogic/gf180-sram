@@ -138,6 +138,7 @@ import json
 import math
 import sys
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -279,11 +280,12 @@ def read_word(bit_values, vdd: float) -> tuple:
     return word, undefined, unknown_bits.bit_count()
 
 
-def measurement_values(corner, *, allow_nonfinite=()) -> dict:
+def measurement_values(corner, *, allow_nonfinite=(), as_decimal=False) -> dict:
     """Index scalar samples by exact name. Duplicate names and malformed values are unmeasured.
 
     By default only finite values are available. Names in `allow_nonfinite`
     also retain infinities and NaNs for callers that grade them as failures.
+    With `as_decimal`, retain the reported decimals for exact threshold checks.
     """
     vals = {}
     for m in corner.get("measurements") or []:
@@ -295,11 +297,10 @@ def measurement_values(corner, *, allow_nonfinite=()) -> dict:
             vals[name] = None
             continue
         try:
-            value = float(raw)
-        except (TypeError, ValueError, OverflowError):
-            vals[name] = None
-        else:
+            value = Decimal(str(raw)) if as_decimal else float(raw)
             vals[name] = value if math.isfinite(value) or name in allow_nonfinite else None
+        except (TypeError, ValueError, ArithmeticError):
+            vals[name] = None
     return vals
 
 
@@ -336,7 +337,7 @@ def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
     direction (bl_load.py) leaves the same bits out by the same mask. A
     corner with no measurements still yields a row per sampled OPS row, every
     bit unmeasured."""
-    vdd = corner["supply_v"]["vvdd"]
+    vdd = float(corner["supply_v"]["vvdd"])
     if vals is None:
         vals = measurement_values(corner)
     words = []

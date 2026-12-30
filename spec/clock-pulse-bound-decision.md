@@ -8,11 +8,12 @@ policy — the operator's PR approval is the ratification act; see
 recorded passing together; see "Amendment 2026-12-29". Amended 2026-12-29
 (issue #1027): a demonstrated clock period is stated, and no minimum period is
 derived; see "Clock period". Amended 2026-12-30 (issue #1006): the pulse the
-write path receives is measured at the two offered clocks per corner; write
-margin at those clocks stays OPEN; see section 3.
+write path receives is measured at the two offered clocks per corner; see
+section 3.
 **Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
 bounds an integrator can design against"); its criterion 3 (write margin under
-the pulse the write path receives) is open at all 27 corners (section 3)
+the pulse the write path receives) is OPEN pending nominal-corner and
+device-mismatch evidence under the delivered drive (section 3).
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
@@ -58,18 +59,17 @@ off:**
   applied ("Amendment 2026-12-29"). The attribute implies that every wider
   clock passes; only the clocks run are measured. The values are not the
   per-phase minima at 9 of 27 corners, where those fail together (section 2).
-- **Write margin at the stated clock widths is OPEN at all 27 corners.** At the
-  corner's Liberty pair and at its `CLK` high minimum with `CLK` low at 10 ns,
-  the driver-input pulse is at least 2 ns and the readbacks match. Neither
-  shows positive write margin at the far cell under the delivered drive and
-  bit-line timing (section 3).
+- **Far-cell write margin under the delivered pulse is OPEN.** The corrected
+  fixture targets the corner's Liberty pair and its `CLK` high minimum with
+  `CLK` low at 10 ns. Both the nominal collection and the mismatch evidence
+  described in section 3 are outstanding.
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
-| `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in). The Liberty `rise_constraint` is at or above this width ("Amendment 2026-12-29") |
-| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`. The Liberty `fall_constraint` is at or above this width |
+| `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1). Far-cell write-margin qualification is OPEN (section 3) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in). The Liberty `rise_constraint` is at or above this width ("Amendment 2026-12-29") |
+| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1). Far-cell write-margin qualification is OPEN (section 3) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`. The Liberty `fall_constraint` is at or above this width |
 | The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
-| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, which establishes the pulse width and readback at those 54 corner/clock rows. **Write margin under the delivered pulse: OPEN at all 27 corners; no width here is claimed as write-margin-backed** (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md` |
+| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, which establishes the pulse width and readback at those 54 corner/clock rows. **Far-cell write margin under the delivered drive and bit-line waveforms is OPEN** (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md` |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
 | `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
@@ -225,27 +225,76 @@ and a driver-input overlap of at least 2 ns at VDD/2 in all three writes. The
 shortest such overlap ranges over the rows from 2.606 ns (`ff/3.630V/-40C`) to
 6.098 ns (`ss/2.970V/125C`); the shortest 90 % overlap in any row is 2.372 ns.
 
-**Write margin under the delivered pulse: OPEN at all 27 corners.** The 54
-PASS rows are a pulse-width and readback check. This record does **not** claim
-any `CLK` width in it as shown to leave positive write margin. A longer overlap
-than the far-cell bench's 2 ns pulse (below) does not by itself establish it:
+**Write margin under the delivered pulse is OPEN** (issue #1006).
+The [historical record](../sim/write-pulse/records/20261230-091500-a6e0c751.md)
+reported 54 passes and 1.188 V on a fixture with a shared high-side resistor
+and an added far-cell gate load. The corrected deck hashes invalidate those
+figures for criterion 3. Closure requires both forms of evidence below.
 
-- **Bit-line timing.** A cell flips on the current it conducts while the
-  bit-line differential is present. The far-cell bench holds the trial
-  differential on ideal sources through 22 ns, including the wordline decay
-  (`sim/wordline-rc/testbench/tb_write_margin_farcell.spice`). The overlap
-  measured here says nothing about how long the differential lasts at the
-  extracted far cell, or what level it reaches there.
-- **Drive shape.** That bench applies ideal 0.1 ns driver-input edges. The
-  delivered edges are slower and no margin run applies them.
-- **Cell ground.** That bench's cell has a floating VSS (below).
-- **Metric.** It reports a write-trip voltage with ideal bit-line sources. It
-  does not subtract the low level a write driver reaches on the loaded bit
-  line.
+1. **Nominal devices.** Show that the sampled writes succeed with positive
+   far-cell headroom on a grounded cell under the delivered row drive and
+   bit-line timing at both offered clocks across all 27 corners. The record
+   must identify which clocks pass and give the headroom for each of the 54
+   rows, from measurement or a verified conservative bound.
+2. **Device mismatch.** Characterize far-cell headroom under those delivered
+   waveforms with per-instance mismatch. For a sampled cell, use the same
+   device draw throughout its floor ladder. Combine the nominal results with a
+   Monte Carlo record identifying the corners and clocks it covers, seed,
+   sample count, mismatch-off control, negative control and `klt yield`
+   statistics and confidence intervals against positive headroom. Follow
+   the [statistical treatment](statistical-treatment-decision.md) and
+   [yield decision](target-yield-decision.md). The existing
+   [grounded-cell Monte Carlo record](../sim/write-margin/mc/records/20261222-153210-bd8afa6f.md)
+   measures trip voltage under ideal drive. There is no verified bound
+   relating that distribution to headroom with the delivered pulses.
 
-Closing criterion 3 needs a positive far-cell trip voltage, on a grounded cell,
-under the delivered drive and bit-line timing, or a verified conservative bound
-covering both.
+The [bench description](../sim/write-pulse/README.md#write-margin-at-the-far-cell),
+[fixture generator and grader](../sim/write-pulse/writemargin.py) and
+[generated `tb_wrmargin_*` decks](../sim/write-pulse/testbench/) define the
+measurement below.
+
+- **Clocks under test.** At every ratified corner, both offered clocks: the
+  Liberty `min_pulse_width` pair, and the section 1 high minimum with `CLK` low
+  at 10 ns (at `ss/2.970V/125C`, 10 / 6 ns and 8 / 10 ns).
+- **Drive.** Copies of the selected row driver's two delivered input waveforms
+  drive a `rowdrv` into the extracted centre-fed row at 15 ohm/sq. The
+  grounded test cell takes BL's access gate from `WL0__t120` and BLB's from
+  `WL0__t19` for both write polarities. During the selected write cycle,
+  each observer multiplies both taps by the same window. It rises from 0
+  to 1 in the first 0.1 ns after the clock rise, stays at 1, and falls to 0
+  in the last 0.1 ns before the next clock rise. The gates receive the full
+  tap voltages while the window is at 1. A wordline tail that reaches the
+  closing ramp is attenuated there and cut off at the next rise.
+- **Bit lines.** Each trial sees the DUT's layout-loaded BL and BLB waveforms
+  through its own 111.1 ohm resistors. Ops 1 and 2 each sample a write-0 and
+  a write-1 on a previously unwritten word. Op 5 samples both bit 16, which
+  holds 1, and bit 17, which switches from 0 to 1. Both masked-write waveforms
+  enter the worst-case grade. Each observer starts in the opposite state to
+  the target bit.
+- **Metric.** Source-side low-line headroom is the highest floor at which
+  the cell still writes minus the minimum voltage on the DUT's low bit line
+  during the write cycle. The floor applies to the copied DUT waveform on
+  the source side of the observer's 111.1 ohm series resistor. The cell's
+  access-terminal voltage also reflects the instantaneous drop across
+  that resistor. Floors rise from 0 to 0.20 × VDD in steps of 0.10 × VDD, then
+  to 0.65 × VDD in steps of 0.025 × VDD. The floor-0 trial takes the actual
+  waveform, unclipped (it can undershoot ground), and alone decides a failed
+  test-cell write.
+  The ladder gives a lower bound on headroom for the tested family of clipped
+  source waveforms. Each trial uses the same clock and wordline schedule.
+  Raising the floor can remove a bit-line threshold crossing.
+- **Limits.** The bench covers nominal devices and uniform clocks. The write
+  driver discharges lumped bit-line capacitance in the schematic reduced-array
+  DUT. Only the observer path includes bit-line series resistance. The
+  grounded test cell uses the schematic `bitcell_6t`. It omits the Q/QB
+  interconnect parasitics in the [extracted cell](../sim/pex/extracted-netlist/sram_bitcell_6t.spice).
+  The smaller storage-node load can make a short write easier and overstate
+  headroom. Every BL and BLB port of the extracted row replicas is held at
+  VDD. A falling bit line in a written column can increase channel charge
+  in its access transistor as the wordline rises. The fixed bias can therefore
+  underestimate the wordline load and give an optimistic rising edge.
+  The prior DUT data in ops 1 and 2 is unknown. Only op 5 samples distinct
+  known prior values for the same target.
 
 **The write margin at the far cell.** The cell-level record above drives an
 ideal wordline, and `sim/clk-pattern` has no wordline wire RC. The far-cell
@@ -259,8 +308,9 @@ wordline decay, and a **floating cell VSS**: it was collected on the untied
 bitcell from before #950 and not re-collected (`sim/README.md`). The 1.53032 V
 is not a grounded-cell value. On the ideal-wordline control, grounding VSS
 lowered the trip voltage at `ss/2.970V/-40C` from 1.76978 V to 1.33762 V
-(`sim/vss-tie/records/20261222-143535-cf8844d0.md`). The far cell itself has
-not been re-run grounded.
+(`sim/vss-tie/records/20261222-143535-cf8844d0.md`). This 2 ns ideal-drive
+far-cell bench has not been re-run grounded (the delivered-pulse record above
+is a different bench, with grounded test cells).
 
 **What the `wl_en` width does not show.** The 2 ns belongs to a write margin of
 the cell, not to a test of the rest of the read or write sequence, so a `wl_en`
@@ -484,6 +534,12 @@ would need runs that sweep both phases together until each corner fails.
   changed later, by issue #1104: "Amendment 2026-12-29".)
 - Any committed `sim/` record. Nothing measured before is re-read, relaxed or
   removed.
+
+## Amendment 2026-12-30, write margin (issue #1006)
+
+Criterion 3 stays OPEN pending both the corrected 54-row nominal collection
+and Monte Carlo evidence for the far cell under delivered drive. Section 3
+records the earlier measurement and the circuit corrections.
 
 ## Amendment 2026-12-30 (issue #1006)
 

@@ -291,8 +291,10 @@ def grade(corner: dict, high: float, low: float) -> dict:
     return {"status": status, "klt_status": klt_status, **mins}
 
 
-def verify_netlist(report: dict, deck: str, dut_sha: str | None = None) -> str:
-    """Bind the measurements to the variant body and its included DUT copy.
+def verify_netlist(
+    report: dict, deck: str, dut_sha: str | None = None, *, extra_includes: tuple[str, ...] = (),
+) -> str:
+    """Bind the measurements to the variant body, its DUT and any extra includes.
 
     Read the DUT if its digest is not yet known and return it for later reports.
     The source hashes describe the files before any run-time replacement, so a
@@ -312,7 +314,10 @@ def verify_netlist(report: dict, deck: str, dut_sha: str | None = None) -> str:
         raise ValueError(f"{deck}: missing or invalid environment.netlist_closure")
     if dut_sha is None:
         dut_sha = sha256((TB_DIR / DUT_COPY).read_bytes()).hexdigest()
-    for name, expected in ((deck, body_sha), (DUT_COPY, dut_sha)):
+    expected = {deck: body_sha, DUT_COPY: dut_sha}
+    for name in extra_includes:
+        expected[name] = sha256((TB_DIR / name).read_bytes()).hexdigest()
+    for name, digest in expected.items():
         hashes = [
             entry.get("sha256")
             for entry in closure
@@ -320,7 +325,7 @@ def verify_netlist(report: dict, deck: str, dut_sha: str | None = None) -> str:
             and isinstance(entry.get("path"), str)
             and Path(entry["path"]).name == name
         ]
-        if hashes != [expected]:
+        if hashes != [digest]:
             raise ValueError(f"{deck}: missing, ambiguous or mismatched netlist closure entry for {name}")
     return dut_sha
 
