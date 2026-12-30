@@ -148,7 +148,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # (#331). By default, macro-netlist requests sweep the deck adapter's matrix.
 from corner_matrix import LIB_SECTION, PROCESSES, TEMPS, VDDS, corners as ratified_corners  # noqa: E402
 
-# The model library every macro-netlist request points at, and the per-unit
+# The model library every macro-netlist request points at, and the default per-unit
 # simulator timeout it allows. Held once here because a change made in one
 # bench's copy and missed in another silently redefined that bench's run.
 MODELS_LIB = "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
@@ -182,7 +182,12 @@ def corner_units(keys) -> dict:
 
 
 def base_request(
-    netlist: str, tran_args: str, measurements: list, *, corners: dict | None = None
+    netlist: str,
+    tran_args: str,
+    measurements: list,
+    *,
+    corners: dict | None = None,
+    timeout_s: int = TIMEOUT_S,
 ) -> dict:
     """The shared `klt sim` request skeleton.
 
@@ -190,7 +195,8 @@ def base_request(
     `tran_args` the transient analysis arguments (each bench derives its own
     end time), and `measurements` the bench's own `.meas` list. By default
     the request sweeps the ratified axes. Pass `corners` to select a
-    different axis block or explicit units. Bench-specific extras
+    different axis block or explicit units, and `timeout_s` to override
+    the per-unit simulator timeout. Bench-specific extras
     (access-power's sharding block) are added by the bench after the call.
     Keys are inserted in the order the committed request JSONs serialise
     (json.dumps preserves dict insertion order), so switching a bench to this
@@ -204,7 +210,7 @@ def base_request(
         "analysis": {"kind": "tran", "args": tran_args},
         "measurements": measurements,
         "netlist_source": "schematic",
-        "options": {"timeout_s": TIMEOUT_S},
+        "options": {"timeout_s": timeout_s},
     }
 
 
