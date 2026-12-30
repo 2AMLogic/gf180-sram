@@ -242,6 +242,7 @@ def build_request(
         decks.append(da._stage_unit(stage, m["id"], tb_name, deck_bytes, inc, staged, None))
 
     request = da._base_deck_request(decks, pdk_dir)
+    digests = da._deck_digests(tb_bytes, deck_bytes)
     request["x_gf180_sram_adapter"] = {
         "campaign": CAMPAIGN,
         "family": family,
@@ -249,8 +250,8 @@ def build_request(
         "stimulus_param": fam["stimulus_param"],
         "unit": fam["unit"],
         "testbench": f"{fam['exp_dir']}/testbench/{tb_name}",
-        "testbench_sha256": da._sha256(tb_bytes),
-        "composed_deck_sha256": da._sha256(deck_bytes),
+        "testbench_sha256": digests["testbench_sha256"],
+        "composed_deck_sha256": digests["composed_deck_sha256"],
         "base_seed": seed,
         "corners": cids,
         "levels": [{"index": li, "stimulus": value, "text": text} for li, (text, value) in enumerate(levels)],
@@ -258,7 +259,7 @@ def build_request(
         "n_determinism_control": n_control,
         "n_negative_control": n_nc,
         "nc_mismatch_scale": nc_mismatch_scale,
-        "spiceinit_sha256": da._sha256(da.SPICEINIT_TEXT.encode("utf-8")),
+        "spiceinit_sha256": digests["spiceinit_sha256"],
         "staged_inputs": [{"path": rel, "sha256": da._sha256(data)} for rel, data in staged],
         "units": manifest,
     }

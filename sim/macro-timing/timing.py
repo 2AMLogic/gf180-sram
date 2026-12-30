@@ -89,8 +89,8 @@ from klt_bench import (  # noqa: E402
     level,
     matrix_keys,
     measurement_values,
+    ops_q_probes,
     pwl,
-    q_probes,
     report_label,
     word_row,
 )
@@ -539,7 +539,7 @@ def klt_request(dk: Deck, *, corners: dict | None = None) -> dict:
     the CLK and Q crossing series the delays are read from -- a transition
     deck's Q series at every level of its `levels`."""
     tstop = transient_stop_ns(dk)
-    meas = q_probes((f"op{i}", edge(i) + SAMPLE) for i, o in enumerate(dk.ops) if o[6] is not None)
+    meas = ops_q_probes(dk.ops, lambda i: edge(i) + SAMPLE)
     if dk.name.startswith("clkq"):
         meas.append({"name": "clk_x", **vdd_fraction("CLK", 0.5, "rise")})
         for b in range(32):

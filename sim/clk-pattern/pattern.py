@@ -88,12 +88,13 @@ from klt_bench import (  # noqa: E402
     grade_ops_words,
     matrix_keys,
     measurement_values,
+    ops_q_probes,
     ops_words,
     print_variant_verdicts,
     pwl,
-    q_probes,
     refuse_repeated_corners,
     report_label,
+    sampled_ops,
 )
 from record_markdown import (  # noqa: E402
     PULSE_RECORD,
@@ -249,10 +250,9 @@ def timing(tag: str) -> dict:
         if high is not None:
             t += high
         t += low
-    for i, op in enumerate(ops):
-        if op[6] is not None:
-            if rises[i] is None or samples[i] <= 0:
-                raise ValueError(f"{tag}: op {i} is sampled but its cycle has no valid high phase")
+    for i, _ in sampled_ops(ops):
+        if rises[i] is None or samples[i] <= 0:
+            raise ValueError(f"{tag}: op {i} is sampled but its cycle has no valid high phase")
     return {"ops": ops, "sched": sched, "rises": rises, "setups": setups, "samples": samples, "end": t}
 
 
@@ -360,9 +360,7 @@ def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None,
     if tm is None:
         tm = timing(tag)
     ops = tm["ops"]
-    meas = q_probes(
-        (f"op{i}", tm["rises"][i] + tm["samples"][i]) for i, o in enumerate(ops) if o[6] is not None
-    )
+    meas = ops_q_probes(ops, lambda i: tm["rises"][i] + tm["samples"][i])
     if tag in PAIRS:
         meas.extend(wlen_measures(ops, tm["sched"]))
     return base_request(

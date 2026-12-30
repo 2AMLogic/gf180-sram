@@ -122,7 +122,6 @@ from layout.common import L_METAL3, ROOT, iter_cell_texts, load_module  # noqa: 
 MACRO_GDS = "layout/macro/sram_256x32.gds"
 MACRO_MODEL = "views/sram_256x32.v"
 MACRO_TOP = "sram_256x32"
-SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
 
 
 def _classify(name: str) -> tuple[str, str]:
@@ -160,8 +159,6 @@ def _serialize_base_pin(
 
 
 def build_descriptor(array_gen) -> dict:
-    import klayout.db as kdb
-
     bitcell = array_gen.bitcell
 
     layout = array_gen.build()
@@ -176,17 +173,14 @@ def build_descriptor(array_gen) -> dict:
     )
 
     pins = []
-    for layer_pair in label_layers:
-        layer_index = layout.find_layer(*layer_pair)
-        if layer_index is None:
+    for layer_pair, text in iter_cell_texts(layout, top):
+        if layer_pair not in label_layers:
             continue
-        for shape in top.shapes(layer_index).each(kdb.Shapes.STexts):
-            text = shape.text
-            name = text.string
-            direction, use = _classify(name)
-            pins.append(
-                _serialize_base_pin(name, layer_pair, text.x, text.y, direction, use, dbu)
-            )
+        name = text.string
+        direction, use = _classify(name)
+        pins.append(
+            _serialize_base_pin(name, layer_pair, text.x, text.y, direction, use, dbu)
+        )
 
     pins.sort(key=lambda p: p["name"])
 
@@ -227,9 +221,9 @@ def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
             raise SystemExit(f"{gds_path}: {len(hits)} label(s) named {name} in {MACRO_TOP}, expected one")
         layer_pair, x, y = hits[0]
         pin = _serialize_base_pin(
-            name, layer_pair, x, y, directions[name], SUPPLY_USE.get(name, "SIGNAL"), dbu
+            name, layer_pair, x, y, directions[name], check_macro_pins.SUPPLY_USE.get(name, "SIGNAL"), dbu
         )
-        if name in SUPPLY_USE:
+        if name in check_macro_pins.SUPPLY_USE:
             pin["metal_layer"] = list(L_METAL3)
         pins.append(pin)
     if labels:

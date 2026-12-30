@@ -113,6 +113,8 @@ Consumers import via the `sys.path.insert` sibling-import pattern
 
     base_request(netlist, tran_args, measurements)  # the request skeleton
     q_probes(samples)                               # the FIND v(Q[b]) emitter
+    sampled_ops(ops)                                # sampled cycle indices and expected Q words
+    ops_q_probes(ops, sample_time)                  # Q probes at each sampled cycle's time
     pwl(bps, trise)                                 # one 0..1 stimulus's PWL(...) value
     level(v, vdd)                                   # one measured sample's rail level
     read_word(bit_values, vdd)                      # one 32-bit word + counts
@@ -146,7 +148,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # (#331). By default, macro-netlist requests sweep the deck adapter's matrix.
 from corner_matrix import LIB_SECTION, PROCESSES, TEMPS, VDDS, corners as ratified_corners  # noqa: E402
 
-# The model library every macro-netlist request points at, and the per-unit
+# The model library every macro-netlist request points at, and the default per-unit
 # simulator timeout it allows. Held once here because a change made in one
 # bench's copy and missed in another silently redefined that bench's run.
 MODELS_LIB = "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
@@ -180,7 +182,12 @@ def corner_units(keys) -> dict:
 
 
 def base_request(
-    netlist: str, tran_args: str, measurements: list, *, corners: dict | None = None
+    netlist: str,
+    tran_args: str,
+    measurements: list,
+    *,
+    corners: dict | None = None,
+    timeout_s: int = TIMEOUT_S,
 ) -> dict:
     """The shared `klt sim` request skeleton.
 
@@ -188,7 +195,8 @@ def base_request(
     `tran_args` the transient analysis arguments (each bench derives its own
     end time), and `measurements` the bench's own `.meas` list. By default
     the request sweeps the ratified axes. Pass `corners` to select a
-    different axis block or explicit units. Bench-specific extras
+    different axis block or explicit units, and `timeout_s` to override
+    the per-unit simulator timeout. Bench-specific extras
     (access-power's sharding block) are added by the bench after the call.
     Keys are inserted in the order the committed request JSONs serialise
     (json.dumps preserves dict insertion order), so switching a bench to this
@@ -202,7 +210,7 @@ def base_request(
         "analysis": {"kind": "tran", "args": tran_args},
         "measurements": measurements,
         "netlist_source": "schematic",
-        "options": {"timeout_s": TIMEOUT_S},
+        "options": {"timeout_s": timeout_s},
     }
 
 
@@ -220,6 +228,19 @@ def q_probes(samples):
         for suffix, at in samples
         for b in range(_WORD_BITS)
     ]
+
+
+def sampled_ops(ops):
+    """Yield (cycle index, expected Q word), skipping rows whose expected word is None."""
+    for i, op in enumerate(ops):
+        expected = op[6]
+        if expected is not None:
+            yield i, expected
+
+
+def ops_q_probes(ops, sample_time):
+    """Emit Q probes at sample_time(i) in ns for each sampled cycle i."""
+    return q_probes((f"op{i}", sample_time(i)) for i, _ in sampled_ops(ops))
 
 
 def pwl(bps: list[tuple[float, int]], trise: float) -> str:
@@ -340,13 +361,7 @@ def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
     vdd = float(corner["supply_v"]["vvdd"])
     if vals is None:
         vals = measurement_values(corner)
-    words = []
-    for i, op in enumerate(ops):
-        expected = op[6]
-        if expected is None:
-            continue
-        words.append(word_row(vals, i, expected, vdd))
-    return words
+    return [word_row(vals, i, expected, vdd) for i, expected in sampled_ops(ops)]
 
 
 def grade_ops_words(words) -> dict:
