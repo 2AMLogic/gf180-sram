@@ -1275,16 +1275,17 @@ def ids_text(cids) -> str:
     return ", ".join(f"`{c}`" for c in cids) if cids else "none"
 
 
-def source_lines(decks) -> list[str]:
+def source_lines(decks, graded) -> list[str]:
     """Per deck, every report with the corners it supplies, then the corners
     no report has values for, grouped by the latest attempt's diagnostic. A
-    deck whose every corner was collected says `none` in that column."""
+    deck whose every corner was collected says `none` in that column.
+    `graded` is `record_markdown`'s rows, one per deck in `decks` order: a
+    corner named in its `errs` was not collected, for that diagnostic."""
     rows = ["| Deck | Report | Corners read from it | Not collected |", "|---|---|---|---|"]
-    for name, (_, _, srcs, picked) in decks.items():
+    for (name, (_, _, srcs, picked)), (_, _, corner_rows, errs, _) in zip(decks.items(), graded):
         got, lost = [[] for _ in srcs], {}
-        for cid in corner_ids():
-            i, c = picked.get(cid, (None, None))
-            (got[i] if ran(c) else lost.setdefault(not_collected(c), [])).append(cid)
+        for cid in corner_rows:
+            (lost.setdefault(errs[cid], []) if cid in errs else got[picked[cid][0]]).append(cid)
         for src, cids in zip(srcs, got):
             rows.append(f"| `{name}` | `{src}` | {len(cids)}: {ids_text(cids)} | -- |")
         for why, cids in lost.items():
@@ -1356,7 +1357,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         graded.append((name, dk, rows, errs, dups))
     out.append("#### Sources (the report every corner is read from)\n")
     out.append("Several reports of one deck (a campaign and the follow-up that re-collected what it lost) grade as one table: each corner is read from the first report that has values for it. Not collected: no report has values for the corner; the diagnostic is the latest attempt's.\n")
-    out += source_lines(decks)
+    out += source_lines(decks, graded)
     out.append("")
     for name, dk, rows, errs, dups in graded:
         if is_slew(name):
