@@ -543,16 +543,25 @@ def check_report(report: dict, design: dict, summary: dict, *, instance: str, ne
         if got != expected:
             errors.append(f"report: {label} is {got!r}, expected {expected!r}")
 
-    want("status", report.get("status"), "ok")
-    want("stage_reached", report.get("stage_reached"), "route")
-    want("route_drc_violation_count", report.get("route_drc_violation_count"), 0)
     completeness = ((report.get("congestion") or {}).get("completeness") or {})
-    want("congestion.completeness.unrouted_net_count", completeness.get("unrouted_net_count"), 0)
+    observed = {
+        "status": report.get("status"),
+        "stage_reached": report.get("stage_reached"),
+        "timing_status": report.get("timing_status"),
+        "route_drc_violation_count": report.get("route_drc_violation_count"),
+        "antenna_violation_count": report.get("antenna_violation_count"),
+        "unrouted_net_count": completeness.get("unrouted_net_count"),
+    }
+    summary["report"] = observed
+    want("status", observed["status"], "ok")
+    want("stage_reached", observed["stage_reached"], "route")
+    want("route_drc_violation_count", observed["route_drc_violation_count"], 0)
+    want("congestion.completeness.unrouted_net_count", observed["unrouted_net_count"], 0)
     want("congestion.completeness.partially_routed_net_count", completeness.get("partially_routed_net_count"), 0)
     want("congestion.completeness.pin_connectivity.open_nets",
          (completeness.get("pin_connectivity") or {}).get("open_nets"), [])
     want("hdl_toplevel", report.get("hdl_toplevel"), design["design"])
-    want("timing_status", report.get("timing_status"), "constrained")
+    want("timing_status", observed["timing_status"], "constrained")
     macros = [m for m in report.get("macros") or [] if m.get("instance") == instance]
     if len(macros) != 1:
         errors.append(f"report: {len(macros)} macros[] entries for {instance}, expected one")
@@ -692,14 +701,6 @@ def main() -> int:
         if args.report:
             errors += check_report(report, design, summary, instance=INSTANCE,
                                    netlist_sha256=netlist_sha256)
-            summary["report"] = {
-                "status": report.get("status"),
-                "stage_reached": report.get("stage_reached"),
-                "timing_status": report.get("timing_status"),
-                "route_drc_violation_count": report.get("route_drc_violation_count"),
-                "antenna_violation_count": report.get("antenna_violation_count"),
-                "unrouted_net_count": ((report.get("congestion") or {}).get("completeness") or {}).get("unrouted_net_count"),
-            }
     except (OSError, RouteCheckError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         print(f"FAIL: {exc}")
         return 1

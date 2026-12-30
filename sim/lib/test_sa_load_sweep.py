@@ -323,6 +323,11 @@ class LoadSweepTest(unittest.TestCase):
                 mock.patch.object(
                     sweep.da, "_read_log", side_effect=changes_on_repeat
                 ),
+                mock.patch.object(
+                    sweep.tc,
+                    "outcome_from_log",
+                    side_effect=sweep.tc.outcome_from_log,
+                ) as decisions,
             ):
                 rows = sweep.collect(root / "stage", root / "out", kept)
             # One stream read per unit: graded, sampled and archived together.
@@ -334,6 +339,8 @@ class LoadSweepTest(unittest.TestCase):
                     for m in sweep.manifest(["tt:25:3.30"])
                 ],
             )
+            # One decision parse per unit: the sweep reuses the reducer's.
+            self.assertEqual(decisions.call_count, len(streamed))
             # One include read per unit: what is hashed is what was verified.
             self.assertEqual(
                 included,

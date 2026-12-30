@@ -47,8 +47,7 @@ class Sample(NamedTuple):
 class Reading(NamedTuple):
     pdk: dict
     samples: list
-    streams: dict  # unit id: the simulator text that was graded
-    corner_incs: dict  # unit id: the corner.inc bytes that were verified
+    units: dict  # unit id: tc.UnitEvidence, what the reducer graded
 
 
 def bounds(rows):
@@ -201,26 +200,19 @@ def reduce_arm(request, report, base, arm, specs):
     ]
     if requested != planned:
         raise ValueError(f"{arm}: request differs from the planned mismatch-off grid")
-    streams, corner_incs = {}, {}
-    reduced = tc.reduce_report(
-        FAMILY,
-        request,
-        report,
-        outdir=base,
-        streams=streams,
-        corner_incs=corner_incs,
-    )
+    units = {}
+    reduced = tc.reduce_report(FAMILY, request, report, outdir=base, evidence=units)
     if reduced["overall"] != "recorded":
         raise ValueError(
             f"{arm}: {reduced['coverage_errors']} {reduced['infra_failures']}"
         )
     samples = []
     for m in planned:
-        log = streams[m["id"]]
+        unit = units[m["id"]]
+        log, outcome, error = unit.log, unit.outcome, unit.error
         values = [float(v) for k, v in da.RESULT_RE.findall(log) if k == "sa_diff_v"]
         if len(values) != 1 or not math.isfinite(values[0]):
             raise ValueError(f"{arm} {m['id']}: missing or invalid sample differential")
-        outcome, error = tc.outcome_from_log(log, "sa_decided_high")
         if outcome is None and error != (
             "RESULT-ERROR: sa_offset -- the pair did not resolve to VDDC/4 before the sample at 1.95 ns"
         ):
@@ -234,7 +226,7 @@ def reduce_arm(request, report, base, arm, specs):
                 {None: "unresolved", True: "high", False: "low"}[outcome],
             )
         )
-    return Reading(reduced["provenance"]["pdk"], samples, streams, corner_incs)
+    return Reading(reduced["provenance"]["pdk"], samples, units)
 
 
 def bind_logs(evidence, arm, meta, base):
@@ -350,7 +342,8 @@ def collect(stage, output, evidence):
         runs = {u["id"]: u for u in report["units"]}
         logs = {}
         for m in meta["units"]:
-            executed = reading.corner_incs[m["id"]]
+            unit = reading.units[m["id"]]
+            executed = unit.corner_inc
             canonical = hashlib.sha256(tc._as_requested(executed)).hexdigest()
             if canonical != m["corner_inc_sha256"]:
                 raise ValueError(f"{arm} {m['id']}: executed corner.inc differs")
@@ -364,7 +357,7 @@ def collect(stage, output, evidence):
                     "deck_sha256": runs[m["id"]]["deck_sha256"],
                     "results": [
                         line
-                        for line in reading.streams[m["id"]].splitlines()
+                        for line in unit.log.splitlines()
                         if da.RESULT_RE.match(line) or da.RESULT_ERROR_RE.match(line)
                     ],
                 }

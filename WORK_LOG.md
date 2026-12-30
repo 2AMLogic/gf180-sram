@@ -13,6 +13,81 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **Issue #1659** (closed): Reuse the checked schematic port order in macro LVS requests
+- **PR #1669**: Reuse the checked schematic port order in macro LVS requests
+- **Issue #1633** (closed): Share clock variant report parsing and bit-line load attribution
+- **PR #1663**: Share clock variant report parsing and bit-line load attribution
+- **Issue #1646** (closed): Share command setup for the threshold fitter’s two report formats
+- **PR #1670**: Share fitter command setup across the threshold report formats
+- **Issue #1650** (closed): Quote setup and hold cells under the validated Liberty record headings
+- **PR #1658**: Quote Liberty bracket failures under the validated column headings
+- **Issue #1647** (closed): Derive pin-cap request and SPICE filenames from one variant stem
+- **PR #1657**: Derive pin-cap request and deck names from one variant stem
+- **Issue #1629** (closed): Use one artifact manifest directory in the writer and CI checker
+- **PR #1655**: Use one artifact manifest directory in the writer and CI checker
+- **Issue #1061** (closed): Remove the unreachable unknown-deck fallback from macro timing followups
+- **PR #1649**: Drop unreachable unknown-deck fallback from macro timing followups
+- **Issue #1616** (closed): Draw both bitcell storage-node straps with one loop
+- **PR #1628**: Draw both bitcell storage-node straps with one loop
+- **PR #1393**: sim/spec: correct the delivered far-cell write-margin fixture (#1006)
+- **Issue #1618** (closed): Reuse the validated PVT key order when grading pin capacitance
+- **PR #1631**: Reuse the validated PVT key order in pin-cap grading
+- **Issue #1614** (closed): Reuse GDS layer handles within each array build
+- **PR #1630**: perf: reuse top-cell shapes per layer in SRAM array builds
+- **Issue #1621** (closed): Remove the ineffective spacing check in sense-latch DUT generation
+- **PR #1640**: Remove the redundant spacing check from inverted DUT generation
+- **Issue #1622** (closed): Key cached Liberty row verdicts by section name and corner
+- **PR #1635**: Key cached Liberty row verdicts by section name and corner
+- **Issue #1623** (closed): Share direct GDS text traversal in macro layout tools
+- **PR #1639**: refactor: share direct GDS text traversal across macro tools
+- **Issue #1626** (closed): Group half-VDD crossings once in the smoke read-path rollup
+- **PR #1636**: Group half-VDD crossings by stored bit in the smoke read-path rollup
+- **Issue #1578** (closed): Score macro top-channel risers directly from their source-block map
+- **PR #1599**: Score macro top-channel risers directly from their source-block map
+- **Issue #1620** (closed): Parse each simulation ID once in the Liberty corner table reader
+- **PR #1638**: Parse each simulation ID once in the Liberty corner table reader
+- **Issue #1625** (closed): Share the signoff manifest path with the evidence precheck
+- **PR #1634**: Use the grader manifest path for signoff evidence checks
+- **Issue #1619** (closed): Reuse Monte Carlo record lines in the characterization report
+- **PR #1632**: Reuse Monte Carlo record lines in the characterization report
+- **Issue #1613** (closed): Drop the flattened verdict list from macro timing sweep checks
+- **PR #1627**: Drop the flattened verdict list from macro timing sweep checks
+- **Issue #1586** (closed): Share the column and control layout routing retry loop
+- **PR #1602**: Share the column and control layout routing retry loop
+- **Issue #1575** (closed): Remove the unused LEF path from views/antenna.py
+- **PR #1592**: Remove the unused LEF path from views/antenna.py
+- **Issue #1584** (closed): Compute strip implant extents without rescanning gate columns
+- **PR #1606**: Derive strip implant extents from the widest devices
+- **Issue #1585** (closed): Share the deck loader’s source read and token check
+- **PR #1600**: Share the deck loader's source read and token check
+- **Issue #1607** (closed): Use corner_matrix.corner_ids for sense-amp replay validation
+- **PR #1615**: refactor: use corner_ids for sense-amp replay validation
+- **Issue #1605** (closed): Use the Liberty coverage report for cell area and circuit provenance
+- **PR #1612**: Render Liberty area and circuit provenance from the coverage report
+- **Issue #1603** (closed): Share the rise and fall range formatter in the macro timing checker
+- **PR #1617**: Share rise and fall range formatting in the macro timing checker
+- **Issue #1598** (closed): Build the macro once for both rail lookup tests
+- **PR #1611**: test: share one macro build across rail supply checks
+- **Issue #1587** (closed): Index threshold yield report rows once per mint
+- **PR #1597**: Index threshold yield report rows once per mint
+- **Issue #1579** (closed): Reuse farcell nanosecond conversion and formatting in format_ns
+- **PR #1588**: Reuse farcell nanosecond conversion and formatting in format_ns
+- **Issue #1604** (closed): Remove duplicate coordinate sorting from the macro box writer
+- **PR #1610**: Remove duplicate coordinate sorting from the macro box writer
+- **Issue #1571** (closed): Return only the vertical bounds of macro supply straps
+- **PR #1593**: Return only the vertical bounds of macro supply straps
+- **Issue #1581** (closed): Drop unused transistor polarity from periphery device maps
+- **PR #1608**: Drop unused transistor polarity from periphery device maps
+- **Issue #1577** (closed): Avoid temporary sets in periphery obstacle checks
+- **PR #1601**: Avoid temporary sets in periphery router obstacle checks
+- **Issue #1583** (closed): Stop the column bit-line seam check at the first crossing polygon
+- **PR #1595**: Stop the column bit-line seam check at the first crossing polygon
+- **Issue #1576** (closed): Share Q-word grading between macro timing trials and OPS reports
+- **PR #1596**: Share Q-word grading between macro timing trials and OPS reports
+- **Issue #1582** (closed): Import the macro pin checker directly in LVS preparation and its unit tests
+- **PR #1591**: Import the macro pin checker directly in LVS preparation and its unit tests
+- **Issue #1569** (closed): Restore the Liberty freshness fixtures from their original bytes
+- **PR #1590**: Restore Liberty freshness fixtures from their original bytes
 - **Issue #1580** (closed): Count parsed corners once in bounded deck selection
 - **PR #1589**: Count parsed corners once in bounded deck selection
 - **Issue #1568** (closed): Use direct region subtraction for macro pin coverage

@@ -68,6 +68,8 @@ REPO_ROOT="$(cd "$TEST_DIR/../../.." && pwd)"
 
 # shellcheck source=fixture-dir.sh
 source "$TEST_DIR/fixture-dir.sh"
+# shellcheck source=stage-banners.sh
+source "$TEST_DIR/stage-banners.sh"
 
 # make_stubs <dir> — build the stub set under <dir>/bin. One stub under
 # four names. It never touches the filesystem beyond the test logs —
@@ -138,12 +140,6 @@ run_gen_except() {
     RC="$rc"
 }
 
-# The stage banners generate.sh's hr() prints on stdout, reduced to
-# their stage keys (first token): "0r." "0c." "0." "0n." "1." ... "0a."
-# "0m." "done".
-banner_keys() { grep -E '^=== ' "$1" | sed -e 's/^=== //' -e 's/ ===$//' | awk '{print $1}'; }
-keys_line() { banner_keys "$1" | paste -sd ' ' -; }
-
 # ff_row <label> <expected-stage-keys|none> [args...] — accepted form
 # under fail-fast stubs: rc 1 (the first stub stops the run), exactly
 # the named stage banners, and at least one stubbed call.
@@ -162,11 +158,12 @@ ff_row() {
 # rc 2, no stage banner, the diagnostic + usage on stderr, and an EMPTY
 # call log (no tool ran at all).
 rej_row() {
-    local label="$1" want="$2"
+    local label="$1" want="$2" got
     shift 2
     run_gen ff "$@"
     [ "$RC" -eq 2 ] || { fail "$label — rc $RC, want 2"; return; }
-    [ -z "$(keys_line "$FX/out")" ] || { fail "$label — entered stage '$(keys_line "$FX/out")'"; return; }
+    got="$(keys_line "$FX/out")"
+    [ -z "$got" ] || { fail "$label — entered stage '$got'"; return; }
     [ -s "$CALL_LOG" ] && { fail "$label — a stubbed tool ran ($(head -n1 "$CALL_LOG"))"; return; }
     if grep -qF -- "$want" "$FX/err" && grep -qF 'usage: ./layout/reports/generate.sh' "$FX/err"; then
         pass "$label"

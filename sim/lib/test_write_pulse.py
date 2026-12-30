@@ -106,9 +106,12 @@ class Clocks(unittest.TestCase):
 class Generated(unittest.TestCase):
     def test_committed_decks_and_requests_regenerate(self):
         with tempfile.TemporaryDirectory() as d:
-            with mock.patch.object(bl_load, "LOAD_JSON", wraps=bl_load.LOAD_JSON) as source:
+            with mock.patch.object(bl_load, "LOAD_JSON", wraps=bl_load.LOAD_JSON) as source, \
+                    mock.patch.object(wp, "timing", wraps=wp.timing) as schedule:
                 written = wp.gen_all(Path(d) / "testbench", Path(d) / "requests")
             source.read_bytes.assert_called_once_with()
+            self.assertEqual([c.args for c in schedule.call_args_list],
+                             [pair for pair, _ in wp.variants(wp.offered()).values()])
             for path in written:
                 committed = wp.HERE / path.relative_to(d)
                 self.assertEqual(path.read_bytes(), committed.read_bytes(), committed)
@@ -128,7 +131,7 @@ class Generated(unittest.TestCase):
                           f"Vwl{row} {wl} 0 PWL({wave})"))
         lines.extend(wp.tail())
         lines.append(".tran 0.02n 65n")
-        cards = wp.pulse_measures(6, 4)
+        cards = wp.pulse_measures(wp.write_windows(6, 4))
         lines.extend(m["spice"] for m in cards)
         lines.append(".end")
         with tempfile.TemporaryDirectory() as d:

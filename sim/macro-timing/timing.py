@@ -1240,7 +1240,7 @@ def envelope_lines(graded) -> list[str]:
     the same folded rows the per-corner tables print. A corner whose sweep is
     not a plain bracket is counted in `other`, never folded into the range."""
     rows = ["| Deck | Arc | Sweep | corners bracketed | closed end (ns) range | open end (ns) range | other (sentinel / OPEN / noted) |", "|---|---|---|---|---|---|---|"]
-    for name, dk, corner_rows, _, _ in graded:
+    for name, dk, corner_rows, _ in graded:
         if name.startswith("clkq"):
             continue
         keys = []
@@ -1277,7 +1277,7 @@ def source_lines(decks, graded) -> list[str]:
     `graded` is `record_markdown`'s rows, one per deck in `decks` order: a
     corner named in its `errs` was not collected, for that diagnostic."""
     rows = ["| Deck | Report | Corners read from it | Not collected |", "|---|---|---|---|"]
-    for (name, (_, _, srcs, picked)), (_, _, corner_rows, errs, _) in zip(decks.items(), graded):
+    for (name, (_, _, srcs, picked)), (_, _, corner_rows, errs) in zip(decks.items(), graded):
         got, lost = [[] for _ in srcs], {}
         for cid in corner_rows:
             (lost.setdefault(errs[cid], []) if cid in errs else got[picked[cid][0]]).append(cid)
@@ -1341,20 +1341,18 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     decks = merged(paths)
     out, graded = [], []
     for name, (dk, _, _, picked) in decks.items():
-        rows, errs, dups = {}, {}, {}
+        rows, errs = {}, {}
         for cid in cids:
             c = picked.get(cid, (None, None))[1]
             rows[cid] = grade_deck(name, c, dk) if ran(c) else None
             if rows[cid] is None:
                 errs[cid] = not_collected(c)
-                if c is not None and DUPLICATE_KEY in c:
-                    dups[cid] = c[DUPLICATE_KEY]
-        graded.append((name, dk, rows, errs, dups))
+        graded.append((name, dk, rows, errs))
     out.append("#### Sources (the report every corner is read from)\n")
     out.append("Several reports of one deck (a campaign and the follow-up that re-collected what it lost) grade as one table: each corner is read from the first report that has values for it. Not collected: no report has values for the corner; the diagnostic is the latest attempt's.\n")
     out += source_lines(decks, graded)
     out.append("")
-    for name, dk, rows, errs, dups in graded:
+    for name, dk, rows, errs in graded:
         if is_slew(name):
             out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
             out += slew_table(dk, rows, errs)
@@ -1383,7 +1381,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     out.append("Closed end: `-pass` for setup (`T_su <=`), `pass` for hold (`T_h <=`); open end: the first failing grid point, same sign. Only complete corners (every trial measured) with a clean bracket are ranged.\n")
     out += envelope_lines(graded)
     out.append("")
-    for name, dk, rows, errs, dups in graded:
+    for name, dk, rows, errs in graded:
         if name.startswith("clkq"):
             continue
         keys = []
@@ -1397,11 +1395,10 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         out.append(head)
         out.append("|---|---|" + "---|---|" * len(keys))
         for cid in rows:
-            if cid in dups:
-                out.append(f"| `{cid}` | {duplicate_note(dups[cid])} | " + " | ".join([DUPLICATE] * (2 * len(keys))) + " |")
-                continue
             if rows[cid] is None:
-                out.append(f"| `{cid}` | {errs[cid]} | " + " | ".join(["not collected"] * (2 * len(keys))) + " |")
+                row = decks[name][3].get(cid, (None, {}))[1]  # {}: no report carries the corner
+                text = DUPLICATE if DUPLICATE_KEY in row else "not collected"
+                out.append(f"| `{cid}` | {errs[cid]} | " + " | ".join([text] * (2 * len(keys))) + " |")
                 continue
             g = rows[cid]
             st = g["status"]
