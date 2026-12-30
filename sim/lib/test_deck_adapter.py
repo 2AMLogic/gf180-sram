@@ -1042,15 +1042,11 @@ def _snm_argv(paths, label):
 
 
 def test_snm_sweep_grading_shared_with_cli():
-    """The adapter grades a unit's sweep through snm_extract.prepare_sweeps,
-    the one sweep preparation the CLI's own two modes apply, so sweep
-    acceptance cannot drift between them. Over the same files, written in
-    reverse order so the sort is exercised: the single-sweep path
-    (`_snm_lines`: the deterministic reducer and the record minter) and
-    the paired path (`_snm_pair_lines`: the MC reducer) return exactly the
-    CLI's stdout for a valid and for a monostable draw, exactly its stderr
-    for a too-short sweep, and -- where the CLI's missing file escapes as
-    a traceback -- a RESULT-ERROR naming that error."""
+    """Grade the same ordered files through the CLI and the adapter.
+
+    The adapter captures the CLI's exact result or short-sweep diagnostic.
+    A missing file produces a CLI traceback and an adapter RESULT-ERROR.
+    """
     label = "read_snm"
     with tempfile.TemporaryDirectory() as td:
         fwd = _write_sweep(Path(td) / "fwd.txt", _vtc(1.65, 0.15))
@@ -1061,14 +1057,14 @@ def test_snm_sweep_grading_shared_with_cli():
         five = _write_sweep(Path(td) / "five.txt", _vtc(1.65, 0.15)[:5])
         missing = Path(td) / "missing.txt"
         cases = [
-            ("valid single", [single], da._snm_lines, 0),
-            ("valid pair", [single, mate], da._snm_pair_lines, 0),
-            ("monostable pair", [mono, mono], da._snm_pair_lines, 0),
-            ("five-point single", [five], da._snm_lines, 0),
-            ("short single", [short], da._snm_lines, 1),
-            ("short pair", [single, short], da._snm_pair_lines, 1),
+            ("valid single", [single], 0),
+            ("valid pair", [single, mate], 0),
+            ("monostable pair", [mono, mono], 0),
+            ("five-point single", [five], 0),
+            ("short single", [short], 1),
+            ("short pair", [single, short], 1),
         ]
-        for name, paths, adapter, want_code in cases:
+        for name, paths, want_code in cases:
             code, out, err = _snm_cli(*_snm_argv(paths, label))
             graded, ungraded = (out, err) if want_code == 0 else (err, out)
             check(f"snm adapter {name}: cli exit", code == want_code, f"{code}: {err[-200:]}")
@@ -1076,7 +1072,7 @@ def test_snm_sweep_grading_shared_with_cli():
                   graded != "" and ungraded == "", f"stdout={out!r} stderr={err!r}")
             leaked_out, leaked_err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(leaked_out), contextlib.redirect_stderr(leaked_err):
-                text = adapter(*paths, label)
+                text = da._snm_extract_lines(paths, label)
             check(f"snm adapter {name}: adapter text is the cli's", text == out + err, f"{text!r} vs {out + err!r}")
             check(f"snm adapter {name}: nothing escapes the capture",
                   leaked_out.getvalue() == "" and leaked_err.getvalue() == "", leaked_out.getvalue() + leaked_err.getvalue())
@@ -1084,10 +1080,10 @@ def test_snm_sweep_grading_shared_with_cli():
                 check(f"snm adapter {name}: three labelled RESULT lines",
                       [ln.split(" =")[0] for ln in text.splitlines()]
                       == [f"RESULT: {label}_lobe_low_v", f"RESULT: {label}_lobe_high_v", f"RESULT: {label}_v"], text)
-        check("snm adapter monostable draw is signed negative",
-              f"RESULT: {label}_v = -" in da._snm_pair_lines(mono, mono, label), da._snm_pair_lines(mono, mono, label))
+        mono_text = da._snm_extract_lines([mono, mono], label)
+        check("snm adapter monostable draw is signed negative", f"RESULT: {label}_v = -" in mono_text, mono_text)
         check("snm adapter sorts a reversed sweep like a forward one",
-              da._snm_lines(single, label) == da._snm_lines(fwd, label))
+              da._snm_extract_lines([single], label) == da._snm_extract_lines([fwd], label))
 
         try:
             open(missing)
@@ -1096,13 +1092,13 @@ def test_snm_sweep_grading_shared_with_cli():
         else:
             check("snm adapter missing-file fixture", False, f"{missing} unexpectedly exists")
             want = ""
-        for name, paths, adapter in (("missing single", [missing], da._snm_lines),
-                                     ("missing pair", [single, missing], da._snm_pair_lines)):
+        for name, paths in (("missing single", [missing]), ("missing pair", [single, missing])):
             code, out, err = _snm_cli(*_snm_argv(paths, label))
             check(f"snm adapter {name}: cli lets the read error escape",
                   code == 1 and out == "" and "FileNotFoundError" in err, f"{code}: {out!r} {err[-200:]!r}")
+            diagnostic = da._snm_extract_lines(paths, label)
             check(f"snm adapter {name}: adapter reports the read error as RESULT-ERROR",
-                  adapter(*paths, label) == want, adapter(*paths, label))
+                  diagnostic == want, diagnostic)
 
     # the two reducers reach that grading through their own unit layout
     with tempfile.TemporaryDirectory() as td:
@@ -1141,19 +1137,14 @@ def test_snm_decode_error_keeps_caller_diagnostics():
         good = _write_sweep(Path(td) / "good.txt", _vtc(1.65, 0.15))
         corrupt = Path(td) / "corrupt.txt"
         corrupt.write_bytes(b"\xff")
-        cases = [
-            ([corrupt], da._snm_lines),
-            ([corrupt, good], da._snm_pair_lines),
-            ([good, corrupt], da._snm_pair_lines),
-        ]
         # Match the subprocess's UTF-8 mode for the in-process adapter reads.
         with patch.object(da.snm_extract, "open", partial(open, encoding="utf-8"), create=True):
-            for paths, adapter in cases:
+            for paths in ([corrupt], [corrupt, good], [good, corrupt]):
                 code, out, err = _snm_cli(*_snm_argv(paths, label))
                 check(f"snm {paths}: cli reports a decode traceback",
                       code == 1 and out == "" and err.startswith("Traceback ")
                       and "UnicodeDecodeError:" in err, f"{code}: {out!r} {err!r}")
-                diagnostic = adapter(*paths, label)
+                diagnostic = da._snm_extract_lines(paths, label)
                 check(f"snm {paths}: adapter captures the decode error",
                       diagnostic.startswith(f"RESULT-ERROR: {label} -- ")
                       and "can't decode byte 0xff" in diagnostic

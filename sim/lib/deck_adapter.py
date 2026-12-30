@@ -406,28 +406,17 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
 
 
 def _snm_extract_lines(paths, label):
-    """snm_extract's stdout+stderr for one SNM measurement: a single sweep
-    file, or the L/R pair `--pair` grades. The launcher's `>> log 2>&1`
-    shape: every RESULT/RESULT-ERROR line is captured and concatenated,
-    and an unreadable or too-short data file is a RESULT-ERROR, never a
-    crash. The sweeps are prepared by `snm_extract.prepare_sweeps`, the
-    same acceptance the CLI's own two modes apply."""
+    """Capture the extractor's output for a single sweep or an L/R pair.
+
+    Report read errors as RESULT-ERROR lines in the unit's log.
+    """
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            pts = snm_extract.prepare_sweeps(paths)
-            snm_extract._run(pts[0], pts[1] if len(pts) > 1 else None, label)
+            snm_extract.extract(paths, label)
         except (ValueError, OSError) as exc:
             print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
     return out.getvalue() + err.getvalue()
-
-
-def _snm_lines(datafile_path, label):
-    """snm_extract's stdout+stderr for one data file (launcher: `>> log 2>&1`).
-
-    Kept as its own name: sim/lib/mint_corner_records.py calls it directly
-    to mint per-corner record streams."""
-    return _snm_extract_lines([datafile_path], label)
 
 
 def expected_from_request(family, request):
@@ -621,7 +610,7 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
         if kind == "snm":
             data = unit_dir / datafile
             if data.is_file():
-                log += _snm_lines(data, label)
+                log += _snm_extract_lines([data], label)
             else:
                 log += f"RESULT-ERROR: {label} -- expected data file {datafile} not produced\n"
         errors = RESULT_ERROR_RE.findall(log)
@@ -815,11 +804,6 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     return request
 
 
-def _snm_pair_lines(path_l, path_r, label):
-    """snm_extract.py --pair's stdout+stderr, in-process."""
-    return _snm_extract_lines([path_l, path_r], label)
-
-
 def reduce_mc_report(family, request, report, *, outdir=None):
     """Regroup a deck report into run_batch/run_batch_pair-shaped results.
 
@@ -895,7 +879,7 @@ def reduce_mc_report(family, request, report, *, outdir=None):
             notes, results = [], {}
             log = ""
             if kind == "snm-pair":
-                paths = {}
+                paths = []
                 for side in ("L", "R"):
                     m = sides[side]
                     _text, data, reasons = unit_state(m["id"], read_log=False)
@@ -903,13 +887,13 @@ def reduce_mc_report(family, request, report, *, outdir=None):
                         notes.append(f"{side}: {r}")
                         infra.append({"id": m["id"], "reason": r})
                     if data is not None and data.is_file():
-                        paths[side] = data
+                        paths.append(data)
                     elif not reasons:
                         notes.append(f"{side}: expected data file {datafile} not produced")
                         infra.append({"id": m["id"], "reason": f"data file {datafile} not produced"})
                 labels.append(f"L={sides['L']['seed']},R={sides['R']['seed']}")
                 if len(paths) == 2:
-                    log = _snm_pair_lines(paths["L"], paths["R"], label)
+                    log = _snm_extract_lines(paths, label)
             else:
                 m = sides[None]
                 log, _data, reasons = unit_state(m["id"], read_log=True)
