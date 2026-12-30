@@ -87,11 +87,6 @@ def read_population(path, label, pair, tag, req):
         if reason := wm.unrun_reason(corner):
             result["why"] = reason
             continue
-        if (corner.get("process") != unit["process"]["name"] or corner.get("supply_v") !=
-                json.loads(json.dumps(unit["supply_v"]), parse_float=Decimal)
-                or corner.get("temperature_c") != unit["temperature_c"] or corner.get("params") != unit["params"]
-                or any(corner.get(k) for k in ("nodeset", "initial_conditions", "options", "analysis_args"))):
-            raise ValueError(f"{path}: reported axes or simulation overrides differ for {cid}")
         # Compare decimal readings with the exact JSON representation of klt's floats.
         want = json.loads(json.dumps(expected[index]), parse_float=Decimal)
         if corner.get("monte_carlo") != want:

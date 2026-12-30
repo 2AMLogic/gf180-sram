@@ -394,7 +394,18 @@ def verify_request(report: dict, deck: str, req: dict, *, batch_only=False) -> d
     model_sha = model_files["sm141064.ngspice"]
     if env.get("models_lib_sha256") != model_sha:
         raise ValueError(f"{deck}: missing or mismatched environment.models_lib_sha256 for open_pdks {revision}")
-    sections = {u["process"]["name"]: u["process"]["sections"] for u in req["corners"]["units"]}
+    # KLT excludes the grid from request_identity. Compare its units at the
+    # report's JSON decimal precision, before any row can supply evidence.
+    units = json.loads(json.dumps(req["corners"]["units"]), parse_float=Decimal)
+    requested_axes = [
+        (unit["process"]["name"], unit["supply_v"], unit["temperature_c"], unit.get("params", {}))
+        for unit in units
+    ]
+    sections = {u["process"]["name"]: u["process"]["sections"] for u in units}
+    # These benches vary only those axes and, for the MC campaign, the device draw.
+    overrides = ("analysis_args", "nodeset", "initial_conditions", "options", "supply_waveforms", "variant")
+    if "monte_carlo" not in req:
+        overrides += ("monte_carlo",)
     selections, producers = {}, {}
     for corner in report["corners"]:
         corner_id = corner.get("corner_id")
@@ -404,8 +415,15 @@ def verify_request(report: dict, deck: str, req: dict, *, batch_only=False) -> d
         label = f"{deck}: {corner_id}"
         if unrun_reason(corner) is not None:  # supplies no evidence: nothing to bind
             continue
-        want = sections.get(corner.get("process"))
-        if want is None or corner.get("process_sections") != want:
+        reported_axes = (corner.get("process"), corner.get("supply_v"),
+                         corner.get("temperature_c"), corner.get("params", {}))
+        if reported_axes not in requested_axes:
+            raise ValueError(f"{label}: reported axes or parameters differ from the requested units")
+        for field in overrides:
+            if corner.get(field):
+                raise ValueError(f"{label}: unexpected corner override {field}")
+        want = sections[corner["process"]]
+        if corner.get("process_sections") != want:
             raise ValueError(f"{label}: missing or mismatched process_sections, request selects {want}")
         if corner.get("process_section_lib_sha256") != [model_sha] * len(want):
             raise ValueError(f"{label}: missing or mismatched process_section_lib_sha256")

@@ -257,6 +257,29 @@ class Evidence(unittest.TestCase):
 
 
 class NominalEvidence(unittest.TestCase):
+    def test_nominal_anchor_uses_only_the_requested_corner_settings(self):
+        report = nominal_report("h10_l06")
+        nominal, = report["corners"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nominal.json"
+            path.write_text(json.dumps(report))
+            self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.PASS)
+            for field, value in (
+                ("analysis_args", "0.2n 165n"),
+                ("nodeset", {"q": 0}),
+                ("initial_conditions", {"q": 0}),
+                ("options", {"reltol": 0.1}),
+                ("params", {"wmwrite": 0}),
+                ("supply_v", {"vvdd": 2.9701}),  # Same three-decimal corner ID.
+                ("supply_waveforms", {"vvdd": {"scale": 0.5}}),
+                ("variant", "other"),
+                ("monte_carlo", {"sample_index": 0}),
+            ):
+                report["corners"] = [nominal | {field: value}]
+                path.write_text(json.dumps(report))
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, LABEL):
+                    wm.fold([path], batch_only=True)
+
     def test_nominal_selection_rechecked_against_the_reports_used_for_reduction(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
