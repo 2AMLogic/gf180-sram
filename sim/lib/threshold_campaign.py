@@ -210,7 +210,7 @@ def build_request(
         raise ValueError("at least two corners are required (nominal-only is not an MC campaign)")
     fam = THRESHOLD_FAMILIES[family]
     tb_name = fam["testbench"]
-    tb_bytes, deck_bytes, needs_staging, staged = da._load_testbench_and_staged(
+    tb_bytes, deck_bytes, staged = da._load_testbench_and_staged(
         fam["exp_dir"], tb_name, fam["staged"], repo_root
     )
     if deck_variant is not None:
@@ -235,7 +235,7 @@ def build_request(
     for m in manifest:
         inc = compose_unit_inc(model_file, m, fam["stimulus_param"])
         m["corner_inc_sha256"] = da._sha256(inc.encode("utf-8"))
-        decks.append(da._stage_unit(stage, m["id"], tb_name, deck_bytes, inc, needs_staging, staged, None))
+        decks.append(da._stage_unit(stage, m["id"], tb_name, deck_bytes, inc, staged, None))
 
     request = da._base_deck_request(decks, pdk_dir)
     request["x_gf180_sram_adapter"] = {

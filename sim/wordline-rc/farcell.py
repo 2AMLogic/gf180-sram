@@ -475,7 +475,7 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
     if variant not in ("floor", "oper"):
         raise ValueError(f"variant must be one of {VARIANTS}, got {variant!r}")
     widths = operating_widths(repo_root)
-    tb_bytes, deck_bytes, needs_staging, staged = da._load_testbench_and_staged(
+    tb_bytes, deck_bytes, staged = da._load_testbench_and_staged(
         EXP_DIR, TESTBENCH_NAME, STAGED, repo_root
     )
     if pdk_dir is not None:
@@ -490,7 +490,7 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
         pulse = pulse_for(variant, cid, widths)
         inc = pulse_corner_inc(process, temp, vdd, design_inc, model_file, pulse)
         uid = unit_id(variant, cid)
-        entry = da._stage_unit(stage, uid, TESTBENCH_NAME, deck_bytes, inc, needs_staging, staged, None)
+        entry = da._stage_unit(stage, uid, TESTBENCH_NAME, deck_bytes, inc, staged, None)
         entry["timeout_s"] = 900
         decks.append(entry)
         units.append({"id": uid, "corner_id": cid, "process": process, "temp": temp, "vdd": vdd,
