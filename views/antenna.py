@@ -225,7 +225,7 @@ def add_to_lef(text: str, areas: dict[str, dict]) -> str:
         if pin is not None and stripped.startswith("USE "):
             if pin not in areas:
                 raise AntennaError(f"PIN {pin} has no GDS label on a routing layer")
-            if stripped.split()[1] == "SIGNAL" and statements(pin, areas):
+            if stripped.split()[1] == "SIGNAL":
                 out += statements(pin, areas)
             seen.add(pin)
             pin = None
