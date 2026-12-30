@@ -11,6 +11,7 @@ import unittest
 from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 BENCH = Path(__file__).resolve().parents[1] / "sa-offset/testbench"
 EVIDENCE = BENCH.parent / "corners/20261221-233034-48a1ce9b"
@@ -262,7 +263,19 @@ class LoadSweepTest(unittest.TestCase):
             for arm, (_, base) in pairs.items():
                 shutil.copytree(base, root / "out" / arm)
             kept = root / "kept"
-            rows = sweep.collect(root / "stage", root / "out", kept)
+            with mock.patch.object(
+                Path, "read_text", autospec=True, side_effect=Path.read_text
+            ) as reads:
+                rows = sweep.collect(root / "stage", root / "out", kept)
+            # One decode per arm: what is archived is what was validated.
+            self.assertEqual(
+                [
+                    call.args[0]
+                    for call in reads.call_args_list
+                    if call.args[0].name == "report.json"
+                ],
+                [root / "out" / arm / "report.json" for arm in sweep.ARMS],
+            )
 
             table = sweep.sample_table(rows)
             self.assertEqual(table, (EVIDENCE / "samples.tsv").read_text())
