@@ -315,6 +315,19 @@ class SharedPulseReport(unittest.TestCase):
         rows = "".join(self.row(p, v) for p, v in self.values.items())
         self.assertIn(self.BEGIN + rows + self.END, self.output)
 
+    def test_first_low_width_row_supplies_the_value(self):
+        value = self.values["low"]
+        moved = value + Decimal("0.1")
+        correct, wrong = self.row("low", value), self.row("low", moved)
+        self.assertEqual(
+            sta.check_corner("c", self.output.replace(correct, correct + wrong), self.entry),
+            [],
+        )
+        self.assertEqual(
+            sta.check_corner("c", self.output.replace(correct, wrong + correct), self.entry),
+            [f"c: read: CLK low width: OpenSTA used {moved}, the view states {value}"],
+        )
+
     def test_a_missing_or_wrong_row_fails_only_its_own_check(self):
         for polarity, value in self.values.items():
             row = self.row(polarity, value)
