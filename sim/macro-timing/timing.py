@@ -938,8 +938,7 @@ def sweep_status(g: dict) -> str:
     """One corner's arc-deck status: PASS when every trial of every sweep was
     measured (its precondition held and its Q sample is defined), else OPEN.
     The FAIL entries a sweep finds are its result and live in the maps."""
-    states = [v for m in g["maps"].values() for v in m.values()]
-    return OPEN if g["pre_bad"] or OPEN in states else PASS
+    return OPEN if g["pre_bad"] or any(OPEN in m.values() for m in g["maps"].values()) else PASS
 
 
 def fold(cells: dict, kind: str) -> dict:
