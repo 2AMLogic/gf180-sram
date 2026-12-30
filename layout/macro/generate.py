@@ -111,6 +111,7 @@ L_M2_LBL, L_M3_LBL = bitcell.L_METAL2_LBL, L_METAL3_LBL
 W_CELL = bitcell.W_CELL                       # 4.46
 H_CELL = bitcell.H_CELL                       # 5.40
 HALF_COLS = 64
+SLICES_PER_HALF = 16
 ROWS = 64
 PB = array.WL_PAD_BAND                        # 0.43 landing-pad strip
 AW = round(HALF_COLS * W_CELL, 3)             # 285.44 tiled cells per half
@@ -259,9 +260,10 @@ class Macro:
     def inst(self, cell: kdb.Cell, trans: kdb.Trans) -> None:
         self.top.insert(kdb.CellInstArray(cell.cell_index(), trans))
 
-    def inst_row(self, cell: kdb.Cell, trans: kdb.Trans, n: int, pitch: float) -> None:
-        self.top.insert(kdb.CellInstArray(cell.cell_index(), trans,
-                                          kdb.Vector(nm(pitch), 0), kdb.Vector(0, 0), n, 1))
+    def inst_slice_band(self, cell: kdb.Cell, trans: kdb.Trans) -> None:
+        self.top.insert(kdb.CellInstArray(
+            cell.cell_index(), trans, kdb.Vector(nm(SLICE_W), 0), kdb.Vector(0, 0), SLICES_PER_HALF, 1
+        ))
 
 
 def build() -> kdb.Layout:
@@ -301,12 +303,10 @@ def build() -> kdb.Layout:
     # -- arrays and bands --------------------------------------------------------
     m.inst(half, kdb.Trans(kdb.Trans.M90, nm(XLP), 0))          # mirrored: pads face the strip
     m.inst(half, kdb.Trans(kdb.Trans.R0, nm(XRA), 0))
-    io, pre = cells["io_slice"], cells["precharge_slice"]
     XLB = SIDE_MARGIN                      # left bands: left edge; each slice is mirrored in place
-    m.inst_row(io, kdb.Trans(kdb.Trans.M90, nm(XLB + SLICE_W), nm(Y_IO)), 16, SLICE_W)
-    m.inst_row(pre, kdb.Trans(kdb.Trans.M90, nm(XLB + SLICE_W), nm(Y_PRE)), 16, SLICE_W)
-    m.inst_row(io, kdb.Trans(kdb.Trans.R0, nm(XRC), nm(Y_IO)), 16, SLICE_W)
-    m.inst_row(pre, kdb.Trans(kdb.Trans.R0, nm(XRC), nm(Y_PRE)), 16, SLICE_W)
+    for orientation, x in ((kdb.Trans.M90, XLB + SLICE_W), (kdb.Trans.R0, XRC)):
+        m.inst_slice_band(cells["io_slice"], kdb.Trans(orientation, nm(x), nm(Y_IO)))
+        m.inst_slice_band(cells["precharge_slice"], kdb.Trans(orientation, nm(x), nm(Y_PRE)))
     m.inst(cells["row_path"], kdb.Trans(kdb.Trans.R0, nm(SX), nm(SY)))
 
     # -- control block (under the strip) and column decoder ----------------------
@@ -396,10 +396,13 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
                            for block in ("io_slice", "precharge_slice"))
 
     # ---- slice pins: Metal2 stubs prolonged down to the macro bottom edge -------------
-    for j in range(32):
+    for j in range(2 * SLICES_PER_HALF):
         for bus, stub in (("D", "d_in"), ("WEN", "wen_in"), ("Q", "q_out")):
             fx = io_stub[stub]
-            x = round(XLB + (j + 1) * SLICE_W - fx, 3) if j < 16 else round(XRC + (j - 16) * SLICE_W + fx, 3)
+            if j < SLICES_PER_HALF:
+                x = round(XLB + (j + 1) * SLICE_W - fx, 3)
+            else:
+                x = round(XRC + (j - SLICES_PER_HALF) * SLICE_W + fx, 3)
             m.box(L_M2, x - HW, Y_B, x + HW, Y_IO + 1.0)
             m.pins.append((f"{bus}[{j}]", L_M2_LBL, x, Y_B + 0.65))
 

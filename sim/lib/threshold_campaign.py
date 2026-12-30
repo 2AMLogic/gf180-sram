@@ -103,8 +103,11 @@ PROVENANCE_FIELDS = (
     "nc_mismatch_scale",
 )
 
-# (kind, sw_stat_mismatch); None = the caller's --nc-mismatch-scale.
-KINDS = (("mm", 1.0), ("ctrl", 0.0), ("nc", None))
+
+def mismatch_switches(nc_mismatch_scale):
+    """`(kind, sw_stat_mismatch)` pairs: `deck_adapter.MC_KINDS` in its batch
+    order, the fixed switches as floats and `nc` at the caller's scale."""
+    return tuple((kind, nc_mismatch_scale if sw is None else float(sw)) for kind, sw in da.MC_KINDS)
 
 
 def level_tag(level_index):
@@ -136,6 +139,7 @@ def plan(corner_specs, levels, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.
     share a draw.
     """
     counts = {"mm": n, "ctrl": n_control, "nc": n_nc}
+    switches = mismatch_switches(nc_mismatch_scale)
     cids, manifest = [], []
     for spec in corner_specs:
         process, temp, vdd = da.parse_corner_spec(spec)  # ratified corners only
@@ -143,8 +147,7 @@ def plan(corner_specs, levels, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.
         cids.append(cid)
         for li, (text, value) in enumerate(levels):
             side = level_tag(li)
-            for kind, sw in KINDS:
-                sw = nc_mismatch_scale if sw is None else sw
+            for kind, sw in switches:
                 for i in range(max(0, counts[kind])):
                     manifest.append(
                         {

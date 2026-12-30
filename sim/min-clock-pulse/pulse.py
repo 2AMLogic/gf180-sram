@@ -267,19 +267,26 @@ def grade_corner(corner) -> dict:
 TB_NAME = re.compile(r"tb_min_clk_(h\d+_l\d+)(_blload)?\.klt\.spice")
 
 
-def parse_report(report) -> tuple[str, str, dict]:
+def parse_report(
+    report, *, netlist_name: re.Pattern[str] = TB_NAME, bench: str = "min-clock-pulse"
+) -> tuple[str, str, dict]:
     """One variant report, read once: (variant_tag, bit-line load, report).
 
     `report` is a decoded report or the path to one. The netlist name is
     matched here alone, so one reading of a file yields both the variant tag
     and the `LOADS` key of its bit-line load. `grade-set` parses every report
     up front and grades those same decoded rows, so its mixed-load check and
-    its corner grading can never see two readings of one file (#1049)."""
+    its corner grading can never see two readings of one file (#1049).
+
+    `sim/clk-pattern` shares this reader with its own `netlist_name` (group 1
+    the variant tag, group 2 the `LOADS` suffix, if any) and the `bench` name
+    a refused report is reported against."""
     rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
-    m = TB_NAME.search(rep.get("netlist", {}).get("path", ""))
+    m = netlist_name.search(rep.get("netlist", {}).get("path", ""))
     if not m:
-        raise ValueError(f"report is not a min-clock-pulse variant: {rep.get('netlist')}")
-    return m.group(1), "layout" if m.group(2) else "20ff", rep
+        raise ValueError(f"report is not a {bench} variant: {rep.get('netlist')}")
+    load = next(k for k, s in LOADS.items() if s == (m.group(2) or ""))
+    return m.group(1), load, rep
 
 
 def grade_corners(tag: str, rep: dict) -> dict:
