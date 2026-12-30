@@ -67,6 +67,7 @@ import argparse
 import itertools
 import os
 import sys
+from functools import cache
 
 import klayout.db as kdb
 
@@ -498,10 +499,14 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     def label_pts(block, net, lp):
         return [(x, y) for (l, n, x, y) in lab[block] if n == net and l == lp]
 
-    def poly_bbox(cell, lp, x, y):
+    @cache
+    def merged_source_region(cell, lp) -> kdb.Region:
+        """Wiring adds shapes to the macro top, so each source layer stays fixed."""
         li = m.ly.find_layer(*lp)
-        r = kdb.Region(cell.begin_shapes_rec(li))
-        r.merge()
+        return kdb.Region(cell.begin_shapes_rec(li)).merged()
+
+    def poly_bbox(cell, lp, x, y):
+        r = merged_source_region(cell, lp)
         hit = r.interacting(kdb.Region(kdb.Box(nm(x) - 2, nm(y) - 2, nm(x) + 2, nm(y) + 2)))
         assert not hit.is_empty(), (cell.name, lp, x, y)
         b = hit.bbox()
@@ -509,9 +514,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
 
     def rail_at_edge(block, net, wy0):
         """(y_lo, y_hi) of a ``net`` Metal1 rail of the slice where it meets frame x = 0."""
-        li = m.ly.find_layer(*L_M1)
-        r = kdb.Region(cells[block].begin_shapes_rec(li))
-        r.merge()
+        r = merged_source_region(cells[block], L_M1)
         edge = r & kdb.Region(kdb.Box(0, -1000, 60, nm(60.0)))
         for (px, py) in label_pts(block, net, bitcell.L_METAL1_LBL):
             poly = r.interacting(kdb.Region(kdb.Box(nm(px) - 2, nm(py) - 2, nm(px) + 2, nm(py) + 2)))
