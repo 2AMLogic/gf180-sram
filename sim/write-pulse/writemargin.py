@@ -52,7 +52,8 @@ from pathlib import Path
 
 import writepulse as wp
 from deck_adapter import SPICEINIT_TEXT
-from klt_bench import base_request, corner_units, grade_ops_corner, measurement_values, ops_q_probes
+from klt_bench import (base_request, corner_units, grade_ops_words, measurement_values, ops_q_probes,
+                       ops_words)
 from smoke import OPS
 
 HERE, TB_DIR, REQ_DIR = wp.HERE, wp.TB_DIR, wp.REQ_DIR
@@ -312,8 +313,12 @@ def unrun_reason(corner: dict) -> str | None:
     return None
 
 
-def grade(corner: dict, high: float, low: float) -> dict:
-    """Grade a corner/clock row on its readback and every sampled transition."""
+def grade(corner: dict, high: float, low: float, *, float_values: dict | None = None) -> dict:
+    """Grade a corner/clock row on its readback and every sampled transition.
+
+    The readback reuses `float_values`, this corner's `measurement_values`
+    index, when the caller already holds it.
+    """
     klt_status = corner.get("status", "?")
     reason = unrun_reason(corner)
     if reason is not None:
@@ -347,7 +352,7 @@ def grade(corner: dict, high: float, low: float) -> dict:
                     "cases": {}, "klt_status": klt_status}
     windows = {i: (s, e) for i, _, s, e in wp.write_windows(high, low)}
     res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in write_cases}
-    readback = grade_ops_corner(corner, OPS)["status"]
+    readback = grade_ops_words(ops_words(corner, OPS, float_values))["status"]
     states = [readback] + [c["status"] for c in res.values()]
     status = FAIL if FAIL in states else OPEN if any(s != PASS for s in states) else PASS
     why = "; ".join(f"op {k}: {c['why']}" for k, c in res.items() if c["why"])
