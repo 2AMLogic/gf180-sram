@@ -43,33 +43,30 @@ from fixture_dir import exec_capable_dir  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = ("layout/verify.sh", "layout/lvs_request.sh")
 
-GENERATOR_OUTPUTS = {
-    "layout/bitcell/generate.py": ("layout/bitcell/sram_bitcell_6t.gds",),
-    "layout/sram_256x32/generate.py": ("layout/sram_256x32/sram_256x32_array.gds",),
-    "layout/periphery/column/generate.py": (
-        "layout/periphery/column/precharge_slice.gds",
-        "layout/periphery/column/io_slice.gds",
-        "layout/periphery/column/column_band.gds",
-    ),
-    "layout/periphery/row/generate.py": ("layout/periphery/row/row_path.gds",),
-    "layout/periphery/control/generate.py": (
-        "layout/periphery/control/sram_ctrl.gds",
-        "layout/periphery/control/col_decode.gds",
-    ),
-    "layout/macro/generate.py": ("layout/macro/sram_256x32.gds",),
-}
-PRECHECKS = (
-    "layout/bitcell/sram_bitcell_6t.gds",
-    "layout/sram_256x32/sram_256x32_array.gds",
-    "layout/sram_64x128/sram_64x128_array.gds",
+BITCELL = "layout/bitcell/sram_bitcell_6t.gds"
+ARRAY = "layout/sram_256x32/sram_256x32_array.gds"
+ARRAY64 = "layout/sram_64x128/sram_64x128_array.gds"
+COLUMN = (
     "layout/periphery/column/precharge_slice.gds",
     "layout/periphery/column/io_slice.gds",
     "layout/periphery/column/column_band.gds",
-    "layout/periphery/row/row_path.gds",
+)
+ROW = "layout/periphery/row/row_path.gds"
+CONTROL = (
     "layout/periphery/control/sram_ctrl.gds",
     "layout/periphery/control/col_decode.gds",
-    "layout/macro/sram_256x32.gds",
 )
+MACRO = "layout/macro/sram_256x32.gds"
+
+GENERATOR_OUTPUTS = {
+    "layout/bitcell/generate.py": (BITCELL,),
+    "layout/sram_256x32/generate.py": (ARRAY,),
+    "layout/periphery/column/generate.py": COLUMN,
+    "layout/periphery/row/generate.py": (ROW,),
+    "layout/periphery/control/generate.py": CONTROL,
+    "layout/macro/generate.py": (MACRO,),
+}
+PRECHECKS = (BITCELL, ARRAY, ARRAY64, *COLUMN, ROW, *CONTROL, MACRO)
 
 STEP1 = "\n=== 1. regenerate (determinism: the committed GDS must not change) ===\n"
 STEP2 = "\n=== 2. layout hygiene (klt precheck, 5 nm grid) ===\n"

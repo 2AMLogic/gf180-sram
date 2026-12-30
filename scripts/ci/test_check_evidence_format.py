@@ -1179,7 +1179,7 @@ class BenchAttestationTest(unittest.TestCase):
         # keeps it out of the bench set (issue #357, Out of Scope).
         for path in (
             "sim/macro-smoke/testbench/sram_256x32.noarray.spice",
-            "sim/clk-pattern/testbench/sram_256x32.noarray.spice",
+            "sim/write-pulse/testbench/sram_256x32.noarray.spice",
         ):
             self.assertFalse(cef.is_bench_path(path), path)
         tracked = {
