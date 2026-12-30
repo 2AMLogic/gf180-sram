@@ -19,6 +19,7 @@ import tempfile
 import unittest
 from hashlib import sha256
 from pathlib import Path
+from unittest import mock
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -88,7 +89,7 @@ class Clocks(unittest.TestCase):
         self.assertEqual(offered["ss/2.970V/125C"], [("liberty", (10.0, 6.0)), ("high", (8.0, 10.0))])
 
     def test_variants_cover_each_offered_clock_once(self):
-        self.assertEqual(sum(len(c) for _, c in wp.variants().values()), 54)
+        self.assertEqual(sum(len(c) for _, c in wp.variants(wp.offered()).values()), 54)
 
     def test_write_cycles_and_rows(self):
         self.assertEqual(wp.WRITES, [(1, 41), (2, 15), (5, 41)])
@@ -265,8 +266,18 @@ class Grade(unittest.TestCase):
     def full_report_set(self):
         return {
             tag: klt_report(tag, [corner(high, low, label=label) for label in labels])
-            for tag, ((high, low), labels) in wp.variants().items()
+            for tag, ((high, low), labels) in wp.variants(wp.offered()).items()
         }
+
+    def test_fold_reads_the_offered_clocks_once(self):
+        reports = list(self.full_report_set().values())
+        with mock.patch.object(wp, "liberty_pair", wraps=wp.liberty_pair) as liberty, \
+                mock.patch.object(wp, "high_minimums", wraps=wp.high_minimums) as sweep:
+            result = wp.fold(reports)
+        self.assertEqual([c.args[0] for c in liberty.call_args_list], wp.labels())
+        self.assertEqual(sweep.call_count, 1)
+        self.assertEqual(list(result), [(label, src) for label in wp.labels() for src in ("liberty", "high")])
+        self.assertEqual({r["status"] for r in result.values()}, {wp.PASS})
 
     def assert_refused(self, reports, message):
         run = check_reports(*reports.values())
@@ -306,7 +317,7 @@ class Grade(unittest.TestCase):
 
     def test_inconclusive_corner_in_full_cli_report_set(self):
         reports = []
-        for tag, ((high, low), labels) in wp.variants().items():
+        for tag, ((high, low), labels) in wp.variants(wp.offered()).items():
             corners = [corner(high, low, label=label) for label in labels]
             if (high, low) == (10, 6):
                 next(row for row in corners if row["corner_id"] == "ss/2.970V/125C")["status"] = "inconclusive"

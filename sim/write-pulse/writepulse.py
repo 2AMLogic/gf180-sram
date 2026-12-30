@@ -134,10 +134,12 @@ def offered() -> dict[str, list[tuple[str, tuple[float, float]]]]:
     return {c: [("liberty", liberty_pair(c)), ("high", (highs[c], 10.0))] for c in labels()}
 
 
-def variants() -> dict[str, tuple[tuple[float, float], list[str]]]:
+def variants(
+    clocks_by_label: dict[str, list[tuple[str, tuple[float, float]]]],
+) -> dict[str, tuple[tuple[float, float], list[str]]]:
     """tag -> ((high, low), corner labels that offer that clock)."""
     out: dict[str, tuple[tuple[float, float], list[str]]] = {}
-    for label, clocks in offered().items():
+    for label, clocks in clocks_by_label.items():
         for _src, pair in clocks:
             out.setdefault(variant_tag(*pair), (pair, []))[1].append(label)
     return dict(sorted(out.items()))
@@ -230,7 +232,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     out_req.mkdir(parents=True, exist_ok=True)
     (out_tb / DUT_COPY).write_bytes((HERE.parent / "macro-smoke" / "testbench" / DUT_COPY).read_bytes())
     written = [out_tb / DUT_COPY]
-    for tag, (pair, corner_labels) in variants().items():
+    for tag, (pair, corner_labels) in variants(offered()).items():
         tb, rq = out_tb / deck_name(tag), out_req / f"wrpulse_{tag}.json"
         tb.write_text(body(tag, pair))
         rq.write_text(json.dumps(request(tag, pair, corner_labels), indent=2) + "\n")
@@ -339,8 +341,8 @@ def index_report(tag: str, corners, expected: list[str]) -> dict:
 def fold(reports) -> dict:
     """{(label, source): result or None} over every offered clock."""
     bounds = offered()
-    tags = {variant_tag(*pair) for clocks in bounds.values() for _, pair in clocks}
-    decks = {deck_name(tag): tag for tag in tags}
+    by_variant = variants(bounds)
+    decks = {deck_name(tag): tag for tag in by_variant}
     by_tag: dict[str, dict] = {}
     for rep in reports:
         rep = rep if isinstance(rep, dict) else json.loads(Path(rep).read_text())
@@ -353,7 +355,7 @@ def fold(reports) -> dict:
         if tag in by_tag:
             raise ValueError(f"{tag} appears in more than one report")
         verify_netlist(rep, deck)
-        by_tag[tag] = index_report(tag, rep["corners"], variants()[tag][1])
+        by_tag[tag] = index_report(tag, rep["corners"], by_variant[tag][1])
     out = {}
     for label, clocks in bounds.items():
         for src, pair in clocks:
