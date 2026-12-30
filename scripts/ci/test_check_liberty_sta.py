@@ -293,6 +293,24 @@ class ReportBoundaries(unittest.TestCase):
         )
 
 
+    def test_diagnostics_survive_an_abandoned_block_and_no_done(self):
+        entry = COVERAGE["shipped"][0]
+        warning = "[WARNING STA-0001] inside an abandoned report."
+        output = (
+            transcript(entry)
+            .replace("LIBSTA: END read|1\n", f"  {warning}  \n")
+            .replace("LIBSTA: DONE\n", "[ERROR STA-0002] after the reports.\n")
+        )
+        self.assertEqual(
+            sta.check_corner("c", output, entry),
+            [
+                f"c: {warning}",
+                "c: [ERROR STA-0002] after the reports.",
+                "c: OpenSTA did not finish the script",
+            ],
+        )
+
+
 class SharedPulseReport(unittest.TestCase):
     """Both CLK width checks read the one pulse-width report (issue #1229)."""
 
