@@ -21,7 +21,7 @@ sys.path[:0] = [str(SIM / "lib"), str(SIM / "macro-smoke")]
 import bl_load
 import deck_adapter as da
 import threshold_campaign as tc
-from corner_matrix import corner_id, corners
+from corner_matrix import corner_id, corner_ids, corners
 
 FAMILY = "sa-offset"
 ARMS = ("shipped", "mirrored", "shipped-layout", "mirrored-layout")
@@ -170,7 +170,7 @@ def evidence_specs(evidence):
     if len({tuple(cids) for cids in found.values()}) != 1:
         raise ValueError(f"arms retain different corners: {found}")
     specs = corner_specs(found[ARMS[0]])
-    if unknown := set(found[ARMS[0]]) - {corner_id(*c) for c in corners()}:
+    if unknown := set(found[ARMS[0]]) - set(corner_ids()):
         raise ValueError(
             f"evidence names corners outside the ratified matrix: {sorted(unknown)}"
         )
