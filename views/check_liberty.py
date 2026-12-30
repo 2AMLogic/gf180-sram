@@ -1321,15 +1321,14 @@ def check_coverage(report: dict, lib_dir: Path, timing: RecordTables, slew: Reco
         )
     shipped = [s.get("corner_id") for s in report.get("shipped", [])]
     omitted = [o.get("corner_id") for o in report.get("omitted", [])]
-    if sorted(shipped + omitted) != sorted(corner_ids()) or len(
-        shipped + omitted
-    ) != len(set(shipped + omitted)):
+    ratified = corner_ids()
+    if sorted(shipped + omitted) != sorted(ratified):
         errors.append("coverage is not every ratified corner exactly once")
     if (
         report.get("ratified_corners"),
         report.get("shipped_count"),
         report.get("omitted_count"),
-    ) != (len(corner_ids()), len(shipped), len(omitted)):
+    ) != (len(ratified), len(shipped), len(omitted)):
         errors.append("coverage counts disagree with its lists")
     files = sorted(p.name for p in lib_dir.glob("*.lib"))
     want = sorted(Path(s.get("file", "")).name for s in report.get("shipped", []))
