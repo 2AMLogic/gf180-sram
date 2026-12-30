@@ -64,8 +64,27 @@ python3 scripts/store_artifacts.py write-pulse <record-id> <outdir> --skip-commi
 
 **Collected**: [`records/20261230-050300-e6bbf31a.md`](records/20261230-050300-e6bbf31a.md) has
 all 54 corner-runs (54 PASS). A PASS is a pulse-width and readback check, not
-a write-margin result: margin under the delivered pulse is OPEN. Records are
+a write-margin result (margin is the separate collection below). Records are
 append-only. Offline tests: `sim/lib/test_write_pulse.py`.
 
 The record's reports are in the artifact store
 (`manifests/artifacts/write-pulse-20261230-050300-e6bbf31a.manifest.json`).
+
+## Write margin at the far cell
+
+`writemargin.py` adds observers to each write-pulse deck, without loading the
+DUT: copies of the selected row driver's inputs drive the extracted centre-fed
+row at 15 ohm/sq, and grounded test cells at its far end see the DUT's own
+bit-line waveforms with a ladder of floors on the low line. Headroom is the
+highest floor that still writes minus the level the actual low line reaches.
+
+```bash
+python3 sim/write-pulse/writemargin.py gen-klt
+PDK_ROOT=<pdk root> klt sim --batch-set sim/write-pulse/requests/wrmargin_*.json \
+  --backend batch --wait-for-capacity 600 -o <outdir> --format json
+python3 sim/write-pulse/writemargin.py check-klt <outdir>/*/report.json
+```
+
+**Collected**: [`records/20261230-091500-a6e0c751.md`](records/20261230-091500-a6e0c751.md):
+54 PASS, 0 FAIL, 0 OPEN; smallest headroom at least 1.188 V. Nominal devices.
+Offline tests: `sim/lib/test_write_margin_delivered.py`.
