@@ -667,19 +667,19 @@ def reduce_collection(parts: dict[str, dict], *, repo_root=REPO_ROOT, cids=None)
         row["ideal_committed_wtv"] = ideal_record.get(cid)
         row["floor_verdict"] = grade_floor(row["floor"])
         corners.append(row)
-    floor_vals = [c["floor"]["values"][WTV_KEY] for c in corners if c["floor_verdict"] == "PASS"]
+    passing = [(c["corner_id"], c["floor"]["values"][WTV_KEY]) for c in corners if c["floor_verdict"] == "PASS"]
+    min_corner, min_wtv = min(passing, key=lambda pair: pair[1], default=(None, None))
     fail_fail = sorted(c["corner_id"] for c in corners if c["floor_verdict"] == "FAIL")
     fail_open = sorted(c["corner_id"] for c in corners if c["floor_verdict"] == "OPEN")
     coverage_ok = all(not reduced[v]["coverage_errors"] and not reduced[v]["infra_failures"] for v in VARIANTS)
     complete = all(c[v]["status"] == "recorded" for c in corners for v in VARIANTS)
     verdict = {
-        "pass_count": len(floor_vals),
+        "pass_count": len(passing),
         "fail": fail_fail,
         "open": fail_open,
-        "overall": "PASS" if (coverage_ok and not fail_fail and not fail_open and len(floor_vals) == len(cids)) else ("FAIL" if fail_fail else "OPEN"),
-        "min_wtv_v": min(floor_vals) if floor_vals else None,
-        "min_corner": next((c["corner_id"] for c in corners if c["floor_verdict"] == "PASS"
-                            and c["floor"]["values"][WTV_KEY] == min(floor_vals)), None) if floor_vals else None,
+        "overall": "PASS" if (coverage_ok and not fail_fail and not fail_open and len(passing) == len(cids)) else ("FAIL" if fail_fail else "OPEN"),
+        "min_wtv_v": min_wtv,
+        "min_corner": min_corner,
         "all_variants_complete": complete,
         "coverage_ok": coverage_ok,
     }
