@@ -286,9 +286,12 @@ def grade(corner: dict, high: float, low: float) -> dict:
     return {"status": status, "klt_status": klt_status, **mins}
 
 
-def verify_netlist(report: dict, deck: str, *extra_includes: str) -> None:
+def verify_netlist(
+    report: dict, deck: str, dut_sha: str | None = None, *, extra_includes: tuple[str, ...] = (),
+) -> str:
     """Bind the measurements to the variant body, its DUT and any extra includes.
 
+    Read the DUT if its digest is not yet known and return it for later reports.
     The source hashes describe the files before any run-time replacement, so a
     report that declares one is refused: the committed requests declare none."""
     env = report.get("environment")
@@ -297,14 +300,18 @@ def verify_netlist(report: dict, deck: str, *extra_includes: str) -> None:
     for key in REPLACEMENTS:
         if key in env:
             raise ValueError(f"{deck}: environment.{key} replaces part of the committed circuit")
-    expected = {name: sha256((TB_DIR / name).read_bytes()).hexdigest()
-                for name in (deck, DUT_COPY, *extra_includes)}
-    if env.get("netlist_sha256") != expected[deck]:
+    body_sha = sha256((TB_DIR / deck).read_bytes()).hexdigest()
+    if env.get("netlist_sha256") != body_sha:
         raise ValueError(f"{deck}: missing or mismatched environment.netlist_sha256")
 
     closure = env.get("netlist_closure")
     if not isinstance(closure, list):
         raise ValueError(f"{deck}: missing or invalid environment.netlist_closure")
+    if dut_sha is None:
+        dut_sha = sha256((TB_DIR / DUT_COPY).read_bytes()).hexdigest()
+    expected = {deck: body_sha, DUT_COPY: dut_sha}
+    for name in extra_includes:
+        expected[name] = sha256((TB_DIR / name).read_bytes()).hexdigest()
     for name, digest in expected.items():
         hashes = [
             entry.get("sha256")
@@ -315,6 +322,7 @@ def verify_netlist(report: dict, deck: str, *extra_includes: str) -> None:
         ]
         if hashes != [digest]:
             raise ValueError(f"{deck}: missing, ambiguous or mismatched netlist closure entry for {name}")
+    return dut_sha
 
 
 def index_report(tag: str, corners, expected: list[str]) -> dict:
@@ -341,6 +349,7 @@ def fold(reports) -> dict:
     by_variant = variants(bounds)
     decks = {deck_name(tag): tag for tag in by_variant}
     by_tag: dict[str, dict] = {}
+    dut_sha = None
     for rep in reports:
         rep = rep if isinstance(rep, dict) else json.loads(Path(rep).read_text())
         netlist = rep.get("netlist")
@@ -351,7 +360,7 @@ def fold(reports) -> dict:
             raise ValueError(f"report is not a write-pulse variant: {netlist}")
         if tag in by_tag:
             raise ValueError(f"{tag} appears in more than one report")
-        verify_netlist(rep, deck)
+        dut_sha = verify_netlist(rep, deck, dut_sha)
         by_tag[tag] = index_report(tag, rep["corners"], by_variant[tag][1])
     out = {}
     for label, clocks in bounds.items():

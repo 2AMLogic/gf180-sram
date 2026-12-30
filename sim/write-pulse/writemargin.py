@@ -275,7 +275,7 @@ def grade(corner: dict, high: float, low: float) -> dict:
 
 
 def verify(report: dict, deck: str) -> None:
-    wp.verify_netlist(report, deck, ROW_DUT)
+    wp.verify_netlist(report, deck, extra_includes=(ROW_DUT,))
     revision = (HERE.parent / "lib" / "pdk_pin.txt").read_text().strip()
     if revision not in MODEL_SHA256:
         raise ValueError(f"{deck}: no model digest for pinned open_pdks {revision}")
