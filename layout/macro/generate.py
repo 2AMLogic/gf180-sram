@@ -146,12 +146,12 @@ def snap(v: float) -> float:
     return round(round(v / 0.005) * 0.005, 3)
 
 
-def riser_gap(pts: dict[str, list[float]]) -> float:
+def riser_gap(pts: dict[str, dict[str, float]]) -> float:
     """Smallest x distance between two risers on different nets (``pts``: net ->
-    riser x). Only neighbours in x order are scored: the closest pair on
+    {source block: riser x}). Only neighbours in x order are scored: the closest pair on
     different nets has a net transition between its endpoints, and an adjacent
     transition is never farther apart than that pair."""
-    flat = sorted((x, n) for n, xs in pts.items() for x in xs)
+    flat = sorted((x, n) for n, xs in pts.items() for x in xs.values())
     return min(abs(a[0] - b[0]) for a, b in itertools.pairwise(flat) if a[1] != b[1])
 
 
@@ -428,7 +428,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     for step in range(0, 800):
         dx = step * 0.005
         pts, _, _ = top_xs(dx)
-        gap = riser_gap({n: list(xs.values()) for n, xs in pts.items()})
+        gap = riser_gap(pts)
         if best is None or gap > best[0] + 1e-9:
             best = (gap, dx)
     gap, dx_c = best
