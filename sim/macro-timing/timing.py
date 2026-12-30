@@ -84,14 +84,15 @@ from klt_bench import (  # noqa: E402
     base_request,
     corner_units,
     grade_ops_corner,
+    grade_ops_words,
     index_corners,
     level,
     matrix_keys,
     measurement_values,
     pwl,
     q_probes,
-    read_word,
     report_label,
+    word_row,
 )
 from record_markdown import (  # noqa: E402
     CLKQ_HEAD,
@@ -659,16 +660,6 @@ def _vals(corner) -> dict:
     return {m["name"]: m for m in corner.get("measurements") or []}
 
 
-def verdict_word(vals, k, expect, vdd) -> str:
-    """Grade cycle `k`'s Q word. Any unmeasured bit makes it OPEN.
-    A fully measured word passes only if every bit is defined and the word
-    matches `expect`."""
-    word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}") for b in range(32)], vdd)
-    if unmeasured:
-        return OPEN
-    return PASS if not undefined and word == expect else FAIL
-
-
 def _crossing_series(measurement) -> tuple[list[tuple[float, str]], bool]:
     """Return observed crossings and whether KLT returned the full series."""
     xs = measurement.get("crossings") or {}
@@ -920,14 +911,18 @@ def grade_arc(corner, dk) -> dict:
     """
     vdd = corner["supply_v"]["vvdd"]
     vals = measurement_values(corner)
+
+    def word_status(k):
+        return grade_ops_words([word_row(vals, k, dk.ops[k][6], vdd)])["status"]
+
     maps, pre_bad = {}, 0
     for t in dk.trials:
         cells = maps.setdefault((t["sig"], t["mode"], t["kind"]), {})
-        pre_ok = all(verdict_word(vals, k, dk.ops[k][6], vdd) == PASS for k in t["pre"])
+        pre_ok = all(word_status(k) == PASS for k in t["pre"])
         pre_bad += not pre_ok
         if t["bit_offs"] is None:
             k = t["result"]
-            cells[t["off"]] = verdict_word(vals, k, dk.ops[k][6], vdd) if pre_ok else OPEN
+            cells[t["off"]] = word_status(k) if pre_ok else OPEN
             continue
         expected_level = "high" if t["reads"] else "low"
         for b, off in enumerate(t["bit_offs"]):
