@@ -79,6 +79,7 @@ from layout.common import (  # noqa: E402
     L_METAL3_LBL,
     L_VIA2,
     ROOT,
+    iter_cell_texts,
     load_module,
     nm,
     register_layer,
@@ -164,11 +165,9 @@ Labels = dict[tuple[int, int], dict[str, list[tuple[float, float]]]]
 
 def source_labels(src: kdb.Layout, top: kdb.Cell) -> Labels:
     out: Labels = {}
-    for li in src.layer_indexes():
-        info = src.get_info(li)
-        for s in top.shapes(li).each(kdb.Shapes.STexts):
-            names = out.setdefault((info.layer, info.datatype), {})
-            names.setdefault(s.text.string, []).append((s.text.x * src.dbu, s.text.y * src.dbu))
+    for layer_pair, text in iter_cell_texts(src, top):
+        names = out.setdefault(layer_pair, {})
+        names.setdefault(text.string, []).append((text.x * src.dbu, text.y * src.dbu))
     return out
 
 
