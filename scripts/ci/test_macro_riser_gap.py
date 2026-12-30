@@ -46,10 +46,15 @@ if HAS_KLAYOUT:
     gen = common.load_module("_sram_macro_generate_test", GENERATOR)
 
 
-def all_pairs(pts: dict[str, list[float]]) -> float:
+def all_pairs(pts: dict[str, dict[str, float]]) -> float:
     """The scan ``riser_gap`` replaced: every pair of risers on different nets."""
-    flat = [(x, n) for n, xs in pts.items() for x in xs]
+    flat = [(x, n) for n, xs in pts.items() for x in xs.values()]
     return min(abs(a[0] - b[0]) for i, a in enumerate(flat) for b in flat[i + 1:] if a[1] != b[1])
+
+
+def keyed(*xs: float) -> dict[str, float]:
+    """One net's risers, keyed by source block as ``top_xs`` returns them."""
+    return dict(zip(("ctrl", "strip", "col_decode"), xs, strict=False))
 
 
 def _grid(rng: random.Random) -> float:
@@ -65,29 +70,29 @@ def _scattered(rng: random.Random) -> float:
 @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed (layout/macro/generate.py imports it)")
 class TestRiserGap(unittest.TestCase):
     def test_scores_the_closest_risers_on_different_nets(self):
-        pts = {"aq0": [10.0, 12.0], "aqb0": [11.0, 15.0]}
+        pts = {"aq0": keyed(10.0, 12.0), "aqb0": keyed(11.0, 15.0)}
         self.assertEqual(gen.riser_gap(pts), 1.0)
 
     def test_same_net_run_closer_than_any_scored_gap(self):
         # aq0's three risers are 0.125 apart; the closest different-net pair is
         # aq0 (10.25) to aqb0 (10.5). The same-net neighbours must not be scored.
-        pts = {"aq0": [10.0, 10.125, 10.25], "aqb0": [10.5], "wl_en": [11.0]}
+        pts = {"aq0": keyed(10.0, 10.125, 10.25), "aqb0": keyed(10.5), "wl_en": keyed(11.0)}
         self.assertEqual(gen.riser_gap(pts), 0.25)
         self.assertEqual(gen.riser_gap(pts), all_pairs(pts))
 
     def test_coincident_risers_on_different_nets_score_zero(self):
-        pts = {"aq0": [10.0, 12.0, 12.0], "aqb0": [12.0, 13.0], "wl_en": [10.0]}
+        pts = {"aq0": keyed(10.0, 12.0, 12.0), "aqb0": keyed(12.0, 13.0), "wl_en": keyed(10.0)}
         self.assertEqual(gen.riser_gap(pts), 0.0)
 
     def test_nearest_risers_in_x_order_not_in_net_order(self):
         # In pts order the neighbours are (aq0 1.0, aq0 4.0), (aq0 4.0, aqb0 2.0),
         # (aqb0 2.0, aqb0 5.0): an unsorted adjacent scan would score 2.0.
-        pts = {"aq0": [1.0, 4.0], "aqb0": [2.0, 5.0]}
+        pts = {"aq0": keyed(1.0, 4.0), "aqb0": keyed(2.0, 5.0)}
         self.assertEqual(gen.riser_gap(pts), 1.0)
         self.assertEqual(gen.riser_gap(pts), all_pairs(pts))
 
     def test_equal_gaps_between_three_nets(self):
-        pts = {"aq0": [0.0, 1.0], "aqb0": [0.5], "wl_en": [1.5]}
+        pts = {"aq0": keyed(0.0, 1.0), "aqb0": keyed(0.5), "wl_en": keyed(1.5)}
         self.assertEqual(gen.riser_gap(pts), 0.5)
 
     def test_matches_the_all_pairs_scan_on_seeded_random_inputs(self):
@@ -96,7 +101,7 @@ class TestRiserGap(unittest.TestCase):
         for case in range(3000):
             nets = [f"n{i}" for i in range(rng.randint(2, 17))]
             draw = _grid if case % 2 else _scattered
-            pts = {n: [draw(rng) for _ in range(rng.randint(1, 3))] for n in nets}
+            pts = {n: keyed(*(draw(rng) for _ in range(rng.randint(1, 3)))) for n in nets}
             with self.subTest(case=case):
                 gap = gen.riser_gap(pts)
                 self.assertEqual(gap, all_pairs(pts))
