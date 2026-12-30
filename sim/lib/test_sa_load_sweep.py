@@ -75,6 +75,14 @@ def nine_corner_evidence(folder):
     return folder
 
 
+def fabricate_run(evidence, stage, output):
+    """A finished live run of `evidence`: each arm's request and run directory."""
+    for arm, (request, base, report) in sweep.materialize(evidence, stage).items():
+        (stage / arm / f"{arm}.json").write_text(json.dumps(request, indent=2) + "\n")
+        shutil.copytree(base, output / arm)
+        (output / arm / "report.json").write_text(report)
+
+
 class LoadSweepTest(unittest.TestCase):
     def test_four_arms_share_strobe_and_only_load_the_selected_pair(self):
         deck = sweep.da.compose_deck((BENCH / "tb_sa_offset.spice").read_text())
@@ -123,6 +131,22 @@ class LoadSweepTest(unittest.TestCase):
             (kept / "inputs.json").write_text(json.dumps(inputs))
             with self.assertRaisesRegex(ValueError, "log belongs to a different deck"):
                 list(sweep.replay(kept))
+
+    def test_only_the_live_build_writes_json(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            staged = sweep.materialize(EVIDENCE, root / "replay")
+            self.assertEqual(list((root / "replay").rglob("*.json")), [])
+            for arm, (request, base, _) in staged.items():
+                for m in request["x_gf180_sram_adapter"]["units"]:
+                    for name in ("corner.inc", "stdout.bin"):
+                        self.assertTrue((base / m["id"] / name).is_file(), (arm, name))
+
+            sweep.build(root / "live", ["tt:25:3.30"])
+            for arm in sweep.ARMS:
+                path = root / "live" / arm / f"{arm}.json"
+                meta = json.loads(path.read_text())["x_gf180_sram_adapter"]
+                self.assertEqual(meta["corners"], [sweep.NOMINAL])
 
     def test_nominal_evidence_replays_and_binds_the_log_to_its_arm(self):
         result = subprocess.check_output(
@@ -259,9 +283,7 @@ class LoadSweepTest(unittest.TestCase):
     def test_collect_keeps_what_replay_needs(self):
         with TemporaryDirectory() as scratch:
             root = Path(scratch)
-            pairs = sweep.materialize(EVIDENCE, root / "stage")
-            for arm, (_, base) in pairs.items():
-                shutil.copytree(base, root / "out" / arm)
+            fabricate_run(EVIDENCE, root / "stage", root / "out")
             kept = root / "kept"
             read_log = sweep.da._read_log
             streamed = []
@@ -372,15 +394,14 @@ class LoadSweepTest(unittest.TestCase):
             root = Path(scratch)
             stage = root / "stage"
             output = root / "out"
-            nominal = sweep.materialize(EVIDENCE, root / "nominal")
-            pairs = sweep.materialize(NINE, stage)
-            pairs["shipped"] = nominal["shipped"]
+            fabricate_run(NINE, stage, output)
+            fabricate_run(EVIDENCE, root / "nominal", root / "nominal-out")
             shutil.copyfile(
                 root / "nominal" / "shipped" / "shipped.json",
                 stage / "shipped" / "shipped.json",
             )
-            for arm, (_, base) in pairs.items():
-                shutil.copytree(base, output / arm)
+            shutil.rmtree(output / "shipped")
+            shutil.copytree(root / "nominal-out" / "shipped", output / "shipped")
 
             kept = root / "kept"
             with self.assertRaisesRegex(ValueError, "arms ran at different corners"):
@@ -390,9 +411,7 @@ class LoadSweepTest(unittest.TestCase):
     def test_collect_refuses_an_unrecorded_run(self):
         with TemporaryDirectory() as scratch:
             root = Path(scratch)
-            pairs = sweep.materialize(EVIDENCE, root / "stage")
-            for arm, (_, base) in pairs.items():
-                shutil.copytree(base, root / "out" / arm)
+            fabricate_run(EVIDENCE, root / "stage", root / "out")
             report = root / "out" / "shipped" / "report.json"
             data = json.loads(report.read_text())
             data["units"][0]["status"] = "error"

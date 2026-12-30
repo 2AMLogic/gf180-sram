@@ -9,7 +9,6 @@ import io
 import json
 import math
 import re
-import shutil
 import sys
 from functools import partial
 from itertools import groupby
@@ -141,10 +140,9 @@ def input_root(pins):
 
 
 def build_arm(stage, arm, specs, repo_root=da.REPO_ROOT):
-    directory = stage / arm
-    request = tc.build_request(
+    return tc.build_request(
         FAMILY,
-        directory,
+        stage / arm,
         specs,
         tc.parse_levels(LEVELS),
         n=0,
@@ -155,13 +153,13 @@ def build_arm(stage, arm, specs, repo_root=da.REPO_ROOT):
         deck_variant=partial(variant, arm=arm),
         repo_root=repo_root,
     )
-    (directory / f"{arm}.json").write_text(json.dumps(request, indent=2) + "\n")
-    return request
 
 
 def build(stage, specs):
     for arm in ARMS:
-        build_arm(stage, arm, specs)
+        request = build_arm(stage, arm, specs)
+        path = stage / arm / f"{arm}.json"
+        path.write_text(json.dumps(request, indent=2) + "\n")
 
 
 def evidence_specs(evidence):
@@ -273,7 +271,7 @@ def bind_logs(evidence, arm, meta, base):
 def materialize(evidence, stage):
     """Stage each arm's run as its request pinned it and write the recorded streams.
 
-    Returns `{arm: (request, run directory)}`. The log's canonical hash uses
+    Returns `{arm: (request, run directory, retained report text)}`. The log's canonical hash uses
     the same literal $PDK_ROOT as the staged include; the executed hash
     in each row identifies the raw bytes of the original run for audit.
     """
@@ -288,7 +286,7 @@ def materialize(evidence, stage):
         raise ValueError("missing or unexpected recorded PDK identity")
     specs = evidence_specs(evidence)
     root = input_root(inputs["sha256"])
-    pairs = {}
+    staged = {}
     for arm in ARMS:
         request = build_arm(stage, arm, specs, repo_root=root)
         base = stage / arm / "units"
@@ -296,17 +294,17 @@ def materialize(evidence, stage):
         if inputs["sha256"] != request_pins(meta):
             raise ValueError(f"{arm}: staged inputs differ from the recorded run")
         bind_logs(evidence, arm, meta, base)
-        shutil.copyfile(evidence / arm / "report.json", base / "report.json")
-        pairs[arm] = (request, base)
-    return pairs
+        report = (evidence / arm / "report.json").read_text()
+        staged[arm] = (request, base, report)
+    return staged
 
 
 def replay(evidence):
     """Recreate the reader's inputs from the recorded hashes and ngspice lines."""
     with TemporaryDirectory() as scratch:
-        pairs = materialize(evidence, Path(scratch))
-        for arm, (request, base) in pairs.items():
-            report = json.loads((base / "report.json").read_text())
+        staged = materialize(evidence, Path(scratch))
+        for arm, (request, base, text) in staged.items():
+            report = json.loads(text)
             specs = request_specs(request)
             yield from reduce_arm(request, report, base, arm, specs).samples
 
