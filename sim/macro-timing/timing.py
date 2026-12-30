@@ -1274,10 +1274,12 @@ def source_lines(decks, graded) -> list[str]:
     """Per deck, every report with the corners it supplies, then the corners
     no report has values for, grouped by the latest attempt's diagnostic. A
     deck whose every corner was collected says `none` in that column.
-    `graded` is `record_markdown`'s rows, one per deck in `decks` order: a
-    corner named in its `errs` was not collected, for that diagnostic."""
+    `graded` is `record_markdown`'s rows; each entry's deck name looks up its
+    reports in `decks`, and the output follows `graded` order. A corner named
+    in its `errs` was not collected, for that diagnostic."""
     rows = ["| Deck | Report | Corners read from it | Not collected |", "|---|---|---|---|"]
-    for (name, (_, _, srcs, picked)), (_, _, corner_rows, errs) in zip(decks.items(), graded):
+    for name, _, corner_rows, errs in graded:
+        _, _, srcs, picked = decks[name]
         got, lost = [[] for _ in srcs], {}
         for cid in corner_rows:
             (lost.setdefault(errs[cid], []) if cid in errs else got[picked[cid][0]]).append(cid)
