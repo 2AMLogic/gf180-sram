@@ -105,7 +105,6 @@ POLY_EXT = 0.24  # PL.4 (0.22) + 0.02: poly past COMP
 POLY_PAD_COMP = 0.10  # PL.5a_LV: field poly pad to COMP
 IMP_ENC_GATE = bitcell.IMP_ENC_GATE  # 0.23 NP.5a / PP.5a
 IMP_ENC_COMP = bitcell.IMP_ENC_COMP  # 0.16 NP.5b / PP.5b
-IMP_SPACE = bitcell.IMP_SPACE  # 0.25 between Nplus and Pplus
 NW_ENC_PCOMP = bitcell.NW_ENC_PCOMP  # 0.45, DF.4c_LV (0.43) + 0.02
 NW_ENC_NCOMP = bitcell.NW_ENC_NCOMP  # 0.20, DF.4d_LV (0.12) + 0.08
 RAIL_H = 0.40  # Metal1 supply rail (>= 0.34, contact enclosure 0.09)
