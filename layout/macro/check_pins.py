@@ -22,6 +22,7 @@ Needs the ``klayout`` module (``uv run --with klayout python3 ...``).
 import os
 import re
 import sys
+from collections import Counter
 
 import klayout.db as kdb
 
@@ -52,10 +53,11 @@ def main() -> int:
                                s.text.x * ly.dbu, s.text.y * ly.dbu, c.name))
     want = expected()
     errors = []
-    names = [l[0] for l in labels]
-    missing = [p for p in want if p not in names]
-    extra = sorted({n for n in names if n not in want})
-    dup = sorted({n for n in names if names.count(n) > 1})
+    wanted = set(want)
+    counts = Counter(l[0] for l in labels)
+    missing = [p for p in want if p not in counts]
+    extra = sorted(n for n in counts if n not in wanted)
+    dup = sorted(n for n, k in counts.items() if k > 1)
     if missing:
         errors.append(f"missing pins: {missing}")
     if extra:
@@ -68,7 +70,7 @@ def main() -> int:
 
     xs = {}
     for name, lp, x, y, _ in labels:
-        if name not in want:
+        if name not in wanted:
             continue
         supply = name in ("VDD", "VSS")
         want_lbl, want_mtl = ((42, 10), (42, 0)) if supply else ((36, 10), (36, 0))

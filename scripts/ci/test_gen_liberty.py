@@ -671,7 +671,7 @@ class ClkPairTest(Scratch):
     def test_the_checker_refuses_a_pair_graded_fail_or_never_run(self):
         out = self.gen()
         report = coverage(out)
-        pulse = cl.record_tables(PULSE)
+        pulse = cl.record_tables(PULSE.read_text())
         pairs = cl.pair_record(PAIR)
 
         def checked(cid: str, high: str, low: str) -> list[str]:
@@ -1037,8 +1037,8 @@ class GeneratorTest(Scratch):
                 self.assertEqual((rc, said), want)
                 self.assertEqual(len(parses), 1)
                 self.assertEqual(
-                    [str(c.args[0]) for c in validated.call_args_list],
-                    list(records.values()),
+                    [c.args[0] for c in validated.call_args_list],
+                    [Path(p).read_text() for p in records.values()],
                 )
                 self.assertEqual(runs, [(records, generated)] * 2)
 
@@ -1177,7 +1177,7 @@ class GeneratorTest(Scratch):
         transition record -- never to a delay cell, and the Liberty file
         carries them on the read-mode Q arc at the delay tables' indexes."""
         out = self.gen()
-        record = cl.record_tables(SLEW)
+        record = cl.record_tables(SLEW.read_text())
         report = coverage(out)
         self.assertEqual(report["characterization"]["transition_threshold"], "10 % and 90 % of the corner's own VDD, the same Q bit's own edge in one read")
         self.assertEqual(report["characterization"]["written_end"]["transition"], "largest 10-90 % transition, slowest bit and read")
@@ -1240,7 +1240,7 @@ class GeneratorTest(Scratch):
         """Collection can pass even when the grader finds bad edges. Keep the
         collection summary intact and require coverage of the actual grade."""
         cid = "ff_-40c_2.97v"
-        row = cl.record_tables(SLEW)["clkq_slew_c20"]["rows"][cid]
+        row = cl.record_tables(SLEW.read_text())["clkq_slew_c20"]["rows"][cid]
         text = "| " + " | ".join(row) + " |"
         clean = "| 160/160 | 0 | 0 | 0 | PASS |"
         self.assertTrue(text.endswith(clean), text)
@@ -1264,7 +1264,7 @@ class GeneratorTest(Scratch):
     def test_short_paired_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
         cid = "ss_25c_3.30v"
         deck = "clkq_slew_c20"
-        row = cl.record_tables(SLEW)[deck]["rows"][cid]
+        row = cl.record_tables(SLEW.read_text())[deck]["rows"][cid]
         text = "| " + " | ".join(row) + " |"
         for count in ("159/159", "0/0"):
             with self.subTest(count=count):
@@ -1282,7 +1282,7 @@ class GeneratorTest(Scratch):
     def test_malformed_transition_spans_omit_the_corner(self):
         cid = "tt_25c_3.30v"
         for deck in gl.SLEW_DECKS:
-            row = cl.record_tables(SLEW)[deck]["rows"][cid]
+            row = cl.record_tables(SLEW.read_text())[deck]["rows"][cid]
             text = "| " + " | ".join(row) + " |"
             for column in (2, 3):
                 for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
@@ -1391,7 +1391,10 @@ class GeneratorTest(Scratch):
                 cl, "record_tables", wraps=cl.record_tables
             ) as parsed:
                 result = cli(cl, "--out-dir", out, "--fresh")
-            self.assertEqual([c.args[0] for c in parsed.call_args_list], [*records, CAP, PAIR])
+            self.assertEqual(
+                [c.args[0] for c in parsed.call_args_list],
+                [p.read_text() for p in (*records, CAP, PAIR)],
+            )
             return result
 
         timing, slew = TIMING.read_text(), SLEW.read_text()
@@ -1453,7 +1456,7 @@ class GeneratorTest(Scratch):
         # campaign's incomplete 20 fF delay table. Neither is authoritative
         # for those decks when the other record is selected.
         cid = "ff_-40c_2.97v"
-        row = "| " + " | ".join(cl.record_tables(SLEW)["clkq_slew_c20"]["rows"][cid]) + " |"
+        row = "| " + " | ".join(cl.record_tables(SLEW.read_text())["clkq_slew_c20"]["rows"][cid]) + " |"
         bad_slew = self.rewritten(mixed, [(row, row.replace("160/160", "159/160"))])
         old_timing = FIRST_TIMING.read_text()
         old_delay = old_timing[
@@ -1498,8 +1501,8 @@ class GeneratorTest(Scratch):
         constraint = next(t for t in entry["tables"] if t["deck"] == ["arc_d"])
         constraint["record_file"] = "slew_record"
         errors = cl.check_traced(
-            entry, cl.record_tables(bad_delay), cl.record_tables(PULSE),
-            cl.record_tables(bad_slew), cl.record_tables(D_ZERO),
+            entry, cl.record_tables(bad_delay.read_text()), cl.record_tables(PULSE.read_text()),
+            cl.record_tables(bad_slew.read_text()), cl.record_tables(D_ZERO.read_text()),
         )
         self.assertEqual(len(errors), 1)
         self.assertIn("cites arc_d in slew_record, which is not the record of that deck", errors[0])
@@ -1579,7 +1582,7 @@ class GeneratorTest(Scratch):
                 omitted = report["omitted"][0]
                 omitted["missing"]["clkq_slew_c100"] = other_reason
                 self.assertEqual(
-                    cl.check_omitted(omitted, cl.record_tables(TIMING), cl.record_tables(mutated)),
+                    cl.check_omitted(omitted, cl.record_tables(TIMING.read_text()), cl.record_tables(mutated.read_text())),
                     [f"{omitted['corner_id']}: omitted for clkq_slew_c100 as absent, but the reason is {other_reason!r}"],
                 )
         self.assert_fails(TIMING, PULSE, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD", slew=TIMING)
@@ -1681,7 +1684,7 @@ class GeneratorTest(Scratch):
         the closed end of that row's cell, cited to that record, and lists
         nothing as unmeasured (issue #840)."""
         report = coverage(self.gen())
-        d_zero = cl.record_tables(D_ZERO)
+        d_zero = cl.record_tables(D_ZERO.read_text())
         for entry in report["shipped"]:
             cid = entry["corner_id"]
             with self.subTest(cid):
@@ -2693,11 +2696,11 @@ class CheckerTest(Scratch):
         shutil.copytree(self.baseline, self.out)
         self.spec, (self.pins, self.directions) = cl.spec_corners(), cl.expected_pins()
         self.timing, self.pulse, self.slew = (
-            cl.record_tables(TIMING),
-            cl.record_tables(PULSE),
-            cl.record_tables(SLEW),
+            cl.record_tables(TIMING.read_text()),
+            cl.record_tables(PULSE.read_text()),
+            cl.record_tables(SLEW.read_text()),
         )
-        self.d_zero = cl.record_tables(D_ZERO)
+        self.d_zero = cl.record_tables(D_ZERO.read_text())
         self.report = coverage(self.out)
         self.entry = next(
             s for s in self.report["shipped"] if s["corner_id"] == "tt_25c_3.30v"
@@ -2792,7 +2795,7 @@ class CheckerTest(Scratch):
         self.assertEqual(traced(other), [f"{cid}: Q rise_transition requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF, got {t['deck']} at {t['index_2']}"])
         text = "| " + " | ".join(row) + " |"
         broken = self.rewritten(SLEW, [(text, text.replace("| 160/160 | 0 | 0 | 0 | PASS |", "| 157/160 | 3 | 0 | 0 | FAIL |"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`"))
-        tables = cl.record_tables(broken)
+        tables = cl.record_tables(broken.read_text())
         errors = traced(self.entry, tables)
         self.assertEqual(len(errors), 2)
         self.assertTrue(all(e.startswith(f"{cid}: Q {table} is written from a row that is not a clean PASS: ") for e, table in zip(errors, ["rise_transition", "fall_transition"])), errors)
@@ -2814,7 +2817,7 @@ class CheckerTest(Scratch):
                         start = self.text.index(f"{table} (clk_to_q)")
                         text = self.text[:start] + self.text[start:].replace(old_values, ", ".join(t["values"]), 1)
                         self.assertEqual(self.errors_for(text, entry), [])
-                        tables = cl.record_tables(SLEW)
+                        tables = cl.record_tables(SLEW.read_text())
                         tables[deck]["rows"][cid][column] = malformed
                         errors = cl.check_traced(entry, self.timing, self.pulse, tables, self.d_zero)
                         self.assertIn(f"{cid}: Q {table}: not an ordered transition span: {malformed!r}", errors)
@@ -2849,7 +2852,7 @@ class CheckerTest(Scratch):
         cited to the record of another deck (issue #840)."""
 
         def unmeasured(entry: dict, d_zero: Path = D_ZERO) -> list[str]:
-            return cl.check_unmeasured(entry, cl.record_tables(d_zero))
+            return cl.check_unmeasured(entry, cl.record_tables(d_zero.read_text()))
 
         fall, rise = d_zero_tables(self.entry)
         dropped = copy.deepcopy(self.entry)
@@ -3713,7 +3716,7 @@ class CheckerTest(Scratch):
                     diagnostics(self.out, timing, PULSE)
                     self.assertEqual((len(asked), len(set(asked))), (rows, rows))
             asked.clear()
-            first, second = cl.record_tables(TIMING), cl.record_tables(TIMING)
+            first, second = cl.record_tables(TIMING.read_text()), cl.record_tables(TIMING.read_text())
             self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
             self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
             self.assertEqual(len(asked), 1)

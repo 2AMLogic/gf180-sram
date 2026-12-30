@@ -69,8 +69,9 @@ class Layer(NamedTuple):
     script: str
 
 
+COMP_DRAWN = (22, 0)
 LAYERS = (
-    Layer("COMP", (22, 0), (22, 4), ("DCF.1b", "DCF.1d"), "fill_comp.rb"),
+    Layer("COMP", COMP_DRAWN, (22, 4), ("DCF.1b", "DCF.1d"), "fill_comp.rb"),
     Layer("Poly2", (30, 0), (30, 4), ("PL.8",), "fill_poly2.rb"),
     Layer("Metal1", (34, 0), (34, 4), ("M1.4",), "fill_metal.rb"),
     Layer("Metal2", (36, 0), (36, 4), ("M2.4",), "fill_metal.rb"),
@@ -124,7 +125,7 @@ KEEP_OUTS = {
         KeepOut("space_to_IND_MK", 3.0, (151, 5), "DCF.12", "grown"),
     ),
     "fill_poly2.rb": (
-        KeepOut("space_to_COMP", 3.2, (22, 0), "DPF.1a, DPF.4", "comp20"),
+        KeepOut("space_to_COMP", 3.2, COMP_DRAWN, "DPF.1a, DPF.4", "comp20"),
         KeepOut("space_to_Poly2", 5.0, "same", "DPF.5", "grown"),
         KeepOut("space_to_Nwell", 1.0, (21, 0), "DPF.6a", "ring"),
         KeepOut("space_to_DNWELL", 2.0, (12, 0), "DPF.6b", "ring"),
@@ -155,7 +156,7 @@ KEEP_OUTS = {
 # The circuit layers a keep-out term names by its GDS number. Every other
 # layer the terms name is a marker, fuse or pad layer that the scripts clear
 # wherever it is drawn.
-CIRCUIT_LAYERS = {(22, 0), (30, 0), (34, 0), (36, 0), (21, 0), (12, 0), (204, 0), (55, 0)}
+CIRCUIT_LAYERS = {COMP_DRAWN, (30, 0), (34, 0), (36, 0), (21, 0), (12, 0), (204, 0), (55, 0)}
 MARKERS = tuple(sorted(
     {term.layer for terms in KEEP_OUTS.values() for term in terms
      if isinstance(term.layer, tuple)} - CIRCUIT_LAYERS
@@ -258,6 +259,11 @@ def measure(gds: str, top_name: str = TOP) -> dict:
     def um2(area_dbu2: int) -> float:
         return round(area_dbu2 * dbu * dbu, 2)
 
+    um10 = dbu_of(COMP20_UM)
+    comp20 = (region(COMP_DRAWN)
+              .sized(um10, 0, 2).sized(0, um10, 2)
+              .sized(-um10, 0, 2).sized(0, -um10, 2))
+
     def cleared_by(term: KeepOut, spec: Layer) -> tuple[kdb.Region, str]:
         """The region one keep-out term clears, and how to name it."""
         if term.layer == "same":
@@ -270,13 +276,11 @@ def measure(gds: str, top_name: str = TOP) -> dict:
             source = term.layer
         if source is None:
             return kdb.Region(), f"{lp(None)} ({term.var}, {term.rule})"
-        shapes, width = region(source), dbu_of(term.um)
+        shapes = comp20 if term.kind == "comp20" else region(source)
+        width = dbu_of(term.um)
         if term.kind == "ring":
             cleared = shapes.sized(width) - shapes.sized(-width)
         else:
-            if term.kind == "comp20":
-                n = dbu_of(COMP20_UM)
-                shapes = shapes.sized(n, 0, 2).sized(0, n, 2).sized(-n, 0, 2).sized(0, -n, 2)
             cleared = shapes.sized(width)
         return cleared, f"{lp(source)} {term.kind} {term.um:g} um ({term.var}, {term.rule})"
 

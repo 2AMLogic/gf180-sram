@@ -143,7 +143,6 @@ from layout.periphery.engine import (  # noqa: E402
     M1_WIDE_SPACE,
     M3,
     NCOLS,
-    NETLIST_DIR,
     NW_ENC_NCOMP,
     RAIL_H,
     SLICE_W,
@@ -159,9 +158,8 @@ from layout.periphery.engine import (  # noqa: E402
     dff_chains,
     draw_rows,
     emit_routes,
-    flatten,
     layout_strip,
-    parse_spice,
+    load_devices,
     route,
     to_cell,
 )
@@ -250,8 +248,7 @@ def _middle_rows(jrb: int, jrt: int, count: int) -> range:
 
 
 def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
-    subs = parse_spice(os.path.join(NETLIST_DIR, "precharge_slice.spice"))
-    devmap = {d.name: d for d in flatten(subs, "precharge_slice")}
+    devmap = load_devices("precharge_slice")
     names = []
     for k in range(4):
         names += [f"MPB{k}", f"MPE{k}", f"MPN{k}"]
@@ -276,8 +273,7 @@ def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
 
 
 def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
-    subs = parse_spice(os.path.join(NETLIST_DIR, "io_slice.spice"))
-    devmap = {d.name: d for d in flatten(subs, "io_slice")}
+    devmap = load_devices("io_slice")
 
     def sa_chains():
         return {

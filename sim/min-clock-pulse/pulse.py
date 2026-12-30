@@ -81,6 +81,7 @@ import hashlib
 import json
 import re
 import sys
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -319,20 +320,14 @@ def fold_axis(statuses: dict, grid: tuple) -> tuple:
     any unmeasured width -> OPEN (the sweep is incomplete at this corner); no
     passing width -> OPEN; smallest passing width == largest grid point ->
     `>= <max grid>` (the grid does not bracket the minimum from above)."""
-    measured = {w: s for w, s in statuses.items() if s != OPEN}
-    if len(measured) != len(statuses):
-        unmeas = sorted(w for w, s in statuses.items() if s == OPEN)
+    unmeas = sorted(w for w, s in statuses.items() if s == OPEN)
+    if unmeas:
         return OPEN, f"unmeasured at {[f'{w:g} ns' for w in unmeas]}"
-    if not measured:
-        return OPEN, "no passing width in the swept grid"
-    passing = sorted(w for w, s in measured.items() if s == PASS)
+    passing = sorted(w for w, s in statuses.items() if s == PASS)
     if not passing:
         return OPEN, "no passing width in the swept grid"
-    w_star = None
-    for w in passing:
-        if all(measured[u] == PASS for u in grid if u > w):
-            w_star = w
-            break
+    last_fail = max((w for w in grid if statuses[w] != PASS), default=float("-inf"))
+    w_star = next((w for w in passing if w > last_fail), None)
     if w_star is None:
         return f">= {max(grid):g} ns", (
             "every passing width has a failing width above it (pass islands);"
@@ -364,11 +359,11 @@ def grade_set(reports) -> int:
     tags are the same under every corner: completeness is therefore a SET
     test against grid_tags(axis) ONCE per axis -- never a count, never per
     corner -- so an on-axis off-grid tag cannot substitute for an omitted
-    grid point (#365, #382); both tag lists are validated before anything
+    grid point (#365, #382); both axes' tags are validated before anything
     folds, so no MIN line precedes an ERROR."""
     by_axis = {}  # corner_id -> {"high": {width: status}, "low": {...}}
-    seen_axes = {"high": [], "low": []}  # axis -> [tags], one append per
-    # report-axis visit (the 10/10 baseline lands on both).
+    seen_axes = {"high": Counter(), "low": Counter()}  # axis -> {tag: count},
+    # one increment per report-axis visit (the 10/10 baseline lands on both).
     corner_ids = None  # every report must carry the same corner-id set
     first_tag = None  # the report corner_ids was seeded from (#403)
     sentinels = 0
@@ -411,12 +406,12 @@ def grade_set(reports) -> int:
         if high == CLK_HIGH_HELD and low == CLK_LOW_HELD:
             axes.append(("low", low))  # the shared baseline is the low axis's 10 ns point
         for axis, width in axes:
-            seen_axes[axis].append(tag)
+            seen_axes[axis][tag] += 1
             for cid, v in verdicts.items():
                 by_axis.setdefault(cid, {"high": {}, "low": {}})[axis][width] = v["status"]
-    # Validation pass: each axis's tag list once, high before low, checked
+    # Validation pass: each axis's tag counts once, high before low, checked
     # before anything folds or prints (#382 AC3). Every report carries the
-    # same corner set (checked above), so one list stands for every corner;
+    # same corner set (checked above), so one tally stands for every corner;
     # the diagnostics keep the first sorted corner id as their attribution.
     # With no corner to fold (no reports, or reports with an empty corners[])
     # there is nothing to validate, as before.
@@ -424,12 +419,12 @@ def grade_set(reports) -> int:
         first_cid = min(by_axis)
         for axis in ("high", "low"):
             seen = seen_axes[axis]
-            seen_set, want = set(seen), set(grid_tags(axis))
-            if seen_set != want:  # set equality, not a distinct count (#382)
+            want = set(grid_tags(axis))
+            if seen.keys() != want:  # set equality, not a distinct count (#382)
                 parts = []
-                if missing := sorted(want - seen_set):
+                if missing := sorted(want - seen.keys()):
                     parts.append(f"missing: {missing}")
-                if unexpected := sorted(seen_set - want):
+                if unexpected := sorted(seen.keys() - want):
                     parts.append(f"unexpected: {unexpected}")
                 # both halves when both are non-empty (the substitution case
                 # has missing and unexpected at once, and the distinct count
@@ -441,7 +436,7 @@ def grade_set(reports) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            repeated = sorted(t for t in set(seen) if seen.count(t) > 1)
+            repeated = sorted(t for t, n in seen.items() if n > 1)
             if repeated:
                 for tag in repeated:
                     print(
@@ -450,7 +445,7 @@ def grade_set(reports) -> int:
                         file=sys.stderr,
                     )
                 return 1
-    # Fold pass: reached only when both tag lists are complete, so every
+    # Fold pass: reached only when both axes' tags are complete, so every
     # corner's axis map holds exactly the grid.
     cells_by_cid = {}
     for cid in sorted(by_axis):

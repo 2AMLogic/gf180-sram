@@ -16,7 +16,8 @@ with no PDK and no klt (skipped when klayout is absent):
 * a layout with no Metal2 drawing layer at all fails every signal pin;
 * a duplicate label left in a child cell fails as a duplicate, as outside the
   top cell and as off its pad and edge: the label scan covers every cell;
-* a label on a layer no pin uses is still an extra: the scan covers every layer.
+* a label on a layer no pin uses is still an extra: the scan covers every layer;
+* a repeated unexpected label is reported both as extra and as duplicated.
 
 Each failing case changes one thing, so the diagnostics are the rule's own.
 
@@ -184,6 +185,13 @@ class CheckPins(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertTrue(out.startswith("FAIL: 1 pin problem(s) in "), out)
         self.assertEqual(diagnostics(out), ["extra labels: ['STRAY']"])
+
+    def test_a_repeated_unexpected_label_fails_as_extra_and_duplicated(self):
+        label = (None, METAL2_LABEL, (0, 10000), "STRAY")
+        rc, out = self.check(stray=[label, label])
+        self.assertEqual(rc, 1)
+        self.assertEqual(diagnostics(out),
+                         ["extra labels: ['STRAY']", "duplicated labels: ['STRAY']"])
 
 
 if __name__ == "__main__":

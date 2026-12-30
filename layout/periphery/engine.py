@@ -8,7 +8,8 @@ build -- an order-dependent hazard the moment two generators share one
 process. It lives here once now, unchanged in behaviour:
 
 * the layer / geometry constants of the 0.65 um routing grid,
-* the SPICE subckt parser and flattener (``parse_spice`` / ``flatten``),
+* the SPICE subckt parser and device-map loader (``parse_spice`` /
+  ``load_devices``),
 * the 3-layer grid A* ``Router`` -- whose A* bound is the per-column
   ``bisect`` Manhattan minimum (the fast bound #299 introduced as
   ``FastRouter``; the naive min-scan version computed the same value and is
@@ -123,7 +124,7 @@ def Y(j: float) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Netlist reader (SPICE subckts -> flat transistor list)
+# Netlist reader (SPICE subckts -> name-keyed transistor map)
 # ---------------------------------------------------------------------------
 @dataclass
 class Dev:
@@ -183,8 +184,11 @@ def parse_spice(path: str) -> dict[str, Subckt]:
     return subs
 
 
-def flatten(subs: dict[str, Subckt], top: str) -> list[Dev]:
-    devs: list[Dev] = []
+def load_devices(top: str) -> dict[str, Dev]:
+    """Flatten ``design/netlist/<top>.spice`` below subckt ``top``, keyed by
+    hierarchical device name in netlist walk order."""
+    subs = parse_spice(os.path.join(NETLIST_DIR, f"{top}.spice"))
+    devs: dict[str, Dev] = {}
 
     def walk(name: str, path: str, netmap: dict[str, str]) -> None:
         sub = subs[name]
@@ -195,12 +199,11 @@ def flatten(subs: dict[str, Subckt], top: str) -> list[Dev]:
             return f"{path}{n}" if path else n
 
         for (dn, d, g, s, b, model, w, l) in sub.mos:
-            devs.append(
-                Dev(
-                    name=f"{path}{dn}",
-                    kind="N" if model.startswith("nfet") else "P",
-                    w=w, l=l, d=net(d), g=net(g), s=net(s),
-                )
+            name = f"{path}{dn}"
+            devs[name] = Dev(
+                name=name,
+                kind="N" if model.startswith("nfet") else "P",
+                w=w, l=l, d=net(d), g=net(g), s=net(s),
             )
         for (iname, nets, sname) in sub.insts:
             child = subs[sname]
@@ -566,12 +569,15 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
         jb0 = max(jb0, jrb + int(math.ceil((0.88 + wb) / G - 1e-9)))
     jrt = jb0 + 2
     ctx.rails[jrt] = SUPPLY[kind_b]
+    # one poly pad row for every common gate of the strip: midway between the
+    # highest side-A pad and the lowest side-B pad (used only with both sides)
+    common_pad = (max_a_pad + jb0 - max_rel_b) // 2
 
-    gates = []  # (side, Placed, chain index, comp ybot, ytop, pad row)
+    gates = []  # (side, Placed, comp ybot, ytop, pad row)
     for side, kind, j0, chains in (("A", kind_a, ja0, placed[kind_a]), ("B", kind_b, jb0, placed[kind_b])):
         sup = SUPPLY[kind]
         rail_row = jrb if side == "A" else jrt
-        for ci, ch in enumerate(chains):
+        for ch in chains:
             # contact columns
             cols: dict[int, dict] = {}
             for p in ch:
@@ -592,7 +598,7 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                 ctx.box(L_COMP, X(p.cl) - COMP_HALF, yb, X(p.cr) + COMP_HALF, yt)
                 pr = relpad(w)
                 pad = j0 + pr if side == "A" else j0 - pr
-                gates.append((side, p, ci, round(yb, 3), round(yt, 3), pad))
+                gates.append((side, p, round(yb, 3), round(yt, 3), pad))
             for col, e in cols.items():
                 net, nrows = e["net"], e["n"]
                 rows = [j0 + i for i in range(nrows)] if side == "A" else [j0 - i for i in range(nrows)]
@@ -611,15 +617,15 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                 if net not in ("VDD", "VSS"):
                     ctx.term(net, [(M1, col, r) for r in range(lo, hi + 1)])
     for side, kind in (("A", kind_a), ("B", kind_b)):
-        ext = [(g[3], g[4]) for g in gates if g[0] == side]
+        ext = [(g[2], g[3]) for g in gates if g[0] == side]
         if ext:
             rail_y = Y(jrb) if side == "A" else Y(jrt)
             ctx.rows.append((kind, side, min(e[0] for e in ext), max(e[1] for e in ext), rail_y))
 
     # ---- gates -----------------------------------------------------
     by_col: dict[int, dict] = defaultdict(dict)
-    for (side, p, ci, yb, yt, pad) in gates:
-        by_col[p.cg][side] = (p, ci, yb, yt, pad)
+    for (side, p, yb, yt, pad) in gates:
+        by_col[p.cg][side] = (p, yb, yt, pad)
 
     def gate_pad(xg, jg, net):
         ctx.box(L_POLY2, xg - HPAD, Y(jg) - HPAD, xg + HPAD, Y(jg) + HPAD)
@@ -640,9 +646,9 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                     grp = ch[i:j + 1]
                     side = "A" if kind == kind_a else "B"
                     infos = [by_col[p.cg][side] for p in grp]
-                    pad = max(i_[4] for i_ in infos) if side == "A" else min(i_[4] for i_ in infos)
+                    pad = max(i_[3] for i_ in infos) if side == "A" else min(i_[3] for i_ in infos)
                     xs = [X(p.cg) for p in grp]
-                    for (p, (_, _, yb, yt, _)) in zip(grp, infos):
+                    for (p, yb, yt, _) in infos:
                         hg = hgate(p.dev)
                         if side == "A":
                             ctx.box(L_POLY2, X(p.cg) - hg, yb - POLY_EXT, X(p.cg) + hg, Y(pad) + HGATE)
@@ -653,28 +659,25 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                     for p in grp:
                         by_col[p.cg].pop(side, None)
                     i = j + 1
-    pads_a = [g[5] for g in gates if g[0] == "A"]
-    pads_b = [g[5] for g in gates if g[0] == "B"]
     for col, sides in sorted(by_col.items()):
         a = sides.get("A")
         b = sides.get("B")
         if a and b and a[0].dev.g == b[0].dev.g:
-            pa, pb = a[4], b[4]
-            jc = (max(pads_a) + min(pads_b)) // 2
-            assert pa <= jc <= pb, f"{strip.name}: no common-gate pad row for col {col}"
+            pa, pb = a[3], b[3]
+            assert pa <= common_pad <= pb, f"{strip.name}: no common-gate pad row for col {col}"
             xg = X(col)
             hg = hgate(a[0].dev)
-            ctx.box(L_POLY2, xg - hg, a[2] - POLY_EXT, xg + hg, b[3] + POLY_EXT)
-            gate_pad(xg, jc, a[0].dev.g)
+            ctx.box(L_POLY2, xg - hg, a[1] - POLY_EXT, xg + hg, b[2] + POLY_EXT)
+            gate_pad(xg, common_pad, a[0].dev.g)
             continue
         if a:
-            p, _, yb, yt, pad = a
+            p, yb, yt, pad = a
             xg = X(col)
             hg = hgate(p.dev)
             ctx.box(L_POLY2, xg - hg, yb - POLY_EXT, xg + hg, Y(pad) + HGATE)
             gate_pad(xg, pad, p.dev.g)
         if b:
-            p, _, yb, yt, pad = b
+            p, yb, yt, pad = b
             xg = X(col)
             hg = hgate(p.dev)
             ctx.box(L_POLY2, xg - hg, Y(pad) - HGATE, xg + hg, yt + POLY_EXT)
@@ -685,13 +688,14 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
 # ---------------------------------------------------------------------------
 # Ports: bottom pins
 # ---------------------------------------------------------------------------
-def add_bottom_pin(ctx: Ctx, net: str, col: int, jend: int = 2) -> None:
+def add_bottom_pin(ctx: Ctx, net: str, col: int) -> None:
+    end_row = 2
     x = X(col)
-    rect = (x - HWIRE, 0.0, x + HWIRE, Y(jend) + HWIRE)
+    rect = (x - HWIRE, 0.0, x + HWIRE, Y(end_row) + HWIRE)
     ctx.box(L_METAL2, *rect)
     ctx.router.add_obstacle(M2, rect, net, M1_WIDE_SPACE)
-    ctx.term(net, [(M2, col, jend)])
-    ctx.labels.append((L_METAL2_LBL, net, x, 0.5 * Y(jend)))
+    ctx.term(net, [(M2, col, end_row)])
+    ctx.labels.append((L_METAL2_LBL, net, x, 0.5 * Y(end_row)))
 
 
 # ---------------------------------------------------------------------------

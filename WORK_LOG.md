@@ -13,6 +13,93 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **PR #1295**: Derive the common poly pad row from existing strip bounds
+- **PR #1311**: refactor(layout): keep routing channel counts on control strip rows
+- **PR #1312**: layout: derive supply strap rows from Plan.rails
+- **PR #1286**: Sort macro LVS top-cell labels once
+- **PR #1246**: sim: write-pulse evidence backs the offered CLK clocks (54/54 corner-clock rows)
+- **PR #1316**: Reuse the validated timing summary when Liberty delay and slew share a record
+- **PR #1313**: test: compare committed 20 fF control request with its generator
+- **PR #1260**: Share read-path summaries between check-klt and path-table
+- **PR #1300**: Use access_power.op_index directly in the sense-latch polarity experiment
+- **PR #1271**: refactor: simplify layout report path prefixes
+- **PR #1277**: Reuse the periphery router's search tree when emitting route nodes
+- **PR #1287**: Group macro timing Sources rows in one corner pass per deck
+- **PR #1309**: Use fnmatch.filter directly in the evidence document selector
+- **PR #1274**: refactor(views): format antenna statements once per signal pin
+- **PR #1291**: Use the shared mismatch-off manifest when reducing sense-amp load sweeps
+- **PR #1270**: route check: build the via-coordinate set once per signal path
+- **PR #1280**: Render the macro bench clock directly from per-pulse timing
+- **PR #1242**: Use one report-writing path for host-klt curated DRC
+- **PR #1283**: Use the shared macro pin order for pin-capacitance decks
+- **PR #1231**: Share missing-deck explanations in the Liberty generator
+- **PR #1289**: Share WL0 segment parsing between the wordline generators
+- **PR #1282**: Share OpenSTA Q path reports between delay and slew checks
+- **PR #1288**: Select the first OpenSTA report line by check kind
+- **PR #1203**: Share SNM sweep grading between the CLI and deck adapter
+- **PR #1276**: Reuse the shared Metal2 strap helper in column slices
+- **PR #1275**: Share the repo-copy lookup between artifact storage and manifest CI
+- **PR #1269**: Drop unused rail-row bookkeeping from the row-path generator
+- **PR #1284**: Return range directly from _middle_rows in the column layout generator
+- **PR #1272**: Remove unused Monte Carlo summary fields
+- **PR #1252**: Read the minimum-width table once per clock-pattern generation run
+- **PR #1234**: Share Monte Carlo command diagnostics and exit status
+- **PR #1218**: Use the declared GF180 include paths in deck-mode requests
+- **PR #1255**: refactor(views): require the collected maps in Liberty coverage_report
+- **PR #1210**: Share explicit corner serialization across simulation requests
+- **PR #1248**: Return the top rail row from periphery strip placement
+- **PR #1244**: Read the T1 klt pin once in layout/reports/generate.sh
+- **PR #1238**: Read the CLK pair record once during Liberty validation
+- **PR #1226**: Reuse want_count for the intact macro LVS net check
+- **PR #1240**: Reuse probed routing regions when measuring macro antenna areas
+- **PR #1237**: Remove duplicate file reads from artifact hash tests
+- **PR #1236**: views: use one pinned klt release for the Liberty report and controls
+- **PR #1235**: Read both CLK pulse widths from one OpenSTA report
+- **PR #1233**: Use one Monte Carlo record provenance path and retire minted_by()
+- **PR #1196**: test: check write-margin mint and store paths together
+- **Issue #1278** (closed): Derive the common poly pad row from existing strip bounds
+- **Issue #1305** (closed): Put each control-block strip's routing channel count on its strip row
+- **Issue #1285** (closed): Remove Plan’s parallel supply-rail indexes
+- **Issue #1256** (closed): Sort top-cell labels once when preparing macro LVS inputs
+- **Issue #1297** (closed): Reuse the validated timing summary when Liberty delay and slew share a record
+- **Issue #1299** (closed): Compare the committed 20 fF control request directly with its generator
+- **Issue #1219** (closed): Share read-path summaries between the smoke checker and evidence table
+- **Issue #1251** (closed): Use access_power.op_index directly in the sense-latch polarity experiment
+- **Issue #1243** (closed): Remove unused replacement values from layout report path scrubbing
+- **Issue #1268** (closed): Reuse the periphery router's search tree when emitting route nodes
+- **Issue #1265** (closed): Group macro timing Sources rows in one corner pass per deck
+- **Issue #1303** (closed): Use fnmatch.filter directly in the evidence document selector
+- **Issue #1254** (closed): Drop the redundant antenna output check in add_to_lef
+- **Issue #1273** (closed): Use the shared mismatch-off manifest when reducing sense-amp load sweeps
+- **Issue #1247** (closed): Build the route checker’s via-coordinate set once per signal path
+- **Issue #1241** (closed): Emit the per-cycle V1CLK card directly from the macro bench renderer
+- **Issue #1220** (closed): Use one report-writing path for host-klt curated DRC
+- **Issue #1261** (closed): Derive pincap.py XDUT port order from check_macro_pins.expected()
+- **Issue #1212** (closed): Share missing-deck explanations across Liberty timing and slew records
+- **Issue #1266** (closed): Share WL0 segment scaling and endpoint discovery between the wordline generators
+- **Issue #1267** (closed): Share OpenSTA Q path reports between delay and slew checks
+- **Issue #1264** (closed): Select the first OpenSTA report line directly by check kind
+- **Issue #1169** (closed): Share the SNM prepare-and-score path across the CLI and deck adapter
+- **Issue #1245** (closed): Draw column supply straps with the shared Metal2 helper
+- **Issue #1263** (closed): Share the repo-copy lookup between artifact storage and manifest CI
+- **Issue #1249** (closed): Drop unused rail-row bookkeeping from the row-path generator
+- **Issue #1259** (closed): Return range directly from _middle_rows in the column layout generator
+- **Issue #1253** (closed): Drop unread fields from the characterization report's Monte Carlo summary
+- **Issue #1223** (closed): Load one minimum-width table per clock-pattern generation run
+- **Issue #1221** (closed): Share Monte Carlo command diagnostics and exit status
+- **Issue #1194** (closed): Use the declared GF180 include paths in deck-mode requests
+- **Issue #1228** (closed): Require the two collected maps in Liberty coverage_report and drop empty fallbacks
+- **Issue #1204** (closed): Share explicit corner serialization across simulation requests
+- **Issue #1211** (closed): Return only the top rail row from periphery strip placement
+- **Issue #1227** (closed): Read the T1 klt pin once in layout/reports/generate.sh
+- **Issue #1209** (closed): Read the selected CLK pair record once during Liberty validation
+- **Issue #1207** (closed): Reuse want_count for the intact macro LVS net check
+- **Issue #1208** (closed): Reuse the probed routing regions when measuring macro antenna areas
+- **Issue #1222** (closed): Drop repeated artifact hash reads through identical test aliases
+- **Issue #1225** (closed): Use one pinned klt release for the Liberty report and its controls
+- **Issue #1229** (closed): Read both CLK pulse widths from one OpenSTA report
+- **Issue #1213** (closed): Use one Monte Carlo record provenance path and retire minted_by()
+- **Issue #1186** (closed): Check write-margin mint and store paths together in the runner test
 - **PR #1230**: Pass the single routed DRC report directly to the provenance checker
 - **PR #1216**: Use one GDS input for macro LEF and antenna verification
 - **PR #1217**: Return whole-word trial status directly in macro timing

@@ -274,12 +274,9 @@ def build() -> kdb.Layout:
     assert abs(bb["io_slice"].width() - SLICE_W) < 1e-6
     strip_w = bb["row_path"].width()
 
-    def lbl(block, name, lp=None):
-        hits = [(x, y) for (l, n, x, y) in lab[block] if n == name and (lp is None or l == lp)]
-        return hits
-
+    wl0_ys = [y for layer, name, _, y in lab["row_path"] if layer == L_M3_LBL and name == "wl0"]
     wl_y = 0.5 * (bitcell.Y_WL_BOT + bitcell.Y_WL_TOP)
-    y_arr0 = round(lbl("row_path", "wl0", L_M3_LBL)[0][1] - wl_y, 3)   # strip frame y of array row 0
+    y_arr0 = round(wl0_ys[0] - wl_y, 3)   # strip frame y of array row 0
 
     # -- x / y frame ------------------------------------------------------------
     XLP = round(AW + PB + SIDE_MARGIN, 3)   # left half: mirror axis (x -> XLP - x)
@@ -405,26 +402,25 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
                   [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"]}
     strip_x = {n: pin_of("row_path", n)[0] for n in
                [f"aq{i}" for i in range(2, 8)] + [f"aqb{i}" for i in range(2, 8)] + ["wl_en"]}
-    cd_nets = ("aq0", "aqb0", "aq1", "aqb1", "wl_en")
     top_nets = [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"]
 
     def top_xs(dx):
         xc = SX + dx
         xcd1 = xc + ctrl_w + 4.0 + cd_w
-        pts = {}
+        pts = {}  # net -> {source block: riser x}; scored and drawn from the same values
         for n in top_nets:
-            pts.setdefault(n, []).append(round(xc + ctrl_top_x[n], 3))
+            pts[n] = {"ctrl": round(xc + ctrl_top_x[n], 3)}
             if n in strip_x:
-                pts[n].append(round(SX + strip_x[n], 3))
-            if n in cd_nets:
-                pts[n].append(round(xcd1 - cd_in[n], 3))
+                pts[n]["strip"] = round(SX + strip_x[n], 3)
+            if n in cd_in:
+                pts[n]["col_decode"] = round(xcd1 - cd_in[n], 3)
         return pts, xc, xcd1
 
     best = None
     for step in range(0, 800):
         dx = step * 0.005
         pts, _, _ = top_xs(dx)
-        gap = riser_gap(pts)
+        gap = riser_gap({n: list(xs.values()) for n, xs in pts.items()})
         if best is None or gap > best[0] + 1e-9:
             best = (gap, dx)
     gap, dx_c = best
@@ -440,18 +436,13 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     for i, n in enumerate(top_nets):
         yt = round(Y_CTRL_TOP + 2.0 + TRK * i, 3)
         xs = pts[n]
-        m.wire(L_M3, min(xs), yt, max(xs), yt)
-        xcn = round(XC + ctrl_top_x[n], 3)
-        m.box(L_M2, xcn - HW, Y_CTRL_TOP - 0.3, xcn + HW, yt + HW)
-        m.via(L_V2, xcn, yt)
-        if n in strip_x:
-            xs_ = round(SX + strip_x[n], 3)
-            m.box(L_M2, xs_ - HW, yt - HW, xs_ + HW, Y_STRIP_BOT + 0.3)
-            m.via(L_V2, xs_, yt)
-        if n in cd_nets:
-            xd = round(XCD1 - cd_in[n], 3)
-            m.box(L_M2, xd - HW, Y_CTRL_TOP - 0.3, xd + HW, yt + HW)
-            m.via(L_V2, xd, yt)
+        m.wire(L_M3, min(xs.values()), yt, max(xs.values()), yt)
+        for block, x in xs.items():
+            if block == "strip":  # comes down from the track; the other two come up to it
+                m.box(L_M2, x - HW, yt - HW, x + HW, Y_STRIP_BOT + 0.3)
+            else:
+                m.box(L_M2, x - HW, Y_CTRL_TOP - 0.3, x + HW, yt + HW)
+            m.via(L_V2, x, yt)
 
     # ---- control block pins (bottom): external, and band outputs --------------------------
     ctrl_bot = {n: pin_of("sram_ctrl", n, edge="bottom")[0] for n in

@@ -299,6 +299,18 @@ class TinyBlock(unittest.TestCase):
         self.assert_one_error(errors, "A: on 0 nets of the DEF (none), expected exactly one")
         self.assertEqual(summary["signal_pins_on_a_routed_net"], 1)
 
+    def test_a_pin_listed_twice_reports_every_occurrence_in_order(self):
+        once = "A: on {} nets of the DEF ({}), expected exactly one"
+        for pairs, count, names in (
+            # twice on one net
+            ([("( u_macro A )", "( u_macro A ) ( u_macro A )")], 2, "a_m, a_m"),
+            # on two different nets
+            ([("( u_macro Q )", "( u_macro Q ) ( u_macro A )")], 2, "a_m, q_m"),
+        ):
+            with self.subTest(names=names):
+                errors, _ = tiny(rewritten(TINY_DEF, *pairs))
+                self.assert_one_error(errors, once.format(count, names))
+
     def test_a_pin_alone_on_its_net_fails(self):
         errors, _ = tiny(TINY_DEF.replace(" ( u_a Z )", ""))
         self.assert_one_error(errors, "A: net a_m has no other terminal")
@@ -713,6 +725,12 @@ class CommittedRoute(unittest.TestCase):
                 drc = dict(self.drc, status="violations", violation_count=1,
                            violations=[dict(EDGE_NWELL_VIOLATION, rule=rule)])
                 self.assertIn(f"e.g. {rule} at (65.680, 365.055) .. (69.820, 365.435) um", self.drc_errors(drc)[2])
+
+    def test_the_diagnostic_counts_every_marker_and_shows_the_first_three(self):
+        markers = [dict(EDGE_NWELL_VIOLATION, rule=f"rule{n}") for n in range(4)]
+        detail = self.drc_errors(dict(self.drc, violations=markers))[-1]
+        self.assertTrue(detail.startswith("drc: 4 violation(s) listed, e.g. rule0 at "), detail)
+        self.assertEqual(re.findall(r"rule\d", detail), ["rule0", "rule1", "rule2"])
 
     def test_a_clean_status_that_disagrees_with_its_violations_fails(self):
         listed = self.drc_errors(dict(self.drc, violations=[EDGE_NWELL_VIOLATION]))

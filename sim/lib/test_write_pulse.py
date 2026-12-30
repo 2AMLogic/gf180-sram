@@ -26,6 +26,7 @@ sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(LIB.parent / "write-pulse"))
 
 from corner_matrix import corner_ids  # noqa: E402
+import klt_bench  # noqa: E402
 import writepulse as wp  # noqa: E402
 
 
@@ -279,6 +280,35 @@ class Grade(unittest.TestCase):
         self.assertEqual(sweep.call_count, 1)
         self.assertEqual(list(result), [(label, src) for label in wp.labels() for src in ("liberty", "high")])
         self.assertEqual({r["status"] for r in result.values()}, {wp.PASS})
+
+    def test_fold_indexes_each_passing_corner_once(self):
+        reports = self.full_report_set()
+        total = sum(len(r["corners"]) for r in reports.values())
+        expected = wp.fold(list(reports.values()))
+        probed, skipped = reports["h06_l04"]["corners"][0], reports["h10_l06"]["corners"][0]
+        # A repeated Q sample and a malformed width sample are both unmeasured.
+        samples = {m["name"]: m for m in probed["measurements"]}
+        probed["measurements"].append(dict(samples["q0_op3"]))
+        samples["rise_wl90_op1"]["value"] = "not a number"
+        skipped["status"] = "inconclusive"
+
+        reader = mock.Mock(wraps=klt_bench.measurement_values)
+        with mock.patch.object(klt_bench, "measurement_values", reader), \
+                mock.patch.object(wp, "measurement_values", reader):
+            result = wp.fold(list(reports.values()))
+
+        self.assertEqual(total, 54)
+        self.assertEqual(reader.call_count, total - 1)
+        self.assertNotIn(skipped, [c.args[0] for c in reader.call_args_list])
+        changed = {k: r for k, r in result.items() if r != expected[k]}
+        self.assertEqual(len(changed), 2, changed)
+        duplicated = next(r for r in changed.values() if r["klt_status"] == "pass")
+        inconclusive = next(r for r in changed.values() if r["klt_status"] == "inconclusive")
+        self.assertEqual(duplicated["status"], wp.OPEN)
+        self.assertIsNone(duplicated["wl90"])
+        self.assertEqual((duplicated["drv50"], duplicated["wl50"]), (3.0, 3.0))
+        self.assertEqual(inconclusive["status"], wp.OPEN)
+        self.assertIsNone(inconclusive["drv50"])
 
     def assert_refused(self, reports, message):
         run = check_reports(*reports.values())

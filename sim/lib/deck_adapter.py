@@ -867,12 +867,13 @@ def reduce_mc_report(family, request, report, *, outdir=None):
             text = ""
         return text, (base / uid / datafile if datafile else None), reasons
 
-    # sample index -> (results, errors) per (corner, kind)
+    # Index manifest units by (corner, kind), sample index, then side.
     grouped = {}
-    seed_labels = {}
     for m in manifest:
         grouped.setdefault((m["corner_id"], m["kind"]), {}).setdefault(m["index"], {})[m["side"]] = m
-    for (cid, knd), by_index in grouped.items():
+
+    reduced_groups = {}
+    for group, by_index in grouped.items():
         samples, labels = [], []
         for i in sorted(by_index):
             sides = by_index[i]
@@ -908,8 +909,7 @@ def reduce_mc_report(family, request, report, *, outdir=None):
                 for m in sides.values():
                     infra.append({"id": m["id"], "reason": "exit without RESULT"})
             samples.append((i, results, notes + errors))
-        seed_labels[(cid, knd)] = labels
-        grouped[(cid, knd)] = samples
+        reduced_groups[group] = {"seed_labels": labels, "samples": samples}
 
     batches, measurements = {}, []
     nc_desc = (f"known-bad variant: sw_stat_mismatch={meta.get('nc_mismatch_scale'):g}"
@@ -928,8 +928,8 @@ def reduce_mc_report(family, request, report, *, outdir=None):
     for cid in meta.get("corners", []):
         per_kind = {}
         for knd, _sw in MC_KINDS:
-            if (cid, knd) in grouped:
-                per_kind[knd] = {"seed_labels": seed_labels[(cid, knd)], "samples": grouped[(cid, knd)]}
+            if (cid, knd) in reduced_groups:
+                per_kind[knd] = reduced_groups[(cid, knd)]
         batches[cid] = per_kind
         if "mm" not in per_kind:
             continue

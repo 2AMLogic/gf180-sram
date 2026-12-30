@@ -690,9 +690,13 @@ class DeriveLoadTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 derive.main([*args, "-o", str(root / "standalone-load.json")])
                 derive.main(["slim", str(raw), "-o", str(root / "standalone-slim.json")])
-                with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read:
+                with (
+                    patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read,
+                    patch.object(derive, "is_access", wraps=derive.is_access) as classify,
+                ):
                     self.assertEqual(derive.main([*args, "-o", str(load), "--slim-out", str(slim)]), 0)
                 read.assert_called_once_with(raw)
+                self.assertEqual(classify.call_count, len(rep["devices"]))
             self.assertEqual(load.read_bytes(), (root / "standalone-load.json").read_bytes())
             self.assertEqual(slim.read_bytes(), (root / "standalone-slim.json").read_bytes())
 
@@ -1252,13 +1256,12 @@ class SingleReconstructionTest(unittest.TestCase):
             with (
                 patch.object(klt_bench, "measurement_values", wraps=klt_bench.measurement_values) as index,
                 patch.object(bl, "measurement_values", index),
-                patch.object(klt_bench, "read_word", wraps=klt_bench.read_word) as read,
-                patch.object(bl, "read_word", read, create=True),
+                patch.object(klt_bench, "_decode_word", wraps=klt_bench._decode_word) as decode,
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 grader(str(path), **flags)
         self.assertCountEqual([call.args[0]["corner_id"] for call in index.call_args_list], expected_corners)
-        self.assertEqual(read.call_count, len(expected_corners) * len(SAMPLED))
+        self.assertEqual(decode.call_count, len(expected_corners) * len(SAMPLED))
 
     def test_each_sampled_word_is_rebuilt_once_whatever_the_corner(self):
         rep = full_report()

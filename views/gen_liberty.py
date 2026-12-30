@@ -1245,39 +1245,28 @@ def corner_tables(entry: dict) -> list[dict]:
     shape the cell is written from and the coverage report records. `values`,
     `record` and `deck` are parallel lists -- `values[i]` is written for
     `deck[i]` from the record text `record[i]` of `record_file`."""
-    out = [
-        {
-            "pin": "Q",
-            "timing_type": "rising_edge",
-            "when": CLKQ_WHEN,
-            "table": table,
-            "template": "clk_to_q",
-            "index_1": [INPUT_SLEW_NS],
-            "index_2": list(CLKQ_LOAD_PF.values()),
-            "record_file": "timing_record",
-            "deck": list(CLKQ_LOAD_PF),
-            "multi_crossing_arcs": [entry[d]["multi"] for d in CLKQ_LOAD_PF],
-            "values": [entry[d][edge]["ns"] for d in CLKQ_LOAD_PF],
-            "record": [entry[d][edge]["record"] for d in CLKQ_LOAD_PF],
-        }
-        for table, edge in (("cell_rise", "rise"), ("cell_fall", "fall"))
-    ]
-    out += [
-        {
-            "pin": "Q",
-            "timing_type": "rising_edge",
-            "when": CLKQ_WHEN,
-            "table": table,
-            "template": "clk_to_q",
-            "index_1": [INPUT_SLEW_NS],
-            "index_2": list(CLKQ_LOAD_PF.values()),
-            "record_file": "slew_record",
-            "deck": list(SLEW_DECKS),
-            "values": [entry[d][edge]["ns"] for d in SLEW_DECKS],
-            "record": [entry[d][edge]["record"] for d in SLEW_DECKS],
-        }
-        for table, edge in (("rise_transition", "rise"), ("fall_transition", "fall"))
-    ]
+    out = []
+    for record_file, decks, tables in (
+        ("timing_record", CLKQ_LOAD_PF, ("cell_rise", "cell_fall")),
+        ("slew_record", SLEW_DECKS, ("rise_transition", "fall_transition")),
+    ):
+        for table, edge in zip(tables, ("rise", "fall")):
+            trace = {
+                "pin": "Q",
+                "timing_type": "rising_edge",
+                "when": CLKQ_WHEN,
+                "table": table,
+                "template": "clk_to_q",
+                "index_1": [INPUT_SLEW_NS],
+                "index_2": list(CLKQ_LOAD_PF.values()),
+                "record_file": record_file,
+                "deck": list(decks),
+            }
+            if record_file == "timing_record":  # only the delay decks count these
+                trace["multi_crossing_arcs"] = [entry[d]["multi"] for d in decks]
+            trace["values"] = [entry[d][edge]["ns"] for d in decks]
+            trace["record"] = [entry[d][edge]["record"] for d in decks]
+            out.append(trace)
     for pin, timing_type, when, arcs in CONSTRAINT_ARCS:
         for table, deck, kind in arcs:
             if deck == D_ZERO_DECK and deck not in entry:
@@ -1594,9 +1583,14 @@ def render_liberty(
         "    interface_timing : true;",
         f"    area : {area};",
     ]
-    groups: dict[tuple, list[dict]] = {}
-    for t in tables:
-        groups.setdefault((t["pin"], t["timing_type"], t["when"]), []).append(t)
+    timing_by_pin: dict[str, dict[tuple[str, str | None], list[dict]]] = {}
+    for table in tables:
+        groups = timing_by_pin.setdefault(table["pin"], {})
+        groups.setdefault((table["timing_type"], table["when"]), []).append(table)
+    capacitance_by_pin: dict[str, list[dict]] = {}
+    for cap in entry["pin_capacitance"]:
+        capacitance_by_pin.setdefault(cap["pin"], []).append(cap)
+
     for name in SIGNAL_PINS:
         if name not in widths:
             out += [f"    pin ({name}) {{", "      direction : input;"]
@@ -1608,15 +1602,13 @@ def render_liberty(
                 f"      bus_type : {'A_BUS' if name == 'A' else 'DATA_BUS'};",
                 f"      direction : {'output' if name == 'Q' else 'input'};",
             ]
-        for cap in entry["pin_capacitance"]:
-            if cap["pin"] == name:
-                out += [
-                    f"      {attr} : {cap[attr]};"
-                    for attr in ("capacitance", "rise_capacitance", "fall_capacitance")
-                ]
-        for (pin, timing_type, when), ts in groups.items():
-            if pin == name:
-                out += render_timing(pin, timing_type, when, ts, "      ")
+        for cap in capacitance_by_pin.get(name, []):
+            out += [
+                f"      {attr} : {cap[attr]};"
+                for attr in ("capacitance", "rise_capacitance", "fall_capacitance")
+            ]
+        for (timing_type, when), group in timing_by_pin.get(name, {}).items():
+            out += render_timing(name, timing_type, when, group, "      ")
         out += ["    }"]
     for pg, kind in (("VDD", "primary_power"), ("VSS", "primary_ground")):
         out += [

@@ -20,7 +20,12 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "sim" / "lib"))
+
+from design import check_macro_pins  # noqa: E402
+
 # The request skeleton and the Q-word grading rule (#388) have a single
 # owner, sim/lib/klt_bench.py; its `corners` block is in turn derived from
 # the ratified matrix's own owner, sim/lib/corner_matrix.py (#331), so this
@@ -168,14 +173,7 @@ def render_body(banner, stimulus, pulses, *, dut_include=DUT_INCLUDE, ops=None, 
         w(f"BD{b} D[{b}] 0 V='v(VDD)*v(D{b}_s)'")
         w(f"V1W{b} WEN{b}_s 0 " + stimulus[f"WEN{b}"])
         w(f"BW{b} WEN[{b}] 0 V='v(VDD)*v(WEN{b}_s)'")
-    pins = " ".join(
-        [f"A[{b}]" for b in range(7, -1, -1)]
-        + ["CEN", "GWEN", "CLK"]
-        + [f"D[{b}]" for b in range(31, -1, -1)]
-        + [f"WEN[{b}]" for b in range(31, -1, -1)]
-        + [f"Q[{b}]" for b in range(31, -1, -1)]
-    )
-    w(f"XDUT {pins} VDD VSS sram_256x32")
+    w(f"XDUT {' '.join(check_macro_pins.expected())} sram_256x32")
     for b in range(32):
         w(f"CQ{b} Q[{b}] 0 {q_load_ff}f")
     out += tail

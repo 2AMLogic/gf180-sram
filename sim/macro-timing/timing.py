@@ -1330,7 +1330,7 @@ def _verdict(g: dict) -> str:
     return f"{g['status']} ({g['note']})" if g.get("note") else g["status"]
 
 
-def slew_table(dk: Deck, rows: dict, errs: dict, order: dict) -> list[str]:
+def slew_table(dk: Deck, rows: dict, errs: dict) -> list[str]:
     """One transition deck's per-corner table: the span of every paired
     edge's transition (elapsed time between 10 % and 90 %) and of the same
     edges' 50 % delays, the edge counts that keep a corner from a clean PASS, and the
@@ -1338,8 +1338,7 @@ def slew_table(dk: Deck, rows: dict, errs: dict, order: dict) -> list[str]:
     no paired edge prints `n/a` and its note."""
     n = (len(dk.ops) - TIMED_FIRST) * 32
     out = ["| " + " | ".join(SLEW_HEAD) + " |", "|" + "---|" * len(SLEW_HEAD)]
-    for cid in sorted(rows, key=order.get):
-        g = rows[cid]
+    for cid, g in rows.items():
         if g is None:
             out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | n/a | n/a | 0/{n} | 0 | n/a | n/a | OPEN |")
             continue
@@ -1360,12 +1359,12 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     raw-map table the grade's own maps.
     `pulse_widths=False` leaves out the reused `CLK` width table, for a
     record that adds arcs to an earlier one and does not restate it."""
-    order = {c: i for i, c in enumerate(corner_ids())}
+    cids = corner_ids()
     decks = merged(paths)
     out, graded = [], []
     for name, (dk, _, _, picked) in decks.items():
         rows, errs, dups = {}, {}, {}
-        for cid in order:
+        for cid in cids:
             c = picked.get(cid, (None, None))[1]
             rows[cid] = grade_deck(name, c, dk) if ran(c) else None
             if rows[cid] is None:
@@ -1380,15 +1379,14 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     for name, dk, rows, errs, dups in graded:
         if is_slew(name):
             out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
-            out += slew_table(dk, rows, errs, order)
+            out += slew_table(dk, rows, errs)
             continue
         if not name.startswith("clkq"):
             continue
         out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
         out.append("| " + " | ".join(CLKQ_HEAD) + " |")
         out.append("|" + "---|" * len(CLKQ_HEAD))
-        for cid in sorted(rows, key=order.get):
-            g = rows[cid]
+        for cid, g in rows.items():
             if g is None:
                 out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a | n/a | OPEN |")
                 continue
@@ -1420,7 +1418,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         head = "| Corner | sweep | " + " | ".join(f"{ARC_TITLE[k]}: T_su | {ARC_TITLE[k]}: T_h" for k in keys) + " |"
         out.append(head)
         out.append("|---|---|" + "---|---|" * len(keys))
-        for cid in sorted(rows, key=order.get):
+        for cid in rows:
             if cid in dups:
                 out.append(f"| `{cid}` | {duplicate_note(dups[cid])} | " + " | ".join([DUPLICATE] * (2 * len(keys))) + " |")
                 continue
@@ -1439,10 +1437,10 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         out.append(f"Raw pass/fail maps of `{name}` (`offset:status`, P pass, F fail, O open/unmeasured):\n")
         out.append("| Corner | sweep | map |")
         out.append("|---|---|---|")
-        for cid in sorted(rows, key=order.get):
-            if rows[cid] is None:
+        for cid, g in rows.items():
+            if g is None:
                 continue
-            for key, cells in rows[cid]["maps"].items():
+            for key, cells in g["maps"].items():
                 out.append(f"| `{cid}` | {'/'.join(key)} | `{map_text(cells)}` |")
         out.append("")
     if pulse_widths:
