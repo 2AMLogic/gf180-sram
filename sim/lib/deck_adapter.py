@@ -250,15 +250,16 @@ def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root, deck_s
     """
     if deck_source is None:
         tb_path = Path(repo_root) / exp_dir / "testbench" / tb_name
-        tb_bytes = tb_path.read_bytes()
-        tb_text = tb_bytes.decode("utf-8")
-        deck_bytes = compose_deck(tb_text).encode("utf-8")
-        needs_staging = REPO_ROOT_TOKEN in tb_text
     else:
         tb_path = Path(repo_root) / deck_source
-        tb_bytes = tb_path.read_bytes()
-        tb_text = tb_bytes.decode("utf-8")
-        if REPO_ROOT_TOKEN in tb_text:
+    tb_bytes = tb_path.read_bytes()
+    tb_text = tb_bytes.decode("utf-8")
+    has_token = REPO_ROOT_TOKEN in tb_text
+    if deck_source is None:
+        deck_bytes = compose_deck(tb_text).encode("utf-8")
+        needs_staging = has_token
+    else:
+        if has_token:
             raise ValueError(f"deck_source {deck_source!r} is not a composed deck (carries {REPO_ROOT_TOKEN})")
         deck_bytes = tb_bytes
         needs_staging = True
