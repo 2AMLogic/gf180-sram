@@ -93,10 +93,8 @@ from klt_bench import (  # noqa: E402
 )
 from record_markdown import PULSE_RECORD, PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
 from pulse import LOADS as _PULSE_LOADS  # noqa: E402
-from pulse import load_banner as pulse_load_banner  # noqa: E402
-from pulse import variant_tag  # noqa: E402
-from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body, standin_20ff  # noqa: E402
-import bl_load  # noqa: E402
+from pulse import load_banner_and_standin, variant_tag  # noqa: E402
+from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -272,7 +270,7 @@ def wlen_measures(tag: str) -> list[dict]:
     return out
 
 
-def bench_banner(load: str) -> list[str]:
+def bench_banner(load: str, load_lines: list[str]) -> list[str]:
     """The bench's banner, naming its bit-line load. `20ff` is the committed
     banner; the layout-derived load is named by `pulse.py`'s own load lines
     (the load file, its sha256, and that series resistance is not modelled),
@@ -283,13 +281,8 @@ def bench_banner(load: str) -> list[str]:
         "* The sim/macro-smoke bench under the clock shape named below, its bit lines",
         "* at the load named after it. The DUT include is",
         *BANNER[6:],
-        *pulse_load_banner(load),
+        *load_lines,
     ]
-
-
-def standin(load: str):
-    """`reduced_array()`'s bit-line stand-in of one load."""
-    return standin_20ff if load == "20ff" else bl_load.standin_layout(bl_load.load_doc())
 
 
 def body(tag: str, load: str = "20ff") -> str:
@@ -308,7 +301,8 @@ def body(tag: str, load: str = "20ff") -> str:
         shape = "per-cycle CLK (high, low after the fall) in ns: " + ", ".join(
             f"op{i}={h if h is not None else 'none'}/{low:g}" for i, (h, low) in enumerate(schedule(tag))
         )
-    banner = bench_banner(load) + [
+    load_lines, standin = load_banner_and_standin(load)
+    banner = bench_banner(load, load_lines) + [
         "*",
         f"* Variant {tag}: {shape}.",
         "* Derived stimulus constants per cycle (pulse.py's rule):",
@@ -316,7 +310,7 @@ def body(tag: str, load: str = "20ff") -> str:
     ]
     changes = [0.0] + [r - s if r is not None else 0.0 for r, s in zip(tm["rises"][1:], tm["setups"][1:])]
     stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(ops).items()}
-    text = render_body(banner, stimulus, [r for r in tm["rises"] if r is not None], NORMAL, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL, standin=standin(load))
+    text = render_body(banner, stimulus, [r for r in tm["rises"] if r is not None], NORMAL, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL, standin=standin)
     lines = text.split("\n")
     idx = [k for k, line in enumerate(lines) if line.startswith("V1CLK ")]
     if len(idx) != 1:
