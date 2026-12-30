@@ -1632,8 +1632,8 @@ def coverage_report(
     interface: dict,
     area: str,
     records: dict[str, str],
-    unmeasured: dict[str, str] | None = None,
-    capacitance: dict[str, list[dict]] | None = None,
+    unmeasured: dict[str, str],
+    capacitance: dict[str, list[dict]],
 ) -> dict:
     """The coverage report: every ratified corner in matrix order, shipped
     with the tables its Liberty file is rendered from (`tables`, keyed by
@@ -1646,8 +1646,6 @@ def coverage_report(
     (:func:`citation`); beside the interface decision and the LEF they are
     the report's `sources`, the one set of citations the Liberty header is
     written from."""
-    unmeasured = unmeasured or {}
-    capacitance = capacitance or {}
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
@@ -1668,7 +1666,7 @@ def coverage_report(
                     "file": f"{LIB_SUBDIR}/{MACRO}__{base['liberty_corner']}.lib",
                     "tables": tables[cid],
                     "unmeasured": unmeasured_tables(unmeasured.get(cid)),
-                    "pin_capacitance": capacitance.get(cid, []),
+                    "pin_capacitance": capacitance[cid],
                 }
             )
     report = {
