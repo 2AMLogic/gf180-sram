@@ -58,12 +58,19 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 TOP = "sram_256x32"
 GDS = os.path.join(ROOT, "layout", "macro", "sram_256x32.gds")
 
+# gf180mcu: the GDS layer number of each LEF routing layer this macro draws
+# on, which are the layers a pin label sits on
+# (libs.tech/klayout/tech/gf180mcu.map: 34 Metal1, 36 Metal2, 42 Metal3; a
+# layer's drawing and label datatypes share the number). views/check_lef.py
+# imports this map.
+ROUTING = {"Metal1": 34, "Metal2": 36, "Metal3": 42}
+LABEL_DATATYPE = 10
 # GDS layer and datatype of each drawn layer this model reads
 # (libs.tech/klayout/tech/drc/generic_layers.rb of the PDK).
 DRAWN = {
     "comp": (22, 0), "poly2": (30, 0), "nplus": (32, 0), "pplus": (31, 0), "nwell": (21, 0),
-    "contact": (33, 0), "Metal1": (34, 0), "Via1": (35, 0), "Metal2": (36, 0), "Via2": (38, 0),
-    "Metal3": (42, 0),
+    "contact": (33, 0), "Via1": (35, 0), "Via2": (38, 0),
+    **{name: (layer, 0) for name, layer in ROUTING.items()},
 }
 # A drawn layer that would change what the gate and diffusion classes are.
 UNMODELLED = {"Dualgate": (55, 0), "the resistor marker": (110, 5), "deep N-well": (12, 0),
@@ -75,9 +82,6 @@ CONNECTIONS = (
     ("contact", "ntap"), ("ntap", "nwell"), ("contact", "Metal1"), ("Metal1", "Via1"),
     ("Via1", "Metal2"), ("Metal2", "Via2"), ("Via2", "Metal3"),
 )
-# The routing layers a pin label sits on, and the datatype its label uses.
-ROUTING = {"Metal1": 34, "Metal2": 36, "Metal3": 42}
-LABEL_DATATYPE = 10
 # THICKNESS of Metal1, Metal2 and Metal3 in the 9-track tech LEF; the
 # thickness antenna.rb multiplies a metal's perimeter by (a top metal's
 # differs, and the macro is not placed on one).
