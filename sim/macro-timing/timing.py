@@ -1106,6 +1106,18 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     return decks
 
 
+def _range_suffix(grade: dict, rise_min_key: str, fall_min_key: str, fallback: str) -> str:
+    """Format both edge ranges and any diagnostic for a check-klt result line."""
+    rise, fall = grade["rise"], grade["fall"]
+    if not rise or not fall:
+        return " " + grade.get("note", fallback)
+    span = (
+        f" rise[min {min(grade[rise_min_key]):.3f} .. max {max(rise):.3f}]"
+        f" fall[min {min(grade[fall_min_key]):.3f} .. max {max(fall):.3f}] ns"
+    )
+    return f"{span} {grade['note']}" if grade.get("note") else span
+
+
 def check_klt(reports) -> int:
     """Grade each deck's report(s); RESULT lines in the repo convention.
     Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
@@ -1122,14 +1134,7 @@ def check_klt(reports) -> int:
             g = grade_deck(name, c, dk)
             st = g["status"]
             if is_slew(name):
-                extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no paired edges")
-                if g["rise"] and g["fall"]:
-                    extra = (
-                        f" rise[min {min(g['rise']):.3f} .. max {max(g['rise']):.3f}]"
-                        f" fall[min {min(g['fall']):.3f} .. max {max(g['fall']):.3f}] ns"
-                    )
-                    if g.get("note"):
-                        extra += " " + g["note"]
+                extra = _range_suffix(g, "rise", "fall", "no paired edges")
                 print(
                     f"RESULT: {cid} {name} {st} (paired={g['arcs']}/{g['arcs_expected']}"
                     f" ambiguous={g['ambiguous']} missing={g['missing']}"
@@ -1139,14 +1144,7 @@ def check_klt(reports) -> int:
                     crossings = ",".join(f"{f:.0%}{e}@{t:+.3f}ns" for f, e, t in xs)
                     print(f"RESULT: {cid} {name} ambiguous cycle={k} Q[{b}] crossings={crossings}")
             elif name.startswith("clkq"):
-                extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no timed arcs")
-                if g["rise"] and g["fall"]:
-                    extra = (
-                        f" rise[min {min(g['rise_first']):.3f} .. max {max(g['rise']):.3f}]"
-                        f" fall[min {min(g['fall_first']):.3f} .. max {max(g['fall']):.3f}] ns"
-                    )
-                    if g.get("note"):
-                        extra += " " + g["note"]
+                extra = _range_suffix(g, "rise_first", "fall_first", "no timed arcs")
                 print(
                     f"RESULT: {cid} {name} {st} (arcs={g['arcs']}/{g['arcs_expected']}"
                     f" multi_crossing={g['multi']} glitch={g['glitch']} missing={g['missing']}"
