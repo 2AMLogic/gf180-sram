@@ -227,16 +227,29 @@ def cmd_load(a) -> int:
     nets = []
     for name in sorted(lines, key=lambda n: measured[n]["net_id"]):
         m = measured[name]
-        to_pair = max(to_pair, sum(c["capacitance_ff"] for c in m["coupled"] if c["net"] == pair[name]))
-        to_select = max(
-            to_select,
-            sum(c["capacitance_ff"] for c in m["coupled"] if c["net"] in lines and select[c["net"]] == select[name]),
-        )
-        others = [c for c in m["coupled"] if c["net"] not in lines and c["net"] not in SUPPLIES]
-        if others:
-            sys.exit(f"derive: {name} couples to a net outside the scoped set: {others[0]['net']}")
-        to_lines = round(sum(c["capacitance_ff"] for c in m["coupled"] if c["net"] in lines), 6)
-        to_supply = round(sum(c["capacitance_ff"] for c in m["coupled"] if c["net"] in SUPPLIES), 6)
+        # Keep each sum's inputs in extraction order. A complement can also
+        # share this line's column select.
+        line_caps = []
+        supply_caps = []
+        pair_caps = []
+        same_select_caps = []
+        for coupling in m["coupled"]:
+            partner = coupling["net"]
+            if partner in lines:
+                cap = coupling["capacitance_ff"]
+                line_caps.append(cap)
+                if partner == pair[name]:
+                    pair_caps.append(cap)
+                if select[partner] == select[name]:
+                    same_select_caps.append(cap)
+            elif partner in SUPPLIES:
+                supply_caps.append(coupling["capacitance_ff"])
+            else:
+                sys.exit(f"derive: {name} couples to a net outside the scoped set: {partner}")
+        to_pair = max(to_pair, sum(pair_caps))
+        to_select = max(to_select, sum(same_select_caps))
+        to_lines = round(sum(line_caps), 6)
+        to_supply = round(sum(supply_caps), 6)
         nets.append(
             {
                 "net": name,
