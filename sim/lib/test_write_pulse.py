@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 
 LIB = Path(__file__).resolve().parent
@@ -51,6 +52,32 @@ def corner(high=6, low=4, drv_ns=3.0, label="tt/3.300V/-40C"):
     }
 
 
+def klt_report(tag, corners):
+    """A synthetic report with the committed deck and DUT identity."""
+    deck = wp.deck_name(tag)
+    closure = [
+        {"path": f"sim/write-pulse/testbench/{name}", "scope": "repo",
+         "sha256": sha256((wp.TB_DIR / name).read_bytes()).hexdigest()}
+        for name in (deck, wp.DUT_COPY)
+    ]
+    return {
+        "netlist": {"path": closure[0]["path"], "scope": "repo"},
+        "environment": {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure},
+        "corners": corners,
+    }
+
+
+def check_reports(*reports):
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, report in enumerate(reports):
+            path = Path(d) / f"{i}.json"
+            path.write_text(json.dumps(report))
+            paths.append(path)
+        return subprocess.run([sys.executable, wp.__file__, "check-klt", *paths],
+                              capture_output=True, text=True)
+
+
 class Clocks(unittest.TestCase):
     def test_two_clocks_at_every_corner(self):
         offered = wp.offered()
@@ -65,7 +92,8 @@ class Clocks(unittest.TestCase):
 
     def test_write_cycles_and_rows(self):
         self.assertEqual(wp.WRITES, [(1, 41), (2, 15), (5, 41)])
-        self.assertEqual(wp.nodes(41), {"drv": "xdut.xxrow.ph5", "wl": "xdut.wl41"})
+        self.assertEqual(wp.nodes(41), ("xdut.xxrow.ph5", "xdut.xxrow.pl1", "xdut.wl41"))
+        self.assertEqual(wp.nodes(15), ("xdut.xxrow.ph1", "xdut.xxrow.pl7", "xdut.wl15"))
         netlist = (LIB.parents[1] / "design/netlist/row_path.spice").read_text()
         for card in ("XXrow41 ph5 pl1 wl41 ", "XXrow15 ph1 pl7 wl15 "):
             self.assertIn(card, netlist)
@@ -78,14 +106,19 @@ class Generated(unittest.TestCase):
                 committed = wp.HERE / path.relative_to(d)
                 self.assertEqual(path.read_bytes(), committed.read_bytes(), committed)
 
-    def simulate(self, waves):
+    def simulate(self, waves, selects=None):
         """Run the generated probes and measurement cards in ngspice on ideal
         node waveforms (row -> PWL, VDD = 1 V) and grade the result at 6/4 ns.
+        The select input stays high unless given a separate waveform.
         Returns (crossing times, missing card names, grade)."""
+        selects = selects or {}
         lines = ["Ideal write-pulse waveforms", "Vdd vdd 0 1"]
         for row, wave in waves.items():
-            for kind, node in wp.nodes(row).items():
-                lines.append(f"V{kind}{row} {node} 0 PWL({wave})")
+            ph, pl, wl = wp.nodes(row)
+            select = f"PWL({selects[row]})" if row in selects else "1"
+            lines.extend((f"Vph{row} {ph} 0 PWL({wave})",
+                          f"Vpl{row} {pl} 0 {select}",
+                          f"Vwl{row} {wl} 0 PWL({wave})"))
         lines.extend(wp.tail())
         lines.append(".tran 0.02n 65n")
         cards = wp.pulse_measures(6, 4)
@@ -127,6 +160,21 @@ class Generated(unittest.TestCase):
         self.assertEqual(missing, set())
         self.assertAlmostEqual(result["drv50"], 1.994, places=3)
         self.assertAlmostEqual(result["wl50"], 1.994, places=3)
+        self.assertEqual(result["status"], wp.OPEN)
+
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
+    def test_late_select_shortens_driver_input_overlap(self):
+        # ph is high for 3 ns. pl crosses 50% at 17.95 ns and stays high,
+        # leaving only 1.10 ns through the fall of ph at 19.05 ns.
+        times, missing, result = self.simulate({
+            41: "0 0 16n 0 16.1n 1 19n 1 19.1n 0 56n 0 57n 1 60n 1 61n 0",
+            15: "0 0 26n 0 27n 1 30n 1 31n 0",
+        }, selects={41: "0 0 17.9n 0 18n 1 65n 1"})
+        self.assertEqual(missing, set())
+        self.assertAlmostEqual(float(times["rise_drv50_op1"]) * 1e9, 17.950, places=3)
+        self.assertAlmostEqual(float(times["fall_drv50_op1"]) * 1e9, 19.050, places=3)
+        self.assertAlmostEqual(result["drv50"], 1.100, places=3)
+        self.assertAlmostEqual(result["wl50"], 3.000, places=3)
         self.assertEqual(result["status"], wp.OPEN)
 
     @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
@@ -181,23 +229,47 @@ class Grade(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a write-pulse variant"):
             wp.fold([report])
 
+    def test_cli_refuses_old_deck_with_same_filename(self):
+        report = klt_report("h06_l04", [corner()])
+        control = check_reports(report)
+        self.assertEqual(control.returncode, 2, control.stderr)
+        self.assertIn("RESULT: PASS=1 FAIL=0 OPEN=0 MISSING=53", control.stdout)
+
+        # The 0/1 comparator deck at 441ef6d had the same variant filename.
+        old_digest = "ac3a30500a6f53c61b75e5ba68b529dd942a7d9352926e4b5bb42621a03c7683"
+        env = report["environment"]
+        env["netlist_sha256"] = env["netlist_closure"][0]["sha256"] = old_digest
+        run = check_reports(report)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("tb_wrpulse_h06_l04.klt.spice: missing or mismatched environment.netlist_sha256",
+                      run.stderr)
+        self.assertEqual(run.stdout, "")
+
+    def test_missing_or_mismatched_netlist_evidence_is_refused(self):
+        report = klt_report("h06_l04", [corner()])
+        env = report["environment"]
+        closure = env["netlist_closure"]
+        deck, dut = closure
+        for unbound, reason in (
+            ({}, "netlist_sha256"),
+            ({"netlist_sha256": deck["sha256"]}, "netlist_closure"),
+            ({**env, "netlist_closure": [dut]}, wp.deck_name("h06_l04")),
+            ({**env, "netlist_closure": [deck]}, wp.DUT_COPY),
+            ({**env, "netlist_closure": [deck, {**dut, "sha256": "0" * 64}]}, wp.DUT_COPY),
+            ({**env, "netlist_closure": closure + [dut]}, wp.DUT_COPY),
+        ):
+            with self.subTest(environment=unbound):
+                with self.assertRaisesRegex(ValueError, re.escape(reason)):
+                    wp.fold([{**report, "environment": unbound}])
+
     def test_inconclusive_corner_in_full_cli_report_set(self):
-        with tempfile.TemporaryDirectory() as d:
-            reports = []
-            for tag, ((high, low), labels) in wp.variants().items():
-                corners = []
-                for label in labels:
-                    row = corner(high, low, label=label)
-                    if label == "ss/2.970V/125C" and (high, low) == (10, 6):
-                        row["status"] = "inconclusive"
-                    corners.append(row)
-                path = Path(d) / f"{tag}.json"
-                path.write_text(json.dumps({
-                    "netlist": {"path": f"tb_wrpulse_{tag}.klt.spice"}, "corners": corners,
-                }))
-                reports.append(path)
-            run = subprocess.run([sys.executable, wp.__file__, "check-klt", *reports],
-                                 capture_output=True, text=True)
+        reports = []
+        for tag, ((high, low), labels) in wp.variants().items():
+            corners = [corner(high, low, label=label) for label in labels]
+            if (high, low) == (10, 6):
+                next(row for row in corners if row["corner_id"] == "ss/2.970V/125C")["status"] = "inconclusive"
+            reports.append(klt_report(tag, corners))
+        run = check_reports(*reports)
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertRegex(run.stdout, r"ss/2\.970V/125C liberty clk=10/6 OPEN .*klt_status=inconclusive")
         self.assertEqual(run.stdout.splitlines()[-1], "RESULT: PASS=53 FAIL=0 OPEN=1 MISSING=0")

@@ -119,13 +119,13 @@ rows are schematic cells. Both are the same limits the stand-in sweep had
 minus its missing capacitance, and both are why the bound is stated as the
 sweep's own grid, not derated or refined.
 
-**Sibling practice.** `sky130-sram` (PR #11, proposed) puts its timing rows on
+**Sibling practice.** `sky130-sram` (PR #11, ratified) puts its timing rows on
 a full-array extracted netlist, and has a reduced deck charge its worst
 optimistic error against the margin. This record does not do that: its widths
 come from a sweep on a reduced array with a lumped load, the row has no pass
 threshold to hold a margin against, and no record measures the reduced deck's
 error in `CLK` width. The bound is the sweep's grid, no finer. The sibling
-proposal ties its clock guarantee to a 50 % duty cycle at periods that pass
+specification ties its clock guarantee to a 50 % duty cycle at periods that pass
 `f_MAX` and publishes the measured widths as Liberty `min_pulse_width`
 values. This record reports uniform clocks at the measured high and low
 widths in sections 1 and 2, including asymmetric clocks. It supplies no
@@ -212,22 +212,20 @@ of bits 4 to 2). The pair record probes only `CLK` and
 stated pairs, is **not measured**.
 
 **Write margin under the delivered pulse: OPEN at all 27 corners** (added
-2026-12-29, issue #1006). `sim/write-pulse/` measures, in every write cycle,
-the pulse at the selected row driver's input and at the selected wordline, for
-two clocks per corner: the corner's Liberty `min_pulse_width` pair, and its
-section 1 high minimum with `CLK` low at 10 ns. Its 54 corner-runs have **not
-been collected**: the batch fleet launched none of the submitted jobs on
-2026-12-29 (`batch_no_capacity`, `batch_concurrency_cap`,
-`batch_launch_unknown`), and host policy allows no local grid. So this record
-does **not** claim any `CLK` width in it as shown to leave positive write
-margin, at either clock, at any corner.
+2026-12-29, issue #1006). In every write cycle, `sim/write-pulse/` measures
+the assertion overlap of both selected row-driver inputs and the pulse width
+at the selected wordline. It covers two clocks per corner, the corner's Liberty
+`min_pulse_width` pair and its section 1 high minimum with `CLK` low at 10 ns.
+Its 54 corner-runs have **not been collected**. The submitted batch jobs did
+not launch on 2026-12-29. This record does **not** claim any `CLK` width in it
+as shown to leave positive write margin, at either clock, at any corner.
 
 **The write margin at the far cell.** The cell-level record above drives an
 ideal wordline, and `sim/clk-pattern` has no wordline wire RC. The far-cell
 bench of `spec/wordline-rc-decision.md` (#848) covers that step for the write:
-with a 2 ns pulse on the row driver's input, the extracted centre-fed row at
-15 ohm/sq writes the far cell at 27 of 27 corners, minimum write-trip voltage
-1.53032 V at `ss/125C/2.97V`
+with the same 2 ns pulse applied to both row-driver inputs, the extracted
+centre-fed row at 15 ohm/sq writes the far cell at 27 of 27 corners, minimum
+write-trip voltage 1.53032 V at `ss/125C/2.97V`
 (`sim/wordline-rc/records/20261222-102543-e0cb0aa8.md`). Its limits are its
 own: an ideal driver input edge and ideal bit-line sources.
 
