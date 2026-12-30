@@ -163,9 +163,9 @@ Rpad wl_drv wl_pad 1m
 {PROBES}"""
 
 
-def request(tb: str, with_90: bool) -> dict:
+def request(tb: str) -> dict:
     meas = [{"name": n, "spice": f".meas tran {n} {s}", "unit": "s"}
-            for n, s in MEAS if with_90 or "p588" not in n or "90" not in n]
+            for n, s in MEAS]
     meas += [{"name": n, "spice": f".meas tran {n} {s}", "unit": "V"} for n, s in PEAKS]
     return {
         "netlist": f"../testbench/{tb}",
@@ -191,6 +191,6 @@ for topo in ("row128", "centre", "row64"):
         with open(os.path.join(HERE, "requests", f"wl_rc_{name}.json"), "w") as fh:
             # the 90 % measurements are errors when the far end never gets there, so
             # they stay in the request and report `error` for that measurement honestly
-            json.dump(request(f"tb_wl_rc_{name}.klt.spice", True), fh, indent=2)
+            json.dump(request(f"tb_wl_rc_{name}.klt.spice"), fh, indent=2)
             fh.write("\n")
 print("wrote testbench bodies and requests")
