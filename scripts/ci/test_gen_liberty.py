@@ -728,7 +728,11 @@ class ClkPairTest(Scratch):
         )
         with self.assertRaisesRegex(gl.RecordError, "does not show which corners pass"):
             gl.parse_pairs(record)
-        self.assertIsNone(cl.pair_record(record).common_fails)
+        # A second read would see the committed totals and hide the discrepancy.
+        with read_opens(lambda p: p == record, (record, PAIR.read_bytes())) as reads:
+            pairs = cl.pair_record(record)
+        self.assertIsNone(pairs.common_fails)
+        self.assertEqual(reads, [record])
 
     def test_a_common_pair_row_from_another_variant_is_refused(self):
         record = self.rewritten(
