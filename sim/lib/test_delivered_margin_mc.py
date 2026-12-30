@@ -18,6 +18,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "write-pulse"))
 
 import check_margin_mc as check
+import klt_bench
 import margin_mc as mc
 from test_write_margin_delivered import (
     init_record,
@@ -191,7 +192,18 @@ class Evidence(unittest.TestCase):
             return check.read_population(path, LABEL, (10, 6), self.tag, self.request)
 
     def test_positive_or_missing_draw_and_missing_job(self):
-        good, missing = self.read()["draws"]
+        index = klt_bench.measurement_values
+        builds = []
+
+        def counted(corner, **kwargs):
+            builds.append(kwargs.get("as_decimal", False))
+            return index(corner, **kwargs)
+
+        # Both bindings: the reducer and grader use wm's, ops_words uses klt_bench's.
+        with patch.object(wm, "measurement_values", counted), patch.object(klt_bench, "measurement_values", counted):
+            good, missing = self.read()["draws"]
+        # One float index and one decimal index for the single credited draw.
+        self.assertEqual(sorted(builds), [False, True])
         self.assertEqual((good["status"], good["job_id"], len(good["cases"])), (wm.PASS, "producer", 6))
         self.assertGreater(good["headroom_mv"], 0)
         self.assertEqual(missing["status"], wm.OPEN)

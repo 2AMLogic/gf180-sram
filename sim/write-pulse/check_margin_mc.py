@@ -96,6 +96,7 @@ def read_population(path, label, pair, tag, req):
         if corner.get("monte_carlo") != want:
             raise ValueError(f"{path}: seed or injected device draw differs for {cid}")
         result["job_id"] = jobs[cid]
+        values = None
         if corner.get("status") == "pass":
             values = wm.measurement_values(corner)
             if values.get("write_enabled") != enabled:
@@ -108,7 +109,7 @@ def read_population(path, label, pair, tag, req):
                        for x in want["injected"]):
                 result["why"] = "measured observer coefficients differ from the replayed device draw or are missing"
                 continue
-        result.update(summarize(wm.grade(corner, *pair)))
+        result.update(summarize(wm.grade(corner, *pair, float_values=values)))
     return population_record(draws, hashlib.sha256(raw).hexdigest())
 
 
