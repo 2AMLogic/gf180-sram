@@ -50,6 +50,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -417,7 +418,16 @@ def unit_failure_reasons(unit):
     return reasons
 
 
-def reduce_report(family, request, report, *, outdir=None, streams=None, corner_incs=None):
+class UnitEvidence(NamedTuple):
+    """What `reduce_report` graded for one unit that passed the input checks."""
+
+    log: str  # the very stdout+stderr text graded
+    corner_inc: bytes  # the very corner.inc bytes verified
+    outcome: bool | None
+    error: str | None
+
+
+def reduce_report(family, request, report, *, outdir=None, evidence=None):
     """Regroup a deck report into per-level `(index, seed, outcome)` draws.
 
     Returns `{"corners": [{"corner_id", "kinds": {kind: {"levels": [{"level_index",
@@ -429,9 +439,8 @@ def reduce_report(family, request, report, *, outdir=None, streams=None, corner_
     Raises `ValueError` when neither `outdir` nor the report names the run
     directory (`resolve_run_dir`).
 
-    A `streams` dict receives `{unit id: stdout+stderr text}`: the very text
-    graded, for each unit that passed the input checks. A `corner_incs` dict
-    likewise receives `{unit id: corner.inc bytes}`: the very bytes verified.
+    An `evidence` dict receives `{unit id: UnitEvidence}` for each unit that
+    passed the input checks.
     """
     fam = THRESHOLD_FAMILIES[family]
     key = fam["key"]
@@ -482,11 +491,9 @@ def reduce_report(family, request, report, *, outdir=None, streams=None, corner_
             else:
                 pdks.add(pdk)
                 log = da._read_log(base, unit, m["id"])
-                if streams is not None:
-                    streams[m["id"]] = log
-                if corner_incs is not None:
-                    corner_incs[m["id"]] = corner_inc
                 draw["outcome"], draw["error"] = outcome_from_log(log, key)
+                if evidence is not None:
+                    evidence[m["id"]] = UnitEvidence(log, corner_inc, draw["outcome"], draw["error"])
                 if draw["error"] and draw["error"].startswith("expected one RESULT"):
                     infra.append({"id": m["id"], "reason": draw["error"]})
         by_kind = levels_by_corner.setdefault(m["corner_id"], {})
