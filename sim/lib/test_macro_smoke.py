@@ -97,16 +97,15 @@ def grade(rep: dict, words=False) -> tuple[int, list[str]]:
     return code, out.getvalue().splitlines()
 
 
-def read_word_calls(rep: dict, **flags) -> int:
-    """How many Q words `smoke.check_klt` rebuilds while grading `rep`: the
-    calls into `klt_bench.read_word`, the one place a word is reconstructed."""
-    with patch.object(klt_bench, "read_word", wraps=klt_bench.read_word) as read:
+def decode_word_calls(rep: dict, **flags) -> int:
+    """Count Q-word reconstructions while `smoke.check_klt` grades `rep`."""
+    with patch.object(klt_bench, "_decode_word", wraps=klt_bench._decode_word) as decode:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "klt-sim-report.json"
             path.write_text(json.dumps(rep))
             with contextlib.redirect_stdout(io.StringIO()):
                 smoke.check_klt(path, **flags)
-    return read.call_count
+    return decode.call_count
 
 
 @functools.cache
@@ -293,12 +292,12 @@ class SingleReconstructionTest(unittest.TestCase):
         for words in (False, True):
             for full_sweep in (False, True):
                 with self.subTest(words=words, full_sweep=full_sweep):
-                    self.assertEqual(read_word_calls(rep, words=words, full_sweep=full_sweep), self.ONCE)
+                    self.assertEqual(decode_word_calls(rep, words=words, full_sweep=full_sweep), self.ONCE)
 
     def test_the_archived_report_is_rebuilt_once_too(self):
         for words in (False, True):
             with self.subTest(words=words):
-                self.assertEqual(read_word_calls(archived(), words=words), self.ONCE)
+                self.assertEqual(decode_word_calls(archived(), words=words), self.ONCE)
 
 
 def check_report(report, *options):

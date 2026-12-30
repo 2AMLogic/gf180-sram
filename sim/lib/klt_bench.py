@@ -250,6 +250,19 @@ def level(v: float, vdd: float) -> str:
     return "mid"
 
 
+def _decode_word(bit_values, vdd: float) -> tuple[int, int, int]:
+    """Return the Q word, undefined bit count and unmeasured bit mask in bit order."""
+    word = undefined = unknown_bits = 0
+    for b, v in enumerate(bit_values):
+        if v is None:
+            unknown_bits |= 1 << b
+            continue
+        if level(v, vdd) == "mid":
+            undefined += 1
+        word |= (1 if v > vdd / 2 else 0) << b
+    return word, undefined, unknown_bits
+
+
 def read_word(bit_values, vdd: float) -> tuple:
     """Rebuild one 32-bit Q word from that corner's own probes, graded against
     that corner's own VDD. Returns (word, undefined_bits, unmeasured_bits).
@@ -260,15 +273,8 @@ def read_word(bit_values, vdd: float) -> tuple:
     counted in `unmeasured_bits` so the caller can fail closed (OPEN), never
     silently grade a partial word.
     """
-    word = undefined = unmeasured = 0
-    for b, v in enumerate(bit_values):
-        if v is None:
-            unmeasured += 1
-            continue
-        if level(v, vdd) == "mid":
-            undefined += 1
-        word |= (1 if v > vdd / 2 else 0) << b
-    return word, undefined, unmeasured
+    word, undefined, unknown_bits = _decode_word(bit_values, vdd)
+    return word, undefined, unknown_bits.bit_count()
 
 
 def measurement_values(corner, *, allow_nonfinite=()) -> dict:
@@ -301,8 +307,8 @@ def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
     that corner's own VDD. Callers that already indexed the corner with
     `measurement_values` can pass that index as `vals`.
 
-    A row is `op` (the OPS row index), `expected`, `got` (the word `read_word`
-    rebuilds from the row's 32 probes), `undefined_bits`, `unmeasured_bits`,
+    A row is `op` (the OPS row index), `expected`, `got` (the word decoded
+    from the row's 32 probes), `undefined_bits`, `unmeasured_bits`,
     `unknown_bits` -- the mask of those unmeasured bits, the one `bad` is
     judged under -- and `bad`, the last the very condition the corner verdict
     counts, so a grader that prints the words behind a verdict (smoke.py
@@ -320,16 +326,15 @@ def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
         expected = op[6]
         if expected is None:
             continue
-        probes = [vals.get(f"q{b}_op{i}") for b in range(_WORD_BITS)]
-        got, undefined, unmeasured = read_word(probes, vdd)
-        unknown_bits = sum(1 << b for b, value in enumerate(probes) if value is None)
+        probes = (vals.get(f"q{b}_op{i}") for b in range(_WORD_BITS))
+        got, undefined, unknown_bits = _decode_word(probes, vdd)
         words.append(
             {
                 "op": i,
                 "expected": expected,
                 "got": got,
                 "undefined_bits": undefined,
-                "unmeasured_bits": unmeasured,
+                "unmeasured_bits": unknown_bits.bit_count(),
                 "unknown_bits": unknown_bits,
                 "bad": bool(undefined or (got ^ expected) & ~unknown_bits),
             }
@@ -363,7 +368,7 @@ def grade_ops_words(words) -> dict:
 
 def grade_ops_corner(corner, ops) -> dict:
     """Grade one report corner against a bench's OPS table: the per-corner
-    loop around `read_word` (#521). `ops` is smoke.py's row shape --
+    loop over the sampled Q words (#521). `ops` is smoke.py's row shape --
     `ops[i][6]` is the word Q must read after cycle i, or None for a cycle Q
     is not sampled in -- and the corner's probes are the `q{b}_op{i}`
     measurements `q_probes` emits, read against that corner's own VDD.
