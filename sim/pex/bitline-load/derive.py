@@ -104,46 +104,46 @@ def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
     return lines, access_devices, other_devices
 
 
-def complements(lines: dict, access_devices: list, other_devices: list) -> dict:
-    """{bit line: the other line of its column pair}. A cell's two storage nodes
-    gate each other's inverter, and each reaches one bit line through its access device."""
-    line_of = {}
+def neighbour_maps(lines: dict, access_devices: list, other_devices: list) -> tuple[dict, dict]:
+    """Return the complement and column-select maps from one walk of the other devices.
+
+    complement: {bit line: the other line of its column pair}. A cell's two
+    storage nodes gate each other's inverter, and each reaches one bit line
+    through its access device.
+
+    select: {bit line: the nets gating the column-periphery devices on it}.
+    Lines with the same set are connected and precharged by the same column
+    select; MUX sets of BITLINES / MUX lines each are expected.
+
+    Raise SystemExit for lines that do not pair, then for lines that do not group.
+    """
+    line_of = {}  # storage node -> its bit line
     for d in access_devices:
         s, dr = d["nets"]["s"], d["nets"]["d"]
         line_of[dr if s in lines else s] = s if s in lines else dr
     pair = collections.defaultdict(set)
-    for d in other_devices:
-        nets = d.get("nets") or {}
-        if nets.get("g") not in line_of:
-            continue
-        for t in ("s", "d"):
-            if nets.get(t) in line_of and nets[t] != nets["g"]:
-                pair[line_of[nets["g"]]].add(line_of[nets[t]])
-    out = {k: next(iter(v)) for k, v in pair.items() if len(v) == 1}
-    if set(out) != set(lines) or any(out[v] != k or v == k for k, v in out.items()):
-        sys.exit(f"derive: the bit lines do not pair up through their cells ({len(out)} of {len(lines)} paired)")
-    return out
-
-
-def column_selects(lines: dict, other_devices: list) -> dict:
-    """{bit line: the nets gating the column-periphery devices on it}. Lines
-    with the same set are connected and precharged by the same column select;
-    MUX sets of BITLINES / MUX lines each are expected."""
     gates = collections.defaultdict(set)
     for d in other_devices:
         nets = d.get("nets") or {}
-        if nets.get("g") is None:
-            continue
+        g = nets.get("g")
         for t in ("s", "d"):
-            if nets.get(t) in lines:
-                gates[nets[t]].add(nets["g"])
-    sets = collections.Counter(frozenset(v) for v in gates.values())
-    if set(gates) != set(lines) or len(sets) != MUX or set(sets.values()) != {BITLINES // MUX}:
+            net = nets.get(t)
+            if g in line_of and net in line_of and net != g:
+                pair[line_of[g]].add(line_of[net])
+            if g is not None and net in lines:
+                gates[net].add(g)
+
+    complement = {k: next(iter(v)) for k, v in pair.items() if len(v) == 1}
+    if set(complement) != set(lines) or any(complement[v] != k or v == k for k, v in complement.items()):
+        sys.exit(f"derive: the bit lines do not pair up through their cells ({len(complement)} of {len(lines)} paired)")
+    select = {k: frozenset(v) for k, v in gates.items()}
+    sets = collections.Counter(select.values())
+    if set(select) != set(lines) or len(sets) != MUX or set(sets.values()) != {BITLINES // MUX}:
         sys.exit(
             f"derive: expected {MUX} column selects with {BITLINES // MUX} bit lines each; "
-            f"got {sorted(sets.values())} over {len(gates)} lines"
+            f"got {sorted(sets.values())} over {len(select)} lines"
         )
-    return {k: frozenset(v) for k, v in gates.items()}
+    return complement, select
 
 
 def cmd_request(a) -> int:
@@ -222,8 +222,7 @@ def cmd_load(a) -> int:
 
     # Which lines a line couples to decides how that coupling may enter a
     # deck: recorded here from the same run, not assumed.
-    pair = complements(lines, access_devices, other_devices)
-    select = column_selects(lines, other_devices)
+    pair, select = neighbour_maps(lines, access_devices, other_devices)
     to_pair = to_select = 0.0
     nets = []
     for name in sorted(lines, key=lambda n: measured[n]["net_id"]):
