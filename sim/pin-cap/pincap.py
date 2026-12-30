@@ -247,11 +247,6 @@ def wire_caps(path: Path) -> dict[str, float]:
     return out
 
 
-def span(values) -> float:
-    values = list(values)
-    return (max(values) - min(values)) / max(values)
-
-
 def table(head: list[str], rows: list[list[str]]) -> list[str]:
     return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(r) + " |" for r in rows]
 
@@ -299,13 +294,18 @@ def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dic
         "",
         "## Result",
     ]
+    spread = 0.0
     for state in STATES:
         rows = []
         for cid, got in graded.items():
             row = [f"`{cid}`"]
             for pins in GROUPS.values():
                 for edge in ("r", "f"):
-                    row.append(f"{max(got[p, f'{state}_{edge}'] for p in pins):.3f}")
+                    window = f"{state}_{edge}"
+                    values = [got[p, window] for p in pins]
+                    largest = max(values)
+                    row.append(f"{largest:.3f}")
+                    spread = max(spread, (largest - min(values)) / largest)
             rows.append(row)
         head = ["Corner"] + [f"{g} {e}" for g in GROUPS for e in ("rise", "fall")]
         out += ["", f"### Device load, {STATE_TITLE[state]} (fF)", ""] + table(head, rows)
@@ -313,12 +313,6 @@ def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dic
     head = ["Corner", "rise, inputs 0", "fall, inputs 0", "rise, inputs 1", "fall, inputs 1"]
     out += ["", "### Device load of `CLK` (fF)", ""] + table(head, rows)
 
-    spread = max(
-        span(got[p, w] for p in pins)
-        for got in graded.values()
-        for pins in GROUPS.values()
-        for w in DATA_WINDOWS
-    )
     out += [
         "",
         "### Bit spread",
