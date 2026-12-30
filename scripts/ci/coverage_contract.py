@@ -78,20 +78,26 @@ def _validator():
     return coverage_validation_error
 
 
-def coverage_contract_errors(envelope: Mapping[str, Any]) -> list[str]:
-    """``"<block>: <validator message>"`` for each malformed block, else ``[]``."""
+def _validate_coverage_blocks(envelope: Mapping[str, Any]) -> tuple[list[str], int]:
+    """Return the errors and the number of versioned blocks validated."""
     errors = []
     coverage = envelope.get("coverage")
     if coverage is not None and not isinstance(coverage, dict):
         errors.append("coverage: coverage must be an object")
     blocks = list(versioned_coverage_blocks(envelope))
     if not blocks:
-        return errors
+        return errors, 0
     validate = _validator()
     for name, block in blocks:
         problem = validate(block)
         if problem:
             errors.append(f"{name}: {problem}")
+    return errors, len(blocks)
+
+
+def coverage_contract_errors(envelope: Mapping[str, Any]) -> list[str]:
+    """``"<block>: <validator message>"`` for each malformed block, else ``[]``."""
+    errors, _ = _validate_coverage_blocks(envelope)
     return errors
 
 
@@ -116,8 +122,7 @@ def main(argv: list[str] | None = None) -> int:
         envelope = json.loads(Path(name).read_text())
         if not isinstance(envelope, dict):
             sys.exit(f"FATAL: {name} is not a JSON object")
-        errors = coverage_contract_errors(envelope)
-        blocks = [block for _, block in versioned_coverage_blocks(envelope)]
+        errors, block_count = _validate_coverage_blocks(envelope)
         if errors:
             status = 1
             print(f"coverage contract: {name} is malformed:", file=sys.stderr)
@@ -126,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(
                 f"coverage contract: {name} ok "
-                f"({len(blocks)} versioned block(s) validated)"
+                f"({block_count} versioned block(s) validated)"
             )
     return status
 
