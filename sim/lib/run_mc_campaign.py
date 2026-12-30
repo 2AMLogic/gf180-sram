@@ -30,7 +30,7 @@ in git history at the receipt commits; see `sim/deck-parity/README.md`).
 Re-deriving either elsewhere is how that identity would drift; they stay
 here, imported, unchanged:
 
-- `derive_seed(base_seed, corner_id, kind, sample_index)` -- the per-sample
+- `derive_seed(base_seed, corner_id, kind, sample_index, *, side=None)` -- the per-sample
   ngspice `.options seed=` value.
 - `build_corner_inc(...)` -- the generated `corner.inc` for one MC unit,
   with the batch's `sw_stat_mismatch` and the unit's seed baked in.
@@ -140,15 +140,16 @@ RESULT_RE = re.compile(r"^RESULT:\s*(\S+)\s*=\s*([\-0-9.eE+]+)\s*;?\s*$", re.MUL
 RESULT_ERROR_RE = re.compile(r"^RESULT-ERROR:.*$", re.MULTILINE)
 
 
-def derive_seed(base_seed: int, corner_id: str, kind: str, sample_index: int) -> int:
+def derive_seed(base_seed: int, corner_id: str, kind: str, sample_index: int, *, side: str | None = None) -> int:
     """Reproducible per-sample seed: SHA-256 of (base_seed, corner, kind,
     sample_index), never Python's salted built-in hash() -- same
     reproducibility bar docs/cli/sim.md's own seed contract states
     (`2AMLogic/klayout-tools`). `kind` is "mm" (mismatch), "ctrl"
-    (determinism control) or "nc" (negative control), with an "-L"/"-R"
-    suffix per half-cell in `snm-pair` mode, so no two draws collide even
-    at the same sample_index.
+    (determinism control) or "nc" (negative control). A nonempty `side`
+    suffixes the kind with a half-cell side or stimulus level tag.
+    For replay, callers can also supply the already-qualified kind.
     """
+    kind = f"{kind}-{side}" if side else kind
     digest = hashlib.sha256(f"{base_seed}:{corner_id}:{kind}:{sample_index}".encode()).hexdigest()
     # ngspice seeds are plain positive integers; keep well under 2**31.
     return (int(digest[:8], 16) % 2_000_000_000) + 1
