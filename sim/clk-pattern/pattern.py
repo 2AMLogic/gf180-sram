@@ -140,17 +140,18 @@ PHASE = {
 }
 
 # `idle`: OPS through "read 3C neighbour", five CEN-high cycles, then two reads.
+# Each row gives the label, high width and following low width in ns.
 IDLE_CYCLES = [
-    ("idle runt 0.5ns", 0.5),
-    ("idle runt 1ns", 1.0),
-    ("idle high 10ns after 1ns low", 10.0),  # low before it is 1 ns, see IDLE
-    ("idle no edge", None),  # CLK stays low through the cycle
-    ("idle short 3ns", 3.0),
+    ("idle runt 0.5ns", 0.5, NORMAL),
+    ("idle runt 1ns", 1.0, 1.0),
+    ("idle high 10ns after 1ns low", 10.0, NORMAL),
+    ("idle no edge", None, NORMAL),  # CLK stays low through the cycle
+    ("idle short 3ns", 3.0, NORMAL),
 ]
 IDLE_OPS = list(OPS[:8]) + [
-    (label, 1, 0, 0xA7, 0x00000000, 0x00000000, None) for label, _ in IDLE_CYCLES
+    (label, 1, 0, 0xA7, 0x00000000, 0x00000000, None) for label, _, _ in IDLE_CYCLES
 ] + [OPS[9], ("read 3C after idle", 0, 1, 0x3C, 0x00000000, M32, 0x12345678)]
-IDLE = {8: (0.5, NORMAL), 9: (1.0, 1.0), 10: (10.0, NORMAL), 11: (None, NORMAL), 12: (3.0, NORMAL)}
+IDLE = {i: (high, low) for i, (_, high, low) in enumerate(IDLE_CYCLES, start=8)}
 
 BANNER = [
     "* Clock-pattern bench -- klt sim circuit BODY (issue #1006).",
