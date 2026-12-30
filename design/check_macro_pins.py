@@ -27,6 +27,8 @@ DEFAULT = Path(__file__).parent / "netlist" / "sram_256x32.spice"
 # The macro's supply pins, in port order, with the LEF ``USE`` of each. The view
 # tools classify the macro's supplies from this.
 SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
+# Maximum distance from the macro's top edge for the supply straps, in micrometres.
+TOP_EDGE_UM = 12.0
 
 
 def expected():

@@ -79,12 +79,6 @@ LEF = "views/sram_256x32.lef"
 MODEL = "views/sram_256x32.v"
 
 SIGNAL_LAYER, SUPPLY_LAYER = "Metal2", "Metal3"
-# spec/periphery-architecture.md "Pin placement and layers", read as
-# layout/macro/check_pins.py reads it on the GDS: a signal pin is a Metal2 stub
-# at the bottom edge; the supply straps lie within TOP_EDGE_UM of the top,
-# where only VDD touches it -- VSS's strap ends 2.5 um short of the edge and,
-# like VDD, runs out to the left and right edges.
-TOP_EDGE_UM = 12.0
 # views/antenna.py writes the areas with four decimals; a written value is
 # the measured one within half of that.
 ANTENNA_TOLERANCE_UM2 = 0.5e-4
@@ -285,9 +279,10 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
                           f"({point.x * dbu:g}, {point.y * dbu:g}) um once the GDS origin "
                           f"({origin[0]:g}, {origin[1]:g}) is subtracted")
         if supply:
-            if rect.top < bb.top - bb.bottom - round(TOP_EDGE_UM / dbu):
+            # VSS ends 2.5 um short of the top but reaches the left and right edges.
+            if rect.top < bb.top - bb.bottom - round(check_macro_pins.TOP_EDGE_UM / dbu):
                 errors.append(f"{n}: PORT {_um(dbu, rect)} does not lie in the top "
-                              f"{TOP_EDGE_UM:g} um of the macro")
+                              f"{check_macro_pins.TOP_EDGE_UM:g} um of the macro")
             if not (rect.left <= 0 or rect.bottom <= 0
                     or rect.right >= bb.width() or rect.top >= bb.height()):
                 errors.append(f"{n}: PORT {_um(dbu, rect)} touches no edge of the macro")
@@ -348,7 +343,7 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
                 f"bounding box; {len(pins)} pins, exactly the #198 list, no duplicate; every "
                 f"DIRECTION is the model's; {len(pins) - len(check_macro_pins.SUPPLY_USE)} signal pins on "
                 f"{SIGNAL_LAYER} reach the bottom edge, {'/'.join(check_macro_pins.SUPPLY_USE)} on {SUPPLY_LAYER} lie "
-                f"in the top {TOP_EDGE_UM:g} um and touch an edge; PIN + OBS ({shapes} shapes) are "
+                f"in the top {check_macro_pins.TOP_EDGE_UM:g} um and touch an edge; PIN + OBS ({shapes} shapes) are "
                 f"exactly the drawn {'/'.join(ROUTING)} once the GDS origin ({origin[0]:g}, "
                 f"{origin[1]:g}) is subtracted; {written[GATE]} {GATE} and {written[DIFF]} {DIFF} "
                 f"equal the areas measured on the GDS"
