@@ -176,25 +176,13 @@ def grade(report, subset=False):
     return code, [ln for ln in buf.getvalue().splitlines() if ln.startswith("RESULT:")]
 
 
+def grade_read_path(corner):
+    return bl.grade_path(corner, bl.measurement_values(corner))
+
+
 def archived(path=ARCHIVED) -> dict:
     """A committed report of record 20261221-175221-518770e, parsed."""
     return json.loads(Path(path).read_text())
-
-
-def read_word_calls(report, grader=bl.check_klt, **flags) -> int:
-    """How many Q words the grader rebuilds while grading `report` (a dict, or
-    the path of a committed one): the calls into `klt_bench.read_word`, the
-    one place a word is reconstructed, under either name a module bound it to."""
-    real = klt_bench.read_word
-    path = report if not isinstance(report, dict) else None
-    with tempfile.TemporaryDirectory() as d:
-        if path is None:
-            path = Path(d) / "klt-sim-report.json"
-            path.write_text(json.dumps(report))
-        with patch.object(klt_bench, "read_word", wraps=real) as shared, patch.object(bl, "read_word", wraps=real, create=True) as local:
-            with contextlib.redirect_stdout(io.StringIO()):
-                grader(str(path), **flags)
-    return shared.call_count + local.call_count
 
 
 def line_for(lines, label, readpath=False):
@@ -845,7 +833,7 @@ class GradeTest(unittest.TestCase):
             bit = next(b for b in range(32) if (smoke.OPS[op][6] >> b & 1) == bit_value)
             rep = full_report()
             set_meas(rep["corners"][0], f"dbl{bit}_op{op}", -0.04 if bit_value else 0.04)
-            d = bl.grade_diff(rep["corners"][0])
+            d = bl.grade_diff(bl.measurement_values(rep["corners"][0]))
             self.assertEqual(d[f"read{bit_value}"], (-0.04, op, bit))
             self.assertAlmostEqual(d[f"read{1 - bit_value}"][0], DIFF)
             code, lines = grade(rep)
@@ -928,7 +916,7 @@ class GradeTest(unittest.TestCase):
         for t in (None, smoke.edge(4) * 1e-9 + 1e-9):  # no value / the next cycle's crossing
             rep = full_report()
             set_meas(rep["corners"][5], "t_sen_op3", t)
-            d = bl.grade_diff(rep["corners"][5])
+            d = bl.grade_diff(bl.measurement_values(rep["corners"][5]))
             self.assertFalse(d["collected"])
             self.assertEqual(d["missing"], 33)
             self.assertNotIn(3, d["t_sen"])
@@ -939,7 +927,7 @@ class GradeTest(unittest.TestCase):
         c = rep["corners"][0]
         c["measurements"].append({"name": "dbl0_op3", "value": 0.9})
         c["measurements"].append({"name": "dbl0_op3", "value": 0.8})
-        d = bl.grade_diff(c)
+        d = bl.grade_diff(bl.measurement_values(c))
         self.assertEqual(d["missing"], 1)
 
     def test_null_first_duplicate_cannot_supply_a_differential(self):
@@ -959,7 +947,7 @@ class GradeTest(unittest.TestCase):
                 self.assertIn("differential uncollected (1 probes without a value)", lines[0])
 
     def test_s_en_time_is_relative_to_the_cycles_own_edge(self):
-        d = bl.grade_diff(corner("tt", 3.3, 25))
+        d = bl.grade_diff(bl.measurement_values(corner("tt", 3.3, 25)))
         self.assertEqual(sorted(d["t_sen"]), [3, 4, 6, 7, 9])
         for t in d["t_sen"].values():
             self.assertAlmostEqual(t, T_SEN)
@@ -998,7 +986,7 @@ class GradePathTest(unittest.TestCase):
                 m["status"] = "not_reached"
 
     def test_well_formed_corner_has_every_probed_bit_read_on_time(self):
-        p = bl.grade_path(corner("tt", 3.3, 25))
+        p = grade_read_path(corner("tt", 3.3, 25))
         self.assertTrue(p["collected"])
         self.assertEqual(p["missing"], 0)
         self.assertEqual(sorted(p["reads"]), [3, 4, 6, 7, 9])
@@ -1016,7 +1004,7 @@ class GradePathTest(unittest.TestCase):
         self.assertEqual(p["below_half"], {0: 52, 1: 108})
 
     def test_the_low_going_side_follows_the_stored_bit(self):
-        p = bl.grade_path(corner("tt", 3.3, 25))
+        p = grade_read_path(corner("tt", 3.3, 25))
         op3, op4 = p["reads"][3]["bits"], p["reads"][4]["bits"]
         self.assertEqual((op3[0]["low"], op3[4]["low"], op4[0]["low"], op4[4]["low"]), ("mblb", "mbl", "mbl", "mblb"))
         self.assertLess(op3[0]["at"]["mblb"], 0.5 * 3.3)
@@ -1030,7 +1018,8 @@ class GradePathTest(unittest.TestCase):
 
     def test_latch_differential_at_s_en_is_signed_towards_the_data_and_beside_the_bit_line(self):
         c = corner("tt", 3.3, 25)
-        p = bl.grade_path(c)
+        vals = bl.measurement_values(c)
+        p = bl.grade_path(c, vals)
         self.assertEqual(sorted(p["latch_sen"]), [3, 4, 6, 7, 9])
         for where, expected in (("latch_sen", LATCH_DIFF), ("latch_end", 3.3 - 0.02 * 3.3)):
             for op, rows in p[where].items():
@@ -1038,7 +1027,7 @@ class GradePathTest(unittest.TestCase):
                 for bit, (signed, mbl, mblb) in rows.items():
                     self.assertAlmostEqual(signed, expected)
                     self.assertEqual((mbl > mblb), bool(smoke.OPS[op][6] >> bit & 1))
-        d = bl.grade_diff(c)
+        d = bl.grade_diff(vals)
         self.assertAlmostEqual(d["read1"][0], DIFF)
 
     def test_a_crossing_the_cycle_never_reaches_is_recorded_not_uncollected(self):
@@ -1047,7 +1036,7 @@ class GradePathTest(unittest.TestCase):
             for b in bl.LATCH_BITS:
                 if not o[6] >> b & 1:
                     self.never(c, i, b, "mbl")
-        p = bl.grade_path(c)
+        p = grade_read_path(c)
         self.assertTrue(p["collected"])
         self.assertEqual(p["counts"][0], {"on_time": 0, "late": 0, "never": 5, "wrong": 0})
         self.assertEqual(p["counts"][1], {"on_time": 5, "late": 0, "never": 0, "wrong": 0})
@@ -1059,14 +1048,14 @@ class GradePathTest(unittest.TestCase):
     def test_a_low_side_crossing_after_q_clk_is_late(self):
         c = corner("tt", 3.3, 25)
         self.half(c, 3, 4, "mbl", after_sen=T_QCLK - T_SEN + 0.3e-9)
-        p = bl.grade_path(c)
+        p = grade_read_path(c)
         self.assertEqual(p["reads"][3]["bits"][4]["cls"], "late")
         self.assertEqual(p["counts"][0], {"on_time": 4, "late": 1, "never": 0, "wrong": 0})
 
     def test_a_crossing_exactly_at_q_clk_is_on_time(self):
         c = corner("tt", 3.3, 25)
         self.half(c, 3, 4, "mbl", after_sen=T_QCLK - T_SEN)
-        self.assertEqual(bl.grade_path(c)["reads"][3]["bits"][4]["cls"], "on_time")
+        self.assertEqual(grade_read_path(c)["reads"][3]["bits"][4]["cls"], "on_time")
 
     def test_the_other_side_falling_first_is_wrong(self):
         for low_after in (None, 0.8e-9):
@@ -1077,19 +1066,19 @@ class GradePathTest(unittest.TestCase):
                 else:
                     self.half(c, 3, 4, "mbl", after_sen=low_after)
                 self.half(c, 3, 4, "mblb", after_sen=0.2e-9)
-                p = bl.grade_path(c)
+                p = grade_read_path(c)
                 self.assertEqual(p["reads"][3]["bits"][4]["cls"], "wrong")
                 self.assertEqual(p["counts"][0]["wrong"], 1)
 
     def test_the_low_side_first_stays_on_time_however_the_other_side_ends(self):
         c = corner("tt", 3.3, 25)
         self.half(c, 3, 4, "mblb", after_sen=1.0e-9)  # the other side falls after q_clk, later than mbl
-        self.assertEqual(bl.grade_path(c)["reads"][3]["bits"][4]["cls"], "on_time")
+        self.assertEqual(grade_read_path(c)["reads"][3]["bits"][4]["cls"], "on_time")
 
     def test_a_half_crossing_before_s_en_is_uncollected(self):
         c = corner("tt", 3.3, 25)
         self.half(c, 3, 4, "mbl", after_sen=-0.1e-9)
-        p = bl.grade_path(c)
+        p = grade_read_path(c)
         self.assertFalse(p["collected"])
         self.assertEqual(p["missing"], 1)
         self.assertIsNone(p["reads"][3]["bits"][4]["cls"])
@@ -1098,7 +1087,7 @@ class GradePathTest(unittest.TestCase):
     def test_a_half_crossing_outside_its_cycle_is_uncollected(self):
         c = corner("tt", 3.3, 25)
         set_meas(c, "thalfmbl4_op3", smoke.edge(4) * 1e-9 + T_SEN + T_HALF)
-        self.assertFalse(bl.grade_path(c)["collected"])
+        self.assertFalse(grade_read_path(c)["collected"])
 
     def test_an_errored_half_crossing_is_not_never(self):
         c = corner("tt", 3.3, 25)
@@ -1106,7 +1095,7 @@ class GradePathTest(unittest.TestCase):
         for m in c["measurements"]:
             if m["name"] == "thalfmbl4_op3":
                 m["status"] = "error"
-        p = bl.grade_path(c)
+        p = grade_read_path(c)
         self.assertFalse(p["collected"])
         self.assertEqual(p["counts"][0]["never"], 0)
 
@@ -1117,12 +1106,12 @@ class GradePathTest(unittest.TestCase):
                 c = corner("tt", 3.3, 25)
                 c["measurements"] = [m for m in c["measurements"] if m["name"] != "thalfmblb4_op3"]
                 c["measurements"] += [first, second]
-                self.assertFalse(bl.grade_path(c)["collected"])
+                self.assertFalse(grade_read_path(c)["collected"])
 
     def test_a_missing_probe_is_uncollected_and_never_a_class(self):
         c = corner("tt", 3.3, 25)
         c["measurements"] = [m for m in c["measurements"] if m["name"] != "thalfmbl4_op3"]
-        p = bl.grade_path(c)
+        p = grade_read_path(c)
         self.assertFalse(p["collected"])
         self.assertEqual(p["missing"], 1)
         self.assertEqual(p["counts"][0], {"on_time": 4, "late": 0, "never": 0, "wrong": 0})
@@ -1132,7 +1121,7 @@ class GradePathTest(unittest.TestCase):
             with self.subTest(name=name):
                 c = corner("tt", 3.3, 25)
                 set_meas(c, name, None)
-                p = bl.grade_path(c)
+                p = grade_read_path(c)
                 self.assertFalse(p["collected"])
                 self.assertEqual(p["missing"], 1)
                 self.assertEqual(grade({"corners": [c]}, subset=True)[0], 2)
@@ -1148,7 +1137,7 @@ class GradePathTest(unittest.TestCase):
             with self.subTest(name=name, value=value):
                 c = corner("tt", 3.3, 25)
                 set_meas(c, name, value)
-                p = bl.grade_path(c)
+                p = grade_read_path(c)
                 self.assertFalse(p["collected"])
                 self.assertNotIn(3 if name.endswith("op3") else 4, p["reads"])
                 # the read's whole set: 3 crossings + 32 stored-bit sides + 2 bits x 7 probes
@@ -1218,12 +1207,27 @@ class CommittedReportsTest(unittest.TestCase):
 
 
 class SingleReconstructionTest(unittest.TestCase):
-    """One reading per corner (#895): the verdict line, the directional tally
-    and the table's `Q` column are all taken from the one `ops_words` pass,
-    rolled up by `grade_ops_words`, where before the tally rebuilt every word
-    a second time in `words_read` beside a verdict from `grade_ops_corner`."""
+    """Each admitted corner has one scalar index and one reconstruction per sampled word."""
 
-    ONCE = len(SAMPLED)  # one reconstruction per sampled word per corner
+    MATRIX = [bl.report_label(*key) for key in bl.matrix_keys()]
+
+    def assert_grading_calls(self, report, expected_corners, grader=bl.check_klt, **flags):
+        with tempfile.TemporaryDirectory() as d:
+            if isinstance(report, dict):
+                path = Path(d) / "klt-sim-report.json"
+                path.write_text(json.dumps(report))
+            else:
+                path = report
+            with (
+                patch.object(klt_bench, "measurement_values", wraps=klt_bench.measurement_values) as index,
+                patch.object(bl, "measurement_values", index),
+                patch.object(klt_bench, "read_word", wraps=klt_bench.read_word) as read,
+                patch.object(bl, "read_word", read, create=True),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                grader(str(path), **flags)
+        self.assertCountEqual([call.args[0]["corner_id"] for call in index.call_args_list], expected_corners)
+        self.assertEqual(read.call_count, len(expected_corners) * len(SAMPLED))
 
     def test_each_sampled_word_is_rebuilt_once_whatever_the_corner(self):
         rep = full_report()
@@ -1234,18 +1238,26 @@ class SingleReconstructionTest(unittest.TestCase):
         self.assertEqual({r["words"] for r in bl.grade_report(rep)}, {"PASS", "OPEN", "FAIL"})
         for subset in (False, True):
             with self.subTest(subset=subset):
-                self.assertEqual(read_word_calls(rep, subset=subset), 27 * self.ONCE)
-        self.assertEqual(read_word_calls(rep, grader=bl.table), 27 * self.ONCE)
+                self.assert_grading_calls(rep, self.MATRIX, subset=subset)
+        for grader in (bl.table, bl.path_table):
+            with self.subTest(grader=grader.__name__):
+                self.assert_grading_calls(rep, self.MATRIX, grader=grader)
+
+    def test_only_uniquely_present_ratified_corners_are_indexed(self):
+        kept = corner("tt", 3.3, 25)
+        repeated = corner("ss", 2.97, -40)
+        rep = {"corners": [kept, repeated, repeated, corner("tt", 3.0, 25)]}
+        self.assert_grading_calls(rep, [kept["corner_id"]])
 
     def test_the_committed_sweep_is_rebuilt_once_too(self):
-        for grader in (bl.check_klt, bl.table):
+        for grader in (bl.check_klt, bl.table, bl.path_table):
             with self.subTest(grader=grader.__name__):
-                self.assertEqual(read_word_calls(ARCHIVED, grader=grader), 27 * self.ONCE)
+                self.assert_grading_calls(ARCHIVED, self.MATRIX, grader=grader)
 
     def test_the_committed_controls_are_rebuilt_once_too(self):
         for control in CONTROLS:
             with self.subTest(control=control.parent.name):
-                self.assertEqual(read_word_calls(control, subset=True), self.ONCE)
+                self.assert_grading_calls(control, ["tt/3.300V/25C"], subset=True)
 
 
 class TableTest(unittest.TestCase):
