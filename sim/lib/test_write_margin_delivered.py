@@ -14,6 +14,7 @@ import re
 import sys
 import tempfile
 import unittest
+from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 
@@ -24,6 +25,7 @@ sys.path.insert(0, str(LIB.parent / "write-pulse"))
 import writemargin as wm  # noqa: E402
 
 VDD = 3.0
+MODEL_SHA = "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"
 
 
 def values(passing: int, vmin: float = 0.0, d: int = 0, *, key=None, start=21.0) -> dict:
@@ -42,7 +44,71 @@ def grade(v: dict, d: int = 0) -> dict:
     return wm.grade_case(v, f"1d{d}", d, 21.0, 33.0)
 
 
+def passing_samples(high: int, low: int) -> dict:
+    start = {i: s for i, _, s, _ in wm.wp.write_windows(high, low)}
+    samples = {f"q{b}_op{i}": VDD * (op[6] >> b & 1)
+               for i, op in enumerate(wm.OPS) if op[6] is not None for b in range(32)}
+    for case in wm.cases():
+        samples.update(values(6, d=case.data, key=case.key, start=start[case.op]))
+    return samples
+
+
+def model_group(section):
+    return [{"library": "models.lib", "name": "sm141064.ngspice", "section": section,
+             "files": {"sm141064.spice": MODEL_SHA}}]
+
+
+def local_report(tag: str) -> dict:
+    deck = wm.deck_name(tag)
+    req = wm.committed_request(deck)
+    closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
+               for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
+    corners = []
+    sections = set()
+    for unit in req["corners"]["units"]:
+        process = unit["process"]
+        section, = process["sections"]
+        sections.add(section)
+        corner_id = wm.wp.report_label(process["name"], unit["supply_v"]["vvdd"], unit["temperature_c"])
+        corners.append(unit | {"corner_id": corner_id, "process": process["name"], "status": "error",
+                               "process_sections": [section], "process_section_lib_sha256": [MODEL_SHA]})
+    env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure,
+           "request_identity": wm.request_identity(req), "models_lib_sha256": MODEL_SHA,
+           "backend": {"resolved": "local"}, "model_library_closure": [model_group(s) for s in sorted(sections)]}
+    return {"netlist": {"path": deck}, "environment": env, "corners": corners}
+
+
+def batch_report(sharded: bool):
+    report = local_report("h06_l04")
+    env = report["environment"]
+    env["backend"] = {"resolved": "batch"}
+    groups = env.pop("model_library_closure")
+    jobs = []
+    selections = [[group] for group in groups] if sharded else [groups]
+    for selection in selections:
+        sections = [group[0]["section"] for group in selection]
+        jobs.append({
+            "corner_ids": [c["corner_id"] for c in report["corners"] if c["process_sections"][0] in sections],
+            "runner_models_lib_sha256": MODEL_SHA,
+            "runner_model_library_closure": selection,
+        })
+    env["remote"] = {"fleet": jobs} if sharded else jobs[0]
+    return report, jobs
+
+
+def fold_report(report):
+    with tempfile.TemporaryDirectory() as work:
+        path = Path(work) / "report.json"
+        path.write_text(json.dumps(report))
+        return wm.fold([path])
+
+
 class Generated(unittest.TestCase):
+    def test_only_wordline_crossings_allow_unreached(self):
+        probes = wm.committed_request(wm.deck_name("h10_l06"))["measurements"]
+        policies = {m["name"]: m["on_unreached"] for m in probes if "on_unreached" in m}
+        self.assertEqual(policies, {f"far{edge}{c.key}": "null" for c in wm.cases() for edge in ("rise", "fall")})
+
     def test_masked_write_samples_held_and_switching_dut_bits(self):
         masked = [c for c in wm.cases() if c.op == 5]
         self.assertEqual([(c.bit, c.previous, c.data) for c in masked], [(16, 1, 1), (17, 0, 1)])
@@ -189,13 +255,7 @@ class CaseRules(unittest.TestCase):
 class ReportRules(unittest.TestCase):
     def test_each_masked_write_slice_can_limit_or_fail_the_row(self):
         start = {i: s for i, _, s, _ in wm.wp.write_windows(8, 4)}
-        samples = {}
-        for i, op in enumerate(wm.OPS):
-            if op[6] is not None:
-                for bit in range(32):
-                    samples[f"q{bit}_op{i}"] = VDD * (op[6] >> bit & 1)
-        for case in wm.cases():
-            samples.update(values(6, d=case.data, key=case.key, start=start[case.op]))
+        samples = passing_samples(8, 4)
         for key in ("5d1from0", "5d1from1"):
             for passing, expected in ((3, wm.PASS), (0, wm.FAIL)):
                 with self.subTest(case=key, passing=passing):
@@ -209,60 +269,109 @@ class ReportRules(unittest.TestCase):
                         self.assertIn(f"| {wm.FLOORS[passing - 1] * VDD:.3f} | op {key} |", line)
 
     def test_fold_binds_each_corner_to_the_requested_model_sections(self):
-        deck = wm.deck_name("h10_l06")
-        sha = wm.MODEL_SHA256["f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"]
-        closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
-                   for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
-        env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure, "models_lib_sha256": sha,
-               "request_identity": wm.request_identity(wm.committed_request(deck))}
-        good = {"corner_id": "ss/2.970V/125C", "process": "ss", "supply_v": {"vvdd": 2.97},
-                "temperature_c": 125, "status": "error",
-                "process_sections": ["ss"], "process_section_lib_sha256": [sha]}
-        with tempfile.TemporaryDirectory() as work:
-            path = Path(work) / "report.json"
+        report = local_report("h10_l06")
+        row = fold_report(report)["ss/2.970V/125C", "liberty"]
+        self.assertEqual(row["why"], "klt status error")
+        for field, value in (("process_sections", ["ff"]), ("process_sections", None),
+                             ("process_section_lib_sha256", ["0" * 64]), ("process_section_lib_sha256", None)):
+            bad = deepcopy(report)
+            if value is None:
+                del bad["corners"][0][field]
+            else:
+                bad["corners"][0][field] = value
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, field):
+                fold_report(bad)
 
-            def fold(corner):
-                path.write_text(json.dumps({"netlist": {"path": deck}, "environment": env, "corners": [corner]}))
-                return wm.fold([path])
+    def test_local_report_requires_child_hash_for_each_section(self):
+        report = local_report("h06_l04")
+        fold_report(report)
+        env = report["environment"]
+        groups = env.pop("model_library_closure")
+        self.assertGreater(len(groups), 1)
+        with self.assertRaisesRegex(ValueError, "model_library_closure"):
+            fold_report(report)
+        for files in ({}, {"sm141064.ngspice": MODEL_SHA}, {"sm141064.spice": "0" * 64}):
+            bad = deepcopy(groups)
+            bad[-1][0]["files"] = files
+            env["model_library_closure"] = bad
+            with self.subTest(files=files), self.assertRaisesRegex(ValueError, "model_library_closure"):
+                fold_report(report)
+        env["model_library_closure"] = groups[:-1]
+        with self.assertRaisesRegex(ValueError, "model_library_closure"):
+            fold_report(report)
 
-            self.assertEqual(fold(good)["ss/2.970V/125C", "liberty"]["why"], "klt status error")
-            for field, value in (("process_sections", ["ff"]), ("process_sections", None),
-                                 ("process_section_lib_sha256", ["0" * 64]),
-                                 ("process_section_lib_sha256", None)):
-                bad = {k: v for k, v in (good | {field: value}).items() if v is not None}
-                with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, field):
-                    fold(bad)
+    def test_batch_model_hashes_come_from_each_executing_worker(self):
+        for sharded in (False, True):
+            report, jobs = batch_report(sharded)
+            fold_report(report)
+            # A valid client capture must never cover for a worker.
+            env = report["environment"]
+            env["model_library_closure"] = deepcopy([g for job in jobs for g in job["runner_model_library_closure"]])
+            last = jobs[-1]
+            closure = last.pop("runner_model_library_closure")
+            with self.subTest(sharded=sharded), self.assertRaisesRegex(ValueError, "runner_model_library_closure"):
+                fold_report(report)
+            last["runner_model_library_closure"] = closure
+            root = closure[-1][0]
+            for files in ({}, {"sm141064.spice": "0" * 64}):
+                root["files"] = files
+                with self.subTest(files=files), self.assertRaisesRegex(ValueError, "runner_model_library_closure"):
+                    fold_report(report)
+            root["files"] = {"sm141064.spice": MODEL_SHA}
+            last["runner_models_lib_sha256"] = "0" * 64
+            with self.subTest(sharded=sharded), self.assertRaisesRegex(ValueError, "runner_models_lib_sha256"):
+                fold_report(report)
 
-    def test_unreached_crossing_does_not_hide_a_wrong_word(self):
-        start = {i: s for i, _, s, _ in wm.wp.write_windows(8, 4)}
-        data = {}
-        for i, op in enumerate(wm.OPS):
-            if op[6] is not None:
-                data |= {f"q{b}_op{i}": VDD * (op[6] >> b & 1) for b in range(32)}
-        for case in wm.cases():
-            data |= values(6, d=case.data, key=case.key, start=start[case.op])
-        absent = f"farrise{next(wm.cases()).key}"
-        data[absent] = None
-        message = f"measurement '{absent}' produced no value -- ngspice reported: out of interval -- the analysis completed"
-        diagnostic = {"severity": "error", "code": "measurement", "message": message}
+    def test_fleet_binds_each_corner_id_to_one_worker_with_its_sections(self):
+        report, jobs = batch_report(sharded=True)
+        first, second = jobs[:2]
+        first["corner_ids"], second["corner_ids"] = second["corner_ids"], first["corner_ids"]
+        with self.assertRaisesRegex(ValueError, "runner_model_library_closure"):
+            fold_report(report)
+        first["corner_ids"], second["corner_ids"] = second["corner_ids"], first["corner_ids"]
+        first["corner_ids"].append(first["corner_ids"][0])
+        with self.assertRaisesRegex(ValueError, "repeated"):
+            fold_report(report)
+        first["corner_ids"].pop()
+        jobs.pop()
+        with self.assertRaisesRegex(ValueError, "no executing worker"):
+            fold_report(report)
 
-        def row(samples, **changed):
-            corner = {"status": "error", "engine_exit_code": 0, "engine_killed_by_signal": None,
-                      "supply_v": {"vvdd": VDD}, "diagnostics": [diagnostic],
-                      "measurements": [{"name": k, "value": v, "status": "error" if v is None else "pass"}
-                                       for k, v in samples.items()]}
-            return wm.grade(corner | changed, 8, 4)["status"]
+    def test_partial_report_can_verify_its_returned_corners(self):
+        report = local_report("h06_l04")
+        report["corners"] = report["corners"][:1]
+        result = fold_report(report)
+        self.assertIn("klt status error", [row["why"] for row in result.values()])
+        self.assertIn("not collected", [row["why"] for row in result.values()])
 
-        wrong = data | {"q0_op3": VDD - data["q0_op3"]}
-        self.assertEqual(row(data), wm.OPEN)
-        self.assertEqual(row(wrong), wm.FAIL)
-        # an invalid or unfinished solve credits nothing, wrong word or not
-        other = {"severity": "error", "code": "convergence", "message": "timestep too small"}
-        for changed in ({"engine_exit_code": 1}, {"engine_exit_code": None},
-                        {"engine_killed_by_signal": 9}, {"diagnostics": [diagnostic, other]}):
-            with self.subTest(changed=changed):
-                self.assertEqual(row(wrong, **changed), wm.OPEN)
-        self.assertEqual(row(wrong | {"vdd_v": None}), wm.OPEN)
+    def test_unreached_crossings_do_not_hide_a_wrong_word(self):
+        data = passing_samples(8, 4)
+        missing = {"farrise2d0", "farfall2d0", "farrise2d1", "farfall2d1"}
+        self.assertTrue(missing <= data.keys())
+        probes = {k: {"name": k, "value": v, "status": "pass"} for k, v in data.items()}
+        for name in missing:
+            probes[name].update(value=None, status="not_reached")
+        corner = {"status": "pass", "engine_exit_code": 0, "engine_killed_by_signal": None,
+                  "supply_v": {"vvdd": VDD}, "measurements": list(probes.values())}
+        self.assertEqual(wm.grade(corner, 8, 4)["status"], wm.OPEN)
+        probes["q0_op3"]["value"] = VDD - data["q0_op3"]
+        self.assertEqual(wm.grade(corner, 8, 4)["status"], wm.FAIL)
+        for evidence in ({"engine_exit_code": None}, {"engine_exit_code": 1}, {"engine_killed_by_signal": 9}):
+            with self.subTest(evidence=evidence):
+                self.assertEqual(wm.grade(corner | evidence, 8, 4)["status"], wm.OPEN)
+        # One of four nulls lacks the structured result for a completed transient.
+        del probes["farrise2d0"]["status"]
+        self.assertEqual(wm.grade(corner, 8, 4)["status"], wm.OPEN)
+
+        for name in missing:
+            probes[name]["status"] = "error"
+        corner["status"] = "error"
+        errors = [{"severity": "error", "code": "measurement",
+                   "message": f"measurement '{name}' produced no value -- ngspice reported: out of interval --"}
+                  for name in sorted(missing)]
+        for diagnostics in ([], errors[:1], errors):
+            with self.subTest(diagnostics=len(diagnostics)):
+                self.assertEqual(wm.grade(corner | {"diagnostics": diagnostics}, 8, 4)["status"], wm.OPEN)
 
     def test_request_identity_matches_klt(self):
         """Request and digest from a `klt sim` report (0.10.17.dev469)."""
@@ -277,23 +386,17 @@ class ReportRules(unittest.TestCase):
                          "sha256:c8953ee18c30565760e15592f6da961d17d08f05bf47c4fd12ee49c78988d244")
 
     def test_fold_refuses_a_measurement_moved_to_another_node(self):
-        deck = wm.deck_name("h10_l06")
-        closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
-                   for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
-        redirected = wm.committed_request(deck)
+        report = local_report("h10_l06")
+        redirected = wm.committed_request(report["netlist"]["path"])
         meas = {m["name"]: m for m in redirected["measurements"]}
         key = next(wm.cases()).key
         moved = meas[f"end{key}f1"]["spice"].replace(f"v(s{key}f1)", f"v(s{key}f0)")
         self.assertNotEqual(moved, meas[f"end{key}f1"]["spice"])
         meas[f"end{key}f1"]["spice"] = moved
         for identity in (wm.request_identity(redirected), None):
-            env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure,
-                   "request_identity": identity}
-            with self.subTest(identity=identity), tempfile.TemporaryDirectory() as work:
-                path = Path(work) / "report.json"
-                path.write_text(json.dumps({"netlist": {"path": deck}, "environment": env, "corners": []}))
-                with self.assertRaisesRegex(ValueError, "request_identity"):
-                    wm.fold([path])
+            report["environment"]["request_identity"] = identity
+            with self.subTest(identity=identity), self.assertRaisesRegex(ValueError, "request_identity"):
+                fold_report(report)
 
     def test_published_headroom_is_rounded_down(self):
         case = {"headroom": 1.633772044, "floor": 0.55, "vmin": 0.0, "width": 1.0, "peak": 3.0}
@@ -301,26 +404,18 @@ class ReportRules(unittest.TestCase):
         self.assertIn("| 1.633 |", wm.table({("test", "liberty"): row})[-1])
 
     def test_fold_requires_pinned_model_and_extracted_row(self):
-        deck = wm.deck_name("h08_l04")
-        closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
-                   for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
-        env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure,
-               "request_identity": wm.request_identity(wm.committed_request(deck))}
-        model = {"models_lib_sha256": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"}
-        with tempfile.TemporaryDirectory() as work:
-            path = Path(work) / "report.json"
-
-            def fold(environment):
-                report = {"netlist": {"path": deck}, "environment": environment, "corners": []}
-                path.write_text(json.dumps(report))
-                return wm.fold([path])
-
-            self.assertEqual(wm.counts(fold(env | model))[wm.OPEN], 54)
-            for field in ({}, {"models_lib_sha256": "0" * 64}):
-                with self.subTest(model=field), self.assertRaisesRegex(ValueError, "environment.models_lib_sha256"):
-                    fold(env | field)
-            with self.assertRaisesRegex(ValueError, wm.ROW_DUT):
-                fold(env | model | {"netlist_closure": closure[:-1]})
+        report = local_report("h08_l04")
+        report["corners"] = []
+        self.assertEqual(wm.counts(fold_report(report))[wm.OPEN], 54)
+        for field in ({}, {"models_lib_sha256": "0" * 64}):
+            bad = deepcopy(report)
+            del bad["environment"]["models_lib_sha256"]
+            bad["environment"].update(field)
+            with self.subTest(model=field), self.assertRaisesRegex(ValueError, "environment.models_lib_sha256"):
+                fold_report(bad)
+        report["environment"]["netlist_closure"].pop()
+        with self.assertRaisesRegex(ValueError, wm.ROW_DUT):
+            fold_report(report)
 
 
 if __name__ == "__main__":

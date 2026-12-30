@@ -1211,12 +1211,14 @@
     {
       "name": "farrise1d0",
       "unit": "s",
-      "spice": ".meas tran farrise1d0 WHEN v(d50_far41)=0 RISE=1 FROM=23n TO=41n"
+      "spice": ".meas tran farrise1d0 WHEN v(d50_far41)=0 RISE=1 FROM=23n TO=41n",
+      "on_unreached": "null"
     },
     {
       "name": "farfall1d0",
       "unit": "s",
-      "spice": ".meas tran farfall1d0 WHEN v(d50_far41)=0 FALL=1 FROM=23n TO=41n"
+      "spice": ".meas tran farfall1d0 WHEN v(d50_far41)=0 FALL=1 FROM=23n TO=41n",
+      "on_unreached": "null"
     },
     {
       "name": "pre1d0f0",
@@ -1441,12 +1443,14 @@
     {
       "name": "farrise1d1",
       "unit": "s",
-      "spice": ".meas tran farrise1d1 WHEN v(d50_far41)=0 RISE=1 FROM=23n TO=41n"
+      "spice": ".meas tran farrise1d1 WHEN v(d50_far41)=0 RISE=1 FROM=23n TO=41n",
+      "on_unreached": "null"
     },
     {
       "name": "farfall1d1",
       "unit": "s",
-      "spice": ".meas tran farfall1d1 WHEN v(d50_far41)=0 FALL=1 FROM=23n TO=41n"
+      "spice": ".meas tran farfall1d1 WHEN v(d50_far41)=0 FALL=1 FROM=23n TO=41n",
+      "on_unreached": "null"
     },
     {
       "name": "pre1d1f0",
@@ -1671,12 +1675,14 @@
     {
       "name": "farrise2d0",
       "unit": "s",
-      "spice": ".meas tran farrise2d0 WHEN v(d50_far15)=0 RISE=1 FROM=41n TO=59n"
+      "spice": ".meas tran farrise2d0 WHEN v(d50_far15)=0 RISE=1 FROM=41n TO=59n",
+      "on_unreached": "null"
     },
     {
       "name": "farfall2d0",
       "unit": "s",
-      "spice": ".meas tran farfall2d0 WHEN v(d50_far15)=0 FALL=1 FROM=41n TO=59n"
+      "spice": ".meas tran farfall2d0 WHEN v(d50_far15)=0 FALL=1 FROM=41n TO=59n",
+      "on_unreached": "null"
     },
     {
       "name": "pre2d0f0",
@@ -1901,12 +1907,14 @@
     {
       "name": "farrise2d1",
       "unit": "s",
-      "spice": ".meas tran farrise2d1 WHEN v(d50_far15)=0 RISE=1 FROM=41n TO=59n"
+      "spice": ".meas tran farrise2d1 WHEN v(d50_far15)=0 RISE=1 FROM=41n TO=59n",
+      "on_unreached": "null"
     },
     {
       "name": "farfall2d1",
       "unit": "s",
-      "spice": ".meas tran farfall2d1 WHEN v(d50_far15)=0 FALL=1 FROM=41n TO=59n"
+      "spice": ".meas tran farfall2d1 WHEN v(d50_far15)=0 FALL=1 FROM=41n TO=59n",
+      "on_unreached": "null"
     },
     {
       "name": "pre2d1f0",
@@ -2131,12 +2139,14 @@
     {
       "name": "farrise5d1from1",
       "unit": "s",
-      "spice": ".meas tran farrise5d1from1 WHEN v(d50_far41)=0 RISE=1 FROM=95n TO=113n"
+      "spice": ".meas tran farrise5d1from1 WHEN v(d50_far41)=0 RISE=1 FROM=95n TO=113n",
+      "on_unreached": "null"
     },
     {
       "name": "farfall5d1from1",
       "unit": "s",
-      "spice": ".meas tran farfall5d1from1 WHEN v(d50_far41)=0 FALL=1 FROM=95n TO=113n"
+      "spice": ".meas tran farfall5d1from1 WHEN v(d50_far41)=0 FALL=1 FROM=95n TO=113n",
+      "on_unreached": "null"
     },
     {
       "name": "pre5d1from1f0",
@@ -2361,12 +2371,14 @@
     {
       "name": "farrise5d1from0",
       "unit": "s",
-      "spice": ".meas tran farrise5d1from0 WHEN v(d50_far41)=0 RISE=1 FROM=95n TO=113n"
+      "spice": ".meas tran farrise5d1from0 WHEN v(d50_far41)=0 RISE=1 FROM=95n TO=113n",
+      "on_unreached": "null"
     },
     {
       "name": "farfall5d1from0",
       "unit": "s",
-      "spice": ".meas tran farfall5d1from0 WHEN v(d50_far41)=0 FALL=1 FROM=95n TO=113n"
+      "spice": ".meas tran farfall5d1from0 WHEN v(d50_far41)=0 FALL=1 FROM=95n TO=113n",
+      "on_unreached": "null"
     },
     {
       "name": "pre5d1from0f0",

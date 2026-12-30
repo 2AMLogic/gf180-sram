@@ -81,8 +81,14 @@ bit-line waveforms through its own series resistors, with a ladder of floors
 on the line that goes low for the write. Headroom is the highest floor that
 still writes minus the lowest level the actual low line reaches.
 
-Each write samples one enabled bit per combination of prior and target data.
-The first write to each address has unknown prior data. In the masked write
+All BL and BLB ports of the extracted row replicas are held at VDD. The
+replicas supply the wordline waveforms with that fixed bit-line bias. Only
+the grounded test cells replay the switching DUT bit lines. The DUT write
+driver discharges lumped capacitance, and the series resistors carry only
+the individual test cell's current.
+
+The first write to each address samples one enabled bit per target value
+with unknown prior data. In the masked write
 to A7 (op 5), the bench replays both bit 16 (1→1, BL67/BLB67) and bit 17
 (0→1, BL71/BLB71). Both observers start at 0 and both contribute to the row
 verdict and minimum headroom. The low-line floor advances in steps of 0.10 × VDD
@@ -90,20 +96,22 @@ up to 0.20 × VDD, then in steps of 0.025 × VDD up to 0.65 × VDD. The first
 (floor 0) trial takes the actual low line unclipped, undershoot included; if
 it is the only trial that writes, no headroom is resolved and the case is OPEN.
 
-`writemargin.py check-klt` verifies the deck, DUT and extracted row hashes
-and checks `environment.models_lib_sha256` against the pinned open_pdks
-`gf180mcuD` device model. That one file holds every process section, so the
-grader also requires each corner's `process_sections` to equal the committed
-request's mapping, and `process_section_lib_sha256` to be the pinned digest. A
-report that lacks either (a `klt` too old to record them) is rejected.
-The netlist digests do not cover the `.meas` cards, so the report's
-`environment.request_identity` must also match the committed request.
+`writemargin.py check-klt` verifies the deck, DUT, extracted row and
+measurement request. For each corner it checks the requested process
+sections and the hash of the pinned `sm141064.ngspice` library. Those sections
+load the transistor parameters from `sm141064.spice`, so the grader also
+requires that file's hash in each selection's `model_library_closure`.
+For batch runs it matches each corner ID to its job and uses the job's
+`runner_models_lib_sha256` and `runner_model_library_closure`. A missing or
+mismatched model hash prevents the report from supplying evidence.
+
 Published headroom is rounded down to 1 mV. With a valid preset, a zero-floor
 cell that settles back to its old state is a failed write, including when the
 DUT's low line stays above VDD/2 or a wordline crossing is absent. A corner
-that `klt` marks `error` only because far-cell wordline crossings were never
-reached (engine exit 0, no other error) is still graded, so a wrong readback
-word or a failed write stays FAIL. Any other `error` corner is OPEN.
+with a completed transient can carry a `not_reached` result for each missed
+wordline crossing. The pulse width is then unknown, but an independently
+measured wrong word or failed baseline write still yields FAIL. A KLT error
+or an unexplained missing crossing leaves the corner OPEN.
 
 ```bash
 python3 sim/write-pulse/writemargin.py gen-klt

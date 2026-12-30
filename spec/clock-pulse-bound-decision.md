@@ -225,10 +225,17 @@ shortest such overlap ranges over the rows from 2.606 ns (`ff/3.630V/-40C`) to
 6.098 ns (`ss/2.970V/125C`); the shortest 90 % overlap in any row is 2.372 ns.
 
 **Write margin under the delivered pulse is OPEN** (issue #1006).
-The historical record `sim/write-pulse/records/20261230-091500-a6e0c751.md`
+The [historical record](../sim/write-pulse/records/20261230-091500-a6e0c751.md)
 reported 54 passes and 1.188 V on a fixture with a shared high-side resistor
-and an added far-cell gate load. The corrected fixture gives each trial its own
-resistors and preserves both physical bit-line-to-gate connections.
+and an added far-cell gate load. The corrected deck hashes invalidate those
+figures for criterion 3. Closing it requires positive far-cell write headroom
+on a grounded cell under the delivered row drive and bit-line timing at all
+54 corner/clock rows, or a verified conservative bound covering both.
+
+The [bench description](../sim/write-pulse/README.md#write-margin-at-the-far-cell),
+[fixture generator and grader](../sim/write-pulse/writemargin.py) and
+[generated `tb_wrmargin_*` decks](../sim/write-pulse/testbench/) define the
+measurement below.
 
 - **Clocks under test.** At every ratified corner, both offered clocks: the
   Liberty `min_pulse_width` pair, and the section 1 high minimum with `CLK` low
@@ -247,12 +254,15 @@ resistors and preserves both physical bit-line-to-gate connections.
   cell still writes minus the lowest level that line actually reaches. Floors
   rise from 0 to 0.20 × VDD in steps of 0.10 × VDD, then to 0.65 × VDD in
   steps of 0.025 × VDD. The floor-0 trial takes the actual waveform, unclipped
-  (it can undershoot ground), and alone decides a failed write. The ladder gives a lower bound by degrading the low
-  level only, with timing preserved.
+  (it can undershoot ground), and alone decides a failed test-cell write.
+  The ladder gives a lower bound by degrading the low level only, with timing
+  preserved.
 - **Limits.** The bench covers nominal devices and uniform clocks. The write
   driver discharges lumped bit-line capacitance in the schematic reduced-array
-  DUT. Only the observer path includes bit-line series resistance. One enabled
-  slice represents each distinct combination of prior and target data in a write.
+  DUT. Only the observer path includes bit-line series resistance. Every BL and
+  BLB port of the extracted row replicas is held at VDD, so their wordline
+  waveforms reflect that fixed bias. The prior DUT data in ops 1 and 2 is
+  unknown. Only op 5 samples distinct known prior values for the same target.
 
 **The write margin at the far cell.** The cell-level record above drives an
 ideal wordline, and `sim/clk-pattern` has no wordline wire RC. The far-cell

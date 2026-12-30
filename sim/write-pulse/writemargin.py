@@ -30,9 +30,9 @@ positive headroom for each sampled old-to-new data combination. A test cell that
 not flip on the unclipped trial is FAIL, with or without a measured wordline
 crossing. Anything incomplete, a non-monotonic ladder or a failed preset is OPEN.
 
-A report is graded only if its `request_identity` is that of the committed
-request. A corner whose transient completed, with only far-cell wordline
-crossings unreached, is still graded, so a measured FAIL is not lost.
+The verifier checks the committed request and model files for each worker.
+KLT records an unreached far-cell crossing as a structured null when the
+transient completes. Independent readback and cell results can still show FAIL.
 """
 from __future__ import annotations
 
@@ -62,9 +62,13 @@ FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
 # WL0__t19, the far-end node the row exposes as `mfar`.
 TAP_BL = "wl0__t120"
 SPLIT = "bitcell_6t_wl2"
-# gf180mcuD/libs.tech/ngspice/sm141064.ngspice, keyed by open_pdks revision.
+# In this open_pdks revision sm141064.ngspice and its transistor model child
+# sm141064.spice have identical bytes. Each must be checked at its own path.
 MODEL_SHA256 = {
-    "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7": {
+        "sm141064.ngspice": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+        "sm141064.spice": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    },
 }
 
 
@@ -109,6 +113,7 @@ def low_high(d: int, bit: int, col: int) -> tuple[str, str]:
 
 def fixture(high: float, low: float) -> list[str]:
     windows = {i: (start, end) for i, _, start, end in wp.write_windows(high, low)}
+    # Bias the replica's 64 BL/BLB pairs and its supply at VDD.
     vdd_ports = " ".join(["VDD"] * 129)
     out = [
         "",
@@ -176,8 +181,8 @@ def margin_measures(high: float, low: float) -> list[dict]:
     windows = {i: (start, end) for i, _, start, end in wp.write_windows(high, low)}
     out = [{"name": "vdd_v", "unit": "V", "spice": ".meas tran vdd_v FIND v(VDD) AT=1n"}]
 
-    def add(name: str, unit: str, text: str) -> None:
-        out.append({"name": name, "unit": unit, "spice": f".meas tran {name} {text}"})
+    def add(name: str, unit: str, text: str, **policy: str) -> None:
+        out.append({"name": name, "unit": unit, "spice": f".meas tran {name} {text}", **policy})
 
     for case in cases():
         start, end = windows[case.op]
@@ -187,7 +192,7 @@ def margin_measures(high: float, low: float) -> list[dict]:
         add(f"vmin{key}", "V", f"MIN v({lo}) {span}")
         add(f"farpk{key}", "V", f"MAX v(mfar{row}) {span}")
         for edge in ("rise", "fall"):
-            add(f"far{edge}{key}", "s", f"WHEN v(d50_far{row})=0 {edge.upper()}=1 {span}")
+            add(f"far{edge}{key}", "s", f"WHEN v(d50_far{row})=0 {edge.upper()}=1 {span}", on_unreached="null")
         for j in range(len(FLOORS)):
             add(f"pre{key}f{j}", "V", f"FIND v(s{key}f{j}) AT={start:g}n")
             add(f"end{key}f{j}", "V", f"FIND v(s{key}f{j}) AT={end:g}n")
@@ -268,30 +273,30 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
     return out | {"status": PASS}
 
 
-def only_crossings_unreached(corner: dict) -> bool:
-    """True for an `error` corner whose transient completed and whose only errors
-    are far-cell wordline crossings that ngspice reported as never reached."""
-    if corner.get("status") != "error" or corner.get("engine_exit_code") != 0:
-        return False
-    if corner.get("engine_killed_by_signal") is not None:
-        return False
-    crossings = {f"far{edge}{case.key}" for case in cases() for edge in ("rise", "fall")}
-    bad = [m for m in corner.get("measurements") or [] if m.get("status") == "error"]
-    if not bad or any(m.get("name") not in crossings or m.get("value") is not None for m in bad):
-        return False
-    heads = tuple(f"measurement '{m['name']}' produced no value -- ngspice reported: out of interval " for m in bad)
-    return all(
-        d.get("code") == "measurement" and str(d.get("message")).startswith(heads)
-        for d in corner.get("diagnostics") or [] if d.get("severity") == "error"
-    )
-
-
 def grade(corner: dict, high: float, low: float) -> dict:
     """Grade a corner/clock row on its readback and every sampled transition."""
     klt_status = corner.get("status", "?")
-    if klt_status != "pass" and not only_crossings_unreached(corner):
+    # An unreached crossing is a structured null in a completed run. Any KLT
+    # error still leaves the solve or its measurements inconclusive.
+    if klt_status != "pass":
         return {"status": OPEN, "why": f"klt status {klt_status}", "cases": {}, "klt_status": klt_status}
     values = measurement_values(corner)
+    crossings = (f"far{edge}{case.key}" for case in cases() for edge in ("rise", "fall"))
+    missing = {name for name in crossings if values.get(name) is None}
+    if missing:
+        if corner.get("engine_exit_code") != 0 or corner.get("engine_killed_by_signal") is not None:
+            return {"status": OPEN, "why": "transient did not complete successfully", "cases": {}, "klt_status": klt_status}
+        probes = [
+            m for m in corner.get("measurements") or []
+            if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"] in missing
+        ]
+        unreached = {
+            m["name"] for m in probes
+            if m.get("status") == "not_reached" and "value" in m and m["value"] is None
+        }
+        if unreached != missing or len(probes) != len(missing):
+            return {"status": OPEN, "why": "unexplained missing wordline crossing",
+                    "cases": {}, "klt_status": klt_status}
     windows = {i: (s, e) for i, _, s, e in wp.write_windows(high, low)}
     res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in cases()}
     readback = grade_ops_corner(corner, OPS)["status"]
@@ -326,31 +331,82 @@ def committed_request(deck: str) -> dict:
 def verify(report: dict, deck: str) -> None:
     wp.verify_netlist(report, deck, extra_includes=(ROW_DUT,))
     # the netlist digests do not cover the `.meas` cards, which the request holds
-    if report["environment"].get("request_identity") != request_identity(committed_request(deck)):
+    req = committed_request(deck)
+    env = report["environment"]
+    if env.get("request_identity") != request_identity(req):
         raise ValueError(f"{deck}: missing or mismatched environment.request_identity for the committed request")
     revision = (HERE.parent / "lib" / "pdk_pin.txt").read_text().strip()
     if revision not in MODEL_SHA256:
         raise ValueError(f"{deck}: no model digest for pinned open_pdks {revision}")
-    if report["environment"].get("models_lib_sha256") != MODEL_SHA256[revision]:
+    model_files = MODEL_SHA256[revision]
+    model_sha = model_files["sm141064.ngspice"]
+    if env.get("models_lib_sha256") != model_sha:
         raise ValueError(f"{deck}: missing or mismatched environment.models_lib_sha256 for open_pdks {revision}")
-    verify_sections(report, deck, MODEL_SHA256[revision])
-
-
-def verify_sections(report: dict, deck: str, model_sha: str) -> None:
-    """Bind each corner to the model sections its committed request selects.
-
-    One model file holds every process section, so its digest does not say
-    which corner ran. A corner whose report does not record its sections and
-    their library digests cannot be attributed, and the report is refused."""
-    units = committed_request(deck)["corners"]["units"]
-    sections = {u["process"]["name"]: u["process"]["sections"] for u in units}
+    sections = {u["process"]["name"]: u["process"]["sections"] for u in req["corners"]["units"]}
+    selections = {}
     for corner in report["corners"]:
-        label = f"{deck}: {corner.get('corner_id')}"
+        corner_id = corner.get("corner_id")
+        if not isinstance(corner_id, str):
+            raise ValueError(f"{deck}: missing or invalid corner_id")
+        label = f"{deck}: {corner_id}"
         want = sections.get(corner.get("process"))
         if want is None or corner.get("process_sections") != want:
             raise ValueError(f"{label}: missing or mismatched process_sections, request selects {want}")
         if corner.get("process_section_lib_sha256") != [model_sha] * len(want):
             raise ValueError(f"{label}: missing or mismatched process_section_lib_sha256")
+        selections[corner_id] = tuple(want)
+    if selections:
+        verify_worker_models(env, selections, sections, model_files, deck)
+
+
+def verify_worker_models(env: dict, selections: dict, sections: dict, model_files: dict, deck: str) -> None:
+    """Join each reported corner to the model files observed on its executing host."""
+    # KLT groups the .lib cards in deck order, once per distinct selection.
+    expected = {
+        tuple(selection): [
+            {"library": "models.lib", "name": "sm141064.ngspice", "section": section,
+             "files": {"sm141064.spice": model_files["sm141064.spice"]}} for section in selection
+        ]
+        for selection in sections.values()
+    }
+
+    def check_closure(groups, selected, field):
+        # A pre-dispatch observation may include a requested section for which
+        # no corner row came back. Check its files too.
+        if (
+            not isinstance(groups, list)
+            or any(group not in expected.values() for group in groups)
+            or any(groups.count(expected[s]) != 1 for s in selected)
+        ):
+            raise ValueError(f"{deck}: missing or mismatched {field} for the selected sm141064.spice models")
+
+    backend = env.get("backend")
+    resolved = backend.get("resolved") if isinstance(backend, dict) else None
+    if resolved in ("local", "local-parallel") and "remote" not in env:
+        check_closure(env.get("model_library_closure"), selections.values(), "environment.model_library_closure")
+        return
+
+    remote = env.get("remote")
+    if resolved != "batch" or not isinstance(remote, dict):
+        raise ValueError(f"{deck}: no executing worker model evidence for backend {resolved!r}")
+    jobs = remote.get("fleet", [remote])
+    if not isinstance(jobs, list) or not jobs:
+        raise ValueError(f"{deck}: missing executing worker records in environment.remote.fleet")
+    unassigned = selections.copy()
+    for index, job in enumerate(jobs):
+        where = f"environment.remote.fleet[{index}]" if "fleet" in remote else "environment.remote"
+        if not isinstance(job, dict) or not isinstance(job.get("corner_ids"), list):
+            raise ValueError(f"{deck}: missing {where}.corner_ids")
+        selected = set()
+        for corner_id in job["corner_ids"]:
+            if not isinstance(corner_id, str) or corner_id not in unassigned:
+                raise ValueError(f"{deck}: unknown or repeated {where}.corner_ids entry {corner_id!r}")
+            selected.add(unassigned.pop(corner_id))
+        if job.get("runner_models_lib_sha256") != model_files["sm141064.ngspice"]:
+            raise ValueError(f"{deck}: missing or mismatched {where}.runner_models_lib_sha256")
+        check_closure(job.get("runner_model_library_closure"), selected, f"{where}.runner_model_library_closure")
+    if unassigned:
+        raise ValueError(f"{deck}: no executing worker for {', '.join(sorted(unassigned))}")
 
 
 def fold(reports) -> dict:
