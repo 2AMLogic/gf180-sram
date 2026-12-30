@@ -573,7 +573,7 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
     # highest side-A pad and the lowest side-B pad (used only with both sides)
     common_pad = (max_a_pad + jb0 - max_rel_b) // 2
 
-    gates = []  # (side, Placed, comp ybot, ytop, pad row)
+    by_col: dict[int, dict] = defaultdict(dict)
     for side, kind, j0, chains in (("A", kind_a, ja0, placed[kind_a]), ("B", kind_b, jb0, placed[kind_b])):
         sup = SUPPLY[kind]
         rail_row = jrb if side == "A" else jrt
@@ -598,7 +598,7 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                 ctx.box(L_COMP, X(p.cl) - COMP_HALF, yb, X(p.cr) + COMP_HALF, yt)
                 pr = relpad(w)
                 pad = j0 + pr if side == "A" else j0 - pr
-                gates.append((side, p, round(yb, 3), round(yt, 3), pad))
+                by_col[p.cg][side] = (p, round(yb, 3), round(yt, 3), pad)
             for col, e in cols.items():
                 net, nrows = e["net"], e["n"]
                 rows = [j0 + i for i in range(nrows)] if side == "A" else [j0 - i for i in range(nrows)]
@@ -617,16 +617,12 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                 if net not in ("VDD", "VSS"):
                     ctx.term(net, [(M1, col, r) for r in range(lo, hi + 1)])
     for side, kind in (("A", kind_a), ("B", kind_b)):
-        ext = [(g[2], g[3]) for g in gates if g[0] == side]
+        ext = [sides[side][1:3] for sides in by_col.values() if side in sides]
         if ext:
             rail_y = Y(jrb) if side == "A" else Y(jrt)
             ctx.rows.append((kind, side, min(e[0] for e in ext), max(e[1] for e in ext), rail_y))
 
     # ---- gates -----------------------------------------------------
-    by_col: dict[int, dict] = defaultdict(dict)
-    for (side, p, yb, yt, pad) in gates:
-        by_col[p.cg][side] = (p, yb, yt, pad)
-
     def gate_pad(xg, jg, net):
         ctx.box(L_POLY2, xg - HPAD, Y(jg) - HPAD, xg + HPAD, Y(jg) + HPAD)
         ctx.box(L_CONTACT, xg - HCO, Y(jg) - HCO, xg + HCO, Y(jg) + HCO)
