@@ -1335,7 +1335,7 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
 
 def header_lines(
     entry: dict,
-    provenance: dict,
+    characterization: dict,
     sources: dict,
     load: tuple[str, bool],
 ) -> list[str]:
@@ -1344,7 +1344,8 @@ def header_lines(
     `entry` is the shipped coverage entry the file is written from: its
     `corner_id`, `liberty_corner`, `nom_voltage_v` and `logic_library_partner`
     name the corner here by the fields the filename and the library group are
-    written from (#1078). `sources` is the coverage report's own citation of
+    written from (#1078). `characterization` names the report's DUT and
+    circuit. `sources` is the coverage report's own citation of
     each record, so the header names the records the run read (issue #940).
     `load` is :func:`pulse_load` of the pulse record the run read. The entry's
     timing tables supply the CLK widths and identify the measured D polarities."""
@@ -1420,8 +1421,8 @@ def header_lines(
         f"sim/ corner id {entry['corner_id']}, supply {vdd} V. "
         f"Logic-library partner: {entry['logic_library_partner']}.",
         "Source of every number (append-only evidence; nothing is re-simulated or extrapolated here): "
-        f"{citations['timing_record']} (issue #559: the macro top netlist, {provenance['dut']}, with a reduced array -- "
-        f"{provenance['circuit']} -- at schematic level with nominal devices); "
+        f"{citations['timing_record']} (issue #559: the macro top netlist, {characterization['dut']}, with a reduced array -- "
+        f"{characterization['circuit']} -- at schematic level with nominal devices); "
         f"{citations['slew_record']} (issue #838: the Q transition times, on that netlist, array and read stimulus); "
         f"{citations['pulse_record']} (issue #328: the external CLK high/low widths, swept at "
         f"{pulse_load_name}: the source of the per-phase CLK minima); "
@@ -1505,17 +1506,16 @@ def render_timing(
 
 def render_liberty(
     entry: dict,
-    area: str,
-    provenance: dict,
+    coverage: dict,
     widths: dict[str, int],
-    sources: dict,
     load: tuple[str, bool],
 ) -> str:
     """The Liberty text of one shipped coverage entry: the library and its
     operating conditions are named by the entry's `liberty_corner` at the
     entry's own `nom_temperature_c` and `nom_voltage_v`, the tables are its
     `tables`, and the header is :func:`header_lines` of the same entry, so
-    the file states the corner its coverage entry does (#1078)."""
+    the file states the corner its coverage entry does (#1078). The report
+    supplies the shared cell area, circuit provenance and source citations."""
     corner = entry["liberty_corner"]
     temp, vdd = entry["nom_temperature_c"], entry["nom_voltage_v"]
     tables = entry["tables"]
@@ -1523,7 +1523,7 @@ def render_liberty(
         ["/*"]
         + [
             f" * {line}" if line else " *"
-            for line in header_lines(entry, provenance, sources, load)
+            for line in header_lines(entry, coverage["characterization"], coverage["sources"], load)
         ]
         + [" */"]
     )
@@ -1575,7 +1575,7 @@ def render_liberty(
     out += [
         f"  cell ({MACRO}) {{",
         "    interface_timing : true;",
-        f"    area : {area};",
+        f"    area : {coverage['cell']['area_um2']};",
     ]
     timing_by_pin: dict[str, dict[tuple[str, str | None], list[dict]]] = {}
     for table in tables:
@@ -1769,9 +1769,7 @@ def generate_views(
     written = []
     for entry in coverage["shipped"]:
         path = out_dir / entry["file"]
-        path.write_text(
-            render_liberty(entry, area, provenance, widths, coverage["sources"], load)
-        )
+        path.write_text(render_liberty(entry, coverage, widths, load))
         written.append(path)
     for stale in lib_dir.glob(f"{MACRO}__*.lib"):
         if stale not in written:

@@ -55,49 +55,43 @@ if HAS_KLAYOUT:
                                          for net in ("VDD", "VSS")})
 
 
-def rail_lookups() -> Counter:
-    """``rail_at_edge`` calls during one ``build()``, counted by (slice, supply)."""
-    calls = []
-
-    def prof(frame, event, arg):
-        if event == "call" and frame.f_code.co_name == "rail_at_edge":
-            args = frame.f_locals
-            calls.append((args["block"], args["net"]))
-
-    previous = sys.getprofile()
-    sys.setprofile(prof)
-    try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            gen.build()
-    finally:
-        sys.setprofile(previous)
-    return Counter(calls)
-
-
 @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed (layout/macro/generate.py imports it)")
 class RailBounds(unittest.TestCase):
-    def test_each_slice_and_supply_is_looked_up_once_per_build(self):
-        self.assertEqual(rail_lookups(), ONCE_PER_SLICE_AND_SUPPLY)
-
-    def test_reads_each_supply_source_layer_once_per_build(self):
-        reads = Counter()
+    @classmethod
+    def setUpClass(cls):
+        cls.lookups = Counter()
+        cls.reads = Counter()
         begin_shapes_rec = gen.kdb.Cell.begin_shapes_rec
+
+        def count_lookup(frame, event, arg):
+            if event == "call" and frame.f_code.co_name == "rail_at_edge":
+                args = frame.f_locals
+                cls.lookups[args["block"], args["net"]] += 1
 
         def count_read(cell, layer_index):
             layer = cell.layout().get_info(layer_index)
-            reads[cell.name, (layer.layer, layer.datatype)] += 1
+            cls.reads[cell.name, (layer.layer, layer.datatype)] += 1
             return begin_shapes_rec(cell, layer_index)
 
         with (
             mock.patch.object(gen.kdb.Cell, "begin_shapes_rec", count_read),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            gen.build()
+            previous = sys.getprofile()
+            sys.setprofile(count_lookup)
+            try:
+                gen.build()
+            finally:
+                sys.setprofile(previous)
 
+    def test_each_slice_and_supply_is_looked_up_once_per_build(self):
+        self.assertEqual(self.lookups, ONCE_PER_SLICE_AND_SUPPLY)
+
+    def test_reads_each_supply_source_layer_once_per_build(self):
         for block, layer in (("io_slice", gen.L_M1), ("precharge_slice", gen.L_M1),
                              ("row_path", gen.L_M2), ("sram_ctrl", gen.L_M2), ("col_decode", gen.L_M2)):
             with self.subTest(block=block, layer=layer):
-                self.assertEqual(reads[block, layer], 1)
+                self.assertEqual(self.reads[block, layer], 1)
 
 
 if __name__ == "__main__":

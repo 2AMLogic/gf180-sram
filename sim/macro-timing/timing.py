@@ -84,14 +84,15 @@ from klt_bench import (  # noqa: E402
     base_request,
     corner_units,
     grade_ops_corner,
+    grade_ops_words,
     index_corners,
     level,
     matrix_keys,
     measurement_values,
     pwl,
     q_probes,
-    read_word,
     report_label,
+    word_row,
 )
 from record_markdown import (  # noqa: E402
     CLKQ_HEAD,
@@ -659,16 +660,6 @@ def _vals(corner) -> dict:
     return {m["name"]: m for m in corner.get("measurements") or []}
 
 
-def verdict_word(vals, k, expect, vdd) -> str:
-    """Grade cycle `k`'s Q word. Any unmeasured bit makes it OPEN.
-    A fully measured word passes only if every bit is defined and the word
-    matches `expect`."""
-    word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}") for b in range(32)], vdd)
-    if unmeasured:
-        return OPEN
-    return PASS if not undefined and word == expect else FAIL
-
-
 def _crossing_series(measurement) -> tuple[list[tuple[float, str]], bool]:
     """Return observed crossings and whether KLT returned the full series."""
     xs = measurement.get("crossings") or {}
@@ -920,14 +911,18 @@ def grade_arc(corner, dk) -> dict:
     """
     vdd = corner["supply_v"]["vvdd"]
     vals = measurement_values(corner)
+
+    def word_status(k):
+        return grade_ops_words([word_row(vals, k, dk.ops[k][6], vdd)])["status"]
+
     maps, pre_bad = {}, 0
     for t in dk.trials:
         cells = maps.setdefault((t["sig"], t["mode"], t["kind"]), {})
-        pre_ok = all(verdict_word(vals, k, dk.ops[k][6], vdd) == PASS for k in t["pre"])
+        pre_ok = all(word_status(k) == PASS for k in t["pre"])
         pre_bad += not pre_ok
         if t["bit_offs"] is None:
             k = t["result"]
-            cells[t["off"]] = verdict_word(vals, k, dk.ops[k][6], vdd) if pre_ok else OPEN
+            cells[t["off"]] = word_status(k) if pre_ok else OPEN
             continue
         expected_level = "high" if t["reads"] else "low"
         for b, off in enumerate(t["bit_offs"]):
@@ -1106,6 +1101,18 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     return decks
 
 
+def _range_suffix(grade: dict, rise_min_key: str, fall_min_key: str, fallback: str) -> str:
+    """Format both edge ranges and any diagnostic for a check-klt result line."""
+    rise, fall = grade["rise"], grade["fall"]
+    if not rise or not fall:
+        return " " + grade.get("note", fallback)
+    span = (
+        f" rise[min {min(grade[rise_min_key]):.3f} .. max {max(rise):.3f}]"
+        f" fall[min {min(grade[fall_min_key]):.3f} .. max {max(fall):.3f}] ns"
+    )
+    return f"{span} {grade['note']}" if grade.get("note") else span
+
+
 def check_klt(reports) -> int:
     """Grade each deck's report(s); RESULT lines in the repo convention.
     Exit 1 on any FAIL, 2 if only OPEN rows remain, 0 if every corner passed."""
@@ -1122,14 +1129,7 @@ def check_klt(reports) -> int:
             g = grade_deck(name, c, dk)
             st = g["status"]
             if is_slew(name):
-                extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no paired edges")
-                if g["rise"] and g["fall"]:
-                    extra = (
-                        f" rise[min {min(g['rise']):.3f} .. max {max(g['rise']):.3f}]"
-                        f" fall[min {min(g['fall']):.3f} .. max {max(g['fall']):.3f}] ns"
-                    )
-                    if g.get("note"):
-                        extra += " " + g["note"]
+                extra = _range_suffix(g, "rise", "fall", "no paired edges")
                 print(
                     f"RESULT: {cid} {name} {st} (paired={g['arcs']}/{g['arcs_expected']}"
                     f" ambiguous={g['ambiguous']} missing={g['missing']}"
@@ -1139,14 +1139,7 @@ def check_klt(reports) -> int:
                     crossings = ",".join(f"{f:.0%}{e}@{t:+.3f}ns" for f, e, t in xs)
                     print(f"RESULT: {cid} {name} ambiguous cycle={k} Q[{b}] crossings={crossings}")
             elif name.startswith("clkq"):
-                extra = "" if g["rise"] and g["fall"] else " " + g.get("note", "no timed arcs")
-                if g["rise"] and g["fall"]:
-                    extra = (
-                        f" rise[min {min(g['rise_first']):.3f} .. max {max(g['rise']):.3f}]"
-                        f" fall[min {min(g['fall_first']):.3f} .. max {max(g['fall']):.3f}] ns"
-                    )
-                    if g.get("note"):
-                        extra += " " + g["note"]
+                extra = _range_suffix(g, "rise_first", "fall_first", "no timed arcs")
                 print(
                     f"RESULT: {cid} {name} {st} (arcs={g['arcs']}/{g['arcs_expected']}"
                     f" multi_crossing={g['multi']} glitch={g['glitch']} missing={g['missing']}"

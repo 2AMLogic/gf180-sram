@@ -245,8 +245,6 @@ class Macro:
         return register_layer(self.ly, lp, _LAYER_NAMES)
 
     def box(self, lp, x0, y0, x1, y1) -> None:
-        x0, x1 = sorted((x0, x1))
-        y0, y1 = sorted((y0, y1))
         self.top.shapes(self.li(lp)).insert(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1)))
 
     def wire(self, lp, x0, y0, x1, y1, hw=HW) -> None:
@@ -500,12 +498,13 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
         li = m.ly.find_layer(*lp)
         return kdb.Region(cell.begin_shapes_rec(li)).merged()
 
-    def poly_bbox(cell, lp, x, y):
-        r = merged_source_region(cell, lp)
+    def m2_strap_bounds(cell, x, y):
+        """(y_lo, y_hi) of the merged Metal2 strap of ``cell`` at (x, y), in its own frame."""
+        r = merged_source_region(cell, L_M2)
         hit = r.interacting(kdb.Region(kdb.Box(nm(x) - 2, nm(y) - 2, nm(x) + 2, nm(y) + 2)))
-        assert not hit.is_empty(), (cell.name, lp, x, y)
+        assert not hit.is_empty(), (cell.name, L_M2, x, y)
         b = hit.bbox()
-        return b.left * 0.001, b.bottom * 0.001, b.right * 0.001, b.top * 0.001
+        return b.bottom * 0.001, b.top * 0.001
 
     def rail_at_edge(block, net, wy0):
         """(y_lo, y_hi) of a ``net`` Metal1 rail of the slice where it meets frame x = 0."""
@@ -555,16 +554,16 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     for net in ("VSS", "VDD"):
         # strip (left channel)
         sx, sy = label_pts(lab["row_path"], L_M2_LBL, net)[0]
-        b = poly_bbox(cells["row_path"], L_M2, sx, sy)
-        strap_bar(net, "L", round(SX + sx, 3), SY + b[1], SY + b[3])
+        ylo, yhi = m2_strap_bounds(cells["row_path"], sx, sy)
+        strap_bar(net, "L", round(SX + sx, 3), SY + ylo, SY + yhi)
         # control block (left channel)
         cx, cy = label_pts(lab["sram_ctrl"], L_M2_LBL, net)[0]
-        b = poly_bbox(cells["sram_ctrl"], L_M2, cx, cy)
-        strap_bar(net, "L", round(XC + cx, 3), YA + b[1], YA + b[3])
+        ylo, yhi = m2_strap_bounds(cells["sram_ctrl"], cx, cy)
+        strap_bar(net, "L", round(XC + cx, 3), YA + ylo, YA + yhi)
         # column decoder, rotated 180 degrees (right channel)
         dx_, dy_ = label_pts(lab["col_decode"], L_M2_LBL, net)[0]
-        b = poly_bbox(cells["col_decode"], L_M2, dx_, dy_)
-        strap_bar(net, "R", round(XCD1 - dx_, 3), Y_CTRL_TOP - b[3], Y_CTRL_TOP - b[1])
+        ylo, yhi = m2_strap_bounds(cells["col_decode"], dx_, dy_)
+        strap_bar(net, "R", round(XCD1 - dx_, 3), Y_CTRL_TOP - yhi, Y_CTRL_TOP - ylo)
 
     # -- array <-> precharge band seam (top): Metal2 bridge from the array's stripe to the rail --
     stripe = {"VDD": bitcell.X_VDD_M2_C, "VSS": bitcell.X_VSS_M2_C}

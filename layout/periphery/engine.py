@@ -128,7 +128,6 @@ def Y(j: float) -> float:
 @dataclass
 class Dev:
     name: str
-    kind: str  # 'N' | 'P'
     w: float
     l: float
     d: str
@@ -139,7 +138,7 @@ class Dev:
 @dataclass
 class Subckt:
     ports: list
-    mos: list = field(default_factory=list)  # (name, d, g, s, model, w, l)
+    mos: list = field(default_factory=list)  # (name, d, g, s, w, l)
     insts: list = field(default_factory=list)  # (name, nets, subckt)
 
 
@@ -169,16 +168,16 @@ def parse_spice(path: str) -> dict[str, Subckt]:
         elif low.startswith(".ends"):
             cur = None
         elif cur is not None and line[0] in "Xx":
-            # The bulk net is required between source and model, but placement ignores it.
+            # Bulk and model are required syntax. Strip chains determine row polarity.
             m = re.match(
-                r"X(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\S+\s+(nfet_03v3|pfet_03v3)\s+(.*)$",
+                r"X(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\S+\s+(?:nfet_03v3|pfet_03v3)\s+(.*)$",
                 line,
             )
             if m:
-                name, d, g, s, model, params = m.groups()
+                name, d, g, s, params = m.groups()
                 w = float(re.search(r"\bW=([0-9.]+)u", params).group(1))
                 l = float(re.search(r"\bL=([0-9.]+)u", params).group(1))
-                cur.mos.append((name, d, g, s, model, w, l))
+                cur.mos.append((name, d, g, s, w, l))
             else:
                 tok = line.split()
                 cur.insts.append((tok[0][1:], tok[1:-1], tok[-1]))
@@ -199,13 +198,9 @@ def load_devices(top: str) -> dict[str, Dev]:
                 return netmap[n]
             return f"{path}{n}" if path else n
 
-        for (dn, d, g, s, model, w, l) in sub.mos:
+        for (dn, d, g, s, w, l) in sub.mos:
             name = f"{path}{dn}"
-            devs[name] = Dev(
-                name=name,
-                kind="N" if model.startswith("nfet") else "P",
-                w=w, l=l, d=net(d), g=net(g), s=net(s),
-            )
+            devs[name] = Dev(name=name, w=w, l=l, d=net(d), g=net(g), s=net(s))
         for (iname, nets, sname) in sub.insts:
             child = subs[sname]
             assert len(nets) == len(child.ports), (iname, sname)
@@ -276,7 +271,7 @@ class Router:
         if c < 0 or c >= self.ncols or r < self.rlo or r > self.rhi:
             return False
         near = self.near.get(node)
-        if near and (near - {net}):
+        if near and (len(near) > 1 or net not in near):
             return False
         o = self.owner.get(node)
         return o is None or o == net
@@ -285,7 +280,7 @@ class Router:
         (l, c, r), (_, c2, r2) = a, b
         key = (l, min(c, c2), min(r, r2), "h" if r == r2 else "v")
         near = self.enear.get(key)
-        return not (near and (near - {net}))
+        return not near or (len(near) == 1 and net in near)
 
     # -- search --------------------------------------------------------
     def _heuristic(self, targets):
@@ -574,6 +569,14 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
     # highest side-A pad and the lowest side-B pad (used only with both sides)
     common_pad = (max_a_pad + jb0 - max_rel_b) // 2
 
+    # All devices on a side share the rail-facing COMP edge.
+    a_ymin = Y(ja0) - 0.19
+    b_ymax = Y(jb0) + 0.19
+    if wa is not None:
+        ctx.rows.append((kind_a, "A", round(a_ymin, 3), round(a_ymin + wa, 3), Y(jrb)))
+    if wb is not None:
+        ctx.rows.append((kind_b, "B", round(b_ymax - wb, 3), round(b_ymax, 3), Y(jrt)))
+
     by_col: dict[int, dict] = defaultdict(dict)
     for side, kind, j0, chains in (("A", kind_a, ja0, placed[kind_a]), ("B", kind_b, jb0, placed[kind_b])):
         sup = SUPPLY[kind]
@@ -591,11 +594,9 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                 assert min(abs(p.dev.l - L_GATE), abs(p.dev.l - L_LONG)) < 1e-9, \
                     f"{p.dev.name}: L != {L_GATE} / {L_LONG}"
                 if side == "A":
-                    yb = Y(j0) - 0.19
-                    yt = yb + w
+                    yb, yt = a_ymin, a_ymin + w
                 else:
-                    yt = Y(j0) + 0.19
-                    yb = yt - w
+                    yb, yt = b_ymax - w, b_ymax
                 ctx.box(L_COMP, X(p.cl) - COMP_HALF, yb, X(p.cr) + COMP_HALF, yt)
                 pr = relpad(w)
                 pad = j0 + pr if side == "A" else j0 - pr
@@ -617,11 +618,6 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                 ctx.metal1(rect, net, M1_SPACE)
                 if net not in ("VDD", "VSS"):
                     ctx.term(net, [(M1, col, r) for r in range(lo, hi + 1)])
-    for side, kind in (("A", kind_a), ("B", kind_b)):
-        ext = [sides[side][1:3] for sides in by_col.values() if side in sides]
-        if ext:
-            rail_y = Y(jrb) if side == "A" else Y(jrt)
-            ctx.rows.append((kind, side, min(e[0] for e in ext), max(e[1] for e in ext), rail_y))
 
     # ---- gates -----------------------------------------------------
     def gate_pad(xg, jg, net):

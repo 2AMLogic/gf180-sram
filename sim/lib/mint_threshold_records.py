@@ -99,13 +99,13 @@ def fit_columns(fit):
     return f"{fmt(fit.get('mu'))} | {ci_of(fit, 'mu_ci')} | {fmt(fit.get('sigma'))} | {ci_of(fit, 'sigma_ci')}"
 
 
-def report_row(report, corner_id):
-    """The first corner row of a `klt yield-threshold` JSON report named
-    `corner_id`, or `None` when the corner is absent."""
+def report_rows(report):
+    """The corner rows of a `klt yield-threshold` JSON report by name; a
+    repeated name keeps its first row."""
+    rows = {}
     for c in report.get("corners", []):
-        if c["name"] == corner_id:
-            return c
-    return None
+        rows.setdefault(c["name"], c)
+    return rows
 
 
 def fit_cells(row):
@@ -357,6 +357,7 @@ def mint(
     corners_out, rows, det_rows, nc_rows = [], [], [], []
     collected_by_id = {c["corner_id"]: c for c in reduced["corners"]}
     cids = list(fam["corners"]) + [cid for cid in collected_by_id if cid not in fam["corners"]]
+    mm_rows, nc_rows_by_id = report_rows(reports["mm"]), report_rows(reports["nc"])
     for cid in cids:
         c = collected_by_id.get(cid)
         if c is None:
@@ -365,7 +366,7 @@ def mint(
             det_rows.append(f"| `{cid}` | not collected | - | - | - |")
             nc_rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - |")
             continue
-        mm_row, nc_row = report_row(reports["mm"], cid), report_row(reports["nc"], cid)
+        mm_row, nc_row = mm_rows.get(cid), nc_rows_by_id.get(cid)
         mm_fit, mm_n, mm_err = fit_cells(mm_row)
         nc_fit, nc_n, nc_err = fit_cells(nc_row)
         verdict, ratio = control_verdict(mm_fit, nc_fit)
