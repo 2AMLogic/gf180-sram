@@ -117,6 +117,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     level(v, vdd)                                   # one measured sample's rail level
     read_word(bit_values, vdd)                      # one 32-bit word + counts
     grade_ops_corner(corner, ops)                   # one corner's OPS verdict
+    word_row(vals, i, expected, vdd)                # one sampled word's row
     ops_words(corner, ops)                          # that verdict's per-word rows
     grade_ops_words(words)                          # those rows, rolled up
     corner_key(corner)                              # a report corner's identity
@@ -302,6 +303,22 @@ def measurement_values(corner, *, allow_nonfinite=()) -> dict:
     return vals
 
 
+def word_row(vals: dict, i: int, expected: int, vdd: float) -> dict:
+    """Read cycle `i`'s Q word from the indexed samples (`measurement_values`)
+    and compare it with `expected`: one of `ops_words`' rows."""
+    probes = (vals.get(f"q{b}_op{i}") for b in range(_WORD_BITS))
+    got, undefined, unknown_bits = _decode_word(probes, vdd)
+    return {
+        "op": i,
+        "expected": expected,
+        "got": got,
+        "undefined_bits": undefined,
+        "unmeasured_bits": unknown_bits.bit_count(),
+        "unknown_bits": unknown_bits,
+        "bad": bool(undefined or (got ^ expected) & ~unknown_bits),
+    }
+
+
 def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
     """The per-word rows `grade_ops_corner` is the rollup of (#843): one per
     sampled OPS row (`ops[i][6]` not None), in OPS order, each read against
@@ -327,19 +344,7 @@ def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
         expected = op[6]
         if expected is None:
             continue
-        probes = (vals.get(f"q{b}_op{i}") for b in range(_WORD_BITS))
-        got, undefined, unknown_bits = _decode_word(probes, vdd)
-        words.append(
-            {
-                "op": i,
-                "expected": expected,
-                "got": got,
-                "undefined_bits": undefined,
-                "unmeasured_bits": unknown_bits.bit_count(),
-                "unknown_bits": unknown_bits,
-                "bad": bool(undefined or (got ^ expected) & ~unknown_bits),
-            }
-        )
+        words.append(word_row(vals, i, expected, vdd))
     return words
 
 
