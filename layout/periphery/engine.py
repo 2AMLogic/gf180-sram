@@ -276,7 +276,7 @@ class Router:
         if c < 0 or c >= self.ncols or r < self.rlo or r > self.rhi:
             return False
         near = self.near.get(node)
-        if near and (near - {net}):
+        if near and (len(near) > 1 or net not in near):
             return False
         o = self.owner.get(node)
         return o is None or o == net
@@ -285,7 +285,7 @@ class Router:
         (l, c, r), (_, c2, r2) = a, b
         key = (l, min(c, c2), min(r, r2), "h" if r == r2 else "v")
         near = self.enear.get(key)
-        return not (near and (near - {net}))
+        return not near or (len(near) == 1 and net in near)
 
     # -- search --------------------------------------------------------
     def _heuristic(self, targets):
