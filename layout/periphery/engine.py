@@ -140,7 +140,7 @@ class Dev:
 @dataclass
 class Subckt:
     ports: list
-    mos: list = field(default_factory=list)  # (name, d, g, s, b, model, w, l)
+    mos: list = field(default_factory=list)  # (name, d, g, s, model, w, l)
     insts: list = field(default_factory=list)  # (name, nets, subckt)
 
 
@@ -170,14 +170,16 @@ def parse_spice(path: str) -> dict[str, Subckt]:
         elif low.startswith(".ends"):
             cur = None
         elif cur is not None and line[0] in "Xx":
+            # The bulk net is required between source and model, but placement ignores it.
             m = re.match(
-                r"X(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(nfet_03v3|pfet_03v3)\s+(.*)$",
+                r"X(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\S+\s+(nfet_03v3|pfet_03v3)\s+(.*)$",
                 line,
             )
             if m:
-                w = float(re.search(r"\bW=([0-9.]+)u", m.group(7)).group(1))
-                l = float(re.search(r"\bL=([0-9.]+)u", m.group(7)).group(1))
-                cur.mos.append((m.group(1), *m.group(2, 3, 4, 5, 6), w, l))
+                name, d, g, s, model, params = m.groups()
+                w = float(re.search(r"\bW=([0-9.]+)u", params).group(1))
+                l = float(re.search(r"\bL=([0-9.]+)u", params).group(1))
+                cur.mos.append((name, d, g, s, model, w, l))
             else:
                 tok = line.split()
                 cur.insts.append((tok[0][1:], tok[1:-1], tok[-1]))
@@ -198,7 +200,7 @@ def load_devices(top: str) -> dict[str, Dev]:
                 return netmap[n]
             return f"{path}{n}" if path else n
 
-        for (dn, d, g, s, b, model, w, l) in sub.mos:
+        for (dn, d, g, s, model, w, l) in sub.mos:
             name = f"{path}{dn}"
             devs[name] = Dev(
                 name=name,
