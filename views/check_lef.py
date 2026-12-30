@@ -131,11 +131,11 @@ def antenna_errors(pins: list[dict], areas: dict[str, dict]) -> list[str]:
 
 
 def control_errors(pins: list[dict], areas: dict[str, dict]) -> tuple[int, list[str]]:
-    """:func:`antenna_errors` run on rewritten copies of ``pins``: the
-    first pin with a gate area written 0.01 um^2 larger, the first with a
-    diffusion area written without its statement, and ``VDD`` with one
-    added -- the number of those rewrites that had a pin to act on, and a
-    diagnostic for each the check does not report. No diagnostic means
+    """:func:`antenna_errors` run on a rewritten copy of one pin of ``pins``
+    per control: the first pin with a gate area written 0.01 um^2 larger, the
+    first with a diffusion area written without its statement, and ``VDD``
+    with one added -- the number of those rewrites that had a pin to act on,
+    and a diagnostic for each the check does not report. No diagnostic means
     the check can fail; no rewrite means it was not tried."""
     expected = []
     run = 0
@@ -144,20 +144,18 @@ def control_errors(pins: list[dict], areas: dict[str, dict]) -> tuple[int, list[
          "the GDS measures"),
         (DIFF, lambda entries: [e for e in entries if e[0] != DIFF], f"no {DIFF}"),
     ):
-        rewritten = [dict(p, antenna=list(p["antenna"])) for p in pins]
-        target = next((p for p in rewritten if any(k == kw for k, _v, _l in p["antenna"])), None)
-        if target is None:
+        pin = next((p for p in pins if any(k == kw for k, _v, _l in p["antenna"])), None)
+        if pin is None:
             continue
         run += 1
-        target["antenna"] = rewrite(target["antenna"])
-        if not any(e.startswith(target["name"] + ": ") and want in e for e in antenna_errors(rewritten, areas)):
+        target = dict(pin, antenna=rewrite(pin["antenna"]))
+        if not any(e.startswith(target["name"] + ": ") and want in e for e in antenna_errors([target], areas)):
             expected.append(f"{target['name']}: {kw} rewritten on its pin was not reported")
-    rewritten = [dict(p, antenna=list(p["antenna"])) for p in pins]
-    vdd = next((p for p in rewritten if p["name"] == "VDD"), None)
+    vdd = next((p for p in pins if p["name"] == "VDD"), None)
     if vdd is not None:
         run += 1
-        vdd["antenna"].append((DIFF, 1.0, None))
-        if not any(e.startswith("VDD: carries ") for e in antenna_errors(rewritten, areas)):
+        target = dict(vdd, antenna=[*vdd["antenna"], (DIFF, 1.0, None)])
+        if not any(e.startswith("VDD: carries ") for e in antenna_errors([target], areas)):
             expected.append("VDD: an antenna statement on a supply pin was not reported")
     return run, expected
 
