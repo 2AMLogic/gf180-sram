@@ -77,7 +77,6 @@ from layout.periphery.engine import (  # noqa: E402
     G,
     HWIRE,
     HVIA,
-    L_METAL2,
     L_METAL3,
     L_VIA2,
     M1_WIDE_SPACE,
@@ -165,14 +164,6 @@ def add_jumper(ctx, net: str, j: int, straps: list[int]) -> None:
         ctx.box(L_VIA2, X(c) - HVIA, y - HVIA, X(c) + HVIA, y + HVIA)
 
 
-def add_trunk(ctx, net: str, c: int, j_lo: int, j_hi: int) -> None:
-    x = X(c)
-    rect = (x - HWIRE, Y(j_lo) - HWIRE, x + HWIRE, Y(j_hi) + HWIRE)
-    ctx.box(L_METAL2, *rect)
-    ctx.router.add_obstacle(M2, rect, net, M1_WIDE_SPACE)
-    ctx.term(net, [(M2, c, j) for j in range(j_lo, j_hi + 1)])
-
-
 def build():
     devmap = load_devices(TOP_CELL)
 
@@ -255,7 +246,9 @@ def build():
     for b in range(NSTAG):
         cb = b * BLOCK_W
         for i, net in enumerate(trunk_nets):
-            add_trunk(ctx, net, cb + i, j_trunk0, top_row - 1)
+            c = cb + i
+            add_strap(ctx, net, c, [], j_trunk0, top_row - 1, emit_label=False)
+            ctx.term(net, [(M2, c, j) for j in range(j_trunk0, top_row)])
 
     # ---- wordline tracks + edge pins --------------------------------------------
     pin_w = max(array.WL_PAD_BAND, 4 * HWIRE)
