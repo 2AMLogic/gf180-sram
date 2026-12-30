@@ -552,21 +552,21 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
             assert not (cols & used), f"{strip.name}: overlapping {k} chains"
             used |= cols
             assert ch[-1].cr < ctx.ncols, f"{strip.name}: chain runs past column {ctx.ncols - 1}"
-    a_devs = [p for ch in placed[kind_a] for p in ch]
-    b_devs = [p for ch in placed[kind_b] for p in ch]
+    # widest device of each row (None: empty row); relpad is monotone in width
+    wa, wb = (
+        max((p.dev.w for ch in placed[k] for p in ch), default=None)
+        for k in (kind_a, kind_b)
+    )
 
     ja0 = jrb + 2 if strip.bottom_rail else jfloor + 1
     if strip.bottom_rail:
         ctx.rails[jrb] = SUPPLY[kind_a]
-    max_a_pad = max([ja0 + relpad(p.dev.w) for p in a_devs], default=jfloor)
-    max_rel_b = max([relpad(p.dev.w) for p in b_devs], default=0)
+    max_a_pad = jfloor if wa is None else ja0 + relpad(wa)
+    max_rel_b = 0 if wb is None else relpad(wb)
     jb0 = max_a_pad + 1 + strip.chan + max_rel_b
-    if a_devs and b_devs:
-        wa = max(p.dev.w for p in a_devs)
-        wb = max(p.dev.w for p in b_devs)
+    if wa is not None and wb is not None:
         jb0 = max(jb0, ja0 + int(math.ceil((0.9 + wa + wb - 0.38) / G - 1e-9)))
-    elif b_devs and strip.bottom_rail:
-        wb = max(p.dev.w for p in b_devs)
+    elif wb is not None and strip.bottom_rail:
         jb0 = max(jb0, jrb + int(math.ceil((0.88 + wb) / G - 1e-9)))
     jrt = jb0 + 2
     ctx.rails[jrt] = SUPPLY[kind_b]

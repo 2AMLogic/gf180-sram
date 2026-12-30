@@ -636,7 +636,7 @@ def declares_path(rep: dict) -> bool:
     )
 
 
-def grade_report(rep: dict, subset: bool = False) -> list:
+def grade_report(rep: dict, subset: bool = False, *, include_path: bool = True) -> list:
     """Every ratified corner, in matrix order, as a row dict: `label`,
     `words` (PASS / FAIL / OPEN / the reason there is nothing to grade) and
     the `grade_diff()`, `words_read()` and `grade_path()` fields. The word and
@@ -645,10 +645,11 @@ def grade_report(rep: dict, subset: bool = False) -> list:
     `grade_ops_words` and `words_read` use those rows for the verdict and
     directional tally. With `subset`, only corners present in the report
     have rows. A corner outside the matrix has a row either way. `path`
-    is the read path only where the request declared its probes."""
+    is the read path only where the request declared its probes; with
+    `include_path=False` it is not graded and every `path` is None."""
     index = index_corners(rep.get("corners"))
     keys = matrix_keys()
-    wants_path = declares_path(rep)
+    wants_path = include_path and declares_path(rep)
     rows = []
     for key in keys + [k for k in index if k not in keys]:
         got = index.get(key, [])
@@ -786,7 +787,7 @@ def table(report) -> str:
     expected`, or the words themselves). An uncollected corner or
     differential is written in its row."""
     with open(report) as f:
-        rows = grade_report(json.load(f))
+        rows = grade_report(json.load(f), include_path=False)
     out = ["| " + " | ".join(TABLE_HEAD) + " |", "|" + "---|" * len(TABLE_HEAD)]
     for r in rows:
         d = r["diff"]

@@ -1287,6 +1287,17 @@ class SingleReconstructionTest(unittest.TestCase):
         self.assertCountEqual([call.args[0]["corner_id"] for call in index.call_args_list], expected_corners)
         self.assertEqual(decode.call_count, len(expected_corners) * len(SAMPLED))
 
+    def test_only_the_read_path_consumers_grade_it(self):
+        rep = full_report()
+        for grader, declared, graded in ((bl.table, 0, 0), (bl.check_klt, 1, len(self.MATRIX)), (bl.path_table, 1, len(self.MATRIX))):
+            with (
+                self.subTest(grader=grader.__name__),
+                patch.object(bl, "declares_path", wraps=bl.declares_path) as declares,
+                patch.object(bl, "grade_path", wraps=bl.grade_path) as path,
+            ):
+                self.assert_grading_calls(rep, self.MATRIX, grader=grader)
+                self.assertEqual((declares.call_count, path.call_count), (declared, graded))
+
     def test_each_sampled_word_is_rebuilt_once_whatever_the_corner(self):
         rep = full_report()
         rep["corners"][3]["measurements"] = []  # nothing measured: still its seven rows
