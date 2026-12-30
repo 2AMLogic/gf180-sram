@@ -182,10 +182,18 @@ def load_banner(load: str) -> list[str]:
             "* Same reduced two-row array and 20 fF bit-line stand-in as",
             "* sim/macro-smoke (records stay comparable with the 10/10 ns baseline).",
         ]
+    # Keep the original caption when regenerating historical decks.
+    return [
+        "* Same reduced two-row array as sim/macro-smoke, with the layout-derived",
+        *layout_load_details(),
+    ]
+
+
+def layout_load_details() -> list[str]:
+    """The layout-derived load's source, digest and model used in a deck."""
     doc = bl_load.load_doc()
     sha = hashlib.sha256(bl_load.LOAD_JSON.read_bytes()).hexdigest()
     return [
-        "* Same reduced two-row array as sim/macro-smoke, with the layout-derived",
         f"* bit-line load (issue #1010) from {bl_load.LOAD_REL},",
         f"* sha256 {sha}:",
         f"* wire {doc['wire']['deck_ff']} fF per bit line to VSS, plus one off access device per replaced",
