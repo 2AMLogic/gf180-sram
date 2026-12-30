@@ -714,6 +714,15 @@ RESULT_RE = mc.RESULT_RE
 RESULT_ERROR_RE = mc.RESULT_ERROR_RE
 
 
+def parse_results(log):
+    """`({key: value}, [RESULT-ERROR lines])` from one unit's captured text.
+
+    A repeated key keeps its last value; error lines are returned verbatim.
+    """
+    results = {k: float(v) for k, v in RESULT_RE.findall(log)}
+    return results, RESULT_ERROR_RE.findall(log)
+
+
 def mc_unit_id(cid, kind, index, side=None):
     base = f"{MC_UNIT_PREFIX}.{cid}.{kind}.{index:05d}"
     return f"{base}.{side}" if side else base
@@ -924,8 +933,7 @@ def reduce_mc_report(family, request, report, *, outdir=None):
                     notes.append(r)
                     infra.append({"id": m["id"], "reason": r})
                 labels.append(str(m["seed"]))
-            results = {k: float(v) for k, v in RESULT_RE.findall(log)}
-            errors = RESULT_ERROR_RE.findall(log)
+            results, errors = parse_results(log)
             if not errors and not results and not notes:
                 notes.append("no RESULT line captured")
                 for m in sides.values():

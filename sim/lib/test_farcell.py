@@ -381,10 +381,13 @@ def test_reduce_fails_closed():
         relush = relaunch(log=GOOD_LOG.replace("write_trip_voltage_v = 1.53", "write_trip_voltage_v = -0.000181"))
         check("negative resolution sentinel recorded and graded FAIL",
               relush["units"][uid]["status"] == "recorded" and fc.grade_floor(relush["units"][uid]) == "FAIL")
-        g = relaunch(log=GOOD_LOG.replace("RESULT: write_trip_voltage_v = 1.53\n", "")
-                     + "RESULT-ERROR: write_trip_voltage -- write succeeded even with no bit-line differential\n")
-        check("RESULT-ERROR is open", g["units"][uid]["status"] == "open" and g["infra_failures"]
-              and "write succeeded" in g["units"][uid]["errors"][0])
+        errors = ["RESULT-ERROR: write_trip_voltage -- write succeeded even with no bit-line differential",
+                  "RESULT-ERROR: second diagnostic"]
+        g = relaunch(log=GOOD_LOG + f"{errors[0]}  \n{errors[1]}\t\n")
+        check("RESULT-ERROR is open even with numeric results", g["units"][uid]["status"] == "open")
+        check("far-cell strips diagnostics in both unit and infrastructure errors",
+              g["units"][uid]["errors"] == errors
+              and g["infra_failures"] == [{"id": uid, "reason": e} for e in errors], repr(g["units"][uid]))
         g = relaunch(log=GOOD_LOG.replace("RESULT: write_trip_voltage_v = 1.53\n", ""))
         check("missing RESULT is open", g["units"][uid]["status"] == "open"
               and any("missing RESULT" in e for e in g["units"][uid]["errors"]))
