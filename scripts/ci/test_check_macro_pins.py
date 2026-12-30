@@ -25,9 +25,7 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
 
-import layout.common as common  # noqa: E402  (repo root put on sys.path above)
-
-cmp_ = common.load_module("_check_macro_pins", "design/check_macro_pins.py")
+import design.check_macro_pins as cmp_  # noqa: E402  (repo root put on sys.path above)
 
 MODEL = os.path.join(ROOT, "views", "sram_256x32.v")
 NETLIST = os.path.join(ROOT, "design", "netlist", "sram_256x32.spice")

@@ -61,7 +61,8 @@ except ImportError:  # the netlist helper and its tests run without it; main() n
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
 
-from layout.common import ROOT, load_module, save_options  # noqa: E402
+from design.check_macro_pins import ports as subckt_ports  # noqa: E402
+from layout.common import ROOT, save_options  # noqa: E402
 
 MACRO_GDS = os.path.join(HERE, "sram_256x32.gds")
 BITCELL_GDS = os.path.join(ROOT, "layout", "bitcell", "sram_bitcell_6t.gds")
@@ -267,7 +268,7 @@ def main() -> int:
     stub_path = out(STUB_SPICE)
     with open(stub_path, "w", encoding="utf-8") as handle:
         handle.write(stubbed)
-    ports = load_module("_check_macro_pins", "design/check_macro_pins.py").ports(stub_path)
+    ports = subckt_ports(stub_path)
     print(f"{STUB_SPICE}: {os.path.relpath(NETLIST, ROOT)} with .subckt {LEAF_SUBCKT} -> pin-only "
           f"{LEAF_CELL} at {calls} calls; {len(ports)} ports")
 
