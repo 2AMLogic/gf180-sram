@@ -149,6 +149,18 @@ def sha256_of(path: Path) -> str:
     return sha256_file(path)[0]
 
 
+def repo_copies(repo: Path, by_size: dict[int, list[str]], cache: dict[str, str],
+                sha: str, size: int):
+    """Yield, in `by_size` order, the paths of a `tracked_blobs` index that hold
+    the bytes of this size and digest. A candidate is hashed only when reached,
+    and once per `cache`, which the caller keeps for one scan."""
+    for cand in by_size.get(size, []):
+        if cand not in cache:
+            cache[cand] = sha256_of(repo / cand)
+        if cache[cand] == sha:
+            yield cand
+
+
 def committed_message(label: str, path: str) -> str:
     return (f"stored object {label} is also committed as {path}; stored evidence "
             "bytes must not be committed (no blob fallback)")
@@ -192,12 +204,9 @@ def check(repo: Path) -> int:
         for rel, manifest in valid:
             for entry in manifest["entries"]:
                 entries += 1
-                for cand in by_size.get(entry["size"], []):
-                    if cand not in cache:
-                        cache[cand] = sha256_of(repo / cand)
-                    if cache[cand] == entry["sha256"]:
-                        label = entry.get("name", entry["sha256"])
-                        errors.append(f"{rel}: {committed_message(label, cand)}")
+                for cand in repo_copies(repo, by_size, cache, entry["sha256"], entry["size"]):
+                    label = entry.get("name", entry["sha256"])
+                    errors.append(f"{rel}: {committed_message(label, cand)}")
     if errors:
         print(f"FAIL: {len(errors)} stored-evidence manifest problem(s):", file=sys.stderr)
         for e in errors:
