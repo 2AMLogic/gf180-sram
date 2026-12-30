@@ -203,9 +203,11 @@ LEF = "views/sram_256x32.lef"
 LIB_SUBDIR = "liberty"
 COVERAGE_REPORT = "reports/sram_256x32.liberty-coverage.json"
 SCHEMA = "gf180-sram/liberty-coverage/2"
-CLKQ_LOAD_PF = {"clkq_c20": "0.020", "clkq_c100": "0.100"}
-# The transition decks (issue #838), in the delay decks' load order.
-SLEW_DECKS = ("clkq_slew_c20", "clkq_slew_c100")
+CLKQ_LOADS_FF = (20, 100)  # Measured Q loads in table column order.
+CLKQ_LOAD_PF = {
+    f"clkq_c{load_ff}": f"{load_ff / 1000:.3f}" for load_ff in CLKQ_LOADS_FF
+}
+SLEW_DECKS = tuple(f"clkq_slew_c{load_ff}" for load_ff in CLKQ_LOADS_FF)
 ARC_TITLE = {
     "arc_a_r": "A (read, GWEN=1)",
     "arc_a_w": "A (write, GWEN=0)",
