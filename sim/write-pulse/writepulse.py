@@ -170,10 +170,12 @@ def body(
     pair: tuple[float, float],
     *,
     prepared_load: PreparedLoad | None = None,
+    tm: dict | None = None,
     generator_lines: Sequence[str] = GENERATOR_LINES,
 ) -> str:
     high, low = pair
-    tm = timing(high, low)
+    if tm is None:
+        tm = timing(high, low)
     if prepared_load is None:
         prepared_load = _layout_load()
     load_lines, standin = prepared_load
@@ -198,17 +200,18 @@ def body(
     )
 
 
-def write_windows(high: float, low: float):
+def write_windows(high: float, low: float, rises: list[float] | None = None):
     """Yield each write's op, row and CLK-rise to next CLK-rise interval (ns)."""
-    rises = timing(high, low)["rises"]
+    if rises is None:
+        rises = timing(high, low)["rises"]
     for i, row in WRITES:
         yield i, row, rises[i], rises[i] + high + low
 
 
-def pulse_measures(high: float, low: float) -> list[dict]:
+def pulse_measures(windows) -> list[dict]:
     """Measure absolute crossing times at each level within the write cycle."""
     out = []
-    for i, row, start, end in write_windows(high, low):
+    for i, row, start, end in windows:
         window = f"FROM={start:g}n TO={end:g}n"
         for kind in ("drv", "wl"):
             for level in LEVELS:
@@ -227,11 +230,12 @@ def deck_name(tag: str) -> str:
     return f"tb_wrpulse_{tag}.klt.spice"
 
 
-def request(tag: str, pair: tuple[float, float], corner_labels: list[str]) -> dict:
+def request(tag: str, pair: tuple[float, float], corner_labels: list[str], *, tm: dict | None = None) -> dict:
     high, low = pair
-    tm = timing(high, low)
+    if tm is None:
+        tm = timing(high, low)
     meas = q_probes((f"op{i}", tm["rises"][i] + tm["sample"]) for i, o in enumerate(OPS) if o[6] is not None)
-    meas.extend(pulse_measures(high, low))
+    meas.extend(pulse_measures(write_windows(high, low, tm["rises"])))
     return base_request(
         f"../testbench/{deck_name(tag)}",
         f"0.02n {tm['end']:g}n",
@@ -250,8 +254,9 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     written = [out_tb / DUT_COPY]
     for tag, (pair, corner_labels) in variants(offered()).items():
         tb, rq = out_tb / deck_name(tag), out_req / f"wrpulse_{tag}.json"
-        tb.write_text(body(tag, pair, prepared_load=prepared_load))
-        rq.write_text(json.dumps(request(tag, pair, corner_labels), indent=2) + "\n")
+        tm = timing(*pair)
+        tb.write_text(body(tag, pair, prepared_load=prepared_load, tm=tm))
+        rq.write_text(json.dumps(request(tag, pair, corner_labels, tm=tm), indent=2) + "\n")
         written += [tb, rq]
     return written
 
