@@ -92,6 +92,7 @@ CORNER_HEADINGS = {
     "#### Source records": "embedded",
 }
 CITED_CORNER_RECORD = re.compile(r"`(sim/[^`|/]+/records/[^`|/]+\.md)`")
+PDK_BULLET = re.compile(r"-\s+\*\*PDK\*\*:")
 PDK_VARIANT = re.compile(r"gf180mcu[A-D]")
 HISTORICAL_PARAGRAPH = "**Historical PDK-variant correction"
 ROW_FAMILIES = {
@@ -284,6 +285,20 @@ class ReadsEachCampaignRecordOnce(Report):
         self.assertEqual(report, COMMITTED_REPORT.read_text())
 
 
+class RecordTimestamp(unittest.TestCase):
+    def test_first_matching_bullet_supplies_the_date(self):
+        for text, expected in [
+            ("- **Claim**: timestamp", "?"),
+            ("- **Timestamp**:   \r\n- **Timestamp**: later", "?"),
+            (
+                "  -\t**Run TIMEstamp / author**: first,,,\tauthor\n- **Timestamp**: later",
+                "first",
+            ),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(generate_report.record_timestamp(text), expected)
+
+
 class ProvenanceDatesTheSelectedContents(Report):
     """Each 27-corner record's provenance timestamp is what its selection
     read (#763). The worst-case rows used to hand the provenance table a
@@ -358,12 +373,12 @@ class IntroductionAgreesWithTheRecordsOnPdkVariant(Report):
         variants: dict[str, set[str]] = {}
         for records_dir, claim in CORNER_LOOKUPS + MC_LOOKUPS:
             record = SELECT_LATEST(records_dir, claim)
-            fields = generate_report.parse_fields(
-                generate_report.signoff.decode_record(record.data)
+            text = generate_report.signoff.decode_record(record.data)
+            pdk = next(
+                (line for line in text.splitlines() if PDK_BULLET.match(line.lstrip())),
+                "",
             )
-            variants[generate_report.rel(record.path)] = set(
-                PDK_VARIANT.findall(fields.get("PDK", ""))
-            )
+            variants[generate_report.rel(record.path)] = set(PDK_VARIANT.findall(pdk))
         return variants
 
     def test_each_selected_record_names_one_variant_in_its_pdk_field(self):
