@@ -2037,6 +2037,25 @@ class GeneratorTest(Scratch):
                     decoded_header((out / entry["file"]).read_text()),
                 )
 
+    def test_a_corner_without_capacitance_fails_before_any_view_is_written(self):
+        """A shipped corner absent from the collected capacitance map is not
+        rendered with no input capacitance: the report build raises for that
+        corner, before the output directory is touched (#1228)."""
+        collected = gl.collect_capacitance
+
+        def without_tt(record: Path) -> dict:
+            values = collected(record)
+            del values[TT]
+            return values
+
+        out = self.tmp / "no_cap"
+        with mock.patch.object(gl, "collect_capacitance", without_tt):
+            with self.assertRaisesRegex(KeyError, TT):
+                gl.generate_views(
+                    out, TIMING, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
+                )
+        self.assertFalse(out.exists())
+
     def test_a_corner_that_stops_shipping_leaves_no_stale_file(self):
         """A run into a directory an earlier run filled removes every Liberty
         file it did not write this time: 27 shipped, then 26, then none."""
