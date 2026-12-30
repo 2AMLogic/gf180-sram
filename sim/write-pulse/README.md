@@ -59,6 +59,10 @@ python3 sim/write-pulse/writepulse.py check-klt <outdir>/*/report.json
 python3 scripts/store_artifacts.py write-pulse <record-id> <outdir> --skip-committed --note "..."
 ```
 
-**No record yet**: the 27-corner collection has not run (issue #1006), so
-every corner is OPEN. A record goes in `records/` (append-only). Offline
-tests: `sim/lib/test_write_pulse.py`.
+**Collected**: [`records/20261230-050300-e6bbf31a.md`](records/20261230-050300-e6bbf31a.md) has
+all 54 corner-runs (54 PASS). A PASS is a comparison with the far-cell 2 ns
+case, not a margin measurement under the delivered waveform. Records are
+append-only. Offline tests: `sim/lib/test_write_pulse.py`.
+
+The record's reports are in the artifact store
+(`manifests/artifacts/write-pulse-20261230-050300-e6bbf31a.manifest.json`).

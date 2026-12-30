@@ -7,10 +7,13 @@ policy — the operator's PR approval is the ratification act; see
 2026-12-29 (issue #1104): the Liberty `min_pulse_width` values now state pairs
 recorded passing together; see "Amendment 2026-12-29". Amended 2026-12-29
 (issue #1027): a demonstrated clock period is stated, and no minimum period is
-derived; see "Clock period".
+derived; see "Clock period". Amended 2026-12-30 (issue #1006): write margin at
+the two offered clocks per corner is backed by the delivered pulse; see
+section 3.
 **Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
 bounds an integrator can design against"); its criterion 3 (write margin under
-the pulse the write path receives) is open at all 27 corners (section 3)
+the pulse the write path receives) is addressed by comparison with the far-cell
+2 ns case, not by a margin run under the delivered waveform (section 3)
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
@@ -56,16 +59,19 @@ off:**
   applied ("Amendment 2026-12-29"). The attribute implies that every wider
   clock passes; only the clocks run are measured. The values are not the
   per-phase minima at 9 of 27 corners, where those fail together (section 2).
-- **Write margin at the stated clock widths is OPEN at all 27 corners.**
-  The functional readbacks establish word equality. Applying the 2 ns margin
-  requires measuring the pulse delivered during each write (section 3).
+- **Write margin is backed only at the two clocks run per corner, and by
+  comparison.** At the corner's Liberty pair and at its `CLK` high minimum with
+  `CLK` low at 10 ns, the delivered driver-input pulse is at least 2 ns, the
+  width at which the far-cell bench shows positive margin under ideal edges and
+  ideal bit-line sources. Margin under the delivered waveform is not measured
+  (section 3).
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
 | `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in). The Liberty `rise_constraint` is at or above this width ("Amendment 2026-12-29") |
 | `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`. The Liberty `fall_constraint` is at or above this width |
 | The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
-| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. **Write margin under the delivered pulse: OPEN at all 27 corners; no width here is claimed as write-margin-backed** (section 3) | the two sweep records; the `sim/clk-pattern` record |
+| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, so each of those 54 corner/clock rows is **write-margin-backed by comparison with the far-cell 2 ns case** (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md` |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
 | `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
@@ -211,14 +217,25 @@ of bits 4 to 2). The pair record probes only `CLK` and
 `wl_en`, so the pulse width at the driver input or at a wordline, at the
 stated pairs, is **not measured**.
 
-**Write margin under the delivered pulse: OPEN at all 27 corners** (added
-2026-12-29, issue #1006). In every write cycle, `sim/write-pulse/` measures
-the assertion overlap of both selected row-driver inputs and the pulse width
-at the selected wordline. It covers two clocks per corner, the corner's Liberty
-`min_pulse_width` pair and its section 1 high minimum with `CLK` low at 10 ns.
-Its 54 corner-runs have **not been collected**. The submitted batch jobs did
-not launch on 2026-12-29. This record does **not** claim any `CLK` width in it
-as shown to leave positive write margin, at either clock, at any corner.
+**The delivered pulse** (2026-12-30, issue #1006). In every write cycle,
+`sim/write-pulse/` measures the assertion overlap of both selected row-driver
+inputs and the pulse width at the selected wordline, at two clocks per corner:
+the corner's Liberty `min_pulse_width` pair and its section 1 high minimum
+with `CLK` low at 10 ns. `sim/write-pulse/records/20261230-050300-e6bbf31a.md` collected all 54
+corner/clock rows: **54 PASS, 0 FAIL, 0 OPEN**. Each has a matching readback
+and a driver-input overlap of at least 2 ns at VDD/2 in all three writes. The
+shortest such overlap ranges over the rows from 2.606 ns (`ff/3.630V/-40C`) to
+6.098 ns (`ss/2.970V/125C`); the shortest 90 % overlap in any row is 2.372 ns.
+
+**What backs the margin.** It was not measured in those runs. Each overlap is
+at least the 2 ns at which the far-cell bench below shows positive margin at
+the same process, supply and temperature, and a longer pulse is taken to write
+at least as well. That comparison carries the far-cell bench's conditions:
+ideal 0.1 ns driver-input edges, ideal bit-line sources, the extracted
+centre-fed row at 15 ohm/sq. The delivered edges are slower than 0.1 ns, and no
+margin run applies them. The claim is for these two clocks per corner only,
+with nominal devices; it does not extend to the two independent minima applied
+together where they fail (section 2), or to any other clock.
 
 **The write margin at the far cell.** The cell-level record above drives an
 ideal wordline, and `sim/clk-pattern` has no wordline wire RC. The far-cell
@@ -451,6 +468,13 @@ would need runs that sweep both phases together until each corner fails.
   changed later, by issue #1104: "Amendment 2026-12-29".)
 - Any committed `sim/` record. Nothing measured before is re-read, relaxed or
   removed.
+
+## Amendment 2026-12-30 (issue #1006)
+
+`sim/write-pulse/records/20261230-050300-e6bbf31a.md` measures the pulse the write path receives at
+the two offered clocks of each corner. It replaces the earlier "OPEN at all 27
+corners" for write margin with the comparison stated in section 3. No ratified
+row, Liberty value or earlier record changes.
 
 ## Amendment 2026-12-29 (issue #1104)
 
