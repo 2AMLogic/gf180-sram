@@ -70,7 +70,9 @@ same pairs fail there is not known.
 ## Grading
 
 `check-klt <report>...` grades each report per corner with the shared OPS
-walker (`klt_bench.grade_ops_corner`, the `sim/min-clock-pulse` rule): a bit
+walker (`klt_bench.ops_words` rolled up by `grade_ops_words`, the
+`sim/min-clock-pulse` rule, over the one probe index per corner that the
+`wl_en` widths are also read from): a bit
 is defined within 20 % of a rail, a corner passes only if every sampled word
 matches and no bit is undefined, and a corner `klt sim` did not measure is
 OPEN, never FAIL. On a pair variant the wordline pulse is graded too: a
