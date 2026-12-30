@@ -91,11 +91,7 @@ VDD = 3.3
 def ideal_word(word):
     """32 probe voltages that read `word` unambiguously at any VDD: the rail
     itself for 1 bits, 0.0 V for 0 bits."""
-    return [vdd_if_bit_or_zero(VDD, word, b) for b in range(32)]
-
-
-def vdd_if_bit_or_zero(vdd, word, b):
-    return vdd if (word >> b) & 1 else 0.0
+    return [VDD if (word >> b) & 1 else 0.0 for b in range(32)]
 
 
 class MeasurementValuesTest(unittest.TestCase):
