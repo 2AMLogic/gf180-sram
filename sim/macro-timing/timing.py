@@ -102,7 +102,17 @@ from record_markdown import (  # noqa: E402
 )
 from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
 from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
-from smoke import FIRST_EDGE, M32, TRISE, render_body  # noqa: E402
+from smoke import (  # noqa: E402
+    CLK_HIGH,
+    FIRST_EDGE,
+    M32,
+    PERIOD,
+    SAMPLE,
+    SETUP,
+    TRISE,
+    edge,
+    render_body,
+)
 
 HERE = Path(__file__).resolve().parent
 TB_DIR = HERE / "testbench"
@@ -110,11 +120,6 @@ REQ_DIR = HERE / "requests"
 FOLLOWUP_DIR = REQ_DIR / "followup"  # requests limited to a report's uncollected corners
 # one checked-in DUT netlist, the macro-smoke bench's; this bench keeps no copy
 DUT_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
-
-PERIOD = 20.0  # ns, the ratified 10/10 ns operating point of sim/macro-smoke
-CLK_HIGH = 10.0
-SETUP = 6.0  # ns before the edge: every non-trial input transition
-SAMPLE = 9.0  # ns after the edge: every Q sample (smoke.py's own probe time)
 
 # The two words the macro-smoke bench populates (rows 41 and 15 of the array).
 P_ADDR, T_ADDR = 0xA7, 0x3C
@@ -144,10 +149,6 @@ PIN_OFFSETS = (0.0, 0.75)
 # `arc_d` / `arc_wen` fine grid: their 32 per-bit pins run 32 parallel trials
 # at 0.1 ns steps over [-1.6, +1.5], bit i at grid point i.
 BIT_OFFSETS = tuple(round(-1.6 + 0.1 * i, 2) for i in range(32))
-
-
-def edge(i: int) -> float:
-    return FIRST_EDGE + PERIOD * i
 
 
 # --- deck construction --------------------------------------------------------
