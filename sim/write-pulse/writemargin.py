@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Far-cell write margin under the delivered pulse at the offered clocks (#1006).
+
+    writemargin.py gen-klt                       # bodies + requests + row copy
+    writemargin.py check-klt <report.json>...    # per-clock, per-corner verdicts
+
+Each deck is the matching `writepulse.py` body (the reduced-array macro at the
+layout-derived bit-line load) plus observers that do not load the DUT:
+
+* ideal copies of the selected row driver's two inputs drive a second `rowdrv`
+  (rows 41 and 15), which drives two 64-cell halves of the extracted
+  centre-fed wordline at 15 ohm/sq;
+* grounded `bitcell_6t` test cells take their wordline from an ideal copy of
+  that row's far end, gated to one write cycle, and their bit lines from ideal
+  copies of the DUT's own bit lines through the extracted series resistance.
+
+On each test cell the low bit line is max(actual bit line, floor x VDD). The
+floor ladder brackets the write-trip level under the delivered row drive and
+bit-line timing:
+
+    headroom = (highest floor that still writes) x VDD - (lowest level the
+               actual low bit line reaches in the write cycle)
+
+It is a lower bound, quantised by the ladder. PASS needs matching readback and,
+for every write and data polarity, a positive headroom. A test cell that does
+not flip with no floor is FAIL. Anything incomplete, a non-monotonic ladder or
+a failed preset is OPEN.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from hashlib import sha256
+from pathlib import Path
+
+import writepulse as wp
+from klt_bench import base_request, corner_units, grade_ops_corner, measurement_values, q_probes
+from smoke import OPS
+
+HERE, TB_DIR, REQ_DIR = wp.HERE, wp.TB_DIR, wp.REQ_DIR
+ROW_DUT = "wl_row_64.r15.ported.spice"
+ROW_SRC = HERE.parent / "wordline-rc" / "dut" / ROW_DUT
+PASS, FAIL, OPEN = wp.PASS, wp.FAIL, wp.OPEN
+
+# floor on the low bit line, as a fraction of VDD (0 = the actual waveform)
+FLOORS = (0.0, 0.1) + tuple(round(0.2 + 0.025 * i, 3) for i in range(19))
+RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
+FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
+
+
+def writes() -> list[tuple[int, int, int, dict[int, int]]]:
+    """(op, row, column, {data value: a bit slice that writes it}) per write."""
+    out = []
+    for i, row in wp.WRITES:
+        _, _, _, addr, data, wen, _ = OPS[i]
+        bits: dict[int, int] = {}
+        for bit in range(32):
+            if not (wen >> bit) & 1:  # WEN is active low
+                bits.setdefault((data >> bit) & 1, bit)
+        out.append((i, row, addr & 3, bits))
+    return out
+
+
+def low_high(d: int, bit: int, col: int) -> tuple[str, str]:
+    """The DUT bit line that goes low for data `d`, and its complement."""
+    bl, blb = f"xdut.bl{4 * bit + col}", f"xdut.blb{4 * bit + col}"
+    return (bl, blb) if d == 0 else (blb, bl)
+
+
+def cases():
+    for i, row, col, bits in writes():
+        for d, bit in sorted(bits.items()):
+            yield i, row, col, d, bit
+
+
+def fixture(high: float, low: float) -> list[str]:
+    windows = {i: (start, end) for i, _, start, end in wp.write_windows(high, low)}
+    vdd_ports = " ".join(["VDD"] * 129)
+    out = [
+        "",
+        "* ---- write-margin observers (writemargin.py); nothing here loads XDUT ----",
+        f".include './{ROW_DUT}'",
+        "* preset: wordline 1..3 ns, BL high / BLB low until 4 ns",
+        "Vpw pw 0 PWL(0 0 1n 0 1.1n 1 3n 1 3.1n 0)",
+        "Vpb pb 0 PWL(0 1 4n 1 4.1n 0)",
+    ]
+    for row in wp.ROWS:
+        ph, pl, _ = wp.nodes(row)
+        out += [
+            f"* row {row}: copied driver inputs -> rowdrv -> centre-fed extracted row",
+            f"Eph{row} mph{row} 0 {ph} 0 1",
+            f"Epl{row} mpl{row} 0 {pl} 0 1",
+            f"Xmd{row} mph{row} mpl{row} mdrv{row} VDD 0 rowdrv",
+            f"Rmpad{row} mdrv{row} mpad{row} 1m",
+            f"Xma{row} {vdd_ports} 0 mmida{row} mpad{row} mfar{row} wl_row_64",
+            f"Xmb{row} {vdd_ports} 0 mmidb{row} mpad{row} mfarb{row} wl_row_64",
+            f"* the far cell's own gate load",
+            f"Xmload{row} VDD VDD mfar{row} VDD 0 bitcell_6t",
+            f"Bd50_far{row} d50_far{row} 0 V='v(mfar{row}) - 0.5*v(VDD)'",
+        ]
+    for i, row, col, d, bit in cases():
+        start, end = windows[i]
+        key = f"{i}d{d}"
+        lo, hi = low_high(d, bit, col)
+        out += [
+            f"* op {i} (row {row}) writing {d}: bit slice {bit}, low line {lo}",
+            f"Vwin{key} win{key} 0 PWL(0 0 {start:g}n 0 {start + 0.1:g}n 1 {end - 0.1:g}n 1 {end:g}n 0)",
+            f"Bwl{key} wlc{key} 0 V='v(mfar{row})*v(win{key}) + v(VDD)*v(pw)'",
+            f"Bh{key} bh{key} 0 V='(1-v(pb))*v({hi})'",
+            f"Rh{key} bh{key} blb{key} {RBL}",
+        ]
+        for j, floor in enumerate(FLOORS):
+            c = f"{key}f{j}"
+            out += [
+                f"Bl{c} bl{c} 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v({lo}), {floor}*v(VDD))'",
+                f"Rl{c} bl{c} blr{c} {RBL}",
+                f"Xc{c} blr{c} blb{key} wlc{key} VDD 0 bitcell_6t",
+                f"Bs{c} s{c} 0 V='(v(xc{c}.q) - v(xc{c}.qb))/v(VDD)'",
+            ]
+    return out
+
+
+def margin_measures(high: float, low: float) -> list[dict]:
+    windows = {i: (start, end) for i, _, start, end in wp.write_windows(high, low)}
+    out = [{"name": "vdd_v", "unit": "V", "spice": ".meas tran vdd_v FIND v(VDD) AT=1n"}]
+
+    def add(name: str, unit: str, text: str) -> None:
+        out.append({"name": name, "unit": unit, "spice": f".meas tran {name} {text}"})
+
+    for i, row, col, d, bit in cases():
+        start, end = windows[i]
+        key = f"{i}d{d}"
+        lo, _ = low_high(d, bit, col)
+        span = f"FROM={start:g}n TO={end:g}n"
+        add(f"vmin{key}", "V", f"MIN v({lo}) {span}")
+        add(f"farpk{key}", "V", f"MAX v(mfar{row}) {span}")
+        for edge in ("rise", "fall"):
+            add(f"far{edge}{key}", "s", f"WHEN v(d50_far{row})=0 {edge.upper()}=1 {span}")
+        for j in range(len(FLOORS)):
+            add(f"pre{key}f{j}", "V", f"FIND v(s{key}f{j}) AT={start:g}n")
+            add(f"end{key}f{j}", "V", f"FIND v(s{key}f{j}) AT={end:g}n")
+    return out
+
+
+def deck_name(tag: str) -> str:
+    return f"tb_wrmargin_{tag}.klt.spice"
+
+
+def body(tag: str, pair: tuple[float, float]) -> str:
+    base = wp.body(tag, pair).replace(
+        "* GENERATED by sim/write-pulse/writepulse.py gen-klt -- do not hand-edit.",
+        "* GENERATED by sim/write-pulse/writemargin.py gen-klt -- do not hand-edit.\n"
+        "* Plus the far-cell write-margin observers (end of file); in the DUT itself,\n"
+        "* bit-line series resistance stays unmodelled.",
+    )
+    return base.rstrip("\n") + "\n" + "\n".join(fixture(*pair)) + "\n"
+
+
+def request(tag: str, pair: tuple[float, float], labels: list[str]) -> dict:
+    tm = wp.timing(*pair)
+    meas = q_probes((f"op{i}", tm["rises"][i] + tm["sample"]) for i, o in enumerate(OPS) if o[6] is not None)
+    req = base_request(f"../testbench/{deck_name(tag)}", f"0.02n {tm['end']:g}n", meas)
+    req["measurements"] += margin_measures(*pair)
+    req["corners"] = corner_units(k for k in wp.matrix_keys() if wp.report_label(*k) in labels)
+    return req
+
+
+def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
+    (out_tb / ROW_DUT).write_bytes(ROW_SRC.read_bytes())
+    written = [out_tb / ROW_DUT]
+    for tag, (pair, labels) in wp.variants(wp.offered()).items():
+        tb, rq = out_tb / deck_name(tag), out_req / f"wrmargin_{tag}.json"
+        tb.write_text(body(tag, pair))
+        rq.write_text(json.dumps(request(tag, pair, labels), indent=2) + "\n")
+        written += [tb, rq]
+    return written
+
+
+def grade_case(v: dict, key: str, start: float, end: float) -> dict:
+    """One write and polarity: verdict, headroom (V) and the numbers behind it."""
+    vdd, vmin = v.get("vdd_v"), v.get(f"vmin{key}")
+    rise, fall = v.get(f"farrise{key}"), v.get(f"farfall{key}")
+    ladder = []
+    for j in range(len(FLOORS)):
+        pre, fin = v.get(f"pre{key}f{j}"), v.get(f"end{key}f{j}")
+        if pre is None or fin is None or pre < FLIP or abs(fin) < FLIP:
+            ladder.append(None)
+        else:
+            ladder.append(fin < 0)
+    out = {"status": OPEN, "why": "", "headroom": None, "floor": None, "vmin": vmin,
+           "width": None, "peak": v.get(f"farpk{key}")}
+    if vdd is None or vmin is None:
+        return out | {"why": "missing measurement"}
+    if rise is None or fall is None or not (start / 1e9 <= rise < fall < end / 1e9):
+        return out | {"why": "no complete far-cell wordline pulse in the cycle"}
+    out["width"] = (fall - rise) * 1e9
+    if vmin >= 0.5 * vdd:
+        return out | {"why": "chosen bit line never went low"}
+    if ladder[0] is False:
+        return out | {"status": FAIL, "why": "test cell not written by the actual waveforms"}
+    if None in ladder:
+        return out | {"why": "test cell preset or final state not settled"}
+    passed = ladder.index(False) if False in ladder else len(ladder)
+    if any(ladder[passed:]):
+        return out | {"why": "floor ladder is not monotonic"}
+    floor = FLOORS[passed - 1]
+    headroom = floor * vdd - vmin
+    out |= {"floor": floor, "headroom": headroom}
+    if headroom <= 0:
+        return out | {"why": "positive headroom not resolved by the ladder"}
+    return out | {"status": PASS}
+
+
+def grade(corner: dict, high: float, low: float) -> dict:
+    """One corner/clock row: the worst of its readback and write/polarity cases."""
+    klt_status = corner.get("status", "?")
+    if klt_status != "pass":
+        return {"status": OPEN, "why": f"klt status {klt_status}", "cases": {}, "klt_status": klt_status}
+    values = measurement_values(corner)
+    windows = {i: (s, e) for i, _, s, e in wp.write_windows(high, low)}
+    res = {f"{i}d{d}": grade_case(values, f"{i}d{d}", *windows[i]) for i, _, _, d, _ in cases()}
+    readback = grade_ops_corner(corner, OPS)["status"]
+    states = [readback] + [c["status"] for c in res.values()]
+    status = FAIL if FAIL in states else OPEN if any(s != PASS for s in states) else PASS
+    why = "; ".join(f"op {k}: {c['why']}" for k, c in res.items() if c["why"])
+    if readback != PASS:
+        why = f"readback {readback}" + (f"; {why}" if why else "")
+    return {"status": status, "why": why, "cases": res, "klt_status": klt_status}
+
+
+def verify(report: dict, deck: str) -> None:
+    env = report.get("environment")
+    if not isinstance(env, dict):
+        raise ValueError(f"{deck}: missing report environment")
+    if any(k in env for k in wp.REPLACEMENTS):
+        raise ValueError(f"{deck}: the report replaces part of the committed circuit")
+    want = {n: sha256((TB_DIR / n).read_bytes()).hexdigest() for n in (deck, wp.DUT_COPY, ROW_DUT)}
+    if env.get("netlist_sha256") != want[deck]:
+        raise ValueError(f"{deck}: missing or mismatched environment.netlist_sha256")
+    closure = env.get("netlist_closure") or []
+    for name, expected in want.items():
+        got = [e.get("sha256") for e in closure if Path(str(e.get("path"))).name == name]
+        if got != [expected]:
+            raise ValueError(f"{deck}: missing or mismatched netlist closure entry for {name}")
+
+
+def fold(reports) -> dict:
+    """{(label, source): row or None} over every offered clock."""
+    bounds = wp.offered()
+    by_variant = wp.variants(bounds)
+    decks = {deck_name(t): t for t in by_variant}
+    by_tag: dict[str, dict] = {}
+    for path in reports:
+        rep = json.loads(Path(path).read_text())
+        deck = Path(str((rep.get("netlist") or {}).get("path"))).name
+        tag = decks.get(deck)
+        if tag is None or tag in by_tag:
+            raise ValueError(f"{path}: not a write-margin variant, or repeated")
+        verify(rep, deck)
+        by_tag[tag] = wp.index_report(tag, rep["corners"], by_variant[tag][1])
+    out = {}
+    for label, clocks in bounds.items():
+        for src, pair in clocks:
+            corner = by_tag.get(wp.variant_tag(*pair), {}).get(label)
+            row = {"status": OPEN, "why": "not collected", "cases": {}} if corner is None else grade(corner, *pair)
+            out[label, src] = {"pair": pair, **row}
+    return out
+
+
+def table(result: dict) -> list[str]:
+    out = [
+        "| Corner | Source | CLK high / low (ns) | Verdict | Headroom >= (V) | Limiting write | "
+        "Floor passed (xVDD) | Low-line minimum (V) | Far-cell WL above VDD/2, shortest (ns) | Far-cell peak, lowest (V) | Reason |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for (label, src), r in result.items():
+        cs = r["cases"]
+        graded = {k: c for k, c in cs.items() if c["headroom"] is not None}
+        worst = min(graded, key=lambda k: graded[k]["headroom"]) if graded else None
+        w = graded.get(worst, {})
+        widths = [c["width"] for c in cs.values() if c["width"] is not None]
+        peaks = [c["peak"] for c in cs.values() if c["peak"] is not None]
+        f = lambda x, n=3: "-" if x is None else f"{x:.{n}f}"  # noqa: E731
+        head = f(w.get("headroom")) if r["status"] == PASS else "-"
+        out.append(
+            f"| `{label}` | {src} | {r['pair'][0]:g} / {r['pair'][1]:g} | **{r['status']}** | {head} | "
+            f"{'op ' + worst if worst else '-'} | {f(w.get('floor'))} | {f(w.get('vmin'))} | "
+            f"{f(min(widths) if widths else None)} | {f(min(peaks) if peaks else None)} | {r['why'] or '-'} |"
+        )
+    return out
+
+
+def counts(result: dict) -> dict:
+    return {s: sum(r["status"] == s for r in result.values()) for s in (PASS, FAIL, OPEN)}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("gen-klt")
+    sub.add_parser("check-klt").add_argument("reports", nargs="+")
+    a = ap.parse_args(argv)
+    if a.cmd == "gen-klt":
+        for p in gen_all():
+            print(p)
+        return 0
+    try:
+        result = fold(a.reports)
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    print("\n".join(table(result)))
+    n = counts(result)
+    print("RESULT: " + " ".join(f"{k}={v}" for k, v in n.items()))
+    return 1 if n[FAIL] else 2 if n[OPEN] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

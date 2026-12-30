@@ -392,13 +392,13 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:edb70ba865f6324af731b3e4ab3db18a8123c870fe0f6adb1f45691a0159d3f6",
+        "content_hash": "sha256:33823bb521490772a72bde4641aa8a0e9f261683d5621a750b8844d21d732c0d",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:edb70ba865f6324af731b3e4ab3db18a8123c870fe0f6adb1f45691a0159d3f6",
+          "content_hash": "sha256:33823bb521490772a72bde4641aa8a0e9f261683d5621a750b8844d21d732c0d",
           "input_verified": true,
           "members": [
             {
@@ -777,6 +777,46 @@
               "status": "verified"
             },
             {
+              "path": "sim/write-pulse/testbench/tb_wrmargin_h04_l04.klt.spice",
+              "content_hash": "sha256:8fbb6febffdef37a2ed13afe2d829d5600381d3c7b9ef15dedc8c3e3a82d89dd",
+              "status": "verified"
+            },
+            {
+              "path": "sim/write-pulse/testbench/tb_wrmargin_h04_l10.klt.spice",
+              "content_hash": "sha256:d1f50a1427b7cfdf625dfe0dec9ae1879b2b82f1500f6624e2a70fc869c74278",
+              "status": "verified"
+            },
+            {
+              "path": "sim/write-pulse/testbench/tb_wrmargin_h06_l04.klt.spice",
+              "content_hash": "sha256:90ff453546e546b0fa30137ea883b696f5f46b2539958ec9e77fd5bf2c1f9426",
+              "status": "verified"
+            },
+            {
+              "path": "sim/write-pulse/testbench/tb_wrmargin_h06_l10.klt.spice",
+              "content_hash": "sha256:6b52e5a85f09f44770d8d3f487d633933db2906204fc77cd8af645bce644e9e4",
+              "status": "verified"
+            },
+            {
+              "path": "sim/write-pulse/testbench/tb_wrmargin_h08_l04.klt.spice",
+              "content_hash": "sha256:5bfde268bb83e7c3260af29170274e187ea46d3c7993380b0dabdc4d847130dc",
+              "status": "verified"
+            },
+            {
+              "path": "sim/write-pulse/testbench/tb_wrmargin_h08_l06.klt.spice",
+              "content_hash": "sha256:7c2875173437eaabebd65d31c0ef29e0d692515df7d7ca9b999d56fbd99c09e1",
+              "status": "verified"
+            },
+            {
+              "path": "sim/write-pulse/testbench/tb_wrmargin_h08_l10.klt.spice",
+              "content_hash": "sha256:8b27adb10db49d4d04752795663642b317c5ee4185ad018f2036d80ce2066b5f",
+              "status": "verified"
+            },
+            {
+              "path": "sim/write-pulse/testbench/tb_wrmargin_h10_l06.klt.spice",
+              "content_hash": "sha256:520292c9428d1c251f3df7238f38efdbd9030d770861e6bfec57bcc5d28996f7",
+              "status": "verified"
+            },
+            {
               "path": "sim/write-pulse/testbench/tb_wrpulse_h04_l04.klt.spice",
               "content_hash": "sha256:3ad1a2c036efb40f70eac35b21cd0b63424f84ccbaf7f10fa440e2db7384d30b",
               "status": "verified"
@@ -822,7 +862,7 @@
               "status": "verified"
             }
           ],
-          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches (the macro smoke also at the layout-derived bit-line load, issue #851), the wordline-RC benches and the far-cell write-margin bench (issue #848: the write-trip search with the far end of the extracted centre-fed wordline at 15 ohm/sq as the cell's wordline, one deck per pulse variant), the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point, at the 20 fF stand-in and, issue #1010, again at the layout-derived bit-line load), the clock-pattern bench (issue #1006: the stated minimum CLK high/low pair applied together with the internal wordline pulse, single short or stretched phases between normal cycles, and runt CLK pulses on CEN-high cycles, one generated body per variant; its four pair-variant bodies again at the layout-derived bit-line load, issue #1010), the write-pulse bench (issue #1006: the macro smoke circuit at the layout-derived load probing the assertion overlap of both selected row driver inputs and the wordline in every write cycle, one generated body per offered CLK high/low clock), the macro input pin capacitance bench (issue #1014: the 27-corner body and its no-bitcell and one-bit-toggling checks), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), the same layout-derived-load bench's 20 fF control body (the read-path sweep at the committed stand-in, issue #869) and its three simulation-only read-path variant bodies (one generated body per candidate cause, issue #869), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
+          "summary": "Testbenches-shipped attestation: the pinned set is sim/README.md (testbench inventory, pinned PDK revision, cold-start invocation), sim/lib/pdk_pin.txt (the pinned PDK revision), sim/lib/deck_adapter.py (the deck-mode adapter the cold-start section invokes: it stages the testbenches' decks, the generated corner.inc and the pinned run-directory .spiceinit for `klt sim`) and the committed ngspice testbenches for read SNM, hold SNM, write margin, read/write access time, standby bitcell leakage, dynamic access energy, the macro smoke and control-pulse benches (the macro smoke also at the layout-derived bit-line load, issue #851), the wordline-RC benches and the far-cell write-margin bench (issue #848: the write-trip search with the far end of the extracted centre-fed wordline at 15 ohm/sq as the cell's wordline, one deck per pulse variant), the min-clock-pulse sweep family (one generated body per swept CLK high/low grid point, at the 20 fF stand-in and, issue #1010, again at the layout-derived bit-line load), the clock-pattern bench (issue #1006: the stated minimum CLK high/low pair applied together with the internal wordline pulse, single short or stretched phases between normal cycles, and runt CLK pulses on CEN-high cycles, one generated body per variant; its four pair-variant bodies again at the layout-derived bit-line load, issue #1010), the write-pulse bench (issue #1006: the macro smoke circuit at the layout-derived load probing the assertion overlap of both selected row driver inputs and the wordline in every write cycle, one generated body per offered CLK high/low clock), the delivered-pulse write-margin bench (issue #1006: the write-pulse circuit plus observers that replay the DUT's row-driver inputs into the extracted centre-fed wordline and its bit lines into grounded test cells over a low-level floor ladder, one generated body per offered clock), the macro input pin capacitance bench (issue #1014: the 27-corner body and its no-bitcell and one-bit-toggling checks), the sense-amp offset bench (issue #856: the io_slice sense latch given an imposed differential and read for which side latched), the macro pin-timing decks (CLK-to-Q and setup/hold arcs, one generated body per deck), the sense-latch precharge-polarity pair (one generated body per leg of a paired one-corner measurement of the latch-gate wiring, issue #854), the same layout-derived-load bench's 20 fF control body (the read-path sweep at the committed stand-in, issue #869) and its three simulation-only read-path variant bodies (one generated body per candidate cause, issue #869), and the four nested post-layout (PEX) benches under sim/pex/<experiment>/testbench/ -- tb_read_access_time.pex.spice and tb_write_access_time.pex.spice (the klt-pex-native access-time pair) and tb_write_margin_schematic.spice and tb_write_margin_extracted.spice (the by-hand schematic-vs-extracted write-margin pair) -- the parallel benches the T1 item-7 runs consume (issue #392). The pins prove these files are the ones attested; running the testbenches needs ngspice, python3 and the pinned PDK (python3 in every mode: the adapter stages the pinned run-directory .spiceinit itself); CI installs neither ngspice nor the pinned PDK, so no run is re-verified by CI."
         }
       }
     },
