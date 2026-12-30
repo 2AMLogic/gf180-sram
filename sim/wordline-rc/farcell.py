@@ -107,6 +107,7 @@ IDEAL_SNAPSHOT = f"{EXP_DIR}/netlist-snapshots/20261222-102543-e0cb0aa8.ideal.sp
 
 VARIANTS = ("floor", "oper", "ideal")
 CAMPAIGN = "farcell-write-margin"
+FARCELL_TIMEOUT_S = 900
 
 WTV_KEY = "write_trip_voltage_v"
 VDD_KEY = "write_vdd_v"
@@ -493,13 +494,12 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
         pulse = pulse_for(variant, cid, widths)
         inc = pulse_corner_inc(process, temp, vdd, design_inc, model_file, pulse)
         uid = unit_id(variant, cid)
-        entry = da._stage_unit(stage, uid, TESTBENCH_NAME, deck_bytes, inc, staged, None)
-        entry["timeout_s"] = 900
-        decks.append(entry)
+        decks.append(da._stage_unit(
+            stage, uid, TESTBENCH_NAME, deck_bytes, inc, staged, None, timeout_s=FARCELL_TIMEOUT_S,
+        ))
         units.append({"id": uid, "corner_id": cid, "process": process, "temp": temp, "vdd": vdd,
                       "pulse": pulse, "corner_inc_sha256": da._sha256(inc.encode("utf-8"))})
-    request = da._base_deck_request(decks, pdk_dir)
-    request["options"]["timeout_s"] = 900
+    request = da._base_deck_request(decks, pdk_dir, timeout_s=FARCELL_TIMEOUT_S)
     digests = da._deck_digests(tb_bytes, deck_bytes)
     request["x_gf180_sram_adapter"] = {
         "campaign": CAMPAIGN,

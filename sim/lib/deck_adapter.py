@@ -287,7 +287,8 @@ def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root, deck_s
     return tb_bytes, deck_bytes, staged
 
 
-def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, staged, datafile):
+def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, staged, datafile, *,
+                timeout_s=DECK_TIMEOUT_S):
     """Stage one unit dir under `stage` and return its deck-list entry.
 
     The per-unit half both deck builders share: the deck bytes, the
@@ -311,7 +312,7 @@ def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, staged, datafi
     entry = {
         "id": uid,
         "deck": f"units/{uid}/{tb_name}",
-        "timeout_s": DECK_TIMEOUT_S,
+        "timeout_s": timeout_s,
         "inputs": [{"path": f"units/{uid}/{SPICEINIT_NAME}", "name": SPICEINIT_NAME}],
     }
     if datafile:
@@ -331,11 +332,11 @@ def pdk_include_path(include_rel, pdk_dir):
     return f"{pdk_dir}/{variant_rel}"
 
 
-def _base_deck_request(decks, pdk_dir):
+def _base_deck_request(decks, pdk_dir, *, timeout_s=DECK_TIMEOUT_S):
     """The request envelope both builders write; `pdk_dir` must already be
     absolutized by the caller (None leaves `models` unset so the executing
     host resolves the `$PDK_ROOT/...` includes)."""
-    request = {"engine": "ngspice", "decks": decks, "options": {"timeout_s": DECK_TIMEOUT_S}}
+    request = {"engine": "ngspice", "decks": decks, "options": {"timeout_s": timeout_s}}
     if pdk_dir is not None:
         request["models"] = {"pdk_root": os.path.dirname(pdk_dir)}
     return request
