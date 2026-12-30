@@ -196,8 +196,8 @@ def build():
             chains["N"].append((c0, n))
             c0 += WIDTH[kind] + 1
         assert c0 - 1 <= NCOLS - 1, f"predecoder strip {si} is {c0} columns wide"
-        jrt, _ = layout_cells(ctx, plan, devmap, Strip(f"pred{si}", "N", chains, chan=CHAN),
-                              jrb, c_vss=0, c_vdd=1, c_end=c0 - 2)
+        jrt = layout_cells(ctx, plan, devmap, Strip(f"pred{si}", "N", chains, chan=CHAN),
+                           jrb, c_vss=0, c_vdd=1, c_end=c0 - 2)
         pred_rows.append((jrb, jrt))
         jrb = jrt + 5
     pred_top = pred_rows[-1][1]
@@ -223,12 +223,12 @@ def build():
         p, n = chains_for("rowdrv", f"Xrow{k}", f"wl{k}")
         if drv_off is None:
             probe = Ctx(1, 10_000, NCOLS)
-            _jrt, _ = layout_strip(probe, Strip("p", "N", {"P": [(0, p)], "N": [(0, n)]},
-                                                chan=CHAN), devmap, 1)
-            drv_off = (_jrt - 1) // 2 + 1
-            drv_height = round(Y(_jrt) - Y(1), 3)
+            probe_jrt = layout_strip(probe, Strip("p", "N", {"P": [(0, p)], "N": [(0, n)]},
+                                                  chan=CHAN), devmap, 1)
+            drv_off = (probe_jrt - 1) // 2 + 1
+            drv_height = round(Y(probe_jrt) - Y(1), 3)
         jb = rk - drv_off
-        jrt, _ = layout_cells(
+        jrt = layout_cells(
             ctx, plan, devmap,
             Strip(f"drv{k}", "N", {"P": [(c0, p)], "N": [(c0, n)]}, chan=CHAN),
             jb, c_vss=cb + N_TRUNK, c_vdd=cb + N_TRUNK + 1, c_end=c0 + CELL_W - 1)

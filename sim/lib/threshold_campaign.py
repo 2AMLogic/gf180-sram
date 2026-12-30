@@ -219,9 +219,7 @@ def build_request(
         deck_bytes = deck_variant(deck_bytes.decode("utf-8")).encode("utf-8")
     if pdk_dir is not None:
         pdk_dir = str(Path(pdk_dir).resolve())
-        model_file = f"{pdk_dir}/libs.tech/ngspice/sm141064.ngspice"
-    else:
-        model_file = f"$PDK_ROOT/{da.MODEL_REL}"
+    model_file = da.pdk_include_path(da.MODEL_REL, pdk_dir)
 
     cids, manifest = plan(
         corner_specs,

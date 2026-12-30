@@ -392,13 +392,13 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:cf469ead413509f816d2db6aa6240b10d99d1fa5c1e533a10e469136e742cab5",
+        "content_hash": "sha256:0134586bf06be782b519734820fbbea6de4be6e9832bf9530284532174555a0c",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:cf469ead413509f816d2db6aa6240b10d99d1fa5c1e533a10e469136e742cab5",
+          "content_hash": "sha256:0134586bf06be782b519734820fbbea6de4be6e9832bf9530284532174555a0c",
           "input_verified": true,
           "members": [
             {
@@ -483,7 +483,7 @@
             },
             {
               "path": "sim/lib/deck_adapter.py",
-              "content_hash": "sha256:b00b28d5841714866ac82cb1edc60f3f04dfd2d4f11fcc9f293222e0a895c2e7",
+              "content_hash": "sha256:d66363ed13564a0240dc73b83199d9c50b2db342bbb5818c43c03610300ec9c1",
               "status": "verified"
             },
             {

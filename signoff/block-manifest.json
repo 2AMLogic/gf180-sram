@@ -36,7 +36,7 @@
     },
     "9": {
       "file": "sim/testbenches.signoff.json",
-      "content_hash": "sha256:cf469ead413509f816d2db6aa6240b10d99d1fa5c1e533a10e469136e742cab5"
+      "content_hash": "sha256:0134586bf06be782b519734820fbbea6de4be6e9832bf9530284532174555a0c"
     },
     "10": {
       "file": "repo-hygiene.signoff.json",

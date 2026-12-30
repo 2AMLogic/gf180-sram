@@ -224,7 +224,7 @@ def build(block: str, bump: int = 0):
     jrb = 6  # rows 0..5 under the first rail carry the bottom pin stubs
     for name, items in cfg["strips"]:
         strip, c_end = make_strip(name, items, chan_for(block, name, bump), ncols)
-        jrt, _ = layout_cells(ctx, plan, devmap, strip, jrb, c_vss=0, c_vdd=1, c_end=c_end)
+        jrt = layout_cells(ctx, plan, devmap, strip, jrb, c_vss=0, c_vdd=1, c_end=c_end)
         jrb = jrt + STRIP_SEP
     top_row = jrt + EDGE_ROWS + 3
     ctx.router.rhi = top_row

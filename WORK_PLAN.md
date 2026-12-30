@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T04:26:14Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T05:01:40Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -30,7 +30,12 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#1208**: Reuse the probed routing regions when measuring macro antenna areas
+- **#1211**: Return only the top rail row from periphery strip placement
+- **#1219**: Share read-path summaries between the smoke checker and evidence table
+- **#1220**: Use one report-writing path for host-klt curated DRC
+- **#1223**: Load one minimum-width table per clock-pattern generation run
+- **#1228**: Require the two collected maps in Liberty coverage_report and drop empty fallbacks
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -44,18 +49,11 @@ Issues currently being built (`loom:building`).
 
 - **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
 - **#1097**: Track the nine CLK pair failures at the layout-derived bit-line load
-- **#1162**: Use one replacement rule for macro timing corner rows in merged()
 - **#1169**: Share the SNM prepare-and-score path across the CLI and deck adapter
-- **#1181**: Use the shared Liberty corner formatter to locate write-pulse views
-- **#1182**: Reuse parsed pulse rows when Liberty selects the layout-load sweep
-- **#1184**: Decode clock-pattern Q and wordline probes together
-- **#1185**: Inline the signoff renderer’s default_repo_root wrapper while preserving relocation checks
 - **#1186**: Check write-margin mint and store paths together in the runner test
-- **#1188**: Inline the single-use bit voltage helper in ideal_word
-- **#1193**: Return the whole-word trial status directly in macro timing
 - **#1194**: Use the declared GF180 include paths in deck-mode requests
-- **#1195**: Use one GDS input for macro LEF and antenna verification
 - **#1204**: Share explicit corner serialization across simulation requests
+- **#1232**: Remove unused fixture inputs from the far-cell reducer tests *(hermit)*
 
 ## PRs Awaiting Review
 
@@ -63,18 +61,20 @@ PRs waiting on Judge (`loom:review-requested`).
 
 - **#1189**: docs(sim): diagnose nine CLK pair failures from stored Q samples
 - **#1210**: Share explicit corner serialization across simulation requests
+- **#1226**: Reuse want_count for the intact macro LVS net check
+- **#1231**: Share missing-deck explanations in the Liberty generator
+- **#1233**: Use one Monte Carlo record provenance path and retire minted_by()
+- **#1234**: Share Monte Carlo command diagnostics and exit status
+- **#1235**: Read both CLK pulse widths from one OpenSTA report
+- **#1236**: views: use one pinned klt release for the Liberty report and controls
+- **#1237**: Remove duplicate file reads from artifact hash tests
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#1180**: Simplify macro timing corner selection
 - **#1196**: test: check write-margin mint and store paths together
-- **#1200**: Inline bit voltage selection in ideal_word
-- **#1201**: liberty: reuse parsed pulse rows when the layout-load sweep is selected
-- **#1202**: Decode clock-pattern Q and wordline probes together
-- **#1203**: Share SNM sweep grading between the CLI and deck adapter
-- **#1206**: Use the shared Liberty corner formatter in the write-pulse bench
+- **#1218**: Use the declared GF180 include paths in deck-mode requests
 
 ## Proposed
 
@@ -110,12 +110,12 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
 | Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 14 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 6 |
+| In Progress (`loom:building`) | 15 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 2 |
-| Approved PRs awaiting merge | 7 |
+| PRs awaiting review | 9 |
+| Approved PRs awaiting merge | 2 |
 | Curated | 5 |
-| Architect / Hermit proposals | 10 |
+| Architect / Hermit proposals | 5 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

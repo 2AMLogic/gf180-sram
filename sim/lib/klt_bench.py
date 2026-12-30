@@ -168,6 +168,17 @@ def corners_block() -> dict:
     }
 
 
+def corner_units(keys) -> dict:
+    """Serialize (process, numeric VDD, numeric temperature) keys as request units in caller order."""
+    processes = {p["name"]: p for p in corners_block()["process"]}
+    return {
+        "units": [
+            {"process": processes[p], "supply_v": {"vvdd": v}, "temperature_c": t}
+            for p, v, t in keys
+        ]
+    }
+
+
 def base_request(netlist: str, tran_args: str, measurements: list) -> dict:
     """The `klt sim` request skeleton the three macro-netlist benches share.
 
