@@ -73,13 +73,11 @@ def ungated_headings(doc_text: str) -> list[tuple[str, str]]:
 def parse_files_tables(
     doc_text: str,
 ) -> list[tuple[str, list[tuple[list[str], bool]]]]:
-    """Parse every "## Files in `<dir>/`" section of a receipt's text: the
-    section walk and parser the entry point runs, composed here for a
-    test that holds only the text (issue #760). Skips prose between the
-    heading and the table, the ``| File | What |`` header and
-    ``|---|---|`` separator rows; the table ends at the first
-    non-table line or the next heading."""
-    return cef.parse_files_table_sections(cef.walk_files_table_sections(doc_text))
+    """The directory and parsed rows of each section, for inventory assertions."""
+    return [
+        (section.dir_name, section.rows)
+        for section in cef.walk_files_table_sections(doc_text)
+    ]
 
 
 def walk_files_tables(
@@ -89,10 +87,20 @@ def walk_files_tables(
     production parser and resolver (issue #760): the unresolved
     ``(token, glob_pattern)`` findings and the coverage counted in the
     same pass, so a test needing only the findings drops the counts."""
-    return cef.resolve_files_tables(parse_files_tables(doc_text), base_dir, file_list)
+    sections = cef.walk_files_table_sections(doc_text)
+    return cef.resolve_files_tables(sections, base_dir, file_list)
 
 
 class ParseFilesTablesTest(unittest.TestCase):
+    def test_separator_only_table_consumes_the_slot_without_a_header(self):
+        text = (
+            "## Files in `run-a/`\n"
+            "|---|---|\n\n"
+            "| File | What |\n"
+            "| `ignored.json` | second table |\n"
+        )
+        self.assertEqual(list(cef.walk_files_table_sections(text)), [("run-a", -1, [])])
+
     def test_heading_dir_and_cells_parsed(self):
         tables = parse_files_tables(
             receipt("run-a", "`ok.json`", "the `klt sim` envelope (none committed)")
@@ -742,7 +750,7 @@ class FilesTableCoverageTest(unittest.TestCase):
         # row did open the slot.
         self.assertEqual(
             list(cef.walk_files_table_sections(text)),
-            [("run-a", 3, [["File", "What"], ["`b.json`", "two"]])],
+            [("run-a", 3, [(["b.json"], False)])],
         )
         self.assertEqual(
             ungated_headings(text),
