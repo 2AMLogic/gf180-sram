@@ -1042,13 +1042,10 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
     capacitance it was summed from (fF) and the three values written (pF)."""
     sections = read_sections(record.read_text(), record.name)
 
-    def rows(name: str, head: list[str]) -> list[list[str]]:
+    def rows(name: str) -> list[list[str]]:
         if name not in sections:
             raise RecordError(f"{record.name}: no {name!r} section")
-        out = table_rows(sections[name], f"{record.name}: {name}")
-        if out[0] != head:
-            raise RecordError(f"{record.name}: {name}: header is {out[0]}, expected {head}")
-        return out
+        return table_rows(sections[name], f"{record.name}: {name}")
 
     def femtofarads(cell: str) -> Decimal:
         if not re.fullmatch(r"\d+\.\d+", cell) or not Decimal(cell) > 0:
@@ -1064,11 +1061,16 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
             f"{record.name}: the bit spread is not stated or exceeds {CAP_MAX_SPREAD_PCT} %, "
             "so a bus's largest bit is not a usable bound"
         )
-    wire = {r[0].strip("`"): femtofarads(r[3]) for r in rows(CAP_WIRE_SECTION, CAP_WIRE_HEAD)[1:]}
+    wire_rows = rows(CAP_WIRE_SECTION)
+    if wire_rows[0] != CAP_WIRE_HEAD:
+        raise RecordError(
+            f"{record.name}: {CAP_WIRE_SECTION}: header is {wire_rows[0]}, expected {CAP_WIRE_HEAD}"
+        )
+    wire = {r[0].strip("`"): femtofarads(r[3]) for r in wire_rows[1:]}
     if set(wire) != {*CAP_PINS, "CLK"}:
         raise RecordError(f"{record.name}: wire capacitance rows are {sorted(wire)}")
     low, clk = (
-        index_rows(rows(name, head), head, f"{record.name}: {name}")
+        index_rows(rows(name), head, f"{record.name}: {name}")
         for name, head in ((CAP_LOW_SECTION, CAP_LOW_HEAD), (CAP_CLK_SECTION, CAP_CLK_HEAD))
     )
     out = {}
