@@ -688,6 +688,37 @@ def derive_load(rep):
 
 
 class DeriveLoadTest(unittest.TestCase):
+    def test_load_and_slim_match_standalone_outputs_with_one_read(self):
+        rep, lines = pex_report()
+        rep["parasitics"]["nets"][0]["terminals"] = [{"device": "$a0_0"}]
+        rep["parasitics"]["leg_resistance_spread"] = [{"net": lines[0]}]
+        rep["warnings"] = [derive.LEG_SPREAD_WARNING + lines[0], "other warning"]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            raw = root / "raw.json"
+            raw.write_text(json.dumps(rep))
+            args = ["load", str(raw), "--report", "sim/pex/bitline-load/extract-report.json"]
+            load, slim = root / "load.json", root / "slim.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                derive.main([*args, "-o", str(root / "standalone-load.json")])
+                derive.main(["slim", str(raw), "-o", str(root / "standalone-slim.json")])
+                with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read:
+                    self.assertEqual(derive.main([*args, "-o", str(load), "--slim-out", str(slim)]), 0)
+                read.assert_called_once_with(raw)
+            self.assertEqual(load.read_bytes(), (root / "standalone-load.json").read_bytes())
+            self.assertEqual(slim.read_bytes(), (root / "standalone-slim.json").read_bytes())
+
+    def test_invalid_scope_writes_neither_load_nor_slim(self):
+        rep, _ = pex_report()
+        rep["parasitics"]["nets"].pop(3)
+        with tempfile.TemporaryDirectory() as d:
+            raw, load, slim = (Path(d) / name for name in ("raw.json", "load.json", "slim.json"))
+            raw.write_text(json.dumps(rep))
+            with self.assertRaisesRegex(SystemExit, "the parasitic pass measured 257 nets"):
+                derive.main(["load", str(raw), "--report", "report.json", "-o", str(load), "--slim-out", str(slim)])
+            self.assertFalse(load.exists())
+            self.assertFalse(slim.exists())
+
     def test_per_net_sum_and_the_deck_value(self):
         rep, lines = pex_report()
         doc = derive_load(rep)

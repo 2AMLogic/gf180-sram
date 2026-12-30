@@ -40,9 +40,9 @@ klt extract "$WORK/extract-request.json" --format json > "$WORK/pex-raw.json"
 
 # The same rule, applied to pass 2's own devices[]: fails unless the nets it
 # measured are the bit lines of that very run.
-$DERIVE load "$WORK/pex-raw.json" --report "$OUT/extract-report.json" -o "$OUT/bitline-load.json"
+$DERIVE load "$WORK/pex-raw.json" --report "$OUT/extract-report.json" -o "$OUT/bitline-load.json" \
+  --slim-out "$WORK/pex-slim.json"
 
-$DERIVE slim "$WORK/pex-raw.json" -o "$WORK/pex-slim.json"
 python3 layout/reports/commit_report.py commit "$WORK/pex-slim.json" "$OUT/extract-report.json" \
   --root "$ROOT" --work "$WORK" \
   --drop devices --drop nets \
