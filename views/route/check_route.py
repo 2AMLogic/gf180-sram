@@ -588,10 +588,6 @@ def check_drc(drc: dict, summary: dict) -> list[str]:
     return errors
 
 
-def sha256(path: str) -> str:
-    return sha256_of(Path(path))
-
-
 def check_record(record: dict, root: str, drc: dict | None = None,
                  artifacts: dict[str, tuple[str, str]] | None = None) -> list[str]:
     """Require the run's artifact hashes and match them to the checkout and
@@ -626,7 +622,7 @@ def check_record(record: dict, root: str, drc: dict | None = None,
                 errors.append(f"record: {rel} is recorded but not in the checkout")
                 continue
             actual, actual_hash = (artifacts or {}).get(rel, (None, None))
-            got = actual_hash if actual == path else sha256(path)
+            got = actual_hash if actual == path else sha256_of(Path(path))
             if got != expected:
                 errors.append(f"record: {rel} is sha256 {got}, the run recorded {expected} -- the route is stale, "
                               f"re-run views/route/run.sh")

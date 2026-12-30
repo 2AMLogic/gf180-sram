@@ -106,11 +106,13 @@ python3 - "$D" "$TOP" "$RUN" "$KLT_RELEASE" "$WORK/lateral.json" \
   "$(elapsed "$t0" "$t1")" "$(elapsed "$t2" "$t3")" <<'EOF'
 import json
 import sys
+from pathlib import Path
 
 # The checker's own list, so the record cannot lack an entry step 5
 # requires. run.sh has cd'd to the repository root, which is where
 # python3 - resolves in-tree modules.
-from views.route.check_route import RECORD_FILES, sha256
+from scripts.check_artifact_manifests import sha256_of
+from views.route.check_route import RECORD_FILES
 
 d, top, run, klt_release, lateral, route_s, drc_s = sys.argv[1:]
 
@@ -128,14 +130,14 @@ record = {
         "place_and_route": float(route_s),
         "drc": float(drc_s),
     },
-    "inputs": {path: sha256(path) for path in RECORD_FILES["inputs"]},
-    "outputs": {path: sha256(path) for path in RECORD_FILES["outputs"]},
+    "inputs": {path: sha256_of(Path(path)) for path in RECORD_FILES["inputs"]},
+    "outputs": {path: sha256_of(Path(path)) for path in RECORD_FILES["outputs"]},
     # Measured by lateral_clearance.py on the merged GDS the DRC report
     # grades: how far the neighbours' N-well reaches past the macro's outline
     # and how far the macro's own N-well and diffusion stay inside it.
     "lateral_clearance": json.load(open(lateral)),
     # Not committed: the merged stream the DRC report grades.
-    "merged_gds_sha256": {"place_and_route": sha256(f"{run}/{top}.gds")},
+    "merged_gds_sha256": {"place_and_route": sha256_of(Path(f"{run}/{top}.gds"))},
 }
 path = f"{d}/reports/{top}.run.json"
 with open(path, "w", encoding="utf-8") as handle:

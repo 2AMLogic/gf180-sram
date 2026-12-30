@@ -802,9 +802,9 @@ class CommittedRoute(unittest.TestCase):
         regenerated = committed[:cell.start(1)] + moved + committed[cell.end(1):]
         self.assertNotEqual(regenerated, committed)
         liberty.write_bytes(regenerated)
-        self.assertNotEqual(check_route.sha256(str(liberty)), recorded)
+        self.assertNotEqual(hashlib.sha256(liberty.read_bytes()).hexdigest(), recorded)
         self.assertEqual(liberty_errors(), [
-            (f"record: {check_route.LIBERTY} is sha256 {check_route.sha256(str(liberty))}, the run recorded {recorded} -- "
+            (f"record: {check_route.LIBERTY} is sha256 {hashlib.sha256(liberty.read_bytes()).hexdigest()}, the run recorded {recorded} -- "
              "the route is stale, re-run views/route/run.sh"),
         ])
 
@@ -936,7 +936,7 @@ class CommittedRoute(unittest.TestCase):
         stale = self.dir / rel
         stale.parent.mkdir(parents=True)
         stale.write_bytes(b"stale\n")
-        self.assertEqual(def_errors(), [stale_error(check_route.sha256(str(stale)))])
+        self.assertEqual(def_errors(), [stale_error(hashlib.sha256(stale.read_bytes()).hexdigest())])
         stale.write_bytes(DEF.read_bytes())
         self.assertEqual(def_errors(), [])
 
@@ -954,7 +954,7 @@ class CommittedRoute(unittest.TestCase):
         run = self.dir / "place-and-route"
         run.mkdir()
         gds = run / "sram_256x32_wrap.gds"
-        # longer than two of the 1 MiB blocks sha256() reads in, with a partial last one
+        # longer than two of the 1 MiB blocks sha256_of() reads in, with a partial last one
         gds.write_bytes(bytes(range(256)) * 8193)
         lateral = self.dir / "lateral.json"
         lateral.write_text(json.dumps(self.record["lateral_clearance"]))
