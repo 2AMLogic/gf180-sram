@@ -381,8 +381,10 @@ def committed_request(deck: str) -> dict:
     return json.loads((REQ_DIR / f"wrmargin_{tag}.json").read_text())
 
 
-def verify(report: dict, deck: str, *, batch_only=False) -> None:
-    wp.verify_netlist(report, deck, extra_includes=(ROW_DUT,))
+def verify(
+    report: dict, deck: str, include_shas: dict[str, str] | None = None, *, batch_only=False,
+) -> None:
+    wp.verify_netlist(report, deck, include_shas, extra_includes=(ROW_DUT,))
     # the netlist digests do not cover the `.meas` cards, which the request holds
     verify_request(report, deck, committed_request(deck), batch_only=batch_only)
 
@@ -578,6 +580,7 @@ def fold_with_hashes(reports, *, batch_only=False) -> tuple[dict, dict]:
     by_variant = wp.variants(bounds)
     decks = {deck_name(t): t for t in by_variant}
     by_tag: dict[str, dict] = {}
+    include_shas: dict[str, str] = {}
     hashes = {}
     for path in reports:
         raw = Path(path).read_bytes()
@@ -586,7 +589,7 @@ def fold_with_hashes(reports, *, batch_only=False) -> tuple[dict, dict]:
         tag = decks.get(deck)
         if tag is None or tag in by_tag:
             raise ValueError(f"{path}: not a write-margin variant, or repeated")
-        verify(rep, deck, batch_only=batch_only)
+        verify(rep, deck, include_shas, batch_only=batch_only)
         hashes[deck] = hashlib.sha256(raw).hexdigest()
         by_tag[tag] = wp.index_report(tag, rep["corners"], by_variant[tag][1])
     out = {}

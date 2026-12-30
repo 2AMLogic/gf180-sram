@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ import unittest
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+from unittest import mock
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -119,11 +121,12 @@ def batch_report(sharded: bool):
     return report, jobs
 
 
-def fold_report(report):
+def fold_report(*reports):
     with tempfile.TemporaryDirectory() as work:
-        path = Path(work) / "report.json"
-        path.write_text(json.dumps(report))
-        return wm.fold([path])
+        paths = [Path(work) / f"report{i}.json" for i in range(len(reports))]
+        for path, report in zip(paths, reports):
+            path.write_text(json.dumps(report))
+        return wm.fold(paths)
 
 
 def resumed_report(sharded):
@@ -765,6 +768,57 @@ class ReportRules(unittest.TestCase):
         report["environment"]["netlist_closure"].pop()
         with self.assertRaisesRegex(ValueError, wm.ROW_DUT):
             fold_report(report)
+
+    def variant_reports(self):
+        reports = [local_report(tag) for tag in wm.wp.variants(wm.wp.offered())]
+        self.assertGreater(len(reports), 1)
+        for report in reports:
+            report["corners"] = []
+        return reports
+
+    def test_fold_reads_each_shared_include_once_and_each_body_once(self):
+        reports = self.variant_reports()
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=Path.read_bytes) as reads:
+            fold_report(*reports)
+        read = [c.args[0] for c in reads.call_args_list if c.args[0].parent == wm.TB_DIR]
+        bodies = [wm.TB_DIR / r["netlist"]["path"] for r in reports]
+        self.assertCountEqual(read, [wm.TB_DIR / wm.wp.DUT_COPY, wm.TB_DIR / wm.ROW_DUT, *bodies])
+
+    def test_fold_checks_each_include_entry_of_a_late_report(self):
+        reports = self.variant_reports()
+        for name in (wm.wp.DUT_COPY, wm.ROW_DUT):
+            for fault in ("missing", "duplicate", "wrong"):
+                bad = deepcopy(reports)
+                closure = bad[-1]["environment"]["netlist_closure"]
+                entry, = [e for e in closure if e["path"] == name]
+                if fault == "missing":
+                    closure.remove(entry)
+                elif fault == "duplicate":
+                    closure.append(dict(entry))
+                else:
+                    entry["sha256"] = "0" * 64
+                error = f"{bad[-1]['netlist']['path']}: missing, ambiguous or mismatched " \
+                        f"netlist closure entry for {name}"
+                with self.subTest(include=name, fault=fault), self.assertRaisesRegex(ValueError, re.escape(error)):
+                    fold_report(*bad)
+
+    def test_fold_rejects_extra_closure_entries_after_caching_includes(self):
+        reports = self.variant_reports()
+        closure = reports[-1]["environment"]["netlist_closure"]
+        closure.append({"path": "unrequested.spice", "sha256": closure[0]["sha256"]})
+        with self.assertRaisesRegex(ValueError, "unexpected netlist closure entries"):
+            fold_report(*reports)
+
+    def test_include_digests_do_not_outlive_one_fold(self):
+        reports = self.variant_reports()
+        for name in (wm.wp.DUT_COPY, wm.ROW_DUT):
+            with self.subTest(include=name), tempfile.TemporaryDirectory() as d:
+                bench = shutil.copytree(wm.TB_DIR, Path(d) / "testbench")
+                with mock.patch.object(wm, "TB_DIR", bench), mock.patch.object(wm.wp, "TB_DIR", bench):
+                    fold_report(*reports)
+                    (bench / name).write_bytes(b"* revised test include\n")
+                    with self.assertRaisesRegex(ValueError, f"closure entry for {re.escape(name)}"):
+                        fold_report(*reports)
 
 
 if __name__ == "__main__":

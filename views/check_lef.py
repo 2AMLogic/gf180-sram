@@ -69,7 +69,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
-from antenna import GATE, DIFF, AntennaError, add_to_lef, measure  # noqa: E402
+from antenna import GATE, DIFF, ROUTING, AntennaError, add_to_lef, measure  # noqa: E402
 from design import check_macro_pins  # noqa: E402
 from lef_syntax import LefError, parse_lef  # noqa: E402
 
@@ -78,10 +78,6 @@ GDS = "layout/macro/sram_256x32.gds"
 LEF = "views/sram_256x32.lef"
 MODEL = "views/sram_256x32.v"
 
-# gf180mcu: the GDS layer number of each LEF routing layer this macro draws
-# on (libs.tech/klayout/tech/gf180mcu.map: 34 Metal1, 36 Metal2, 42 Metal3; a
-# layer's drawing and label datatypes share the number).
-ROUTING = {"Metal1": 34, "Metal2": 36, "Metal3": 42}
 SIGNAL_LAYER, SUPPLY_LAYER = "Metal2", "Metal3"
 # spec/periphery-architecture.md "Pin placement and layers", read as
 # layout/macro/check_pins.py reads it on the GDS: a signal pin is a Metal2 stub
