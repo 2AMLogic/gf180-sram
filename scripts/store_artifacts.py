@@ -216,17 +216,17 @@ def stage_files(staged: Path) -> list[Path]:
     return files
 
 
-def committed_copies(files: list[Path], repo: Path) -> dict[Path, str]:
-    """{staged file: repo path holding the same bytes}. Untracked files count:
-    what a runner has just minted is about to be committed."""
+def committed_copies(digests: dict[Path, tuple[str, int]], repo: Path) -> dict[Path, str]:
+    """{staged file: repo path holding the same bytes}, from each staged file's
+    (sha256, size). Untracked files count: what a runner has just minted is
+    about to be committed."""
     try:
         by_size = tracked_blobs(repo, untracked=True)
     except RuntimeError as exc:
         raise NotStored(f"cannot compare the staged files with the repo: {exc}") from exc
     cache: dict[str, str] = {}
     copies = {}
-    for f in files:
-        sha, size = sha256_file(f)
+    for f, (sha, size) in digests.items():
         if size == 0:
             continue
         cand = next(repo_copies(repo, by_size, cache, sha, size), None)
@@ -235,16 +235,16 @@ def committed_copies(files: list[Path], repo: Path) -> dict[Path, str]:
     return copies
 
 
-def put_files(klt: str, files: list[Path], staged: Path, prefix: str,
+def put_files(klt: str, digests: dict[Path, tuple[str, int]], staged: Path, prefix: str,
               tmp_manifest: Path, repo: Path) -> dict:
     """Store every file in chunks of PUT_CHUNK through one merged manifest in
     a private temp dir (never in the repo), and return that manifest after
-    checking it against a local re-hash of each file. Zero-byte files are
+    checking it against each file's (sha256, size) in `digests`, so a file that
+    changed since it was hashed fails here. Zero-byte files are
     not stored (the store's minimum object is one byte); the caller lists them."""
     expected: dict[str, tuple[str, int]] = {}
     stored: list[Path] = []
-    for f in files:
-        sha, size = sha256_file(f)
+    for f, (sha, size) in digests.items():
         if size == 0:
             continue
         expected[f"{prefix}/{f.relative_to(staged).as_posix()}"] = (sha, size)
@@ -347,16 +347,18 @@ def store(klt: str, bench: str, run_id: str, staged: Path, repo: Path, notes=(),
     def logical(f: Path) -> str:
         return f"{prefix}/{f.relative_to(staged).as_posix()}"
 
-    empty = [logical(f) for f in files if f.stat().st_size == 0]
-    copies = committed_copies(files, repo)
+    # Each staged file is hashed here once; every later step uses this result.
+    digests = {f: sha256_file(f) for f in files}
+    empty = [logical(f) for f, (_, size) in digests.items() if size == 0]
+    copies = committed_copies(digests, repo)
     if copies and not skip_committed:
         problems = [committed_message(logical(f), path) for f, path in copies.items()]
         raise NotStored("; ".join(problems[:5]) + " (--skip-committed leaves such files out)")
-    skipped = [(logical(f), *reversed(sha256_file(f)), path) for f, path in copies.items()]
-    files = [f for f in files if f not in copies]
+    skipped = [(logical(f), *reversed(digests[f]), path) for f, path in copies.items()]
+    to_put = {f: digest for f, digest in digests.items() if f not in copies}
     with tempfile.TemporaryDirectory(prefix="artifact-manifest-") as tmp:
         tmp_manifest = Path(tmp) / "m.manifest.json"
-        manifest = put_files(klt, files, staged, prefix, tmp_manifest, repo)
+        manifest = put_files(klt, to_put, staged, prefix, tmp_manifest, repo)
         verify_stored(klt, tmp_manifest, repo)
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         with manifest_path.open("xb") as out, tmp_manifest.open("rb") as src:

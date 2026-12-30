@@ -26,7 +26,8 @@ already committed (including the append-only `corners/*.log` and
    `--preflight` only checks that a run could be stored from here, so a
    runner can refuse before spending fleet time. The store runs `klt
    artifact put` over the staged tree (logical names `<bench>/<run-id>/...`),
-   checks the manifest klt wrote against a local re-hash of every file,
+   checks the manifest klt wrote against the local sha256 and size of every
+   file (hashed once, before the repo-copy check),
    runs `klt artifact verify` on it, and only then writes
    `manifests/artifacts/<bench>-<run-id>.manifest.json` and
    `manifests/artifacts/<bench>-<run-id>.summary.md` (name, size, sha256 per
