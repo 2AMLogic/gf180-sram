@@ -30,10 +30,11 @@ WL0 segment resistance x1.5 (``x1p5``); the extractor applies no process or
 temperature scaling to Poly2 R. 1.5 is an assumed sensitivity, not a
 PDK-characterized bound and not a corner (spec/wordline-rc-decision.md).
 """
-import collections
 import json
 import os
 import re
+
+import wl0_segments
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RSCALE = 1.5
@@ -51,17 +52,6 @@ def write(rel: str, text: str) -> None:
         fh.write(text)
 
 
-def scale_r(text: str) -> str:
-    out = re.sub(
-        r"^(RWL0_seg\d+ \S+ \S+ )(\S+)$",
-        lambda m: m.group(1) + format(float(m.group(2)) * RSCALE, ".9g"),
-        text,
-        flags=re.M,
-    )
-    assert out != text
-    return out
-
-
 PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
 
 
@@ -71,15 +61,13 @@ def prepare(dut: str) -> dict:
     m = re.search(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", base, re.M | re.I)
     pins = m.group(2).replace("\n+", " ").split()
     assert pins[-3:] == ["VDD", "VSS", "WL0"] and m.group(1) == dut, (m.group(1), pins[-3:])
-    deg = collections.Counter()
-    for s in re.finditer(r"^RWL0_seg\d+ (\S+) (\S+) \S+$", base, re.M):
-        deg[s.group(1)] += 1
-        deg[s.group(2)] += 1
-    ends = sorted(n for n, c in deg.items() if c == 1)
+    ends = wl0_segments.end_nodes(base)
     assert len(ends) == 2 and "WL0__t0" in ends, ends
     far = next(n for n in ends if n != "WL0__t0")
     assert len(PORT_LINE.findall(base)) == 1
-    for tag, text in (("x1", base), ("x1p5", scale_r(base))):
+    scaled = wl0_segments.scale_resistances(base, RSCALE)
+    assert scaled != base
+    for tag, text in (("x1", base), ("x1p5", scaled)):
         ported = PORT_LINE.sub(rf"\1 WL0__t0 {far}", text)
         write(f"dut/{dut}.{tag}.ported.spice", ported)
     return {"pins": pins, "far": far}
