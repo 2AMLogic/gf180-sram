@@ -13,6 +13,36 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **Issue #1526** (closed): Reuse the first-row index for simulation deck coverage
+- **PR #1572**: Reuse the first-row index for simulation deck coverage
+- **Issue #1563** (closed): Declare the macro bottom-channel nets by source block
+- **PR #1570**: Declare the macro bottom-channel nets by source block
+- **Issue #1556** (closed): Reuse capacitance record rows across Liberty input checks
+- **PR #1567**: views: project pin-capacitance rows once per Liberty check
+- **Issue #1557** (closed): Drop the folded-row buffer in minimum clock pulse grading
+- **PR #1565**: Drop the folded-row buffer in minimum clock pulse grading
+- **Issue #1561** (closed): Share the via-landing rule in signal and supply route checks
+- **PR #1564**: refactor(route): share the via-landing rule in signal and supply checks
+- **Issue #1516** (closed): Make latch read-path analysis optional in bl_load.py
+- **PR #1545**: Make latch read-path analysis optional in bl_load.py
+- **Issue #1531** (closed): Use each periphery row’s widest transistor for strip clearance
+- **PR #1551**: Use each periphery row's widest transistor for strip clearance
+- **Issue #1549** (closed): Derive Liberty header timing prose from the shipped tables
+- **PR #1554**: Derive Liberty header timing prose from shipped tables
+- **Issue #1511** (closed): Use one millivolt key for pulse-sweep and CLK-pair rows
+- **PR #1538**: Use one millivolt corner key for pulse-sweep and CLK-pair rows
+- **Issue #1524** (closed): Remove the duplicate deck citation allowlist from the Liberty checker
+- **PR #1543**: Remove the duplicate deck citation allowlist from the Liberty checker
+- **Issue #1542** (closed): Reuse the rendered column slice cells when writing GDS
+- **PR #1558**: Reuse rendered column slices for GDS output
+- **Issue #1528** (closed): Inline the single-use fill_area JSON renderer
+- **PR #1540**: refactor: serialize the fill-area report in main
+- **Issue #1520** (closed): Read each signoff pin wrapper once
+- **PR #1552**: Read each signoff pin wrapper once
+- **Issue #1519** (closed): Derive the CLK-cut LVS request from the intact request
+- **PR #1539**: Derive the CLK-cut LVS request from the intact request
+- **Issue #1527** (closed): Use selected paths directly when citing Liberty records
+- **PR #1550**: Reuse selected Liberty record paths for citations and shared parsing
 - **Issue #1518** (closed): Remove the unreachable missing-pin assertion in the periphery schematic generator
 - **PR #1548**: Remove unreachable missing-pin assertion in periphery schematic generator
 - **Issue #1533** (closed): Centralize Monte Carlo seed suffix construction
@@ -33,7 +63,6 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1534**: Build Liberty timing tables when a corner ships
 - **Issue #1513** (closed): Reuse bus maxima when rendering pin-capacitance bit spread
 - **PR #1537**: Reuse device-load maxima for pin-capacitance spread
-- **PR #1522**: docs: Guide document maintenance update
 - **Issue #1492** (closed): Reuse validated corner names in Liberty coverage
 - **PR #1512**: Reuse validated corner names in Liberty coverage
 - **Issue #1457** (closed): Remove scratch JSON writes from sense-amp replay
