@@ -969,23 +969,37 @@ class CommittedRoute(unittest.TestCase):
         lateral.write_text(json.dumps(self.record["lateral_clearance"]))
         d = self.dir / "route"
         (d / "reports").mkdir(parents=True)
-        (d / "reports" / "sram_256x32_wrap.place-and-route.json").write_bytes(
-            (REPORTS / "sram_256x32_wrap.place-and-route.json").read_bytes())
+        report_path = d / "reports" / Path(check_route.REPORT).name
+        report_path.write_bytes((ROOT / check_route.REPORT).read_bytes())
         wall = self.record["wall_time_s"]
-        result = subprocess.run(
-            [sys.executable, "-", str(d), "sram_256x32_wrap", str(run), self.record["klt_release"], str(lateral),
-             str(wall["place_and_route"]), str(wall["drc"])],
-            cwd=ROOT, input=blocks[0], text=True, capture_output=True, check=False)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         written = d / "reports" / "sram_256x32_wrap.run.json"
-        self.assertIn(f"wrote {written}", result.stdout)
-        committed = (REPORTS / "sram_256x32_wrap.run.json").read_text()
-        merged = self.record["merged_gds_sha256"]["place_and_route"]
+
+        def write_record():
+            result = subprocess.run(
+                [sys.executable, "-", str(d), "sram_256x32_wrap", str(run), self.record["klt_release"], str(lateral),
+                 str(wall["place_and_route"]), str(wall["drc"])],
+                cwd=ROOT, input=blocks[0], text=True, capture_output=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f"wrote {written}", result.stdout)
+
+        write_record()
+        committed = (REPORTS / "sram_256x32_wrap.run.json").read_bytes()
+        merged = self.record["merged_gds_sha256"]["place_and_route"].encode("ascii")
         self.assertEqual(committed.count(merged), 1)
-        self.assertEqual(written.read_text(), committed.replace(merged, hashlib.sha256(gds.read_bytes()).hexdigest()))
-        record = json.loads(written.read_text())
+        gds_digest = hashlib.sha256(gds.read_bytes()).hexdigest().encode("ascii")
+        self.assertEqual(written.read_bytes(), committed.replace(merged, gds_digest))
+        record = json.loads(written.read_bytes())
         for section in ("inputs", "outputs"):
             self.assertEqual(list(record[section]), list(check_route.RECORD_FILES[section]))
+
+        report = json.loads(report_path.read_bytes())
+        report["environment"]["threads"] += 1
+        changed_bytes = json.dumps(report).encode("utf-8")
+        report_path.write_bytes(changed_bytes)
+        write_record()
+        record = json.loads(written.read_bytes())
+        self.assertEqual(record["threads"], report["environment"]["threads"])
+        self.assertEqual(record["outputs"][check_route.REPORT], hashlib.sha256(changed_bytes).hexdigest())
 
     # -- the lateral clearance run.sh measured on the merged GDS ------------
 
