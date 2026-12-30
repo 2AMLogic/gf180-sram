@@ -3723,7 +3723,7 @@ class CheckerTest(Scratch):
 
     def test_each_timing_row_s_verdict_is_read_once(self):
         """The coverage pass and the value trace share one clean-PASS verdict
-        per timing table and corner of the parsed record: the classifier runs
+        per timing section and corner of the parsed record: the classifier runs
         once per row of the record, never once more per traced value, and a
         record parsed anew -- a fixture override, or another parse of the same
         file -- is read afresh (#680)."""
@@ -3753,10 +3753,10 @@ class CheckerTest(Scratch):
                     self.assertEqual((len(asked), len(set(asked))), (rows, rows))
             asked.clear()
             first, second = cl.record_tables(TIMING.read_text()), cl.record_tables(TIMING.read_text())
-            self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
-            self.assertTrue(first.is_clean(first["arc_d"], "tt_25c_3.30v"))
+            self.assertTrue(first.is_clean("arc_d", "tt_25c_3.30v"))
+            self.assertTrue(first.is_clean("arc_d", "tt_25c_3.30v"))
             self.assertEqual(len(asked), 1)
-            self.assertTrue(second.is_clean(second["arc_d"], "tt_25c_3.30v"))
+            self.assertTrue(second.is_clean("arc_d", "tt_25c_3.30v"))
             self.assertEqual(len(asked), 2)
 
     def test_coverage_faults(self):

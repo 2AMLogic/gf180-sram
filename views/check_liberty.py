@@ -487,7 +487,7 @@ def row_is_clean(table: dict, row: list[str]) -> bool:
     transition row with every edge paired, no ambiguous or missing edge and
     verdict PASS; an arc row with a complete sweep and two clean brackets. Per
     parsed record, :meth:`RecordTables.is_clean` answers this once for each
-    table and corner."""
+    section and corner."""
     if table["head"] == CLKQ_HEAD:
         if len(row) != len(CLKQ_HEAD):
             return False
@@ -522,23 +522,23 @@ def row_is_clean(table: dict, row: list[str]) -> bool:
 
 class RecordTables(dict[str, dict]):
     """The tables of one parsed record. A timing row's clean-PASS verdict is
-    read once per table and corner and shared by every check that asks for it,
+    read once per section and corner and shared by every check that asks for it,
     the coverage pass and the value trace alike; the verdicts belong to this
     parse, so another record or a fixture override starts empty."""
 
     def __init__(self) -> None:
         super().__init__()
-        self._clean: dict[tuple[int, str], tuple[dict, bool]] = {}
+        self._clean: dict[tuple[str, str], bool] = {}
 
-    def is_clean(self, table: dict, cid: str) -> bool:
-        """:func:`row_is_clean` on `table`'s row for `cid`, evaluated on the
-        first ask. The entry keeps the table itself, so its ``id`` cannot be
-        recycled while the verdict lives."""
-        key = (id(table), cid)
-        hit = self._clean.get(key)
-        if hit is None:
-            hit = self._clean[key] = (table, row_is_clean(table, table["rows"][cid]))
-        return hit[1]
+    def is_clean(self, section: str, cid: str) -> bool:
+        """:func:`row_is_clean` on this record's `section` table's row for
+        `cid`, evaluated on the first ask."""
+        key = (section, cid)
+        clean = self._clean.get(key)
+        if clean is None:
+            table = self[section]
+            clean = self._clean[key] = bool(row_is_clean(table, table["rows"][cid]))
+        return clean
 
 
 def deck_row(
@@ -1068,7 +1068,7 @@ def check_traced(
                         f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
                     )
                     continue
-                if not deck_record.is_clean(table, cid):
+                if not deck_record.is_clean(deck, cid):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a row that is not a clean PASS: {row[1:]}"
                     )
@@ -1142,7 +1142,7 @@ def check_omitted(entry: dict, timing: RecordTables, slew: RecordTables) -> list
             )
         if not parts:
             errors.append(f"{cid}: omitted for {deck} without a reason")
-        elif records.is_clean(table, cid):
+        elif records.is_clean(deck, cid):
             errors.append(
                 f"{cid}: omitted for {deck} although its row is a clean PASS: {row}"
             )
@@ -1224,7 +1224,7 @@ def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
         return errors + [
             f"{cid}: the d zero record has no {D_ZERO_DECK} row for this corner"
         ]
-    clean = d_zero.is_clean(table, cid)
+    clean = d_zero.is_clean(D_ZERO_DECK, cid)
     if clean and stated:
         errors.append(
             f"{cid}: {D_ZERO_DECK} is listed as unmeasured although its row is a clean PASS: {row[1:]}"
@@ -1358,7 +1358,7 @@ def check_coverage(report: dict, lib_dir: Path, timing: RecordTables, slew: Reco
             errors.append(f"{cid}: shipped with no tables")
         for records, heading, table in decks:
             row = table["rows"].get(cid)
-            if row is not None and not records.is_clean(table, cid):
+            if row is not None and not records.is_clean(heading, cid):
                 errors.append(
                     f"{cid}: shipped although its {heading} row is not a clean PASS: {row[1:]}"
                 )
