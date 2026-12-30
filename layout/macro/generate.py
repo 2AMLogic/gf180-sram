@@ -238,14 +238,17 @@ class Macro:
     def __init__(self) -> None:
         self.ly = kdb.Layout()
         self.ly.dbu = 0.001
-        self.top: kdb.Cell | None = None
+        self.top = self.ly.create_cell(TOP_CELL)
+        self._shapes_by_layer: dict[tuple[int, int], kdb.Shapes] = {}
         self.pins: list[tuple[str, tuple[int, int], float, float]] = []
 
-    def li(self, lp: tuple[int, int]) -> int:
-        return register_layer(self.ly, lp, _LAYER_NAMES)
+    def shapes(self, lp: tuple[int, int]) -> kdb.Shapes:
+        if lp not in self._shapes_by_layer:
+            self._shapes_by_layer[lp] = self.top.shapes(register_layer(self.ly, lp, _LAYER_NAMES))
+        return self._shapes_by_layer[lp]
 
     def box(self, lp, x0, y0, x1, y1) -> None:
-        self.top.shapes(self.li(lp)).insert(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1)))
+        self.shapes(lp).insert(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1)))
 
     def wire(self, lp, x0, y0, x1, y1, hw=HW) -> None:
         """Rectangle between two points, ``hw`` half-width around the segment."""
@@ -255,7 +258,7 @@ class Macro:
         self.box(lp, x - HV, y - HV, x + HV, y + HV)
 
     def text(self, lp, name, x, y) -> None:
-        self.top.shapes(self.li(lp)).insert(kdb.Text(name, kdb.Trans(nm(x), nm(y))))
+        self.shapes(lp).insert(kdb.Text(name, kdb.Trans(nm(x), nm(y))))
 
     def inst(self, cell: kdb.Cell, trans: kdb.Trans) -> None:
         self.top.insert(kdb.CellInstArray(cell.cell_index(), trans))
@@ -269,7 +272,6 @@ class Macro:
 def build() -> kdb.Layout:
     m = Macro()
     ly = m.ly
-    m.top = ly.create_cell(TOP_CELL)
 
     cells, lab = {}, {}
     for n, p in BLOCKS.items():
