@@ -1583,9 +1583,14 @@ def render_liberty(
         "    interface_timing : true;",
         f"    area : {area};",
     ]
-    groups: dict[tuple, list[dict]] = {}
-    for t in tables:
-        groups.setdefault((t["pin"], t["timing_type"], t["when"]), []).append(t)
+    timing_by_pin: dict[str, dict[tuple[str, str | None], list[dict]]] = {}
+    for table in tables:
+        groups = timing_by_pin.setdefault(table["pin"], {})
+        groups.setdefault((table["timing_type"], table["when"]), []).append(table)
+    capacitance_by_pin: dict[str, list[dict]] = {}
+    for cap in entry["pin_capacitance"]:
+        capacitance_by_pin.setdefault(cap["pin"], []).append(cap)
+
     for name in SIGNAL_PINS:
         if name not in widths:
             out += [f"    pin ({name}) {{", "      direction : input;"]
@@ -1597,15 +1602,13 @@ def render_liberty(
                 f"      bus_type : {'A_BUS' if name == 'A' else 'DATA_BUS'};",
                 f"      direction : {'output' if name == 'Q' else 'input'};",
             ]
-        for cap in entry["pin_capacitance"]:
-            if cap["pin"] == name:
-                out += [
-                    f"      {attr} : {cap[attr]};"
-                    for attr in ("capacitance", "rise_capacitance", "fall_capacitance")
-                ]
-        for (pin, timing_type, when), ts in groups.items():
-            if pin == name:
-                out += render_timing(pin, timing_type, when, ts, "      ")
+        for cap in capacitance_by_pin.get(name, []):
+            out += [
+                f"      {attr} : {cap[attr]};"
+                for attr in ("capacitance", "rise_capacitance", "fall_capacitance")
+            ]
+        for (timing_type, when), group in timing_by_pin.get(name, {}).items():
+            out += render_timing(name, timing_type, when, group, "      ")
         out += ["    }"]
     for pg, kind in (("VDD", "primary_power"), ("VSS", "primary_ground")):
         out += [
