@@ -296,19 +296,30 @@ SCENES = [
     ),
 ]
 PATTERNS = {
-    "library": re.compile(
-        r"^\s+([-\d.]+)\s+([-\d.]+)\s+library (setup|hold) time", re.M
-    ),
-    "arrival": re.compile(r"^\s+([-\d.]+)\s+data arrival time", re.M),
-    "pulse": re.compile(r"^\s+([\d.]+)\s+required pulse width \((high|low)\)", re.M),
+    ARRIVAL: re.compile(r"^\s+([-\d.]+)\s+data arrival time", re.M),
+    **{
+        ("library", check): re.compile(
+            rf"^\s+[-\d.]+\s+([-\d.]+)\s+library {check} time", re.M
+        )
+        for check in ("setup", "hold")
+    },
+    **{
+        ("pulse", width): re.compile(
+            rf"^\s+([\d.]+)\s+required pulse width \({width}\)", re.M
+        )
+        for width in ("high", "low")
+    },
     # The output port's line of a `-fields {slew}` path report: the slew
     # OpenSTA propagated to it, the delay, the arrival, then the edge.
-    "slew": re.compile(r"^\s+([-\d.]+)\s+[-\d.]+\s+[-\d.]+\s+(\^|v)\s+Q\[0\] \(out\)", re.M),
+    **{
+        ("slew", edge): re.compile(
+            rf"^\s+([-\d.]+)\s+[-\d.]+\s+[-\d.]+\s+{arrow}\s+Q\[0\] \(out\)", re.M
+        )
+        for edge, arrow in (("rise", r"\^"), ("fall", "v"))
+    },
 }
 CLK_ARRIVAL = re.compile(r"^\s+(?:[-\d.]+\s+)?([-\d.]+)\s+\^?\s*u0/CLK", re.M)
 MARKER = re.compile(r"^LIBSTA: (BEGIN|END) (\S+)$")
-# What a named group of a check's pattern must read for the check's own variant.
-VARIANT = {"library": (3, None), "pulse": (2, None), "slew": (2, {"rise": "^", "fall": "v"})}
 
 
 def tech_lef(explicit: str | None) -> Path:
@@ -447,18 +458,12 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
                         f"{name}: {scene}: {label}: a check was reported: {block[:160]}"
                     )
                 continue
-            group, spelled = VARIANT.get(kind[0], (None, None))
-            found = [
-                m
-                for m in PATTERNS[kind[0]].finditer(block)
-                if group is None or m.group(group) == (spelled or {}).get(kind[1], kind[1])
-            ]
+            found = PATTERNS[kind].search(block)
             if not found:
                 errors.append(
                     f"{name}: {scene}: {label}: no {' '.join(kind)} line in the report: {block[:160]}"
                 )
                 continue
-            found = found[0]
             if kind[0] == "library":
                 clk = CLK_ARRIVAL.search(block[: found.start()])
                 if not clk:
@@ -466,7 +471,7 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
                         f"{name}: {scene}: {label}: no capturing clock arrival before the check: {block[:160]}"
                     )
                     continue
-                required, clk_time = Decimal(found.group(2)), Decimal(clk.group(1))
+                required, clk_time = Decimal(found.group(1)), Decimal(clk.group(1))
                 used = (
                     clk_time - required if kind[1] == "setup" else required - clk_time
                 )
