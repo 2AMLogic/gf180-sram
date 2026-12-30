@@ -262,12 +262,8 @@ def binding_corner(
     return best
 
 
-def fmt_v(x: float) -> str:
-    return f"{x:.6f}"
-
-
-def fmt_s(x: float) -> str:
-    return f"{x:.4e}"
+fmt_v = "{:.6f}".format
+fmt_s = "{:.4e}".format
 
 
 # unit -> formatter; an unknown unit is a loud KeyError, never a time.
