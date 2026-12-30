@@ -16,7 +16,9 @@
 #   - drift in two wrappers is reported in one run, not first-failure-only,
 #   - restoring the original bytes returns the gate to success after each
 #     case,
-#   - a malformed or missing wrapper and usage errors exit 2, never 0.
+#   - a malformed or missing wrapper and usage errors exit 2, never 0,
+#   - each wrapper is parsed by exactly one jq run, and incomplete member
+#     output or a failing jq exits 2 (issue #1520).
 #
 # The fixture lives under TMPDIR (default /tmp) and is removed on exit.
 # The gate takes the tree to check as its optional
@@ -209,6 +211,41 @@ new_fixture
 rm "$FX/sim/testbenches.signoff.json"
 run_gate "deleted wrapper exits 2 and is named" "$FX" 2 \
     "wrapper not found" "sim/testbenches.signoff.json"
+
+new_fixture
+cat "$FX/design/design.signoff.json" "$FX/design/design.signoff.json" >"$SCRATCH/two-documents"
+cp "$SCRATCH/two-documents" "$FX/design/design.signoff.json"
+run_gate "wrapper holding two JSON documents exits 2 and is named" "$FX" 2 \
+    "malformed wrapper" "design/design.signoff.json"
+
+echo "=== 8b. one parse per wrapper; incomplete jq output dies (exit 2) ==="
+new_fixture
+# A jq shim on PATH that logs each run and can damage the gate's input.
+mkdir -p "$SCRATCH/bin"
+cat >"$SCRATCH/bin/jq" <<'STUB'
+#!/usr/bin/env bash
+echo run >>"$JQ_STUB_LOG"
+case "$JQ_STUB_MODE" in
+    pass) exec "$REAL_JQ" "$@" ;;
+    truncate) "$REAL_JQ" "$@" | head -c -2 ;;
+    fail) "$REAL_JQ" "$@"; exit 5 ;;
+esac
+STUB
+chmod +x "$SCRATCH/bin/jq"
+REAL_JQ="$(command -v jq)"
+export REAL_JQ JQ_STUB_LOG="$SCRATCH/jq-runs"
+: >"$JQ_STUB_LOG"
+JQ_STUB_MODE=pass PATH="$SCRATCH/bin:$PATH" run_gate "gate passes through the jq shim" "$FX" 0
+runs="$(wc -l <"$JQ_STUB_LOG")"
+if (( runs == ${#WRAPPERS[@]} )); then
+    pass "each wrapper is parsed exactly once"
+else
+    fail "expected ${#WRAPPERS[@]} jq runs, got $runs"
+fi
+JQ_STUB_MODE=truncate PATH="$SCRATCH/bin:$PATH" run_gate "truncated member output exits 2" "$FX" 2 \
+    "partial enumeration" "repo-hygiene.signoff.json"
+JQ_STUB_MODE=fail PATH="$SCRATCH/bin:$PATH" run_gate "jq failing after complete output exits 2" "$FX" 2 \
+    "jq failed while reading repo-hygiene.signoff.json"
 
 echo "=== 9. usage / root errors ==="
 new_fixture
