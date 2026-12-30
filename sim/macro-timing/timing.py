@@ -614,7 +614,7 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
     deck of this invocation is removed. A `*.json` for any other deck is left
     alone and refused up front, so the directory is exactly the open pairs
     of these reports or the call writes nothing."""
-    decks = {name: (dk, picked, srcs) for name, (dk, _, srcs, picked) in merged(paths).items()}
+    decks = merged(paths)
     unrelated = sorted(p.name for p in out_dir.glob("*.json") if p.stem not in decks) if out_dir.is_dir() else []
     if unrelated:
         raise SystemExit(
@@ -623,8 +623,8 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
         )
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for name in [n for n in DECKS if n in decks] + [n for n in decks if n not in DECKS]:
-        dk, picked, srcs = decks[name]
+    for name in [n for n in DECKS if n in decks]:
+        dk, _, srcs, picked = decks[name]
         missing = uncollected(picked)
         req = followup_request(dk, missing, out_dir)
         p = out_dir / f"{name}.json"

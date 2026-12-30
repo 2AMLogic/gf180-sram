@@ -1791,6 +1791,16 @@ class FollowupTest(unittest.TestCase):
             self.assertEqual(units[0]["supply_v"], {"vvdd": 3.3})
             self.assertTrue((out / "arc_d.json").read_text().endswith("\n"))
 
+    def test_write_followups_writes_in_deck_priority_order_whatever_the_report_order(self):
+        ids = mt.corner_ids()
+        names = [n for n in mt.DECKS if n in ("arc_d", "clkq_c20")]
+        reps = [deck_stub(n, lost_ids={ids[0]})[1] for n in reversed(names)]
+        with tempfile.TemporaryDirectory() as td:
+            with redirect_stdout(io.StringIO()) as log:
+                written = mt.write_followups(write_reps(reps, td), Path(td) / "followup")
+        self.assertEqual([p.name for p in written], [f"{n}.json" for n in names])
+        self.assertEqual([ln.split()[1] for ln in log.getvalue().splitlines()], [str(p) for p in written])
+
     def test_write_followups_refuses_a_directory_holding_other_decks_requests(self):
         ids = mt.corner_ids()
         _, rep = deck_stub("arc_d", lost_ids={ids[0]})
