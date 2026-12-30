@@ -784,12 +784,12 @@ def attestation_gaps(bench_paths: set[str], pinned: set[str]) -> list[str]:
     return sorted(bench_paths - pinned)
 
 
-def pinned_attestation_paths(wrapper: str) -> list[str]:
+def pinned_attestation_paths(wrapper: str) -> set[str]:
     doc = json.loads((REPO_ROOT / wrapper).read_text(encoding="utf-8"))
-    return [
+    return {
         member["path"]
         for member in doc.get("provenance", {}).get("input", {}).get("paths", [])
-    ]
+    }
 
 
 def check_testbench_attestation(tracked: set[str], errors: list[str]) -> None:
@@ -797,7 +797,7 @@ def check_testbench_attestation(tracked: set[str], errors: list[str]) -> None:
         # Wrapper not committed in this checkout -- nothing to compare.
         return
     gaps = attestation_gaps(
-        bench_paths(tracked), set(pinned_attestation_paths(TESTBENCH_ATTESTATION))
+        bench_paths(tracked), pinned_attestation_paths(TESTBENCH_ATTESTATION)
     )
     for path in gaps:
         errors.append(

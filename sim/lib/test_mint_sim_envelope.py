@@ -273,6 +273,13 @@ class ScratchTree(unittest.TestCase):
 
 
 class ErroredEnvelopeTest(ScratchTree):
+    def test_two_open_measurements_at_one_corner_reduce_passed_by_one(self):
+        _root, env = self.tree(**{"read-snm": {FIRST: None}, "hold-snm": {FIRST: None}})
+        self.assertEqual((env["passed"], env["errored"]), (N - 1, 2))
+        metrics = env["metrics"]
+        self.assertEqual(metrics["sim__corner__passed_count"], N - 1)
+        self.assertEqual(metrics["sim__corner__errored_count"], 2)
+
     def test_one_open_bounded_corner_keeps_the_row_and_moves_the_binding_case(self):
         for family in sorted(rst.BOUNDED_FAMILIES):
             with self.subTest(family=family):

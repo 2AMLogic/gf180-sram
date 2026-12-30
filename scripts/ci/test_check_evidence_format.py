@@ -1241,7 +1241,7 @@ class BenchAttestationTest(unittest.TestCase):
             benches,
             "nested walk missed the sim/pex benches -- fixture broken",
         )
-        pinned = set(cef.pinned_attestation_paths(cef.TESTBENCH_ATTESTATION))
+        pinned = cef.pinned_attestation_paths(cef.TESTBENCH_ATTESTATION)
         self.assertEqual(cef.attestation_gaps(benches, pinned), [])
 
 

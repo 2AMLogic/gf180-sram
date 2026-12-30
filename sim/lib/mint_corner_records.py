@@ -377,16 +377,7 @@ def mint_record(
         streams.append(f"=== corner: {cid} (process={process} temp={temp}C vdd={vdd}V) ===\n")
         streams.append(f"=== ngspice exit status: {entry.get('engine_exit_code')} ===\n")
         if kind == "snm":
-            # The SNM families' measurement is extracted from the unit's own
-            # sweep data, not from a RESULT line the engine printed -- the
-            # corner log carries the extractor's output over that data, the
-            # same text the reducer graded (datafile at the reducer's own
-            # <unit>/<cid>/<datafile> location).
-            data = unit / cid / datafile
-            if data.is_file():
-                streams.append(da._snm_extract_lines([data], snm_label))
-            else:
-                streams.append(f"RESULT-ERROR: {snm_label} -- expected data file {datafile} not produced\n")
+            streams.append(da.corner_snm_lines(unit, cid, datafile, snm_label))
         log_bodies[cid] = "".join(streams)
 
     open_count = sum(1 for c in graded if c["status"] != "recorded")

@@ -326,7 +326,8 @@ def grade(corner: dict, high: float, low: float) -> dict:
     if vdd is not None and abs(Fraction(vdd) - Fraction(supply)) > MILLIVOLT:
         why = f"measured VDD {vdd} V does not match the corner supply {supply} V"
         return {"status": OPEN, "why": why, "cases": {}, "klt_status": klt_status}
-    crossings = (f"far{edge}{case.key}" for case in cases() for edge in ("rise", "fall"))
+    write_cases = list(cases())
+    crossings = (f"far{edge}{case.key}" for case in write_cases for edge in ("rise", "fall"))
     missing = {name for name in crossings if values.get(name) is None}
     if missing:
         if corner.get("engine_exit_code") != 0 or corner.get("engine_killed_by_signal") is not None:
@@ -343,7 +344,7 @@ def grade(corner: dict, high: float, low: float) -> dict:
             return {"status": OPEN, "why": "unexplained missing wordline crossing",
                     "cases": {}, "klt_status": klt_status}
     windows = {i: (s, e) for i, _, s, e in wp.write_windows(high, low)}
-    res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in cases()}
+    res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in write_cases}
     readback = grade_ops_corner(corner, OPS)["status"]
     states = [readback] + [c["status"] for c in res.values()]
     status = FAIL if FAIL in states else OPEN if any(s != PASS for s in states) else PASS
