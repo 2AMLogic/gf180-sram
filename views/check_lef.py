@@ -43,9 +43,9 @@ Needs the ``klayout`` module (``uv run --with klayout python3 ...``), no PDK.
 
 ``--abstract`` takes ``klt lef-abstract``'s bare output, adds the antenna
 statements to it (``views/antenna.py``'s ``add_to_lef``) and fails, before any
-other check, unless the result is byte for byte the LEF at ``--lef``. The GDS
-is measured once for that and for the checks of ``--lef`` (issue #1723):
-``views/verify.sh`` runs it this way.
+other check, unless the result is byte for byte the LEF at ``--lef``.
+``views/verify.sh`` uses this mode to check the antenna areas and the
+geometry of ``--lef`` against the same loaded layout.
 
 ``--controls`` then runs the antenna check on the same read with one gate
 statement written 0.01 um^2 off, one diffusion statement missing and one
@@ -176,6 +176,7 @@ def abstract_diff(abstract_path, lef_path, areas: dict[str, dict]) -> list[str]:
 
 def validate(lef_path, gds_path, *, top: str, names, directions: dict,
              controls: bool = False, areas: dict[str, dict] | None = None,
+             layout: kdb.Layout | None = None,
              ) -> tuple[list[str], str | None]:
     """Every way the LEF abstract at ``lef_path`` disagrees with the GDS at
     ``gds_path`` (top cell ``top``), the expected pin ``names`` and the model's
@@ -184,9 +185,9 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
     unreadable or malformed LEF is one error on its own; beside any error the
     line is ``None``. With ``controls`` the negative controls of
     :func:`control_errors` are run on the same read, and a rewrite the antenna
-    check does not report is an error like any other. ``areas`` is what
-    ``views/antenna.py`` ``measure``d on ``gds_path`` for a caller that already
-    has it; without it the GDS is measured here."""
+    check does not report is an error like any other. A caller that has
+    already measured antenna ``areas`` can pass them with the ``layout``
+    read from ``gds_path`` for that measurement."""
     try:
         macros = parse_lef(Path(lef_path).read_text())
     except (LefError, OSError, UnicodeDecodeError) as exc:
@@ -203,13 +204,14 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
         errors.append(f"ORIGIN {m['origin'][0]:g} {m['origin'][1]:g}: expected 0 0, every "
                       "coordinate is read from the bounding box's lower-left corner")
 
-    ly = kdb.Layout()
-    ly.read(gds_path)
-    cell = ly.cell(top)
+    if layout is None:
+        layout = kdb.Layout()
+        layout.read(gds_path)
+    cell = layout.cell(top)
     if cell is None:
         return [f"{gds_path}: no top cell {top}"], None
     bb = cell.bbox()
-    dbu = ly.dbu
+    dbu = layout.dbu
     origin = (bb.left * dbu, bb.bottom * dbu)
     if m["foreign"] is None:
         errors.append("no FOREIGN cell and origin")
@@ -228,8 +230,8 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
 
     drawn_by_number = {number: kdb.Region() for number in ROUTING.values()}
     labels: dict[str, list] = {}
-    for li in ly.layer_indexes():
-        number = ly.get_info(li).layer
+    for li in layout.layer_indexes():
+        number = layout.get_info(li).layer
         if number in drawn_by_number:
             drawn_by_number[number] += kdb.Region(cell.begin_shapes_rec(li))
         for text in kdb.Texts(cell.begin_shapes_rec(li)).each():
@@ -328,7 +330,7 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
         return errors, None
     if areas is None:
         try:
-            areas = measure(ly, top=top, include_metal=False)
+            areas = measure(layout, top=top, include_metal=False)
         except AntennaError as exc:
             return [f"{gds_path}: antenna areas not measurable ({exc})"], None
     errors += antenna_errors(pins, areas)
@@ -365,13 +367,14 @@ def main() -> int:
                                        "added it must be byte for byte the LEF")
     args = ap.parse_args()
     lef_path, gds_path = args.lef, args.gds
+    layout = None
     areas = None
     if args.abstract:
         name = os.path.relpath(lef_path, ROOT)
         try:
-            ly = kdb.Layout()
-            ly.read(gds_path)
-            areas = measure(ly, top=TOP, include_metal=False)
+            layout = kdb.Layout()
+            layout.read(gds_path)
+            areas = measure(layout, top=TOP, include_metal=False)
             diff = abstract_diff(args.abstract, lef_path, areas)
         except (AntennaError, OSError, UnicodeDecodeError) as exc:
             print(f"FAIL: {exc}")
@@ -384,7 +387,7 @@ def main() -> int:
     directions = check_macro_pins.verilog_port_directions(os.path.join(ROOT, MODEL))
 
     errors, summary = validate(lef_path, gds_path, top=TOP, names=check_macro_pins.expected(),
-                               directions=directions, controls=args.controls, areas=areas)
+                               directions=directions, controls=args.controls, areas=areas, layout=layout)
     if errors:
         print(f"FAIL: {len(errors)} problem(s) in {os.path.relpath(lef_path, ROOT)}")
         for e in errors:
