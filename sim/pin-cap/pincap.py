@@ -33,6 +33,16 @@ sys.path.insert(0, str(ROOT / "sim" / "macro-smoke"))
 
 from corner_matrix import corner_id, corner_ids  # noqa: E402
 from design import check_macro_pins  # noqa: E402
+from record_markdown import (  # noqa: E402
+    CAP_CLK_HEAD,
+    CAP_CLK_SECTION,
+    CAP_LOW_HEAD,
+    CAP_LOW_SECTION,
+    CAP_PINS,
+    CAP_SPREAD_SECTION,
+    CAP_WIRE_HEAD,
+    CAP_WIRE_SECTION,
+)
 from klt_bench import (  # noqa: E402
     base_request,
     corner_key,
@@ -53,13 +63,8 @@ QCAP_PF = 1.0  # integrating capacitor: 1 mV per fC
 TOLERANCE = 0.005  # positive control: relative error of the 10 fF reference
 
 # Bus name -> bit names, in the order the record lists them.
-GROUPS = {
-    "A": [f"A[{b}]" for b in range(8)],
-    "CEN": ["CEN"],
-    "GWEN": ["GWEN"],
-    "D": [f"D[{b}]" for b in range(32)],
-    "WEN": [f"WEN[{b}]" for b in range(32)],
-}
+BUS_BITS = {"A": 8, "D": 32, "WEN": 32}
+GROUPS = {g: [f"{g}[{b}]" for b in range(BUS_BITS[g])] if g in BUS_BITS else [g] for g in CAP_PINS}
 DATA_PINS = [p for pins in GROUPS.values() for p in pins]
 
 TSTOP = 77
@@ -81,8 +86,7 @@ CLK_WINDOWS = {
     "i1_f": (68, 76, -1),
 }
 STATES = ("lo", "h0", "h1")
-STATE_TITLE = {
-    "lo": "CLK low (master latch transparent)",
+STATE_TITLE = {  # the `CLK`-high tables; the `lo` table is CAP_LOW_SECTION
     "h0": "CLK high, held 0",
     "h1": "CLK high, held 1",
 }
@@ -292,7 +296,7 @@ def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dic
         "off; measured with the latch holding 0 and holding 1 (the value on the pin at the `CLK` rise). "
         "`CLK` itself is measured with every data pin at 0 and at 1.",
         "- **Buses**: every bit is measured. A table cell is the largest bit; the smallest is within the "
-        "spread stated under *Bit spread*.",
+        f"spread stated under *{CAP_SPREAD_SECTION}*.",
         "- **What a view carries**: the `CLK`-low value of each data pin (the larger load: the pin's "
         "driver sees it whenever the input moves in the low phase), and for `CLK` the larger of its two "
         "input states, each plus the pin's wire capacitance (the largest bit of a bus). "
@@ -313,27 +317,26 @@ def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dic
                     row.append(f"{largest:.3f}")
                     spread = max(spread, (largest - min(values)) / largest)
             rows.append(row)
-        head = ["Corner"] + [f"{g} {e}" for g in GROUPS for e in ("rise", "fall")]
-        out += ["", f"### Device load, {STATE_TITLE[state]} (fF)", ""] + table(head, rows)
+        title = CAP_LOW_SECTION if state == "lo" else f"Device load, {STATE_TITLE[state]} (fF)"
+        out += ["", f"### {title}", ""] + table(CAP_LOW_HEAD, rows)
     rows = [[f"`{cid}`"] + [f"{got['CLK', w]:.3f}" for w in CLK_WINDOWS] for cid, got in graded.items()]
-    head = ["Corner", "rise, inputs 0", "fall, inputs 0", "rise, inputs 1", "fall, inputs 1"]
-    out += ["", "### Device load of `CLK` (fF)", ""] + table(head, rows)
+    out += ["", f"### {CAP_CLK_SECTION}", ""] + table(CAP_CLK_HEAD, rows)
 
     out += [
         "",
-        "### Bit spread",
+        f"### {CAP_SPREAD_SECTION}",
         "",
         f"Largest (max - min) / max over the bits of any bus, window and corner: {spread:.2%}. The bits are "
         "instances of one netlist; they differ on silicon by their wires, below.",
         "",
-        "### Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)",
+        f"### {CAP_WIRE_SECTION}",
         "",
     ]
     wrows = []
     for name, pins in list(GROUPS.items()) + [("CLK", ["CLK"])]:
         vals = [wire[p] for p in pins]
         wrows.append([f"`{name}`", str(len(pins)), f"{min(vals):.3f}", f"{max(vals):.3f}"])
-    out += table(["Pin", "bits", "smallest", "largest"], wrows)
+    out += table(CAP_WIRE_HEAD, wrows)
 
     out += ["", "### Positive control: a 10 fF capacitor, same source, ammeter and integrator (fF)", ""]
     rows = [[f"`{cid}`"] + [f"{got['ref', w]:.4f}" for w in DATA_WINDOWS] for cid, got in graded.items()]
