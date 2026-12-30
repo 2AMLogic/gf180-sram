@@ -1351,24 +1351,33 @@ class GeneratorTest(Scratch):
         """One collection may contain both delay and transition tables.
         Each source may also carry older measurements of the other kind.
         The generator reads a record both roles select once, and each distinct
-        source once (#922); the checker parses it once, and each distinct
+        source once (#922), and validates and parses the common fields once
+        per source; a shared record still has to pass the transition checks.
+        The checker parses it once, and each distinct
         source once (#908)."""
 
         def generated(timing: Path, slew: Path) -> Path:
             """The out-dir of one in-process generator run on `timing` and
             `slew`, which read each of the two selected sources once, in that
             order, and split each once: a record both roles select is read
-            and split once for the two."""
+            and split once for the two. The common fields are parsed,
+            checked and extracted once per source, plus once for the
+            `arc_d_zero` record."""
             sources = [timing] if timing == slew else [timing, slew]
             out = self.tmp / "out"
             with (
                 read_opens(lambda p: p in sources) as read,
                 mock.patch.object(gl, "read_sections", wraps=gl.read_sections) as split,
+                mock.patch.object(gl, "parse_summary", wraps=gl.parse_summary) as summaries,
+                mock.patch.object(gl, "check_conditions", wraps=gl.check_conditions) as stimuli,
+                mock.patch.object(gl, "record_provenance", wraps=gl.record_provenance) as circuits,
             ):
                 gl.generate_views(
                     out, timing, PULSE, slew, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
                 )
             self.assertEqual(read, sources)
+            for operation in (summaries, stimuli, circuits):
+                self.assertEqual(operation.call_count, len(sources) + 1, operation)
             self.assertEqual(
                 [c.args[1] for c in split.call_args_list],
                 [s.name for s in sources] + [D_ZERO.name, PAIR.name, CAP.name],
@@ -1419,6 +1428,26 @@ class GeneratorTest(Scratch):
             checked(out, mixed, PULSE, D_ZERO),
             (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
         )
+
+        # Reusing the timing role's summary skips none of the transition
+        # role's own checks on a record both roles select.
+        count = next(line for line in summary if line.startswith("| `clkq_slew_c20`"))
+        for old, new, expected in (
+            (gl.SLEW_THRESHOLDS, "20 % and 80 % of VDD", "no longer states \"10 %"),
+            (
+                next(p for p in gl.SLEW_PAIRINGS if p in transition),
+                "an unstated pairing",
+                "no longer states the transition pairing",
+            ),
+            (
+                count,
+                count.replace("27 / 27 | pass 27", "26 / 27 | pass 26, not collected 1"),
+                "27 rows, 27 with values",
+            ),
+        ):
+            with self.subTest(shared=expected):
+                bad = self.rewritten(mixed, [(old, new)])
+                self.assert_fails(bad, PULSE, expected, slew=bad)
 
         # The timing record holds a bad slew row; the slew record holds the
         # campaign's incomplete 20 fF delay table. Neither is authoritative
