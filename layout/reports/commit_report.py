@@ -104,35 +104,35 @@ KLT_VERSION_FILE = os.path.normpath(
 )
 
 
-def _prefixes(root: str, work: str) -> list[tuple[str, str]]:
-    """Path prefixes to strip, longest first, each with its replacement.
+def _prefixes(root: str, work: str) -> list[str]:
+    """Path prefixes to strip, longest first.
 
     Both the logical path and its `realpath` are included: `$ROOT` comes from
     `cd ... && pwd` (logical) while a tool may echo back the resolved form,
     and `mktemp -d` differs from its realpath on macOS (`/var/folders/...`
     vs `/private/var/folders/...`).
     """
-    out: dict[str, str] = {}
-    for raw, replacement in ((work, ""), (root, "")):
+    prefixes: list[str] = []
+    for raw in (work, root):
         if not raw:
             continue
         for form in (raw, os.path.realpath(raw)):
             form = form.rstrip(os.sep)
-            if form and form != os.sep:
-                out[form] = replacement
+            if form and form not in prefixes:
+                prefixes.append(form)
     # Longest first so a $WORK nested inside $ROOT is matched as $WORK.
-    return sorted(out.items(), key=lambda kv: len(kv[0]), reverse=True)
+    return sorted(prefixes, key=len, reverse=True)
 
 
-def _rewrite_string(value: str, prefixes: list[tuple[str, str]]) -> str:
-    for prefix, _ in prefixes:
+def _rewrite_string(value: str, prefixes: list[str]) -> str:
+    for prefix in prefixes:
         if value == prefix:
             return "."
         value = value.replace(prefix + os.sep, "")
     return value
 
 
-def _rewrite(node: Any, prefixes: list[tuple[str, str]]) -> Any:
+def _rewrite(node: Any, prefixes: list[str]) -> Any:
     if isinstance(node, str):
         return _rewrite_string(node, prefixes)
     if isinstance(node, dict):
