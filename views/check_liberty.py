@@ -555,13 +555,13 @@ def deck_row(
 
 
 def pulse_row(tables: dict[str, dict], label: str) -> list[str] | None:
-    """The corner's row of the pulse record's ``Result`` table -- the section
-    the generator reads -- and only when that table carries the pulse header:
-    an unrelated section with the same column labels is not the source."""
+    """The corner's row from the pulse record's ``Result`` table, if the
+    table has the expected pulse header and the row has one cell per column."""
     table = tables.get(PULSE_SECTION)
     if table is None or table["head"] != PULSE_HEAD:
         return None
-    return table["rows"].get(label)
+    row = table["rows"].get(label)
+    return row if row is not None and len(row) == len(PULSE_HEAD) else None
 
 
 class Pairs(NamedTuple):
@@ -605,7 +605,7 @@ def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
     labels = {clk[t]["record_corner"][0] for t in clk}
     label = labels.pop() if len(labels) == 1 else None
     row = pulse_row(pulse, label)
-    if row is None or len(row) != len(PULSE_HEAD):
+    if row is None:
         return []  # `check_traced` reports the missing pulse row
     if label not in pairs.rows:
         return [f"{cid}: the CLK pair record has no row {label!r}"]
@@ -958,12 +958,11 @@ def pulse_axis(row: list[str], axis: str) -> tuple[str, str]:
     return row[i], row[i + 1].strip("`")
 
 
-def pulse_axis_is_clean(row: list[str], axis: str) -> bool:
+def pulse_axis_is_clean(width_cell: str, map_text: str) -> bool:
     """Whether a pulse row's axis states a width its own pass/fail map bears
     out: every swept width below it failed, it and every width above passed,
     and the grid-floor marker is there exactly when the width is the smallest
     swept one."""
-    width_cell, map_text = pulse_axis(row, axis)
     m = _WIDTH.fullmatch(width_cell)
     if not m or not _PULSE_MAP.fullmatch(map_text):
         return False
@@ -1026,19 +1025,17 @@ def check_traced(
             paired = record_file == "pulse_record"
             if record_file == "pulse_record":
                 row = pulse_row(pulse, t["record_corner"][i])
-                if row is None or len(row) != len(PULSE_HEAD):
+                if row is None:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites the pulse row {t['record_corner'][i]!r}, which the pulse record does not have"
                     )
                     continue
-                if (
-                    record != pulse_axis(row, deck)[0]
-                    or t.get("map", [None] * n)[i] != pulse_axis(row, deck)[1]
-                ):
+                width_cell, map_text = pulse_axis(row, deck)
+                if record != width_cell or t.get("map", [None] * n)[i] != map_text:
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} cites {record!r} on the {deck} axis, which is not that cell of pulse row {row}"
                     )
-                if not pulse_axis_is_clean(row, deck):
+                if not pulse_axis_is_clean(width_cell, map_text):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a pulse axis whose width does not follow from its map: {row}"
                     )
