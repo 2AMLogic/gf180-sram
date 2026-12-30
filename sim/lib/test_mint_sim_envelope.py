@@ -71,7 +71,7 @@ READ_BYTES, READ_TEXT = Path.read_bytes, Path.read_text
 #: The shared claim selector, unpatched: the envelope resolves it through
 #: render_signoff_table.load_evidence(), so the wrapper below replaces it
 #: there and must call this copy rather than the module attribute.
-SELECT_LATEST = rst.latest_record_for_claim
+SELECT_CLAIMS = rst.latest_records_for_claims
 #: One record id per family in RECORD_CLAIMS order -- distinct even for the
 #: two access-time families, which share one records directory.
 RECORD_IDS = {
@@ -499,13 +499,13 @@ class ReadsEachSelectedRecordOnce(ScratchTree):
         after: dict[Path, int] = {}
         opened: dict[Path, int] | None = None
 
-        def select(records_dir: Path, claim: str):
+        def select(records_dir: Path, claims: list[str]):
             nonlocal opened
             opened = {}
             try:
-                record = SELECT_LATEST(records_dir, claim)
-                selections.append((record, opened))
-                return record
+                records = SELECT_CLAIMS(records_dir, claims)
+                selections.extend((records[claim], opened) for claim in claims)
+                return records
             finally:
                 opened = None
 
@@ -527,7 +527,7 @@ class ReadsEachSelectedRecordOnce(ScratchTree):
 
         out = io.StringIO()
         with (
-            mock.patch.object(rst, "latest_record_for_claim", select),
+            mock.patch.object(rst, "latest_records_for_claims", select),
             mock.patch.object(Path, "read_bytes", reader(READ_BYTES, False)),
             mock.patch.object(Path, "read_text", reader(READ_TEXT, True)),
             mock.patch.object(sys, "argv", [str(MINTER), str(root)]),

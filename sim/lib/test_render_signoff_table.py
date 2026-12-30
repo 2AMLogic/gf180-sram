@@ -234,6 +234,20 @@ class LatestRecordForClaimTest(unittest.TestCase):
         self.assertEqual(path, self.records / f"{self.CRLF}.md")
         self.assertEqual(data, self.crlf_bytes)
 
+    def test_one_record_can_win_for_multiple_claim_substrings(self):
+        data = self.write(self.CRLF, RECORD_TEXT + "- **Claim**: hold SNM\n")
+        with mock.patch.object(rst, "decode_record", wraps=rst.decode_record) as decode:
+            selected = rst.latest_records_for_claims(
+                self.records, ["read SNM", "hold SNM", "SNM", "write margin"]
+            )
+        self.assertCountEqual(
+            [call.args[0] for call in decode.call_args_list],
+            [path.read_bytes() for path in self.records.glob("*.md")],
+        )
+        for claim in ("read SNM", "hold SNM", "SNM"):
+            self.assertEqual(selected[claim], (self.records / f"{self.CRLF}.md", data))
+        self.assertEqual(selected["write margin"].path, self.records / f"{self.NEWER}.md")
+
     def test_opens_each_candidate_once_oldest_to_newest(self):
         opens: list[str] = []
         read_bytes, read_text = Path.read_bytes, Path.read_text
@@ -256,6 +270,14 @@ class LatestRecordForClaimTest(unittest.TestCase):
     def test_a_missing_claim_exits_naming_the_directory_and_the_claim(self):
         with self.assertRaises(SystemExit) as cm:
             rst.latest_record_for_claim(self.records, "hold SNM")
+        self.assertEqual(
+            str(cm.exception),
+            f"no record under {self.records} has a Claim containing 'hold SNM'",
+        )
+
+    def test_a_match_for_one_claim_does_not_hide_a_missing_claim(self):
+        with self.assertRaises(SystemExit) as cm:
+            rst.latest_records_for_claims(self.records, ["read SNM", "hold SNM"])
         self.assertEqual(
             str(cm.exception),
             f"no record under {self.records} has a Claim containing 'hold SNM'",
@@ -291,7 +313,7 @@ class ParseRecordTextTest(unittest.TestCase):
                     self.assertEqual(rst.parse_record(path), RECORD_PARSED)
 
 
-class LoadEvidenceOpensNoRecordOutsideAClaimSelection(unittest.TestCase):
+class LoadEvidenceTest(unittest.TestCase):
     """load_evidence() parses each family's record from the bytes its claim
     selection read (#729). The selector used to hand back a bare path and
     the rollup reopened it through parse_record(), so a record replaced
@@ -299,36 +321,58 @@ class LoadEvidenceOpensNoRecordOutsideAClaimSelection(unittest.TestCase):
     its per-corner values from another, with no error and nothing for the
     byte-identity gate to see."""
 
-    def test_no_record_is_opened_outside_a_claim_selection(self):
-        select_latest = rst.latest_record_for_claim
+    def test_each_candidate_is_opened_once_during_selection_per_load(self):
+        baseline = rst.load_evidence(REPO)
+        select_claims = rst.latest_records_for_claims
         selecting = False
+        lookups: list[tuple[Path, str]] = []
+        opened: list[Path] = []
         reopened: list[Path] = []
         read_bytes, read_text = Path.read_bytes, Path.read_text
 
-        def select(records_dir: Path, claim: str):
+        def select(records_dir: Path, claims: list[str]):
             nonlocal selecting
+            lookups.extend((records_dir, claim) for claim in claims)
             selecting = True
             try:
-                return select_latest(records_dir, claim)
+                return select_claims(records_dir, claims)
             finally:
                 selecting = False
 
         def counting(read):
             def wrapped(path: Path):
-                if not selecting and path.suffix == ".md":
+                if selecting:
+                    opened.append(path)
+                elif path.suffix == ".md":
                     reopened.append(path)
                 return read(path)
 
             return wrapped
 
         with (
-            mock.patch.object(rst, "latest_record_for_claim", select),
+            mock.patch.object(rst, "latest_records_for_claims", select),
             mock.patch.object(Path, "read_bytes", counting(read_bytes)),
             mock.patch.object(Path, "read_text", counting(read_text)),
         ):
             evidence = rst.load_evidence(REPO)
+        expected = [
+            (REPO / "sim" / sub, claim)
+            for sub, claim, _metric, _unit in rst.RECORD_CLAIMS.values()
+        ]
+        self.assertCountEqual(lookups, expected)
+        candidates = {
+            path for directory, _claim in expected for path in directory.glob("*.md")
+        }
+        self.assertCountEqual(opened, candidates)
         self.assertEqual(reopened, [])
-        self.assertEqual(evidence, rst.load_evidence(REPO))
+        self.assertEqual(evidence, baseline)
+
+    def test_shared_directory_preserves_nonadjacent_family_order(self):
+        claims = {"read-access": rst.RECORD_CLAIMS["read-access"], **rst.RECORD_CLAIMS}
+        with mock.patch.object(rst, "RECORD_CLAIMS", claims):
+            evidence = rst.load_evidence(REPO)
+        self.assertEqual(list(evidence.records), list(claims))
+        self.assertEqual(list(evidence.values), list(claims))
 
 
 class WriteMarginResolutionFootnoteTest(unittest.TestCase):
