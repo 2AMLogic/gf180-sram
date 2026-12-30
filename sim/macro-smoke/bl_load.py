@@ -289,14 +289,16 @@ def gen_klt(standin: str = "layout", load: dict | None = None) -> str:
     return "\n".join(out) + "\n"
 
 
-def _window(i: int) -> str:
-    return f"FROM={smoke.edge(i):g}n TO={smoke.edge(i) + smoke.PERIOD:g}n"
+def _when(node: str, i: int, kind: str = "RISE") -> str:
+    """The `WHEN` clause for `node`'s first zero crossing, rising (`RISE`) or
+    falling (`FALL`), inside cycle `i`."""
+    return f"WHEN v({node})=0 {kind}=1 FROM={smoke.edge(i):g}n TO={smoke.edge(i) + smoke.PERIOD:g}n"
 
 
 def _crossing(name: str, node: str, i: int, kind: str) -> dict:
     """When `node` next crosses zero, rising (`RISE`) or falling (`FALL`),
     inside cycle `i`."""
-    return {"name": name, "spice": f".meas tran {name} WHEN v({node})=0 {kind}=1 {_window(i)}", "unit": "s"}
+    return {"name": name, "spice": f".meas tran {name} {_when(node, i, kind)}", "unit": "s"}
 
 
 def _find(name: str, expr: str, at: str) -> dict:
@@ -310,16 +312,10 @@ def diff_probes() -> list:
     rises reports no value instead of the next read's."""
     meas = []
     for i, o in read_ops():
-        win = f"WHEN v(p_sen)=0 RISE=1 FROM={smoke.edge(i):g}n TO={smoke.edge(i) + smoke.PERIOD:g}n"
-        meas.append({"name": f"t_sen_op{i}", "spice": f".meas tran t_sen_op{i} {win}", "unit": "s"})
+        meas.append(_crossing(f"t_sen_op{i}", "p_sen", i, "RISE"))
+        at_sen = _when("p_sen", i)
         for b in range(WORD_BITS):
-            meas.append(
-                {
-                    "name": f"dbl{b}_op{i}",
-                    "spice": f".meas tran dbl{b}_op{i} FIND v(p_d{column(o, b)}) {win}",
-                    "unit": "V",
-                }
-            )
+            meas.append(_find(f"dbl{b}_op{i}", f"v(p_d{column(o, b)})", at_sen))
     return meas
 
 
@@ -336,8 +332,8 @@ def path_probes() -> list:
     for i, o in read_ops():
         for key, node, kind in (("wlen", "p_wlen", "RISE"), ("wlenf", "p_wlen", "FALL"), ("qclk", "p_qclk", "RISE")):
             meas.append(_crossing(f"t_{key}_op{i}", node, i, kind))
-        at_qclk = f"WHEN v(p_qclk)=0 RISE=1 {_window(i)}"
-        at_sen = f"WHEN v(p_sen)=0 RISE=1 {_window(i)}"
+        at_qclk = _when("p_qclk", i)
+        at_sen = _when("p_sen", i)
         at_end = f"AT={smoke.edge(i) + smoke.SAMPLE:g}n"
         for b in range(WORD_BITS):
             low = _low_side(o[6] >> b & 1)
