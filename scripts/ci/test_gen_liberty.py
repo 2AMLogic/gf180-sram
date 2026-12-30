@@ -2017,19 +2017,18 @@ class GeneratorTest(Scratch):
             f"wrote 27 Liberty views under {out / gl.LIB_SUBDIR}: 27 shipped, 0 omitted",
         )
 
-    def test_liberty_files_are_written_at_the_coverage_report_s_paths(self):
-        """The output loop walks the coverage report's own `shipped` entries:
-        each Liberty file is written at its entry's `file` path, so a changed
-        filename template moves the files and the report together instead of
-        leaving the report naming files the run never wrote (#709); and the
-        file's corner metadata is its entry's own too: a partner changed in
-        the report after it is built is the partner the file's comment names,
-        beside the entry's corner name, id and supply (#1078)."""
+    def test_liberty_files_follow_the_coverage_report(self):
+        """Change the report after construction. Each view must follow its
+        reported path and corner metadata, and every view must use the shared
+        cell area, DUT and circuit."""
         built = gl.coverage_report
         partner = "`tt_025C_3v50` (+20 mV)"
 
-        def renamed(*args) -> dict:
+        def changed_report(*args) -> dict:
             report = built(*args)
+            report["cell"]["area_um2"] = "777.1234"
+            report["characterization"]["dut"] = "test_dut.spice"
+            report["characterization"]["circuit"] = "test_array"
             for entry in report["shipped"]:
                 name = entry["liberty_corner"]
                 entry["file"] = f"{gl.LIB_SUBDIR}/{gl.MACRO}_{name}.lib"
@@ -2038,7 +2037,7 @@ class GeneratorTest(Scratch):
             return report
 
         out = self.tmp / "renamed"
-        with mock.patch.object(gl, "coverage_report", renamed):
+        with mock.patch.object(gl, "coverage_report", changed_report):
             written, _summary = gl.generate_views(
                 out, TIMING, PULSE, SLEW, ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF
             )
@@ -2065,12 +2064,21 @@ class GeneratorTest(Scratch):
         )
         for entry in report["shipped"]:
             with self.subTest(corner=entry["corner_id"]):
+                text = (out / entry["file"]).read_text()
+                cell = cl.parse_liberty(text, entry["file"])[0].sub("cell")[0]
+                self.assertEqual(cell.attr("area"), report["cell"]["area_um2"])
+                header = decoded_header(text)
+                self.assertIn(
+                    f"the macro top netlist, {report['characterization']['dut']}, "
+                    f"with a reduced array -- {report['characterization']['circuit']} --",
+                    header,
+                )
                 self.assertIn(
                     f"Liberty timing view: {gl.MACRO}, corner {entry['liberty_corner']} "
                     f"(gf180-sram issue #200). sim/ corner id {entry['corner_id']}, "
                     f"supply {entry['nom_voltage_v']} V. "
                     f"Logic-library partner: {entry['logic_library_partner']}.",
-                    decoded_header((out / entry["file"]).read_text()),
+                    header,
                 )
 
     def test_a_corner_without_capacitance_fails_before_any_view_is_written(self):
