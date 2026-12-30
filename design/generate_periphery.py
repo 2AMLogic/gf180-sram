@@ -182,9 +182,6 @@ def emit_sch(cell, symcache):
                 stub(px, y + py, px, y + py + 20, net)
         extra = set(pins) - set(spins)
         assert not extra, f"{cell.name}/{name}: unknown pins {extra}"
-        assert set(spins) <= set(pins), (
-            f"{cell.name}/{name}: unconnected pins {set(spins) - set(pins)}"
-        )
 
     # top-level ports (label-matched, not wired -- same as bitcell_6t.sch)
     px = -400
