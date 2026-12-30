@@ -230,8 +230,8 @@ def build(block: str, bump: int = 0):
     ctx.router.rhi = top_row
     draw_plan(ctx, plan)
 
-    vss = [j for (j, net, c0, c1) in plan.rails if net == "VSS"]
-    vdd = [j for (j, net, c0, c1) in plan.rails if net == "VDD"]
+    vss = plan.rail_rows("VSS", 0)
+    vdd = plan.rail_rows("VDD", 1)
     add_strap(ctx, "VSS", 0, vss, min(vss), max(vss))
     add_strap(ctx, "VDD", 1, vdd, min(vdd), max(vdd))
 

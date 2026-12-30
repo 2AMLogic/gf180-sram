@@ -792,8 +792,11 @@ class Plan:
     def __init__(self):
         self.rails: list = []  # (row, net, c_from, c_to)
         self.rows: list = []  # (kind, side, ymin, ymax, rail_y, xl, xr)
-        self.vss_rows: dict[int, list[int]] = {}  # strap column -> rail rows
-        self.vdd_rows: dict[int, list[int]] = {}
+
+    def rail_rows(self, net: str, col: int) -> list[int]:
+        """Rows of the ``net`` rails starting at column ``col``, in the order
+        they were placed (the via rows of that column's supply strap)."""
+        return [j for (j, n, c0, _) in self.rails if n == net and c0 == col]
 
 
 def layout_cells(ctx, plan: Plan, devmap, strip, jrb, c_vss, c_vdd, c_end) -> int:
@@ -806,8 +809,6 @@ def layout_cells(ctx, plan: Plan, devmap, strip, jrb, c_vss, c_vdd, c_end) -> in
     xr = X(c_end) + X0
     for j, net in ctx.rails.items():
         plan.rails.append((j, net, c_vss if net == "VSS" else c_vdd, c_end))
-        (plan.vss_rows if net == "VSS" else plan.vdd_rows).setdefault(
-            c_vss if net == "VSS" else c_vdd, []).append(j)
     for (kind, side, ymin, ymax, rail_y) in ctx.rows:
         plan.rows.append((kind, side, ymin, ymax, rail_y, xl, xr))
     return jrt
