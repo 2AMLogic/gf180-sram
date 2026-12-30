@@ -123,8 +123,9 @@ class CommittedErcReport(unittest.TestCase):
         self.assertEqual(ledger["skipped"], [])
         self.assertEqual(ledger["inapplicable"], [])
         self.assertFalse(ledger["nothing_checked"])
-        ties = [tie["name"] for tie in load(SPEC)["ties"]]
-        supplies = [net["name"] for net in load(SPEC)["nets"] if net["kind"] == "supply"]
+        spec = load(SPEC)
+        ties = [tie["name"] for tie in spec["ties"]]
+        supplies = [net["name"] for net in spec["nets"] if net["kind"] == "supply"]
         checked = set(ledger["checked"])
         for name in ties:
             self.assertIn(f'erc.missing_tie:["{name}"]', checked)
