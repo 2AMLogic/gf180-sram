@@ -2593,20 +2593,26 @@ class CheckerTest(Scratch):
 
     def errors_for(self, text: str, entry: dict | None = None) -> list[str]:
         entry = entry or self.entry
+        view = cl.ParsedView(text, self.path.name)
         return cl.check_lib(
-            text, self.path, entry, AREA, self.spec, self.pins, self.directions
+            view, self.path, entry, AREA, self.spec, self.pins, self.directions
         )
 
     def block(self, start: str, end: str) -> str:
         return self.text[self.text.index(start) : self.text.index(end)]
 
-    def test_generated_file_passes(self):
+    def test_generated_views_pass_with_one_parse_per_shipped_entry(self):
         self.assertEqual(self.errors_for(self.text), [])
         self.assertEqual(
             cl.check_traced(self.entry, self.timing, self.pulse, self.slew, self.d_zero), []
         )
         self.assertEqual(cl.check_unmeasured(self.entry, self.d_zero), [])
-        self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
+        with mock.patch.object(cl, "parse_liberty", wraps=cl.parse_liberty) as parse:
+            self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
+        self.assertCountEqual(
+            [call.args[1] for call in parse.call_args_list],
+            [Path(entry["file"]).name for entry in self.report["shipped"]],
+        )
 
     def test_a_view_without_its_transition_tables_is_rejected(self):
         """A view that drops a `Q` transition table, states it as a scalar or
@@ -3883,8 +3889,29 @@ class CapacitanceTest(Scratch):
             self.assertEqual(getattr(gl, name), getattr(cl, name), name)
 
     def test_a_file_that_does_not_parse_is_not_passed_silently(self):
-        errors = cl.check_capacitance("library (", self.path, {"corner_id": "tt_25c_3.30v"}, {})
+        view = cl.ParsedView("library (", self.path.name)
+        errors = cl.check_capacitance(view, self.path, {"corner_id": "tt_25c_3.30v"}, {})
         self.assertTrue(any("pin capacitances not checked" in e for e in errors), errors)
+
+    def test_unusable_cell_diagnostics_in_validation_order(self):
+        name = self.path.name
+        where = f"{name} (tt_25c_3.30v)"
+        cap = f"{where}: pin capacitances not checked, the file does not parse"
+        syntax = f"{name}: unexpected end of file inside 'library'"
+        for text, expected in (
+            ("/* µ */ library (x) {", [
+                f"{name}: not ASCII (a comment carries a non-ASCII character)",
+                f"{name}: {syntax}",
+                f"{cap}: {syntax}",
+            ]),
+            (self.text.replace(f"cell ({cl.MACRO})", "other (x)"), [
+                f"{where}: expected one cell named {cl.MACRO}, found []",
+                f"{cap}: list index out of range",
+            ]),
+        ):
+            with self.subTest(expected=expected):
+                self.path.write_text(text)
+                self.assertEqual(validate(self.out), (expected, None))
 
     def test_a_wide_or_unstated_bit_spread_is_refused(self):
         text = CAP.read_text()
