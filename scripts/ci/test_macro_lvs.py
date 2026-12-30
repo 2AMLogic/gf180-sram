@@ -36,6 +36,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import io
+import json
 import os
 import re
 import sys
@@ -43,6 +44,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
@@ -201,11 +203,21 @@ class TestRequest(unittest.TestCase):
         # no hints: the pairs are klt's to derive inside the compare
         self.assertNotIn("hints", self.req("scratch.gds"))
 
-    def test_two_requests_differ_only_in_their_layout_path(self):
-        intact, cut = self.req("macro.gds"), self.req("macro-cut.gds")
-        self.assertEqual([k for k in intact if intact[k] != cut[k]], ["layout"])
-        layout = intact["layout"]
-        self.assertEqual({k for k in layout if layout[k] != cut["layout"][k]}, {"file"})
+
+@unittest.skipUnless(kdb is not None, "klayout not installed")
+class TestEmittedRequests(unittest.TestCase):
+    def test_the_two_emitted_requests_differ_only_in_their_layout_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outdir = os.path.relpath(tmp)
+            with mock.patch.object(sys, "argv", ["lvs_inputs.py", outdir, "--cut-net", "CLK"]), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(inputs.main(), 0)
+            intact, cut = (json.loads(Path(tmp, name).read_text())
+                           for name in (inputs.REQUEST, inputs.REQUEST_CUT))
+            self.assertEqual(intact["layout"].pop("file"), inputs.MACRO_GDS)
+            self.assertEqual(cut["layout"].pop("file"),
+                             os.path.abspath(os.path.join(outdir, inputs.CUT_GDS)))
+            self.assertEqual(intact, cut)
 
 
 def stub_layout(children=()):

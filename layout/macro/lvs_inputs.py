@@ -279,8 +279,9 @@ def main() -> int:
     bitcell = read(BITCELL_GDS)
     assert_leaf_identical(macro, bitcell)
     cell_pins = leaf_pin_declarations(bitcell)
+    intact = request(MACRO_GDS, stub_path, ports, cell_pins)
     with open(out(REQUEST), "w", encoding="utf-8") as handle:
-        json.dump(request(MACRO_GDS, stub_path, ports, cell_pins), handle, indent=1)
+        json.dump(intact, handle, indent=1)
         handle.write("\n")
     print(f"{REQUEST}: the committed {os.path.relpath(MACRO_GDS, ROOT)} as the layout, "
           f"{len(LEAF_PORTS)} {LEAF_CELL} pins declared from "
@@ -290,8 +291,10 @@ def main() -> int:
     if args.cut_net:
         cut = cut_stub(macro, args.cut_net)
         macro.write(out(CUT_GDS), save_options())
+        # the control differs from the intact request in the layout path alone
+        control = {**intact, "layout": {**intact["layout"], "file": os.path.abspath(out(CUT_GDS))}}
         with open(out(REQUEST_CUT), "w", encoding="utf-8") as handle:
-            json.dump(request(out(CUT_GDS), stub_path, ports, cell_pins), handle, indent=1)
+            json.dump(control, handle, indent=1)
             handle.write("\n")
         print(f"{CUT_GDS}: {CUT_GAP_UM:g} um gap across the {args.cut_net} Metal2 stub "
               f"at y = {cut.bottom * macro.dbu:.3f} um; {REQUEST_CUT}")
