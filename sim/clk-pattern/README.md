@@ -62,8 +62,10 @@ The pair variants were collected at the layout-derived load
 ([`records/20261226-022308-4771ff4c.md`](records/20261226-022308-4771ff4c.md)): **18 of 27
 corners pass with the pair the layout-load sweep states for them and 9
 fail**, each on word mismatch with a `wl_en` pulse of 3.0 ns or more, while
-each phase alone passes at every one of those 9 corners. At the 20 fF
-stand-in the pair variants were never collected (PR #1009's submission was
+each phase alone passes at every one of those 9 corners. The
+[per-read diagnosis](pair-failures.md) gives the sampled Q words and undefined
+bits at each failing corner and compares the failing and passing clocks. At
+the 20 fF stand-in the pair variants were never collected (PR #1009's submission was
 refused for capacity; four single-corner probes are stored), so whether the
 same pairs fail there is not known.
 
