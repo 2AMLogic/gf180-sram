@@ -53,6 +53,7 @@ import layout.common as common  # noqa: E402  (repo root put on sys.path above)
 
 inputs = common.load_module("_lvs_inputs", "layout/macro/lvs_inputs.py")
 verdict = common.load_module("_lvs_verdict", "layout/macro/lvs_verdict.py")
+macro_pins = common.load_module("_check_macro_pins", "design/check_macro_pins.py")
 kdb = inputs.kdb
 
 NETLIST = os.path.join(ROOT, "design", "netlist", "sram_256x32.spice")
@@ -184,7 +185,7 @@ class TestStubReference(unittest.TestCase):
 
 class TestRequest(unittest.TestCase):
     def req(self, gds: str, **override) -> dict:
-        args = {"gds": gds, "stub": "stub.spice", "ports": ["B[1]", "A[0]", "VDD"],
+        args = {"gds": gds, "stub": "stub.spice", "ports": ["A[0]", "B[1]", "VDD"],
                 "cell_pins": copy.deepcopy(LEAF_PINS)}
         return inputs.request(**{**args, **override})
 
@@ -218,6 +219,19 @@ class TestEmittedRequests(unittest.TestCase):
             self.assertEqual(cut["layout"].pop("file"),
                              os.path.abspath(os.path.join(outdir, inputs.CUT_GDS)))
             self.assertEqual(intact, cut)
+            self.assertEqual(intact["layout"]["declared_pins"], sorted(macro_pins.expected()))
+
+    def test_a_duplicate_replacing_a_port_is_refused_before_any_request(self):
+        ports = macro_pins.expected()
+        ports[ports.index("CEN")] = "CLK"                    # same length, one name twice
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(sys, "argv", ["lvs_inputs.py", tmp]), \
+                    mock.patch.object(inputs, "subckt_ports", return_value=ports), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as ctx:
+                inputs.main()
+            self.assertIn("109 ports differ from the macro's 109 labels", str(ctx.exception))
+            self.assertFalse(Path(tmp, inputs.REQUEST).exists())
 
 
 def stub_layout(children=()):
