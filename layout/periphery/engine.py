@@ -372,31 +372,28 @@ class Router:
                     heapq.heappush(heap, (ng + h(nb), next(counter), ng, ns))
         return None
 
-    def _commit(self, net, path, nodes, edges):
+    def _commit(self, net, path, tree, edges):
         for a, b in itertools.pairwise(path):
             if a[0] != b[0]:
                 (self.via1 if min(a[0], b[0]) == M1 else self.via2).add((a[1], a[2]))
             edges.add((a, b) if a <= b else (b, a))
         for n in path:
-            nodes.add(n)
+            tree.add(n)
             self.owner[n] = net
 
     def route_net(self, net) -> bool:
         terms = [set(t) for t in self.terms[net]]
-        nodes: set = set()
         edges: set = set()
         tree = set(terms[0])
         for n in tree:
             self.owner[n] = net
-        nodes |= tree
         remaining = terms[1:]
         while remaining:
             targets = set().union(*remaining)
             path = self._search(net, tree, targets)
             if path is None:
                 return False
-            self._commit(net, path, nodes, edges)
-            tree |= set(path)
+            self._commit(net, path, tree, edges)
             hit = path[-1]
             keep = []
             for t in remaining:
@@ -404,11 +401,10 @@ class Router:
                     for n in t:
                         self.owner[n] = net
                     tree |= t
-                    nodes |= t
                 else:
                     keep.append(t)
             remaining = keep
-        self.routes[net] = (nodes, edges)
+        self.routes[net] = (tree, edges)
         return True
 
     def reset_routes(self) -> None:
