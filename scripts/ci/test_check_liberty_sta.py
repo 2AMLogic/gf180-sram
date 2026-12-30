@@ -311,6 +311,23 @@ class ReportBoundaries(unittest.TestCase):
         )
 
 
+class ReportEmitters(unittest.TestCase):
+    """Each report is declared on the one check that emits it (issue #1770)."""
+
+    def test_each_report_has_one_command_bearing_check_ahead_of_its_readers(self):
+        for scene, _analysis, checks in sta.SCENES:
+            emitters: set[str] = set()
+            for i, check in enumerate(checks):
+                block_id = sta.report_id(scene, i, check)
+                with self.subTest(scene=scene, label=check.label):
+                    if check.commands:
+                        self.assertNotIn(block_id, emitters)
+                        emitters.add(block_id)
+                    else:
+                        self.assertIsNotNone(check.report)
+                        self.assertIn(block_id, emitters)
+
+
 class SharedPulseReport(unittest.TestCase):
     """Both CLK width checks read the one pulse-width report (issue #1229)."""
 

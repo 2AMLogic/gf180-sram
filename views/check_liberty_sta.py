@@ -88,8 +88,9 @@ class Check(NamedTuple):
     table it must match, and which of that table's values (the load index).
     `optional` marks a table a corner may list as `unmeasured` instead of
     carrying: the check is then that OpenSTA reports none. Checks of one
-    scene naming the same `report` read one transcript block, whose commands
-    run once; a check naming none has a block of its own."""
+    scene naming the same `report` read one transcript block: exactly one of
+    them carries the commands that emit it, ahead of the others, whose
+    `commands` are empty. A check naming none has a block of its own."""
 
     label: str
     commands: list[str]
@@ -164,10 +165,10 @@ def q_checks() -> Iterator[Check]:
         yield Check(f"Q rise at {label}", rise, ARRIVAL, Q_RISE, index, report=rise_id)
         yield Check(f"Q fall at {label}", fall, ARRIVAL, Q_FALL, index, report=fall_id)
         yield Check(
-            f"Q rise slew at {label}", rise, SLEW_RISE, Q_SLEW_RISE, index, report=rise_id
+            f"Q rise slew at {label}", [], SLEW_RISE, Q_SLEW_RISE, index, report=rise_id
         )
         yield Check(
-            f"Q fall slew at {label}", fall, SLEW_FALL, Q_SLEW_FALL, index, report=fall_id
+            f"Q fall slew at {label}", [], SLEW_FALL, Q_SLEW_FALL, index, report=fall_id
         )
 
 
@@ -217,7 +218,7 @@ SCENES = [
             ),
             Check(
                 "CLK low width",
-                [PULSE],
+                [],
                 PULSE_LOW,
                 ("CLK", "min_pulse_width", None, "fall_constraint"),
                 report="pulse_width",
@@ -377,14 +378,12 @@ def tcl_script(work: Path, tech: Path, lef: Path) -> str:
         "foreach p {CEN GWEN A D WEN} { set_input_delay 0 -clock clk [get_ports $p] }",
         "set_output_delay 0 -clock clk [get_ports Q]",
     ]
-    emitted: set[str] = set()
     for scene, analysis, checks in SCENES:
         lines.append(analysis)
         for i, check in enumerate(checks):
-            block_id = report_id(scene, i, check)
-            if block_id in emitted:
+            if not check.commands:
                 continue
-            emitted.add(block_id)
+            block_id = report_id(scene, i, check)
             lines.append(f'puts "LIBSTA: BEGIN {block_id}"')
             lines += [
                 f"{c} -digits 4 -format full_clock_expanded"
