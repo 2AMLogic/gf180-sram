@@ -46,12 +46,19 @@ def summarize(row):
     return result
 
 
+def population_record(draws, report_sha256):
+    counts = dict.fromkeys((wm.PASS, wm.FAIL, wm.OPEN), 0)
+    for draw in draws:
+        counts[draw["status"]] += 1
+    return {"report_sha256": report_sha256, "draws": draws, "counts": counts}
+
+
 def read_population(path, label, pair, tag, req):
     expected = list(expected_samples(req))
     draws = [{**{k: v for k, v in sample.items() if k != "injected"},
               "status": wm.OPEN, "why": "not collected"} for sample in expected]
     if not path.exists():
-        return {"report_sha256": None, "draws": draws}
+        return population_record(draws, None)
 
     raw = path.read_bytes()
     report = json.loads(raw, parse_float=Decimal)
@@ -60,9 +67,7 @@ def read_population(path, label, pair, tag, req):
         raise ValueError(f"{path}: expected {deck}")
     wp.verify_netlist(report, deck, extra_includes=(wm.deck_name(tag), mc.OVERLAY, wm.ROW_DUT))
     env = report["environment"]
-    if env.get("backend", {}).get("resolved") != "batch":
-        raise ValueError(f"{path}: campaign evidence must come from the batch fleet")
-    jobs = wm.verify_request(report, deck, req)
+    jobs = wm.verify_request(report, deck, req, batch_only=True)
     spec = req["monte_carlo"]
     for key in ("seed", "n", "vary", "injected_scale"):
         if (env.get("monte_carlo") or {}).get(key) != spec[key]:
@@ -91,10 +96,7 @@ def read_population(path, label, pair, tag, req):
         want = json.loads(json.dumps(expected[index]), parse_float=Decimal)
         if corner.get("monte_carlo") != want:
             raise ValueError(f"{path}: seed or injected device draw differs for {cid}")
-        job = jobs.get(cid)
-        if not isinstance(job, str) or not job.strip():
-            raise ValueError(f"{path}: missing producing batch job for {cid}")
-        result["job_id"] = job
+        result["job_id"] = jobs[cid]
         if corner.get("status") == "pass":
             values = wm.measurement_values(corner)
             if values.get("write_enabled") != enabled:
@@ -108,17 +110,21 @@ def read_population(path, label, pair, tag, req):
                 result["why"] = "measured observer coefficients differ from the replayed device draw or are missing"
                 continue
         result.update(summarize(wm.grade(corner, *pair)))
-    return {"report_sha256": hashlib.sha256(raw).hexdigest(), "draws": draws}
+    return population_record(draws, hashlib.sha256(raw).hexdigest())
 
 
-def matches_nominal(draw, nominal):
-    """Require the same decisions and highest written floor on each of the six slices."""
-    if nominal["status"] == wm.OPEN or draw["status"] != nominal["status"]:
+def controls_match_nominal(controls, nominal):
+    """All controls must repeat at publication precision and agree with nominal."""
+    if nominal["status"] == wm.OPEN or not controls:
         return False
-    if draw["why"] != nominal["why"] or draw.get("cases", {}).keys() != nominal["cases"].keys():
+    cases = controls[0].get("cases", {})
+    if cases.keys() != nominal["cases"].keys():
         return False
+    for draw in controls:
+        if draw["status"] != nominal["status"] or draw["why"] != nominal["why"] or draw.get("cases") != cases:
+            return False
     for key, target in nominal["cases"].items():
-        actual = draw["cases"][key]
+        actual = cases[key]
         if any(actual[k] != target[k] for k in ("status", "why", "floor")):
             return False
         if abs(actual.get("headroom_mv", 0) - target.get("headroom_mv", 0)) > 1:
@@ -126,17 +132,31 @@ def matches_nominal(draw, nominal):
     return True
 
 
-def yield_population(draws):
+def yield_population(population):
     return {
-        "samples": [d["headroom_mv"] / 1000 for d in draws if d["status"] == wm.PASS],
-        "failed_unmeasurable": sum(d["status"] == wm.FAIL for d in draws),
-        "errored": sum(d["status"] == wm.OPEN for d in draws),
+        "samples": [d["headroom_mv"] / 1000 for d in population["draws"] if d["status"] == wm.PASS],
+        "failed_unmeasurable": population["counts"][wm.FAIL],
+        "errored": population["counts"][wm.OPEN],
     }
+
+
+def yield_unavailable_reason(anchored, degraded, mm, nc):
+    if not anchored:
+        return "mismatch-off controls did not reproduce the nominal result"
+    if not degraded:
+        return "no measured baseline write failure in the disabled-write control"
+    # KLT fits a distribution to numerical mismatch samples. Its negative
+    # control only evaluates empirical yield, so measured failures count there.
+    if mm["counts"][wm.PASS] < 2:
+        return "fewer than two numerical mismatch samples"
+    if nc["counts"][wm.PASS] + nc["counts"][wm.FAIL] < 2:
+        return "fewer than two measured disabled-write draws"
+    return None
 
 
 def reduce_campaign(stage, reports, nominal_reports):
     plan = json.loads((stage / "campaign.json").read_text())
-    nominal = wm.fold(nominal_reports, batch_only=True)
+    nominal, nominal_hashes = wm.fold_with_hashes(nominal_reports, batch_only=True)
     points, measurements = [], []
     seen = set()
     for label, clock in plan["points"]:
@@ -154,27 +174,19 @@ def reduce_campaign(stage, reports, nominal_reports):
                 raise ValueError(f"{stem}: staged request differs from the campaign")
             populations[kind] = read_population(reports / stem / "report.json", label, row["pair"], tag, req)
 
-        controls = populations["ctrl"]["draws"]
-        negative = populations["nc"]["draws"]
-        anchored = all(matches_nominal(d, anchor) for d in controls)
+        mm, nc = populations["mm"], populations["nc"]
+        anchored = controls_match_nominal(populations["ctrl"]["draws"], anchor)
         degraded = any(c["why"] == "test cell not written by the actual waveforms"
-                       for d in negative for c in d.get("cases", {}).values())
+                       for d in nc["draws"] for c in d.get("cases", {}).values())
+        reason = yield_unavailable_reason(anchored, degraded, mm, nc)
         points.append({"corner": label, "clock": clock, "high_low_ns": row["pair"], "nominal": anchor,
                        "controls_match_nominal": anchored, "disabled_write_failed": degraded,
-                       "populations": populations})
-        mm = yield_population(populations["mm"]["draws"])
-        # Do not publish an unanchored or unchallenged distribution as yield evidence.
-        # All raw outcomes, including any demonstrated failure, remain in draws.json.
-        if anchored and degraded and (mm["samples"] or mm["failed_unmeasurable"]):
-            measurements.append({"name": f"far_cell_headroom@{label}/{clock}", "unit": "V", **mm,
+                       "yield_unavailable_reason": reason, "populations": populations})
+        if reason is None:
+            measurements.append({"name": f"far_cell_headroom@{label}/{clock}", "unit": "V", **yield_population(mm),
                                  "limits": {"min": 0.001}, "source_corners": [label],
-                                 "negative_control": {**yield_population(negative),
+                                 "negative_control": {**yield_population(nc),
                                                       "description": "observer write gates disabled after preset"}})
-    nominal_hashes = {}
-    for path in nominal_reports:
-        raw = Path(path).read_bytes()
-        deck = Path(json.loads(raw)["netlist"]["path"]).name
-        nominal_hashes[deck] = hashlib.sha256(raw).hexdigest()
     return {"campaign": plan, "nominal_report_sha256": nominal_hashes, "points": points}, {"measurements": measurements}
 
 
@@ -218,10 +230,11 @@ def main():
         ap.exit(1, f"{exc}\n")
     complete = True
     for point in draws["points"]:
-        counts = {k: {s: sum(d["status"] == s for d in pop["draws"]) for s in (wm.PASS, wm.FAIL, wm.OPEN)}
-                  for k, pop in point["populations"].items()}
+        counts = {kind: pop["counts"] for kind, pop in point["populations"].items()}
         print(point["corner"], point["clock"], counts, "nominal control", point["controls_match_nominal"],
               "yield detected degradation", point["negative_control_detected"])
+        if point["yield_unavailable_reason"]:
+            print("  Yield unavailable:", point["yield_unavailable_reason"])
         complete &= (point["controls_match_nominal"] and point["negative_control_detected"] is True and
                      all(c[wm.OPEN] == 0 for c in counts.values()))
     return 0 if complete else 2

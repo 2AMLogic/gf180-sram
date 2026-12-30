@@ -373,15 +373,17 @@ def committed_request(deck: str) -> dict:
     return json.loads((REQ_DIR / f"wrmargin_{tag}.json").read_text())
 
 
-def verify(report: dict, deck: str) -> None:
+def verify(report: dict, deck: str, *, batch_only=False) -> None:
     wp.verify_netlist(report, deck, extra_includes=(ROW_DUT,))
     # the netlist digests do not cover the `.meas` cards, which the request holds
-    verify_request(report, deck, committed_request(deck))
+    verify_request(report, deck, committed_request(deck), batch_only=batch_only)
 
 
-def verify_request(report: dict, deck: str, req: dict) -> dict:
+def verify_request(report: dict, deck: str, req: dict, *, batch_only=False) -> dict:
     """Bind the measurements and model selections to their executing jobs."""
     env = report["environment"]
+    if batch_only and env.get("backend", {}).get("resolved") != "batch":
+        raise ValueError(f"{deck}: campaign evidence must come from the batch fleet")
     if env.get("request_identity") != request_identity(req):
         raise ValueError(f"{deck}: missing or mismatched environment.request_identity for the committed request")
     revision = (HERE.parent / "lib" / "pdk_pin.txt").read_text().strip()
@@ -407,9 +409,15 @@ def verify_request(report: dict, deck: str, req: dict) -> dict:
         if corner.get("process_section_lib_sha256") != [model_sha] * len(want):
             raise ValueError(f"{label}: missing or mismatched process_section_lib_sha256")
         selections[corner_id] = tuple(want)
-    if selections:
-        return verify_workers(env, selections, producers, sections, model_files, deck)
-    return {}
+    if not selections:
+        return {}
+    jobs = verify_workers(env, selections, producers, sections, model_files, deck)
+    if batch_only:
+        for cid in selections:
+            job = jobs.get(cid)
+            if not isinstance(job, str) or not job.strip():
+                raise ValueError(f"{deck}: missing producing batch job for {cid}")
+    return jobs
 
 
 def verify_init(record: dict, where: str) -> None:
@@ -528,20 +536,27 @@ def verify_workers(
 
 
 def fold(reports, *, batch_only=False) -> dict:
-    """{(label, source): row or None} over every offered clock."""
+    """Grade every offered clock, including OPEN rows for missing corners."""
+    rows, _ = fold_with_hashes(reports, batch_only=batch_only)
+    return rows
+
+
+def fold_with_hashes(reports, *, batch_only=False) -> tuple[dict, dict]:
+    """Return grades and the SHA-256 of the exact report bytes used for each deck."""
     bounds = wp.offered()
     by_variant = wp.variants(bounds)
     decks = {deck_name(t): t for t in by_variant}
     by_tag: dict[str, dict] = {}
+    hashes = {}
     for path in reports:
-        rep = json.loads(Path(path).read_text(), parse_float=Decimal)
+        raw = Path(path).read_bytes()
+        rep = json.loads(raw, parse_float=Decimal)
         deck = Path(str((rep.get("netlist") or {}).get("path"))).name
         tag = decks.get(deck)
         if tag is None or tag in by_tag:
             raise ValueError(f"{path}: not a write-margin variant, or repeated")
-        verify(rep, deck)
-        if batch_only and rep["environment"].get("backend", {}).get("resolved") != "batch":
-            raise ValueError(f"{path}: a nominal fleet report is required")
+        verify(rep, deck, batch_only=batch_only)
+        hashes[deck] = hashlib.sha256(raw).hexdigest()
         by_tag[tag] = wp.index_report(tag, rep["corners"], by_variant[tag][1])
     out = {}
     for label, clocks in bounds.items():
@@ -549,7 +564,7 @@ def fold(reports, *, batch_only=False) -> dict:
             corner = by_tag.get(wp.variant_tag(*pair), {}).get(label)
             row = {"status": OPEN, "why": "not collected", "cases": {}} if corner is None else grade(corner, *pair)
             out[label, src] = {"pair": pair, **row}
-    return out
+    return out, hashes
 
 
 def table(result: dict) -> list[str]:

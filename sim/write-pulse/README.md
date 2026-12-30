@@ -225,13 +225,22 @@ can be resumed in the same output directory. To grade a partial collection,
 run the reduction on the reports that returned.
 
 `results/draws.json` accounts for every requested index, seed, producing job
-when observed, and all six case verdicts for each graded draw. It identifies
-the raw reports by digest. Each population's mismatch-off controls must
-reproduce its corrected nominal verdict and every case's floor and decision.
-Published case headrooms must agree within 1 mV, one reporting increment.
-The negative control must exhibit an actual failed baseline write.
-Populations meeting these checks produce a sample set and `klt yield` reports
-under `results/samples/` and `results/yield-reports/`.
+when observed, and all six case verdicts for each graded draw. The recorded
+digests identify the exact report bytes used to grade both nominal and
+mismatch results. Each measured row must trace to a producing batch job.
+Mismatch-off draws must agree exactly on each case at the published
+millivolt resolution. Their common result must reproduce the corrected
+nominal verdict, decisions and floors, with at most 1 mV difference per
+case from nominal. The disabled-write control must show a failed baseline
+write.
+
+For each corner and clock, `klt yield` needs at least two numerical mismatch
+samples to fit a distribution and at least two measured disabled-write draws
+to compare empirical yields. A measured failure counts toward the latter.
+Clocks meeting these requirements and both control checks contribute to
+`results/samples/` and `results/yield-reports/`. Every population retains
+its PASS, FAIL and OPEN counts in `draws.json`. A clock with too few samples
+keeps its individual verdicts and a reason for the missing yield report.
 
 A PASS contributes the minimum headroom across all six cases, rounded down
 to 1 mV. The inclusive 0.001 V yield limit tests a strictly positive
@@ -239,10 +248,11 @@ published bound. A demonstrated failure contributes to the empirical failure
 count (`failed_unmeasurable`). An unresolved or missing draw is OPEN and
 counted in `errored`, outside the empirical denominator. Read the resulting
 Clopper–Pearson interval with those counts. The distribution and normal fit
-describe the numerical lower bounds on the floor grid. The reducer exits 2
-for incomplete evidence, including a negative control whose yield degradation
-KLT could not distinguish. Its exit status describes collection completeness.
-The draw records carry the measured PASS and FAIL outcomes.
+describe the numerical lower bounds on the floor grid. Exit 0 requires a
+verdict for every draw, matching controls and a detectable yield degradation
+at every clock. Exit 2 flags an open draw or an unmet yield requirement.
+Even a fully collected population can have too few numerical headrooms for
+a fit.
 
 Store the staged requests, batch output and reduction with
 `scripts/store_artifacts.py write-pulse-mc <record-id> "$mc" --skip-committed`.

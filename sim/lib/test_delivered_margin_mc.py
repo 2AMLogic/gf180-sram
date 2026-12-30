@@ -1,7 +1,6 @@
 """Contracts for the delivered-drive Monte Carlo fixture. Synthetic grades are not evidence."""
 from __future__ import annotations
 
-import io
 import json
 import math
 import os
@@ -11,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
@@ -24,6 +22,7 @@ import margin_mc as mc
 from test_write_margin_delivered import (
     init_record,
     local_report,
+    lose,
     model_group,
     passing_samples,
 )
@@ -32,28 +31,52 @@ wm, wp = mc.wm, mc.wp
 LABEL, CLOCK, SEED = "ss/2.970V/125C", "liberty", 20261230
 
 
-def response(tag, request, seeds):
-    """A measured two-draw batch response with one missing, plus real fixture digests."""
-    nominal = local_report(tag)
-    env = nominal["environment"]
+def nominal_report(tag):
+    """One measured batch corner of the corrected nominal clock variant."""
+    report = local_report(tag)
+    corner = next(c for c in report["corners"] if c["corner_id"] == LABEL)
+    report["corners"] = [corner]
+    pair, _ = wp.variants(wp.offered())[tag]
+    values = passing_samples(*pair, vdd=2.97)
+    corner.update(status="pass", job_id="producer", engine_exit_code=0,
+                  measurements=[{"name": k, "value": v} for k, v in values.items()])
+    env = report["environment"]
     env["backend"] = {"resolved": "batch"}
+    env["remote"] = {"job_id": "producer", "corner_ids": [LABEL], "worker_environment": init_record(),
+                     "runner_models_lib_sha256": env["models_lib_sha256"],
+                     "runner_model_library_closure": [model_group("ss")]}
+    return report
+
+
+def response(tag, request, seeds, *, missing=(), failures=()):
+    """Batch draws on the requested clock, with the given missing and failed indices."""
+    report = nominal_report(tag)
+    env = report["environment"]
     deck = mc.deck_name(tag)
+    report["netlist"] = {"path": deck}
     closure = [deck, mc.OVERLAY, wm.deck_name(tag), wp.DUT_COPY, wm.ROW_DUT]
     env["netlist_closure"] = [{"path": n, "sha256": sha256((wm.TB_DIR / n).read_bytes()).hexdigest()} for n in closure]
     env["netlist_sha256"] = env["netlist_closure"][0]["sha256"]
     env["request_identity"] = wm.request_identity(request)
     env["monte_carlo"] = {k: request["monte_carlo"][k] for k in ("seed", "n", "injected_scale", "vary")}
-    corner = nominal["corners"][0]
-    corner.update(corner_id=f"{LABEL}/params:wmwrite=1/mc0", params={"wmwrite": 1}, monte_carlo=seeds[0],
-                  job_id="producer", engine_exit_code=0, status="pass")
-    values = passing_samples(10, 6, vdd=2.97)
-    values["write_enabled"] = 1
-    values.update({mc.coefficient_probe(d): d["relative_delta"] for d in seeds[0]["injected"]})
-    corner["measurements"] = [{"name": n, "value": v} for n, v in values.items()]
-    env["remote"] = {"job_id": "producer", "corner_ids": [corner["corner_id"]],
-                     "runner_models_lib_sha256": env["models_lib_sha256"],
-                     "runner_model_library_closure": [model_group("ss")], "worker_environment": init_record()}
-    return nominal | {"netlist": {"path": deck}}
+    enabled = request["corners"]["units"][0]["params"]["wmwrite"]
+    template, = report["corners"]
+    rows = []
+    for index, seed in enumerate(seeds):
+        if index in missing:
+            continue
+        values = {m["name"]: m["value"] for m in template["measurements"]}
+        values["write_enabled"] = enabled
+        for injection in seed["injected"]:
+            values[mc.coefficient_probe(injection)] = float(f"{injection['relative_delta']:.6g}")
+        if index in failures:
+            values["end1d0f0"] = values["pre1d0f0"]
+        rows.append(template | {"corner_id": f"{LABEL}/params:wmwrite={enabled}/mc{index}",
+                                "params": {"wmwrite": enabled}, "monte_carlo": seed,
+                                "measurements": [{"name": n, "value": v} for n, v in values.items()]})
+    report["corners"] = rows
+    env["remote"]["corner_ids"] = [r["corner_id"] for r in rows]
+    return report
 
 
 class Campaign(unittest.TestCase):
@@ -140,16 +163,16 @@ class Evidence(unittest.TestCase):
         self.tag, self.request = mc.make_request(LABEL, CLOCK, "mm", 2, SEED, "../testbench")
         self.seeds = [{"sample_index": i, "seed": 432 + i, "process_seed": 1, "mismatch_seed": 32 + i,
                        "injected": [{"instance": "xdrawpl", "parameter": "k", "draw": i, "relative_delta": 0.0}]} for i in range(2)]
-        self.report = response(self.tag, self.request, self.seeds)
+        self.report = response(self.tag, self.request, self.seeds, missing=(1,))
 
     def read(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(check, "expected_samples", return_value=self.seeds):
             path = Path(tmp) / "report.json"
             path.write_text(json.dumps(self.report))
-            return check.read_population(path, LABEL, (10, 6), self.tag, self.request)["draws"]
+            return check.read_population(path, LABEL, (10, 6), self.tag, self.request)
 
     def test_positive_or_missing_draw_and_missing_job(self):
-        good, missing = self.read()
+        good, missing = self.read()["draws"]
         self.assertEqual((good["status"], good["job_id"], len(good["cases"])), (wm.PASS, "producer", 6))
         self.assertGreater(good["headroom_mv"], 0)
         self.assertEqual(missing["status"], wm.OPEN)
@@ -177,31 +200,115 @@ class Evidence(unittest.TestCase):
         corner = self.report["corners"][0]
         ms = {m["name"]: m for m in corner["measurements"]}
         ms["write_enabled"]["value"] = 0
-        self.assertEqual(self.read()[0]["status"], wm.OPEN)
+        self.assertEqual(self.read()["draws"][0]["status"], wm.OPEN)
         ms["write_enabled"]["value"] = 1
         ms["mc_inj_xdrawpl_k_delta"]["value"] = 1e-8
-        self.assertEqual(self.read()[0]["status"], wm.OPEN)
+        self.assertEqual(self.read()["draws"][0]["status"], wm.OPEN)
         ms["mc_inj_xdrawpl_k_delta"]["value"] = 0.0
         ms["end1d0f0"]["value"] = ms["pre1d0f0"]["value"]
-        draws = self.read()
-        self.assertEqual(draws[0]["status"], wm.FAIL)
-        self.assertEqual(check.yield_population(draws), {"samples": [], "failed_unmeasurable": 1, "errored": 1})
+        population = self.read()
+        self.assertEqual(population["draws"][0]["status"], wm.FAIL)
+        self.assertEqual(check.yield_population(population), {"samples": [], "failed_unmeasurable": 1, "errored": 1})
+
+    def test_controls_must_repeat_per_case_before_the_nominal_tolerance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            mc.stage(stage, [(LABEL, CLOCK)], (2, 2, 2), SEED)
+            nominal = root / "nominal.json"
+            nominal.write_text(json.dumps(nominal_report(self.tag)))
+            for kind in mc.KINDS:
+                stem = mc.request_stem(LABEL, CLOCK, kind)
+                req = json.loads((stage / "requests" / f"{stem}.json").read_text())
+                report = response(self.tag, req, self.seeds, failures=(0, 1) if kind == "nc" else ())
+                path = root / "reports" / stem / "report.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(report))
+                if kind == "ctrl":
+                    ctrl_path = path
+                    ctrl = report
+            # Only one slice changes. Both 815 and 817 mV lie within 1 mV of nominal.
+            for minima, anchored in (((0.001, -0.001), False), ((0.001, 0.001), True)):
+                for row, vmin in zip(ctrl["corners"], minima, strict=True):
+                    next(m for m in row["measurements"] if m["name"] == "vmin1d0")["value"] = vmin
+                ctrl_path.write_text(json.dumps(ctrl))
+                with self.subTest(minima=minima), patch.object(check, "expected_samples", return_value=self.seeds):
+                    draws, samples = check.reduce_campaign(stage, root / "reports", [nominal])
+                    point, = draws["points"]
+                    self.assertEqual(point["controls_match_nominal"], anchored)
+                    self.assertEqual(bool(samples["measurements"]), anchored)
 
     def test_anchor_checks_all_slices_including_floor_and_resolution(self):
-        good = self.read()[0]
+        good = self.read()["draws"][0]
         ref = deepcopy(good)
         first = next(iter(ref["cases"].values()))
         first["headroom_mv"] += 1
-        self.assertTrue(check.matches_nominal(good, ref))
+        self.assertTrue(check.controls_match_nominal([good], ref))
         first["headroom_mv"] += 1
-        self.assertFalse(check.matches_nominal(good, ref))
+        self.assertFalse(check.controls_match_nominal([good], ref))
         first["headroom_mv"] -= 2
         first["floor"] = 0.625
-        self.assertFalse(check.matches_nominal(good, ref))
+        self.assertFalse(check.controls_match_nominal([good], ref))
+
+
+class NominalEvidence(unittest.TestCase):
+    def test_anchor_digest_identifies_the_bytes_graded_before_a_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            mc.stage(stage, [(LABEL, CLOCK)], (2, 2, 2), SEED)
+            nominal = nominal_report("h10_l06")
+            path = root / "nominal.json"
+            original = (json.dumps(nominal, indent=1) + "\n").encode()
+            path.write_bytes(original)
+            vals = {m["name"]: m for m in nominal["corners"][0]["measurements"]}
+            vals["end1d0f0"]["value"] = vals["pre1d0f0"]["value"]
+            replacement = root / "resumed.json"
+            replacement.write_text(json.dumps(nominal))
+
+            def pending_draws(request):
+                if replacement.exists():
+                    replacement.replace(path)
+                return [{"sample_index": i} for i in range(request["monte_carlo"]["n"])]
+
+            with patch.object(check, "expected_samples", side_effect=pending_draws):
+                draws, _ = check.reduce_campaign(stage, root / "reports", [path])
+            self.assertEqual(draws["points"][0]["nominal"]["status"], wm.PASS)
+            self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.FAIL)
+            self.assertEqual(draws["nominal_report_sha256"], {wm.deck_name("h10_l06"): sha256(original).hexdigest()})
+
+    def test_measured_anchor_needs_a_producing_job_but_unrun_rows_remain_open(self):
+        report = nominal_report("h10_l06")
+        corner, = report["corners"]
+        worker = report["environment"]["remote"]
+        del worker["job_id"], corner["job_id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nominal.json"
+            for job_id in (None, "   "):
+                if job_id is not None:
+                    worker["job_id"] = job_id
+                path.write_text(json.dumps(report))
+                with self.subTest(job_id=job_id), self.assertRaisesRegex(ValueError, "producing batch job"):
+                    wm.fold([path], batch_only=True)
+            lose(corner, "batch_job_timeout", "no worker result")
+            path.write_text(json.dumps(report))
+            self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.OPEN)
 
 
 class YieldPipeline(unittest.TestCase):
-    def test_measured_failures_and_missing_draws_reach_the_exact_yield_interval(self):
+    def test_minimum_counts_for_a_fit_and_its_negative_control(self):
+        def population(*statuses):
+            return check.population_record([{"status": status} for status in statuses], None)
+
+        one_numeric = population(wm.PASS, wm.FAIL, wm.OPEN)
+        two_numeric = population(wm.PASS, wm.PASS, wm.OPEN)
+        one_failure = population(wm.FAIL, wm.OPEN)
+        two_failures = population(wm.FAIL, wm.FAIL)
+        self.assertIn("numerical mismatch", check.yield_unavailable_reason(True, True, one_numeric, two_failures))
+        self.assertIn("disabled-write", check.yield_unavailable_reason(True, True, two_numeric, one_failure))
+        self.assertIsNone(check.yield_unavailable_reason(True, True, two_numeric, two_failures))
+
+    def test_all_failures_at_one_clock_preserve_draws_and_the_other_clocks_interval(self):
         try:
             import klt_yield_native  # noqa: F401
             from klayout_tools.sim_monte_carlo import derive_mc_seed  # noqa: F401
@@ -211,57 +318,48 @@ class YieldPipeline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             stage, reports, out = root / "stage", root / "reports", root / "out"
-            mc.stage(stage, [(LABEL, CLOCK)], (20, 2, 10), SEED)
-            for kind in mc.KINDS:
-                stem = mc.request_stem(LABEL, CLOCK, kind)
-                req = json.loads((stage / "requests" / f"{stem}.json").read_text())
-                seeds = list(check.expected_samples(req))
-                self.assertEqual(len({s["mismatch_seed"] for s in seeds}), len(seeds))
-                self.assertEqual(len(seeds[0]["injected"]), 12)
-                self.assertEqual(all(x["relative_delta"] == 0 for x in seeds[0]["injected"]), kind == "ctrl")
-                if kind == "mm":
-                    self.assertEqual(seeds[0]["seed"], 385655195)
-                report = response("h10_l06", req, seeds)
-                template = report["corners"][0]
-                agent = report["environment"]["remote"]
-                agent["corner_ids"] = []
-                report["corners"] = []
-                enabled = int(kind != "nc")
-                for i, seed in enumerate(seeds):
-                    if kind == "mm" and i == 1:
-                        continue  # never returned
-                    row = deepcopy(template)
-                    cid = f"{LABEL}/params:wmwrite={enabled}/mc{i}"
-                    row.update(corner_id=cid, params={"wmwrite": enabled}, monte_carlo=seed)
-                    agent["corner_ids"].append(cid)
-                    ms = {m["name"]: m for m in row["measurements"]}
-                    ms["write_enabled"]["value"] = enabled
-                    for injection in seed["injected"]:
-                        ms[mc.coefficient_probe(injection)]["value"] = float(f"{injection['relative_delta']:.6g}")
-                    if kind == "nc" or (kind == "mm" and i == 2):
-                        ms["end1d0f0"]["value"] = ms["pre1d0f0"]["value"]
-                    report["corners"].append(row)
-                (reports / stem).mkdir(parents=True)
-                (reports / stem / "report.json").write_text(json.dumps(report))
-            nominal = local_report("h10_l06")
-            corner, = nominal["corners"]
-            vals = passing_samples(10, 6, 2.97)
-            corner.update(status="pass", job_id="nominal", engine_exit_code=0,
-                          measurements=[{"name": k, "value": v} for k, v in vals.items()])
-            env = nominal["environment"]
-            env["backend"] = {"resolved": "batch"}
-            env["remote"] = {"job_id": "nominal", "corner_ids": [LABEL], "worker_environment": init_record(),
-                             "runner_models_lib_sha256": env["models_lib_sha256"],
-                             "runner_model_library_closure": [model_group("ss")]}
-            path = root / "nominal.json"
-            path.write_text(json.dumps(nominal))
-            argv = ["check_margin_mc", str(stage), str(reports), "--nominal", str(path), "--out", str(out),
-                    "--klt", str(klt)]
-            with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
-                self.assertEqual(check.main(), 2)  # one requested draw is OPEN
-            point, = json.loads((out / "draws.json").read_text())["points"]
+            clocks = ((CLOCK, "h10_l06"), ("high", "h08_l10"))
+            mc.stage(stage, [(LABEL, clock) for clock, _ in clocks], (20, 2, 10), SEED)
+            nominal_paths = []
+            for clock, tag in clocks:
+                path = root / f"nominal-{tag}.json"
+                path.write_text(json.dumps(nominal_report(tag)))
+                nominal_paths.append(str(path))
+                for kind in mc.KINDS:
+                    stem = mc.request_stem(LABEL, clock, kind)
+                    req = json.loads((stage / "requests" / f"{stem}.json").read_text())
+                    seeds = list(check.expected_samples(req))
+                    self.assertEqual(len({s["mismatch_seed"] for s in seeds}), len(seeds))
+                    self.assertEqual(len(seeds[0]["injected"]), 12)
+                    self.assertEqual(all(x["relative_delta"] == 0 for x in seeds[0]["injected"]), kind == "ctrl")
+                    missing, failures = (), ()
+                    if kind == "nc" or (kind == "mm" and clock == "high"):
+                        failures = range(len(seeds))
+                    elif kind == "mm":
+                        self.assertEqual(seeds[0]["seed"], 385655195)
+                        missing, failures = (1,), (2,)
+                    report = response(tag, req, seeds, missing=missing, failures=failures)
+                    (reports / stem).mkdir(parents=True)
+                    (reports / stem / "report.json").write_text(json.dumps(report))
+            result = subprocess.run(
+                [sys.executable, wm.HERE / "check_margin_mc.py", stage, reports,
+                 "--nominal", *nominal_paths, "--out", out, "--klt", klt],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            point, failed = json.loads((out / "draws.json").read_text())["points"]
+            self.assertTrue(failed["controls_match_nominal"])
+            self.assertTrue(failed["disabled_write_failed"])
+            self.assertIsNone(failed["negative_control_detected"])
+            self.assertIn("numerical", failed["yield_unavailable_reason"])
+            mm = failed["populations"]["mm"]
+            self.assertEqual(mm["counts"], {wm.PASS: 0, wm.FAIL: 20, wm.OPEN: 0})
+            self.assertEqual([d["sample_index"] for d in mm["draws"]], list(range(20)))
+            self.assertTrue(all(d["status"] == wm.FAIL and d["cases"]["1d0"]["status"] == wm.FAIL
+                                for d in mm["draws"]))
             self.assertTrue(point["controls_match_nominal"])
             stat, = json.loads((out / "yield-reports/yield.json").read_text())["measurements"]
+            self.assertEqual(stat["name"], f"far_cell_headroom@{LABEL}/{CLOCK}")
             self.assertEqual(stat["errored"], 1)
             self.assertEqual(stat["failed_unmeasurable"], 1)
             self.assertEqual(stat["yield"]["empirical"]["n"], 19)
