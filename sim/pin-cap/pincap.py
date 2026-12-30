@@ -37,6 +37,7 @@ from klt_bench import (  # noqa: E402
     index_corners,
     matrix_keys,
     measurement_values,
+    pwl,
 )
 from smoke import BL_STANDIN_FF, TRISE, reduced_array  # noqa: E402
 
@@ -92,14 +93,6 @@ def net(pin: str) -> str:
     return pin.replace("[", "").replace("]", "")
 
 
-def pwl(edges, initial=0) -> str:
-    pts, level = [f"0 {initial}"], initial
-    for t, to in edges:
-        pts += [f"{t:g}n {level}", f"{t + TRISE:g}n {to}"]
-        level = to
-    return "PWL(" + " ".join(pts) + ")"
-
-
 def body(variant: str) -> str:
     """The circuit body. `main`: every pin toggles on the smoke bench's reduced
     array. `empty`: the same with no bitcell at all (stand-ins only). `solo`:
@@ -125,11 +118,12 @@ def body(variant: str) -> str:
         w(f"Cq_{n} {n}_q 0 {QCAP_PF:g}p")
         w(f"Rq_{n} {n}_q 0 1e9")  # DC path: leakage x R is the offset; R x C = 1 ms >> the run
 
-    source("CLK", pwl(CLK_EDGES))
+    source("CLK", pwl([(0, 0), *CLK_EDGES], TRISE))
+    data_wave = pwl([(0, 0), *DATA_EDGES], TRISE)  # shared by the data pins and the reference
     for pin in DATA_PINS:
         toggles = variant != "solo" or pin in SOLO_PINS
-        source(pin, pwl(DATA_EDGES) if toggles else "DC 0")
-    source("ref", pwl(DATA_EDGES))
+        source(pin, data_wave if toggles else "DC 0")
+    source("ref", data_wave)
     w(f"Cref ref 0 {REF_FF:g}f")
     pins = " ".join(
         [f"A[{b}]" for b in range(7, -1, -1)]
