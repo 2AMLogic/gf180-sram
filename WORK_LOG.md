@@ -13,6 +13,16 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **PR #1230**: Pass the single routed DRC report directly to the provenance checker
+- **PR #1216**: Use one GDS input for macro LEF and antenna verification
+- **PR #1217**: Return whole-word trial status directly in macro timing
+- **PR #1215**: docs: Guide document maintenance update
+- **PR #1201**: liberty: reuse parsed pulse rows when the layout-load sweep is selected
+- **PR #1214**: Inline the signoff renderer's default_repo_root wrapper
+- **PR #1200**: Inline bit voltage selection in ideal_word
+- **PR #1180**: Simplify macro timing corner selection
+- **PR #1202**: Decode clock-pattern Q and wordline probes together
+- **PR #1206**: Use the shared Liberty corner formatter in the write-pulse bench
 - **PR #1205**: Remove test-only corner axis exports from deck_adapter and check actual corner selection
 - **PR #1199**: Use one spacing value per fill script in the fill-area estimate
 - **PR #1198**: Reuse graded read-path rows for the smoke checker's OPEN count
@@ -44,6 +54,15 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1131**: Use one CLK sweep snapshot for widths and load attribution
 - **PR #1130**: Call the manifest checker directly in CheckTests
 - **PR #1125**: sim: write-pulse bench for the stated CLK bounds (#1006 criterion 3 still OPEN)
+- **Issue #1224** (closed): Pass the single routed DRC report directly to the provenance checker
+- **Issue #1195** (closed): Use one GDS input for macro LEF and antenna verification
+- **Issue #1193** (closed): Return the whole-word trial status directly in macro timing
+- **Issue #1182** (closed): Reuse parsed pulse rows when Liberty selects the layout-load sweep
+- **Issue #1185** (closed): Inline the signoff renderer’s default_repo_root wrapper while preserving relocation checks
+- **Issue #1188** (closed): Inline the single-use bit voltage helper in ideal_word
+- **Issue #1162** (closed): Use one replacement rule for macro timing corner rows in merged()
+- **Issue #1184** (closed): Decode clock-pattern Q and wordline probes together
+- **Issue #1181** (closed): Use the shared Liberty corner formatter to locate write-pulse views
 - **Issue #1190** (closed): Share the four fit columns in sense-amp threshold records
 - **Issue #1187** (closed): Reuse graded read-path rows for the smoke checker’s OPEN count
 - **Issue #1178** (closed): Use one spacing value per fill script in the fill-area estimate
