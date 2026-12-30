@@ -151,6 +151,17 @@ class SectionsFollowRecordClaimsTest(unittest.TestCase):
 
 
 class AggregateVerdictTest(unittest.TestCase):
+    def test_aggregate_and_footnote_use_the_first_ratified_minimum(self):
+        records, values = rst.load_evidence(REPO)
+        values["read-snm"] = {"off-matrix": 0.25}
+        values["write-margin"] = {"off-matrix": -1.0, C: 0.0, B: -0.0, A: None}
+        text = rst.render(REPO, rst.CornerEvidence(records, values))
+        total = len(rst.CORNER_ORDER)
+        aggregate = bullets(text, "Aggregate")
+        self.assertIn(f"- Read SNM: 0/{total} PASS (min n/a V)", aggregate)
+        self.assertIn(f"- Write margin: 0/{total} PASS (min -0.000000 V)", aggregate)
+        self.assertIn(f"The smallest margin in the table, -0.000000 V at `{B}`", text)
+
     def test_signoff_requires_both_access_times_and_passing_margins(self):
         total = len(rst.CORNER_ORDER)
         records = rst.load_evidence(REPO).records
@@ -451,7 +462,7 @@ class WriteMarginResolutionFootnoteTest(unittest.TestCase):
         self.assertIn("\n  echo RESULT: write_trip_voltage_v = $&wtv_fail\n", bench)
 
     def test_states_the_bisection_step_at_the_supply_extremes(self):
-        note = rst.write_margin_resolution_footnote({})
+        note = rst.write_margin_resolution_footnote(None)
         bits = rst.WTV_BISECTION_BITS
         self.assertIn(f"`wtv_bits = {bits}`", note)
         self.assertIn(f"`VDD/2^{bits}`", note)
@@ -460,40 +471,35 @@ class WriteMarginResolutionFootnoteTest(unittest.TestCase):
         self.assertNotIn("VDD/40", note)
         self.assertNotIn("optimistic", note)
 
-    def test_smallest_margin_and_its_step_count_come_from_the_values(self):
-        values = dict.fromkeys(rst.CORNER_ORDER, 2.0)
-        values["ss_-40c_2.97v"] = 1.33762
-        note = rst.write_margin_resolution_footnote(values)
+    def test_smallest_margin_and_its_step_count_come_from_the_binding(self):
+        note = rst.write_margin_resolution_footnote(("ss_-40c_2.97v", 1.33762))
         self.assertIn(
             "The smallest margin in the table, 1.337620 V at `ss_-40c_2.97v`,"
             " is about 7,379 steps.",
             note,
         )
         # The step is that corner's own supply's, not a fixed one.
-        values["ss_-40c_3.63v"] = 1.0
         self.assertIn(
             f"about {1.0 / (3.63 / 2 ** rst.WTV_BISECTION_BITS):,.0f} steps",
-            rst.write_margin_resolution_footnote(values),
+            rst.write_margin_resolution_footnote(("ss_-40c_3.63v", 1.0)),
         )
 
     def test_a_cell_that_never_wrote_is_not_counted_in_steps(self):
-        values = dict.fromkeys(rst.CORNER_ORDER, 2.0)
-        values[A] = -(2.97 / 2 ** rst.WTV_BISECTION_BITS)
-        note = rst.write_margin_resolution_footnote(values)
+        failed_margin = -(2.97 / 2 ** rst.WTV_BISECTION_BITS)
+        note = rst.write_margin_resolution_footnote((A, failed_margin))
         self.assertIn(f"at `{A}`", note)
+        self.assertIn("is that did-not-write value.", note)
         self.assertNotIn("steps.", note)
 
     def test_no_measured_margin_names_no_smallest_margin(self):
-        for values in ({}, dict.fromkeys(rst.CORNER_ORDER)):
-            self.assertNotIn(
-                "smallest margin", rst.write_margin_resolution_footnote(values)
-            )
+        self.assertNotIn("smallest margin", rst.write_margin_resolution_footnote(None))
 
     def test_render_closes_with_the_footnote_for_the_record_it_cites(self):
         values = rst.load_evidence(REPO).values["write-margin"]
-        note = rst.write_margin_resolution_footnote(values)
+        binding = rst.binding_corner(values, True)
+        note = rst.write_margin_resolution_footnote(binding)
         self.assertTrue(rst.render(REPO).endswith(note + "\n\n"))
-        corner, worst = rst.binding_corner(values, True)
+        corner, worst = binding
         self.assertIn(f"{rst.fmt_v(worst)} V at `{corner}`", note)
 
 

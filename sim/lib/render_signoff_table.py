@@ -357,14 +357,10 @@ WTV_BISECTION_BITS = 14
 CORNER_VDD = {corner_id(p, t, v): float(v) for p, t, v in corners()}
 
 
-def write_margin_resolution_footnote(values: dict[str, float | None]) -> str:
-    """The summary's closing footnote: the resolution of the write-margin
-    bench's trip-voltage search, and where the smallest margin in `values`
-    (the write-margin family's measured_values()) sits against it.
+def write_margin_resolution_footnote(binding: tuple[str, float] | None) -> str:
+    """Describe the bench's search resolution and how the aggregate's
+    smallest write margin compares to one step at its corner's supply.
 
-    Every number is derived -- the step from WTV_BISECTION_BITS and the
-    ratified supply axis, the smallest margin and its corner from `values`
-    -- so the footnote describes the record the table was rendered from.
     The bench reports the last trial drive that still wrote the cell, which
     makes a recorded WTV a lower bound on the trip point; a cell that never
     wrote reports one step below zero, which is no trip point at all, so
@@ -387,7 +383,6 @@ def write_margin_resolution_footnote(values: dict[str, float | None]) -> str:
         " understated, never overstated, and no corner's PASS verdict turns"
         " on the resolution."
     )
-    binding = binding_corner(values, True)
     if binding is not None:
         corner, worst = binding
         note += f" The smallest margin in the table, {fmt_v(worst)} V at `{corner}`,"
@@ -538,22 +533,19 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     lines.append("## Aggregate")
     lines.append("")
     total = len(rows)
+    bindings = {
+        family: binding_corner(values[family], bounded=True)
+        for family in BOUNDED_FAMILIES
+    }
     for family in RECORD_CLAIMS:
         required = required_verdicts[family]
         count = sum(row["verdicts"][family] == required for row in rows)
         line = f"- {FAMILY_LABELS[family]}: {count}/{total} {required}"
-        if family in BOUNDED_FAMILIES:
+        if family in bindings:
             unit = RECORD_CLAIMS[family][3]
-            fmt = UNIT_FORMATTERS[unit]
-            worst = min(
-                (
-                    r["values"][family]
-                    for r in rows
-                    if r["values"][family] is not None
-                ),
-                default=None,
-            )
-            line += f" (min {fmt(worst) if worst is not None else 'n/a'} {unit})"
+            binding = bindings[family]
+            minimum = fmt_value(binding[1], unit) if binding is not None else "n/a"
+            line += f" (min {minimum} {unit})"
         lines.append(line)
     lines.append("")
     overall = "PASS" if all(row["row_overall"] == "PASS" for row in rows) else "FAIL"
@@ -562,7 +554,7 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
         f" Signoff definition): {overall}.**"
     )
     lines.append("")
-    lines.append(write_margin_resolution_footnote(values["write-margin"]))
+    lines.append(write_margin_resolution_footnote(bindings["write-margin"]))
     lines.append("")
 
     return "\n".join(lines) + "\n"
