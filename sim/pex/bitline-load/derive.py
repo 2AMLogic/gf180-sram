@@ -108,8 +108,10 @@ def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
     return lines, access_devices, other_devices
 
 
-def neighbour_maps(lines: dict, access_devices: list, other_devices: list) -> tuple[dict, dict]:
+def neighbour_maps(lines: dict, line_of: dict, other_devices: list) -> tuple[dict, dict]:
     """Return the complement and column-select maps from one walk of the other devices.
+
+    line_of: {storage node: the bit line it reaches through its access device}.
 
     complement: {bit line: the other line of its column pair}. A cell's two
     storage nodes gate each other's inverter, and each reaches one bit line
@@ -121,10 +123,6 @@ def neighbour_maps(lines: dict, access_devices: list, other_devices: list) -> tu
 
     Raise SystemExit for lines that do not pair, then for lines that do not group.
     """
-    line_of = {}  # storage node -> its bit line
-    for d in access_devices:
-        s, dr = d["nets"]["s"], d["nets"]["d"]
-        line_of[dr if s in lines else s] = s if s in lines else dr
     pair = collections.defaultdict(set)
     gates = collections.defaultdict(set)
     for d in other_devices:
@@ -224,9 +222,22 @@ def cmd_load(a) -> int:
     if par.get("lateral_coupling") != "computed":
         sys.exit(f"derive: lateral coupling is {par.get('lateral_coupling')!r}, expected 'computed'")
 
+    # One decision per access device on which end is on the bit line: it maps
+    # the storage node at the other end and tallies that end's diffusion.
+    line_of = {}  # storage node -> its bit line
+    storage = collections.Counter()
+    for d in access_devices:
+        nodes, p = d["nets"], d["params"]
+        if nodes["s"] in lines:
+            line_of[nodes["d"]] = nodes["s"]
+            storage[("D", p["ad_um2"], p["pd_um"])] += 1
+        else:
+            line_of[nodes["s"]] = nodes["d"]
+            storage[("S", p["as_um2"], p["ps_um"])] += 1
+
     # Which lines a line couples to decides how that coupling may enter a
     # deck: recorded here from the same run, not assumed.
-    pair, select = neighbour_maps(lines, access_devices, other_devices)
+    pair, select = neighbour_maps(lines, line_of, other_devices)
     to_pair = to_select = 0.0
     nets = []
     for name in sorted(lines, key=lambda n: measured[n]["net_id"]):
@@ -273,11 +284,6 @@ def cmd_load(a) -> int:
     by_side = {g[0]: g for g in geom}
     if len(geom) != 2 or set(by_side) != {"S", "D"}:
         sys.exit(f"derive: bit-line-side diffusion is not one geometry per terminal: {dict(geom)}")
-    storage = collections.Counter()
-    for d in access_devices:
-        p = d["params"]
-        far = ("D", p["ad_um2"], p["pd_um"]) if d["nets"]["s"] in lines else ("S", p["as_um2"], p["ps_um"])
-        storage[far] += 1
     s_side, d_side = by_side["S"], by_side["D"]
     far_of = {t[0]: t for t in storage}
     if len(storage) != 2 or set(far_of) != {"S", "D"}:
