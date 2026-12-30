@@ -4,9 +4,10 @@ through the script's own entry point (issues #725, #775 and #1195).
 
 Steps 2 and 3 of views/verify.sh run ``check_view()`` on each committed view:
 ``klt socket-check`` writes its JSON report into the scratch directory, the
-report's ``status`` is read once into a shell variable, and that value both
-decides the verdict and fills the FAIL line. The report itself stays in the
-scratch directory for the step 5 comparison with the committed macro report.
+report is read once, and its ``status`` both decides the verdict and fills the
+FAIL line; a PASS line counts the pins of the descriptor that was checked.
+The report itself stays in the scratch directory for the step 5 comparison
+with the committed macro report.
 The status used to be read into a ``.socket-check.status`` file by a Python
 one-liner with the report's path pasted into its source, so a scratch
 directory holding an apostrophe turned a passing report into a Python syntax

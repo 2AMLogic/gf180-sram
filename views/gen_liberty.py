@@ -550,16 +550,23 @@ def edge_result(
     return {"reasons": reasons} if reasons else parsed
 
 
-def clkq_result(row: list[str]) -> dict:
-    """One CLK-to-Q row as {rise, fall, multi} (each {ns, record}) or {reasons}:
-    the row's own cells, each behind its column title, that keep it from being
-    a clean PASS."""
-    _, words, _, _, arcs, multi, glitch, missing, unmeasured, verdict = row
+def verdict_reasons(verdict: str, words: str) -> list[str]:
+    """A new list of the reasons a timing row's verdict and words give against
+    it, to which its reader appends the deck's own counts."""
     reasons = []
     if verdict != "PASS":
         reasons.append(f"verdict {verdict}")
     if not words.startswith("PASS ("):
         reasons.append(f"words {words}")
+    return reasons
+
+
+def clkq_result(row: list[str]) -> dict:
+    """One CLK-to-Q row as {rise, fall, multi} (each {ns, record}) or {reasons}:
+    the row's own cells, each behind its column title, that keep it from being
+    a clean PASS."""
+    _, words, _, _, arcs, multi, glitch, missing, unmeasured, verdict = row
+    reasons = verdict_reasons(verdict, words)
     for title, value in (
         ("glitch arcs", glitch),
         ("missing arcs", missing),
@@ -584,11 +591,7 @@ def slew_result(row: list[str]) -> dict:
     being a clean PASS. The `ns` written is the span's maximum, the slowest
     paired edge."""
     _, words, _, _, _, _, paired, ambiguous, missing, unmeasured, verdict = row
-    reasons = []
-    if verdict != "PASS":
-        reasons.append(f"verdict {verdict}")
-    if not words.startswith("PASS ("):
-        reasons.append(f"words {words}")
+    reasons = verdict_reasons(verdict, words)
     if paired != "160/160":  # Five timed reads of all 32 Q bits.
         reasons.append(f"edges paired {paired}")
     for title, value in (
@@ -606,14 +609,10 @@ def slew_result(row: list[str]) -> dict:
     return edge_result(row, SLEW_HEAD, reasons, endpoint)
 
 
-def arc_title(deck: str) -> str:
-    """The title a deck's two bracket columns carry in its record."""
-    return D_ZERO_TITLE if deck == D_ZERO_DECK else ARC_TITLE[deck]
-
-
 def arc_head(deck: str) -> list[str]:
     """The header of a setup/hold deck's per-corner table."""
-    return ["Corner", "sweep", f"{arc_title(deck)}: T_su", f"{arc_title(deck)}: T_h"]
+    title = D_ZERO_TITLE if deck == D_ZERO_DECK else ARC_TITLE[deck]
+    return ["Corner", "sweep", f"{title}: T_su", f"{title}: T_h"]
 
 
 def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]]:
@@ -623,15 +622,14 @@ def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]
     _, sweep, su, hold = row
     if sweep != "complete":
         return [f"sweep {sweep}"], {}
+    _, _, setup_title, hold_title = arc_head(deck)
     reasons, values = [], {}
-    for kind, text in (("setup", su), ("hold", hold)):
-        title = f"{arc_title(deck)}: T_{'su' if kind == 'setup' else 'h'}"
+    for kind, marker, title, text in (
+        ("setup", "su", setup_title, su),
+        ("hold", "h", hold_title, hold),
+    ):
         m = _BRACKET.match(text)
-        if (
-            not m
-            or m.group("kind") != ("su" if kind == "setup" else "h")
-            or m.group("note")
-        ):
+        if not m or m.group("kind") != marker or m.group("note"):
             reasons.append(f"{title} {text}")
             continue
         if not Decimal(m.group("open")) < Decimal(m.group("closed")):

@@ -102,8 +102,8 @@ from record_markdown import (  # noqa: E402
     pulse_result_rows,
 )
 from pulse import CLK_HIGH_GRID, CLK_LOW_GRID, DUT_INCLUDE  # noqa: E402
-from pulse import LOADS as _PULSE_LOADS  # noqa: E402
-from pulse import PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
+from pulse import LOADS, PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
+from pulse import parse_report as parse_variant_report  # noqa: E402
 from smoke import FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -130,9 +130,8 @@ PAIRS = {
 # pair, not a bound: at the layout-derived load it fails at `ss/2.970V/125C`.
 ENVELOPE = "h08_l06"
 
-# Bit-line load -> file-name suffix (pulse.LOADS) and the min-clock-pulse
-# record whose Result table states each corner's minimum pair at that load.
-LOADS = dict(_PULSE_LOADS)
+# Bit-line load (`pulse.LOADS`) -> the min-clock-pulse record whose Result
+# table states each corner's minimum pair at that load.
 PULSE_RECORDS = {
     "20ff": PULSE_RECORD,
     "layout": PULSE_RECORD_LAYOUT,
@@ -415,13 +414,9 @@ def parse_report(report) -> tuple[str, str, dict]:
     """(variant_tag, load, decoded report) of a report path or an already
     decoded report. The variant and load come from its netlist path: the load
     is the deck's `_blload` suffix (`LOADS`). A path is read once, so a
-    command's verdicts and label come from one snapshot of the file."""
-    rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
-    m = REPORT_TAG.search(rep.get("netlist", {}).get("path", ""))
-    if not m:
-        raise ValueError(f"report is not a clk-pattern variant: {rep.get('netlist')}")
-    load = next(k for k, s in LOADS.items() if s == (m.group(2) or ""))
-    return m.group(1), load, rep
+    command's verdicts and label come from one snapshot of the file. The
+    reading is `pulse.parse_report`'s, matched against this bench's names."""
+    return parse_variant_report(report, netlist_name=REPORT_TAG, bench="clk-pattern")
 
 
 def grade_corners(tag: str, load: str, rep: dict) -> dict:

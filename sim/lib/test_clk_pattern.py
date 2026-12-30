@@ -247,7 +247,7 @@ class GenKltTest(unittest.TestCase):
     def test_gen_all_reproduces_the_committed_files_from_one_read_per_run(self):
         for load, count in (("20ff", 12), ("layout", 8)):
             with self.subTest(load=load), tempfile.TemporaryDirectory() as tmp:
-                out = Path(tmp)
+                out = Path(tmp).resolve()
                 record = pattern.PULSE_RECORDS[load]
                 for _ in range(2):  # regeneration in place must also be byte-identical
                     with (
@@ -269,7 +269,12 @@ class GenKltTest(unittest.TestCase):
                         self.assertEqual(path.read_bytes(), (pattern.HERE / rel).read_bytes(), str(rel))
                 for tag in pattern.tags(load):
                     path = out / "requests" / f"clkpat_{tag}{pattern.LOADS[load]}.json"
-                    self.assertEqual(json.loads(path.read_text()), pattern.request(tag, load))
+                    request = json.loads(path.read_text())
+                    self.assertEqual(request, pattern.request(tag, load))
+                    deck = (path.parent / request["netlist"]).resolve()
+                    self.assertIn(deck, written)
+                    report = {"netlist": {"path": str(deck)}}
+                    self.assertEqual(pattern.parse_report(report), (tag, load, report))
 
     def test_bad_width_table_fails_before_writing_outputs(self):
         text = (REPO / pattern.PULSE_RECORDS["20ff"]).read_text()
@@ -688,6 +693,13 @@ class GraderTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04_blload PASS wlen_min=2.500ns", out)
         self.assertIn("at the layout load (0 FAIL, 26 OPEN, MISSING or UNSTATED)", out)
+
+    def test_a_report_of_the_pulse_sweep_is_refused(self):
+        """The shared reader (#1633) matches only this bench's netlist names
+        and names this bench when it refuses a report."""
+        rep = {"netlist": {"path": "x/tb_min_clk_h10_l10.klt.spice"}, "corners": []}
+        with self.assertRaisesRegex(ValueError, "^report is not a clk-pattern variant: "):
+            pattern.parse_report(rep)
 
     def test_fold_pairs_reports_an_unstated_corner(self):
         rows = [(report_label(p, v, t), ">= 14 ns", "", "4 ns", "") for p, v, t in matrix_keys()]

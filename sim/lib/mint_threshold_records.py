@@ -48,19 +48,15 @@ def run_yield_threshold(stem, yield_dir, klt="klt"):
     `sim/README.md` "Provenance hygiene" pins for `klt yield`). Returns the
     parsed JSON report and the verbatim text."""
     rel = Path("..") / "samples" / f"{stem}.json"
-    json_run = subprocess.run(
-        [klt, "yield-threshold", str(rel), "--format", "json"],
-        cwd=yield_dir,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    text_run = subprocess.run(
-        [klt, "yield-threshold", str(rel)],
-        cwd=yield_dir,
-        check=False,
-        capture_output=True,
-        text=True,
+    json_run, text_run = (
+        subprocess.run(
+            [klt, "yield-threshold", str(rel), *format_args],
+            cwd=yield_dir,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        for format_args in (["--format", "json"], [])
     )
     if json_run.returncode != 0 or text_run.returncode != 0:
         raise RuntimeError(
