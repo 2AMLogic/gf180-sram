@@ -164,8 +164,7 @@ def find_crossings(pts1: Curve, h_values: list[float]) -> list[float]:
         if prev_h == 0:
             raw_crossings.append(prev_x)
         elif (prev_h > 0) != (cur_h > 0):
-            denom = cur_h - prev_h
-            frac = -prev_h / denom if denom != 0 else 0.0
+            frac = -prev_h / (cur_h - prev_h)
             raw_crossings.append(prev_x + frac * (cur_x - prev_x))
     if h_values[-1] == 0:
         raw_crossings.append(pts1[-1][0])
@@ -284,12 +283,8 @@ def snm(pts1: Curve, pts2: Curve | None = None) -> tuple[float, float]:
     # and the crossing nearest their midpoint as the metastable point --
     # the two lobes of interest are still bounded by the true extremes.
     x_lo, x_hi = crossings[0], crossings[-1]
-    interior = crossings[1:-1]
-    x_mid = (
-        min(interior, key=lambda c: abs(c - (x_lo + x_hi) / 2))
-        if interior
-        else (x_lo + x_hi) / 2
-    )
+    midpoint = (x_lo + x_hi) / 2
+    x_mid = min(crossings[1:-1], key=lambda c: abs(c - midpoint))
 
     def max_gap(x_start: float, x_end: float) -> float:
         # Seevinck et al. 1987's construction, in the frame rotated 45 degrees

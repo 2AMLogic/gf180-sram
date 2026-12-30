@@ -95,10 +95,6 @@ SPEC_LIMITS_SOURCE = (
 )
 
 
-def _rel(path: Path, repo_root: Path = REPO_ROOT) -> str:
-    return str(Path(path).resolve().relative_to(Path(repo_root).resolve()))
-
-
 # --------------------------------------------------------------------------
 # Monte Carlo records
 # --------------------------------------------------------------------------
@@ -530,6 +526,11 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
             "nc_n_errored": counts.get("nc", (0, 0))[1],
         })
 
+    resolved_root = root.resolve()
+
+    def relative_path(path: Path) -> str:
+        return str(path.resolve().relative_to(resolved_root))
+
     summary = {
         "record_id": rid,
         "experiment": Path(exp_dir).name,
@@ -544,10 +545,10 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
             "spiceinit_sha256": meta.get("spiceinit_sha256"),
         },
         "corners": per_corner_summary,
-        "samples_path": _rel(samples_path, root),
-        "json_report_path": _rel(json_report_path, root),
-        "text_report_path": _rel(text_report_path, root),
-        "raw_logs_dir": _rel(logs_dir, root),
+        "samples_path": relative_path(samples_path),
+        "json_report_path": relative_path(json_report_path),
+        "text_report_path": relative_path(text_report_path),
+        "raw_logs_dir": relative_path(logs_dir),
         "nc_infra_draws": [
             {"id": f.get("id"), "reason": f.get("reason")} for f in infra_accounted
         ],
