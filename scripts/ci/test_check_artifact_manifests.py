@@ -6,6 +6,7 @@ Never contacts a broker.
 """
 
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -80,6 +81,42 @@ class HashTests(unittest.TestCase):
                 with self.subTest(fn=fn.__name__):
                     with self.assertRaises(FileNotFoundError):
                         fn(missing)
+
+
+class TrackedBlobsTests(unittest.TestCase):
+    def test_ordered_candidates_in_both_listing_modes(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = Repo(t)
+            for rel in ("a-copy", "b-copy", "deleted", "parent/child", "now-directory",
+                        "live-link", "dangling-link", "manifests/artifacts/excluded"):
+                r.track(rel, BLOB)
+            (r.root / "deleted").unlink()
+            (r.root / "parent/child").unlink()
+            (r.root / "parent").rmdir()
+            (r.root / "parent").write_bytes(b"")
+            (r.root / "now-directory").unlink()
+            (r.root / "now-directory").mkdir()
+            for link, target in (("live-link", "a-copy"), ("dangling-link", "deleted")):
+                (r.root / link).unlink()
+                (r.root / link).symlink_to(target)
+            (r.root / ".git/info/exclude").write_text("ignored\n")
+            (r.root / "ignored").write_bytes(BLOB)
+            (r.root / "untracked").write_bytes(BLOB)
+
+            self.assertEqual(list(chk.tracked_blobs(r.root).items()),
+                             [(len(BLOB), ["a-copy", "b-copy"])])
+            self.assertEqual(list(chk.tracked_blobs(r.root, untracked=True).items()),
+                             [(0, ["parent"]), (len(BLOB), ["untracked", "a-copy", "b-copy"])])
+
+    def test_metadata_io_error_propagates(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = Repo(t)
+            r.track("candidate", BLOB)
+            error = OSError(errno.EIO, "I/O error")
+            with mock.patch.object(Path, "lstat", side_effect=error):
+                with self.assertRaises(OSError) as raised:
+                    chk.tracked_blobs(r.root)
+            self.assertIs(raised.exception, error)
 
 
 class CheckTests(unittest.TestCase):
