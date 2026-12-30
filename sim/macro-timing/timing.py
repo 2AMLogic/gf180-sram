@@ -104,7 +104,6 @@ from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
 from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
 from smoke import (  # noqa: E402
     CLK_HIGH,
-    FIRST_EDGE,
     M32,
     PERIOD,
     SAMPLE,
