@@ -457,7 +457,7 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
                           f"lies on the pin's PORT rectangle")
             continue
         access[how] += 1
-        summary["signal_pins_on_a_routed_net"] += 1
+    summary["signal_pins_on_a_routed_net"] = access.total()
     summary["signal_pin_access"] = dict(sorted(access.items()))
 
     # -- both required supply straps reached by the grid -------------------
