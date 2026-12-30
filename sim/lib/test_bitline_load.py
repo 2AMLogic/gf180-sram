@@ -712,6 +712,33 @@ class DeriveLoadTest(unittest.TestCase):
             self.assertFalse(load.exists())
             self.assertFalse(slim.exists())
 
+    def test_a_supply_name_on_a_bit_line_is_refused(self):
+        rep, lines = pex_report()
+        for d in rep["devices"]:
+            d["nets"] = {t: "VDD" if net == lines[3] else net for t, net in d["nets"].items()}
+        # The label moved off the rail, so the scoped pass no longer has the rail.
+        nets = [n for n in rep["parasitics"]["nets"] if n["net"] != "VDD"]
+        for n in nets:
+            n["coupled"] = [
+                {**c, "net": "VDD" if c["net"] == lines[3] else c["net"]} for c in n["coupled"] if c["net"] != "VDD"
+            ]
+            if n["net"] == lines[3]:
+                n["net"] = "VDD"
+        rep["parasitics"]["nets"] = nets
+        with tempfile.TemporaryDirectory() as d:
+            raw, request, load, slim = (Path(d) / f"{name}.json" for name in ("raw", "request", "load", "slim"))
+            raw.write_text(json.dumps(rep))
+            for args in (
+                ["request", str(raw), "--gds", "a.gds", "--netlist-out", "a.spice", "-o", str(request)],
+                ["load", str(raw), "--report", "report.json", "-o", str(load), "--slim-out", str(slim)],
+            ):
+                with self.assertRaises(SystemExit) as error:
+                    derive.main(args)
+                self.assertEqual(str(error.exception), "derive: supply names on bit lines: VDD")
+            self.assertFalse(request.exists())
+            self.assertFalse(load.exists())
+            self.assertFalse(slim.exists())
+
     def test_per_net_sum_and_the_deck_value(self):
         rep, lines = pex_report()
         doc = derive_load(rep)

@@ -78,7 +78,8 @@ def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
 
     Each bit line maps to a list of (terminal, area_um2, perimeter_um) tuples.
     Raise SystemExit unless exactly BITLINES nets have ROWS access devices each
-    and every other access-device net has one.
+    and every other access-device net has one, or if a bit line carries a
+    supply name.
     """
     devices = report.get("devices")
     if not devices:
@@ -101,6 +102,9 @@ def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
             f"derive: expected {BITLINES} nets with {ROWS} access devices each and every other "
             f"access-device net to be a storage node (1 device); got {dict(by_count)}"
         )
+    mislabeled = [n for n in SUPPLIES if n in lines]
+    if mislabeled:
+        sys.exit(f"derive: supply names on bit lines: {', '.join(mislabeled)}")
     return lines, access_devices, other_devices
 
 
