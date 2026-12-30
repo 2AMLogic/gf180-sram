@@ -13,6 +13,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **PR #1504**: Stop scanning signal pin routes after a wire landing
 - **PR #1503**: Collect provenance finding keys directly and drop the unused value map
 - **PR #1497**: Keep antenna pin probes with their routing-layer region
 - **PR #1493**: Derive clock-pattern width probes from active operations
@@ -21,7 +22,6 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1482**: refactor: use census mode for bit-line net discovery
 - **PR #1477**: refactor: reuse the periphery router's immutable terminal sets
 - **PR #1490**: refactor: bind signoff voltage and time formatters to str.format
-- **PR #1486**: docs: Guide document maintenance update
 - **PR #1473**: refactor: drop unused units from far-cell result keys
 - **PR #1488**: Read each macro timing report’s netlist identity once
 - **PR #1468**: refactor: validate each Liberty capacitance header once
@@ -30,6 +30,23 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1471**: refactor: fold macro timing sweeps in one traversal
 - **PR #1469**: Reuse the stored write-margin record ID for the delta
 - **PR #1470**: refactor: compare macro report fields using dictionary key views
+- **Issue #1494** (closed): Stop scanning signal pin routes once a wire reaches the pin
+- **Issue #1495** (closed): Collect provenance finding keys directly and drop the unused value map
+- **Issue #1458** (closed): Keep antenna pin probes with their routing-layer region
+- **Issue #1481** (closed): Remove SPICE card construction from clock-pattern grading
+- **Issue #1483** (closed): Use one OpenSTA Tcl formatter for setup and hold constraints
+- **Issue #1459** (closed): Share the in-cycle crossing formatter in macro smoke probes
+- **Issue #1463** (closed): Use census mode for bit-line net discovery
+- **Issue #1461** (closed): Reuse the periphery router’s immutable terminal sets
+- **Issue #1484** (closed): Simplify signoff voltage and time formatters with bound str.format methods
+- **Issue #1452** (closed): Drop unused unit labels from far-cell result key lists
+- **Issue #1480** (closed): Read each macro timing report’s netlist identity once
+- **Issue #1448** (closed): Validate each Liberty capacitance header once
+- **Issue #1478** (closed): Use vdd_fraction directly for CLK and retire the single-use half_vdd wrapper
+- **Issue #1439** (closed): Use direct terminal lookups for bit-line diffusion geometry
+- **Issue #1455** (closed): Fold macro timing sweeps without rewalking the sorted offsets
+- **Issue #1454** (closed): Reuse the stored write-margin record ID for the delta
+- **Issue #1453** (closed): Use dictionary key views for the macro report field union
 - **PR #1466**: refactor: index source labels during macro layout import
 - **PR #1464**: refactor: grade clock-pattern wordline widths in one pass
 - **PR #1465**: refactor: build the evidence checker's tracked path set in tracked_files()
