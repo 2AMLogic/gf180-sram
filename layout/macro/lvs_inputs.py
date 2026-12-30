@@ -93,12 +93,9 @@ def read(path: str) -> kdb.Layout:
     return ly
 
 
-def texts(cell: kdb.Cell, layer_index: int) -> list[str]:
-    return sorted(s.text.string for s in cell.shapes(layer_index).each() if s.is_text())
-
-
 def all_texts(ly: kdb.Layout, cell: kdb.Cell) -> list[str]:
-    return sorted(t for li in ly.layer_indexes() for t in texts(cell, li))
+    return sorted(s.text.string for li in ly.layer_indexes()
+                  for s in cell.shapes(li).each(kdb.Shapes.STexts))
 
 
 def assert_leaf_identical(macro: kdb.Layout, bitcell: kdb.Layout) -> None:
