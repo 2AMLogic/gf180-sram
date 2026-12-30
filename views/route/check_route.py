@@ -57,6 +57,7 @@ import re
 import sys
 from collections import Counter
 from decimal import Decimal
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -65,6 +66,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 
 from design import check_macro_pins  # noqa: E402
 from lef_syntax import LefError, parse_lef  # noqa: E402
+from scripts.check_artifact_manifests import sha256_of  # noqa: E402
 
 INSTANCE = "u_sram"
 LEF = "views/sram_256x32.lef"
@@ -587,11 +589,7 @@ def check_drc(drc: dict, summary: dict) -> list[str]:
 
 
 def sha256(path: str) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return sha256_of(Path(path))
 
 
 def check_record(record: dict, root: str, drc: dict | None = None,
