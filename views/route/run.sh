@@ -104,20 +104,15 @@ uv run --with klayout python3 "$D/lateral_clearance.py" "$RUN/$TOP.gds" > "$WORK
 hr "4. the run record"
 python3 - "$D" "$TOP" "$RUN" "$KLT_RELEASE" "$WORK/lateral.json" \
   "$(elapsed "$t0" "$t1")" "$(elapsed "$t2" "$t3")" <<'EOF'
-import hashlib
 import json
 import sys
 
 # The checker's own list, so the record cannot lack an entry step 5
 # requires. run.sh has cd'd to the repository root, which is where
 # python3 - resolves in-tree modules.
-from views.route.check_route import RECORD_FILES
+from views.route.check_route import RECORD_FILES, sha256
 
 d, top, run, klt_release, lateral, route_s, drc_s = sys.argv[1:]
-
-
-def sha256(path):
-    return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 
 report = json.load(open(f"{d}/reports/{top}.place-and-route.json"))
