@@ -211,15 +211,18 @@ def _sense_when(i):
     return f"v(xdut.s_en)={HALF_VDD:g} RISE={rise_ordinal(i, 's_en')}"
 
 
-def measurements(leg):
+def measurements(leg, *, include_q=True):
     """The `.meas` list of one leg's request (the module docstring lists it);
-    the two legs differ only in the net the three gate cards read."""
+    the two legs differ only in the net the three gate cards read.
+    `include_q=False` leaves out the Q-bit cards, which the grader's word
+    loop diagnoses itself."""
     meas = ap.charge_probes()
-    meas += q_probes(
-        (f"op{i}", smoke.edge(i) + smoke.SAMPLE)
-        for i, o in enumerate(smoke.OPS)
-        if o[6] is not None
-    )
+    if include_q:
+        meas += q_probes(
+            (f"op{i}", smoke.edge(i) + smoke.SAMPLE)
+            for i, o in enumerate(smoke.OPS)
+            if o[6] is not None
+        )
 
     tag = READS[0][1]
     i0 = ap.op_index(READ_LABEL[tag])
@@ -488,16 +491,12 @@ def grade_leg(leg, report):
         if v is not None and level(v, vdd) != GATE_EXPECT[leg][when]:
             res["fail"].append(f"eqn_polarity: {name[4:]}={v:.4f} is not {GATE_EXPECT[leg][when]}")
 
-    expected = [m["name"] for m in measurements(leg) if not _is_q_probe(m["name"])]
+    expected = [m["name"] for m in measurements(leg, include_q=False)]
     missing = sorted(n for n in expected if vals.get(n) is None)
     if missing:
         res["open"].append("unmeasured: " + ", ".join(missing))
     res["status"] = "FAIL" if res["fail"] else "OPEN" if res["open"] else "PASS"
     return res
-
-
-def _is_q_probe(name):
-    return name.startswith("q") and "_op" in name
 
 
 def leg_lines(res):
