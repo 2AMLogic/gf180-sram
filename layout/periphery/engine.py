@@ -18,7 +18,7 @@ process. It lives here once now, unchanged in behaviour:
   (``Strip`` / ``layout_strip``: chains of single-finger devices between two
   supply rails),
 * the route / emit / GDS helpers (``add_bottom_pin``, ``route``,
-  ``emit_routes``, ``to_cell``) and the ``dff`` chain table
+  ``route_with_bumps``, ``emit_routes``, ``to_cell``) and the ``dff`` chain table
   (``dff_chains``),
 * the per-strip rail / implant / strap helpers the row generator
   contributed (``Plan`` / ``layout_cells`` / ``draw_plan`` / ``add_strap``).
@@ -43,6 +43,7 @@ import itertools
 import math
 import os
 import re
+import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -709,6 +710,27 @@ def route(ctx: Ctx, label: str) -> None:
     failed = r.route_all(nets)
     if failed:
         raise RuntimeError(f"{label}: unrouted nets: {failed}")
+
+
+def route_with_bumps(build, label: str, max_bump: int):
+    """Build and route at channel bump 0..``max_bump`` until one routes.
+
+    ``build(bump)`` returns ``(ctx, extra)``. Returns ``(ctx, extra, bump)``
+    for the first attempt that routes, logging each failed attempt to stderr;
+    re-raises the last routing error if none does. Errors raised by ``build``
+    itself are not retried. No geometry is emitted here.
+    """
+    last = None
+    for bump in range(max_bump + 1):
+        ctx, extra = build(bump)
+        try:
+            route(ctx, label)
+        except RuntimeError as exc:
+            last = exc
+            print(f"  {label}: chan_bump={bump}: {exc}", file=sys.stderr)
+            continue
+        return ctx, extra, bump
+    raise last
 
 
 def emit_routes(ctx: Ctx) -> None:

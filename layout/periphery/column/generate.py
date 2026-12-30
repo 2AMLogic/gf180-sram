@@ -160,7 +160,7 @@ from layout.periphery.engine import (  # noqa: E402
     emit_routes,
     layout_strip,
     load_devices,
-    route,
+    route_with_bumps,
     to_cell,
 )
 
@@ -339,21 +339,12 @@ def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
 
 def build_cell(layout: kdb.Layout, kind: str) -> tuple[kdb.Cell, float]:
     builder = build_precharge if kind == "precharge_slice" else build_io
-    last = None
-    for bump in range(MAX_BUMP + 1):
-        ctx, height = builder(bump)
-        try:
-            route(ctx, kind)
-        except RuntimeError as exc:
-            last = exc
-            print(f"  {kind}: chan_bump={bump}: {exc}", file=sys.stderr)
-            continue
-        emit_routes(ctx)
-        cell = to_cell(layout, kind, ctx)
-        bb = cell.dbbox()
-        print(f"{kind}: {bb.width():.3f} x {bb.height():.3f} um (channel bump {bump})")
-        return cell, height
-    raise last
+    ctx, height, bump = route_with_bumps(builder, kind, MAX_BUMP)
+    emit_routes(ctx)
+    cell = to_cell(layout, kind, ctx)
+    bb = cell.dbbox()
+    print(f"{kind}: {bb.width():.3f} x {bb.height():.3f} um (channel bump {bump})")
+    return cell, height
 
 
 def make_band(layout: kdb.Layout, slice_cell: kdb.Cell, name: str) -> kdb.Cell:
