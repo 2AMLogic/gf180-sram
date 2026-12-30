@@ -30,7 +30,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "== pass 1: connectivity only, to name the bit-line nets"
-klt extract --deck gf180mcu --format json "$GDS" -o "$WORK/macro-flat.spice" \
+klt extract --deck gf180mcu --format json "$GDS" --no-netlist \
   > "$WORK/plain-raw.json"
 $DERIVE request "$WORK/plain-raw.json" --gds "$ROOT/$GDS" \
   --netlist-out "$WORK/macro-bitlines.pex.spice" -o "$WORK/extract-request.json"
