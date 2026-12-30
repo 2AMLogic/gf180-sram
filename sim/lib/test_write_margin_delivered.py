@@ -107,8 +107,9 @@ class Generated(unittest.TestCase):
                 with self.subTest(trial=trial):
                     low_source, low_terminal, _ = components[f"Rl{trial}"].split()
                     high_source, high_terminal, _ = components[f"Rh{trial}"].split()
+                    drive = f"max(v({low}), {wm.FLOORS[j]}*v(VDD))" if j else f"v({low})"
                     self.assertIn(
-                        f"v(VDD)*v(pb) + (1-v(pb))*max(v({low}),",
+                        f"V='v(VDD)*v(pb) + (1-v(pb))*{drive}'",
                         components[f"Bl{trial}"],
                     )
                     self.assertEqual(components[f"Bl{trial}"].split()[0], low_source)
@@ -148,6 +149,19 @@ class CaseRules(unittest.TestCase):
 
     def test_only_the_actual_waveform_writing_is_open(self):
         self.assertEqual(grade(values(1, vmin=0.001))["status"], wm.OPEN)
+
+    def test_undershoot_alone_resolves_no_headroom(self):
+        for d in (0, 1):
+            with self.subTest(data=d):
+                got = grade(values(1, vmin=-0.001, d=d), d)
+                self.assertEqual((got["status"], got["headroom"]), (wm.OPEN, 0.0))
+
+    def test_actual_waveform_fail_survives_an_absent_crossing(self):
+        for d in (0, 1):
+            with self.subTest(data=d):
+                absent = {f"farrise1d{d}": None, f"farfall1d{d}": None}
+                self.assertEqual(grade(values(0, d=d) | absent, d)["status"], wm.FAIL)
+                self.assertEqual(grade(values(5, d=d) | absent, d)["status"], wm.OPEN)
 
     def test_non_monotonic_ladder_is_open(self):
         v = values(3)
@@ -199,7 +213,8 @@ class ReportRules(unittest.TestCase):
         sha = wm.MODEL_SHA256["f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"]
         closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
                    for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
-        env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure, "models_lib_sha256": sha}
+        env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure, "models_lib_sha256": sha,
+               "request_identity": wm.request_identity(wm.committed_request(deck))}
         good = {"corner_id": "ss/2.970V/125C", "process": "ss", "supply_v": {"vvdd": 2.97},
                 "temperature_c": 125, "status": "error",
                 "process_sections": ["ss"], "process_section_lib_sha256": [sha]}
@@ -218,6 +233,68 @@ class ReportRules(unittest.TestCase):
                 with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, field):
                     fold(bad)
 
+    def test_unreached_crossing_does_not_hide_a_wrong_word(self):
+        start = {i: s for i, _, s, _ in wm.wp.write_windows(8, 4)}
+        data = {}
+        for i, op in enumerate(wm.OPS):
+            if op[6] is not None:
+                data |= {f"q{b}_op{i}": VDD * (op[6] >> b & 1) for b in range(32)}
+        for case in wm.cases():
+            data |= values(6, d=case.data, key=case.key, start=start[case.op])
+        absent = f"farrise{next(wm.cases()).key}"
+        data[absent] = None
+        message = f"measurement '{absent}' produced no value -- ngspice reported: out of interval -- the analysis completed"
+        diagnostic = {"severity": "error", "code": "measurement", "message": message}
+
+        def row(samples, **changed):
+            corner = {"status": "error", "engine_exit_code": 0, "engine_killed_by_signal": None,
+                      "supply_v": {"vvdd": VDD}, "diagnostics": [diagnostic],
+                      "measurements": [{"name": k, "value": v, "status": "error" if v is None else "pass"}
+                                       for k, v in samples.items()]}
+            return wm.grade(corner | changed, 8, 4)["status"]
+
+        wrong = data | {"q0_op3": VDD - data["q0_op3"]}
+        self.assertEqual(row(data), wm.OPEN)
+        self.assertEqual(row(wrong), wm.FAIL)
+        # an invalid or unfinished solve credits nothing, wrong word or not
+        other = {"severity": "error", "code": "convergence", "message": "timestep too small"}
+        for changed in ({"engine_exit_code": 1}, {"engine_exit_code": None},
+                        {"engine_killed_by_signal": 9}, {"diagnostics": [diagnostic, other]}):
+            with self.subTest(changed=changed):
+                self.assertEqual(row(wrong, **changed), wm.OPEN)
+        self.assertEqual(row(wrong | {"vdd_v": None}), wm.OPEN)
+
+    def test_request_identity_matches_klt(self):
+        """Request and digest from a `klt sim` report (0.10.17.dev469)."""
+        req = {"netlist": "t.spice", "engine": "ngspice",
+               "corners": {"supply_v": {"vvdd": [1.0]}, "temperature_c": [25]},
+               "analysis": {"kind": "tran", "args": "0.1n 10n"},
+               "measurements": [
+                   {"name": "ok", "unit": "V", "spice": ".meas tran ok FIND v(a) AT=5n"},
+                   {"name": "farrise", "unit": "s",
+                    "spice": ".meas tran farrise WHEN v(a)=2 RISE=1 FROM=0n TO=10n"}]}
+        self.assertEqual(wm.request_identity(req),
+                         "sha256:c8953ee18c30565760e15592f6da961d17d08f05bf47c4fd12ee49c78988d244")
+
+    def test_fold_refuses_a_measurement_moved_to_another_node(self):
+        deck = wm.deck_name("h10_l06")
+        closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
+                   for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
+        redirected = wm.committed_request(deck)
+        meas = {m["name"]: m for m in redirected["measurements"]}
+        key = next(wm.cases()).key
+        moved = meas[f"end{key}f1"]["spice"].replace(f"v(s{key}f1)", f"v(s{key}f0)")
+        self.assertNotEqual(moved, meas[f"end{key}f1"]["spice"])
+        meas[f"end{key}f1"]["spice"] = moved
+        for identity in (wm.request_identity(redirected), None):
+            env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure,
+                   "request_identity": identity}
+            with self.subTest(identity=identity), tempfile.TemporaryDirectory() as work:
+                path = Path(work) / "report.json"
+                path.write_text(json.dumps({"netlist": {"path": deck}, "environment": env, "corners": []}))
+                with self.assertRaisesRegex(ValueError, "request_identity"):
+                    wm.fold([path])
+
     def test_published_headroom_is_rounded_down(self):
         case = {"headroom": 1.633772044, "floor": 0.55, "vmin": 0.0, "width": 1.0, "peak": 3.0}
         row = {"pair": (10, 6), "status": wm.PASS, "why": "", "cases": {"1d0": case}}
@@ -227,7 +304,8 @@ class ReportRules(unittest.TestCase):
         deck = wm.deck_name("h08_l04")
         closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
                    for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
-        env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure}
+        env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure,
+               "request_identity": wm.request_identity(wm.committed_request(deck))}
         model = {"models_lib_sha256": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"}
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "report.json"

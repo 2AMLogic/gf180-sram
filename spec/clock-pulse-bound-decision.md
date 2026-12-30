@@ -246,7 +246,8 @@ resistors and preserves both physical bit-line-to-gate connections.
 - **Metric.** Headroom is the highest floor on the low bit line at which the
   cell still writes minus the lowest level that line actually reaches. Floors
   rise from 0 to 0.20 × VDD in steps of 0.10 × VDD, then to 0.65 × VDD in
-  steps of 0.025 × VDD. The ladder gives a lower bound by degrading the low
+  steps of 0.025 × VDD. The floor-0 trial takes the actual waveform, unclipped
+  (it can undershoot ground), and alone decides a failed write. The ladder gives a lower bound by degrading the low
   level only, with timing preserved.
 - **Limits.** The bench covers nominal devices and uniform clocks. The write
   driver discharges lumped bit-line capacitance in the schematic reduced-array

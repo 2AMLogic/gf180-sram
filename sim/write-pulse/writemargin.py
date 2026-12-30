@@ -17,7 +17,8 @@ layout-derived bit-line load) plus observers that do not load the DUT:
   series resistance. No load is added to the row. Each test cell has its own
   series resistors, so the floor trials are electrically independent.
 
-On each test cell the low bit line is max(actual bit line, floor x VDD). The
+On each test cell the low bit line is the actual bit line, unclipped, on the
+first trial (floor 0) and max(actual bit line, floor x VDD) on the others. The
 floor ladder brackets the write-trip level under the delivered row drive and
 bit-line timing:
 
@@ -26,12 +27,17 @@ bit-line timing:
 
 It is a lower bound, quantised by the ladder. PASS needs matching readback and
 positive headroom for each sampled old-to-new data combination. A test cell that does
-not flip with no floor is FAIL. Anything incomplete, a non-monotonic ladder or
-a failed preset is OPEN.
+not flip on the unclipped trial is FAIL, with or without a measured wordline
+crossing. Anything incomplete, a non-monotonic ladder or a failed preset is OPEN.
+
+A report is graded only if its `request_identity` is that of the committed
+request. A corner whose transient completed, with only far-cell wordline
+crossings unreached, is still graded, so a measured FAIL is not lost.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -47,7 +53,8 @@ ROW_DUT = "wl_row_64.r15.ported.spice"
 ROW_SRC = HERE.parent / "wordline-rc" / "dut" / ROW_DUT
 PASS, FAIL, OPEN = wp.PASS, wp.FAIL, wp.OPEN
 
-# floor on the low bit line, as a fraction of VDD (0 = the actual waveform)
+# floor on the low bit line, as a fraction of VDD (0 = the actual waveform,
+# unclipped: it can undershoot ground)
 FLOORS = (0.0, 0.1) + tuple(round(0.2 + 0.025 * i, 3) for i in range(19))
 RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
 FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
@@ -138,8 +145,9 @@ def fixture(high: float, low: float) -> list[str]:
             c = f"{key}f{j}"
             low_node, high_node = f"lr{c}", f"hr{c}"
             bl, blb = (low_node, high_node) if case.data == 0 else (high_node, low_node)
+            drive = f"max(v({lo}), {floor}*v(VDD))" if floor else f"v({lo})"
             out += [
-                f"Bl{c} l{c} 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v({lo}), {floor}*v(VDD))'",
+                f"Bl{c} l{c} 0 V='v(VDD)*v(pb) + (1-v(pb))*{drive}'",
                 f"Rl{c} l{c} {low_node} {RBL}",
                 f"Rh{c} bh{key} {high_node} {RBL}",
                 f"Xc{c} {bl} {blb} wlc{key} wlcb{key} VDD 0 {SPLIT}",
@@ -238,11 +246,12 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
            "width": None, "peak": v.get(f"farpk{key}")}
     if vdd is None or vmin is None:
         return out | {"why": "missing measurement"}
+    # the unclipped trial is a demonstrated write failure whatever else is missing
+    if ladder[0] is False:
+        return out | {"status": FAIL, "why": "test cell not written by the actual waveforms"}
     if rise is None or fall is None or not (start / 1e9 <= rise < fall < end / 1e9):
         return out | {"why": "no complete far-cell wordline pulse in the cycle"}
     out["width"] = (fall - rise) * 1e9
-    if ladder[0] is False:
-        return out | {"status": FAIL, "why": "test cell not written by the actual waveforms"}
     if vmin >= 0.5 * vdd:
         return out | {"why": "chosen bit line never went low"}
     if None in ladder:
@@ -251,17 +260,36 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
     if any(ladder[passed:]):
         return out | {"why": "floor ladder is not monotonic"}
     floor = FLOORS[passed - 1]
-    headroom = floor * vdd - vmin
+    # only the unclipped trial writing resolves no headroom, even if it undershoots
+    headroom = floor * vdd - vmin if passed > 1 else 0.0
     out |= {"floor": floor, "headroom": headroom}
     if headroom <= 0:
         return out | {"why": "positive headroom not resolved by the ladder"}
     return out | {"status": PASS}
 
 
+def only_crossings_unreached(corner: dict) -> bool:
+    """True for an `error` corner whose transient completed and whose only errors
+    are far-cell wordline crossings that ngspice reported as never reached."""
+    if corner.get("status") != "error" or corner.get("engine_exit_code") != 0:
+        return False
+    if corner.get("engine_killed_by_signal") is not None:
+        return False
+    crossings = {f"far{edge}{case.key}" for case in cases() for edge in ("rise", "fall")}
+    bad = [m for m in corner.get("measurements") or [] if m.get("status") == "error"]
+    if not bad or any(m.get("name") not in crossings or m.get("value") is not None for m in bad):
+        return False
+    heads = tuple(f"measurement '{m['name']}' produced no value -- ngspice reported: out of interval " for m in bad)
+    return all(
+        d.get("code") == "measurement" and str(d.get("message")).startswith(heads)
+        for d in corner.get("diagnostics") or [] if d.get("severity") == "error"
+    )
+
+
 def grade(corner: dict, high: float, low: float) -> dict:
     """Grade a corner/clock row on its readback and every sampled transition."""
     klt_status = corner.get("status", "?")
-    if klt_status != "pass":
+    if klt_status != "pass" and not only_crossings_unreached(corner):
         return {"status": OPEN, "why": f"klt status {klt_status}", "cases": {}, "klt_status": klt_status}
     values = measurement_values(corner)
     windows = {i: (s, e) for i, _, s, e in wp.write_windows(high, low)}
@@ -275,8 +303,31 @@ def grade(corner: dict, high: float, low: float) -> dict:
     return {"status": status, "why": why, "cases": res, "klt_status": klt_status}
 
 
+def request_identity(req: dict) -> str:
+    """`environment.request_identity` as `klt sim` computes it: the request
+    without its corner grid and dispatch keys. Kept here so that grading does
+    not need klt installed; the committed requests use no templates."""
+    normal = {k: v for k, v in req.items() if k not in ("corners", "exclude", "backend", "remote", "batch")}
+    options = dict(normal.pop("options", None) or {})
+    options.pop("require_pdk_match", None)
+    if options:
+        normal["options"] = options
+    if "measurements" in normal:
+        normal["measurements"] = [{k: v for k, v in m.items() if k != "on_unreached"} for m in normal["measurements"]]
+    text = json.dumps(normal, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+
+def committed_request(deck: str) -> dict:
+    tag = deck.removeprefix("tb_wrmargin_").removesuffix(".klt.spice")
+    return json.loads((REQ_DIR / f"wrmargin_{tag}.json").read_text())
+
+
 def verify(report: dict, deck: str) -> None:
     wp.verify_netlist(report, deck, extra_includes=(ROW_DUT,))
+    # the netlist digests do not cover the `.meas` cards, which the request holds
+    if report["environment"].get("request_identity") != request_identity(committed_request(deck)):
+        raise ValueError(f"{deck}: missing or mismatched environment.request_identity for the committed request")
     revision = (HERE.parent / "lib" / "pdk_pin.txt").read_text().strip()
     if revision not in MODEL_SHA256:
         raise ValueError(f"{deck}: no model digest for pinned open_pdks {revision}")
@@ -291,8 +342,7 @@ def verify_sections(report: dict, deck: str, model_sha: str) -> None:
     One model file holds every process section, so its digest does not say
     which corner ran. A corner whose report does not record its sections and
     their library digests cannot be attributed, and the report is refused."""
-    tag = deck.removeprefix("tb_wrmargin_").removesuffix(".klt.spice")
-    units = json.loads((REQ_DIR / f"wrmargin_{tag}.json").read_text())["corners"]["units"]
+    units = committed_request(deck)["corners"]["units"]
     sections = {u["process"]["name"]: u["process"]["sections"] for u in units}
     for corner in report["corners"]:
         label = f"{deck}: {corner.get('corner_id')}"

@@ -86,7 +86,9 @@ The first write to each address has unknown prior data. In the masked write
 to A7 (op 5), the bench replays both bit 16 (1→1, BL67/BLB67) and bit 17
 (0→1, BL71/BLB71). Both observers start at 0 and both contribute to the row
 verdict and minimum headroom. The low-line floor advances in steps of 0.10 × VDD
-up to 0.20 × VDD, then in steps of 0.025 × VDD up to 0.65 × VDD.
+up to 0.20 × VDD, then in steps of 0.025 × VDD up to 0.65 × VDD. The first
+(floor 0) trial takes the actual low line unclipped, undershoot included; if
+it is the only trial that writes, no headroom is resolved and the case is OPEN.
 
 `writemargin.py check-klt` verifies the deck, DUT and extracted row hashes
 and checks `environment.models_lib_sha256` against the pinned open_pdks
@@ -94,9 +96,14 @@ and checks `environment.models_lib_sha256` against the pinned open_pdks
 grader also requires each corner's `process_sections` to equal the committed
 request's mapping, and `process_section_lib_sha256` to be the pinned digest. A
 report that lacks either (a `klt` too old to record them) is rejected.
-Published headroom is rounded down to 1 mV. With a complete far-cell wordline pulse and a valid
-preset, a zero-floor cell that settles back to its old state is a failed write,
-including when the DUT's low line stays above VDD/2.
+The netlist digests do not cover the `.meas` cards, so the report's
+`environment.request_identity` must also match the committed request.
+Published headroom is rounded down to 1 mV. With a valid preset, a zero-floor
+cell that settles back to its old state is a failed write, including when the
+DUT's low line stays above VDD/2 or a wordline crossing is absent. A corner
+that `klt` marks `error` only because far-cell wordline crossings were never
+reached (engine exit 0, no other error) is still graded, so a wrong readback
+word or a failed write stays FAIL. Any other `error` corner is OPEN.
 
 ```bash
 python3 sim/write-pulse/writemargin.py gen-klt

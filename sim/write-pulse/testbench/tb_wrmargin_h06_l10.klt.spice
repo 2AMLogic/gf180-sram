@@ -1170,7 +1170,7 @@ Vwin1d0 win1d0 0 PWL(0 0 21n 0 21.1n 1 36.9n 1 37n 0)
 Bwl1d0 wlc1d0 0 V='v(xma41.wl0__t120)*v(win1d0) + v(VDD)*v(pw)'
 Bwlb1d0 wlcb1d0 0 V='v(mfar41)*v(win1d0) + v(VDD)*v(pw)'
 Bh1d0 bh1d0 0 V='(1-v(pb))*v(xdut.blb19)'
-Bl1d0f0 l1d0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.0*v(VDD))'
+Bl1d0f0 l1d0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*v(xdut.bl19)'
 Rl1d0f0 l1d0f0 lr1d0f0 111.1
 Rh1d0f0 bh1d0 hr1d0f0 111.1
 Xc1d0f0 lr1d0f0 hr1d0f0 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
@@ -1280,7 +1280,7 @@ Vwin1d1 win1d1 0 PWL(0 0 21n 0 21.1n 1 36.9n 1 37n 0)
 Bwl1d1 wlc1d1 0 V='v(xma41.wl0__t120)*v(win1d1) + v(VDD)*v(pw)'
 Bwlb1d1 wlcb1d1 0 V='v(mfar41)*v(win1d1) + v(VDD)*v(pw)'
 Bh1d1 bh1d1 0 V='(1-v(pb))*v(xdut.bl3)'
-Bl1d1f0 l1d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.0*v(VDD))'
+Bl1d1f0 l1d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*v(xdut.blb3)'
 Rl1d1f0 l1d1f0 lr1d1f0 111.1
 Rh1d1f0 bh1d1 hr1d1f0 111.1
 Xc1d1f0 hr1d1f0 lr1d1f0 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
@@ -1390,7 +1390,7 @@ Vwin2d0 win2d0 0 PWL(0 0 37n 0 37.1n 1 52.9n 1 53n 0)
 Bwl2d0 wlc2d0 0 V='v(xma15.wl0__t120)*v(win2d0) + v(VDD)*v(pw)'
 Bwlb2d0 wlcb2d0 0 V='v(mfar15)*v(win2d0) + v(VDD)*v(pw)'
 Bh2d0 bh2d0 0 V='(1-v(pb))*v(xdut.blb0)'
-Bl2d0f0 l2d0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.0*v(VDD))'
+Bl2d0f0 l2d0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*v(xdut.bl0)'
 Rl2d0f0 l2d0f0 lr2d0f0 111.1
 Rh2d0f0 bh2d0 hr2d0f0 111.1
 Xc2d0f0 lr2d0f0 hr2d0f0 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
@@ -1500,7 +1500,7 @@ Vwin2d1 win2d1 0 PWL(0 0 37n 0 37.1n 1 52.9n 1 53n 0)
 Bwl2d1 wlc2d1 0 V='v(xma15.wl0__t120)*v(win2d1) + v(VDD)*v(pw)'
 Bwlb2d1 wlcb2d1 0 V='v(mfar15)*v(win2d1) + v(VDD)*v(pw)'
 Bh2d1 bh2d1 0 V='(1-v(pb))*v(xdut.bl12)'
-Bl2d1f0 l2d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.0*v(VDD))'
+Bl2d1f0 l2d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*v(xdut.blb12)'
 Rl2d1f0 l2d1f0 lr2d1f0 111.1
 Rh2d1f0 bh2d1 hr2d1f0 111.1
 Xc2d1f0 hr2d1f0 lr2d1f0 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
@@ -1610,7 +1610,7 @@ Vwin5d1from1 win5d1from1 0 PWL(0 0 85n 0 85.1n 1 100.9n 1 101n 0)
 Bwl5d1from1 wlc5d1from1 0 V='v(xma41.wl0__t120)*v(win5d1from1) + v(VDD)*v(pw)'
 Bwlb5d1from1 wlcb5d1from1 0 V='v(mfar41)*v(win5d1from1) + v(VDD)*v(pw)'
 Bh5d1from1 bh5d1from1 0 V='(1-v(pb))*v(xdut.bl67)'
-Bl5d1from1f0 l5d1from1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.0*v(VDD))'
+Bl5d1from1f0 l5d1from1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*v(xdut.blb67)'
 Rl5d1from1f0 l5d1from1f0 lr5d1from1f0 111.1
 Rh5d1from1f0 bh5d1from1 hr5d1from1f0 111.1
 Xc5d1from1f0 hr5d1from1f0 lr5d1from1f0 wlc5d1from1 wlcb5d1from1 VDD 0 bitcell_6t_wl2
@@ -1720,7 +1720,7 @@ Vwin5d1from0 win5d1from0 0 PWL(0 0 85n 0 85.1n 1 100.9n 1 101n 0)
 Bwl5d1from0 wlc5d1from0 0 V='v(xma41.wl0__t120)*v(win5d1from0) + v(VDD)*v(pw)'
 Bwlb5d1from0 wlcb5d1from0 0 V='v(mfar41)*v(win5d1from0) + v(VDD)*v(pw)'
 Bh5d1from0 bh5d1from0 0 V='(1-v(pb))*v(xdut.bl71)'
-Bl5d1from0f0 l5d1from0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb71), 0.0*v(VDD))'
+Bl5d1from0f0 l5d1from0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*v(xdut.blb71)'
 Rl5d1from0f0 l5d1from0f0 lr5d1from0f0 111.1
 Rh5d1from0f0 bh5d1from0 hr5d1from0f0 111.1
 Xc5d1from0f0 hr5d1from0f0 lr5d1from0f0 wlc5d1from0 wlcb5d1from0 VDD 0 bitcell_6t_wl2
