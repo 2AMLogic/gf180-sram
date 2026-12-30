@@ -552,20 +552,17 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
     A unit is `recorded` only when it ran, its inputs match the request, it
     printed no RESULT-ERROR and it carries the two ratified RESULT keys.
     """
+    meta = request.get("x_gf180_sram_adapter") or {}
+    coverage = []
+    expected = []
+    pulsed = {}  # unit id -> (pulse, expected corner.inc)
     if variant == "ideal":
-        meta = request.get("x_gf180_sram_adapter") or {}
         if meta.get("family") != "write-margin":
-            coverage = [f"request is not a write-margin request (family {meta.get('family')!r})"]
-        else:
-            coverage = []
-        expected = list(meta.get("corners") or [])
-        pulsed = {}
+            coverage.append(f"request is not a write-margin request (family {meta.get('family')!r})")
+        expected.extend(meta.get("corners") or [])
     else:
-        meta = request.get("x_gf180_sram_adapter") or {}
-        coverage = []
         if meta.get("campaign") != CAMPAIGN or meta.get("variant") != variant:
             coverage.append(f"request is not a {CAMPAIGN} request for variant {variant!r}")
-        expected, pulsed = [], {}  # pulsed: unit id -> (pulse, expected corner.inc)
         for u in meta.get("units") or []:
             expected.append(u["id"])
             inc = pulse_corner_inc(u["process"], u["temp"], u["vdd"], f"$PDK_ROOT/{da.DESIGN_INC_REL}",
