@@ -117,6 +117,17 @@ BANNER = [
     "* only; see the records' Limits.",
 ]
 DUT_INCLUDE = ".include './sram_256x32.noarray.spice'"
+# PDK default params and supply sources, shared with sim/pin-cap/pincap.py.
+BIAS_CARDS = (
+    ".param sw_stat_global=0",
+    ".param sw_stat_mismatch=0",
+    ".param mc_skew=3",
+    ".param res_mc_skew=3",
+    ".param cap_mc_skew=3",
+    ".param fnoicor=0",
+    "VVDD VDD 0 DC 3.3",
+    "VVSS VSS 0 DC 0",
+)
 
 
 def op_bits(ops):
@@ -149,10 +160,7 @@ def render_body(banner, stimulus, pulses, *, dut_include=DUT_INCLUDE, ops=None, 
     w = out.append
     w(dut_include)
     w("* PDK default params normally supplied by design.ngspice (via corner.inc)")
-    for p in ("sw_stat_global=0", "sw_stat_mismatch=0", "mc_skew=3", "res_mc_skew=3", "cap_mc_skew=3", "fnoicor=0"):
-        w(f".param {p}")
-    w("VVDD VDD 0 DC 3.3")
-    w("VVSS VSS 0 DC 0")
+    out.extend(BIAS_CARDS)
     reduced_array(w, ops, standin)
     w("")
     clk = ["0 0"]
