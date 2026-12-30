@@ -570,6 +570,32 @@ def _span(values) -> str:
     return f"{min(values) * 1e9:.3f}..{max(values) * 1e9:.3f}ns"
 
 
+def _path_rollup(path) -> dict:
+    """What `path_line` and `path_cells` both report of one collected read
+    path, without either one's wording: the three control-interval spans, and
+    per stored polarity (index 0, 1) the half-VDD crossing span with its never
+    count, the class counts, the settled counts, and the bit-reads at or above
+    half of VDD with their total."""
+    reads = list(path["reads"].values())
+    probed = [(b["data"], b) for r in reads for b in r["bits"].values() if b["half"] is not None]
+    half, cls, end = [], [], []
+    for d in (0, 1):
+        span = _span(b["half"][b["low"]] for data, b in probed if data == d)
+        never = sum(1 for data, b in probed if data == d and b["half"][b["low"]] is None)
+        half.append(f"{span + ' ' if span else ''}never={never}")
+        cls.append(" ".join(f"{c}={path['counts'][d][c]}" for c in CLASSES))
+        end.append(" ".join(f"{e}={path['end_counts'][d][e]}" for e in END_STATES))
+    return {
+        "wlen_sen": _span(r["t"]["t_sen"] - r["t"]["t_wlen"] for r in reads),
+        "sen_qclk": _span(r["t"]["t_qclk"] - r["t"]["t_sen"] for r in reads),
+        "sen_rise_wlen_fall": _span(r["t"]["t_wlenf"] - r["t"]["t_sen"] for r in reads),
+        "half": half,
+        "cls": cls,
+        "end": end,
+        "above_half": [(path["above_half"][d], path["above_half"][d] + path["below_half"][d]) for d in (0, 1)],
+    }
+
+
 def path_line(label: str, path) -> str:
     """The `RESULT:` line of one corner's read path: the control intervals
     over the corner's reads, the stored bit's side at `q_clk` over every
@@ -579,26 +605,19 @@ def path_line(label: str, path) -> str:
         return f"RESULT: {label} readpath uncollected (no corner to grade)"
     if not path["collected"]:
         return f"RESULT: {label} readpath uncollected ({path['missing']} probes without a value)"
-    reads = list(path["reads"].values())
-    probed = [(b["data"], b) for r in reads for b in r["bits"].values() if b["half"] is not None]
-    half, cls, end = [], [], []
-    for d in (0, 1):
-        span = _span(b["half"][b["low"]] for data, b in probed if data == d)
-        never = sum(1 for data, b in probed if data == d and b["half"][b["low"]] is None)
-        half.append(f"read{d} {span + ' ' if span else ''}never={never}")
-        cls.append(f"read{d}: " + " ".join(f"{c}={path['counts'][d][c]}" for c in CLASSES))
-        end.append(f"read{d} " + " ".join(f"{e}={path['end_counts'][d][e]}" for e in END_STATES))
-    total = {d: path["above_half"][d] + path["below_half"][d] for d in (0, 1)}
+    roll = _path_rollup(path)
+    above = roll["above_half"]
     return (
         f"RESULT: {label} readpath "
-        f"wlen_sen={_span(r['t']['t_sen'] - r['t']['t_wlen'] for r in reads)} "
-        f"sen_qclk={_span(r['t']['t_qclk'] - r['t']['t_sen'] for r in reads)} "
-        f"sen_rise_wlen_fall={_span(r['t']['t_wlenf'] - r['t']['t_sen'] for r in reads)}; "
-        f"low side at q_clk above half: read0 {path['above_half'][0]} of {total[0]}, "
-        f"read1 {path['above_half'][1]} of {total[1]}; "
-        f"half-VDD after s_en (bits 0, 4): {', '.join(half)}; "
-        f"class (bits 0, 4): {', '.join(cls)}; "
-        f"settled at the sample instant toward: {', '.join(end)}; recorded, not graded"
+        f"wlen_sen={roll['wlen_sen']} "
+        f"sen_qclk={roll['sen_qclk']} "
+        f"sen_rise_wlen_fall={roll['sen_rise_wlen_fall']}; "
+        f"low side at q_clk above half: read0 {above[0][0]} of {above[0][1]}, "
+        f"read1 {above[1][0]} of {above[1][1]}; "
+        f"half-VDD after s_en (bits 0, 4): {', '.join(f'read{d} {x}' for d, x in enumerate(roll['half']))}; "
+        f"class (bits 0, 4): {', '.join(f'read{d}: {x}' for d, x in enumerate(roll['cls']))}; "
+        f"settled at the sample instant toward: {', '.join(f'read{d} {x}' for d, x in enumerate(roll['end']))}; "
+        "recorded, not graded"
     )
 
 
@@ -816,18 +835,10 @@ def path_cells(r) -> list:
         return [empty] * (len(PATH_TABLE_HEAD) - 2)
     if not path["collected"]:
         return [f"uncollected ({path['missing']} probes without a value)"] * (len(PATH_TABLE_HEAD) - 2)
-    reads = list(path["reads"].values())
-    bits = [(b["data"], b) for rd in reads for b in rd["bits"].values()]
-    probed = [(d, b) for d, b in bits if b["half"] is not None]
+    roll = _path_rollup(path)
+    bits = [(b["data"], b) for rd in path["reads"].values() for b in rd["bits"].values()]
     low_at = {d: [b["at"][b["low"]] for dd, b in bits if dd == d] for d in (0, 1)}
     at_sen = [(op, b, v) for op, rows in path["latch_sen"].items() for b, v in rows.items()]
-    half, cls, end = [], [], []
-    for d in (0, 1):
-        span = _span(b["half"][b["low"]] for dd, b in probed if dd == d)
-        never = sum(1 for dd, b in probed if dd == d and b["half"][b["low"]] is None)
-        half.append(f"stored {d}: {span + ' ' if span else ''}never={never}")
-        cls.append(f"stored {d}: " + " ".join(f"{c}={path['counts'][d][c]}" for c in CLASSES))
-        end.append(f"stored {d}: " + " ".join(f"{e}={path['end_counts'][d][e]}" for e in END_STATES))
     sen = []
     for d in (0, 1):
         mine = [(op, b, v) for op, b, v in at_sen if smoke.OPS[op][6] >> b & 1 == d]
@@ -837,17 +848,16 @@ def path_cells(r) -> list:
         op, b, v = min(mine, key=lambda x: x[2][0])
         sen.append(f"stored {d} {_mv(v)} (op{op} bit {b})")
     return [
-        _span(rd["t"]["t_sen"] - rd["t"]["t_wlen"] for rd in reads),
-        _span(rd["t"]["t_qclk"] - rd["t"]["t_sen"] for rd in reads),
-        _span(rd["t"]["t_wlenf"] - rd["t"]["t_sen"] for rd in reads),
+        roll["wlen_sen"],
+        roll["sen_qclk"],
+        roll["sen_rise_wlen_fall"],
         _vspan(low_at[0]),
         _vspan(low_at[1]),
-        f"{path['above_half'][0]} of {path['above_half'][0] + path['below_half'][0]}, "
-        f"{path['above_half'][1]} of {path['above_half'][1] + path['below_half'][1]}",
+        ", ".join(f"{n} of {total}" for n, total in roll["above_half"]),
         " / ".join(sen),
-        ", ".join(half),
-        "; ".join(cls),
-        "; ".join(end),
+        ", ".join(f"stored {d}: {x}" for d, x in enumerate(roll["half"])),
+        "; ".join(f"stored {d}: {x}" for d, x in enumerate(roll["cls"])),
+        "; ".join(f"stored {d}: {x}" for d, x in enumerate(roll["end"])),
     ]
 
 
