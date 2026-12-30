@@ -581,6 +581,20 @@ def _stub_report(family, outdir, *, drop=(), keep=None, dup=None, timeouts=(), s
     return {"mode": "decks", "status": "pass", "unit_count": len(units), "units": units, "outdir": str(outdir)}
 
 
+def test_parse_results():
+    check("parse_results empty log", da.parse_results("") == ({}, []))
+    log = (
+        "RESULT: blank_v = \n"
+        "RESULT: a_v = 1.0\n"
+        "RESULT-ERROR: first  \n"
+        "RESULT: a_v = 2.5e-1\n"
+        "RESULT-ERROR: second\t\n"
+    )
+    got = da.parse_results(log)
+    want = ({"a_v": 0.25}, ["RESULT-ERROR: first  ", "RESULT-ERROR: second\t"])
+    check("parse_results last key wins, blank skipped, errors verbatim", got == want, repr(got))
+
+
 def test_reducer_direct():
     with tempfile.TemporaryDirectory() as td:
         r = da.reduce_report("write-margin", _stub_report("write-margin", td))
