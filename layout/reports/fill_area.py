@@ -413,7 +413,8 @@ def main(argv: list[str] | None = None) -> int:
     fresh = json.dumps(doc, indent=2) + "\n"
     if args.check:
         repair_command = shlex.join([
-            "python3", GENERATOR, f"--top={args.top}", f"--output={args.check}", "--", args.gds,
+            "uv", "run", "--with", "klayout==0.30.12", "python3", GENERATOR,
+            f"--top={args.top}", f"--output={args.check}", "--", args.gds,
         ])
         return check(args.check, fresh, doc, repair_command)
     if args.output:
