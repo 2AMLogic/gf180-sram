@@ -324,9 +324,9 @@ def check_raw_run_outputs(
             f"{RAW_BASELINE} is missing: grandfathered raw run output "
             "cannot be told from new"
         )
-    for path in sorted(tracked):
+    for path in sorted(tracked - baseline.keys()):
         kind = raw_run_output_kind(path)
-        if kind is not None and path not in baseline:
+        if kind is not None:
             errors.append(new_raw_output_message(path, kind))
     for path, pinned in sorted(baseline.items()):
         if raw_run_output_kind(path) is None:
