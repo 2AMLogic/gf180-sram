@@ -194,9 +194,7 @@ def reduce_arm(request, report, base, arm, specs):
     expected = variant(da.compose_deck(template.read_text()), arm)
     if meta["composed_deck_sha256"] != hashlib.sha256(expected.encode()).hexdigest():
         raise ValueError(f"{arm}: request does not match the generated arm")
-    _, planned = tc.plan(
-        specs, tc.parse_levels(LEVELS), n=0, n_control=1, n_nc=0, seed=876
-    )
+    planned = manifest(specs)
     requested = [
         {k: v for k, v in unit.items() if k != "corner_inc_sha256"}
         for unit in meta["units"]
