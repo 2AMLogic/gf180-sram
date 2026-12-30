@@ -1156,12 +1156,12 @@ def row_cells_quoted(parts: list[str], table: dict, row: list[str]) -> list[str]
     each splits its own reason and names an empty one its own way (#885)."""
     head, bad = table["head"], []
     for part in parts:
-        titles = [t for t in head if part.startswith(t + " ")]
-        title = max(titles, key=len) if titles else None
+        matches = (i for i, t in enumerate(head) if part.startswith(t + " "))
+        index = max(matches, key=lambda i: len(head[i]), default=None)
         if (
-            title is None
+            index is None
             or len(row) != len(head)
-            or row[head.index(title)] != part[len(title) + 1 :]
+            or row[index] != part[len(head[index]) + 1 :]
         ):
             bad.append(part)
     return bad

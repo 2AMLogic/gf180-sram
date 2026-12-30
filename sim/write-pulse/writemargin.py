@@ -26,8 +26,9 @@ and the low-line minimum is measured at the DUT:
     source-side low-line headroom = (highest floor that still writes) x VDD
                                     - (DUT low-line minimum in the write cycle)
 
-It is a lower bound, quantised by the ladder. PASS needs matching readback and
-positive headroom for each sampled old-to-new data combination. A test cell that does
+It is a lower bound, quantised by the ladder. PASS needs matching readback, a
+measured VDD within 1 mV of the corner's supply and at least 1 mV of headroom
+for each sampled old-to-new data combination. A test cell that does
 not flip on the unclipped trial is FAIL, with or without a measured wordline
 crossing. Anything incomplete, a non-monotonic ladder or a failed preset is OPEN.
 
@@ -63,6 +64,7 @@ PASS, FAIL, OPEN = wp.PASS, wp.FAIL, wp.OPEN
 FLOORS = (0.0, 0.1) + tuple(round(0.2 + 0.025 * i, 3) for i in range(19))
 RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
 FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
+VDD_TOL = 1e-3  # V: measured rail against the credited corner's supply
 INIT_LINES = [line for line in SPICEINIT_TEXT.splitlines() if line.startswith("set ")]
 # KLT f3c51ea0: sim_batch_resume.UNRUN_BATCH_CODES and sim_batch_worker_skips.WORKER_SKIP_CODES.
 UNRUN_CODES = frozenset({
@@ -246,6 +248,11 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     return written
 
 
+def published(headroom: float) -> float:
+    """A lower bound at table resolution: rounded down to 1 mV (epsilon: binary float noise)."""
+    return math.floor(headroom * 1000 + 1e-6) / 1000
+
+
 def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
     """Verdict and source-side low-line headroom (V) for one write slice."""
     vdd, vmin = v.get("vdd_v"), v.get(f"vmin{key}")
@@ -283,6 +290,8 @@ def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
     out |= {"floor": floor, "headroom": headroom}
     if headroom <= 0:
         return out | {"why": "positive headroom not resolved by the ladder"}
+    if published(headroom) <= 0:
+        return out | {"why": "headroom below the 1 mV publication resolution"}
     return out | {"status": PASS}
 
 
@@ -310,6 +319,11 @@ def grade(corner: dict, high: float, low: float) -> dict:
     if klt_status != "pass":
         return {"status": OPEN, "why": f"klt status {klt_status}", "cases": {}, "klt_status": klt_status}
     values = measurement_values(corner)
+    # the corner label and readback use supply_v; the margin uses the measured rail
+    vdd, supply = values.get("vdd_v"), corner["supply_v"]["vvdd"]
+    if vdd is not None and abs(vdd - supply) > VDD_TOL:
+        why = f"measured VDD {vdd:.4f} V does not match the corner supply {supply:.4f} V"
+        return {"status": OPEN, "why": why, "cases": {}, "klt_status": klt_status}
     crossings = (f"far{edge}{case.key}" for case in cases() for edge in ("rise", "fall"))
     missing = {name for name in crossings if values.get(name) is None}
     if missing:
@@ -507,14 +521,19 @@ def table(result: dict) -> list[str]:
     ]
     for (label, src), r in result.items():
         cs = r["cases"]
-        graded = {k: c for k, c in cs.items() if c["headroom"] is not None}
-        worst = min(graded, key=lambda k: graded[k]["headroom"]) if graded else None
-        w = graded.get(worst, {})
+        # a failed or unresolved case limits the row; a PASS row, its least headroom
+        bad = [k for k, c in cs.items() if c["status"] != PASS]
+        if bad:
+            worst = min(bad, key=lambda k: cs[k]["status"] != FAIL)
+        elif r["status"] == PASS:
+            worst = min(cs, key=lambda k: cs[k]["headroom"])
+        else:  # readback alone failed the row: no write case to name
+            worst = None
+        w = cs.get(worst, {})
         widths = [c["width"] for c in cs.values() if c["width"] is not None]
         peaks = [c["peak"] for c in cs.values() if c["peak"] is not None]
         f = lambda x, n=3: "-" if x is None else f"{x:.{n}f}"  # noqa: E731
-        # a published lower bound is rounded down (epsilon: binary float noise)
-        head = f(math.floor(w["headroom"] * 1000 + 1e-6) / 1000) if r["status"] == PASS else "-"
+        head = f(published(w["headroom"])) if r["status"] == PASS else "-"
         why = " ".join(r["why"].replace("|", "/").split())  # KLT reasons are free text
         out.append(
             f"| `{label}` | {src} | {r['pair'][0]:g} / {r['pair'][1]:g} | **{r['status']}** | {head} | "

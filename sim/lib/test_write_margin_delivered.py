@@ -29,11 +29,11 @@ VDD = 3.0
 MODEL_SHA = "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"
 
 
-def values(passing: int, vmin: float = 0.0, d: int = 0, *, key=None, start=21.0) -> dict:
+def values(passing: int, vmin: float = 0.0, d: int = 0, *, key=None, start=21.0, vdd=VDD) -> dict:
     """A case whose first `passing` floors write and the rest do not."""
     key = key or f"1d{d}"
     preset = 1.0 if d == 0 else -1.0
-    v = {"vdd_v": VDD, f"vmin{key}": vmin, f"farpk{key}": VDD,
+    v = {"vdd_v": vdd, f"vmin{key}": vmin, f"farpk{key}": vdd,
          f"farrise{key}": (start + 1) / 1e9, f"farfall{key}": (start + 4) / 1e9}
     for j in range(len(wm.FLOORS)):
         v[f"pre{key}f{j}"] = preset
@@ -45,12 +45,12 @@ def grade(v: dict, d: int = 0) -> dict:
     return wm.grade_case(v, f"1d{d}", d, 21.0, 33.0)
 
 
-def passing_samples(high: int, low: int) -> dict:
+def passing_samples(high: int, low: int, vdd=VDD) -> dict:
     start = {i: s for i, _, s, _ in wm.wp.write_windows(high, low)}
-    samples = {f"q{b}_op{i}": VDD * (op[6] >> b & 1)
+    samples = {f"q{b}_op{i}": vdd * (op[6] >> b & 1)
                for i, op in enumerate(wm.OPS) if op[6] is not None for b in range(32)}
     for case in wm.cases():
-        samples.update(values(6, d=case.data, key=case.key, start=start[case.op]))
+        samples.update(values(6, d=case.data, key=case.key, start=start[case.op], vdd=vdd))
     return samples
 
 
@@ -328,8 +328,9 @@ class UnrunRows(unittest.TestCase):
                 failed_id = "ff/2.970V/-40C"
                 self.assertNotIn(failed_id, lost)
                 failed = next(c for c in report["corners"] if c["corner_id"] == failed_id)
-                samples = passing_samples(6, 4)
-                samples["q0_op3"] = VDD - samples["q0_op3"]
+                vdd = failed["supply_v"]["vvdd"]
+                samples = passing_samples(6, 4, vdd)
+                samples["q0_op3"] = vdd - samples["q0_op3"]
                 failed.update(status="pass", engine_exit_code=0, measurements=[
                     {"name": k, "value": v} for k, v in samples.items()
                 ])
@@ -363,7 +364,7 @@ class UnrunRows(unittest.TestCase):
         job["state"] = "timeout"
         rows = [c for c in report["corners"] if c["corner_id"] in job["corner_ids"]]
         lose(rows[0], "batch_job_timeout", "no result for this corner")
-        samples = passing_samples(6, 4)
+        samples = passing_samples(6, 4, rows[1]["supply_v"]["vvdd"])
         rows[1].update(status="pass", engine_exit_code=0,
                        measurements=[{"name": k, "value": v} for k, v in samples.items()])
         result = fold_report(report)
@@ -425,6 +426,63 @@ class CaseRules(unittest.TestCase):
         result = wm.fold([])
         self.assertEqual(len(result), 54)
         self.assertEqual(wm.counts(result), {wm.PASS: 0, wm.FAIL: 0, wm.OPEN: 54})
+
+
+def pass_report(**changed):
+    """A local report whose first corner passes, with `changed` probe values."""
+    report = local_report("h06_l04")
+    corner = report["corners"][0]
+    vdd = corner["supply_v"]["vvdd"]
+    samples = passing_samples(6, 4, vdd) | changed
+    corner.update(status="pass", engine_exit_code=0,
+                  measurements=[{"name": k, "value": v} for k, v in samples.items()])
+    return report, corner["corner_id"], vdd
+
+
+class CreditedRows(unittest.TestCase):
+    def cli_row(self, report, corner_id):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "report.json"
+            path.write_text(json.dumps(report))
+            run = subprocess.run([sys.executable, wm.__file__, "check-klt", str(path)],
+                                 check=False, capture_output=True, text=True)
+        self.assertEqual(run.stderr, "")
+        line, = (x for x in run.stdout.splitlines() if x.startswith(f"| `{corner_id}` | liberty | 6 / 4 |"))
+        # verdict, headroom, limiting write, floor, DUT low-line minimum, reason
+        cells = [x.strip() for x in line.split("|")[1:-1]]
+        return [cells[i] for i in (3, 4, 5, 6, 7, 10)]
+
+    def test_measured_rail_must_match_the_credited_corner(self):
+        _, _, supply = pass_report()
+        for vdd, verdict in ((supply + 0.0005, "**PASS**"), (supply + 0.66, "**OPEN**"),
+                             (supply - 0.002, "**OPEN**")):
+            with self.subTest(vdd=vdd):
+                row = self.cli_row(*pass_report(vdd_v=vdd)[:2])
+                self.assertEqual(row[0], verdict)
+                if verdict == "**OPEN**":
+                    self.assertEqual(row[1], "-")
+                    self.assertIn(f"{vdd:.4f} V does not match the corner supply {supply:.4f} V", row[5])
+
+    def test_every_pass_publishes_a_positive_bound(self):
+        _, _, supply = pass_report()
+        top = wm.FLOORS[5] * supply  # passing_samples writes the first six floors
+        for headroom, want in ((0.0004, ["**OPEN**", "-"]), (0.0012, ["**PASS**", "0.001"])):
+            with self.subTest(headroom=headroom):
+                row = self.cli_row(*pass_report(vmin1d0=top - headroom)[:2])
+                self.assertEqual(row[:3], [*want, "op 1d0"])
+
+    def test_failed_write_names_the_failing_case(self):
+        report, corner_id, _ = pass_report()
+        preset = {m["name"]: m["value"] for m in report["corners"][0]["measurements"]}
+        finals = {f"end5d1from0f{j}": preset[f"pre5d1from0f{j}"] for j in range(len(wm.FLOORS))}
+        row = self.cli_row(*pass_report(**finals, vmin5d1from0=0.012)[:2])
+        self.assertEqual(row[:5], ["**FAIL**", "-", "op 5d1from0", "-", "0.012"])
+
+    def test_readback_failure_names_no_write_case(self):
+        report, corner_id, supply = pass_report()
+        good = {m["name"]: m["value"] for m in report["corners"][0]["measurements"]}
+        row = self.cli_row(*pass_report(q0_op3=supply - good["q0_op3"])[:2])
+        self.assertEqual(row[:5], ["**FAIL**", "-", "-", "-", "-"])
 
 
 class ReportRules(unittest.TestCase):
@@ -574,7 +632,7 @@ class ReportRules(unittest.TestCase):
                 fold_report(report)
 
     def test_published_headroom_is_rounded_down(self):
-        case = {"headroom": 1.633772044, "floor": 0.55, "vmin": 0.0, "width": 1.0, "peak": 3.0}
+        case = {"status": wm.PASS, "headroom": 1.633772044, "floor": 0.55, "vmin": 0.0, "width": 1.0, "peak": 3.0}
         row = {"pair": (10, 6), "status": wm.PASS, "why": "", "cases": {"1d0": case}}
         lines = wm.table({("test", "liberty"): row})
         self.assertIn("| Source-side low-line headroom >= (V) |", lines[0])

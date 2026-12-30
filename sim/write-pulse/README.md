@@ -117,7 +117,11 @@ with no engine result or measured values, the row is OPEN with KLT's reason.
 A job that returned no corner IDs supplies no evidence. The grader checks
 and publishes the other workers' rows, including any measured failures.
 
-Published headroom is rounded down to 1 mV. With a valid preset, a zero-floor
+Published headroom is rounded down to 1 mV. A case with positive headroom
+below 1 mV is OPEN, so every PASS publishes a positive bound. A corner whose
+measured VDD differs from its `supply_v.vvdd` by more than 1 mV is OPEN with
+both voltages; other corners are graded as usual. The limiting-write columns
+name a failed or unresolved case when there is one. With a valid preset, a zero-floor
 cell that settles back to its old state is a failed write, including when the
 DUT's low line stays above VDD/2 or a wordline crossing is absent. A corner
 with a completed transient can carry a `not_reached` result for each missed

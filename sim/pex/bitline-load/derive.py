@@ -78,7 +78,8 @@ def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
 
     Each bit line maps to a list of (terminal, area_um2, perimeter_um) tuples.
     Raise SystemExit unless exactly BITLINES nets have ROWS access devices each
-    and every other access-device net has one.
+    and every other access-device net has one, or if a bit line carries a
+    supply name.
     """
     devices = report.get("devices")
     if not devices:
@@ -101,6 +102,9 @@ def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
             f"derive: expected {BITLINES} nets with {ROWS} access devices each and every other "
             f"access-device net to be a storage node (1 device); got {dict(by_count)}"
         )
+    mislabeled = [n for n in SUPPLIES if n in lines]
+    if mislabeled:
+        sys.exit(f"derive: supply names on bit lines: {', '.join(mislabeled)}")
     return lines, access_devices, other_devices
 
 
@@ -227,16 +231,29 @@ def cmd_load(a) -> int:
     nets = []
     for name in sorted(lines, key=lambda n: measured[n]["net_id"]):
         m = measured[name]
-        to_pair = max(to_pair, sum(c["capacitance_ff"] for c in m["coupled"] if c["net"] == pair[name]))
-        to_select = max(
-            to_select,
-            sum(c["capacitance_ff"] for c in m["coupled"] if c["net"] in lines and select[c["net"]] == select[name]),
-        )
-        others = [c for c in m["coupled"] if c["net"] not in lines and c["net"] not in SUPPLIES]
-        if others:
-            sys.exit(f"derive: {name} couples to a net outside the scoped set: {others[0]['net']}")
-        to_lines = round(sum(c["capacitance_ff"] for c in m["coupled"] if c["net"] in lines), 6)
-        to_supply = round(sum(c["capacitance_ff"] for c in m["coupled"] if c["net"] in SUPPLIES), 6)
+        # Keep each sum's inputs in extraction order. A complement can also
+        # share this line's column select.
+        line_caps = []
+        supply_caps = []
+        pair_caps = []
+        same_select_caps = []
+        for coupling in m["coupled"]:
+            partner = coupling["net"]
+            if partner in lines:
+                cap = coupling["capacitance_ff"]
+                line_caps.append(cap)
+                if partner == pair[name]:
+                    pair_caps.append(cap)
+                if select[partner] == select[name]:
+                    same_select_caps.append(cap)
+            elif partner in SUPPLIES:
+                supply_caps.append(coupling["capacitance_ff"])
+            else:
+                sys.exit(f"derive: {name} couples to a net outside the scoped set: {partner}")
+        to_pair = max(to_pair, sum(pair_caps))
+        to_select = max(to_select, sum(same_select_caps))
+        to_lines = round(sum(line_caps), 6)
+        to_supply = round(sum(supply_caps), 6)
         nets.append(
             {
                 "net": name,

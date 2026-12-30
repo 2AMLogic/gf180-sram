@@ -50,7 +50,7 @@ def main() -> int:
             info = ly.get_info(li)
             for s in c.shapes(li).each(kdb.Shapes.STexts):
                 labels.append((s.text.string, (info.layer, info.datatype),
-                               s.text.x * ly.dbu, s.text.y * ly.dbu, c.name))
+                               s.text.x, s.text.y, c.name))
     want = expected()
     errors = []
     wanted = set(want)
@@ -69,19 +69,18 @@ def main() -> int:
         errors.append(f"labels outside the top cell, in {stray}")
 
     xs = {}
-    for name, lp, x, y, _ in labels:
+    for name, lp, ix, iy, _ in labels:
         if name not in wanted:
             continue
+        x, y = ix * ly.dbu, iy * ly.dbu
         supply = name in ("VDD", "VSS")
         want_lbl, want_mtl = ((42, 10), (42, 0)) if supply else ((36, 10), (36, 0))
         if lp != want_lbl:
             errors.append(f"{name}: label on {lp[0]}/{lp[1]}, expected {want_lbl[0]}/{want_lbl[1]}")
-        probe = kdb.Region(kdb.Box(int(round(x / ly.dbu)) - 2, int(round(y / ly.dbu)) - 2,
-                                   int(round(x / ly.dbu)) + 2, int(round(y / ly.dbu)) + 2))
+        probe = kdb.Box(ix - 2, iy - 2, ix + 2, iy + 2)
         li = ly.find_layer(*want_mtl)
-        near = kdb.Region(top.begin_shapes_rec_touching(li, probe.bbox())) if li is not None else kdb.Region()
-        near.merge()
-        if (probe - near).is_empty() is False:
+        near = kdb.Region(top.begin_shapes_rec_touching(li, probe)) if li is not None else kdb.Region()
+        if not (kdb.Region(probe) - near).is_empty():
             errors.append(f"{name}: label at ({x:.3f}, {y:.3f}) is not over {want_mtl[0]}/{want_mtl[1]} metal")
         if supply:
             if y < bbox.top - TOP_EDGE_UM:

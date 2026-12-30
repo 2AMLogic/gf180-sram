@@ -3,9 +3,10 @@
 
 The checker reads each pin's metal locally: the recursive touching iterator
 on the expected drawing layer returns only the shapes under the 4 x 4 dbu
-probe, which are merged and subtracted from the probe -- no whole-layer
-region is built. These tests pin that on a fixture small enough to read,
-with no PDK and no klt (skipped when klayout is absent):
+probe, which are subtracted from the probe (the subtraction covers their
+union, so they are not merged first) -- no whole-layer region is built.
+These tests pin that on a fixture small enough to read, with no PDK and no
+klt (skipped when klayout is absent):
 
 * the fixture -- all 109 #198 pins, every signal a one-instance Metal2 pad
   along the bottom edge and both supply labels over a Metal3 strap at the
