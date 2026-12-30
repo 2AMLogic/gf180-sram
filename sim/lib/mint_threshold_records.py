@@ -42,12 +42,12 @@ KIND_DOCS = (("mm", ""), ("nc", ".negative-control"), ("ctrl", ".determinism-con
 KIND_LABEL = {"mm": "mismatch", "nc": "negative control", "ctrl": "determinism control"}
 
 
-def run_yield_threshold(records_path, report_stem, yield_dir, klt="klt"):
+def run_yield_threshold(stem, yield_dir, klt="klt"):
     """`klt yield-threshold` over one records document, invoked from inside
     `yield_dir` with a report-relative samples path (the invocation shape
     `sim/README.md` "Provenance hygiene" pins for `klt yield`). Returns the
     parsed JSON report and the verbatim text."""
-    rel = Path("..") / "samples" / Path(records_path).name
+    rel = Path("..") / "samples" / f"{stem}.json"
     json_run = subprocess.run(
         [klt, "yield-threshold", str(rel), "--format", "json"],
         cwd=yield_dir,
@@ -67,8 +67,8 @@ def run_yield_threshold(records_path, report_stem, yield_dir, klt="klt"):
             f"klt yield-threshold failed on {rel} (exit {json_run.returncode}/"
             f"{text_run.returncode}): {json_run.stderr.strip()} {text_run.stderr.strip()}"
         )
-    (yield_dir / f"{report_stem}.json").write_text(json_run.stdout)
-    (yield_dir / f"{report_stem}.txt").write_text(text_run.stdout)
+    (yield_dir / f"{stem}.json").write_text(json_run.stdout)
+    (yield_dir / f"{stem}.txt").write_text(text_run.stdout)
     return json.loads(json_run.stdout), text_run.stdout
 
 
@@ -327,9 +327,10 @@ def mint(
     reports, texts = {}, {}
     for kind, suffix in KIND_DOCS:
         doc = tc.records_document(reduced, kind)
-        samples_path = samples_dir / f"{record_id}{suffix}.json"
+        stem = f"{record_id}{suffix}"
+        samples_path = samples_dir / f"{stem}.json"
         samples_path.write_text(json.dumps(doc, indent=1) + "\n")
-        reports[kind], texts[kind] = run_yield_threshold(samples_path, f"{record_id}{suffix}", yield_dir, klt)
+        reports[kind], texts[kind] = run_yield_threshold(stem, yield_dir, klt)
 
     # per-draw raw logs: one file per corner, one line per draw in sample order
     for c in reduced["corners"]:

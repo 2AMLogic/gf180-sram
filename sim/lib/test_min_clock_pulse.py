@@ -228,8 +228,11 @@ class GenKltTest(unittest.TestCase):
         move when their body became smoke.render_body()'s (#837)."""
         with tempfile.TemporaryDirectory() as tmp:
             tb, rq = Path(tmp) / "testbench", Path(tmp) / "requests"
-            pulse.gen_all(tb, rq)
-            pulse.gen_all(tb, rq, load="layout")  # issue #1010
+            with patch.object(pulse.bl_load, "LOAD_JSON", wraps=pulse.bl_load.LOAD_JSON) as source:
+                pulse.gen_all(tb, rq)
+                source.read_bytes.assert_not_called()
+                pulse.gen_all(tb, rq, load="layout")
+                source.read_bytes.assert_called_once_with()
             for new, committed in ((tb, pulse.TB_DIR), (rq, pulse.REQ_DIR)):
                 self.assertEqual(
                     {p.name: p.read_bytes() for p in new.iterdir()},

@@ -250,12 +250,15 @@ class GenKltTest(unittest.TestCase):
                 out = Path(tmp)
                 record = pattern.PULSE_RECORDS[load]
                 for _ in range(2):  # regeneration in place must also be byte-identical
-                    with patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows, \
-                            patch.object(pattern, "schedule", wraps=pattern.schedule) as sched, \
-                            patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops:
+                    with (
+                        patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows,
+                        patch.object(pulse.bl_load, "LOAD_JSON", wraps=pulse.bl_load.LOAD_JSON) as source,
+                        patch.object(pattern, "schedule", wraps=pattern.schedule) as sched,
+                        patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops,
+                    ):
                         written = pattern.gen_all(out / "testbench", out / "requests", load)
                     read_rows.assert_called_once_with(REPO / record, record)
-                    # one schedule build and one operation selection per variant, shared by its two files
+                    self.assertEqual(source.read_bytes.call_count, 1 if load == "layout" else 0)
                     for built in (sched, ops):
                         self.assertEqual([c.args[0] for c in built.call_args_list], pattern.tags(load))
                     self.assertEqual(len(set(written)), count)

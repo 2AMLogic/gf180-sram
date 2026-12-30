@@ -391,14 +391,22 @@ def tcl_script(work: Path, tech: Path, lef: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def report_blocks(output: str) -> dict[str, str]:
-    """Every report the transcript closed, keyed by its `report_id`: the lines
-    between a BEGIN marker and the END marker carrying the same full id, read
-    in one pass. A BEGIN while a report is still open abandons that one (its
-    END never printed), so each later report is still read on its own."""
+def read_transcript(output: str) -> tuple[list[str], dict[str, str]]:
+    """One pass over a session transcript: its error and warning lines, and
+    every report it closed.
+
+    The diagnostics are every line that starts with ``[ERROR`` or contains
+    ``[WARNING``, stripped and in transcript order, whether or not a report
+    holds it. The reports are keyed by `report_id`: the lines between a BEGIN
+    marker and the END marker carrying the same full id. A BEGIN while a report
+    is still open abandons that one (its END never printed), so each later
+    report is still read on its own."""
+    diagnostics: list[str] = []
     blocks: dict[str, str] = {}
     open_id, lines = None, []
     for line in output.splitlines():
+        if line.startswith("[ERROR") or "[WARNING" in line:
+            diagnostics.append(line.strip())
         marker = MARKER.match(line)
         if marker:
             kind, report_id = marker.groups()
@@ -409,16 +417,13 @@ def report_blocks(output: str) -> dict[str, str]:
                 open_id = None
         elif open_id is not None:
             lines.append(line)
-    return blocks
+    return diagnostics, blocks
 
 
 def check_corner(name: str, output: str, entry: dict) -> list[str]:
     """Every way one corner's OpenSTA session disagrees with its coverage entry."""
-    errors = [
-        f"{name}: {line.strip()}"
-        for line in output.splitlines()
-        if line.startswith("[ERROR") or "[WARNING" in line
-    ]
+    diagnostics, blocks = read_transcript(output)
+    errors = [f"{name}: {line}" for line in diagnostics]
     if "LIBSTA: LINK-OK" not in output or "LIBSTA: DONE" not in output:
         return errors + [f"{name}: OpenSTA did not finish the script"]
     want = {
@@ -432,7 +437,6 @@ def check_corner(name: str, output: str, entry: dict) -> list[str]:
         for u in entry.get("unmeasured") or []
         if isinstance(u, dict)
     }
-    blocks = report_blocks(output)
     for scene, _analysis, checks in SCENES:
         for i, check in enumerate(checks):
             label, kind, key = check.label, check.kind, check.key
