@@ -1384,9 +1384,8 @@ class RawRunOutputGateTest(unittest.TestCase):
     def written_baseline(cls, root, pins):
         """`pins` as the baseline file under `root`, read back the way the
         gate reads it."""
-        path = root / cef.RAW_BASELINE
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("".join(f"{sha}  {rel}\n" for rel, sha in pins.items()), encoding="utf-8")
+        text = "".join(f"{sha}  {rel}\n" for rel, sha in pins.items())
+        cls.scratch_file(root, cef.RAW_BASELINE, text)
         return cef.read_raw_baseline(root)
 
     @classmethod
