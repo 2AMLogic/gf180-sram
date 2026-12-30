@@ -25,6 +25,7 @@ LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(LIB.parent / "write-pulse"))
 
+from corner_matrix import corner_ids  # noqa: E402
 import writepulse as wp  # noqa: E402
 
 
@@ -274,7 +275,7 @@ class Grade(unittest.TestCase):
         with mock.patch.object(wp, "liberty_pair", wraps=wp.liberty_pair) as liberty, \
                 mock.patch.object(wp, "high_minimums", wraps=wp.high_minimums) as sweep:
             result = wp.fold(reports)
-        self.assertEqual([c.args[0] for c in liberty.call_args_list], wp.labels())
+        self.assertEqual([c.args[0] for c in liberty.call_args_list], corner_ids())
         self.assertEqual(sweep.call_count, 1)
         self.assertEqual(list(result), [(label, src) for label in wp.labels() for src in ("liberty", "high")])
         self.assertEqual({r["status"] for r in result.values()}, {wp.PASS})

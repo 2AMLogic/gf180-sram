@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""PDK-free tests for the socket-check verdict of views/verify.sh (issue #725),
-run through the script's own entry point (issue #775).
+"""PDK-free tests for the socket and LEF checks in views/verify.sh, run
+through the script's own entry point (issues #725, #775 and #1195).
 
 Steps 2 and 3 of views/verify.sh run ``check_view()`` on each committed view:
 ``klt socket-check`` writes its JSON report into the scratch directory, the
@@ -23,27 +23,17 @@ change to the way the script calls the function escaped them. A function
 needs no exec bit, so the fixture also works from a scratch directory mounted
 noexec:
 
-* the ``uv`` stub answers step 1 by copying the two committed descriptors to
-  the output paths the script names;
-* the ``uvx`` stub answers ``socket-check`` from a fixture report and refuses
-  ``lef-abstract`` with exit 99, first reading the report left in the scratch
-  directory and looking for a ``.socket-check.status`` file beside it -- the
-  script's EXIT trap removes that directory, so that is the last moment the
-  two exist.
+* the socket generator copies the committed descriptors into scratch.
+* socket-check emits the fixture report. At LEF abstraction the stub checks
+  that the report is intact and that no status file was written.
+* the array abstract matches its committed LEF directly. The macro abstract
+  contains a marker that the antenna stub must read before it writes the
+  matching LEF. The log records the GDS used by each tool.
 
-Each stub appends one line to a log, and the exit code -- 99 only once
-``lef-abstract`` was reached -- tells a run that went on to LEF abstraction
-from one that stopped at the verdict. So a passing report passes from a plain
-scratch directory and from one whose name holds an apostrophe, printing the
-same line and leaving the fixture's bytes as the report with no status file;
-a report whose status is not ``pass`` fails the step naming that status, and
-a report that is not JSON stops the step with the decoder's error and no
-verdict line; neither reaches ``lef-abstract``.
-
-PATH contains symlinks to Bash and the utilities needed before the LEF stub
-stops the verifier. The real ``uv`` and ``uvx`` are unavailable on this PATH.
-Verdicts are compared as the complete list of stdout lines holding
-``klt socket-check status=``.
+A passing run reaches step 4 (where the stub exits 99) from a plain scratch
+directory or one whose name holds an apostrophe. A failing or malformed
+socket report must stop the script before LEF abstraction. PATH contains
+only Bash and the utilities the script and stubs need for these steps.
 
 Run: python3 scripts/ci/test_verify_socket_check.py   (or via `npm run test`)
 """
@@ -62,62 +52,85 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VERIFY = ROOT / "views" / "verify.sh"
 ARRAY = "sram_256x32_array"
-PINS = 322
+MACRO = "sram_256x32"
+ARRAY_GDS = f"layout/sram_256x32/{ARRAY}.gds"
+MACRO_GDS = f"layout/macro/{MACRO}.gds"
 REFUSED = 99
 
 PASSING = {"schema_version": 1, "status": "pass", "check_count": 4}
-PASS = f"PASS: klt socket-check status=pass (outline + all {PINS} pins)\n"
+PASS = "PASS: klt socket-check status=pass (outline + all {} pins)\n"
 FAIL = "FAIL: klt socket-check status={} (expected pass)\n"
 VERDICT = "klt socket-check status="
 
 GEN_SOCKET = "uv gen_socket"
 SOCKET_CHECK = "klt socket-check"
-STOPPED_AT_VERDICT = [GEN_SOCKET, SOCKET_CHECK]
-REACHED_LEF = [
+STOPPED_AT_VERDICT = [GEN_SOCKET, f"{SOCKET_CHECK} {ARRAY_GDS}"]
+CHECKED_BOTH_VIEWS = [
     *STOPPED_AT_VERDICT,
-    f"klt lef-abstract {ARRAY} report=identical status-file=absent",
+    f"klt lef-abstract {ARRAY} {ARRAY_GDS} report=identical status-file=absent",
+    f"{SOCKET_CHECK} {MACRO_GDS}",
+    f"klt lef-abstract {MACRO} {MACRO_GDS} report=identical status-file=absent",
+    f"uv antenna {MACRO_GDS}",
 ]
 
 STUBS = f"""\
 record() {{ printf '%s\\n' "$*" >> "$VERIFY_STUB_LOG"; }}
 uv() {{
-  local out='' macro_out=''
+  local script='' out='' macro_out='' lef='' gds=''
   while [ $# -gt 0 ]; do
     case "$1" in
-      --out) out=$2; shift 2 ;;
+      views/*.py) script=$1; shift ;;
+      --out|-o) out=$2; shift 2 ;;
       --macro-out) macro_out=$2; shift 2 ;;
+      --lef) lef=$2; shift 2 ;;
+      --gds) gds=$2; shift 2 ;;
       *) shift ;;
     esac
   done
-  cp "views/${{out##*/}}" "$out"
-  cp "views/${{macro_out##*/}}" "$macro_out"
-  record "{GEN_SOCKET}"
+  case "$script" in
+    views/gen_socket.py)
+      cp "views/${{out##*/}}" "$out"
+      cp "views/${{macro_out##*/}}" "$macro_out"
+      record "{GEN_SOCKET}" ;;
+    views/antenna.py)
+      [[ $(< "$lef") == 'bare macro abstract' ]]
+      cp "views/{MACRO}.lef" "$out"
+      record "uv antenna $gds" ;;
+    views/check_lef.py) exit {REFUSED} ;;
+    *) return 1 ;;
+  esac
 }}
 uvx() {{
-  local sub='' name='' out=''
+  local sub='' name='' out='' gds=''
   while [ $# -gt 0 ]; do
     case "$1" in
-      klt) sub=$2; shift 2 ;;
+      klt) sub=$2; gds=$3; shift 3 ;;
       --macro-name) name=$2; shift 2 ;;
       -o) out=$2; shift 2 ;;
       *) shift ;;
     esac
   done
   case "$sub" in
-    socket-check) cat "$SOCKET_CHECK_REPORT"; record "{SOCKET_CHECK}" ;;
+    socket-check) cat "$SOCKET_CHECK_REPORT"; record "{SOCKET_CHECK} $gds" ;;
     lef-abstract)
       local work="${{out%/*}}" report='' status=''
       if cmp -s "$work/$name.socket-check.json" "$SOCKET_CHECK_REPORT"; then report=identical; else report=differs; fi
       if [ -e "$work/$name.socket-check.status" ]; then status=present; else status=absent; fi
-      record "klt lef-abstract $name report=$report status-file=$status"
-      exit {REFUSED} ;;
+      record "klt lef-abstract $name $gds report=$report status-file=$status"
+      if [[ "$name" == "{MACRO}" ]]; then
+        echo 'bare macro abstract' > "$out"
+      else
+        cp "views/$name.lef" "$out"
+      fi
+      cat "views/reports/$name.lef-abstract.json" ;;
+    *) return 1 ;;
   esac
 }}
 """
 
 
 def verifier_bin(dest: Path) -> Path:
-    """Link the commands used by the verifier and stubs up to LEF abstraction."""
+    """Link the commands used by the verifier and stubs through step 3."""
     dest.mkdir()
     for name in ("bash", "cat", "cmp", "cp", "diff", "dirname", "head", "mktemp", "python3", "rm"):
         target = shutil.which(name)
@@ -171,14 +184,18 @@ class SocketCheckVerdict(unittest.TestCase):
         return [line + "\n" for line in proc.stdout.splitlines() if VERDICT in line]
 
     def assert_passing_report(self, scratch: str) -> None:
-        """A passing report passes from the named scratch directory and
-        reaches LEF abstraction with the report intact."""
+        """Both views pass from the named scratch directory."""
         proc = self.run_verifier(json.dumps(PASSING), scratch)
         self.assertEqual((proc.returncode, proc.stderr, self.calls()),
-                         (REFUSED, "", REACHED_LEF), proc.stdout)
-        self.assertEqual(self.verdicts(proc), [PASS], proc.stdout)
+                         (REFUSED, "", CHECKED_BOTH_VIEWS), proc.stdout)
+        self.assertEqual(self.verdicts(proc), [PASS.format(322), PASS.format(109)], proc.stdout)
+        for name in (ARRAY, MACRO):
+            self.assertIn(
+                f"PASS: regenerated LEF is byte-identical to the committed views/{name}.lef",
+                proc.stdout.splitlines(),
+            )
 
-    def test_passing_report_passes(self):
+    def test_passing_report_checks_both_views_and_annotates_only_the_macro(self):
         self.assert_passing_report("plain")
 
     def test_passing_report_passes_from_a_scratch_directory_with_an_apostrophe(self):

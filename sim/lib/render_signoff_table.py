@@ -297,10 +297,6 @@ def verdict_recorded(value: float | None) -> str:
     return "RECORDED"
 
 
-def default_repo_root() -> Path:
-    return find_repo_root(Path(__file__))
-
-
 def fmt_value(value: float | None, unit: str) -> str:
     return "--" if value is None else UNIT_FORMATTERS[unit](value)
 
@@ -600,7 +596,7 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
 
 
 def main() -> int:
-    repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else default_repo_root()
+    repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else find_repo_root(Path(__file__))
     sys.stdout.write(render(repo_root))
     return 0
 

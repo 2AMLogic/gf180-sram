@@ -59,12 +59,13 @@ class FindRepoRootTest(unittest.TestCase):
                 shutil.copy(LIB / name, nested / name)
             code = (
                 "import sys; sys.path.insert(0, sys.argv[1]);"
-                "import render_signoff_table as r; print(r.default_repo_root())"
+                "import render_signoff_table as r;"
+                "sys.argv = [r.__file__]; r.render = str; r.main()"
             )
             out = subprocess.run(
                 [sys.executable, "-I", "-c", code, str(nested)],
                 capture_output=True, text=True, check=True,
-            ).stdout.strip()
+            ).stdout
             self.assertEqual(Path(out), root)
 
 

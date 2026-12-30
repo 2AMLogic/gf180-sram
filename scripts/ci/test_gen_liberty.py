@@ -894,6 +894,28 @@ class GeneratorTest(Scratch):
                     )
                 self.assertCountEqual([p.resolve() for p in opens], watched)
 
+    def test_the_layout_rows_are_reused_only_from_the_selected_path(self):
+        """The layout-load sweep is parsed once when the selection resolves to
+        it; any other path, a byte-equal copy included, is parsed beside it."""
+        link = self.tmp / "link.md"
+        link.symlink_to(PULSE_LAYOUT)
+        copy = self.tmp / "copy.md"
+        copy.write_bytes(PULSE_LAYOUT.read_bytes())
+        layout = PULSE_LAYOUT.resolve()
+        for record, paths in (
+            (PULSE_LAYOUT, [layout]),
+            (link, [layout]),
+            (PULSE, [PULSE.resolve(), layout]),
+            (copy, [copy.resolve(), layout]),
+        ):
+            with self.subTest(record=record.name):
+                with mock.patch.object(gl, "parse_pulse", wraps=gl.parse_pulse) as parse:
+                    gl.generate_views(
+                        self.tmp / "out", TIMING, record, SLEW,
+                        ROOT / gl.INTERFACE_DECISION, ROOT / gl.LEF,
+                    )
+                self.assertEqual([c.args[0] for c in parse.call_args_list], paths)
+
     def test_a_replaced_pulse_record_cannot_split_widths_from_load(self):
         """A record replaced after it is first opened, by one that differs
         only in its load statement, does not relabel the rows already read."""

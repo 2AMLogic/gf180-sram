@@ -1736,7 +1736,8 @@ def generate_views(
     `sources` is the one set of citations every Liberty header is written
     from (issue #940). The pulse sweep is loaded once (#1128): its widths,
     the header's load statement and the cross-check's eligibility all come
-    from those bytes, as does the layout role when it is the same file."""
+    from those bytes. When the layout-load sweep is that same resolved path,
+    the layout role reuses the rows already parsed."""
     interface = interface_mapping(interface_path)
     records = resolve_records(timing, pulse, slew, d_zero, cap, pair)
     sources = {role: citation(record) for role, record in records.items()}
@@ -1756,12 +1757,12 @@ def generate_views(
             entry[D_ZERO_DECK] = zero_values[cid]
     pairs = parse_pairs(records["pair_record"])
     layout_record = (ROOT / PULSE_RECORD_LAYOUT).resolve()
-    layout = parse_pulse(
-        layout_record,
-        pulse_text if records["pulse_record"] == layout_record else None,
+    layout = (
+        None if records["pulse_record"] == layout_record else parse_pulse(layout_record)
     )
     for cid, entry in values.items():
-        entry["pair"] = choose_pair(cid, entry["pulse"], layout[cid], pairs)
+        row = entry["pulse"] if layout is None else layout[cid]
+        entry["pair"] = choose_pair(cid, entry["pulse"], row, pairs)
     widths = pin_widths()
     if widths != {"A": 8, "D": 32, "WEN": 32, "Q": 32}:
         raise RecordError(

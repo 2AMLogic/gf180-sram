@@ -39,6 +39,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 for _d in ("lib", "macro-smoke", "min-clock-pulse"):
     sys.path.insert(0, str(HERE.parent / _d))
+sys.path.insert(0, str(ROOT / "views"))
+from corner_matrix import corner_id, corners  # noqa: E402
 from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
@@ -52,6 +54,7 @@ from klt_bench import (  # noqa: E402
     refuse_repeated_corners,
     report_label,
 )
+from liberty_corner import liberty_corner  # noqa: E402
 from record_markdown import PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
 from pulse import load_banner_and_standin, variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, OPS, TRISE, op_bits, render_body  # noqa: E402
@@ -93,24 +96,16 @@ def tail() -> list[str]:
     return sources
 
 
-def liberty_path(label: str) -> Path:
-    """`ss/2.970V/125C` -> views/liberty/sram_256x32__ss_125C_2v97.lib"""
-    p, v, t = label.split("/")
-    temp = int(t.rstrip("C"))
-    temp_s = f"n{-temp}C" if temp < 0 else f"{temp:03d}C"
-    return LIB_DIR / f"sram_256x32__{p}_{temp_s}_{v.rstrip('V')[:4].replace('.', 'v')}.lib"
-
-
-def liberty_pair(label: str) -> tuple[float, float]:
+def liberty_pair(cid: str) -> tuple[float, float]:
     """(high, low) of the corner view's `min_pulse_width` group."""
-    text = liberty_path(label).read_text()
+    text = (LIB_DIR / f"sram_256x32__{liberty_corner(cid)}.lib").read_text()
     found = re.findall(
         r"timing_type : min_pulse_width;\s*rise_constraint \(scalar\) \{\s*values \(\"([\d.]+)\"\);\s*\}"
         r"\s*fall_constraint \(scalar\) \{\s*values \(\"([\d.]+)\"\);",
         text,
     )
     if len(found) != 1:
-        raise ValueError(f"{label}: expected one min_pulse_width group, found {len(found)}")
+        raise ValueError(f"{cid}: expected one min_pulse_width group, found {len(found)}")
     return float(found[0][0]), float(found[0][1])
 
 
@@ -130,7 +125,12 @@ def labels() -> list[str]:
 def offered() -> dict[str, list[tuple[str, tuple[float, float]]]]:
     """label -> [(source, (high, low)), ...], the clocks offered as a bound."""
     highs = high_minimums()
-    return {c: [("liberty", liberty_pair(c)), ("high", (highs[c], 10.0))] for c in labels()}
+    clocks = {}
+    for process, temp, vdd in corners():
+        label = report_label(process, vdd, temp)
+        cid = corner_id(process, temp, vdd)
+        clocks[label] = [("liberty", liberty_pair(cid)), ("high", (highs[label], 10.0))]
+    return clocks
 
 
 def variants(

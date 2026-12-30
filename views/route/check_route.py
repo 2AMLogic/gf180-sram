@@ -592,11 +592,11 @@ def sha256(path: str) -> str:
     return digest.hexdigest()
 
 
-def check_record(record: dict, root: str, graded: dict | None = None,
+def check_record(record: dict, root: str, drc: dict | None = None,
                  artifacts: dict[str, tuple[str, str]] | None = None) -> list[str]:
     """Require the run's artifact hashes and match them to the checkout and
     to the (path, sha256) of the bytes actually read in ``artifacts``. The
-    DRC report in ``graded`` must have graded the merged GDS the record names."""
+    DRC report ``drc`` must have graded the merged GDS the record names."""
     if not isinstance(record, dict):
         return ["record: expected a JSON object"]
     errors = []
@@ -607,11 +607,11 @@ def check_record(record: dict, root: str, graded: dict | None = None,
     digest = merged.get("place_and_route")
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         errors.append("record: missing or invalid merged GDS sha256 for place_and_route")
-    for key, report in sorted((graded or {}).items()):
-        want = merged.get(key)
-        got = ((report.get("provenance") or {}).get("input") or {}).get("content_hash")
-        if not isinstance(want, str) or got != "sha256:" + want:
-            errors.append(f"record: the {key} DRC report graded {got}, the run recorded merged GDS sha256 {want}")
+    if drc is not None:
+        got = ((drc.get("provenance") or {}).get("input") or {}).get("content_hash")
+        if not isinstance(digest, str) or got != "sha256:" + digest:
+            errors.append(f"record: the place_and_route DRC report graded {got}, "
+                          f"the run recorded merged GDS sha256 {digest}")
     for section, required in RECORD_FILES.items():
         files = record.get(section, {})
         if not isinstance(files, dict):
@@ -661,17 +661,17 @@ def main() -> int:
         macro = read_lef_pins(read_artifact(LEF, args.lef))
         design = parse_def(read_artifact(DEF, args.def_path))
         errors, summary = check(design, macro, instance=INSTANCE, signal_pins=signal_pins)
-        graded = {}
+        drc = None
         if args.drc:
-            graded["place_and_route"] = json.loads(read_artifact(DRC, args.drc))
-            errors += check_drc(graded["place_and_route"], summary)
+            drc = json.loads(read_artifact(DRC, args.drc))
+            errors += check_drc(drc, summary)
         if args.report:
             report = json.loads(read_artifact(REPORT, args.report))
         netlist_sha256 = None
         if args.record:
             with open(args.record, encoding="utf-8") as handle:
                 record = json.load(handle)
-            errors += check_record(record, ROOT, graded, artifacts)
+            errors += check_record(record, ROOT, drc, artifacts)
             inputs = record.get("inputs") if isinstance(record, dict) else None
             if isinstance(inputs, dict) and isinstance(inputs.get(WRAPPER), str):
                 netlist_sha256 = inputs[WRAPPER]
