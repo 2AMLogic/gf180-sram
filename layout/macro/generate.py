@@ -133,9 +133,11 @@ BOT_CH = 16.0                                 # control bottom channel
 # needed to meet NW.2b's 1.4 um.
 SIDE_MARGIN = 3.6
 
-# Band control nets (macro net -> io_slice bus label); precharge buses carry csel only
-BAND_NETS = ["csel0", "csel1", "csel2", "csel3", "cseln0", "cseln1", "cseln2", "cseln3",
-             "clk_buf", "wl_en", "s_en", "q_clk", "wpn"]
+# Band control nets by source block, concatenated in bottom-channel track order
+CD_BAND_NETS = ["csel0", "csel1", "csel2", "csel3", "cseln0", "cseln1", "cseln2", "cseln3"]
+CTRL_BAND_NETS = ["clk_buf", "wl_en", "s_en", "q_clk", "wpn"]
+BAND_NETS = CD_BAND_NETS + CTRL_BAND_NETS
+# macro net -> io_slice bus label; precharge buses carry csel only
 IO_BUS = {n: n for n in BAND_NETS}
 IO_BUS["clk_buf"] = "clk"
 
@@ -453,36 +455,31 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
             m.via(L_V2, x, yt)
 
     # ---- control block pins (bottom): external, and band outputs --------------------------
-    ctrl_bot = {n: pin_of("sram_ctrl", n, edge="bottom")[0] for n in
-                [f"A{i}" for i in range(8)] + ["CEN", "GWEN", "CLK"] + ["clk_buf", "wl_en", "s_en", "q_clk", "wpn"]}
     ext = {f"A{i}": f"A[{i}]" for i in range(8)}
     ext.update({"CEN": "CEN", "GWEN": "GWEN", "CLK": "CLK"})
+    ctrl_bot = {n: pin_of("sram_ctrl", n, edge="bottom")[0] for n in [*ext, *CTRL_BAND_NETS]}
     for n, pname in ext.items():
         x = round(XC + ctrl_bot[n], 3)
         m.box(L_M2, x - HW, Y_B, x + HW, YA + 0.3)
         m.pins.append((pname, L_M2_LBL, x, Y_B + 0.65))
 
     # ---- band control nets: bottom-channel tracks and the left/right risers -------------------
-    x_L = {n: round(XLP + 1.5 + TRK * i, 3) for i, n in enumerate(BAND_NETS)}
-    x_R = {n: round(SR + 13.5 + TRK * i, 3) for i, n in enumerate(BAND_NETS)}
-    cd_out = {n: pin_of("col_decode", n)[0] for n in BAND_NETS[:8]}
-    src_x = {}
-    for n in BAND_NETS[:8]:
-        src_x[n] = (round(XCD1 - cd_out[n], 3), Y_CD_BOT)
-    for n in BAND_NETS[8:]:
-        src_x[n] = (round(XC + ctrl_bot[n], 3), YA)
+    src = {n: (round(XCD1 - pin_of("col_decode", n)[0], 3), Y_CD_BOT) for n in CD_BAND_NETS}
+    src.update({n: (round(XC + ctrl_bot[n], 3), YA) for n in CTRL_BAND_NETS})
     for i, n in enumerate(BAND_NETS):
         yt = round(YA - 2.0 - TRK * i, 3)
-        sx, sy = src_x[n]
-        assert x_L[n] < sx < x_R[n]
-        m.wire(L_M3, x_L[n], yt, x_R[n], yt)
+        x_l = round(XLP + 1.5 + TRK * i, 3)
+        x_r = round(SR + 13.5 + TRK * i, 3)
+        sx, sy = src[n]
+        assert x_l < sx < x_r
+        m.wire(L_M3, x_l, yt, x_r, yt)
         m.box(L_M2, sx - HW, yt - HW, sx + HW, sy + 0.3)
         m.via(L_V2, sx, yt)
         io_y = Y_IO + bus_y_io[IO_BUS[n]]
         taps = [io_y]
         if n in bus_y_pre:
             taps.append(Y_PRE + bus_y_pre[n])
-        for side, xr in (("L", x_L[n]), ("R", x_R[n])):
+        for side, xr in (("L", x_l), ("R", x_r)):
             m.via(L_V2, xr, yt)
             m.box(L_M2, xr - HW, yt - HW, xr + HW, max(taps) + HW)
             for ty in taps:
