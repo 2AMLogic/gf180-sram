@@ -113,6 +113,8 @@ Consumers import via the `sys.path.insert` sibling-import pattern
 
     base_request(netlist, tran_args, measurements)  # the request skeleton
     q_probes(samples)                               # the FIND v(Q[b]) emitter
+    sampled_ops(ops)                                # sampled cycle indices and expected Q words
+    ops_q_probes(ops, sample_time)                  # Q probes at each sampled cycle's time
     pwl(bps, trise)                                 # one 0..1 stimulus's PWL(...) value
     level(v, vdd)                                   # one measured sample's rail level
     read_word(bit_values, vdd)                      # one 32-bit word + counts
@@ -220,6 +222,19 @@ def q_probes(samples):
         for suffix, at in samples
         for b in range(_WORD_BITS)
     ]
+
+
+def sampled_ops(ops):
+    """Yield (cycle index, expected Q word), skipping rows whose expected word is None."""
+    for i, op in enumerate(ops):
+        expected = op[6]
+        if expected is not None:
+            yield i, expected
+
+
+def ops_q_probes(ops, sample_time):
+    """Emit Q probes at sample_time(i) in ns for each sampled cycle i."""
+    return q_probes((f"op{i}", sample_time(i)) for i, _ in sampled_ops(ops))
 
 
 def pwl(bps: list[tuple[float, int]], trise: float) -> str:
@@ -340,13 +355,7 @@ def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
     vdd = float(corner["supply_v"]["vvdd"])
     if vals is None:
         vals = measurement_values(corner)
-    words = []
-    for i, op in enumerate(ops):
-        expected = op[6]
-        if expected is None:
-            continue
-        words.append(word_row(vals, i, expected, vdd))
-    return words
+    return [word_row(vals, i, expected, vdd) for i, expected in sampled_ops(ops)]
 
 
 def grade_ops_words(words) -> dict:

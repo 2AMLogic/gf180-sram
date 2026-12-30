@@ -96,9 +96,9 @@ from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
     grade_ops_corner,
+    ops_q_probes,
     print_variant_verdicts,
     pwl,
-    q_probes,
     refuse_repeated_corners,
 )
 
@@ -236,11 +236,7 @@ def klt_request(clk_high: float, clk_low: float, load: str = "20ff") -> dict:
     (via the shared sim/lib/klt_bench.py skeleton), one FIND per sampled Q
     bit, every `.meas ... AT=` time derived from this variant's PERIOD."""
     d = derived(clk_high, clk_low)
-    meas = q_probes(
-        (f"op{i}", edge(i, d["PERIOD"]) + d["SAMPLE"])
-        for i, o in enumerate(OPS)
-        if o[6] is not None
-    )
+    meas = ops_q_probes(OPS, lambda i: edge(i, d["PERIOD"]) + d["SAMPLE"])
     return base_request(
         f"../testbench/tb_min_clk_{variant_tag(clk_high, clk_low)}{LOADS[load]}.klt.spice",
         f"0.02n {edge(len(OPS) - 1, d['PERIOD']) + d['PERIOD']:g}n",
@@ -255,7 +251,7 @@ PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
 
 def grade_corner(corner) -> dict:
     """Grade one corner of a report: the shared OPS-walking grader
-    (`klt_bench.grade_ops_corner`, the inverse of its `q_probes`) plus the
+    (`klt_bench.grade_ops_corner`, the inverse of its `ops_q_probes`) plus the
     corner's klt status. A corner klt sim did not measure is OPEN with its
     klt status named, never FAIL: an unmeasured corner is bench evidence,
     not a macro failure."""

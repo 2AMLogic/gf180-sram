@@ -332,6 +332,30 @@ def both_words(vdd=VDD) -> list:
     return rail_probes(1, WORDS[0], vdd) + rail_probes(2, WORDS[1], vdd)
 
 
+class OpsQProbesTest(unittest.TestCase):
+    def test_sparse_schedule_round_trip(self):
+        write, read_a7, read_3c = OPS
+        ops = [write, read_a7, write, read_3c[:6] + (0,)]
+        self.assertEqual(list(klt_bench.sampled_ops(ops)), [(1, WORDS[0]), (3, 0)])
+
+        # Only sampled cycles have a time. A lookup for either write cycle fails.
+        times = {1: 14.5, 3: 57.0}
+        probes = klt_bench.ops_q_probes(ops, times.__getitem__)
+        self.assertEqual(probes, klt_bench.q_probes([("op1", 14.5), ("op3", 57.0)]))
+
+        values = ideal_word(WORDS[0]) + ideal_word(0)
+        measurements = [{**probe, "value": v} for probe, v in zip(probes, values)]
+        rows = klt_bench.ops_words(corner(measurements), ops)
+        self.assertEqual([(r["op"], r["got"]) for r in rows], [(1, WORDS[0]), (3, 0)])
+        self.assertEqual(klt_bench.grade_ops_words(rows)["status"], "PASS")
+
+    def test_no_sampled_cycles(self):
+        for ops in ([], [OPS[0]]):
+            with self.subTest(ops=ops):
+                self.assertEqual(klt_bench.ops_q_probes(ops, self.fail), [])
+                self.assertEqual(klt_bench.ops_words(corner([]), ops), [])
+
+
 class GradeOpsCornerTest(unittest.TestCase):
     """The OPS-walking corner loop over sampled words (#521): the OPEN > FAIL >
     PASS roll, the unsampled-row skip, and the q_probes naming it parses."""
