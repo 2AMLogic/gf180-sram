@@ -101,7 +101,7 @@ from record_markdown import (  # noqa: E402
 )
 from pulse import CLK_HIGH_GRID, CLK_LOW_GRID  # noqa: E402
 from pulse import LOADS as _PULSE_LOADS  # noqa: E402
-from pulse import load_banner_and_standin, variant_tag  # noqa: E402
+from pulse import PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -300,7 +300,7 @@ def bench_banner(load: str, load_lines: list[str]) -> list[str]:
     ]
 
 
-def body(tag: str, load: str = "20ff") -> str:
+def body(tag: str, load: str = "20ff", *, prepared_load: PreparedLoad | None = None) -> str:
     """The klt sim circuit BODY with this variant's per-cycle clock.
 
     Each input changes at `rises[i] - setups[i]`, the time `timing()` gives
@@ -316,7 +316,9 @@ def body(tag: str, load: str = "20ff") -> str:
         shape = "per-cycle CLK (high, low after the fall) in ns: " + ", ".join(
             f"op{i}={h if h is not None else 'none'}/{low:g}" for i, (h, low) in enumerate(sched)
         )
-    load_lines, standin = load_banner_and_standin(load)
+    if prepared_load is None:
+        prepared_load = load_banner_and_standin(load)
+    load_lines, standin = prepared_load
     banner = bench_banner(load, load_lines) + [
         "*",
         f"* Variant {tag}: {shape}.",
@@ -381,6 +383,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
         if pair is not None and pair not in PAIRS.values():
             raise RecordError(f"{PULSE_RECORDS[load]}: {label}: no pair variant runs the stated pair {pair}")
 
+    prepared_load = load_banner_and_standin(load)
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
@@ -388,7 +391,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     written = [out_tb / DUT_COPY]
     for tag in tags(load):
         stem = f"clkpat_{tag}{LOADS[load]}"
-        (out_tb / f"tb_{stem}.klt.spice").write_text(body(tag, load))
+        (out_tb / f"tb_{stem}.klt.spice").write_text(body(tag, load, prepared_load=prepared_load))
         (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load, pairs=pairs), indent=2) + "\n")
         written += [out_tb / f"tb_{stem}.klt.spice", out_req / f"{stem}.json"]
     return written
