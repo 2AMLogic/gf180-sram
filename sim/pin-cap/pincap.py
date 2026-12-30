@@ -41,7 +41,7 @@ from klt_bench import (  # noqa: E402
     measurement_values,
     pwl,
 )
-from smoke import BL_STANDIN_FF, TRISE, reduced_array  # noqa: E402
+from smoke import BIAS_CARDS, BL_STANDIN_FF, TRISE, reduced_array  # noqa: E402
 
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
@@ -105,10 +105,7 @@ def body(variant: str) -> str:
         DUT_INCLUDE,
     ]
     w = out.append
-    for p in ("sw_stat_global=0", "sw_stat_mismatch=0", "mc_skew=3", "res_mc_skew=3", "cap_mc_skew=3", "fnoicor=0"):
-        w(f".param {p}")
-    w("VVDD VDD 0 DC 3.3")
-    w("VVSS VSS 0 DC 0")
+    out.extend(BIAS_CARDS)
     reduced_array(w, ops=[] if variant == "empty" else None)
 
     def source(pin: str, card: str) -> None:
