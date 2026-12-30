@@ -775,7 +775,7 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     stage = Path(stage_dir)
     decks = []
     for m in manifest:
-        inc = mc.build_corner_inc({"GF180_MODEL_FILE": model_file}, m["process"], m["temp"],
+        inc = mc.build_corner_inc(model_file, m["process"], m["temp"],
                                   m["vdd"], m["seed"], m["sw_stat_mismatch"])
         m["corner_inc_sha256"] = _sha256(inc.encode("utf-8"))
         decks.append(_stage_unit(stage, m["id"], tb_name, deck_bytes, inc,
