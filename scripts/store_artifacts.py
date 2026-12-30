@@ -50,13 +50,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_artifact_manifests import (  # noqa: E402
-    committed_message, manifest_problems, repo_copies, sha256_file,
+    MANIFEST_DIR, committed_message, manifest_problems, repo_copies, sha256_file,
     sha256_of,  # noqa: F401  (re-exported)
     tracked_blobs)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRATCH = ".artifact-scratch"
-MANIFEST_DIR = "manifests/artifacts"
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EXIT_OK, EXIT_USAGE, EXIT_NOT_STORED = 0, 1, 10
 #: klayout-tools merge commit from which `klt artifact` writes `artifact:<key>`
@@ -321,8 +320,8 @@ def summary_markdown(bench: str, run_id: str, manifest: dict, empty: list[str],
         "Check or fetch them from a fleet worker (`$KLT_ARTIFACT_BROKER` set):",
         "",
         "```",
-        f"klt artifact verify manifests/artifacts/{bench}-{run_id}.manifest.json",
-        f"klt artifact get manifests/artifacts/{bench}-{run_id}.manifest.json#<name> -o <out>",
+        f"klt artifact verify {MANIFEST_DIR}/{bench}-{run_id}.manifest.json",
+        f"klt artifact get {MANIFEST_DIR}/{bench}-{run_id}.manifest.json#<name> -o <out>",
         "```",
         "",
         "| name | size (bytes) | sha256 |",

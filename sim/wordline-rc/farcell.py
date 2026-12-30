@@ -748,6 +748,13 @@ def _result_lines(values: dict, keys: tuple[str, ...]) -> str:
     return "; ".join(f"{key} = {values[key]:.6g}" for key in keys if key in values)
 
 
+def _wtv_delta(a: dict, b: dict) -> float | None:
+    """WTV of leg `a` minus leg `b` at one corner, or None unless both recorded."""
+    if a["status"] == "recorded" and b["status"] == "recorded":
+        return a["values"][WTV_KEY] - b["values"][WTV_KEY]
+    return None
+
+
 def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str) -> str:
     corners = reduced["corners"]
     verdict = reduced["verdict"]
@@ -768,9 +775,8 @@ def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str)
     min_row = next((c for c in corners if c["corner_id"] == min_corner), None)
     oper_vals = [c["oper"]["values"][WTV_KEY] for c in corners if c["oper"]["status"] == "recorded"]
     ideal_vals = [c["ideal"]["values"][WTV_KEY] for c in corners if c["ideal"]["status"] == "recorded"]
-    deltas_floor = [(c["corner_id"], c["floor"]["values"][WTV_KEY] - c["ideal"]["values"][WTV_KEY])
-                    for c in corners if c["floor"]["status"] == "recorded" and c["ideal"]["status"] == "recorded"]
-    worst_delta = min(deltas_floor, key=lambda d: d[1]) if deltas_floor else None
+    floor_deltas = [(c, _wtv_delta(c["floor"], c["ideal"])) for c in corners]
+    worst = min((d for d in floor_deltas if d[1] is not None), key=lambda d: d[1], default=None)
     ctrl = reduced["ideal_control"]
 
     L = []
@@ -835,32 +841,31 @@ def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str)
           f"{_fmt(_ns(f.get('far_rise50_s')))} ns and above 50 % for {_fmt(_width(f))} ns, far-end peak "
           f"{_fmt(f.get('far_peak_v'))} V ({_fmt(100 * f.get('far_peak_v') / f[VDD_KEY])} % of VDD), {above90}; "
           "times from the input's 50 % crossing).")
-    if worst_delta is not None:
-        def signed(c):
-            return c["floor"]["values"][WTV_KEY] - c["ideal"]["values"][WTV_KEY]
-
+    if worst is not None:
         def pct(c):
             f = c["floor"]["values"]
             return 100 * f["far_peak_v"] / f[VDD_KEY]
 
-        both = [c for c in corners if c["floor_verdict"] == "PASS" and c["ideal"]["status"] == "recorded"]
-        gains = [c for c in both if signed(c) > 0]
-        costs = [c for c in both if signed(c) < 0]
-        never90 = [c["corner_id"] for c in costs if "far_rise90_s" not in c["floor"]["values"]]
+        both = [(c, d) for c, d in floor_deltas if c["floor_verdict"] == "PASS" and d is not None]
+        gains = [(c, d) for c, d in both if d > 0]
+        costs = [(c, d) for c, d in both if d < 0]
+        never90 = [c["corner_id"] for c, _ in costs if "far_rise90_s" not in c["floor"]["values"]]
         def span(rows):
-            return f"{_fmt(min(map(signed, rows)))} to {_fmt(max(map(signed, rows)))} V"
+            deltas = [d for _, d in rows]
+            return f"{_fmt(min(deltas))} to {_fmt(max(deltas))} V"
 
         def peaks(rows):
-            return f"{_fmt(min(map(pct, rows)))}-{_fmt(max(map(pct, rows)))} % of VDD"
+            values = [pct(c) for c, _ in rows]
+            return f"{_fmt(min(values))}-{_fmt(max(values))} % of VDD"
 
-        A(f"  - Largest floor-pulse cost against the ideal-WL control: {_fmt(worst_delta[1])} V at `{worst_delta[0]}`; "
+        A(f"  - Largest floor-pulse cost against the ideal-WL control: {_fmt(worst[1])} V at `{worst[0]['corner_id']}`; "
           f"the control's own minimum is {_fmt(min(ideal_vals)) if ideal_vals else 'never'} V over the 27 corners.")
         if costs:
-            A(f"    - {len(costs)} corners read below the control on the floor pulse ({', '.join(c['corner_id'] for c in costs)}; "
+            A(f"    - {len(costs)} corners read below the control on the floor pulse ({', '.join(c['corner_id'] for c, _ in costs)}; "
               f"{span(costs)}): there the far end peaks at {peaks(costs)}"
               + (f", and at {len(never90)} of them ({', '.join(never90)}) it never reaches 90 %" if never90 else "") + ".")
         if gains:
-            A(f"    - {len(gains)} corners read above the control ({', '.join(c['corner_id'] for c in gains)}; "
+            A(f"    - {len(gains)} corners read above the control ({', '.join(c['corner_id'] for c, _ in gains)}; "
               f"{span(gains)}): there the far end peaks at {peaks(gains)}, stays above 50 % for about 1.9 ns and then "
               "decays for a nanosecond or more while the trial differential is still held, so the cell has more "
               "effective assertion than the control gives it (an ideal 1.8 ns at VDD, the bit line restored as WL falls). "
@@ -894,14 +899,12 @@ def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str)
     def v(entry):
         return _fmt(entry["values"].get(WTV_KEY)) if entry["status"] == "recorded" else "OPEN"
 
-    def d(a, b):
-        if a["status"] == "recorded" and b["status"] == "recorded":
-            return _fmt(a["values"][WTV_KEY] - b["values"][WTV_KEY])
-        return "n/a"
+    def d(delta):
+        return "n/a" if delta is None else _fmt(delta)
 
-    for c in corners:
+    for c, floor_delta in floor_deltas:
         A(f"  | `{c['corner_id']}` | {v(c['ideal'])} | {_fmt(c['ideal_committed_wtv'])} | {v(c['floor'])} | "
-          f"{d(c['floor'], c['ideal'])} | {_verdict_word(c['floor_verdict'])} | {v(c['oper'])} | {d(c['oper'], c['ideal'])} |")
+          f"{d(floor_delta)} | {_verdict_word(c['floor_verdict'])} | {v(c['oper'])} | {d(_wtv_delta(c['oper'], c['ideal']))} |")
     A("")
     A("  Per corner, the decks' `RESULT:` lines verbatim (far-cell: waveform, then the search; `never` = that level was "
       "not reached, the `meas` reported `out of interval`):")

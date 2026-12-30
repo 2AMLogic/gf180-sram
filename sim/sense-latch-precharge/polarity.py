@@ -174,12 +174,6 @@ GATE_READING = {
 }
 
 
-def nominal_key():
-    """The corner both legs run, as a `klt_bench.corner_key`."""
-    process, vdd, temp = NOMINAL
-    return (process, round(float(vdd), 3), int(temp))
-
-
 def rise_ordinal(i, pulse):
     """1-based index of cycle `i`'s rising edge of `pulse` among that pulse's
     rising edges over the whole stimulus, for `.meas ... RISE=`. `wl_en`
@@ -378,8 +372,8 @@ def grade_leg(leg, report):
     the differences, energies and times derived from them."""
     res = {"leg": leg, "status": "OPEN", "fail": [], "open": []}
     rows = index_corners(report.get("corners") or [])
-    res["off_grid"] = [report_label(*k) for k in rows if k != nominal_key()]
-    corners = rows.get(nominal_key(), [])
+    res["off_grid"] = [report_label(*k) for k in rows if k != NOMINAL]
+    corners = rows.get(NOMINAL, [])
     if len(corners) != 1:
         res["open"].append(
             "corner absent from report" if not corners else f"duplicate corner, {len(corners)} rows"
@@ -489,7 +483,7 @@ def grade_leg(leg, report):
 def leg_lines(res):
     """The `RESULT:` lines of one graded leg."""
     leg = res["leg"]
-    label = report_label(*nominal_key())
+    label = report_label(*NOMINAL)
     reasons = res["fail"] + res["open"]
     detail = "; ".join(reasons) if reasons else "words_bad=0 unmeasured=0"
     out = [f"RESULT: {leg} {label} {res['status']} ({detail})"]

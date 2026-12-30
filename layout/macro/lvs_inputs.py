@@ -228,14 +228,14 @@ def request(gds: str, stub: str, ports: list[str], cell_pins: dict) -> dict:
     The shape is the one klayout-tools#9147 documents for this macro: the
     bitcell abstracted on the layout side with its pins declared, the stub
     kept while the rest of the reference is flattened, and the boundary
-    restricted to the schematic's ports. ``ports`` goes in sorted: the report
-    echoes the list, and klt sorts it anyway. The nets are paired by klt
+    restricted to the schematic's ports. ``ports`` must come in sorted and is
+    declared as given: the report echoes the list, and klt sorts it anyway. The nets are paired by klt
     itself (``options.derive_net_anchors``) under the top-level pin anchors,
     so no ``hints`` are stated.
     """
     return {
         "layout": {"file": os.path.abspath(gds), "deck": DECK, "top": TOP, "top_cell_pins": True,
-                   "declared_pins": sorted(ports), "abstract_cells": [LEAF_CELL],
+                   "declared_pins": ports, "abstract_cells": [LEAF_CELL],
                    "abstract_cell_pins": cell_pins},
         "reference": {"netlist": os.path.abspath(stub), "top": TOP, "form": "subckt-call"},
         "options": {"flatten_reference": [LEAF_CELL], "derive_net_anchors": True,
@@ -260,13 +260,13 @@ def main() -> int:
     stub_path = out(STUB_SPICE)
     with open(stub_path, "w", encoding="utf-8") as handle:
         handle.write(stubbed)
-    ports = subckt_ports(stub_path)
+    ports = sorted(subckt_ports(stub_path))
     print(f"{STUB_SPICE}: {os.path.relpath(NETLIST, ROOT)} with .subckt {LEAF_SUBCKT} -> pin-only "
           f"{LEAF_CELL} at {calls} calls; {len(ports)} ports")
 
     macro = read(MACRO_GDS)
     top_labels = sorted(text.string for _, text in iter_cell_texts(macro, macro.cell(TOP)))
-    if sorted(ports) != top_labels:
+    if ports != top_labels:
         fail(f"the stub netlist's {len(ports)} ports differ from the macro's "
              f"{len(top_labels)} labels")
     bitcell = read(BITCELL_GDS)

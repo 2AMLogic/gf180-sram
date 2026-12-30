@@ -176,7 +176,7 @@ class TestBodies(unittest.TestCase):
 
 class TestRequests(unittest.TestCase):
     def test_one_nominal_corner_of_the_ratified_matrix(self):
-        self.assertIn(pol.nominal_key(), klt_bench.matrix_keys())
+        self.assertIn(pol.NOMINAL, klt_bench.matrix_keys())
         for leg in pol.LEGS:
             corners = pol.request(leg)["corners"]
             self.assertEqual([p["name"] for p in corners["process"]], ["tt"])

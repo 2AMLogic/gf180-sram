@@ -81,20 +81,23 @@ EOF
 # the LEF compared byte for byte. The descriptor itself was regenerated in
 # step 1. For the full macro, add antenna areas from the same GDS before
 # comparing the LEF.
-check_view() { # step name gds pin_count
-  local step=$1 name=$2 gds=$3 pins=$4
+check_view() { # step name gds
+  local step=$1 name=$2 gds=$3
   local socket="views/$name.socket.json" lef="views/$name.lef"
 
   hr "$step. $name: klt socket-check (released klt $KLT_VERSION)"
   $KLT socket-check "$gds" --socket "$socket" --format json > "$WORK/$name.socket-check.json"
-  local status
-  status="$(python3 -c "import json, sys; print(json.load(sys.stdin)['status'])" \
-    < "$WORK/$name.socket-check.json")"
-  if [ "$status" != "pass" ]; then
-    echo "FAIL: klt socket-check status=$status (expected pass)"
-    exit 1
-  fi
-  echo "PASS: klt socket-check status=pass (outline + all $pins pins)"
+  # The PASS line's pin count is that of the descriptor just checked.
+  python3 -c '
+import json, sys
+
+status = json.load(sys.stdin)["status"]
+if status != "pass":
+    print(f"FAIL: klt socket-check status={status} (expected pass)")
+    sys.exit(1)
+pins = len(json.load(open(sys.argv[1]))["pins"])
+print(f"PASS: klt socket-check status=pass (outline + all {pins} pins)")
+' "$socket" < "$WORK/$name.socket-check.json"
 
   hr "$step. $name: klt lef-abstract (released klt $LEF_KLT_VERSION)"
   $LEF_KLT lef-abstract "$gds" \
@@ -140,8 +143,8 @@ for name in "$ARRAY" "$MACRO"; do
   fi
 done
 
-check_view 2 "$ARRAY" layout/sram_256x32/sram_256x32_array.gds 322
-check_view 3 "$MACRO" layout/macro/sram_256x32.gds 109
+check_view 2 "$ARRAY" layout/sram_256x32/sram_256x32_array.gds
+check_view 3 "$MACRO" layout/macro/sram_256x32.gds
 
 hr "4. $MACRO: the LEF against the GDS, the #198 pin list and the model (views/check_lef.py)"
 # Independently compare the delivered FOREIGN offset with the GDS lower-left,

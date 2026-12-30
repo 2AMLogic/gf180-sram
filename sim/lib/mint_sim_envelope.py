@@ -190,6 +190,8 @@ def main() -> int:
             }
         )
 
+    corner_count = len(corner_rows)
+    passed = sum(1 for c in corner_rows if c["status"] == "pass")
     failed = sum(1 for c in corner_rows if c["status"] == "fail")
     status = "error" if errored else ("fail" if failed else "pass")
 
@@ -235,15 +237,13 @@ def main() -> int:
     envelope: dict[str, object] = {
         "schema_version": 3,
         "status": status,
-        "corner_count": len(corner_rows),
-        "passed": sum(1 for c in corner_rows if c["status"] == "pass"),
+        "corner_count": corner_count,
+        "passed": passed,
         "failed": failed,
         "errored": errored,
         "metrics": {
-            "sim__corner__count": len(corner_rows),
-            "sim__corner__passed_count": sum(
-                1 for c in corner_rows if c["status"] == "pass"
-            ),
+            "sim__corner__count": corner_count,
+            "sim__corner__passed_count": passed,
             "sim__corner__failed_count": failed,
             "sim__corner__errored_count": errored,
         },

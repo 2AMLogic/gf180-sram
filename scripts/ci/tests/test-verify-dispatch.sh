@@ -56,6 +56,8 @@ REPO_ROOT="$(cd "$TEST_DIR/../../.." && pwd)"
 
 # shellcheck source=fixture-dir.sh
 source "$TEST_DIR/fixture-dir.sh"
+# shellcheck source=stage-banners.sh
+source "$TEST_DIR/stage-banners.sh"
 
 # make_stubs <dir> — build the stub set under <dir>/bin. No stub touches
 # the filesystem beyond the call log: that is what makes a played-through
@@ -112,12 +114,6 @@ run_verify() {
     RC="$rc"
     sed "s#$FX/tmp/tmp\.[A-Za-z0-9]*#WORK#g" "$CALL_LOG" > "$FX/trace"
 }
-
-# The stage banners verify.sh's hr() prints on stdout, reduced to their
-# stage keys (first token): "1." "2." ... "5f." then "skipped" (--quick)
-# or "6." ... "12.".
-banner_keys() { grep -E '^=== ' "$1" | sed -e 's/^=== //' -e 's/ ===$//' | awk '{print $1}'; }
-keys_line() { banner_keys "$1" | paste -sd ' ' -; }
 
 # line_of <fixed string> — the 1-based line of the current trace carrying
 # <string>, or empty.
