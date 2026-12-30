@@ -666,8 +666,9 @@ def ungated_receipt_headings(
     inside a fence between a gated heading and its table (warned on a
     table the gate gates), and a second table under one heading
     (silently skipped, the exact case #372 exists to surface). The
-    backward scan remains only to name a heading in the warning text; it
-    is message text, not a gate.
+    heading named in the warning text is the latest preceding ``#`` line,
+    fenced or not, carried along by the forward scan; it is message text,
+    not a gate.
 
     The forward scan tracks fenced-code-block state (issue #420): a
     ``| File | What |`` header row inside a ``` or ~~~ fence is
@@ -692,8 +693,12 @@ def ungated_receipt_headings(
     unmatched: list[tuple[str, str]] = []
     fence_char = ""
     fence_len = 0
+    heading = ""
     for i, line in enumerate(lines):
         stripped = line.strip()
+        # Before the fence checks: a fenced "#" line can still be quoted.
+        if stripped.startswith("#"):
+            heading = stripped
         if fence_char:
             if (
                 stripped
@@ -713,12 +718,6 @@ def ungated_receipt_headings(
             continue
         if i in gated_headers:
             continue
-        heading = ""
-        for j in range(i - 1, -1, -1):
-            candidate = lines[j].strip()
-            if candidate.startswith("#"):
-                heading = candidate
-                break
         if FILES_TABLE_HEADING_RE.match(heading):
             reason = UNGATED_REASON_CONSUMED
         else:
