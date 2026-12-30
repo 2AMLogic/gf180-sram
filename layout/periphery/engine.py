@@ -848,9 +848,11 @@ def draw_rows(ctx: Ctx, rows) -> None:
             ctx.box(L_NWELL, xl, y0, xr, y1)
 
 
-def add_strap(ctx, net: str, c: int, rows: list[int], j_lo: int, j_hi: int) -> None:
+def add_strap(
+    ctx, net: str, c: int, rows: list[int], j_lo: int, j_hi: int, *, emit_label: bool = True
+) -> None:
     """Vertical Metal2 strap on grid column ``c`` from row ``j_lo`` to ``j_hi``
-    with a Via1 on every rail row in ``rows``."""
+    with a Via1 on every rail row in ``rows`` and an optional Metal2 net label."""
     x = X(c)
     rect = (x - HWIRE, Y(j_lo) - HWIRE, x + HWIRE, Y(j_hi) + HWIRE)
     ctx.box(L_METAL2, *rect)
@@ -858,4 +860,5 @@ def add_strap(ctx, net: str, c: int, rows: list[int], j_lo: int, j_hi: int) -> N
     for j in rows:
         ctx.box(L_VIA1, x - HVIA, Y(j) - HVIA, x + HVIA, Y(j) + HVIA)
         ctx.router.noviablock.add((c, j))
-    ctx.labels.append((L_METAL2_LBL, net, x, Y(j_lo) + 0.5 * RAIL_H))
+    if emit_label:
+        ctx.labels.append((L_METAL2_LBL, net, x, Y(j_lo) + 0.5 * RAIL_H))

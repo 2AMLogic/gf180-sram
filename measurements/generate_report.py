@@ -198,13 +198,10 @@ def mc_summary(record: Path, text: str) -> dict:
         "record_id": record_id,
         "sha": sha,
         "timestamp": (field_like(fields, "timestamp") or "?").split()[0].rstrip(","),
-        "sample_count": field_like(fields, "sample count") or "?",
-        "seed": field_like(fields, "seed") or "?",
         "n_corners": len(data_rows),
         "min_cpk": min(cpks) if cpks else None,
         "min_sigma_to_spec": min(sigmas) if sigmas else None,
         "negative_control_detected": detected,
-        "negative_control_total": len(data_rows),
     }
 
 
@@ -501,7 +498,7 @@ def main() -> int:
             if stats["min_sigma_to_spec"] is not None
             else "--"
         )
-        nc = f"{stats['negative_control_detected']}/{stats['negative_control_total']} detected"
+        nc = f"{stats['negative_control_detected']}/{stats['n_corners']} detected"
         anchor = mc_anchors[slug]
         sampled = len(anchor["corners"])
         anchored = f"{sampled - len(anchor['differing'])}/{sampled}"

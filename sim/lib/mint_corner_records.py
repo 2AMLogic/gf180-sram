@@ -384,7 +384,7 @@ def mint_record(
             # <unit>/<cid>/<datafile> location).
             data = unit / cid / datafile
             if data.is_file():
-                streams.append(da._snm_lines(data, snm_label))
+                streams.append(da._snm_extract_lines([data], snm_label))
             else:
                 streams.append(f"RESULT-ERROR: {snm_label} -- expected data file {datafile} not produced\n")
         log_bodies[cid] = "".join(streams)

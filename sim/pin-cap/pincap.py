@@ -27,10 +27,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
 sys.path.insert(0, str(ROOT / "sim" / "macro-smoke"))
 
 from corner_matrix import corner_id, corners  # noqa: E402
+from design import check_macro_pins  # noqa: E402
 from klt_bench import (  # noqa: E402
     base_request,
     corner_key,
@@ -125,12 +127,7 @@ def body(variant: str) -> str:
         source(pin, data_wave if toggles else "DC 0")
     source("ref", data_wave)
     w(f"Cref ref 0 {REF_FF:g}f")
-    pins = " ".join(
-        [f"A[{b}]" for b in range(7, -1, -1)]
-        + ["CEN", "GWEN", "CLK"]
-        + [f"{bus}[{b}]" for bus in ("D", "WEN", "Q") for b in range(31, -1, -1)]
-    )
-    w(f"XDUT {pins} VDD VSS sram_256x32")
+    w(f"XDUT {' '.join(check_macro_pins.expected())} sram_256x32")
     for b in range(32):
         w(f"CQ{b} Q[{b}] 0 20f")
     w(".option method=gear reltol=2e-3 abstol=1e-12 itl4=100")

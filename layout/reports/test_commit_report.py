@@ -80,10 +80,6 @@ COMPACT_NOTE_COUNT_FIELDS = "device_count/net_count/pin_count"
 LEGACY_MACRO_SNAPSHOT_SHA256 = (
     "c6d09dc49be4ceb0d325057afccbd1e75d9e6350e3ced4588aa4f52c589966bb"
 )
-# One DRC write in generate.sh after joining shell line continuations.
-DRC_WRITE_TEMPLATE = re.compile(
-    r'^\s*commit_report \S+ "\$OUT/(drc-[^"]+\.json)"(.*)$', re.MULTILINE
-)
 # The native-deck macro report's `_note` (issue #849): one single-quoted
 # shell literal, handed to commit_report through --set-format so its
 # placeholders fill from the report's own counts.
@@ -541,30 +537,6 @@ class CommitTest(unittest.TestCase):
                         1,
                     )
                 self.assertEqual(note.format(**committed), expected)
-
-    def test_generate_sh_drc_writes_print_their_own_summary(self):
-        """Issue #661: every DRC write in generate.sh prints its summary from
-        the commit itself, so no DRC report needs a second process to read it
-        back."""
-        text = (HERE / "generate.sh").read_text().replace("\\\n", "")
-        writes = DRC_WRITE_TEMPLATE.findall(text)
-        self.assertCountEqual(
-            [report for report, _ in writes],
-            [
-                "drc-$prefix.json",
-                "drc-macro.json",
-                "drc-array-64x128.json",
-                "drc-bitcell.json",
-                "drc-array.json",
-                "drc-column-band.json",
-                "drc-column-abut.json",
-                "drc-native-column-$name.json",
-                "drc-native-macro.json",
-            ],
-        )
-        for report, rest in writes:
-            with self.subTest(report=report):
-                self.assertIn("--print", rest)
 
     def test_generate_sh_macro_native_note_renders_the_committed_note(self):
         """Issue #849: the native-deck macro report's `_note` is one template

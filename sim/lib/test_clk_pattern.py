@@ -145,16 +145,13 @@ class StatedPairTest(unittest.TestCase):
 
 class ScheduleTest(unittest.TestCase):
     def test_uniform_10_10_is_the_macro_smoke_clock_and_stimulus(self):
-        """A uniform 10/10 ns schedule writes the committed macro-smoke cards:
-        the clock by `clk_card`, each input by the breakpoints `body()` times
-        per cycle through the shared `klt_bench.pwl` (#1042)."""
-        rises = [pulse.edge(i, 20.0) for i in range(len(smoke.OPS))]
-        self.assertEqual(pattern.clk_card(rises, [10.0] * len(rises)), vclk(MACRO_SMOKE_BODY.read_text()))
         with patch.object(pattern, "schedule", return_value=[(10.0, 10.0)] * len(smoke.OPS)):
-            ours = stimulus_cards(pattern.body("phase"))
-        theirs = stimulus_cards(MACRO_SMOKE_BODY.read_text())
-        self.assertEqual(len(theirs), 2 + 8 + 32 + 32)  # CEN, GWEN, A0..7, D0..31, WEN0..31
-        self.assertEqual(ours, theirs)
+            body = pattern.body("phase")
+        baseline = MACRO_SMOKE_BODY.read_text()
+        self.assertEqual(vclk(body), vclk(baseline))
+        inputs = stimulus_cards(baseline)
+        self.assertEqual(len(inputs), 2 + 8 + 32 + 32)  # CEN, GWEN, A0..7, D0..31, WEN0..31
+        self.assertEqual(stimulus_cards(body), inputs)
 
     def test_pair_timing_is_pulse_derived(self):
         for tag, (high, low) in pattern.PAIRS.items():

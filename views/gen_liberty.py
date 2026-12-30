@@ -978,6 +978,19 @@ def deck_tables(
     return tables
 
 
+def missing_decks(
+    decks: tuple[str, ...], tables: dict, summary: dict[str, dict]
+) -> dict[str, str]:
+    """Explain each requested deck with no table, in deck order."""
+    return {
+        deck: f"no `{deck}` table in the record ({summary[deck]['status']})"
+        if deck in summary
+        else f"`{deck}` is not in the record"
+        for deck in decks
+        if deck not in tables
+    }
+
+
 def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
     """``(values, unmeasured)`` of the `arc_d_zero` record over the ratified
     matrix: `values[cid]` holds the two brackets of a corner whose row is a
@@ -1130,14 +1143,7 @@ def collect_slew(
         # The summary's PASS count grades klt sim collection. A collected
         # series can still contain missing or ambiguous threshold crossings.
         check_collection_counts(summary, deck, rows)
-    absent = {
-        d: f"no `{d}` table in the record ({summary[d]['status']})"
-        if d in summary
-        else f"`{d}` is not in the record"
-        for d in SLEW_DECKS
-        if d not in tables
-    }
-    return tables, absent
+    return tables, missing_decks(SLEW_DECKS, tables, summary)
 
 
 def collect(
@@ -1187,13 +1193,7 @@ def collect(
             else sum(r[1] == "complete" for r in rows.values())
         )
         check_collection_counts(summary, deck, rows, passed=passed)
-    absent = {
-        d: f"no `{d}` table in the record ({summary[d]['status']})"
-        if d in summary
-        else f"`{d}` is not in the record"
-        for d in TIMING_DECKS
-        if d not in tables
-    }
+    absent = missing_decks(TIMING_DECKS, tables, summary)
     absent.update(slew_absent)
     values, missing = {}, {}
     for process, temp, vdd in corners():

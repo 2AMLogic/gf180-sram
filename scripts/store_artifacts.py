@@ -50,7 +50,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_artifact_manifests import (  # noqa: E402
-    committed_message, manifest_problems, sha256_file, sha256_of, tracked_blobs)
+    committed_message, manifest_problems, repo_copies, sha256_file,
+    sha256_of,  # noqa: F401  (re-exported)
+    tracked_blobs)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRATCH = ".artifact-scratch"
@@ -227,12 +229,9 @@ def committed_copies(files: list[Path], repo: Path) -> dict[Path, str]:
         sha, size = sha256_file(f)
         if size == 0:
             continue
-        for cand in by_size.get(size, []):
-            if cand not in cache:
-                cache[cand] = sha256_of(repo / cand)
-            if cache[cand] == sha:
-                copies[f] = cand
-                break
+        cand = next(repo_copies(repo, by_size, cache, sha, size), None)
+        if cand is not None:
+            copies[f] = cand
     return copies
 
 

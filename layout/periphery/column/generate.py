@@ -130,21 +130,17 @@ from layout.periphery.engine import (  # noqa: E402
     HCO,
     HWIRE,
     HPAD,
-    HVIA,
     IMP_ENC_COMP,
     L_COMP,
     L_CONTACT,
     L_METAL1,
     L_METAL1_LBL,
-    L_METAL2,
     L_METAL3,
     L_NWELL,
     L_NPLUS,
     L_PPLUS,
-    L_VIA1,
     M1,
     M1_WIDE_SPACE,
-    M2,
     M3,
     NCOLS,
     NETLIST_DIR,
@@ -158,6 +154,7 @@ from layout.periphery.engine import (  # noqa: E402
     Ctx,
     Strip,
     add_bottom_pin,
+    add_strap,
     bitcell,
     dff_chains,
     draw_rows,
@@ -197,15 +194,8 @@ def draw_rails(ctx: Ctx) -> None:
     # the neighbouring slice's strap.
     for net, col in (("VDD", 1), ("VSS", NCOLS - 2)):
         rows = sorted(j for j, n in ctx.rails.items() if n == net)
-        if len(rows) < 2:
-            continue
-        x = X(col)
-        rect = (x - HWIRE, Y(rows[0]) - HWIRE, x + HWIRE, Y(rows[-1]) + HWIRE)
-        ctx.box(L_METAL2, *rect)
-        ctx.router.add_obstacle(M2, rect, net, M1_WIDE_SPACE)
-        for j in rows:
-            ctx.box(L_VIA1, x - HVIA, Y(j) - HVIA, x + HVIA, Y(j) + HVIA)
-            ctx.router.noviablock.add((col, j))
+        if len(rows) >= 2:
+            add_strap(ctx, net, col, rows, rows[0], rows[-1], emit_label=False)
 
 
 # ---------------------------------------------------------------------------
@@ -253,10 +243,10 @@ def _blb_x(s: int) -> float:
     return round(bitcell.X_BLB_C + s * bitcell.W_CELL, 3)
 
 
-def _middle_rows(jrb: int, jrt: int, count: int) -> list[int]:
+def _middle_rows(jrb: int, jrt: int, count: int) -> range:
     lo, hi = jrb + 1, jrt - 1
     start = lo + max(0, (hi - lo + 1 - count) // 2)
-    return list(range(start, start + count))
+    return range(start, start + count)
 
 
 def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
