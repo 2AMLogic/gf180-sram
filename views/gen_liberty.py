@@ -710,29 +710,36 @@ _PULSE_MIN = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 _PULSE_MAP = re.compile(r"^(?:\d+:[PF] )*\d+:[PF]$")
 
 
+def _corner_key(process: str, temp: str, volt: str) -> tuple[str, str, int]:
+    """A corner's numeric join key: process, temperature and millivolts."""
+    return process, temp, int(Decimal(volt) * 1000)
+
+
+def _corner_ids() -> dict[tuple[str, str, int], str]:
+    """``_corner_key -> corner id`` over the ratified matrix, in matrix order."""
+    return {_corner_key(p, t, v): corner_id(p, t, v) for p, t, v in corners()}
+
+
 def parse_pulse(path: Path, text: str | None = None) -> dict[str, dict]:
     """The pulse sweep's per-corner minimum CLK high/low widths, joined to the
     ratified matrix by numeric axes at millivolt precision (#585): the rows
     must be exactly the matrix, each once, each map monotonic and consistent
-    with its stated minimum and floor marker. The matrix is materialized once
-    per table as ``(process, temp, millivolts) -> corner id`` in matrix order,
-    which resolves every row and orders the missing-row report (#603). The
+    with its stated minimum and floor marker. The lookup of :func:`_corner_ids`
+    is built once per table; it resolves every row and orders the missing-row
+    report (#603). The
     rows are the record's ``Result`` table under its pulse header
     (:func:`record_markdown.pulse_result_rows`), the ones the timing
     renderer's reuse table is held to. `text`, when given, is the record as
     already loaded, and `path` only names it."""
     label = citation(path)
     out: dict[str, dict] = {}
-    corner_of = {
-        (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
-    }
+    corner_of = _corner_ids()
     for row in pulse_result_rows(path, label, text):
         where = f"{label}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:
             raise RecordError(f"{where}: corner cell is not <process>/<volts>V/<temp>C")
-        millivolt = int(Decimal(m.group("volt")) * 1000)
-        cid = corner_of.get((m.group("process"), m.group("temp"), millivolt))
+        cid = corner_of.get(_corner_key(*m.group("process", "temp", "volt")))
         if cid is None:
             raise RecordError(f"{where}: not on the ratified matrix")
         if cid in out:
@@ -790,17 +797,13 @@ def parse_pairs(path: Path) -> dict[str, dict]:
     rows = table_rows(section, where)
     if rows[0] != PAIR_HEAD:
         raise RecordError(f"{where}: header is {rows[0]}, expected {PAIR_HEAD}")
-    corner_of = {
-        (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
-    }
+    corner_of = _corner_ids()
     out: dict[str, dict] = {}
     common_fails = set()
     for row in rows[1:]:
         m = _PULSE_CORNER.match(row[0])
         stated = re.match(r"^(\d+) / (\d+) ns$", row[1])
-        cid = m and corner_of.get(
-            (m.group("process"), m.group("temp"), int(Decimal(m.group("volt")) * 1000))
-        )
+        cid = m and corner_of.get(_corner_key(*m.group("process", "temp", "volt")))
         if not cid or cid in out or not stated or row[3] not in ("**PASS**", "**FAIL**"):
             raise RecordError(f"{where}: cannot read the row {row}")
         pair = (int(stated.group(1)), int(stated.group(2)))
