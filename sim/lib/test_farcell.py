@@ -513,7 +513,19 @@ def test_ideal_control_and_rollup():
             check("unmeasured ideal corners contribute no delta",
                   control == {"compared": 0, "max_abs_delta_v": None}, control)
 
-        # one FAIL drags the overall to FAIL; one OPEN to OPEN
+        floor_out = parts["floor"]["outdir"]
+        second_log = floor_out / f"floor_{cids[1]}" / "stdout.bin"
+        second_log.write_text(GOOD_LOG.replace("write_trip_voltage_v = 1.53", "write_trip_voltage_v = 1.25"))
+        verdict = fc.reduce_collection(parts, cids=cids)["verdict"]
+        check("the later passing minimum supplies both voltage and corner",
+              (verdict["min_wtv_v"], verdict["min_corner"]) == (1.25, cids[1]), verdict)
+
+        failed_log = GOOD_LOG.replace("write_trip_voltage_v = 1.53", "write_trip_voltage_v = 0")
+        second_log.write_text(failed_log)
+        verdict = fc.reduce_collection(parts, cids=cids)["verdict"]
+        check("a lower FAIL voltage is ineligible for the minimum",
+              (verdict["min_wtv_v"], verdict["min_corner"]) == (1.53, cids[0]), verdict)
+
         timed = next(u for u in parts["floor"]["report"]["units"] if u["id"] == f"floor_{cids[1]}")
         timed["status"] = "timeout"
         timed["timed_out"] = True
@@ -532,6 +544,11 @@ def test_ideal_control_and_rollup():
             record = fc.render_record(reduced, "20990101-000000-stub", timestamp="2099-01-01T00:00:00Z", author="stub")
         check("record names the open corner", f"OPEN ({cids[1]})" in record, record[record.index("Overall (graded"):][:200])
         check("record says OPEN for an open unit", "| OPEN |" in record)
+
+        (floor_out / f"floor_{cids[0]}" / "stdout.bin").write_text(failed_log)
+        verdict = fc.reduce_collection(parts, cids=cids)["verdict"]
+        check("FAIL and OPEN corners yield no minimum",
+              verdict["min_wtv_v"] is None and verdict["min_corner"] is None, verdict)
 
 
 def test_ideal_record_parser():
