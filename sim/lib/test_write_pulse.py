@@ -310,6 +310,13 @@ class Grade(unittest.TestCase):
         rows.append({**rows[0], "corner_id": "other"})
         self.assert_refused(reports, "corner_id other labels a row measured at")
 
+    def test_cli_refuses_repeated_corner_id_before_variant_validation(self):
+        tag, label = "h06_l04", "tt/3.300V/-40C"
+        row = corner(label=label)
+        off_variant = corner(label="tt/3.300V/85C")
+        report = klt_report(tag, [off_variant, row, row])
+        self.assert_refused({tag: report}, f"{tag}: corner {label} appears 2 times in one report")
+
     def test_cli_refuses_a_corner_outside_the_variant(self):
         reports = self.full_report_set()
         reports["h06_l04"]["corners"].append(corner(label="tt/3.300V/85C"))
