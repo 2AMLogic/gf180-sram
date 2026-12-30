@@ -36,16 +36,22 @@ import io
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import venv
 from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
 
 HAS_KLAYOUT = importlib.util.find_spec("klayout") is not None
+DOCUMENTED_LAUNCHER = [
+    "uv", "run", "--with", "klayout==0.30.12", "python3", "layout/reports/fill_area.py",
+]
 
 if HAS_KLAYOUT:  # layout/reports/fill_area.py imports klayout.db at module level
     import klayout.db as kdb  # noqa: E402
@@ -214,7 +220,52 @@ class FillArea(unittest.TestCase):
         self.assertIn("stale", err)
         self.assertIn(json.loads(committed)["provenance"]["input"]["content_hash"], err)
         self.assertIn(sha256(self.gds), err)
-        self.assertIn(f"--output {self.report}", err)
+        command = shlex.split(err.splitlines()[-1])
+        self.assertEqual(command[:len(DOCUMENTED_LAUNCHER)], DOCUMENTED_LAUNCHER)
+        self.assertIn(f"--output={self.report}", command)
+
+    @unittest.skipUnless(shutil.which("uv"), "uv is required to replay the documented command")
+    def test_printed_repair_command_regenerates_the_checked_report(self):
+        # Keep the caller's Python free of KLayout even if the test runner has it.
+        parent = self.tmp / "parent-python"
+        venv.create(parent, with_pip=False)
+        env = os.environ | {
+            "VIRTUAL_ENV": str(parent),
+            "PATH": f"{parent / 'bin'}{os.pathsep}{os.environ['PATH']}",
+        }
+        env.pop("PYTHONPATH", None)
+        gds = fixture_gds(str(self.tmp / "fixture layout.gds"))
+        report = self.tmp / "cell's report.json"
+        other = self.tmp / "other.json"
+        checkout_tmp = self.enterContext(tempfile.TemporaryDirectory(dir=ROOT))
+        macro_report = Path(checkout_tmp) / report.name
+        fixture_args = ["--top", TOP, gds]
+        fixture_repair = [f"--top={TOP}", f"--output={report}", "--", gds]
+        macro_repair = [
+            f"--top={fill_area.TOP}", f"--output={macro_report.relative_to(ROOT)}",
+            "--", fill_area.GDS,
+        ]
+        cases = [
+            (report, ["--check", str(report), *fixture_args], fixture_repair),
+            (report, [f"--check={report}", *fixture_args], fixture_repair),
+            (report, ["--chec", str(report), *fixture_args], fixture_repair),
+            (macro_report, ["--check", str(macro_report)], macro_repair),
+        ]
+        for target, check_args, repair_args in cases:
+            with self.subTest(check_args=check_args):
+                target.unlink(missing_ok=True)
+                args = [*DOCUMENTED_LAUNCHER, *check_args, "--output", str(other)]
+                checked = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(checked.returncode, 1, checked.stderr)
+                self.assertIn("Measure it again", checked.stderr)
+                command = checked.stderr.splitlines()[-1]
+                self.assertEqual(shlex.split(command), [*DOCUMENTED_LAUNCHER, *repair_args])
+                replay = subprocess.run(["/bin/sh", "-c", command], cwd=ROOT, env=env,
+                                        capture_output=True, text=True)
+                self.assertEqual(replay.returncode, 0, replay.stderr)
+                rechecked = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(rechecked.returncode, 0, rechecked.stderr)
+                self.assertFalse(other.exists())
 
     def test_stdout_and_output_file_carry_the_same_document(self):
         fixture_gds(self.gds)
