@@ -154,7 +154,7 @@ def derive_seed(base_seed: int, corner_id: str, kind: str, sample_index: int) ->
     return (int(digest[:8], 16) % 2_000_000_000) + 1
 
 
-def build_corner_inc(pdk: dict[str, str], process: str, temp: str, vdd: str, seed: int, sw_stat_mismatch: float) -> str:
+def build_corner_inc(model_file: str, process: str, temp: str, vdd: str, seed: int, sw_stat_mismatch: float) -> str:
     """The generated `corner.inc` for one MC unit. Kept byte-for-byte as the
     retired pool wrote it (the parity receipts assert deck bytes against
     it); `sim/lib/deck_adapter.py mc-build` composes every fleet MC deck
@@ -172,7 +172,7 @@ def build_corner_inc(pdk: dict[str, str], process: str, temp: str, vdd: str, see
         f"+ res_mc_skew = {_DESIGN_DEFAULTS['res_mc_skew']}",
         f"+ cap_mc_skew = {_DESIGN_DEFAULTS['cap_mc_skew']}",
         f"+ fnoicor = {_DESIGN_DEFAULTS['fnoicor']}",
-        f".lib '{pdk['GF180_MODEL_FILE']}' {section}",
+        f".lib '{model_file}' {section}",
         f".temp {temp}",
         f".param VDDC={vdd}",
     ]

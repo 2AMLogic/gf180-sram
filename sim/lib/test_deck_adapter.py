@@ -671,7 +671,7 @@ def test_mc_build_identity():
                 k = f"{m['kind']}-{m['side']}" if m["side"] else m["kind"]
                 check(f"{family} seed {m['id']}", m["seed"] == mc.derive_seed(20260817, m["corner_id"], k, m["index"]))
                 inc = (Path(td) / "units" / m["id"] / "corner.inc").read_text()
-                expect = mc.build_corner_inc({"GF180_MODEL_FILE": f"$PDK_ROOT/{da.MODEL_REL}"}, m["process"], m["temp"],
+                expect = mc.build_corner_inc(f"$PDK_ROOT/{da.MODEL_REL}", m["process"], m["temp"],
                                              m["vdd"], m["seed"], m["sw_stat_mismatch"])
                 check(f"{family} corner.inc bytes {m['id']}", inc == expect)
                 check(f"{family} seed in inc {m['id']}", f".options seed={m['seed']}\n" in inc)

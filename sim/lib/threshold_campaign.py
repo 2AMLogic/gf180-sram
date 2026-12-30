@@ -171,7 +171,7 @@ def compose_unit_inc(model_file, m, stimulus_param):
     combined card -- see run_mc_campaign's "Known ngspice/PDK-file quirk")."""
     return (
         mc.build_corner_inc(
-            {"GF180_MODEL_FILE": model_file},
+            model_file,
             m["process"],
             m["temp"],
             m["vdd"],

@@ -232,7 +232,7 @@ def test_build_stages_stimulus():
             )
             inc = (ud / "corner.inc").read_text()
             base = mc.build_corner_inc(
-                {"GF180_MODEL_FILE": f"$PDK_ROOT/{da.MODEL_REL}"},
+                f"$PDK_ROOT/{da.MODEL_REL}",
                 m["process"],
                 m["temp"],
                 m["vdd"],

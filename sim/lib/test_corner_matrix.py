@@ -116,7 +116,7 @@ class ConsumersHaveNoPrivateCopyTest(unittest.TestCase):
         """Each process selects its model section from the corner matrix."""
         model = "/pdk/sm141064.ngspice"
         for process in cm.PROCESSES:
-            inc = mc.build_corner_inc({"GF180_MODEL_FILE": model}, process, "25", "3.30", 1, 1)
+            inc = mc.build_corner_inc(model, process, "25", "3.30", 1, 1)
             lib_lines = [line for line in inc.splitlines() if line.startswith(".lib")]
             self.assertEqual(lib_lines, [f".lib '{model}' {cm.LIB_SECTION[process]}"], f"{process} model section")
 
