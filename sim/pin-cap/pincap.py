@@ -145,23 +145,24 @@ def meas_name(pin: str, t: int) -> str:
 
 def measurements() -> list[dict]:
     """The integrating capacitor's voltage at every window boundary."""
-    wanted = [(p, t) for p in DATA_PINS + ["ref"] for t in boundaries(DATA_WINDOWS)]
-    wanted += [("CLK", t) for t in boundaries(CLK_WINDOWS)]
-    return [
-        {
-            "name": meas_name(pin, t),
-            "spice": f".meas tran {meas_name(pin, t)} FIND v({net(pin)}_q) AT={t}n",
-            "unit": "V",
-        }
-        for pin, t in wanted
-    ]
+    out = []
+    for pins, windows in ((DATA_PINS + ["ref"], DATA_WINDOWS), (["CLK"], CLK_WINDOWS)):
+        times = boundaries(windows)
+        for pin in pins:
+            for t in times:
+                name = meas_name(pin, t)
+                card = f".meas tran {name} FIND v({net(pin)}_q) AT={t}n"
+                out.append({"name": name, "spice": card, "unit": "V"})
+    return out
 
 
 def variant_stem(variant: str) -> str:
     return "pin_cap" if variant == "main" else f"pin_cap_{variant}"
 
 
-def request(variant: str) -> dict:
+def request(variant: str, probes: list[dict] | None = None) -> dict:
+    """The `klt sim` request of `variant`. `probes` is a `measurements()` list
+    to reuse; without one the request gets its own."""
     corners = None
     if variant != "main":
         corners = {
@@ -172,10 +173,10 @@ def request(variant: str) -> dict:
     req = base_request(
         f"../testbench/tb_{variant_stem(variant)}.klt.spice",
         f"0.02n {TSTOP}n 0 0.02n",
-        measurements(),
+        measurements() if probes is None else probes,
         corners=corners,
+        timeout_s=3000,
     )
-    req["options"] = {"timeout_s": 3000}
     if variant == "main":
         # A job runs its units concurrently on one instance. 7 per job keeps
         # each within the instance's cores and the 27 corners to 4 jobs; the
@@ -188,10 +189,11 @@ def request(variant: str) -> dict:
 def gen_klt() -> None:
     TB_DIR.mkdir(exist_ok=True)
     REQ_DIR.mkdir(exist_ok=True)
+    probes = measurements()
     for variant in ("main", "empty", "solo"):
         stem = variant_stem(variant)
         (TB_DIR / f"tb_{stem}.klt.spice").write_text(body(variant))
-        (REQ_DIR / f"{stem}.json").write_text(json.dumps(request(variant), indent=2) + "\n")
+        (REQ_DIR / f"{stem}.json").write_text(json.dumps(request(variant, probes), indent=2) + "\n")
 
 
 def grade_corner(corner: dict, pins=None) -> dict:
