@@ -358,16 +358,12 @@ X_TIE = (
 )
 
 
-def _b(x0: float, y0: float, x1: float, y1: float) -> kdb.DBox:
-    return kdb.DBox(x0, y0, x1, y1)
-
-
 def _co(cx: float, y: tuple[float, float]) -> kdb.DBox:
-    return _b(cx - 0.5 * CO_SIZE, y[0], cx + 0.5 * CO_SIZE, y[1])
+    return kdb.DBox(cx - 0.5 * CO_SIZE, y[0], cx + 0.5 * CO_SIZE, y[1])
 
 
 def _via1(cx: float, cy: float) -> kdb.DBox:
-    return _b(
+    return kdb.DBox(
         cx - 0.5 * V1_SIZE, cy - 0.5 * V1_SIZE, cx + 0.5 * V1_SIZE, cy + 0.5 * V1_SIZE
     )
 
@@ -384,7 +380,7 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
 
     # -- NMOS row: pads at full height, channel necks at each device's own W --
     for pad in ("pad_bl", "pad_q", "pad_vss", "pad_qb", "pad_blb"):
-        out[L_COMP].append(_b(X[pad][0], Y_N, X[pad][1], Y_N + PAD_W))
+        out[L_COMP].append(kdb.DBox(X[pad][0], Y_N, X[pad][1], Y_N + PAD_W))
     for gate, w in (
         ("gate_wl_l", W_PG),
         ("gate_qb", W_PD),
@@ -392,25 +388,25 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
         ("gate_wl_r", W_PG),
     ):
         out[L_COMP].append(
-            _b(X[gate][0] - NECK_MARGIN, Y_N, X[gate][1] + NECK_MARGIN, Y_N + w)
+            kdb.DBox(X[gate][0] - NECK_MARGIN, Y_N, X[gate][1] + NECK_MARGIN, Y_N + w)
         )
 
     # -- PMOS row (inside the well): same x columns, W_PU necks --
     for pad in ("pad_q", "pad_vss", "pad_qb"):
-        out[L_COMP].append(_b(X[pad][0], Y_P, X[pad][1], Y_P + PAD_W))
+        out[L_COMP].append(kdb.DBox(X[pad][0], Y_P, X[pad][1], Y_P + PAD_W))
     for gate in ("gate_qb", "gate_q"):
         out[L_COMP].append(
-            _b(X[gate][0] - NECK_MARGIN, Y_P, X[gate][1] + NECK_MARGIN, Y_P + W_PU)
+            kdb.DBox(X[gate][0] - NECK_MARGIN, Y_P, X[gate][1] + NECK_MARGIN, Y_P + W_PU)
         )
 
     # -- tie strips --
-    out[L_COMP].append(_b(X_TIE[0], Y_PTIE_BOT, X_TIE[1], Y_PTIE_TOP))
-    out[L_COMP].append(_b(X_TIE[0], Y_NTIE_BOT, X_TIE[1], Y_NTIE_TOP))
+    out[L_COMP].append(kdb.DBox(X_TIE[0], Y_PTIE_BOT, X_TIE[1], Y_PTIE_TOP))
+    out[L_COMP].append(kdb.DBox(X_TIE[0], Y_NTIE_BOT, X_TIE[1], Y_NTIE_TOP))
 
     # -- implants --
-    out[L_NPLUS].append(_b(0.0, Y_NPLUS_BOT, W_CELL, Y_NPLUS_TOP))
+    out[L_NPLUS].append(kdb.DBox(0.0, Y_NPLUS_BOT, W_CELL, Y_NPLUS_TOP))
     out[L_NPLUS].append(
-        _b(
+        kdb.DBox(
             X_TIE[0] - IMP_ENC_COMP,
             Y_NTIE_BOT - IMP_ENC_COMP,
             X_TIE[1] + IMP_ENC_COMP,
@@ -418,7 +414,7 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
         )
     )
     out[L_PPLUS].append(
-        _b(
+        kdb.DBox(
             X_PMOS[0] - IMP_ENC_COMP,
             Y_PPLUS_BOT,
             X_PMOS[1] + IMP_ENC_COMP,
@@ -426,7 +422,7 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
         )
     )
     out[L_PPLUS].append(
-        _b(
+        kdb.DBox(
             X_TIE[0] - IMP_ENC_COMP,
             Y_PTIE_BOT - IMP_ENC_COMP,
             X_TIE[1] + IMP_ENC_COMP,
@@ -435,21 +431,21 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
     )
 
     # -- well: full cell width so wells merge along a row --
-    out[L_NWELL].append(_b(0.0, Y_NW_BOT, W_CELL, Y_NW_TOP))
+    out[L_NWELL].append(kdb.DBox(0.0, Y_NW_BOT, W_CELL, Y_NW_TOP))
 
     # -- poly: wordline stripe + four gate stripes + two cross-couple jogs --
-    out[L_POLY2].append(_b(0.0, Y_WL_BOT, W_CELL, Y_WL_TOP))
+    out[L_POLY2].append(kdb.DBox(0.0, Y_WL_BOT, W_CELL, Y_WL_TOP))
     for gate in ("gate_wl_l", "gate_wl_r"):
-        out[L_POLY2].append(_b(X[gate][0], Y_WL_BOT, X[gate][1], Y_POLY_N_TOP))
+        out[L_POLY2].append(kdb.DBox(X[gate][0], Y_WL_BOT, X[gate][1], Y_POLY_N_TOP))
     for gate in ("gate_qb", "gate_q"):
-        out[L_POLY2].append(_b(X[gate][0], Y_POLY_N_BOT, X[gate][1], Y_POLY_P_TOP))
+        out[L_POLY2].append(kdb.DBox(X[gate][0], Y_POLY_N_BOT, X[gate][1], Y_POLY_P_TOP))
     # Q gate stripe jogs left to its landing pad; QB gate stripe jogs right to
     # its own, one POLY_SPACE higher, so the two never touch.
     out[L_POLY2].append(
-        _b(X_POLY_PAD[0], Y_JOG_Q_BOT, X["gate_q"][1], Y_JOG_Q_TOP)
+        kdb.DBox(X_POLY_PAD[0], Y_JOG_Q_BOT, X["gate_q"][1], Y_JOG_Q_TOP)
     )
     out[L_POLY2].append(
-        _b(X["gate_qb"][0], Y_JOG_QB_BOT, X_POLY_PAD[1], Y_JOG_QB_TOP)
+        kdb.DBox(X["gate_qb"][0], Y_JOG_QB_BOT, X_POLY_PAD[1], Y_JOG_QB_TOP)
     )
 
     # -- contacts --
@@ -466,26 +462,26 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
     # -- Metal1 --
     # bitline stripes, full height, abutting vertically
     out[L_METAL1].append(
-        _b(X_BL_C - 0.5 * M1_STRIPE_W, 0.0, X_BL_C + 0.5 * M1_STRIPE_W, H_CELL)
+        kdb.DBox(X_BL_C - 0.5 * M1_STRIPE_W, 0.0, X_BL_C + 0.5 * M1_STRIPE_W, H_CELL)
     )
     out[L_METAL1].append(
-        _b(X_BLB_C - 0.5 * M1_STRIPE_W, 0.0, X_BLB_C + 0.5 * M1_STRIPE_W, H_CELL)
+        kdb.DBox(X_BLB_C - 0.5 * M1_STRIPE_W, 0.0, X_BLB_C + 0.5 * M1_STRIPE_W, H_CELL)
     )
     # VSS: substrate tie bar + riser to the NMOS centre (source) diffusion
     m1_ptie = (Y_PTIE_BOT + CO_ENC_COMP - CO_ENC_M1, Y_CO_PTIE[1] + CO_ENC_M1)
     out[L_METAL1].append(
-        _b(X_TIE[0] - CO_ENC_M1, m1_ptie[0], X_TIE[1] + CO_ENC_M1, m1_ptie[1])
+        kdb.DBox(X_TIE[0] - CO_ENC_M1, m1_ptie[0], X_TIE[1] + CO_ENC_M1, m1_ptie[1])
     )
     out[L_METAL1].append(
-        _b(X["pad_vss"][0], m1_ptie[0], X["pad_vss"][1], Y_CO_N[1] + CO_ENC_M1)
+        kdb.DBox(X["pad_vss"][0], m1_ptie[0], X["pad_vss"][1], Y_CO_N[1] + CO_ENC_M1)
     )
     # VDD: well tie bar + riser down to the PMOS centre (source) diffusion
     m1_ntie = (Y_NTIE_BOT + CO_ENC_COMP - CO_ENC_M1, Y_CO_NTIE[1] + CO_ENC_M1)
     out[L_METAL1].append(
-        _b(X_VDD_M1_L, m1_ntie[0], X_TIE[1] + CO_ENC_M1, m1_ntie[1])
+        kdb.DBox(X_VDD_M1_L, m1_ntie[0], X_TIE[1] + CO_ENC_M1, m1_ntie[1])
     )
     out[L_METAL1].append(
-        _b(X["pad_vss"][0], Y_CO_P[0] - CO_ENC_M1, X["pad_vss"][1], m1_ntie[1])
+        kdb.DBox(X["pad_vss"][0], Y_CO_P[0] - CO_ENC_M1, X["pad_vss"][1], m1_ntie[1])
     )
     # Storage-node straps: each is NMOS drain -> PMOS drain, plus a branch to
     # its own landing pad. Q branches right; QB branches left, one band higher.
@@ -494,7 +490,7 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
         (X_QB_C, X_CENTER, X_QB_C, Y_CO_JOG_QB),
     ):
         out[L_METAL1].append(
-            _b(
+            kdb.DBox(
                 drain_x - 0.5 * M1_BAR_W,
                 Y_CO_N[0] - CO_ENC_M1,
                 drain_x + 0.5 * M1_BAR_W,
@@ -502,7 +498,7 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
             )
         )
         out[L_METAL1].append(
-            _b(
+            kdb.DBox(
                 branch_l - 0.5 * M1_BAR_W,
                 jog_y[0] - CO_ENC_M1,
                 branch_r + 0.5 * M1_BAR_W,
@@ -516,10 +512,10 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
     y_v1_vdd = 0.5 * (m1_ntie[0] + m1_ntie[1])
     out[L_VIA1].append(_via1(X_VDD_M2_C, y_v1_vdd))
     out[L_METAL2].append(
-        _b(X_VSS_M2_C - 0.5 * M2_STRIPE_W, 0.0, X_VSS_M2_C + 0.5 * M2_STRIPE_W, H_CELL)
+        kdb.DBox(X_VSS_M2_C - 0.5 * M2_STRIPE_W, 0.0, X_VSS_M2_C + 0.5 * M2_STRIPE_W, H_CELL)
     )
     out[L_METAL2].append(
-        _b(X_VDD_M2_C - 0.5 * M2_STRIPE_W, 0.0, X_VDD_M2_C + 0.5 * M2_STRIPE_W, H_CELL)
+        kdb.DBox(X_VDD_M2_C - 0.5 * M2_STRIPE_W, 0.0, X_VDD_M2_C + 0.5 * M2_STRIPE_W, H_CELL)
     )
 
     return out
