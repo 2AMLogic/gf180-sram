@@ -227,7 +227,7 @@ def build(block: str, bump: int = 0):
     add_strap(ctx, "VDD", 1, vdd, min(vdd), max(vdd))
 
     for i, net in enumerate(cfg["pins"]["bottom"]):
-        add_bottom_pin(ctx, net, PIN_C0 + cfg["bottom_stride"] * i, jend=2)
+        add_bottom_pin(ctx, net, PIN_C0 + cfg["bottom_stride"] * i)
     y_top = Y(top_row) + HWIRE
     for i, net in enumerate(cfg["pins"]["top"]):
         add_top_pin(ctx, net, PIN_C0 + cfg["top_stride"] * i, top_row - 1, y_top)
