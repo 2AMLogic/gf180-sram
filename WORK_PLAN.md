@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T15:17:10Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T16:14:44Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -42,23 +42,45 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
-- **#1555**: Keep the matching column index in Liberty reason checks
-- **#1560**: Classify bit-line coupling partners in one pass
-- **#1562**: Share sense-enable trigger clauses between sample and timestamp cards
+- **#1569**: Restore the Liberty freshness fixtures from their original bytes
+- **#1571**: Return only the vertical bounds of macro supply straps
+- **#1575**: Remove the unused LEF path from views/antenna.py
+- **#1576**: Share Q-word grading between macro timing trials and OPS reports
+- **#1577**: Avoid temporary sets in periphery obstacle checks
+- **#1578**: Score macro top-channel risers directly from their source-block map
+- **#1579**: Reuse farcell nanosecond conversion and formatting in format_ns
+- **#1581**: Drop unused transistor polarity from periphery device maps
+- **#1582**: Import the macro pin checker directly in LVS preparation and its unit tests
+- **#1583**: Stop the column bit-line seam check at the first crossing polygon
+- **#1584**: Compute strip implant extents without rescanning gate columns
+- **#1585**: Share the deck loader’s source read and token check
+- **#1586**: Share the column and control layout routing retry loop
+- **#1587**: Index threshold yield report rows once per mint
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
 - **#1393**: sim/spec: correct the delivered far-cell write-margin fixture (#1006)
-- **#1566**: Keep the matching column index in Liberty reason checks
-- **#1573**: Share sense-enable crossings between sample and timestamp cards
+- **#1591**: Import the macro pin checker directly in LVS preparation and its unit tests
+- **#1600**: Share the deck loader's source read and token check
+- **#1602**: Share the column and control layout routing retry loop
+- **#1606**: Derive strip implant extents from the widest devices
+- **#1608**: Drop unused transistor polarity from periphery device maps
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#1574**: refactor: classify bit-line coupling partners in one pass — closes #1560
+- **#1588**: Reuse farcell nanosecond conversion and formatting in format_ns
+- **#1590**: Restore Liberty freshness fixtures from their original bytes
+- **#1592**: Remove the unused LEF path from views/antenna.py
+- **#1593**: Return only the vertical bounds of macro supply straps
+- **#1595**: Stop the column bit-line seam check at the first crossing polygon
+- **#1596**: Share Q-word grading between macro timing trials and OPS reports
+- **#1597**: Index threshold yield report rows once per mint
+- **#1599**: Score macro top-channel risers directly from their source-block map
+- **#1601**: Avoid temporary sets in periphery router obstacle checks
 
 ## Proposed
 
@@ -81,15 +103,7 @@ Issues carrying `loom:curated`.
 - **#1388**: Drop unused DEF net USE metadata from the route checker *(hermit)* *(held)*
 - **#1398**: Retire the test-only write-pulse labels() helper while keeping the matrix order check *(hermit)* *(held)*
 - **#1430**: Run native column DRC through the pinned deck *(hermit)* *(held)*
-- **#1568**: Use direct region subtraction for macro pin coverage *(hermit)*
-- **#1569**: Restore the Liberty freshness fixtures from their original bytes *(hermit)*
-- **#1571**: Return only the vertical bounds of macro supply straps *(hermit)*
-- **#1575**: Remove the unused LEF path from views/antenna.py *(hermit)*
-- **#1576**: Share Q-word grading between macro timing trials and OPS reports *(hermit)*
-- **#1577**: Avoid temporary sets in periphery obstacle checks *(hermit)*
-- **#1578**: Score macro top-channel risers directly from their source-block map *(hermit)*
-- **#1579**: Reuse farcell nanosecond conversion and formatting in format_ns *(hermit)*
-- **#1580**: Count parsed corners once in bounded deck selection *(hermit)*
+- **#1607**: Use corner_matrix.corner_ids for sense-amp replay validation *(hermit)*
 
 ## Epics
 
@@ -103,11 +117,11 @@ _None._
 | Very important | 1 |
 | Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 4 |
+| In Progress (`loom:building`) | 15 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 3 |
-| Approved PRs awaiting merge | 1 |
+| PRs awaiting review | 6 |
+| Approved PRs awaiting merge | 9 |
 | Curated | 4 |
-| Architect / Hermit proposals | 19 |
+| Architect / Hermit proposals | 11 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
