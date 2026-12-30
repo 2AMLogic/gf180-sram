@@ -510,20 +510,22 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
         b = hit.bbox()
         return b.bottom * 0.001, b.top * 0.001
 
-    def rail_at_edge(block, net, wy0):
+    def rail_at_edge(block, net, wy0, metal1, edge):
         """(y_lo, y_hi) of a ``net`` Metal1 rail of the slice where it meets frame x = 0."""
-        r = merged_source_region(cells[block], L_M1)
-        edge = r & kdb.Region(kdb.Box(0, -1000, 60, nm(60.0)))
         for (px, py) in label_pts(lab[block], bitcell.L_METAL1_LBL, net):
-            poly = r.interacting(kdb.Region(kdb.Box(nm(px) - 2, nm(py) - 2, nm(px) + 2, nm(py) + 2)))
+            poly = metal1.interacting(kdb.Region(kdb.Box(nm(px) - 2, nm(py) - 2, nm(px) + 2, nm(py) + 2)))
             e = edge & poly
             if not e.is_empty():
                 b = e.bbox()
                 return wy0 + b.bottom * 0.001, wy0 + b.top * 0.001
         raise SystemExit(f"no {net} rail reaches the {block} band edge")
 
-    rail = {block: {net: rail_at_edge(block, net, wy0) for net in ("VDD", "VSS")}
-            for block, wy0 in (("io_slice", Y_IO), ("precharge_slice", Y_PRE))}
+    edge_window = kdb.Region(kdb.Box(0, -1000, 60, nm(60.0)))
+    rail = {}
+    for block, wy0 in (("io_slice", Y_IO), ("precharge_slice", Y_PRE)):
+        metal1 = merged_source_region(cells[block], L_M1)
+        edge = metal1 & edge_window
+        rail[block] = {net: rail_at_edge(block, net, wy0, metal1, edge) for net in ("VDD", "VSS")}
 
     # -- band rails -> trunks (Metal1 bar, Via1 onto the Metal2 trunk) ------------------------
     for bounds in rail.values():
