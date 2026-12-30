@@ -296,7 +296,7 @@ class RecordTimestamp(unittest.TestCase):
             ),
         ]:
             with self.subTest(text=text):
-                self.assertEqual(generate_report.record_timestamp(text), expected)
+                self.assertEqual(generate_report.record_timestamp(text.splitlines()), expected)
 
 
 class ProvenanceDatesTheSelectedContents(Report):
@@ -437,7 +437,8 @@ class ControlsAreComparedWithTheCornerRecord(unittest.TestCase):
 
     def anchor(self, rows, sweep=None):
         return generate_report.mc_anchor(
-            control_record(rows), self.SWEEP if sweep is None else sweep
+            control_record(rows).splitlines(),
+            self.SWEEP if sweep is None else sweep,
         )
 
     def test_controls_equal_at_the_precision_the_record_prints(self):
@@ -531,7 +532,7 @@ class CommittedCampaignsStateTheirAnchor(Report):
         ):
             record = SELECT_LATEST(records_dir, claim)
             anchor = generate_report.mc_anchor(
-                generate_report.signoff.decode_record(record.data),
+                generate_report.signoff.decode_record(record.data).splitlines(),
                 evidence.values[slug],
             )
             (row,) = [

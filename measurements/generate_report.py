@@ -82,9 +82,9 @@ def record_id_and_sha(path: Path) -> tuple[str, str]:
     return record_id, sha
 
 
-def record_timestamp(text: str) -> str:
+def record_timestamp(lines: list[str]) -> str:
     """Read the date token from the first timestamp bullet, or '?' if missing or empty."""
-    for line in text.splitlines():
+    for line in lines:
         field = FIELD_RE.match(line.strip())
         if field and "timestamp" in field.group(1).lower():
             return (field.group(2) or "?").split(maxsplit=1)[0].rstrip(",")
@@ -131,10 +131,9 @@ def worst_case_rows(evidence: signoff.CornerEvidence) -> list[dict]:
     return rows
 
 
-def parse_md_table(text: str, heading_prefix: str) -> list[list[str]]:
+def parse_md_table(lines: list[str], heading_prefix: str) -> list[list[str]]:
     """Extract the first Markdown table's rows (including header + separator)
     that appears after a line starting with `heading_prefix`."""
-    lines = text.splitlines()
     start = None
     for i, line in enumerate(lines):
         if line.strip().startswith(heading_prefix):
@@ -153,21 +152,21 @@ def parse_md_table(text: str, heading_prefix: str) -> list[list[str]]:
     return rows
 
 
-def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, str]:
+def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, list[str]]:
     """The campaign's latest record, chosen by the same claim selector the
-    Provenance section names, with its text decoded from the bytes that
+    Provenance section names, with its lines decoded from the bytes that
     selection read (#729). Every Monte Carlo section of the report is
-    rendered from this one (path, text) pair, so a record that appears
+    rendered from this one (path, lines) pair, so a record that appears
     under sim/*/mc/records/ while the report is being built cannot leave
     the provenance table and the summary citing one campaign while the
     detail embeds another."""
     records_dir = REPO_ROOT / "sim" / slug / "mc" / "records"
     record = signoff.latest_record_for_claim(records_dir, claim_substring)
-    return record.path, signoff.decode_record(record.data)
+    return record.path, signoff.decode_record(record.data).splitlines()
 
 
-def mc_summary(record: Path, text: str) -> dict:
-    table = parse_md_table(text, "## Per-corner result")
+def mc_summary(record: Path, lines: list[str]) -> dict:
+    table = parse_md_table(lines, "## Per-corner result")
     data_rows = table[2:]  # skip header + separator
     # Columns: Corner | N | errored | mean | stddev | empirical yield lower
     # bound | Cpk | sigma-to-spec | sample-size verdict | negative control
@@ -180,7 +179,7 @@ def mc_summary(record: Path, text: str) -> dict:
         "record": record,
         "record_id": record_id,
         "sha": sha,
-        "timestamp": record_timestamp(text),
+        "timestamp": record_timestamp(lines),
         "n_corners": len(data_rows),
         "min_cpk": min(cpks) if cpks else None,
         "min_sigma_to_spec": min(sigmas) if sigmas else None,
@@ -188,10 +187,10 @@ def mc_summary(record: Path, text: str) -> dict:
     }
 
 
-def mc_anchor(text: str, sweep: dict[str, float | None]) -> dict:
+def mc_anchor(lines: list[str], sweep: dict[str, float | None]) -> dict:
     """How one campaign sits against the 27-corner record for the same claim.
 
-    `text` is the campaign record, `sweep` that claim's per-corner values
+    `lines` is the campaign record, `sweep` that claim's per-corner values
     from the 27-corner record (render_signoff_table's measured_values()).
     Two things a campaign record cannot say about itself:
 
@@ -205,7 +204,7 @@ def mc_anchor(text: str, sweep: dict[str, float | None]) -> dict:
       left open, differs;
     * whether the sweep's limiting corner is one it sampled. The minimum
       Cpk is a minimum over the sampled corners only."""
-    rows = parse_md_table(text, "## Determinism control")[2:]
+    rows = parse_md_table(lines, "## Determinism control")[2:]
     corners = [row[0].strip("`") for row in rows]
     differing = [
         corner
@@ -259,13 +258,11 @@ def mc_anchor_notes(label: str, anchor: dict, sweep_record_id: str) -> list[str]
     return notes
 
 
-def embed_mc_record(record: Path, text: str) -> str:
+def embed_mc_record(record: Path, lines: list[str]) -> str:
     """Embed the source MC record verbatim through its warnings section
     (metadata + per-corner table + determinism control + negative control +
     klt-yield warnings), dropping the Links/Reproduce/verbatim-text-report
     tail that would otherwise duplicate the same numbers a third time."""
-    lines = text.splitlines()
-
     cut = len(lines)
     for i, line in enumerate(lines):
         if line.strip() == "## Links":
@@ -317,13 +314,14 @@ def main() -> int:
         slug: select_mc_record(slug, claim) for slug, claim, _ in MC_MEASUREMENTS
     }
     mc_stats = {
-        slug: mc_summary(record, text) for slug, (record, text) in mc_sources.items()
+        slug: mc_summary(record, record_lines)
+        for slug, (record, record_lines) in mc_sources.items()
     }
     # Each campaign against the 27-corner record for the same claim, from
-    # the record text and the corner values this report already holds.
+    # the record lines and the corner values this report already holds.
     mc_anchors = {
-        slug: mc_anchor(text, evidence.values[slug])
-        for slug, (_record, text) in mc_sources.items()
+        slug: mc_anchor(record_lines, evidence.values[slug])
+        for slug, (_record, record_lines) in mc_sources.items()
     }
 
     lines: list[str] = []
@@ -415,7 +413,7 @@ def main() -> int:
     for row in worst:
         record = row["record"]
         record_id, sha = record_id_and_sha(record.path)
-        ts = record_timestamp(signoff.decode_record(record.data))
+        ts = record_timestamp(signoff.decode_record(record.data).splitlines())
         lines.append(
             f"| {row['measurement']} | 27-corner PVT | `{rel(record.path)}` |"
             f" `{record_id}` | `{sha}` | {ts} |"
@@ -500,8 +498,8 @@ def main() -> int:
     for slug, _claim, label in MC_MEASUREMENTS:
         lines.append(f"### {label} -- Monte Carlo / yield detail")
         lines.append("")
-        record, text = mc_sources[slug]
-        lines.append(embed_mc_record(record, text))
+        record, record_lines = mc_sources[slug]
+        lines.append(embed_mc_record(record, record_lines))
 
     # --- Full 27-corner PVT detail ------------------------------------------
     lines.append("## Full 27-corner PVT results")
