@@ -578,6 +578,7 @@ class GraderTest(unittest.TestCase):
             ({**full, "wlen_op3": 1.999}, "PASS", "FAIL"),
             ({**full, "wlen_op1": -1.0}, "OPEN", "FAIL"),
             ({**full, "wlen_op3": None}, "PASS", "OPEN"),
+            ({"wlen_op3": 1.999}, "PASS", "FAIL"),
             ({"wlen_op1": 2.5}, "PASS", "OPEN"),
             ({"wlen_op1": None}, "FAIL", "FAIL"),
             ({}, "OPEN", "OPEN"),

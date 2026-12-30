@@ -461,11 +461,14 @@ def grade_widths(names, status: str, wl: dict) -> str:
     verdict: any width under WLEN_MIN is FAIL; else a PASS with a width
     missing is OPEN. `names` are the variant's width probes (`wlen_names`),
     each read from the corner's own `wl`."""
-    got = [wl.get(n) for n in names]
-    if any(x is not None and x < WLEN_MIN for x in got):
-        return FAIL
-    if status == PASS and any(x is None for x in got):
-        return OPEN
+    for n in names:
+        x = wl.get(n)
+        if x is None:
+            if status == PASS:
+                status = OPEN
+            continue
+        if x < WLEN_MIN:
+            return FAIL
     return status
 
 
