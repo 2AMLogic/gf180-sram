@@ -476,16 +476,16 @@ def grade_path(corner, vals: dict) -> dict:
     `{op index: {"t": {crossing: seconds after the CLK edge}, "bits": {bit:
     row}}}` -- a row's `at` holds the stored bit's side at `q_clk` for every
     bit and the other side on `LATCH_BITS`, where `end` holds both nodes at
-    the sample instant -- `counts` / `end_counts` as
-    `{stored bit: {class: bit-reads}}` over `LATCH_BITS`, `above_half` /
-    `below_half` as `{stored bit: bit-reads}` over all 32 bits (the stored
-    bit's side at `q_clk` against half of the corner's own VDD) and
-    `latch_sen` as `{op index: {bit: _signed(...)}}` at `s_en` over
-    `LATCH_BITS`. Everything here is recorded, not graded."""
+    the sample instant. For a collected bit-read on those slices, `sen` holds
+    (differential signed towards the data, mbl, mblb) at `s_en`. `counts` /
+    `end_counts` give `{stored bit: {class: bit-reads}}` over `LATCH_BITS`.
+    `above_half` / `below_half` give `{stored bit: bit-reads}` over all 32 bits (the stored
+    bit's side at `q_clk` against half of the corner's own VDD).
+    Everything here is recorded, not graded."""
     never = _unreached(corner)
     vdd = corner["supply_v"]["vvdd"]
     missing = 0
-    reads, latch_sen = {}, {}
+    reads = {}
     counts = {d: dict.fromkeys(CLASSES, 0) for d in (0, 1)}
     end_counts = {d: dict.fromkeys(END_STATES, 0) for d in (0, 1)}
     above, below = {0: 0, 1: 0}, {0: 0, 1: 0}
@@ -508,6 +508,7 @@ def grade_path(corner, vals: dict) -> dict:
                 "data": data,
                 "low": low,
                 "at": {low: vals.get(f"low{b}_qclk_op{i}")},
+                "sen": None,
                 "half": None,
                 "end": None,
                 "cls": None,
@@ -545,7 +546,7 @@ def grade_path(corner, vals: dict) -> dict:
             counts[data][row["cls"]] += 1
             row["end_cls"] = _settled(end, low, vdd)
             end_counts[data][row["end_cls"]] += 1
-            latch_sen.setdefault(i, {})[b] = _signed(sen, data)
+            row["sen"] = _signed(sen, data)
     return {
         "collected": missing == 0,
         "missing": missing,
@@ -554,7 +555,6 @@ def grade_path(corner, vals: dict) -> dict:
         "end_counts": end_counts,
         "above_half": above,
         "below_half": below,
-        "latch_sen": latch_sen,
     }
 
 
@@ -837,16 +837,20 @@ def path_cells(r) -> list:
     if not path["collected"]:
         return [f"uncollected ({path['missing']} probes without a value)"] * (len(PATH_TABLE_HEAD) - 2)
     roll = _path_rollup(path)
-    bits = [(b["data"], b) for rd in path["reads"].values() for b in rd["bits"].values()]
-    low_at = {d: [b["at"][b["low"]] for dd, b in bits if dd == d] for d in (0, 1)}
-    at_sen = [(op, b, v) for op, rows in path["latch_sen"].items() for b, v in rows.items()]
+    low_at = [[], []]
+    at_sen = [[], []]
+    for op, read in path["reads"].items():
+        for bit, row in read["bits"].items():
+            data = row["data"]
+            low_at[data].append(row["at"][row["low"]])
+            if row["sen"] is not None:
+                at_sen[data].append((op, bit, row["sen"]))
     sen = []
-    for d in (0, 1):
-        mine = [(op, b, v) for op, b, v in at_sen if smoke.OPS[op][6] >> b & 1 == d]
-        if not mine:
+    for d, samples in enumerate(at_sen):
+        if not samples:
             sen.append(f"stored {d} -")
             continue
-        op, b, v = min(mine, key=lambda x: x[2][0])
+        op, b, v = min(samples, key=lambda x: x[2][0])
         sen.append(f"stored {d} {_mv(v)} (op{op} bit {b})")
     return [
         roll["wlen_sen"],
