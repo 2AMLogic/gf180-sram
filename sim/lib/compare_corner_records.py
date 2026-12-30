@@ -85,15 +85,20 @@ def render(rows, key, prior_id, corrected_id, *, recorded: bool, labels=None) ->
         minus = f"{corrected_label} minus {prior_label}"
         minus = minus[:1].upper() + minus[1:]
     verdict = verdict_recorded if recorded else verdict_threshold
-    deltas = [r[3] for r in rows if r[3] is not None]
-    is_open = [r[0] for r in rows if r[3] is None]
-    moved = [r for r in rows if verdict(r[1]) != verdict(r[2])]
+    deltas, is_open, moved = [], [], []
     rule = "recorded" if recorded else "strictly-positive"
     lines = [
         f"| Corner | {prior_head} {key} | {corrected_head} {key} | {minus} | Change |",
         "|---|---|---|---|---|",
     ]
     for cid, a, b, delta, pct in rows:
+        if delta is None:
+            is_open.append(cid)
+        else:
+            deltas.append(delta)
+        was, now = verdict(a), verdict(b)
+        if was != now:
+            moved.append(f"`{cid}` ({was} -> {now})")
         change = "n/a" if pct is None else f"{pct:+.2f} %"
         lines.append(f"| `{cid}` | {fmt(a)} | {fmt(b)} | {fmt(delta)} | {change} |")
     lines.append("")
@@ -112,7 +117,7 @@ def render(rows, key, prior_id, corrected_id, *, recorded: bool, labels=None) ->
     if moved:
         lines.append(
             f"{rule.capitalize()} verdict changed at: "
-            + ", ".join(f"`{c}` ({verdict(a)} -> {verdict(b)})" for c, a, b, _d, _p in moved)
+            + ", ".join(moved)
             + "."
         )
     else:
