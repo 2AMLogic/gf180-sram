@@ -59,7 +59,8 @@ the macro-smoke baseline (pinned by `sim/lib/test_clk_pattern.py`).
 `smoke.render_body()` and then its single `V1CLK` card is replaced by the
 per-cycle clock, since `render_body` takes one `clk_high` for every cycle.
 
-`check-klt` grades with the shared OPS walker (`klt_bench.grade_ops_corner`):
+`check-klt` grades with the shared OPS walker (`klt_bench.ops_words`, rolled
+up by `grade_ops_words`, over the one probe index the widths are read from):
 a corner passes only if every sampled word matches and no bit is undefined; a
 corner `klt sim` did not measure is OPEN, never FAIL. On a pair variant the
 wordline pulse is graded too. A report repeating a corner_id is refused, as in
@@ -82,9 +83,10 @@ from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
     corners_block,
-    grade_ops_corner,
+    grade_ops_words,
     matrix_keys,
     measurement_values,
+    ops_words,
     print_variant_verdicts,
     pwl,
     q_probes,
@@ -415,9 +417,11 @@ def grade_corners(tag: str, load: str, rep: dict) -> dict:
     names = wlen_names(tag) if tag in PAIRS and rep["corners"] else []
     verdicts = {}
     for c in rep["corners"]:
-        v = grade_ops_corner(c, ops_of(tag))
+        vals = measurement_values(c)
+        v = grade_ops_words(ops_words(c, ops_of(tag), vals))
         v["klt_status"] = c.get("status", "?")
-        v["wl"] = widths(c)
+        # `wl_en` widths and `CLK`-to-`wl_en` delays in ns, None if unavailable
+        v["wl"] = {k: None if x is None else x * 1e9 for k, x in vals.items() if k.startswith(("wlen_", "clk_to_wlen_"))}
         if tag in PAIRS:
             v["status"] = grade_widths(names, v["status"], v["wl"])
         verdicts[c["corner_id"]] = v
@@ -429,13 +433,6 @@ def grade_report(report) -> tuple[str, dict]:
     then `grade_corners`)."""
     tag, load, rep = parse_report(report)
     return tag, grade_corners(tag, load, rep)
-
-
-def widths(corner) -> dict:
-    """This corner's `wl_en` widths and `CLK`-to-`wl_en` delays in ns (None
-    where a measurement is absent or not finite)."""
-    vals = measurement_values(corner)
-    return {k: (None if vals.get(k) is None else vals[k] * 1e9) for k in vals if k.startswith(("wlen_", "clk_to_wlen_"))}
 
 
 def wlen_names(tag: str) -> list[str]:

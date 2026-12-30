@@ -35,7 +35,7 @@ import tempfile
 import unittest
 from functools import partial
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -487,7 +487,9 @@ class GraderTest(unittest.TestCase):
         report and grades each corner's own measurements against them
         (#1055): one card-list build and one schedule build over all 27
         corners, where every corner used to rebuild both. A pattern report,
-        and a report with no corner to grade, build neither."""
+        and a report with no corner to grade, build neither. Each corner's
+        probes are indexed once, for the words and the widths together
+        (#1184)."""
         labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
         self.assertEqual(len(labels), 27)
         for tag in pattern.tags():
@@ -502,8 +504,10 @@ class GraderTest(unittest.TestCase):
                 next(m for m in rep["corners"][2]["measurements"] if m["name"] == "wlen_op3")["value"] = 1.9e-9
                 rep["corners"][3]["measurements"] = [m for m in rep["corners"][3]["measurements"] if m["name"] != "wlen_op3"]
                 want[labels[2]], want[labels[3]] = "FAIL", "OPEN"
-            with self.subTest(tag=tag), patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards, patch.object(pattern, "schedule", wraps=pattern.schedule) as sched:
+            index = Mock(wraps=klt_bench.measurement_values)
+            with self.subTest(tag=tag), patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards, patch.object(pattern, "schedule", wraps=pattern.schedule) as sched, patch.object(pattern, "measurement_values", index), patch.object(klt_bench, "measurement_values", index):
                 got, verdicts = pattern.grade_report(rep)
+            self.assertEqual(index.call_count, len(labels))
             self.assertEqual(got, tag)
             self.assertEqual({cid: v["status"] for cid, v in verdicts.items()}, want)
             self.assertEqual((cards.call_count, sched.call_count), builds)
