@@ -371,11 +371,14 @@ def check_bitline_seams(layout: kdb.Layout, top: kdb.Cell, x_off: int, arr_h: in
     plan entry raises.
     """
     li = layout.layer(*L_METAL1)
+    stub_offsets = [nm(x_um) for _net, x_um, _toward in _bl_stub_plan()]
+    slice_pitch = nm(SLICE_W)
     checked = set()
     for seam_y, label in ((0, "io_band/array"), (arr_h, "array/precharge_band")):
         for i in range(N_SLICES):
-            for _net, x_um, _toward in _bl_stub_plan():
-                x = x_off + i * nm(SLICE_W) + nm(x_um)
+            slice_x = x_off + i * slice_pitch
+            for offset in stub_offsets:
+                x = slice_x + offset
                 win = kdb.Box(x - 500, seam_y - 1000, x + 500, seam_y + 1000)
                 reg = kdb.Region(top.begin_shapes_rec_touching(li, win))
                 reg.merge()
