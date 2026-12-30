@@ -342,6 +342,26 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     return out
 
 
+class ParsedView:
+    """One delivered view. Both checks see the same groups or parser failure."""
+
+    def __init__(self, text: str, label: str):
+        self.is_ascii = text.isascii()
+        self._result: list[Group] | tuple[type[Exception], str]
+        try:
+            self._result = parse_liberty(text, label)
+        except (LibertyError, IndexError) as exc:
+            # Keep the diagnostic without retaining the parser's frames and tokens.
+            self._result = type(exc), str(exc)
+
+    @property
+    def groups(self) -> list[Group]:
+        if isinstance(self._result, tuple):
+            error, message = self._result
+            raise error(message)
+        return self._result
+
+
 def shown(values: list[Decimal]) -> str:
     """A number list for a message, as plain numbers: `[-0.50, 0.75]`."""
     return "[" + ", ".join(str(v) for v in values) + "]"
@@ -628,7 +648,7 @@ def repeated_attributes(g: Group, above: str = "") -> list[str]:
 
 
 def check_lib(
-    text: str,
+    view: ParsedView,
     path: Path,
     entry: dict,
     area: str,
@@ -640,10 +660,10 @@ def check_lib(
     label = path.name
     where = f"{label} ({entry['corner_id']})"
     errors = []
-    if not text.isascii():
+    if not view.is_ascii:
         errors.append(f"{label}: not ASCII (a comment carries a non-ASCII character)")
     try:
-        top = parse_liberty(text, label)
+        top = view.groups
     except LibertyError as exc:
         return errors + [f"{label}: {exc}"]
     if len(top) != 1 or top[0].name != "library":
@@ -1246,14 +1266,14 @@ def cap_values(tables: dict[str, dict], pin: str, cid: str) -> dict[str, Decimal
     return out
 
 
-def check_capacitance(text: str, path: Path, entry: dict, tables: dict[str, dict]) -> list[str]:
+def check_capacitance(view: ParsedView, path: Path, entry: dict, tables: dict[str, dict]) -> list[str]:
     """Every input pin and bus of one Liberty file carries the record's three
     capacitances, the coverage entry states the same ones, and no other pin
     carries any (issue #1014)."""
     cid = entry["corner_id"]
     where = f"{path.name} ({cid})"
     try:
-        cell = parse_liberty(text, path.name)[0].sub("cell")[0]
+        cell = view.groups[0].sub("cell")[0]
     except (LibertyError, IndexError) as exc:
         return [f"{where}: pin capacitances not checked, the file does not parse: {exc}"]
     errors = []
@@ -1479,10 +1499,11 @@ def validate_selected(
             errors.append(f"{entry.get('corner_id')}: {exc}")
             continue
         try:
-            errors += check_lib(text, path, entry, area, spec, pins, directions)
+            view = ParsedView(text, path.name)
+            errors += check_lib(view, path, entry, area, spec, pins, directions)
             errors += check_traced(entry, timing_tables, pulse_tables, slew_tables, d_zero_tables)
             errors += check_unmeasured(entry, d_zero_tables)
-            errors += check_capacitance(text, path, entry, cap_tables)
+            errors += check_capacitance(view, path, entry, cap_tables)
             errors += check_pair(entry, pulse_tables, pairs)
         except (KeyError, TypeError, ValueError, IndexError) as exc:
             errors.append(
