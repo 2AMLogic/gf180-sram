@@ -445,13 +445,6 @@ class FixtureGradingTest(unittest.TestCase):
             code = pulse.grade_set(reports)
         self.assertEqual(code, 1)
 
-    def grade_set_captured(self, reports):
-        """Run grade_set with stdout/stderr captured; return (code, out, err)."""
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = pulse.grade_set(reports)
-        return code, out.getvalue(), err.getvalue()
-
     def test_grade_set_duplicate_plus_omission_is_structural_error(self):
         """A repeated variant plus an omitted one passes today's occurrence
         count (#365). Either ordering is caller error: exit 1, an ERROR whose
@@ -460,7 +453,7 @@ class FixtureGradingTest(unittest.TestCase):
             argv = [fixture(tag) for tag in SCENARIOS if tag != omit]
             argv.append(fixture(dup))
             self.assertEqual(len(argv), 9)
-            code, out, err = self.grade_set_captured(argv)
+            code, out, err = captured(pulse.grade_set, argv)
             self.assertEqual(code, 1, f"{dup} twice, {omit} omitted")
             self.assertIn(f"missing: ['{omit}']", err)
             self.assertNotIn("Traceback", err)
@@ -471,7 +464,7 @@ class FixtureGradingTest(unittest.TestCase):
         the repeated-tag error, never the occurrence-count '7 of 6 variants
         (missing: [])' nonsense (#365)."""
         argv = [fixture(tag) for tag in SCENARIOS] + [fixture("h06_l10")]
-        code, out, err = self.grade_set_captured(argv)
+        code, out, err = captured(pulse.grade_set, argv)
         self.assertEqual(code, 1)
         self.assertIn("h06_l10 more than once", err)
         self.assertIn("one report per variant", err)
@@ -501,7 +494,7 @@ class FixtureGradingTest(unittest.TestCase):
         framing to read as a 6-of-6 contradiction (AC2)."""
         argv = [fixture(tag) for tag in SCENARIOS if tag != "h04_l10"]
         argv.append(fixture("h07_l10", SCENARIOS["h04_l10"]))
-        code, out, err = self.grade_set_captured(argv)
+        code, out, err = captured(pulse.grade_set, argv)
         self.assertEqual(code, 1)
         self.assertIn("missing: ['h04_l10']", err)
         self.assertIn("unexpected: ['h07_l10']", err)
@@ -517,7 +510,7 @@ class FixtureGradingTest(unittest.TestCase):
         others = [fixture(tag) for tag in SCENARIOS if tag != "h14_l10"]
         for drop in ("tt_25c_3.30v", "tt_-40c_3.63v"):  # sorts 7th of 7 / 5th of 7
             short = self.short_report("h14_l10", drop)
-            code, out, err = self.grade_set_captured(others + [short])
+            code, out, err = captured(pulse.grade_set, others + [short])
             self.assertEqual(code, 1, f"dropped {drop}")
             self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [],
                              f"MIN printed before the error (dropped {drop})")
@@ -532,7 +525,7 @@ class FixtureGradingTest(unittest.TestCase):
         exit 1 with zero MIN lines."""
         short = self.short_report("h14_l10", "tt_25c_3.30v")
         argv = [short] + [fixture(tag) for tag in SCENARIOS if tag != "h14_l10"]
-        code, out, err = self.grade_set_captured(argv)
+        code, out, err = captured(pulse.grade_set, argv)
         self.assertEqual(code, 1)
         self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
         self.assertIn("corner set differs from h14_l10", err)  # baseline named
@@ -549,7 +542,7 @@ class FixtureGradingTest(unittest.TestCase):
         baseline = self.short_report("h14_l10", "tt_25c_3.30v")  # 6 of 7 corners
         extra = fixture("h04_l10")
         extra["corners"].append(dict(extra["corners"][0], corner_id="tt_99c_9.99v"))
-        code, out, err = self.grade_set_captured([baseline, extra])
+        code, out, err = captured(pulse.grade_set, [baseline, extra])
         self.assertEqual(code, 1)
         self.assertIn("corner set differs from h14_l10", err)
         self.assertIn("unexpected: ['tt_25c_3.30v', 'tt_99c_9.99v']", err)
@@ -560,7 +553,7 @@ class FixtureGradingTest(unittest.TestCase):
         renamed = fixture("h04_l10")
         corner = next(c for c in renamed["corners"] if c["corner_id"] == "tt_25c_3.30v")
         corner["corner_id"] = "tt_99c_9.99v"
-        code, out, err = self.grade_set_captured([fixture("h14_l10"), renamed])
+        code, out, err = captured(pulse.grade_set, [fixture("h14_l10"), renamed])
         self.assertEqual(code, 1)
         self.assertIn("corner set differs from h14_l10", err)
         self.assertIn("missing: ['tt_25c_3.30v']", err)
@@ -576,7 +569,7 @@ class FixtureGradingTest(unittest.TestCase):
         exit 1 with an ERROR, never a traceback."""
         argv = [fixture(tag) for tag in SCENARIOS if tag != "h14_l10"]
         argv.append(fixture("h03_l10", SCENARIOS["h14_l10"]))
-        code, out, err = self.grade_set_captured(argv)
+        code, out, err = captured(pulse.grade_set, argv)
         self.assertEqual(code, 1)
         self.assertIn("missing: ['h14_l10']", err)
         self.assertIn("unexpected: ['h03_l10']", err)
@@ -596,7 +589,7 @@ class FixtureGradingTest(unittest.TestCase):
         both = [fixture(tag) for tag in SCENARIOS if tag not in ("h04_l10", "h10_l04")]
         both.append(fixture("h07_l10", SCENARIOS["h04_l10"]))
         both.append(fixture("h10_l03", SCENARIOS["h10_l04"]))
-        code, out, err = self.grade_set_captured(both)
+        code, out, err = captured(pulse.grade_set, both)
         self.assertEqual(code, 1)
         self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
         self.assertIn(
@@ -607,7 +600,7 @@ class FixtureGradingTest(unittest.TestCase):
         self.assertNotIn("low axis", err)  # the high axis is validated first
         self.assertNotIn("Traceback", err)
         low_only = [fixture(tag) for tag in SCENARIOS if tag != "h10_l08"]
-        code, out, err = self.grade_set_captured(low_only)
+        code, out, err = captured(pulse.grade_set, low_only)
         self.assertEqual(code, 1)
         self.assertEqual([l for l in out.splitlines() if l.startswith("MIN:")], [])
         self.assertEqual(
