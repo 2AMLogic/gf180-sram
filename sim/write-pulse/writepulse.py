@@ -47,7 +47,6 @@ from klt_bench import (  # noqa: E402
     grade_ops_corner,
     matrix_keys,
     measurement_values,
-    index_corners,
     pwl,
     q_probes,
     refuse_repeated_corners,
@@ -319,20 +318,16 @@ def index_report(tag: str, corners, expected: list[str]) -> dict:
     Refuses a row whose `corner_id` disagrees with those axes, a corner the
     variant does not offer, and a corner carried twice."""
     refuse_repeated_corners(tag, corners)
-    wanted = {key: report_label(*key) for key in matrix_keys() if report_label(*key) in expected}
+    wanted = {key for key in matrix_keys() if report_label(*key) in expected}
+    out = {}
     for c in corners:
         key = corner_key(c)
-        if c.get("corner_id") != report_label(*key):
-            raise ValueError(
-                f"{tag}: corner_id {c.get('corner_id')} labels a row measured at {report_label(*key)}"
-            )
+        label = report_label(*key)
+        if c.get("corner_id") != label:
+            raise ValueError(f"{tag}: corner_id {c.get('corner_id')} labels a row measured at {label}")
         if key not in wanted:
-            raise ValueError(f"{tag}: {report_label(*key)} is not a corner of this variant")
-    out = {}
-    for key, rows in index_corners(corners).items():
-        if len(rows) != 1:
-            raise ValueError(f"{tag}: {wanted[key]} measured on {len(rows)} rows")
-        out[wanted[key]] = rows[0]
+            raise ValueError(f"{tag}: {label} is not a corner of this variant")
+        out[label] = c
     return out
 
 
