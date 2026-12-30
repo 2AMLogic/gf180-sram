@@ -305,6 +305,8 @@ def snm(pts1: Curve, pts2: Curve | None = None) -> tuple[float, float]:
                 lo, hi = pts2[0][0], pts2[-1][0]
                 for _ in range(80):
                     t = (lo + hi) / 2
+                    if t == lo or t == hi:
+                        break
                     if interp(pts2, t) - t > d:
                         lo = t
                     else:
