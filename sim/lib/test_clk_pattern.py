@@ -240,7 +240,10 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual([n for n in names if n.startswith("wlen_")], [f"wlen_op{i}" for i in (1, 2, 3, 4, 5, 6, 7, 9)])
         self.assertEqual([m["spice"] for m in cards("h06_l04") if m["name"] == "clk_to_wlen_op9"],
                          [".meas tran clk_to_wlen_op9 trig v(d_clk) val=0.5 rise=10 targ v(d_wlen) val=0.5 rise=8"])
-        self.assertEqual([m["name"] for m in cards("idle") if m["name"].startswith("wlen_")][-1], "wlen_op14")
+        idle = cards("idle")
+        self.assertEqual([m["name"] for m in idle if m["name"].startswith("wlen_")][-1], "wlen_op14")
+        self.assertEqual(idle[-1]["spice"],
+                         ".meas tran clk_to_wlen_op14 trig v(d_clk) val=0.5 rise=14 targ v(d_wlen) val=0.5 rise=9")
 
 
 class GenKltTest(unittest.TestCase):
@@ -515,13 +518,22 @@ class GraderTest(unittest.TestCase):
                 guard.assert_called_once_with(tag, repeated)
                 self.assertIs(ctx.exception, sentinel)
 
-    def test_a_refused_pair_report_derives_no_width_names(self):
-        """The names a pair report expects are derived after the shared guard
-        (#1055), so a report the guard refuses builds no width card."""
-        repeated = [{"corner_id": "ff/3.300V/-40C"}] * 2
-        with patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards, self.assertRaises(klt_bench.DuplicateCornerError):
-            pattern.grade_report({"netlist": {"path": "sim/clk-pattern/testbench/tb_clkpat_h04_l04.klt.spice"}, "corners": repeated})
+    def test_empty_and_refused_pair_reports_skip_probe_setup(self):
+        rep = fixture("h04_l04", {})
+        with (
+            patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops,
+            patch.object(pattern, "wlen_probes", wraps=pattern.wlen_probes) as probes,
+            patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards,
+            patch.object(pattern, "schedule", wraps=pattern.schedule) as sched,
+        ):
+            self.assertEqual(pattern.grade_report(rep), ("h04_l04", {}))
+            rep["corners"] = [{"corner_id": "ff/3.300V/-40C"}] * 2
+            with self.assertRaises(klt_bench.DuplicateCornerError):
+                pattern.grade_report(rep)
+        ops.assert_not_called()
+        probes.assert_not_called()
         cards.assert_not_called()
+        sched.assert_not_called()
 
     def test_expected_width_names_are_the_requests_probes(self):
         """The names a report expects are the `wl_en` widths its variant's
@@ -530,16 +542,12 @@ class GraderTest(unittest.TestCase):
         for tag in pattern.PAIRS:
             req = json.loads((pattern.REQ_DIR / f"clkpat_{tag}.json").read_text())
             with self.subTest(tag=tag):
-                self.assertEqual(pattern.wlen_names(tag), [m["name"] for m in req["measurements"] if m["name"].startswith("wlen_")])
+                names = [name for _, name in pattern.wlen_probes(pattern.ops_of(tag))]
+                self.assertEqual(names, [m["name"] for m in req["measurements"] if m["name"].startswith("wlen_")])
 
     def test_report_derives_its_width_names_once(self):
-        """`grade_report` derives the names a pair report expects once per
-        report and grades each corner's own measurements against them
-        (#1055): one card-list build and one schedule build over all 27
-        corners, where every corner used to rebuild both. A pattern report,
-        and a report with no corner to grade, build neither. Each corner's
-        probes are indexed once, for the words and the widths together
-        (#1184)."""
+        """All 27 corners share one operation table and, for a pair, one set
+        of width names. Words and widths share each corner's probe index."""
         labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
         self.assertEqual(len(labels), 27)
         for tag in pattern.tags():
@@ -548,22 +556,28 @@ class GraderTest(unittest.TestCase):
             want = dict.fromkeys(labels, "PASS")
             want[labels[0]], want[labels[1]] = "FAIL", "OPEN"
             rep = fixture(tag, cases)
-            builds = (0, 0)
             if tag in pattern.PAIRS:
-                builds = (1, 1)
                 next(m for m in rep["corners"][2]["measurements"] if m["name"] == "wlen_op3")["value"] = 1.9e-9
                 rep["corners"][3]["measurements"] = [m for m in rep["corners"][3]["measurements"] if m["name"] != "wlen_op3"]
                 want[labels[2]], want[labels[3]] = "FAIL", "OPEN"
             index = Mock(wraps=klt_bench.measurement_values)
-            with self.subTest(tag=tag), patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards, patch.object(pattern, "schedule", wraps=pattern.schedule) as sched, patch.object(pattern, "measurement_values", index), patch.object(klt_bench, "measurement_values", index):
+            with (
+                self.subTest(tag=tag),
+                patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops,
+                patch.object(pattern, "wlen_probes", wraps=pattern.wlen_probes) as probes,
+                patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards,
+                patch.object(pattern, "schedule", wraps=pattern.schedule) as sched,
+                patch.object(pattern, "measurement_values", index),
+                patch.object(klt_bench, "measurement_values", index),
+            ):
                 got, verdicts = pattern.grade_report(rep)
-            self.assertEqual(index.call_count, len(labels))
-            self.assertEqual(got, tag)
-            self.assertEqual({cid: v["status"] for cid, v in verdicts.items()}, want)
-            self.assertEqual((cards.call_count, sched.call_count), builds)
-        with patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards:
-            self.assertEqual(pattern.grade_report(fixture("h04_l04", {})), ("h04_l04", {}))
-        cards.assert_not_called()
+                ops.assert_called_once_with(tag)
+                self.assertEqual(probes.call_count, 1 if tag in pattern.PAIRS else 0)
+                cards.assert_not_called()
+                sched.assert_not_called()
+                self.assertEqual(index.call_count, len(labels))
+                self.assertEqual(got, tag)
+                self.assertEqual({cid: v["status"] for cid, v in verdicts.items()}, want)
 
     def test_grade_widths_reads_the_named_widths(self):
         """`grade_widths` takes the expected names and one corner's own
@@ -578,6 +592,7 @@ class GraderTest(unittest.TestCase):
             ({**full, "wlen_op3": 1.999}, "PASS", "FAIL"),
             ({**full, "wlen_op1": -1.0}, "OPEN", "FAIL"),
             ({**full, "wlen_op3": None}, "PASS", "OPEN"),
+            ({"wlen_op3": 1.999}, "PASS", "FAIL"),
             ({"wlen_op1": 2.5}, "PASS", "OPEN"),
             ({"wlen_op1": None}, "FAIL", "FAIL"),
             ({}, "OPEN", "OPEN"),

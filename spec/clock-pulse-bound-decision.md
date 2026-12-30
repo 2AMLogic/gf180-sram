@@ -250,11 +250,15 @@ measurement below.
   holds 1, and bit 17, which switches from 0 to 1. Both masked-write waveforms
   enter the worst-case grade. Each observer starts in the opposite state to
   the target bit.
-- **Metric.** Headroom is the highest floor on the low bit line at which the
-  cell still writes minus the lowest level that line actually reaches. Floors
-  rise from 0 to 0.20 × VDD in steps of 0.10 × VDD, then to 0.65 × VDD in
-  steps of 0.025 × VDD. The floor-0 trial takes the actual waveform, unclipped
-  (it can undershoot ground), and alone decides a failed test-cell write.
+- **Metric.** Source-side low-line headroom is the highest floor at which
+  the cell still writes minus the minimum voltage on the DUT's low bit line
+  during the write cycle. The floor applies to the copied DUT waveform on
+  the source side of the observer's 111.1 ohm series resistor. The cell's
+  access-terminal voltage also reflects the instantaneous drop across
+  that resistor. Floors rise from 0 to 0.20 × VDD in steps of 0.10 × VDD, then
+  to 0.65 × VDD in steps of 0.025 × VDD. The floor-0 trial takes the actual
+  waveform, unclipped (it can undershoot ground), and alone decides a failed
+  test-cell write.
   The ladder gives a lower bound by degrading the low level only, with timing
   preserved.
 - **Limits.** The bench covers nominal devices and uniform clocks. The write

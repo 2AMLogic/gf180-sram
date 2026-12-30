@@ -330,6 +330,15 @@ class TinyBlock(unittest.TestCase):
         errors, _ = tiny(text)
         self.assert_one_error(errors, "Q: net q_m is routed, but no routed point or via on Metal2")
 
+    def test_wire_access_takes_precedence_in_either_path_order(self):
+        via = "NEW Metal2 ( 16200 21000 ) Via2_VH"
+        wire = "NEW Metal2 ( 16200 19000 ) ( * 21000 )"
+        for paths in ((via, wire), (wire, via)):
+            with self.subTest(paths=paths):
+                errors, summary = tiny(rewritten(TINY_DEF, (via, "\n      ".join(paths))))
+                self.assertEqual(errors, [])
+                self.assertEqual(summary["signal_pin_access"], {"wire": 2})
+
     def test_a_supply_strap_without_a_landing_fails(self):
         errors, summary = tiny(TINY_DEF.replace("( 15000 29500 ) pdn_via", "( 15000 28500 ) pdn_via"))
         self.assert_one_error(errors, "VDD: no via of special net VDD lands on the strap's PORT rectangle")

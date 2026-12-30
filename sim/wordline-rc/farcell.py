@@ -108,19 +108,21 @@ IDEAL_SNAPSHOT = f"{EXP_DIR}/netlist-snapshots/20261222-102543-e0cb0aa8.ideal.sp
 VARIANTS = ("floor", "oper", "ideal")
 CAMPAIGN = "farcell-write-margin"
 
-# RESULT keys the far-cell deck prints beyond the ratified bench's two.
-WAVEFORM_KEYS = (
-    ("q_preset_v", "V"),
-    ("qb_preset_v", "V"),
-    ("drv_rise50_s", "s"),
-    ("far_rise50_s", "s"),
-    ("far_fall50_s", "s"),
-    ("far_rise90_s", "s"),
-    ("far_fall90_s", "s"),
-    ("far_peak_v", "V"),
-)
 WTV_KEY = "write_trip_voltage_v"
 VDD_KEY = "write_vdd_v"
+IDEAL_KEYS = (WTV_KEY, VDD_KEY)
+# Floor and operating columns list waveforms before the two results shared with the control.
+RESULT_KEYS = (
+    "q_preset_v",
+    "qb_preset_v",
+    "drv_rise50_s",
+    "far_rise50_s",
+    "far_fall50_s",
+    "far_rise90_s",
+    "far_fall90_s",
+    "far_peak_v",
+    *IDEAL_KEYS,
+)
 
 PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
 SUBCKT_RE = re.compile(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", re.M | re.I)
@@ -153,8 +155,9 @@ def parse_operating_widths(text: str) -> dict[str, str]:
         if not w:
             raise ValueError(f"macro-smoke row for {process}/{vdd}V/{temp}C carries no wr_wl_en_width")
         widths[corner_id(process, temp, label)] = format_ns(float(w.group(1)))
-    missing = sorted(set(corner_ids()) - set(widths))
-    extra = sorted(set(widths) - set(corner_ids()))
+    expected = set(corner_ids())
+    missing = sorted(expected - widths.keys())
+    extra = sorted(widths.keys() - expected)
     if missing or extra:
         raise ValueError(f"operating widths do not cover the ratified matrix: missing {missing}, extra {extra}")
     return widths
@@ -549,20 +552,17 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
     A unit is `recorded` only when it ran, its inputs match the request, it
     printed no RESULT-ERROR and it carries the two ratified RESULT keys.
     """
+    meta = request.get("x_gf180_sram_adapter") or {}
+    coverage = []
+    expected = []
+    pulsed = {}  # unit id -> (pulse, expected corner.inc)
     if variant == "ideal":
-        meta = request.get("x_gf180_sram_adapter") or {}
         if meta.get("family") != "write-margin":
-            coverage = [f"request is not a write-margin request (family {meta.get('family')!r})"]
-        else:
-            coverage = []
-        expected = list(meta.get("corners") or [])
-        pulsed = {}
+            coverage.append(f"request is not a write-margin request (family {meta.get('family')!r})")
+        expected.extend(meta.get("corners") or [])
     else:
-        meta = request.get("x_gf180_sram_adapter") or {}
-        coverage = []
         if meta.get("campaign") != CAMPAIGN or meta.get("variant") != variant:
             coverage.append(f"request is not a {CAMPAIGN} request for variant {variant!r}")
-        expected, pulsed = [], {}  # pulsed: unit id -> (pulse, expected corner.inc)
         for u in meta.get("units") or []:
             expected.append(u["id"])
             inc = pulse_corner_inc(u["process"], u["temp"], u["vdd"], f"$PDK_ROOT/{da.DESIGN_INC_REL}",
@@ -744,12 +744,8 @@ def _verdict_word(verdict: str) -> str:
     return {"PASS": "PASS", "FAIL": "**FAIL**", "OPEN": "OPEN"}[verdict]
 
 
-def _result_lines(values: dict, keys) -> str:
-    return "; ".join(f"{k} = {values[k]:.6g}" for k, _ in keys if k in values)
-
-
-RESULT_KEYS = WAVEFORM_KEYS + ((WTV_KEY, "V"), (VDD_KEY, "V"))
-IDEAL_KEYS = ((WTV_KEY, "V"), (VDD_KEY, "V"))
+def _result_lines(values: dict, keys: tuple[str, ...]) -> str:
+    return "; ".join(f"{key} = {values[key]:.6g}" for key in keys if key in values)
 
 
 def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str) -> str:

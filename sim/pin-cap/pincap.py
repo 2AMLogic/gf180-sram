@@ -41,7 +41,7 @@ from klt_bench import (  # noqa: E402
     measurement_values,
     pwl,
 )
-from smoke import BL_STANDIN_FF, TRISE, reduced_array  # noqa: E402
+from smoke import BIAS_CARDS, BL_STANDIN_FF, TRISE, reduced_array  # noqa: E402
 
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
@@ -105,10 +105,7 @@ def body(variant: str) -> str:
         DUT_INCLUDE,
     ]
     w = out.append
-    for p in ("sw_stat_global=0", "sw_stat_mismatch=0", "mc_skew=3", "res_mc_skew=3", "cap_mc_skew=3", "fnoicor=0"):
-        w(f".param {p}")
-    w("VVDD VDD 0 DC 3.3")
-    w("VVSS VSS 0 DC 0")
+    out.extend(BIAS_CARDS)
     reduced_array(w, ops=[] if variant == "empty" else None)
 
     def source(pin: str, card: str) -> None:
@@ -157,8 +154,21 @@ def measurements() -> list[dict]:
 
 
 def request(variant: str) -> dict:
-    name = "tb_pin_cap" if variant == "main" else f"tb_pin_cap_{variant}"
-    req = base_request(f"../testbench/{name}.klt.spice", f"0.02n {TSTOP}n 0 0.02n", measurements())
+    name = "tb_pin_cap"
+    corners = None
+    if variant != "main":
+        name = f"tb_pin_cap_{variant}"
+        corners = {
+            "process": [{"name": "tt", "sections": ["typical"]}],
+            "supply_v": {"vvdd": [3.3]},
+            "temperature_c": [25],
+        }
+    req = base_request(
+        f"../testbench/{name}.klt.spice",
+        f"0.02n {TSTOP}n 0 0.02n",
+        measurements(),
+        corners=corners,
+    )
     req["options"] = {"timeout_s": 3000}
     if variant == "main":
         # A job runs its units concurrently on one instance. 7 per job keeps
@@ -166,12 +176,6 @@ def request(variant: str) -> dict:
         # stated job bound replaces the serial one (7 x 3000 s), which is over
         # the fleet's 3600 s whole-job ceiling.
         req["batch"] = {"max_units_per_job": 7, "job_timeout_s": 3600, "capacity_wait_s": 600}
-    else:
-        req["corners"] = {
-            "process": [{"name": "tt", "sections": ["typical"]}],
-            "supply_v": {"vvdd": [3.3]},
-            "temperature_c": [25],
-        }
     return req
 
 
@@ -243,11 +247,6 @@ def wire_caps(path: Path) -> dict[str, float]:
     return out
 
 
-def span(values) -> float:
-    values = list(values)
-    return (max(values) - min(values)) / max(values)
-
-
 def table(head: list[str], rows: list[list[str]]) -> list[str]:
     return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(r) + " |" for r in rows]
 
@@ -295,13 +294,18 @@ def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dic
         "",
         "## Result",
     ]
+    spread = 0.0
     for state in STATES:
         rows = []
         for cid, got in graded.items():
             row = [f"`{cid}`"]
             for pins in GROUPS.values():
                 for edge in ("r", "f"):
-                    row.append(f"{max(got[p, f'{state}_{edge}'] for p in pins):.3f}")
+                    window = f"{state}_{edge}"
+                    values = [got[p, window] for p in pins]
+                    largest = max(values)
+                    row.append(f"{largest:.3f}")
+                    spread = max(spread, (largest - min(values)) / largest)
             rows.append(row)
         head = ["Corner"] + [f"{g} {e}" for g in GROUPS for e in ("rise", "fall")]
         out += ["", f"### Device load, {STATE_TITLE[state]} (fF)", ""] + table(head, rows)
@@ -309,12 +313,6 @@ def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dic
     head = ["Corner", "rise, inputs 0", "fall, inputs 0", "rise, inputs 1", "fall, inputs 1"]
     out += ["", "### Device load of `CLK` (fF)", ""] + table(head, rows)
 
-    spread = max(
-        span(got[p, w] for p in pins)
-        for got in graded.values()
-        for pins in GROUPS.values()
-        for w in DATA_WINDOWS
-    )
     out += [
         "",
         "### Bit spread",

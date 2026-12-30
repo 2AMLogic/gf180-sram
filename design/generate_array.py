@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Iterator
 
 # bitcell_6t.sym pin centers, relative to a cell placed at (ox, oy) with
 # rot=0 flip=0 (see design/bitcell_6t.sym's B lines):
@@ -129,23 +130,17 @@ def emit_symbol_footer(rows: int, cols: int) -> str:
     return "\n".join(lines) + "\n"
 
 
-def emit_array(rows: int, cols: int) -> str:
-    out = []
+def emit_array(rows: int, cols: int) -> Iterator[str]:
+    if rows <= 0 or cols <= 0:
+        yield "\n"
+        return
+
     name_id = 1
-
-    def next_name() -> str:
-        nonlocal name_id
-        n = f"l{name_id}"
-        name_id += 1
-        return n
-
     for r in range(rows):
         for c in range(cols):
             ox = c * X_PITCH
             oy = r * Y_PITCH
-            out.append(
-                f"C {{bitcell_6t.sym}} {ox} {oy} 0 0 {{name=Xr{r}c{c}}}"
-            )
+            yield f"C {{bitcell_6t.sym}} {ox} {oy} 0 0 {{name=Xr{r}c{c}}}\n"
             for pin, net in (
                 ("BL", f"BL{c}"),
                 ("BLB", f"BLB{c}"),
@@ -154,12 +149,12 @@ def emit_array(rows: int, cols: int) -> str:
                 ("VSS", "VSS"),
             ):
                 dx, dy, ex, ey = PIN_OFFSETS[pin]
-                out.append(f"N {ox + dx} {oy + dy} {ox + ex} {oy + ey} {{}}")
-                out.append(
+                yield f"N {ox + dx} {oy + dy} {ox + ex} {oy + ey} {{}}\n"
+                yield (
                     f"C {{lab_pin.sym}} {ox + ex} {oy + ey} 0 0 "
-                    f"{{name={next_name()} lab={net}}}"
+                    f"{{name=l{name_id} lab={net}}}\n"
                 )
-    return "\n".join(out) + "\n"
+                name_id += 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -172,13 +167,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    text = (
-        emit_header(args.rows, args.cols)
-        + emit_array(args.rows, args.cols)
-        + emit_symbol_footer(args.rows, args.cols)
-    )
     with open(args.out, "w") as f:
-        f.write(text)
+        f.write(emit_header(args.rows, args.cols))
+        f.writelines(emit_array(args.rows, args.cols))
+        f.write(emit_symbol_footer(args.rows, args.cols))
     print(
         f"wrote {args.out}: {args.rows} x {args.cols} = "
         f"{args.rows * args.cols} bitcell_6t instances",

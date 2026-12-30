@@ -638,6 +638,9 @@ def test_mc_seed_pins():
     }
     for args, v in pins.items():
         check(f"seed pin {args}", mc.derive_seed(*args) == v, str(mc.derive_seed(*args)))
+    direct = (20260817, 'tt_25c_3.30v', 'mm', 0)
+    check("empty side preserves direct seed", mc.derive_seed(*direct, side="") == pins[direct])
+    check("three-digit stimulus level seed", mc.derive_seed(*direct, side="s100") == 1913354340)
 
 
 def _planned_corner_order(units):

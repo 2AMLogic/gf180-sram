@@ -725,12 +725,11 @@ def _plan_mc(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scal
             for i in range(max(0, counts[kind])):
                 sides = ("L", "R") if mode_kind == "snm-pair" else (None,)
                 for side in sides:
-                    k = f"{kind}-{side}" if side else kind
                     manifest.append({
                         "id": mc_unit_id(cid, kind, i, side),
                         "corner_id": cid, "process": process, "temp": temp, "vdd": unit_vdd,
                         "kind": kind, "index": i, "side": side,
-                        "seed": mc.derive_seed(seed, cid, k, i),
+                        "seed": mc.derive_seed(seed, cid, kind, i, side=side),
                         "sw_stat_mismatch": sw,
                     })
     return cids, manifest
@@ -831,8 +830,10 @@ def reduce_mc_report(family, request, report, *, outdir=None):
     if composed is None:
         coverage_errors.append("request has no x_gf180_sram_adapter.composed_deck_sha256")
     for m in manifest:  # seed identity: the request must still carry derive_seed's values
-        k = f"{m['kind']}-{m['side']}" if m.get("side") else m["kind"]
-        if m["seed"] != mc.derive_seed(meta.get("base_seed"), m["corner_id"], k, m["index"]):
+        expected_seed = mc.derive_seed(
+            meta.get("base_seed"), m["corner_id"], m["kind"], m["index"], side=m.get("side")
+        )
+        if m["seed"] != expected_seed:
             coverage_errors.append(f"seed drift for {m['id']}")
     expected = [m["id"] for m in manifest]
     deck_errors, by_id = _check_deck_coverage(report, expected, composed, missing_label="units")

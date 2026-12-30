@@ -2121,6 +2121,13 @@ class GeneratorTest(Scratch):
         report = coverage(out)
         self.assertEqual((report["shipped_count"], report["omitted_count"]), (0, 27))
 
+    def test_citation_and_collection_use_resolved_paths_directly(self):
+        with mock.patch.object(
+            Path, "resolve", side_effect=AssertionError("record already resolved")
+        ):
+            self.assertEqual(gl.citation(TIMING), gl.TIMING_RECORD)
+            gl.collect(TIMING, PULSE, SLEW)
+
     def test_the_corner_matrix_is_built_once_per_table(self):
         """`collect()` materializes the matrix once per table it reads -- one
         numeric-axes lookup for the pulse record, one ordered id list per

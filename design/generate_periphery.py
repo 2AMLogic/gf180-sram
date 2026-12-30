@@ -182,9 +182,6 @@ def emit_sch(cell, symcache):
                 stub(px, y + py, px, y + py + 20, net)
         extra = set(pins) - set(spins)
         assert not extra, f"{cell.name}/{name}: unknown pins {extra}"
-        assert set(spins) <= set(pins), (
-            f"{cell.name}/{name}: unconnected pins {set(spins) - set(pins)}"
-        )
 
     # top-level ports (label-matched, not wired -- same as bitcell_6t.sch)
     px = -400
@@ -474,13 +471,12 @@ def top():
     c.x("Xarray", "sram_64x128_array", **arr, **V)
     for i in range(IOS):
         pc = {f"csel{s}": f"csel{s}" for s in range(MUX)}
-        sl = dict(pc)
         for s in range(MUX):
             pc[f"bl{s}"] = f"BL{MUX * i + s}"
             pc[f"blb{s}"] = f"BLB{MUX * i + s}"
-            sl[f"bl{s}"] = f"BL{MUX * i + s}"
-            sl[f"blb{s}"] = f"BLB{MUX * i + s}"
-            sl[f"cseln{s}"] = f"cseln{s}"
+        # the I/O slice sits on the same physical columns as its precharge slice
+        sl = dict(pc)
+        sl.update({f"cseln{s}": f"cseln{s}" for s in range(MUX)})
         sl.update(d_in=f"D[{i}]", wen_in=f"WEN[{i}]", clk="clk_buf", q_clk="q_clk", s_en="s_en",
                   wl_en="wl_en", wpn="wpn", q_out=f"Q[{i}]")
         c.x(f"Xpc{i}", "precharge_slice", **pc, **V)

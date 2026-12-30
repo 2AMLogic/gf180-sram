@@ -73,6 +73,8 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Iterator
+from itertools import accumulate
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
@@ -256,30 +258,33 @@ def timing(tag: str) -> dict:
     return {"ops": ops, "sched": sched, "rises": rises, "setups": setups, "samples": samples, "end": t}
 
 
+def wlen_probes(ops: list[tuple]) -> Iterator[tuple[int, str]]:
+    """Yield the cycle index and width probe name for each active (CEN=0) cycle."""
+    for i, op in enumerate(ops):
+        if not op[1]:
+            yield i, f"wlen_op{i}"
+
+
 def wlen_measures(ops: list[tuple], sched: list[tuple]) -> list[dict]:
     """`wl_en` width and `CLK`-rise-to-`wl_en` for every active (CEN=0)
     cycle: the n-th `wl_en` pulse is the n-th active cycle, the n-th `CLK`
     rise the n-th cycle with a pulse. `ops` and `sched` are one variant's
     `ops_of()` and `schedule()`."""
     out = []
-    rise_n = pulse_n = 0
-    for i, op in enumerate(ops):
-        if sched[i][0] is not None:
-            rise_n += 1
-        if op[1]:
-            continue
-        pulse_n += 1
+    clk_rises = list(accumulate(int(high is not None) for high, _ in sched))
+    for pulse_n, (i, width_name) in enumerate(wlen_probes(ops), start=1):
+        delay_name = f"clk_to_{width_name}"
         out.append(
             {
-                "name": f"wlen_op{i}",
-                "spice": f".meas tran wlen_op{i} trig v(d_wlen) val=0.5 rise={pulse_n} targ v(d_wlen) val=0.5 fall={pulse_n}",
+                "name": width_name,
+                "spice": f".meas tran {width_name} trig v(d_wlen) val=0.5 rise={pulse_n} targ v(d_wlen) val=0.5 fall={pulse_n}",
                 "unit": "s",
             }
         )
         out.append(
             {
-                "name": f"clk_to_wlen_op{i}",
-                "spice": f".meas tran clk_to_wlen_op{i} trig v(d_clk) val=0.5 rise={rise_n} targ v(d_wlen) val=0.5 rise={pulse_n}",
+                "name": delay_name,
+                "spice": f".meas tran {delay_name} trig v(d_clk) val=0.5 rise={clk_rises[i]} targ v(d_wlen) val=0.5 rise={pulse_n}",
                 "unit": "s",
             }
         )
@@ -360,15 +365,14 @@ def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None,
     meas = q_probes(
         (f"op{i}", tm["rises"][i] + tm["samples"][i]) for i, o in enumerate(ops) if o[6] is not None
     )
-    req = base_request(
+    if tag in PAIRS:
+        meas.extend(wlen_measures(ops, tm["sched"]))
+    return base_request(
         f"../testbench/tb_clkpat_{tag}{LOADS[load]}.klt.spice",
         f"0.02n {tm['end']:g}n",
         meas,
+        corners=corners_of(tag, load, pairs=pairs),
     )
-    if tag in PAIRS:
-        req["measurements"] += wlen_measures(ops, tm["sched"])
-    req["corners"] = corners_of(tag, load, pairs=pairs)
-    return req
 
 
 def tags(load: str = "20ff") -> list[str]:
@@ -428,12 +432,16 @@ def grade_corners(tag: str, load: str, rep: dict) -> dict:
     refused by the shared guard before the map is built (#839). A pair report
     then derives the width names it expects once (#1055) and grades each
     corner's own measurements against them."""
-    refuse_repeated_corners(tag + LOADS[load], rep["corners"])
-    names = wlen_names(tag) if tag in PAIRS and rep["corners"] else []
+    corners = rep["corners"]
+    refuse_repeated_corners(tag + LOADS[load], corners)
+    if not corners:
+        return {}
+    ops = ops_of(tag)
+    names = [name for _, name in wlen_probes(ops)] if tag in PAIRS else []
     verdicts = {}
-    for c in rep["corners"]:
+    for c in corners:
         vals = measurement_values(c)
-        v = grade_ops_words(ops_words(c, ops_of(tag), vals))
+        v = grade_ops_words(ops_words(c, ops, vals))
         v["klt_status"] = c.get("status", "?")
         # `wl_en` widths and `CLK`-to-`wl_en` delays in ns, None if unavailable
         v["wl"] = {k: None if x is None else x * 1e9 for k, x in vals.items() if k.startswith(("wlen_", "clk_to_wlen_"))}
@@ -450,22 +458,19 @@ def grade_report(report) -> tuple[str, dict]:
     return tag, grade_corners(tag, load, rep)
 
 
-def wlen_names(tag: str) -> list[str]:
-    """The `wl_en` width probes of a pair variant, in cycle order: what its
-    request measures and `grade_widths` expects of every corner."""
-    return [m["name"] for m in wlen_measures(ops_of(tag), schedule(tag)) if m["name"].startswith("wlen_")]
-
-
 def grade_widths(names, status: str, wl: dict) -> str:
     """A pair variant's verdict with its `wl_en` widths applied to the word
     verdict: any width under WLEN_MIN is FAIL; else a PASS with a width
-    missing is OPEN. `names` are the variant's width probes (`wlen_names`),
+    missing is OPEN. `names` are the variant's width probe names,
     each read from the corner's own `wl`."""
-    got = [wl.get(n) for n in names]
-    if any(x is not None and x < WLEN_MIN for x in got):
-        return FAIL
-    if status == PASS and any(x is None for x in got):
-        return OPEN
+    for n in names:
+        x = wl.get(n)
+        if x is None:
+            if status == PASS:
+                status = OPEN
+            continue
+        if x < WLEN_MIN:
+            return FAIL
     return status
 
 

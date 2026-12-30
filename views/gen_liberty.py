@@ -173,7 +173,7 @@ from lef_syntax import LefError, parse_lef  # noqa: E402
 from liberty_corner import (  # noqa: E402
     CornerTableError,
     corner_table,
-    liberty_corner,
+    liberty_corner as liberty_corner,  # re-export (#690)
 )
 from record_markdown import (  # noqa: E402
     CLKQ_HEAD,
@@ -673,12 +673,10 @@ def check_conditions(section: str) -> None:
 
 
 def citation(record: Path) -> str:
-    """How a record is named in the coverage report, the Liberty header and
-    every diagnostic: relative to the repository root when it sits inside the
-    checkout, so the committed views are portable, and by its absolute path
-    when it is a scratch record outside it, so the checker can still follow
-    it (issue #940)."""
-    record = record.resolve()
+    """Format an already resolved record path for reports, headers and
+    diagnostics. Paths inside the checkout are relative to the repository
+    root for portability. Scratch paths outside it stay absolute so the
+    checker can follow them (issue #940)."""
     return str(record.relative_to(ROOT) if record.is_relative_to(ROOT) else record)
 
 
@@ -712,29 +710,36 @@ _PULSE_MIN = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 _PULSE_MAP = re.compile(r"^(?:\d+:[PF] )*\d+:[PF]$")
 
 
+def _corner_key(process: str, temp: str, volt: str) -> tuple[str, str, int]:
+    """A corner's numeric join key: process, temperature and millivolts."""
+    return process, temp, int(Decimal(volt) * 1000)
+
+
+def _corner_ids() -> dict[tuple[str, str, int], str]:
+    """``_corner_key -> corner id`` over the ratified matrix, in matrix order."""
+    return {_corner_key(p, t, v): corner_id(p, t, v) for p, t, v in corners()}
+
+
 def parse_pulse(path: Path, text: str | None = None) -> dict[str, dict]:
     """The pulse sweep's per-corner minimum CLK high/low widths, joined to the
     ratified matrix by numeric axes at millivolt precision (#585): the rows
     must be exactly the matrix, each once, each map monotonic and consistent
-    with its stated minimum and floor marker. The matrix is materialized once
-    per table as ``(process, temp, millivolts) -> corner id`` in matrix order,
-    which resolves every row and orders the missing-row report (#603). The
+    with its stated minimum and floor marker. The lookup of :func:`_corner_ids`
+    is built once per table; it resolves every row and orders the missing-row
+    report (#603). The
     rows are the record's ``Result`` table under its pulse header
     (:func:`record_markdown.pulse_result_rows`), the ones the timing
     renderer's reuse table is held to. `text`, when given, is the record as
     already loaded, and `path` only names it."""
     label = citation(path)
     out: dict[str, dict] = {}
-    corner_of = {
-        (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
-    }
+    corner_of = _corner_ids()
     for row in pulse_result_rows(path, label, text):
         where = f"{label}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:
             raise RecordError(f"{where}: corner cell is not <process>/<volts>V/<temp>C")
-        millivolt = int(Decimal(m.group("volt")) * 1000)
-        cid = corner_of.get((m.group("process"), m.group("temp"), millivolt))
+        cid = corner_of.get(_corner_key(*m.group("process", "temp", "volt")))
         if cid is None:
             raise RecordError(f"{where}: not on the ratified matrix")
         if cid in out:
@@ -792,17 +797,13 @@ def parse_pairs(path: Path) -> dict[str, dict]:
     rows = table_rows(section, where)
     if rows[0] != PAIR_HEAD:
         raise RecordError(f"{where}: header is {rows[0]}, expected {PAIR_HEAD}")
-    corner_of = {
-        (p, t, int(Decimal(v) * 1000)): corner_id(p, t, v) for p, t, v in corners()
-    }
+    corner_of = _corner_ids()
     out: dict[str, dict] = {}
     common_fails = set()
     for row in rows[1:]:
         m = _PULSE_CORNER.match(row[0])
         stated = re.match(r"^(\d+) / (\d+) ns$", row[1])
-        cid = m and corner_of.get(
-            (m.group("process"), m.group("temp"), int(Decimal(m.group("volt")) * 1000))
-        )
+        cid = m and corner_of.get(_corner_key(*m.group("process", "temp", "volt")))
         if not cid or cid in out or not stated or row[3] not in ("**PASS**", "**FAIL**"):
             raise RecordError(f"{where}: cannot read the row {row}")
         pair = (int(stated.group(1)), int(stated.group(2)))
@@ -1042,13 +1043,10 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
     capacitance it was summed from (fF) and the three values written (pF)."""
     sections = read_sections(record.read_text(), record.name)
 
-    def rows(name: str, head: list[str]) -> list[list[str]]:
+    def rows(name: str) -> list[list[str]]:
         if name not in sections:
             raise RecordError(f"{record.name}: no {name!r} section")
-        out = table_rows(sections[name], f"{record.name}: {name}")
-        if out[0] != head:
-            raise RecordError(f"{record.name}: {name}: header is {out[0]}, expected {head}")
-        return out
+        return table_rows(sections[name], f"{record.name}: {name}")
 
     def femtofarads(cell: str) -> Decimal:
         if not re.fullmatch(r"\d+\.\d+", cell) or not Decimal(cell) > 0:
@@ -1064,11 +1062,16 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
             f"{record.name}: the bit spread is not stated or exceeds {CAP_MAX_SPREAD_PCT} %, "
             "so a bus's largest bit is not a usable bound"
         )
-    wire = {r[0].strip("`"): femtofarads(r[3]) for r in rows(CAP_WIRE_SECTION, CAP_WIRE_HEAD)[1:]}
+    wire_rows = rows(CAP_WIRE_SECTION)
+    if wire_rows[0] != CAP_WIRE_HEAD:
+        raise RecordError(
+            f"{record.name}: {CAP_WIRE_SECTION}: header is {wire_rows[0]}, expected {CAP_WIRE_HEAD}"
+        )
+    wire = {r[0].strip("`"): femtofarads(r[3]) for r in wire_rows[1:]}
     if set(wire) != {*CAP_PINS, "CLK"}:
         raise RecordError(f"{record.name}: wire capacitance rows are {sorted(wire)}")
     low, clk = (
-        index_rows(rows(name, head), head, f"{record.name}: {name}")
+        index_rows(rows(name), head, f"{record.name}: {name}")
         for name, head in ((CAP_LOW_SECTION, CAP_LOW_HEAD), (CAP_CLK_SECTION, CAP_CLK_HEAD))
     )
     out = {}
@@ -1155,11 +1158,10 @@ def collect(
     """``(provenance, values, missing)`` over the ratified matrix:
     `values[cid]` holds every number of a corner each required deck covers
     with a clean PASS row, `missing[cid]` the record's own text for each deck
-    any other corner lacks. Each role still resolves its own record, but one
-    both resolve to is read and split once: the transition role takes its
-    decks from the delay role's sections and validated summary, so a scratch
-    record replaced between two reads cannot give the two roles different
-    contents (#922).
+    any other corner lacks. The caller supplies resolved record paths. When
+    timing and slew select the same path, the transition role takes its decks
+    from the delay role's sections and validated summary. Both roles then
+    use the contents of a single read (#922).
     `pulse_text`, when given, is `pulse` as the caller already loaded it."""
     text = timing.read_text()
     sections = read_sections(text, timing.name)
@@ -1187,7 +1189,7 @@ def collect(
                 f"{timing.name}: reused pulse row {cid} {got} differs from {citation(pulse)} {want}"
             )
     provenance = record_provenance(text, sections, timing.name)
-    shared = (sections, summary) if timing.resolve() == slew.resolve() else None
+    shared = (sections, summary) if timing == slew else None
     slew_tables, slew_absent = collect_slew(slew, provenance, shared)
     tables = deck_tables(sections, timing.name, TIMING_DECKS)
     for deck, rows in tables.items():
@@ -1336,7 +1338,6 @@ def header_lines(
     provenance: dict,
     sources: dict,
     load: tuple[str, bool],
-    d_zero: bool = False,
 ) -> list[str]:
     """The leading comment block: where every number comes from, under what
     conditions it was measured, what is and is not written, and how to use it.
@@ -1345,9 +1346,8 @@ def header_lines(
     name the corner here by the fields the filename and the library group are
     written from (#1078). `sources` is the coverage report's own citation of
     each record, so the header names the records the run read (issue #940).
-    `load` is :func:`pulse_load` of the pulse record the run read.
-    `d_zero` says whether this corner carries the `arc_d_zero` brackets: the
-    `D` polarities a reader gets a check for are stated as the file has them."""
+    `load` is :func:`pulse_load` of the pulse record the run read. The entry's
+    timing tables supply the CLK widths and identify the measured D polarities."""
     # Percent-encode filesystem bytes for the ASCII comment. The raw paths
     # in the coverage report remain usable for opening the records.
     citations = {
@@ -1356,14 +1356,14 @@ def header_lines(
     vdd = entry["nom_voltage_v"]
     pulse_load_name, cross_checked = load
     layout_record = quote_from_bytes(os.fsencode(PULSE_RECORD_LAYOUT))
-    clk = next(t for t in entry["tables"] if t["timing_type"] == "min_pulse_width")
-    high, low = (number(clk["pair"][a]) for a in ("high", "low"))
+    tables = entry["tables"]
+    pulse_tables = [t for t in tables if t["timing_type"] == "min_pulse_width"]
+    pair = pulse_tables[0]["pair"]
+    high, low = (number(pair[a]) for a in ("high", "low"))
     minima = {
-        t["deck"][0]: t["record"][0].split()[0]
-        for t in entry["tables"]
-        if t["timing_type"] == "min_pulse_width"
+        t["deck"][0]: t["record"][0].split()[0] for t in pulse_tables
     }
-    if clk["pair"]["basis"] == "stated_pair":
+    if pair["basis"] == "stated_pair":
         basis = (
             "It is this corner's two per-phase minima, graded PASS applied together by "
             f"{citations['pair_record']}."
@@ -1373,7 +1373,7 @@ def header_lines(
             f"It is not this corner's two per-phase minima ({minima['high']} ns high / {minima['low']} ns low): "
             f"{citations['pair_record']} does not grade them PASS applied together. "
         )
-        if clk["pair"]["basis"] == "common_pair":
+        if pair["basis"] == "common_pair":
             basis += "It is that record's 8 ns / 6 ns run, which passes at this corner."
         else:
             if cross_checked:
@@ -1408,7 +1408,7 @@ def header_lines(
         "for a fall and for a rise out of it. Only the polarity a deck exercised carries a constraint "
         "elsewhere, so a reader reports no check for a CEN rise (setup) or fall (hold) or a WEN rise (setup) "
         "or fall (hold)"
-        if d_zero
+        if any(D_ZERO_DECK in t["deck"] for t in tables)
         else "Only the polarity each deck exercised carries a constraint, "
         "so a reader reports no check for a CEN rise (setup) or fall (hold), a D fall (setup) or rise (hold), "
         "or a WEN rise (setup) or fall (hold) -- the D fall (setup) and rise (hold) brackets of "
@@ -1523,13 +1523,7 @@ def render_liberty(
         ["/*"]
         + [
             f" * {line}" if line else " *"
-            for line in header_lines(
-                entry,
-                provenance,
-                sources,
-                load,
-                any(D_ZERO_DECK in t["deck"] for t in tables),
-            )
+            for line in header_lines(entry, provenance, sources, load)
         ]
         + [" */"]
     )
@@ -1623,7 +1617,7 @@ def render_liberty(
 
 def coverage_report(
     provenance: dict,
-    tables: dict[str, list[dict]],
+    values: dict[str, dict],
     missing: dict,
     interface: dict,
     area: str,
@@ -1631,11 +1625,12 @@ def coverage_report(
     unmeasured: dict[str, str],
     capacitance: dict[str, list[dict]],
 ) -> dict:
-    """The coverage report: every ratified corner in matrix order, shipped
-    with the tables its Liberty file is rendered from (`tables`, keyed by
-    corner id) at the `file` path it is written to -- `generate_views` walks
-    these entries -- or omitted with the record's own `missing` text. Every
-    shipped corner states its `unmeasured` tables: the `arc_d_zero` brackets
+    """Report every ratified corner in matrix order. For each shipped corner,
+    build the timing tables from its collected `values`. `generate_views`
+    renders those tables at the entry's `file` path. Omitted corners carry
+    the record's own `missing` text.
+
+    Every shipped corner states its `unmeasured` tables: the `arc_d_zero` brackets
     it does not carry, each with the cells of its own row (`unmeasured`, by
     corner id), and an empty list where both are written. `records` cites
     the six characterization records the run read, ``{role: citation}``
@@ -1645,13 +1640,14 @@ def coverage_report(
     shipped, omitted = [], []
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
+        row = interface[cid]
         base = {
             "corner_id": cid,
-            "liberty_corner": liberty_corner(cid),
+            "liberty_corner": row["liberty"],
             "process": process,
             "nom_temperature_c": int(temp),
             "nom_voltage_v": vdd,
-            "logic_library_partner": interface[cid]["partner"],
+            "logic_library_partner": row["partner"],
         }
         if cid in missing:
             omitted.append({**base, "missing": missing[cid]})
@@ -1660,7 +1656,7 @@ def coverage_report(
                 {
                     **base,
                     "file": f"{LIB_SUBDIR}/{MACRO}__{base['liberty_corner']}.lib",
-                    "tables": tables[cid],
+                    "tables": corner_tables(values[cid]),
                     "unmeasured": unmeasured_tables(unmeasured.get(cid)),
                     "pin_capacitance": capacitance[cid],
                 }
@@ -1763,10 +1759,9 @@ def generate_views(
             f"design/check_macro_pins.py: bus widths are no longer A 8, D/WEN/Q 32: {widths}"
         )
     area = lef_area(lef_path)
-    per_corner = {cid: corner_tables(entry) for cid, entry in values.items()}
     capacitance = collect_capacitance(records["cap_record"])
     coverage = coverage_report(
-        provenance, per_corner, missing, interface, area, sources, zero_unmeasured, capacitance
+        provenance, values, missing, interface, area, sources, zero_unmeasured, capacitance
     )
     load = pulse_load(records["pulse_record"], pulse_data)
     lib_dir = out_dir / LIB_SUBDIR

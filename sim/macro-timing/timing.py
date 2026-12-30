@@ -104,7 +104,6 @@ from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
 from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
 from smoke import (  # noqa: E402
     CLK_HIGH,
-    FIRST_EDGE,
     M32,
     PERIOD,
     SAMPLE,
@@ -516,11 +515,6 @@ def gen_klt(dk: Deck) -> str:
     return render_body(banner, stimulus, pulses, dut_include=DUT_INCLUDE, ops=dk.ops, **clkq)
 
 
-def half_vdd(signal: str, edge_kind: str = "either") -> dict:
-    """A 50 %-of-the-corner's-own-VDD crossing series on one signal."""
-    return vdd_fraction(signal, 0.5, edge_kind)
-
-
 def vdd_fraction(signal: str, fraction: float, edge_kind: str = "either") -> dict:
     """A crossing series on one signal at `fraction` of the corner's own VDD
     (the supply-relative level, resolved per corner)."""
@@ -538,19 +532,24 @@ def transient_stop_ns(dk: Deck) -> float:
     return edge(len(dk.ops) - 1) + PERIOD
 
 
-def klt_request(dk: Deck) -> dict:
-    """The `klt sim` request of one deck: the ratified 27-corner matrix (the
-    shared skeleton), one FIND per sampled Q bit, and for the CLK-to-Q decks
+def klt_request(dk: Deck, *, corners: dict | None = None) -> dict:
+    """The `klt sim` request of one deck: the ratified 27-corner matrix by
+    default, one FIND per sampled Q bit, and for the CLK-to-Q decks
     the CLK and Q crossing series the delays are read from -- a transition
     deck's Q series at every level of its `levels`."""
     tstop = transient_stop_ns(dk)
     meas = q_probes((f"op{i}", edge(i) + SAMPLE) for i, o in enumerate(dk.ops) if o[6] is not None)
     if dk.name.startswith("clkq"):
-        meas.append({"name": "clk_x", **half_vdd("CLK", "rise")})
+        meas.append({"name": "clk_x", **vdd_fraction("CLK", 0.5, "rise")})
         for b in range(32):
             for fraction in dk.levels:
                 meas.append({"name": q_series(b, fraction), **vdd_fraction(f"Qn{b}", fraction)})
-    return base_request(f"../testbench/tb_macro_timing_{dk.name}.klt.spice", f"0.02n {tstop:g}n", meas)
+    return base_request(
+        f"../testbench/tb_macro_timing_{dk.name}.klt.spice",
+        f"0.02n {tstop:g}n",
+        meas,
+        corners=corners,
+    )
 
 
 def gen_all(names=None) -> list[Path]:
@@ -586,9 +585,8 @@ def uncollected(picked) -> list[str]:
 
 
 def followup_request(dk: Deck, missing: list[str], out_dir: Path) -> dict | None:
-    """`dk`'s request with `corners` replaced by the units no report has
-    values for (`missing`, as `uncollected` lists them), or None when every
-    ratified corner is collected.
+    """Request the `missing` corners of `dk` listed by `uncollected`.
+    Return None when every ratified corner is collected.
 
     `corners.units` runs each record exactly as given, so the batch holds
     only the missing deck/corner pairs (the deck's own request sweeps the
@@ -599,10 +597,10 @@ def followup_request(dk: Deck, missing: list[str], out_dir: Path) -> dict | None
     """
     if not missing:
         return None
-    req = klt_request(dk)
-    req["corners"] = corner_units(
+    units = corner_units(
         (p, float(v), int(t)) for p, t, v in corners() if corner_id(p, t, v) in missing
     )
+    req = klt_request(dk, corners=units)
     req["netlist"] = os.path.relpath(TB_DIR / f"tb_macro_timing_{dk.name}.klt.spice", out_dir)
     return req
 
@@ -964,8 +962,7 @@ def fold(cells: dict, kind: str) -> dict:
     offset sits where the boundary would be read). A PASS or an unmeasured
     offset beyond the first failure is kept in `note`, not smoothed.
     """
-    offs = sorted(cells)
-    easy = offs if kind == "setup" else offs[::-1]
+    easy = iter(sorted(cells, reverse=kind != "setup"))
     star, first_bad = None, None
     for o in easy:
         if cells[o] == PASS:
@@ -975,9 +972,12 @@ def fold(cells: dict, kind: str) -> dict:
             break
     if first_bad is None:
         return {"kind": "floor", "pass": None, "fail": None, "note": ""}
-    beyond = easy[easy.index(first_bad) + 1 :]
-    passes = [o for o in beyond if cells[o] == PASS]
-    opens = [o for o in beyond if cells[o] == OPEN]
+    passes, opens = [], []
+    for o in easy:  # resumes beyond the first nonpassing offset
+        if cells[o] == PASS:
+            passes.append(o)
+        elif cells[o] == OPEN:
+            opens.append(o)
     note = []
     if passes:
         note.append("non-monotonic: PASS at " + ", ".join(f"{o:+g}" for o in passes))
@@ -1062,13 +1062,6 @@ def not_collected(corner) -> str:
     return f"not collected ({codes})" if codes else "not collected"
 
 
-def netlist_identity(rep) -> str | None:
-    """The netlist identity a report declares (`environment.netlist_identity`),
-    None when it declares none. The filename names a deck, not a circuit
-    revision, so reports merge only when their declared identities agree."""
-    return (rep.get("environment") or {}).get("netlist_identity")
-
-
 def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     """The decks of `paths` in first-seen order as `{name: (dk, ident,
     srcs, picked)}`: the deck, the netlist identity its first report
@@ -1092,13 +1085,14 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     decks: dict[str, tuple[Deck, str | None, list[str], dict]] = {}
     for path in paths:
         name, rep = deck_of(path)
+        report_identity = (rep.get("environment") or {}).get("netlist_identity")
         if name not in decks:
-            decks[name] = (DECKS[name](), netlist_identity(rep), [], {})
-        _, ident, srcs, picked = decks[name]
-        if netlist_identity(rep) != ident:
+            decks[name] = (DECKS[name](), report_identity, [], {})
+        _, first_identity, srcs, picked = decks[name]
+        if report_identity != first_identity:
             raise ValueError(
                 f"{path} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
-                f"({netlist_identity(rep)} vs {ident}): they measured different circuits and cannot merge"
+                f"({report_identity} vs {first_identity}): they measured different circuits and cannot merge"
             )
         srcs.append(str(path))
         for cid, rows in matrix_rows(rep):
@@ -1284,16 +1278,17 @@ def ids_text(cids) -> str:
     return ", ".join(f"`{c}`" for c in cids) if cids else "none"
 
 
-def source_lines(decks) -> list[str]:
+def source_lines(decks, graded) -> list[str]:
     """Per deck, every report with the corners it supplies, then the corners
     no report has values for, grouped by the latest attempt's diagnostic. A
-    deck whose every corner was collected says `none` in that column."""
+    deck whose every corner was collected says `none` in that column.
+    `graded` is `record_markdown`'s rows, one per deck in `decks` order: a
+    corner named in its `errs` was not collected, for that diagnostic."""
     rows = ["| Deck | Report | Corners read from it | Not collected |", "|---|---|---|---|"]
-    for name, (_, _, srcs, picked) in decks.items():
+    for (name, (_, _, srcs, picked)), (_, _, corner_rows, errs, _) in zip(decks.items(), graded):
         got, lost = [[] for _ in srcs], {}
-        for cid in corner_ids():
-            i, c = picked.get(cid, (None, None))
-            (got[i] if ran(c) else lost.setdefault(not_collected(c), [])).append(cid)
+        for cid in corner_rows:
+            (lost.setdefault(errs[cid], []) if cid in errs else got[picked[cid][0]]).append(cid)
         for src, cids in zip(srcs, got):
             rows.append(f"| `{name}` | `{src}` | {len(cids)}: {ids_text(cids)} | -- |")
         for why, cids in lost.items():
@@ -1365,7 +1360,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         graded.append((name, dk, rows, errs, dups))
     out.append("#### Sources (the report every corner is read from)\n")
     out.append("Several reports of one deck (a campaign and the follow-up that re-collected what it lost) grade as one table: each corner is read from the first report that has values for it. Not collected: no report has values for the corner; the diagnostic is the latest attempt's.\n")
-    out += source_lines(decks)
+    out += source_lines(decks, graded)
     out.append("")
     for name, dk, rows, errs, dups in graded:
         if is_slew(name):

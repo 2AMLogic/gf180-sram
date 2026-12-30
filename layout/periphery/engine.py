@@ -105,7 +105,6 @@ POLY_EXT = 0.24  # PL.4 (0.22) + 0.02: poly past COMP
 POLY_PAD_COMP = 0.10  # PL.5a_LV: field poly pad to COMP
 IMP_ENC_GATE = bitcell.IMP_ENC_GATE  # 0.23 NP.5a / PP.5a
 IMP_ENC_COMP = bitcell.IMP_ENC_COMP  # 0.16 NP.5b / PP.5b
-IMP_SPACE = bitcell.IMP_SPACE  # 0.25 between Nplus and Pplus
 NW_ENC_PCOMP = bitcell.NW_ENC_PCOMP  # 0.45, DF.4c_LV (0.43) + 0.02
 NW_ENC_NCOMP = bitcell.NW_ENC_NCOMP  # 0.20, DF.4d_LV (0.12) + 0.08
 RAIL_H = 0.40  # Metal1 supply rail (>= 0.34, contact enclosure 0.09)
@@ -387,7 +386,7 @@ class Router:
             self.owner[n] = net
 
     def route_net(self, net) -> bool:
-        terms = [set(t) for t in self.terms[net]]
+        terms = self.terms[net]
         edges: set = set()
         tree = set(terms[0])
         for n in tree:
@@ -553,21 +552,21 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
             assert not (cols & used), f"{strip.name}: overlapping {k} chains"
             used |= cols
             assert ch[-1].cr < ctx.ncols, f"{strip.name}: chain runs past column {ctx.ncols - 1}"
-    a_devs = [p for ch in placed[kind_a] for p in ch]
-    b_devs = [p for ch in placed[kind_b] for p in ch]
+    # widest device of each row (None: empty row); relpad is monotone in width
+    wa, wb = (
+        max((p.dev.w for ch in placed[k] for p in ch), default=None)
+        for k in (kind_a, kind_b)
+    )
 
     ja0 = jrb + 2 if strip.bottom_rail else jfloor + 1
     if strip.bottom_rail:
         ctx.rails[jrb] = SUPPLY[kind_a]
-    max_a_pad = max([ja0 + relpad(p.dev.w) for p in a_devs], default=jfloor)
-    max_rel_b = max([relpad(p.dev.w) for p in b_devs], default=0)
+    max_a_pad = jfloor if wa is None else ja0 + relpad(wa)
+    max_rel_b = 0 if wb is None else relpad(wb)
     jb0 = max_a_pad + 1 + strip.chan + max_rel_b
-    if a_devs and b_devs:
-        wa = max(p.dev.w for p in a_devs)
-        wb = max(p.dev.w for p in b_devs)
+    if wa is not None and wb is not None:
         jb0 = max(jb0, ja0 + int(math.ceil((0.9 + wa + wb - 0.38) / G - 1e-9)))
-    elif b_devs and strip.bottom_rail:
-        wb = max(p.dev.w for p in b_devs)
+    elif wb is not None and strip.bottom_rail:
         jb0 = max(jb0, jrb + int(math.ceil((0.88 + wb) / G - 1e-9)))
     jrt = jb0 + 2
     ctx.rails[jrt] = SUPPLY[kind_b]

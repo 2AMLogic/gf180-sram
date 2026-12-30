@@ -156,14 +156,22 @@ def riser_gap(pts: dict[str, list[float]]) -> float:
 # ---------------------------------------------------------------------------
 # Source blocks
 # ---------------------------------------------------------------------------
-def source_labels(src: kdb.Layout, top: kdb.Cell) -> list[tuple[tuple[int, int], str, float, float]]:
-    out = []
+# layer/datatype -> net name -> label points (um), in source shape order
+Labels = dict[tuple[int, int], dict[str, list[tuple[float, float]]]]
+
+
+def source_labels(src: kdb.Layout, top: kdb.Cell) -> Labels:
+    out: Labels = {}
     for li in src.layer_indexes():
         info = src.get_info(li)
         for s in top.shapes(li).each(kdb.Shapes.STexts):
-            out.append(((info.layer, info.datatype), s.text.string,
-                        s.text.x * src.dbu, s.text.y * src.dbu))
+            names = out.setdefault((info.layer, info.datatype), {})
+            names.setdefault(s.text.string, []).append((s.text.x * src.dbu, s.text.y * src.dbu))
     return out
+
+
+def label_pts(labels: Labels, lp: tuple[int, int], net: str) -> list[tuple[float, float]]:
+    return labels.get(lp, {}).get(net, [])
 
 
 def strip_texts(layout: kdb.Layout, cell: kdb.Cell) -> None:
@@ -178,8 +186,7 @@ def strip_texts(layout: kdb.Layout, cell: kdb.Cell) -> None:
                 sh.erase(s)
 
 
-def import_block(layout: kdb.Layout, name: str, path: str
-                 ) -> tuple[kdb.Cell, list[tuple[tuple[int, int], str, float, float]]]:
+def import_block(layout: kdb.Layout, name: str, path: str) -> tuple[kdb.Cell, Labels]:
     src = kdb.Layout()
     src.read(path)
     top = src.top_cells()[0]
@@ -275,9 +282,9 @@ def build() -> kdb.Layout:
     assert abs(bb["io_slice"].width() - SLICE_W) < 1e-6
     strip_w = bb["row_path"].width()
 
-    wl0_ys = [y for layer, name, _, y in lab["row_path"] if layer == L_M3_LBL and name == "wl0"]
+    wl0_y = label_pts(lab["row_path"], L_M3_LBL, "wl0")[0][1]
     wl_y = 0.5 * (bitcell.Y_WL_BOT + bitcell.Y_WL_TOP)
-    y_arr0 = round(wl0_ys[0] - wl_y, 3)   # strip frame y of array row 0
+    y_arr0 = round(wl0_y - wl_y, 3)   # strip frame y of array row 0
 
     # -- x / y frame ------------------------------------------------------------
     XLP = round(AW + PB + SIDE_MARGIN, 3)   # left half: mirror axis (x -> XLP - x)
@@ -357,7 +364,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     AL_END = round(XLB + AW, 3)               # left cells end (= left band end)
 
     def pin_of(block, name, edge=None):
-        hits = [(x, y) for (l, n, x, y) in lab[block] if n == name and l == L_M2_LBL]
+        hits = label_pts(lab[block], L_M2_LBL, name)
         if edge is not None:
             top = cells[block].dbbox().top
             hits = [(x, y) for x, y in hits if (y > top - 2.0) == (edge == "top")]
@@ -386,8 +393,8 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
 
     # ---- pin lists of the blocks, in world coordinates ---------------------------
     io_stub = {n: pin_of("io_slice", n)[0] for n in ("d_in", "wen_in", "q_out")}
-    bus_y_io = {n: y for (l, n, x, y) in lab["io_slice"] if l == L_M3_LBL}
-    bus_y_pre = {n: y for (l, n, x, y) in lab["precharge_slice"] if l == L_M3_LBL}
+    bus_y_io, bus_y_pre = ({n: pts[-1][1] for n, pts in lab[block].get(L_M3_LBL, {}).items()}
+                           for block in ("io_slice", "precharge_slice"))
 
     # ---- slice pins: Metal2 stubs prolonged down to the macro bottom edge -------------
     for j in range(32):
@@ -490,9 +497,6 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
              "R": {"VSS": round(SR + 23.4, 3), "VDD": round(SR + 24.6, 3)}}
     taps_y = {(s, n): [] for s in "LR" for n in ("VDD", "VSS")}
 
-    def label_pts(block, net, lp):
-        return [(x, y) for (l, n, x, y) in lab[block] if n == net and l == lp]
-
     @cache
     def merged_source_region(cell, lp) -> kdb.Region:
         """Wiring adds shapes to the macro top, so each source layer stays fixed."""
@@ -510,7 +514,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
         """(y_lo, y_hi) of a ``net`` Metal1 rail of the slice where it meets frame x = 0."""
         r = merged_source_region(cells[block], L_M1)
         edge = r & kdb.Region(kdb.Box(0, -1000, 60, nm(60.0)))
-        for (px, py) in label_pts(block, net, bitcell.L_METAL1_LBL):
+        for (px, py) in label_pts(lab[block], bitcell.L_METAL1_LBL, net):
             poly = r.interacting(kdb.Region(kdb.Box(nm(px) - 2, nm(py) - 2, nm(px) + 2, nm(py) + 2)))
             e = edge & poly
             if not e.is_empty():
@@ -553,15 +557,15 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
 
     for net in ("VSS", "VDD"):
         # strip (left channel)
-        sx, sy = label_pts("row_path", net, L_M2_LBL)[0]
+        sx, sy = label_pts(lab["row_path"], L_M2_LBL, net)[0]
         b = poly_bbox(cells["row_path"], L_M2, sx, sy)
         strap_bar(net, "L", round(SX + sx, 3), SY + b[1], SY + b[3])
         # control block (left channel)
-        cx, cy = label_pts("sram_ctrl", net, L_M2_LBL)[0]
+        cx, cy = label_pts(lab["sram_ctrl"], L_M2_LBL, net)[0]
         b = poly_bbox(cells["sram_ctrl"], L_M2, cx, cy)
         strap_bar(net, "L", round(XC + cx, 3), YA + b[1], YA + b[3])
         # column decoder, rotated 180 degrees (right channel)
-        dx_, dy_ = label_pts("col_decode", net, L_M2_LBL)[0]
+        dx_, dy_ = label_pts(lab["col_decode"], L_M2_LBL, net)[0]
         b = poly_bbox(cells["col_decode"], L_M2, dx_, dy_)
         strap_bar(net, "R", round(XCD1 - dx_, 3), Y_CTRL_TOP - b[3], Y_CTRL_TOP - b[1])
 

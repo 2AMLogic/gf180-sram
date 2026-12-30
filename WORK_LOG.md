@@ -13,6 +13,107 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **PR #1504**: Stop scanning signal pin routes after a wire landing
+- **PR #1503**: Collect provenance finding keys directly and drop the unused value map
+- **PR #1497**: Keep antenna pin probes with their routing-layer region
+- **PR #1493**: Derive clock-pattern width probes from active operations
+- **PR #1491**: refactor: use one OpenSTA Tcl formatter for setup and hold constraints
+- **PR #1475**: refactor: share the in-cycle crossing formatter in macro smoke probes
+- **PR #1482**: refactor: use census mode for bit-line net discovery
+- **PR #1477**: refactor: reuse the periphery router's immutable terminal sets
+- **PR #1490**: refactor: bind signoff voltage and time formatters to str.format
+- **PR #1473**: refactor: drop unused units from far-cell result keys
+- **PR #1488**: Read each macro timing report’s netlist identity once
+- **PR #1468**: refactor: validate each Liberty capacitance header once
+- **PR #1487**: refactor: make the CLK crossing threshold explicit
+- **PR #1467**: refactor: use direct terminal lookups for bit-line diffusion geometry
+- **PR #1471**: refactor: fold macro timing sweeps in one traversal
+- **PR #1469**: Reuse the stored write-margin record ID for the delta
+- **PR #1470**: refactor: compare macro report fields using dictionary key views
+- **Issue #1494** (closed): Stop scanning signal pin routes once a wire reaches the pin
+- **Issue #1495** (closed): Collect provenance finding keys directly and drop the unused value map
+- **Issue #1458** (closed): Keep antenna pin probes with their routing-layer region
+- **Issue #1481** (closed): Remove SPICE card construction from clock-pattern grading
+- **Issue #1483** (closed): Use one OpenSTA Tcl formatter for setup and hold constraints
+- **Issue #1459** (closed): Share the in-cycle crossing formatter in macro smoke probes
+- **Issue #1463** (closed): Use census mode for bit-line net discovery
+- **Issue #1461** (closed): Reuse the periphery router’s immutable terminal sets
+- **Issue #1484** (closed): Simplify signoff voltage and time formatters with bound str.format methods
+- **Issue #1452** (closed): Drop unused unit labels from far-cell result key lists
+- **Issue #1480** (closed): Read each macro timing report’s netlist identity once
+- **Issue #1448** (closed): Validate each Liberty capacitance header once
+- **Issue #1478** (closed): Use vdd_fraction directly for CLK and retire the single-use half_vdd wrapper
+- **Issue #1439** (closed): Use direct terminal lookups for bit-line diffusion geometry
+- **Issue #1455** (closed): Fold macro timing sweeps without rewalking the sorted offsets
+- **Issue #1454** (closed): Reuse the stored write-margin record ID for the delta
+- **Issue #1453** (closed): Use dictionary key views for the macro report field union
+- **PR #1466**: refactor: index source labels during macro layout import
+- **PR #1464**: refactor: grade clock-pattern wordline widths in one pass
+- **PR #1465**: refactor: build the evidence checker's tracked path set in tracked_files()
+- **PR #1460**: docs: Guide document maintenance update
+- **PR #1456**: refactor: remove the route checker's sha256 forwarding wrapper
+- **PR #1450**: Reuse each clk-pattern variant's validated cycle data across body and request
+- **PR #1436**: Return SNM result text directly to the deck adapter
+- **PR #1444**: Read the shared DUT once per write-pulse grading invocation
+- **PR #1451**: refactor: collect corner comparison summaries while rendering rows
+- **PR #1449**: Reuse the shared OPS decoder for macro timing stimuli
+- **PR #1445**: Reuse verified corner include bytes in sense-amp evidence collection
+- **PR #1443**: Derive the routed signal-pin total from the access counts
+- **PR #1415**: Skip metal antenna measurements in the LEF flow
+- **PR #1428**: Keep the bit-line load consistent across each clock sweep
+- **PR #1441**: Use one filename stem for threshold samples and fit reports
+- **PR #1440**: Reuse staged corner IDs in deterministic and far-cell request metadata
+- **PR #1421**: Collect OpenSTA diagnostics while reading report blocks
+- **PR #1426**: Reuse the smoke bench clock schedule in macro timing
+- **PR #1433**: Reuse the selected corner IDs when writing macro timing follow-ups
+- **PR #1414**: Apply each LEF antenna negative control to one pin
+- **PR #1420**: refactor(layout): build macro LVS pin declarations from bitcell labels
+- **PR #1423**: Drop the unused bulk net from periphery MOS tuples
+- **PR #1419**: Derive signoff aggregates from per-corner verdicts
+- **PR #1422**: Index periphery gates by column during strip placement
+- **PR #1427**: Remove the unused sample-instant latch differential map
+- **PR #1417**: Count Liberty attribute names once per group
+- **PR #1416**: Pass the resolved model path directly to the Monte Carlo corner renderer
+- **PR #1407**: Transform macro layer bounds directly in the clearance check
+- **PR #1410**: test(route): check the five input paths without re-hashing them
+- **PR #1412**: Reuse staged evidence digests from duplicate scan through upload verification
+- **PR #1411**: refactor: use the bit-line classifier directly in request generation
+- **PR #1413**: Share the synthetic SNM sweep fixture between extractor and adapter tests
+- **PR #1408**: fill_area: reuse grown keep-outs by source layer and spacing
+- **PR #1409**: refactor: extend the baseline smoke request for bit-line loads
+- **Issue #1442** (closed): Index source labels during macro layout import
+- **Issue #1447** (closed): Grade clock-pattern wordline widths in one pass without a temporary list
+- **Issue #1446** (closed): Build the evidence checker’s tracked path set directly in tracked_files()
+- **Issue #1437** (closed): Remove the route checker’s sha256 forwarding wrapper
+- **Issue #1438** (closed): Reuse validated cycle data across each clk-pattern SPICE body and probe list
+- **Issue #1403** (closed): Return SNM result text directly to the deck adapter
+- **Issue #1431** (closed): Read the shared write-pulse DUT once per grading invocation
+- **Issue #1435** (closed): Collect corner comparison summaries while rendering their rows
+- **Issue #1425** (closed): Decode macro timing cycle bits with the shared op_bits helper
+- **Issue #1434** (closed): Reuse validated corner include bytes in sense-amp evidence collection
+- **Issue #1432** (closed): Derive the routed signal-pin total from the access counts
+- **Issue #1371** (closed): Skip JSON-only metal measurements in the LEF flow
+- **Issue #1397** (closed): Keep the extracted load consistent across each clock sweep
+- **Issue #1429** (closed): Use one filename stem for threshold samples and fit reports
+- **Issue #1424** (closed): Reuse staged corner IDs in deterministic and far-cell request metadata
+- **Issue #1390** (closed): Collect OpenSTA diagnostics while reading report blocks
+- **Issue #1418** (closed): Use the smoke bench clock schedule directly in macro timing
+- **Issue #1392** (closed): Reuse the selected corner IDs when writing macro timing follow-ups
+- **Issue #1394** (closed): Apply each LEF antenna negative control to one pin
+- **Issue #1406** (closed): Build macro LVS pin declarations directly from bitcell labels
+- **Issue #1401** (closed): Stop retaining unused MOS bulk nets in the periphery parser
+- **Issue #1370** (closed): Derive the signoff aggregate from its rendered corner verdicts
+- **Issue #1384** (closed): Build the periphery gate column index directly during placement
+- **Issue #1402** (closed): Remove the unused sample-instant latch differential copy from read-path grading
+- **Issue #1399** (closed): Count Liberty attribute names once per group
+- **Issue #1396** (closed): Pass the resolved model path directly to the Monte Carlo corner renderer
+- **Issue #1383** (closed): Transform the macro bounds directly in the clearance check
+- **Issue #1400** (closed): Check the five route input paths without hashing their files twice
+- **Issue #1404** (closed): Reuse staged evidence digests from duplicate scan through upload verification
+- **Issue #1386** (closed): Use the shared bit-line classifier directly in request generation and retire bitline_nets
+- **Issue #1395** (closed): Share the synthetic SNM sweep fixture between extractor and deck adapter tests
+- **Issue #1382** (closed): Reuse grown fill keep-outs by source layer and spacing
+- **Issue #1389** (closed): Reuse the baseline smoke request for both bit-line load variants
 - **PR #1385**: Remove the redundant staging flag from simulation unit writers
 - **PR #1391**: Reuse the graded simulator streams in sense-amp load sweep collection
 - **PR #1373**: perf(sim): reuse sampled loop residuals for the SNM deficit

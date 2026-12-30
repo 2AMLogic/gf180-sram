@@ -20,10 +20,11 @@ layout-derived bit-line load) plus observers that do not load the DUT:
 On each test cell the low bit line is the actual bit line, unclipped, on the
 first trial (floor 0) and max(actual bit line, floor x VDD) on the others. The
 floor ladder brackets the write-trip level under the delivered row drive and
-bit-line timing:
+bit-line timing. The floor is applied before the observer's series resistor
+and the low-line minimum is measured at the DUT:
 
-    headroom = (highest floor that still writes) x VDD - (lowest level the
-               actual low bit line reaches in the write cycle)
+    source-side low-line headroom = (highest floor that still writes) x VDD
+                                    - (DUT low-line minimum in the write cycle)
 
 It is a lower bound, quantised by the ladder. PASS needs matching readback and
 positive headroom for each sampled old-to-new data combination. A test cell that does
@@ -244,7 +245,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
 
 
 def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
-    """Verdict and headroom (V) for one observed bit slice in one write."""
+    """Verdict and source-side low-line headroom (V) for one write slice."""
     vdd, vmin = v.get("vdd_v"), v.get(f"vmin{key}")
     rise, fall = v.get(f"farrise{key}"), v.get(f"farfall{key}")
     # Q starts at the complement of the target data. Orient the signed
@@ -494,8 +495,9 @@ def fold(reports) -> dict:
 
 def table(result: dict) -> list[str]:
     out = [
-        "| Corner | Source | CLK high / low (ns) | Verdict | Headroom >= (V) | Limiting write | "
-        "Floor passed (xVDD) | Low-line minimum (V) | Far-cell WL above VDD/2, shortest (ns) | Far-cell peak, lowest (V) | Reason |",
+        "| Corner | Source | CLK high / low (ns) | Verdict | Source-side low-line headroom >= (V) | Limiting write | "
+        "Floor passed (xVDD) | DUT low-line minimum (V) | Far-cell WL above VDD/2, shortest (ns) | "
+        "Far-cell peak, lowest (V) | Reason |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for (label, src), r in result.items():

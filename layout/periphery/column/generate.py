@@ -337,7 +337,7 @@ def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
     return ctx, height
 
 
-def build_cell(kind: str):
+def build_cell(layout: kdb.Layout, kind: str) -> tuple[kdb.Cell, float]:
     builder = build_precharge if kind == "precharge_slice" else build_io
     last = None
     for bump in range(MAX_BUMP + 1):
@@ -349,7 +349,10 @@ def build_cell(kind: str):
             print(f"  {kind}: chan_bump={bump}: {exc}", file=sys.stderr)
             continue
         emit_routes(ctx)
-        return ctx, height, bump
+        cell = to_cell(layout, kind, ctx)
+        bb = cell.dbbox()
+        print(f"{kind}: {bb.width():.3f} x {bb.height():.3f} um (channel bump {bump})")
+        return cell, height
     raise last
 
 
@@ -398,52 +401,39 @@ def main() -> None:
     ap.add_argument("-o", "--out", default=None)
     args = ap.parse_args()
 
-    built = {}
-    for kind in ("precharge_slice", "io_slice"):
-        ctx, height, bump = build_cell(kind)
-        built[kind] = (ctx, height)
-        tmp = kdb.Layout()
-        tmp.dbu = 0.001
-        bb = to_cell(tmp, kind, ctx).dbbox()
-        print(f"{kind}: {bb.width():.3f} x {bb.height():.3f} um (channel bump {bump})")
-
+    layout = kdb.Layout()
+    layout.dbu = 0.001
     if args.abut:
         assert args.out, "--abut needs -o"
-        layout = kdb.Layout()
         layout.read(args.abut)
         array = next(c for c in layout.top_cells() if c.name.startswith("sram_"))
-        pre = to_cell(layout, "precharge_slice", built["precharge_slice"][0])
-        io = to_cell(layout, "io_slice", built["io_slice"][0])
-        pre_band = make_band(layout, pre, "precharge_band")
-        io_band = make_band(layout, io, "io_band")
+
+    pre, _ = build_cell(layout, "precharge_slice")
+    io, io_height = build_cell(layout, "io_slice")
+    if not args.abut:
+        for cell in (pre, io):
+            opts = save_options()
+            opts.select_cell(cell.cell_index())
+            path = os.path.join(args.out_dir, f"{cell.name}.gds")
+            layout.write(path, opts)
+            print(f"wrote {path}")
+
+    pre_band = make_band(layout, pre, "precharge_band")
+    io_band = make_band(layout, io, "io_band")
+    if args.abut:
         # the array's own wordline landing-pad strip sits left of its first cell
         arr_gen = load_module("_sram_array_generate", "layout/sram_256x32/generate.py")
         x_off = nm(arr_gen.WL_PAD_BAND)
         arr_h = array.bbox().top
         top = layout.create_cell("column_abut_check")
         top.insert(kdb.CellInstArray(array.cell_index(), kdb.Trans(0, 0)))
-        top.insert(kdb.CellInstArray(io_band.cell_index(), kdb.Trans(x_off, -nm(built["io_slice"][1]))))
+        top.insert(kdb.CellInstArray(io_band.cell_index(), kdb.Trans(x_off, -nm(io_height))))
         top.insert(kdb.CellInstArray(pre_band.cell_index(), kdb.Trans(x_off, arr_h)))
         n = check_bitline_seams(layout, top, x_off, arr_h)
         print(f"seam: {n} bit-line crossings, each one Metal1 polygon from the array into the band")
-        layout.write(args.out, save_options())
-        print(f"wrote {args.out}")
-        return
-
-    for kind in ("precharge_slice", "io_slice"):
-        layout = kdb.Layout()
-        layout.dbu = 0.001
-        to_cell(layout, kind, built[kind][0])
-        path = os.path.join(args.out_dir, f"{kind}.gds")
-        layout.write(path, save_options())
-        print(f"wrote {path}")
-    layout = kdb.Layout()
-    layout.dbu = 0.001
-    pre = to_cell(layout, "precharge_slice", built["precharge_slice"][0])
-    io = to_cell(layout, "io_slice", built["io_slice"][0])
-    make_band(layout, pre, "precharge_band")
-    make_band(layout, io, "io_band")
-    path = os.path.join(args.out_dir, "column_band.gds")
+        path = args.out
+    else:
+        path = os.path.join(args.out_dir, "column_band.gds")
     layout.write(path, save_options())
     print(f"wrote {path}")
 

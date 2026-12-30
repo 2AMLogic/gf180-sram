@@ -78,8 +78,11 @@ row at 15 ohm/sq. Grounded test cells take their two access gates from the
 taps of the row's own far cell without adding row load. BL uses `WL0__t120`
 and BLB uses `WL0__t19` for both write polarities. Each cell sees the DUT's
 bit-line waveforms through its own series resistors, with a ladder of floors
-on the line that goes low for the write. Headroom is the highest floor that
-still writes minus the lowest level the actual low line reaches.
+applied to the copied waveform before the low line's 111.1 ohm resistor.
+Source-side low-line headroom is the highest floor that still writes minus
+the minimum voltage measured on the DUT's low line during the write cycle.
+The voltage at the cell terminal also reflects the instantaneous drop across
+the series resistor.
 
 All BL and BLB ports of the extracted row replicas are held at VDD. The
 replicas supply the wordline waveforms with that fixed bit-line bias. Only

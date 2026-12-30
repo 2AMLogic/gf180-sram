@@ -126,6 +126,17 @@ def fold_report(report):
 
 
 class Generated(unittest.TestCase):
+    def test_low_line_minimum_is_measured_at_the_dut(self):
+        probes = {m["name"]: m["spice"] for m in wm.margin_measures(8.0, 4.0)}
+        for case in wm.cases():
+            low_line = "bl" if case.data == 0 else "blb"
+            index = 4 * case.bit + case.col
+            name = f"vmin{case.key}"
+            with self.subTest(case=case.key):
+                self.assertTrue(
+                    probes[name].startswith(f".meas tran {name} MIN v(xdut.{low_line}{index}) FROM=")
+                )
+
     def test_only_wordline_crossings_allow_unreached(self):
         probes = wm.committed_request(wm.deck_name("h10_l06"))["measurements"]
         policies = {m["name"]: m["on_unreached"] for m in probes if "on_unreached" in m}
@@ -502,7 +513,10 @@ class ReportRules(unittest.TestCase):
     def test_published_headroom_is_rounded_down(self):
         case = {"headroom": 1.633772044, "floor": 0.55, "vmin": 0.0, "width": 1.0, "peak": 3.0}
         row = {"pair": (10, 6), "status": wm.PASS, "why": "", "cases": {"1d0": case}}
-        self.assertIn("| 1.633 |", wm.table({("test", "liberty"): row})[-1])
+        lines = wm.table({("test", "liberty"): row})
+        self.assertIn("| Source-side low-line headroom >= (V) |", lines[0])
+        self.assertIn("| DUT low-line minimum (V) |", lines[0])
+        self.assertIn("| 1.633 |", lines[-1])
 
     def test_fold_requires_pinned_model_and_extracted_row(self):
         report = local_report("h08_l04")

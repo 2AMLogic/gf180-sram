@@ -77,12 +77,10 @@ endmodule
 """
 
 
-def setup(pin: str, edge: str) -> str:
-    return f"report_checks -path_delay max -{edge}_to [get_pins {{u0/{pin}}}]"
-
-
-def hold(pin: str, edge: str) -> str:
-    return f"report_checks -path_delay min -{edge}_to [get_pins {{u0/{pin}}}]"
+def constraint_report(check: str, pin: str, edge: str) -> str:
+    """The report of one pin's `check` (``setup`` or ``hold``) for a data `edge`."""
+    delay = {"setup": "max", "hold": "min"}[check]
+    return f"report_checks -path_delay {delay} -{edge}_to [get_pins {{u0/{pin}}}]"
 
 
 class Check(NamedTuple):
@@ -120,11 +118,20 @@ def timing_check(
     under distinct conditions and polarities."""
     return Check(
         label,
-        [(setup if check == "setup" else hold)(bit, edge)],
+        [constraint_report(check, bit, edge)],
         ("library", check),
         (bit.partition("[")[0], f"{check}_rising", when, f"{edge}_constraint"),
         optional=optional,
     )
+
+
+def address_checks(when: str) -> Iterator[Check]:
+    """The address setup and hold checks, probing the same bits and edges in
+    every mode; only the coverage condition `when` differs."""
+    yield timing_check("A setup rise", "A[0]", "rise", "setup", when)
+    yield timing_check("A setup fall", "A[1]", "fall", "setup", when)
+    yield timing_check("A hold rise", "A[3]", "rise", "hold", when)
+    yield timing_check("A hold fall", "A[7]", "fall", "hold", when)
 
 
 PULSE = "::sta::report_min_pulse_width_checks [lindex [get_nets CLK] 0] 100 0 1 [get_scenes]"
@@ -169,36 +176,38 @@ SCENES = [
         "read",
         "set_case_analysis 0 CEN; set_case_analysis 1 GWEN",
         [
-            timing_check("A setup rise", "A[0]", "rise", "setup", READ),
-            timing_check("A setup fall", "A[1]", "fall", "setup", READ),
-            timing_check("A hold rise", "A[3]", "rise", "hold", READ),
-            timing_check("A hold fall", "A[7]", "fall", "hold", READ),
+            *address_checks(READ),
             *q_checks(),
             Check(
                 "D has no setup check in read mode",
-                [setup("D[0]", "rise")],
+                [constraint_report("setup", "D[0]", "rise")],
                 ABSENT,
                 None,
             ),
             Check(
                 "a falling D has no setup check in read mode",
-                [setup("D[0]", "fall")],
+                [constraint_report("setup", "D[0]", "fall")],
                 ABSENT,
                 None,
             ),
             Check(
                 "a rising D has no hold check in read mode",
-                [hold("D[5]", "rise")],
+                [constraint_report("hold", "D[5]", "rise")],
                 ABSENT,
                 None,
             ),
             Check(
                 "WEN has no setup check in read mode",
-                [setup("WEN[0]", "fall")],
+                [constraint_report("setup", "WEN[0]", "fall")],
                 ABSENT,
                 None,
             ),
-            Check("a constant CEN has no check", [setup("CEN", "fall")], ABSENT, None),
+            Check(
+                "a constant CEN has no check",
+                [constraint_report("setup", "CEN", "fall")],
+                ABSENT,
+                None,
+            ),
             Check(
                 "CLK high width",
                 [PULSE],
@@ -219,10 +228,7 @@ SCENES = [
         "write",
         "set_case_analysis 0 GWEN",
         [
-            timing_check("A setup rise", "A[0]", "rise", "setup", WRITE),
-            timing_check("A setup fall", "A[1]", "fall", "setup", WRITE),
-            timing_check("A hold rise", "A[3]", "rise", "hold", WRITE),
-            timing_check("A hold fall", "A[7]", "fall", "hold", WRITE),
+            *address_checks(WRITE),
             timing_check("D setup rise", "D[0]", "rise", "setup", WRITE),
             timing_check("D hold fall", "D[5]", "fall", "hold", WRITE),
             timing_check(
@@ -235,13 +241,13 @@ SCENES = [
             timing_check("WEN hold rise", "WEN[9]", "rise", "hold", WRITE),
             Check(
                 "a rising WEN has no setup check",
-                [setup("WEN[0]", "rise")],
+                [constraint_report("setup", "WEN[0]", "rise")],
                 ABSENT,
                 None,
             ),
             Check(
                 "a falling WEN has no hold check",
-                [hold("WEN[9]", "fall")],
+                [constraint_report("hold", "WEN[9]", "fall")],
                 ABSENT,
                 None,
             ),
@@ -279,7 +285,7 @@ SCENES = [
             timing_check("CEN hold rise in read mode", "CEN", "rise", "hold", "GWEN"),
             Check(
                 "a rising CEN has no setup check",
-                [setup("CEN", "rise")],
+                [constraint_report("setup", "CEN", "rise")],
                 ABSENT,
                 None,
             ),

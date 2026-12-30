@@ -194,14 +194,12 @@ def test_steep_symmetric_curve_has_equal_lobes() -> None:
         check(abs(lo - hi) < 1e-3, f"k={k}: lobes should match, got {lo} vs {hi}")
 
 
-def test_read_xy_skips_comments_and_short_rows(tmp_path: Path | None = None) -> None:
+def test_read_xy_skips_comments_and_short_rows() -> None:
     """`wrdata` output is parsed leniently but never silently reordered."""
-    target = Path(__file__).resolve().parent / ".test_snm_extract_scratch.txt"
-    target.write_text("* comment\n# another\n0.0 3.3\nbroken\n0.5 3.2\n\n1.0 1.5\n")
-    try:
+    with tempfile.TemporaryDirectory() as td:
+        target = Path(td) / "sweep.txt"
+        target.write_text("* comment\n# another\n0.0 3.3\nbroken\n0.5 3.2\n\n1.0 1.5\n")
         pts = snm_extract.read_xy(str(target))
-    finally:
-        target.unlink()
     check(pts == [(0.0, 3.3), (0.5, 3.2), (1.0, 1.5)], f"unexpected parse: {pts}")
 
 
