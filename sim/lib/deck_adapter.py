@@ -57,9 +57,7 @@ append-only and untouched.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import hashlib
-import io
 import json
 import os
 import sys
@@ -403,17 +401,15 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
 
 
 def _snm_extract_lines(paths, label):
-    """Capture the extractor's output for a single sweep or an L/R pair.
+    """The extractor's lines for a single sweep or an L/R pair.
 
     Report read errors as RESULT-ERROR lines in the unit's log.
     """
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        try:
-            snm_extract.extract(paths, label)
-        except (ValueError, OSError) as exc:
-            print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
-    return out.getvalue() + err.getvalue()
+    try:
+        _status, text = snm_extract.extract(paths, label)
+    except (ValueError, OSError) as exc:
+        return f"RESULT-ERROR: {label} -- {exc}\n"
+    return text
 
 
 def expected_from_request(family, request):

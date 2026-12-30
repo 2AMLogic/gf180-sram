@@ -351,31 +351,38 @@ def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
     return pts
 
 
-def _run(pts1: Curve, pts2: Curve | None, label: str) -> int:
+def _run(pts1: Curve, pts2: Curve | None, label: str) -> tuple[int, str]:
     try:
         lo, hi = snm(pts1, pts2)
     except ValueError as exc:
-        print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
-        return 1
+        return 1, f"RESULT-ERROR: {label} -- {exc}\n"
     margin = min(lo, hi)
-    print(f"RESULT: {label}_lobe_low_v = {lo:.6f}")
-    print(f"RESULT: {label}_lobe_high_v = {hi:.6f}")
-    print(f"RESULT: {label}_v = {margin:.6f}")
-    return 0
+    return 0, (
+        f"RESULT: {label}_lobe_low_v = {lo:.6f}\n"
+        f"RESULT: {label}_lobe_high_v = {hi:.6f}\n"
+        f"RESULT: {label}_v = {margin:.6f}\n"
+    )
 
 
-def extract(paths: list[str | os.PathLike[str]], label: str) -> int:
+def extract(paths: list[str | os.PathLike[str]], label: str) -> tuple[int, str]:
     """Grade one measurement from a single sweep or an ordered L/R pair.
 
-    A too-short sweep prints a RESULT-ERROR and returns 1. Read errors
-    propagate to the caller.
+    Returns (exit status, newline-terminated lines): status 0 with the RESULT
+    lines, or 1 with a RESULT-ERROR line (a too-short sweep or an ungradable
+    curve). Nothing is printed. Read errors propagate to the caller.
     """
     try:
         pts = prepare_sweeps(paths)
     except InsufficientSweepPointsError as exc:
-        print(f"RESULT-ERROR: {label} -- {exc}", file=sys.stderr)
-        return 1
+        return 1, f"RESULT-ERROR: {label} -- {exc}\n"
     return _run(pts[0], pts[1] if len(pts) > 1 else None, label)
+
+
+def _report(paths: list[str], label: str) -> int:
+    """CLI emission: results to stdout, a grading error to stderr."""
+    status, text = extract(paths, label)
+    (sys.stderr if status else sys.stdout).write(text)
+    return status
 
 
 def main() -> int:
@@ -384,13 +391,13 @@ def main() -> int:
         if len(args) != 4:
             print("usage: snm_extract.py --pair <data-file-1> <data-file-2> <label>", file=sys.stderr)
             return 2
-        return extract([args[1], args[2]], args[3])
+        return _report([args[1], args[2]], args[3])
 
     if len(args) < 2:
         print("usage: snm_extract.py <data-file> <label>", file=sys.stderr)
         print("       snm_extract.py --pair <data-file-1> <data-file-2> <label>", file=sys.stderr)
         return 2
-    return extract([args[0]], args[1])
+    return _report([args[0]], args[1])
 
 
 if __name__ == "__main__":
