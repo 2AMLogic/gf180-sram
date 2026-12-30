@@ -329,23 +329,19 @@ def body(tag: str, load: str = "20ff") -> str:
     return render_body(banner, stimulus, pulses, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL, standin=standin)
 
 
-def stated_corners(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> list[str]:
-    """Labels of the ratified corners whose stated minimum pair (at this
-    load) is `tag`, in matrix order; a corner the record states no pair for
-    is in none."""
-    if pairs is None:
-        pairs = recorded_pairs(load)
-    return [report_label(p, v, t) for p, v, t in matrix_keys() if pairs.get(report_label(p, v, t)) == PAIRS[tag]]
-
-
 def corners_of(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> dict:
     """The request's `corners` block: the ratified 27 for a pattern variant
     and for `h08_l06` (which names every corner through `corners.units`), or
-    only the corners whose stated minimum pair this pair variant is."""
+    only the corners whose stated minimum pair (at this load) this pair
+    variant is, in matrix order; a corner the record states no pair for is in
+    none of those."""
     if tag not in PAIRS:
         return corners_block()
-    stated = set(stated_corners(tag, load, pairs=pairs))
-    return corner_units(key for key in matrix_keys() if tag == ENVELOPE or report_label(*key) in stated)
+    if pairs is None:
+        pairs = recorded_pairs(load)
+    return corner_units(
+        key for key in matrix_keys() if tag == ENVELOPE or pairs.get(report_label(*key)) == PAIRS[tag]
+    )
 
 
 def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> dict:

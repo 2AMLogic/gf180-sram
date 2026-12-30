@@ -971,12 +971,14 @@ def test_mc_reduce_shapes():
     for family in ("write-margin", "read-snm"):
         with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
             req = _mc_build(family, bd)
-            r = da.reduce_mc_report(family, req, _mc_stub(family, req, rd), outdir=rd)
+            rep = _mc_stub(family, req, rd)
+            r = da.reduce_mc_report(family, req, rep, outdir=rd)
             check(f"{family} mc recorded", r["overall"] == "recorded", json.dumps(r["coverage_errors"] + r["infra_failures"])[:300])
             check(f"{family} expected deck sha", r.get("expected_deck_sha256") == req["x_gf180_sram_adapter"]["composed_deck_sha256"],
                   str(r.get("expected_deck_sha256")))
             b = r["batches"]["tt_25c_3.30v"]
-            check(f"{family} kinds", set(b) == {"mm", "ctrl", "nc"})
+            check(f"{family} kinds", list(b) == ["mm", "ctrl", "nc"])
+            check(f"{family} batch fields", all(list(batch) == ["seed_labels", "samples"] for batch in b.values()))
             check(f"{family} sample counts", [len(b[k]["samples"]) for k in ("mm", "ctrl", "nc")] == [3, 2, 2])
             check(f"{family} seed order", [s[0] for s in b["mm"]["samples"]] == [0, 1, 2])
             m0 = [m for m in req["x_gf180_sram_adapter"]["units"] if m["id"] == da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L" if family == "read-snm" else None)][0]
@@ -988,6 +990,10 @@ def test_mc_reduce_shapes():
             check(f"{family} measurement shape", set(mm) >= {"name", "unit", "samples", "errored", "limits", "source_corners", "negative_control"})
             check(f"{family} measurement counts", len(mm["samples"]) + mm["errored"] == 3)
             check(f"{family} nc block", set(mm["negative_control"]) == {"samples", "errored", "description"})
+            req["x_gf180_sram_adapter"]["units"].reverse()
+            rep["units"].reverse()
+            reordered = da.reduce_mc_report(family, req, rep, outdir=rd)
+            check(f"{family} reversed units serialize identically", json.dumps(reordered) == json.dumps(r))
     # a paired draw reduces through both sides: one side's sweep on its own
     # is an errored sample attributed to the missing side, never graded as
     # the deterministic grid's single sweep
@@ -1008,6 +1014,20 @@ def test_mc_reduce_shapes():
         r = da.reduce_mc_report("write-margin", req, _mc_stub("write-margin", req, rd), outdir=rd)
         vals = r["batches"]["tt_25c_3.30v"]["mm"]["samples"][0][1]
         check("direct results shape", set(vals) == {"write_trip_voltage_v"} and isinstance(vals["write_trip_voltage_v"], float))
+
+
+def test_mc_reduce_failure_outside_emitted_corners():
+    family = "write-margin"
+    with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
+        req = _mc_build(family, bd, n=1, n_control=0, n_nc=0)
+        meta = req["x_gf180_sram_adapter"]
+        omitted_corner = meta["corners"].pop()
+        failed_id = da.mc_unit_id(omitted_corner, "mm", 0)
+        rep = _mc_stub(family, req, rd, timeouts=(failed_id,))
+        result = da.reduce_mc_report(family, req, rep, outdir=rd)
+        check("mc emits only requested corners", list(result["batches"]) == meta["corners"])
+        check("mc records failure in omitted corner", result["overall"] == "OPEN"
+              and result["infra_failures"] == [{"id": failed_id, "reason": "engine timed out"}])
 
 
 def _vtc(vm, k):

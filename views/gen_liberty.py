@@ -1245,39 +1245,28 @@ def corner_tables(entry: dict) -> list[dict]:
     shape the cell is written from and the coverage report records. `values`,
     `record` and `deck` are parallel lists -- `values[i]` is written for
     `deck[i]` from the record text `record[i]` of `record_file`."""
-    out = [
-        {
-            "pin": "Q",
-            "timing_type": "rising_edge",
-            "when": CLKQ_WHEN,
-            "table": table,
-            "template": "clk_to_q",
-            "index_1": [INPUT_SLEW_NS],
-            "index_2": list(CLKQ_LOAD_PF.values()),
-            "record_file": "timing_record",
-            "deck": list(CLKQ_LOAD_PF),
-            "multi_crossing_arcs": [entry[d]["multi"] for d in CLKQ_LOAD_PF],
-            "values": [entry[d][edge]["ns"] for d in CLKQ_LOAD_PF],
-            "record": [entry[d][edge]["record"] for d in CLKQ_LOAD_PF],
-        }
-        for table, edge in (("cell_rise", "rise"), ("cell_fall", "fall"))
-    ]
-    out += [
-        {
-            "pin": "Q",
-            "timing_type": "rising_edge",
-            "when": CLKQ_WHEN,
-            "table": table,
-            "template": "clk_to_q",
-            "index_1": [INPUT_SLEW_NS],
-            "index_2": list(CLKQ_LOAD_PF.values()),
-            "record_file": "slew_record",
-            "deck": list(SLEW_DECKS),
-            "values": [entry[d][edge]["ns"] for d in SLEW_DECKS],
-            "record": [entry[d][edge]["record"] for d in SLEW_DECKS],
-        }
-        for table, edge in (("rise_transition", "rise"), ("fall_transition", "fall"))
-    ]
+    out = []
+    for record_file, decks, tables in (
+        ("timing_record", CLKQ_LOAD_PF, ("cell_rise", "cell_fall")),
+        ("slew_record", SLEW_DECKS, ("rise_transition", "fall_transition")),
+    ):
+        for table, edge in zip(tables, ("rise", "fall")):
+            trace = {
+                "pin": "Q",
+                "timing_type": "rising_edge",
+                "when": CLKQ_WHEN,
+                "table": table,
+                "template": "clk_to_q",
+                "index_1": [INPUT_SLEW_NS],
+                "index_2": list(CLKQ_LOAD_PF.values()),
+                "record_file": record_file,
+                "deck": list(decks),
+            }
+            if record_file == "timing_record":  # only the delay decks count these
+                trace["multi_crossing_arcs"] = [entry[d]["multi"] for d in decks]
+            trace["values"] = [entry[d][edge]["ns"] for d in decks]
+            trace["record"] = [entry[d][edge]["record"] for d in decks]
+            out.append(trace)
     for pin, timing_type, when, arcs in CONSTRAINT_ARCS:
         for table, deck, kind in arcs:
             if deck == D_ZERO_DECK and deck not in entry:

@@ -73,17 +73,19 @@ def is_access(dev: dict) -> bool:
     )
 
 
-def bitline_nets(report: dict) -> dict:
-    """{net: [(terminal, area_um2, perimeter_um), ...]} for every bit line of
-    `report`, from its own `devices[]`. Raises SystemExit unless there are
-    exactly BITLINES of them, each with exactly ROWS access devices."""
+def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
+    """Find the bit lines and partition this report's devices into access and other devices."""
     devices = report.get("devices")
     if not devices:
         sys.exit("derive: the report carries no devices[] -- pass the raw `klt extract` output, not a committed one")
     on = collections.defaultdict(list)
+    access_devices = []
+    other_devices = []
     for d in devices:
         if not is_access(d):
+            other_devices.append(d)
             continue
+        access_devices.append(d)
         p = d["params"]
         on[d["nets"]["s"]].append(("S", p["as_um2"], p["ps_um"]))
         on[d["nets"]["d"]].append(("D", p["ad_um2"], p["pd_um"]))
@@ -94,22 +96,27 @@ def bitline_nets(report: dict) -> dict:
             f"derive: expected {BITLINES} nets with {ROWS} access devices each and every other "
             f"access-device net to be a storage node (1 device); got {dict(by_count)}"
         )
-    return lines
+    return lines, access_devices, other_devices
 
 
-def complements(report: dict, lines: dict) -> dict:
-    """{bit line: the other line of its column pair}, from `report`'s own
-    devices: a cell's two storage nodes gate each other's inverter, and each
-    reaches one bit line through its access device."""
+def bitline_nets(report: dict) -> dict:
+    """{net: [(terminal, area_um2, perimeter_um), ...]} for every bit line of
+    `report`, from its own `devices[]`. Raises SystemExit unless there are
+    exactly BITLINES of them, each with exactly ROWS access devices."""
+    return bitline_nets_and_devices(report)[0]
+
+
+def complements(lines: dict, access_devices: list, other_devices: list) -> dict:
+    """{bit line: the other line of its column pair}. A cell's two storage nodes
+    gate each other's inverter, and each reaches one bit line through its access device."""
     line_of = {}
-    for d in report["devices"]:
-        if is_access(d):
-            s, dr = d["nets"]["s"], d["nets"]["d"]
-            line_of[dr if s in lines else s] = s if s in lines else dr
+    for d in access_devices:
+        s, dr = d["nets"]["s"], d["nets"]["d"]
+        line_of[dr if s in lines else s] = s if s in lines else dr
     pair = collections.defaultdict(set)
-    for d in report["devices"]:
+    for d in other_devices:
         nets = d.get("nets") or {}
-        if is_access(d) or nets.get("g") not in line_of:
+        if nets.get("g") not in line_of:
             continue
         for t in ("s", "d"):
             if nets.get(t) in line_of and nets[t] != nets["g"]:
@@ -120,14 +127,14 @@ def complements(report: dict, lines: dict) -> dict:
     return out
 
 
-def column_selects(report: dict, lines: dict) -> dict:
+def column_selects(lines: dict, other_devices: list) -> dict:
     """{bit line: the nets gating the column-periphery devices on it}. Lines
     with the same set are connected and precharged by the same column select;
     MUX sets of BITLINES / MUX lines each are expected."""
     gates = collections.defaultdict(set)
-    for d in report["devices"]:
+    for d in other_devices:
         nets = d.get("nets") or {}
-        if is_access(d) or nets.get("g") is None:
+        if nets.get("g") is None:
             continue
         for t in ("s", "d"):
             if nets.get(t) in lines:
@@ -202,7 +209,7 @@ def span(values) -> dict:
 def cmd_load(a) -> int:
     raw_path = Path(a.report)
     rep = json.loads(raw_path.read_text())
-    lines = bitline_nets(rep)
+    lines, access_devices, other_devices = bitline_nets_and_devices(rep)
     par = rep.get("parasitics") or {}
     measured = {n["net"]: n for n in par.get("nets") or []}
     if set(measured) != set(lines) | set(SUPPLIES):
@@ -216,8 +223,8 @@ def cmd_load(a) -> int:
 
     # Which lines a line couples to decides how that coupling may enter a
     # deck: recorded here from the same run, not assumed.
-    pair = complements(rep, lines)
-    select = column_selects(rep, lines)
+    pair = complements(lines, access_devices, other_devices)
+    select = column_selects(lines, other_devices)
     to_pair = to_select = 0.0
     nets = []
     for name in sorted(lines, key=lambda n: measured[n]["net_id"]):
@@ -252,11 +259,10 @@ def cmd_load(a) -> int:
     if any(len(v) != 1 for v in by_side.values()):
         sys.exit(f"derive: bit-line-side diffusion is not one geometry per terminal: {dict(geom)}")
     storage = collections.Counter()
-    for d in rep["devices"]:
-        if is_access(d):
-            p = d["params"]
-            far = ("D", p["ad_um2"], p["pd_um"]) if d["nets"]["s"] in lines else ("S", p["as_um2"], p["ps_um"])
-            storage[far] += 1
+    for d in access_devices:
+        p = d["params"]
+        far = ("D", p["ad_um2"], p["pd_um"]) if d["nets"]["s"] in lines else ("S", p["as_um2"], p["ps_um"])
+        storage[far] += 1
     (s_side,), (d_side,) = by_side["S"], by_side["D"]
     far_of = {t[0]: t for t in storage}
     if len(storage) != 2 or set(far_of) != {"S", "D"}:

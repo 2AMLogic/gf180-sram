@@ -299,6 +299,18 @@ class TinyBlock(unittest.TestCase):
         self.assert_one_error(errors, "A: on 0 nets of the DEF (none), expected exactly one")
         self.assertEqual(summary["signal_pins_on_a_routed_net"], 1)
 
+    def test_a_pin_listed_twice_reports_every_occurrence_in_order(self):
+        once = "A: on {} nets of the DEF ({}), expected exactly one"
+        for pairs, count, names in (
+            # twice on one net
+            ([("( u_macro A )", "( u_macro A ) ( u_macro A )")], 2, "a_m, a_m"),
+            # on two different nets
+            ([("( u_macro Q )", "( u_macro Q ) ( u_macro A )")], 2, "a_m, q_m"),
+        ):
+            with self.subTest(names=names):
+                errors, _ = tiny(rewritten(TINY_DEF, *pairs))
+                self.assert_one_error(errors, once.format(count, names))
+
     def test_a_pin_alone_on_its_net_fails(self):
         errors, _ = tiny(TINY_DEF.replace(" ( u_a Z )", ""))
         self.assert_one_error(errors, "A: net a_m has no other terminal")
