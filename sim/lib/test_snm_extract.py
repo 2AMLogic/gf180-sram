@@ -36,32 +36,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import snm_extract  # noqa: E402
-
-VDD = 3.3
-STEP = 0.005
-
-
-def vtc(vm: float, k: float, vdd: float = VDD, step: float = STEP) -> list[tuple[float, float]]:
-    """A smooth, monotone-decreasing inverter VTC sampled like the real sweep.
-
-    `f(x) = vdd / (1 + exp((x - vm)/k))` rails at `vdd` and 0, is centred on
-    `vm`, and has small-signal gain `-vdd/(4k)` at its trip point -- so `k`
-    is a direct, monotone knob on how much loop gain a cross-coupled pair
-    built from this inverter has. A pair is bistable exactly while that gain
-    exceeds 1, i.e. while `k < vdd/4`; sweeping `k` across `vdd/4` walks the
-    cell through the saddle-node bifurcation the signed SNM has to be
-    continuous across.
-
-    Sampled on the same 0 -> vdd grid at the same 5 mV step the SNM
-    testbenches' `.dc VIN 0 {VDDC} 0.005` uses, so the tests exercise the
-    same discretisation the real data has.
-    """
-    n = int(round(vdd / step))
-    pts = []
-    for i in range(n + 1):
-        x = i * step
-        pts.append((x, vdd / (1.0 + math.exp((x - vm) / k))))
-    return pts
+from snm_fixtures import VDD, vtc, write_sweep  # noqa: E402
 
 
 def check(condition: bool, message: str) -> None:
@@ -230,12 +205,6 @@ def test_read_xy_skips_comments_and_short_rows(tmp_path: Path | None = None) -> 
     check(pts == [(0.0, 3.3), (0.5, 3.2), (1.0, 1.5)], f"unexpected parse: {pts}")
 
 
-def _write_sweep(path: Path, pts) -> Path:
-    """Write a two-column sweep file like ngspice's `wrdata` output."""
-    path.write_text("".join(f"{x:.6f} {y:.6f}\n" for x, y in pts))
-    return path
-
-
 def _cli(argv: list[str]):
     """Run the CLI in-process: (exit code, escaped exception, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
@@ -265,13 +234,13 @@ def test_cli_grades_unsorted_single_and_paired_sweeps() -> None:
     label = "read_snm"
     single, mate = vtc(VDD / 2, 0.15), vtc(VDD / 2 + 0.10, 0.15)
     with tempfile.TemporaryDirectory() as td:
-        rev = _write_sweep(Path(td) / "single_rev.txt", list(reversed(single)))
+        rev = write_sweep(Path(td) / "single_rev.txt", list(reversed(single)))
         code, exc, out, err = _cli([str(rev), label])
         check(code == 0 and exc is None and err == "", f"single: code={code} exc={exc!r} err={err!r}")
         check(out == _expected_lines(label, *snm_extract.snm(single)), f"single output: {out!r}")
 
-        left = _write_sweep(Path(td) / "left.txt", list(reversed(single)))
-        right = _write_sweep(Path(td) / "right.txt", list(reversed(mate)))
+        left = write_sweep(Path(td) / "left.txt", list(reversed(single)))
+        right = write_sweep(Path(td) / "right.txt", list(reversed(mate)))
         code, exc, out, err = _cli(["--pair", str(left), str(right), label])
         check(code == 0 and exc is None and err == "", f"pair: code={code} exc={exc!r} err={err!r}")
         lo, hi = snm_extract.snm(single, mate)
@@ -285,8 +254,8 @@ def test_cli_pair_reports_a_signed_monostable_margin() -> None:
     label = "hold_snm"
     curve = vtc(VDD / 2, 1.0)
     with tempfile.TemporaryDirectory() as td:
-        left = _write_sweep(Path(td) / "left.txt", curve)
-        right = _write_sweep(Path(td) / "right.txt", list(reversed(curve)))
+        left = write_sweep(Path(td) / "left.txt", curve)
+        right = write_sweep(Path(td) / "right.txt", list(reversed(curve)))
         code, exc, out, err = _cli(["--pair", str(left), str(right), label])
         check(code == 0 and exc is None and err == "", f"code={code} exc={exc!r} err={err!r}")
         lo, hi = snm_extract.snm(curve, curve)
@@ -302,8 +271,8 @@ def test_cli_short_sweep_is_a_result_error() -> None:
     label = "read_snm"
     curve = vtc(VDD / 2, 0.15)
     with tempfile.TemporaryDirectory() as td:
-        good = _write_sweep(Path(td) / "good.txt", curve)
-        short = _write_sweep(Path(td) / "short.txt", curve[:4])
+        good = write_sweep(Path(td) / "good.txt", curve)
+        short = write_sweep(Path(td) / "short.txt", curve[:4])
         code, exc, out, err = _cli([str(short), label])
         check(code == 1 and exc is None and out == "", f"single: code={code} exc={exc!r} out={out!r}")
         check(err == f"RESULT-ERROR: {label} -- fewer than 5 data points in {short}\n", f"single stderr: {err!r}")
@@ -319,7 +288,7 @@ def test_cli_missing_file_escapes_as_oserror() -> None:
     `main()` as the OSError itself (a traceback, exit status 1), in
     either mode -- the deck adapter is the caller that converts it."""
     with tempfile.TemporaryDirectory() as td:
-        good = _write_sweep(Path(td) / "good.txt", vtc(VDD / 2, 0.15))
+        good = write_sweep(Path(td) / "good.txt", vtc(VDD / 2, 0.15))
         missing = Path(td) / "missing.txt"
         for name, argv in (("single", [str(missing), "read_snm"]),
                            ("pair", ["--pair", str(good), str(missing), "read_snm"])):
@@ -345,9 +314,9 @@ def test_prepare_sweeps_sorts_and_gates_every_curve() -> None:
     OSError for the caller to handle."""
     curve = vtc(VDD / 2, 0.15)
     with tempfile.TemporaryDirectory() as td:
-        fwd = _write_sweep(Path(td) / "fwd.txt", curve)
-        rev = _write_sweep(Path(td) / "rev.txt", list(reversed(curve)))
-        other = _write_sweep(Path(td) / "other.txt", list(reversed(vtc(VDD / 2 + 0.10, 0.15))))
+        fwd = write_sweep(Path(td) / "fwd.txt", curve)
+        rev = write_sweep(Path(td) / "rev.txt", list(reversed(curve)))
+        other = write_sweep(Path(td) / "other.txt", list(reversed(vtc(VDD / 2 + 0.10, 0.15))))
         prepared = snm_extract.prepare_sweeps([rev, other])
         xs = [x for x, _ in prepared[0]]
         check(xs == sorted(xs) and len(xs) == len(curve) and xs[0] == 0.0 and abs(xs[-1] - VDD) < 1e-9,
@@ -357,10 +326,10 @@ def test_prepare_sweeps_sorts_and_gates_every_curve() -> None:
         check(prepared[1] == snm_extract.prepare_sweeps([other])[0], "curves must come back in path order")
         check(prepared[0] != prepared[1], "two different sweeps graded identically")
 
-        five = _write_sweep(Path(td) / "five.txt", curve[:5])
+        five = write_sweep(Path(td) / "five.txt", curve[:5])
         check(len(snm_extract.prepare_sweeps([five])[0]) == 5, "five points must be accepted")
 
-        short = _write_sweep(Path(td) / "short.txt", curve[:4])
+        short = write_sweep(Path(td) / "short.txt", curve[:4])
         try:
             snm_extract.prepare_sweeps([rev, short])
         except ValueError as exc:
@@ -386,7 +355,7 @@ def test_prepare_sweeps_accepts_direntry() -> None:
     """A PathLike object's display string need not be its filesystem path."""
     curve = vtc(VDD / 2, 0.15)
     with tempfile.TemporaryDirectory() as td:
-        sweep = _write_sweep(Path(td) / "sweep.txt", list(reversed(curve)))
+        sweep = write_sweep(Path(td) / "sweep.txt", list(reversed(curve)))
         with os.scandir(td) as entries:
             entry = next(entries)
         try:
