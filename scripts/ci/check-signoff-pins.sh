@@ -82,23 +82,29 @@ for entry in "${WRAPPERS[@]}"; do
     item="${entry##*|}"
     [[ -f "$wrapper" ]] || die "wrapper not found under $ROOT: $wrapper"
 
-    count="$(jq -e -r '
-        (.provenance.input.paths? // null)
+    # One jq reads each wrapper once, so the count and the members come from
+    # the same bytes. It emits the member count, then a (hash, path) pair per
+    # member, all NUL-delimited so a path can hold any byte but NUL. --slurp
+    # makes "exactly one JSON document" part of the validation.
+    exec {records}< <(jq -j -s '
+        if length != 1 then error("expected exactly one JSON document") else .[0] end
+        | (.provenance.input.paths? // null)
         | if (type != "array") or (length == 0) then
             error("provenance.input.paths must be a non-empty array")
           elif all(.[]; (.path | type == "string") and (.content_hash | type == "string")) then
-            length
+            "\(length)\u0000", (.[] | "\(.content_hash)\u0000\(.path)\u0000")
           else
             error("every member needs a string path and content_hash")
-          end' "$wrapper")" \
-        || die "malformed wrapper, expected a non-empty provenance.input.paths array of {path, content_hash}: $wrapper"
-    # jq 1.6 can exit 0 with no output for empty input. Verify that this
-    # wrapper supplied one positive count before comparing it in Bash.
-    [[ "$count" =~ ^[1-9][0-9]*$ ]] || die "malformed wrapper, expected one positive member count: $wrapper"
+          end' "$wrapper")
+    producer=$!
 
-    # NUL-delimited records, so a path can hold any byte but NUL.
+    count=""
+    IFS= read -r -d '' -u "$records" count || true
+    [[ "$count" =~ ^[1-9][0-9]*$ ]] \
+        || die "malformed wrapper, expected a non-empty provenance.input.paths array of {path, content_hash}: $wrapper"
+
     seen=0
-    while IFS= read -r -d '' expected && IFS= read -r -d '' member; do
+    while IFS= read -r -d '' -u "$records" expected && IFS= read -r -d '' -u "$records" member; do
         seen=$((seen + 1))
         members=$((members + 1))
         if [[ ! -f "$member" ]]; then
@@ -113,11 +119,13 @@ for entry in "${WRAPPERS[@]}"; do
             report "STALE" "$wrapper" "$item" "$member" \
                 "has changed: pinned $(short "$expected"), working tree $(short "$actual")"
         fi
-    done < <(jq -j '.provenance.input.paths[] | "\(.content_hash)\u0000\(.path)\u0000"' "$wrapper")
+    done
+    exec {records}<&-
 
     # A partial enumeration must never look like a pass (the stance of
-    # check-repo-hygiene.sh): a jq that died mid-stream exits nonzero inside
-    # the process substitution, where the loop cannot see it, so cross-check.
+    # check-repo-hygiene.sh): the loop cannot see how jq exited, so collect
+    # its status (bash >= 4.4) and cross-check the count.
+    wait "$producer" || die "jq failed while reading $wrapper — refusing to report a verdict"
     (( seen == count )) || die "read $seen of $count members of $wrapper — refusing to report a verdict on a partial enumeration"
 done
 
