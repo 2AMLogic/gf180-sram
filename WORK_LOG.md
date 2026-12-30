@@ -13,6 +13,51 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **Issue #1518** (closed): Remove the unreachable missing-pin assertion in the periphery schematic generator
+- **PR #1548**: Remove unreachable missing-pin assertion in periphery schematic generator
+- **Issue #1533** (closed): Centralize Monte Carlo seed suffix construction
+- **PR #1553**: Centralize Monte Carlo seed suffix construction
+- **Issue #1529** (closed): Use shallow copies for top-level report comparison fixtures
+- **PR #1536**: test: use shallow copies for report comparison fixtures
+- **Issue #1532** (closed): Initialize far-cell reduction state once before dispatching by variant
+- **PR #1547**: Initialize far-cell reducer state before variant dispatch
+- **Issue #1523** (closed): Isolate the SNM parser test's scratch file
+- **PR #1541**: test: give the SNM parser test its own temporary directory
+- **Issue #1530** (closed): Share address timing checks between the OpenSTA read and write scenes
+- **PR #1546**: Share address timing checks between the OpenSTA read and write scenes
+- **Issue #1525** (closed): Derive BL and BLB bindings once for paired SRAM slices
+- **PR #1544**: Derive BL and BLB bindings once for paired SRAM slices
+- **Issue #1508** (closed): Remove the unused IMP_SPACE alias from the periphery engine
+- **PR #1535**: Remove unused IMP_SPACE alias from the periphery engine
+- **Issue #1517** (closed): Build Liberty timing tables in the shipped-entry loop
+- **PR #1534**: Build Liberty timing tables when a corner ships
+- **Issue #1513** (closed): Reuse bus maxima when rendering pin-capacitance bit spread
+- **PR #1537**: Reuse device-load maxima for pin-capacitance spread
+- **PR #1522**: docs: Guide document maintenance update
+- **Issue #1492** (closed): Reuse validated corner names in Liberty coverage
+- **PR #1512**: Reuse validated corner names in Liberty coverage
+- **Issue #1457** (closed): Remove scratch JSON writes from sense-amp replay
+- **PR #1476**: Remove scratch JSON writes from sense-amp replay
+- **Issue #1462** (closed): Compute the expected corner set once when checking far-cell operating widths
+- **PR #1474**: Compute the expected corner set once when checking far-cell operating widths
+- **Issue #1485** (closed): Skip Q-bit SPICE card construction when grading sense-latch polarity reports
+- **PR #1505**: sim: skip Q-bit card construction when grading sense-latch polarity reports
+- **Issue #1489** (closed): Accumulate the route extent without storing clipped points
+- **PR #1501**: Accumulate the route extent without storing clipped points
+- **Issue #1499** (closed): Stream array schematic rows without buffering the entire sheet
+- **PR #1506**: perf: stream array schematic lines as they are generated
+- **Issue #1479** (closed): Remove the unused FIRST_EDGE import from macro timing after #1418
+- **PR #1510**: Remove the unused FIRST_EDGE import from macro timing
+- **Issue #1498** (closed): Read the ERC supply spec once in the connectivity ledger test
+- **PR #1507**: test: read the ERC supply spec once in the connectivity ledger test
+- **Issue #1496** (closed): Set corners once when assembling klt sim requests
+- **PR #1509**: refactor: set simulation corners when building requests
+- **Issue #1500** (closed): Derive bit-line complements and column selects in one device pass
+- **PR #1521**: Derive bit-line complements and column selects in one device pass
+- **Issue #1502** (closed): Reuse macro timing grading diagnostics in the Sources table
+- **PR #1514**: Reuse macro timing grading diagnostics in the Sources table
+- **Issue #1472** (closed): Share the macro SPICE bias cards with the pin-capacitance generator
+- **PR #1515**: Share the macro SPICE bias cards with the pin-capacitance generator
 - **PR #1504**: Stop scanning signal pin routes after a wire landing
 - **PR #1503**: Collect provenance finding keys directly and drop the unused value map
 - **PR #1497**: Keep antenna pin probes with their routing-layer region
