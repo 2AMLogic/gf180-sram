@@ -52,7 +52,7 @@ def measure(layout: kdb.Layout, top: kdb.Cell, instance: kdb.Instance) -> dict:
         index = layout.find_layer(layer, 0)
         if index is None:
             return kdb.Box()
-        return kdb.Region(instance.cell.begin_shapes_rec(index)).transformed(instance.trans).bbox()
+        return kdb.Region(instance.cell.begin_shapes_rec(index)).bbox().transformed(instance.trans)
 
     whole = {NWELL: macro_box(NWELL), COMP: macro_box(COMP)}
     sides = {}
