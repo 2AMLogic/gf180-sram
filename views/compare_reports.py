@@ -29,7 +29,7 @@ def load(path: Path) -> dict:
 def stale_fields(fresh: dict, committed: dict, excluded: tuple[str, ...]) -> list[str]:
     return sorted(
         k
-        for k in set(fresh) | set(committed)
+        for k in fresh.keys() | committed.keys()
         if k not in excluded and fresh.get(k, MISSING) != committed.get(k, MISSING)
     )
 
