@@ -128,7 +128,6 @@ def Y(j: float) -> float:
 @dataclass
 class Dev:
     name: str
-    kind: str  # 'N' | 'P'
     w: float
     l: float
     d: str
@@ -139,7 +138,7 @@ class Dev:
 @dataclass
 class Subckt:
     ports: list
-    mos: list = field(default_factory=list)  # (name, d, g, s, model, w, l)
+    mos: list = field(default_factory=list)  # (name, d, g, s, w, l)
     insts: list = field(default_factory=list)  # (name, nets, subckt)
 
 
@@ -169,16 +168,16 @@ def parse_spice(path: str) -> dict[str, Subckt]:
         elif low.startswith(".ends"):
             cur = None
         elif cur is not None and line[0] in "Xx":
-            # The bulk net is required between source and model, but placement ignores it.
+            # Bulk and model are required syntax. Strip chains determine row polarity.
             m = re.match(
-                r"X(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\S+\s+(nfet_03v3|pfet_03v3)\s+(.*)$",
+                r"X(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\S+\s+(?:nfet_03v3|pfet_03v3)\s+(.*)$",
                 line,
             )
             if m:
-                name, d, g, s, model, params = m.groups()
+                name, d, g, s, params = m.groups()
                 w = float(re.search(r"\bW=([0-9.]+)u", params).group(1))
                 l = float(re.search(r"\bL=([0-9.]+)u", params).group(1))
-                cur.mos.append((name, d, g, s, model, w, l))
+                cur.mos.append((name, d, g, s, w, l))
             else:
                 tok = line.split()
                 cur.insts.append((tok[0][1:], tok[1:-1], tok[-1]))
@@ -199,13 +198,9 @@ def load_devices(top: str) -> dict[str, Dev]:
                 return netmap[n]
             return f"{path}{n}" if path else n
 
-        for (dn, d, g, s, model, w, l) in sub.mos:
+        for (dn, d, g, s, w, l) in sub.mos:
             name = f"{path}{dn}"
-            devs[name] = Dev(
-                name=name,
-                kind="N" if model.startswith("nfet") else "P",
-                w=w, l=l, d=net(d), g=net(g), s=net(s),
-            )
+            devs[name] = Dev(name=name, w=w, l=l, d=net(d), g=net(g), s=net(s))
         for (iname, nets, sname) in sub.insts:
             child = subs[sname]
             assert len(nets) == len(child.ports), (iname, sname)
