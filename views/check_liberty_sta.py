@@ -125,6 +125,15 @@ def timing_check(
     )
 
 
+def address_checks(when: str) -> Iterator[Check]:
+    """The address setup and hold checks, probing the same bits and edges in
+    every mode; only the coverage condition `when` differs."""
+    yield timing_check("A setup rise", "A[0]", "rise", "setup", when)
+    yield timing_check("A setup fall", "A[1]", "fall", "setup", when)
+    yield timing_check("A hold rise", "A[3]", "rise", "hold", when)
+    yield timing_check("A hold fall", "A[7]", "fall", "hold", when)
+
+
 PULSE = "::sta::report_min_pulse_width_checks [lindex [get_nets CLK] 0] 100 0 1 [get_scenes]"
 ARRIVAL, ABSENT, PULSE_HIGH, PULSE_LOW, SLEW_RISE, SLEW_FALL = (
     ("arrival",),
@@ -167,10 +176,7 @@ SCENES = [
         "read",
         "set_case_analysis 0 CEN; set_case_analysis 1 GWEN",
         [
-            timing_check("A setup rise", "A[0]", "rise", "setup", READ),
-            timing_check("A setup fall", "A[1]", "fall", "setup", READ),
-            timing_check("A hold rise", "A[3]", "rise", "hold", READ),
-            timing_check("A hold fall", "A[7]", "fall", "hold", READ),
+            *address_checks(READ),
             *q_checks(),
             Check(
                 "D has no setup check in read mode",
@@ -222,10 +228,7 @@ SCENES = [
         "write",
         "set_case_analysis 0 GWEN",
         [
-            timing_check("A setup rise", "A[0]", "rise", "setup", WRITE),
-            timing_check("A setup fall", "A[1]", "fall", "setup", WRITE),
-            timing_check("A hold rise", "A[3]", "rise", "hold", WRITE),
-            timing_check("A hold fall", "A[7]", "fall", "hold", WRITE),
+            *address_checks(WRITE),
             timing_check("D setup rise", "D[0]", "rise", "setup", WRITE),
             timing_check("D hold fall", "D[5]", "fall", "hold", WRITE),
             timing_check(
