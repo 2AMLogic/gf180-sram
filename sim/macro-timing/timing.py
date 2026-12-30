@@ -516,11 +516,6 @@ def gen_klt(dk: Deck) -> str:
     return render_body(banner, stimulus, pulses, dut_include=DUT_INCLUDE, ops=dk.ops, **clkq)
 
 
-def half_vdd(signal: str, edge_kind: str = "either") -> dict:
-    """A 50 %-of-the-corner's-own-VDD crossing series on one signal."""
-    return vdd_fraction(signal, 0.5, edge_kind)
-
-
 def vdd_fraction(signal: str, fraction: float, edge_kind: str = "either") -> dict:
     """A crossing series on one signal at `fraction` of the corner's own VDD
     (the supply-relative level, resolved per corner)."""
@@ -546,7 +541,7 @@ def klt_request(dk: Deck) -> dict:
     tstop = transient_stop_ns(dk)
     meas = q_probes((f"op{i}", edge(i) + SAMPLE) for i, o in enumerate(dk.ops) if o[6] is not None)
     if dk.name.startswith("clkq"):
-        meas.append({"name": "clk_x", **half_vdd("CLK", "rise")})
+        meas.append({"name": "clk_x", **vdd_fraction("CLK", 0.5, "rise")})
         for b in range(32):
             for fraction in dk.levels:
                 meas.append({"name": q_series(b, fraction), **vdd_fraction(f"Qn{b}", fraction)})
