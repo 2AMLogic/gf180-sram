@@ -387,7 +387,7 @@ class Router:
             self.owner[n] = net
 
     def route_net(self, net) -> bool:
-        terms = [set(t) for t in self.terms[net]]
+        terms = self.terms[net]
         edges: set = set()
         tree = set(terms[0])
         for n in tree:
