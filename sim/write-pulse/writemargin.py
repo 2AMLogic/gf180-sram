@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -281,6 +282,25 @@ def verify(report: dict, deck: str) -> None:
         raise ValueError(f"{deck}: no model digest for pinned open_pdks {revision}")
     if report["environment"].get("models_lib_sha256") != MODEL_SHA256[revision]:
         raise ValueError(f"{deck}: missing or mismatched environment.models_lib_sha256 for open_pdks {revision}")
+    verify_sections(report, deck, MODEL_SHA256[revision])
+
+
+def verify_sections(report: dict, deck: str, model_sha: str) -> None:
+    """Bind each corner to the model sections its committed request selects.
+
+    One model file holds every process section, so its digest does not say
+    which corner ran. A corner whose report does not record its sections and
+    their library digests cannot be attributed, and the report is refused."""
+    tag = deck.removeprefix("tb_wrmargin_").removesuffix(".klt.spice")
+    units = json.loads((REQ_DIR / f"wrmargin_{tag}.json").read_text())["corners"]["units"]
+    sections = {u["process"]["name"]: u["process"]["sections"] for u in units}
+    for corner in report["corners"]:
+        label = f"{deck}: {corner.get('corner_id')}"
+        want = sections.get(corner.get("process"))
+        if want is None or corner.get("process_sections") != want:
+            raise ValueError(f"{label}: missing or mismatched process_sections, request selects {want}")
+        if corner.get("process_section_lib_sha256") != [model_sha] * len(want):
+            raise ValueError(f"{label}: missing or mismatched process_section_lib_sha256")
 
 
 def fold(reports) -> dict:
@@ -320,7 +340,8 @@ def table(result: dict) -> list[str]:
         widths = [c["width"] for c in cs.values() if c["width"] is not None]
         peaks = [c["peak"] for c in cs.values() if c["peak"] is not None]
         f = lambda x, n=3: "-" if x is None else f"{x:.{n}f}"  # noqa: E731
-        head = f(w.get("headroom")) if r["status"] == PASS else "-"
+        # a published lower bound is rounded down (epsilon: binary float noise)
+        head = f(math.floor(w["headroom"] * 1000 + 1e-6) / 1000) if r["status"] == PASS else "-"
         out.append(
             f"| `{label}` | {src} | {r['pair'][0]:g} / {r['pair'][1]:g} | **{r['status']}** | {head} | "
             f"{'op ' + worst if worst else '-'} | {f(w.get('floor'))} | {f(w.get('vmin'))} | "

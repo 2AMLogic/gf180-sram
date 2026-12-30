@@ -1051,7 +1051,7 @@ def _snm_argv(paths, label):
 def test_snm_sweep_grading_shared_with_cli():
     """Grade the same ordered files through the CLI and the adapter.
 
-    The adapter captures the CLI's exact result or short-sweep diagnostic.
+    The adapter returns the CLI's exact result or short-sweep diagnostic.
     A missing file produces a CLI traceback and an adapter RESULT-ERROR.
     """
     label = "read_snm"
@@ -1081,7 +1081,7 @@ def test_snm_sweep_grading_shared_with_cli():
             with contextlib.redirect_stdout(leaked_out), contextlib.redirect_stderr(leaked_err):
                 text = da._snm_extract_lines(paths, label)
             check(f"snm adapter {name}: adapter text is the cli's", text == out + err, f"{text!r} vs {out + err!r}")
-            check(f"snm adapter {name}: nothing escapes the capture",
+            check(f"snm adapter {name}: the adapter prints nothing",
                   leaked_out.getvalue() == "" and leaked_err.getvalue() == "", leaked_out.getvalue() + leaked_err.getvalue())
             if want_code == 0:
                 check(f"snm adapter {name}: three labelled RESULT lines",
@@ -1152,7 +1152,7 @@ def test_snm_decode_error_keeps_caller_diagnostics():
                       code == 1 and out == "" and err.startswith("Traceback ")
                       and "UnicodeDecodeError:" in err, f"{code}: {out!r} {err!r}")
                 diagnostic = da._snm_extract_lines(paths, label)
-                check(f"snm {paths}: adapter captures the decode error",
+                check(f"snm {paths}: adapter reports the decode error",
                       diagnostic.startswith(f"RESULT-ERROR: {label} -- ")
                       and "can't decode byte 0xff" in diagnostic
                       and len(diagnostic.splitlines()) == 1, diagnostic)

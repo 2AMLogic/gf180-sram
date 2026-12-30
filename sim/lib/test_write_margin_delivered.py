@@ -194,6 +194,35 @@ class ReportRules(unittest.TestCase):
                         line = wm.table({("test", "liberty"): row | {"pair": (8, 4)}})[-1]
                         self.assertIn(f"| {wm.FLOORS[passing - 1] * VDD:.3f} | op {key} |", line)
 
+    def test_fold_binds_each_corner_to_the_requested_model_sections(self):
+        deck = wm.deck_name("h10_l06")
+        sha = wm.MODEL_SHA256["f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"]
+        closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}
+                   for name in (deck, wm.wp.DUT_COPY, wm.ROW_DUT)]
+        env = {"netlist_sha256": closure[0]["sha256"], "netlist_closure": closure, "models_lib_sha256": sha}
+        good = {"corner_id": "ss/2.970V/125C", "process": "ss", "supply_v": {"vvdd": 2.97},
+                "temperature_c": 125, "status": "error",
+                "process_sections": ["ss"], "process_section_lib_sha256": [sha]}
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "report.json"
+
+            def fold(corner):
+                path.write_text(json.dumps({"netlist": {"path": deck}, "environment": env, "corners": [corner]}))
+                return wm.fold([path])
+
+            self.assertEqual(fold(good)["ss/2.970V/125C", "liberty"]["why"], "klt status error")
+            for field, value in (("process_sections", ["ff"]), ("process_sections", None),
+                                 ("process_section_lib_sha256", ["0" * 64]),
+                                 ("process_section_lib_sha256", None)):
+                bad = {k: v for k, v in (good | {field: value}).items() if v is not None}
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, field):
+                    fold(bad)
+
+    def test_published_headroom_is_rounded_down(self):
+        case = {"headroom": 1.633772044, "floor": 0.55, "vmin": 0.0, "width": 1.0, "peak": 3.0}
+        row = {"pair": (10, 6), "status": wm.PASS, "why": "", "cases": {"1d0": case}}
+        self.assertIn("| 1.633 |", wm.table({("test", "liberty"): row})[-1])
+
     def test_fold_requires_pinned_model_and_extracted_row(self):
         deck = wm.deck_name("h08_l04")
         closure = [{"path": name, "sha256": sha256((wm.TB_DIR / name).read_bytes()).hexdigest()}

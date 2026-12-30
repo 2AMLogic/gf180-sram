@@ -90,7 +90,11 @@ up to 0.20 × VDD, then in steps of 0.025 × VDD up to 0.65 × VDD.
 
 `writemargin.py check-klt` verifies the deck, DUT and extracted row hashes
 and checks `environment.models_lib_sha256` against the pinned open_pdks
-`gf180mcuD` device model. With a complete far-cell wordline pulse and a valid
+`gf180mcuD` device model. That one file holds every process section, so the
+grader also requires each corner's `process_sections` to equal the committed
+request's mapping, and `process_section_lib_sha256` to be the pinned digest. A
+report that lacks either (a `klt` too old to record them) is rejected.
+Published headroom is rounded down to 1 mV. With a complete far-cell wordline pulse and a valid
 preset, a zero-floor cell that settles back to its old state is a failed write,
 including when the DUT's low line stays above VDD/2.
 

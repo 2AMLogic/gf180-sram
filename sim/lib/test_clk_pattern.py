@@ -233,18 +233,14 @@ class ScheduleTest(unittest.TestCase):
                     self.assertIsNone(pattern.ops_of(tag)[i][6], (tag, i))
 
     def test_wlen_probes_count_active_cycles(self):
-        names = [m["name"] for m in pattern.wlen_measures("h06_l04")]
-        self.assertEqual([n for n in names if n.startswith("wlen_")], [f"wlen_op{i}" for i in (1, 2, 3, 4, 5, 6, 7, 9)])
-        self.assertEqual([m["spice"] for m in pattern.wlen_measures("h06_l04") if m["name"] == "clk_to_wlen_op9"],
-                         [".meas tran clk_to_wlen_op9 trig v(d_clk) val=0.5 rise=10 targ v(d_wlen) val=0.5 rise=8"])
-        self.assertEqual([m["name"] for m in pattern.wlen_measures("idle") if m["name"].startswith("wlen_")][-1], "wlen_op14")
+        def cards(tag):
+            return pattern.wlen_measures(pattern.ops_of(tag), pattern.schedule(tag))
 
-    def test_wlen_measures_builds_its_schedule_once(self):
-        """The card builder reads its variant's schedule once per call, not once per op (#1055)."""
-        for tag in pattern.tags():
-            with self.subTest(tag=tag), patch.object(pattern, "schedule", wraps=pattern.schedule) as sched:
-                pattern.wlen_measures(tag)
-            self.assertEqual(sched.call_count, 1)
+        names = [m["name"] for m in cards("h06_l04")]
+        self.assertEqual([n for n in names if n.startswith("wlen_")], [f"wlen_op{i}" for i in (1, 2, 3, 4, 5, 6, 7, 9)])
+        self.assertEqual([m["spice"] for m in cards("h06_l04") if m["name"] == "clk_to_wlen_op9"],
+                         [".meas tran clk_to_wlen_op9 trig v(d_clk) val=0.5 rise=10 targ v(d_wlen) val=0.5 rise=8"])
+        self.assertEqual([m["name"] for m in cards("idle") if m["name"].startswith("wlen_")][-1], "wlen_op14")
 
 
 class GenKltTest(unittest.TestCase):
@@ -257,10 +253,14 @@ class GenKltTest(unittest.TestCase):
                     with (
                         patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows,
                         patch.object(pulse.bl_load, "LOAD_JSON", wraps=pulse.bl_load.LOAD_JSON) as source,
+                        patch.object(pattern, "schedule", wraps=pattern.schedule) as sched,
+                        patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops,
                     ):
                         written = pattern.gen_all(out / "testbench", out / "requests", load)
                     read_rows.assert_called_once_with(REPO / record, record)
                     self.assertEqual(source.read_bytes.call_count, 1 if load == "layout" else 0)
+                    for built in (sched, ops):
+                        self.assertEqual([c.args[0] for c in built.call_args_list], pattern.tags(load))
                     self.assertEqual(len(set(written)), count)
                     for path in written:
                         rel = path.relative_to(out)
