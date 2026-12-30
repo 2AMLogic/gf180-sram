@@ -108,19 +108,21 @@ IDEAL_SNAPSHOT = f"{EXP_DIR}/netlist-snapshots/20261222-102543-e0cb0aa8.ideal.sp
 VARIANTS = ("floor", "oper", "ideal")
 CAMPAIGN = "farcell-write-margin"
 
-# RESULT keys the far-cell deck prints beyond the ratified bench's two.
-WAVEFORM_KEYS = (
-    ("q_preset_v", "V"),
-    ("qb_preset_v", "V"),
-    ("drv_rise50_s", "s"),
-    ("far_rise50_s", "s"),
-    ("far_fall50_s", "s"),
-    ("far_rise90_s", "s"),
-    ("far_fall90_s", "s"),
-    ("far_peak_v", "V"),
-)
 WTV_KEY = "write_trip_voltage_v"
 VDD_KEY = "write_vdd_v"
+IDEAL_KEYS = (WTV_KEY, VDD_KEY)
+# Floor and operating columns list waveforms before the two results shared with the control.
+RESULT_KEYS = (
+    "q_preset_v",
+    "qb_preset_v",
+    "drv_rise50_s",
+    "far_rise50_s",
+    "far_fall50_s",
+    "far_rise90_s",
+    "far_fall90_s",
+    "far_peak_v",
+    *IDEAL_KEYS,
+)
 
 PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
 SUBCKT_RE = re.compile(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", re.M | re.I)
@@ -744,12 +746,8 @@ def _verdict_word(verdict: str) -> str:
     return {"PASS": "PASS", "FAIL": "**FAIL**", "OPEN": "OPEN"}[verdict]
 
 
-def _result_lines(values: dict, keys) -> str:
-    return "; ".join(f"{k} = {values[k]:.6g}" for k, _ in keys if k in values)
-
-
-RESULT_KEYS = WAVEFORM_KEYS + ((WTV_KEY, "V"), (VDD_KEY, "V"))
-IDEAL_KEYS = ((WTV_KEY, "V"), (VDD_KEY, "V"))
+def _result_lines(values: dict, keys: tuple[str, ...]) -> str:
+    return "; ".join(f"{key} = {values[key]:.6g}" for key in keys if key in values)
 
 
 def render_record(reduced: dict, record_id: str, *, timestamp: str, author: str) -> str:

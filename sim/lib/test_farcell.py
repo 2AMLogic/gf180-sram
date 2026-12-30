@@ -142,7 +142,7 @@ def test_compose_testbench():
           tb.index("let wtv_fail") < tb.index("tran 0.02n 22n"))
     check("the 14-bit search", "let wtv_bits = 14" in tb and "vddc_ctl/16384" in tb)
     check("preset probe at the trial start", "meas tran q_preset find v(Q) at=10n" in tb)
-    check("RESULT keys", all(f"echo RESULT: {k} = " in tb for k, _ in fc.RESULT_KEYS))
+    check("RESULT keys", all(f"echo RESULT: {key} = " in tb for key in fc.RESULT_KEYS))
     check("RESULT-ERROR path", "echo RESULT-ERROR: write_trip_voltage" in tb)
     # the bisection block is tb_write_margin.spice's, byte for byte
     ratified = (REPO / "sim/write-margin/testbench/tb_write_margin.spice").read_text(encoding="utf-8")
