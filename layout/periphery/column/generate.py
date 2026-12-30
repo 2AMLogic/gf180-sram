@@ -233,12 +233,20 @@ def add_bl_stub(ctx: Ctx, net: str, x: float, jl: int, edge_y: float, toward: st
 # ---------------------------------------------------------------------------
 # The two cells
 # ---------------------------------------------------------------------------
-def _bl_x(s: int) -> float:
-    return round(bitcell.X_BL_C + s * bitcell.W_CELL, 3)
+def _bl_stub_plan() -> list[tuple[str, float, str]]:
+    """``(net, x, jog direction)`` of a slice's eight bit-line stubs, BL then
+    BLB for each column: the builders draw these, the seam check probes them.
+    """
+    return [
+        (f"{net}{s}", round(x0 + s * bitcell.W_CELL, 3), toward)
+        for s in range(4)
+        for net, x0, toward in (("bl", bitcell.X_BL_C, "right"), ("blb", bitcell.X_BLB_C, "left"))
+    ]
 
 
-def _blb_x(s: int) -> float:
-    return round(bitcell.X_BLB_C + s * bitcell.W_CELL, 3)
+def add_bl_stubs(ctx: Ctx, jl: int, edge_y: float) -> None:
+    for net, x, toward in _bl_stub_plan():
+        add_bl_stub(ctx, net, x, jl, edge_y, toward)
 
 
 def _middle_rows(jrb: int, jrt: int, count: int) -> range:
@@ -263,9 +271,7 @@ def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
     height = Y(top_row + 1)
     draw_rails(ctx)
     draw_rows(ctx, [(*row, 0.0, SLICE_W) for row in ctx.rows])
-    for s in range(4):
-        add_bl_stub(ctx, f"bl{s}", _bl_x(s), jl, 0.0, "right")
-        add_bl_stub(ctx, f"blb{s}", _blb_x(s), jl, 0.0, "left")
+    add_bl_stubs(ctx, jl, 0.0)
     rows = [3, 4, 6, 8]
     for k in range(4):
         add_bus(ctx, f"csel{k}", rows[k])
@@ -326,9 +332,7 @@ def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
     height = Y(jl + 1)
     draw_rails(ctx)
     draw_rows(ctx, [(*row, 0.0, SLICE_W) for row in ctx.rows])
-    for s in range(4):
-        add_bl_stub(ctx, f"bl{s}", _bl_x(s), jl, height, "right")
-        add_bl_stub(ctx, f"blb{s}", _blb_x(s), jl, height, "left")
+    add_bl_stubs(ctx, jl, height)
     for net, row in bus_plan:
         add_bus(ctx, net, row)
     add_bottom_pin(ctx, "d_in", 3)
@@ -367,21 +371,20 @@ def check_bitline_seams(layout: kdb.Layout, top: kdb.Cell, x_off: int, arr_h: in
     checked = 0
     for seam_y, label in ((0, "io_band/array"), (arr_h, "array/precharge_band")):
         for i in range(N_SLICES):
-            for s in range(4):
-                for x_um in (_bl_x(s), _blb_x(s)):
-                    x = x_off + i * nm(SLICE_W) + nm(x_um)
-                    win = kdb.Box(x - 500, seam_y - 1000, x + 500, seam_y + 1000)
-                    reg = kdb.Region(top.begin_shapes_rec_touching(li, win))
-                    reg.merge()
-                    below = kdb.Region(kdb.Box(x - 10, seam_y - 200, x + 10, seam_y - 100))
-                    above = kdb.Region(kdb.Box(x - 10, seam_y + 100, x + 10, seam_y + 200))
-                    for p in reg.each():
-                        one = kdb.Region(p)
-                        if not (one & below).is_empty() and not (one & above).is_empty():
-                            break
-                    else:
-                        raise RuntimeError(f"bit line at x={x * 0.001:.3f} (slice {i}) does not cross the {label} seam")
-                    checked += 1
+            for _net, x_um, _toward in _bl_stub_plan():
+                x = x_off + i * nm(SLICE_W) + nm(x_um)
+                win = kdb.Box(x - 500, seam_y - 1000, x + 500, seam_y + 1000)
+                reg = kdb.Region(top.begin_shapes_rec_touching(li, win))
+                reg.merge()
+                below = kdb.Region(kdb.Box(x - 10, seam_y - 200, x + 10, seam_y - 100))
+                above = kdb.Region(kdb.Box(x - 10, seam_y + 100, x + 10, seam_y + 200))
+                for p in reg.each():
+                    one = kdb.Region(p)
+                    if not (one & below).is_empty() and not (one & above).is_empty():
+                        break
+                else:
+                    raise RuntimeError(f"bit line at x={x * 0.001:.3f} (slice {i}) does not cross the {label} seam")
+                checked += 1
     return checked
 
 
