@@ -69,6 +69,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import NamedTuple
@@ -632,16 +633,12 @@ def repeated_attributes(g: Group, above: str = "") -> list[str]:
     attribute of one name collide, but the library's ``voltage_map`` calls
     are keyed by the supply each maps, so VDD and VSS coexist."""
     path = f"{above} / {shown_group(g)}" if above else shown_group(g)
-    stated = [n for n, _ in g.attrs]
+    counts = Counter(key for key, _ in g.attrs)
     for key, args in g.calls:
         if g.name == "library" and key == "voltage_map":
             key = f"voltage_map ({args[0]})" if args else "voltage_map ()"
-        stated.append(key)
-    out = [
-        f"{path} repeats {key}"
-        for key in dict.fromkeys(stated)
-        if stated.count(key) > 1
-    ]
+        counts[key] += 1
+    out = [f"{path} repeats {key}" for key, count in counts.items() if count > 1]
     for sub in g.groups:
         out += repeated_attributes(sub, path)
     return out
