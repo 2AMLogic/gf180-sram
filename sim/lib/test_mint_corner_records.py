@@ -667,6 +667,32 @@ def test_mint_claimed_families():
         restore_pdk(saved)
 
 
+def test_missing_snm_sweep_in_grade_and_log():
+    cid = "tt_25c_3.30v"
+    saved = stub_pdk()
+    try:
+        for family in ("read-snm", "hold-snm"):
+            with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud:
+                req = da.build_request(family, ud)
+                reduced = _graded(family, req, {}, open_corners=(cid,))
+                corner = next(c for c in reduced["corners"] if c["id"] == cid)
+                _, datafile, label = da.parse_mode(da.FAMILIES[family][2])
+                diagnostic = f"RESULT-ERROR: {label} -- expected data file {datafile} not produced"
+                check(f"{family} missing sweep explains OPEN grade",
+                      corner["status"] == "OPEN" and corner["reasons"] == [diagnostic], str(corner))
+
+                exp = Path(td)
+                _seed_exp_dir(exp, family)
+                rid = "20261117-120500-deadbee"
+                mcr.mint_record(family, reduced, req, report=reduced["_stub_report"],
+                                unit_dir=reduced["_stub_report_outdir"], exp_dir=exp, record_id=rid)
+                log = (exp / "corners" / rid / f"{cid}.log").read_bytes()
+                check(f"{family} missing sweep diagnostic follows the ngspice trailer",
+                      log.endswith(f"=== ngspice exit status: 0 ===\n{diagnostic}\n".encode()), repr(log))
+    finally:
+        restore_pdk(saved)
+
+
 def test_claims_built_from_signoff_selector():
     """FAMILY_CLAIMS is built from the signoff selector's own fragments
     (#831), so the writer and the reader cannot drift into a coordinated

@@ -412,6 +412,14 @@ def _snm_extract_lines(paths, label):
     return text
 
 
+def corner_snm_lines(run_dir, cid, datafile, label):
+    """Read the deterministic corner's sweep and return its grading text."""
+    sweep = run_dir / cid / datafile
+    if not sweep.is_file():
+        return f"RESULT-ERROR: {label} -- expected data file {datafile} not produced\n"
+    return _snm_extract_lines([sweep], label)
+
+
 def expected_from_request(family, request):
     """(expected corner ids, composed deck sha256) for a request `build` wrote.
 
@@ -606,14 +614,9 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
             graded.append({"id": cid, "status": "OPEN", "reasons": ["no unit in report"], "results": {}, "result_lines": []})
             continue
         reasons = _unit_infra_reasons(unit)
-        unit_dir = base / cid
         log = _read_log(base, unit, cid)
         if kind == "snm":
-            data = unit_dir / datafile
-            if data.is_file():
-                log += _snm_extract_lines([data], label)
-            else:
-                log += f"RESULT-ERROR: {label} -- expected data file {datafile} not produced\n"
+            log += corner_snm_lines(base, cid, datafile, label)
         errors = RESULT_ERROR_RE.findall(log)
         results, result_lines = {}, []
         for m in RESULT_RE.finditer(log):
