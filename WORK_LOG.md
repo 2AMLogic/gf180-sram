@@ -13,6 +13,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **PR #1466**: refactor: index source labels during macro layout import
+- **PR #1464**: refactor: grade clock-pattern wordline widths in one pass
+- **PR #1465**: refactor: build the evidence checker's tracked path set in tracked_files()
+- **PR #1460**: docs: Guide document maintenance update
 - **PR #1456**: refactor: remove the route checker's sha256 forwarding wrapper
 - **PR #1450**: Reuse each clk-pattern variant's validated cycle data across body and request
 - **PR #1436**: Return SNM result text directly to the deck adapter
@@ -43,6 +47,9 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1413**: Share the synthetic SNM sweep fixture between extractor and adapter tests
 - **PR #1408**: fill_area: reuse grown keep-outs by source layer and spacing
 - **PR #1409**: refactor: extend the baseline smoke request for bit-line loads
+- **Issue #1442** (closed): Index source labels during macro layout import
+- **Issue #1447** (closed): Grade clock-pattern wordline widths in one pass without a temporary list
+- **Issue #1446** (closed): Build the evidence checker’s tracked path set directly in tracked_files()
 - **Issue #1437** (closed): Remove the route checker’s sha256 forwarding wrapper
 - **Issue #1438** (closed): Reuse validated cycle data across each clk-pattern SPICE body and probe list
 - **Issue #1403** (closed): Return SNM result text directly to the deck adapter
