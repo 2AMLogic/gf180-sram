@@ -595,9 +595,10 @@ def uncollected(picked) -> list[str]:
     return [cid for cid in corner_ids() if not ran(picked.get(cid, (None, None))[1])]
 
 
-def followup_request(dk: Deck, picked, out_dir: Path) -> dict | None:
+def followup_request(dk: Deck, missing: list[str], out_dir: Path) -> dict | None:
     """`dk`'s request with `corners` replaced by the units no report has
-    values for, or None when every ratified corner is collected.
+    values for (`missing`, as `uncollected` lists them), or None when every
+    ratified corner is collected.
 
     `corners.units` runs each record exactly as given, so the batch holds
     only the missing deck/corner pairs (the deck's own request sweeps the
@@ -606,7 +607,6 @@ def followup_request(dk: Deck, picked, out_dir: Path) -> dict | None:
     else differs from the deck's request: same body, measurements, analysis
     and per-unit timeout. `netlist` is made relative to `out_dir`.
     """
-    missing = set(uncollected(picked))
     if not missing:
         return None
     req = klt_request(dk)
@@ -636,7 +636,8 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
     written = []
     for name in [n for n in DECKS if n in decks] + [n for n in decks if n not in DECKS]:
         dk, picked, srcs = decks[name]
-        req = followup_request(dk, picked, out_dir)
+        missing = uncollected(picked)
+        req = followup_request(dk, missing, out_dir)
         p = out_dir / f"{name}.json"
         if req is None:
             p.unlink(missing_ok=True)
@@ -644,7 +645,7 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
             continue
         p.write_text(json.dumps(req, indent=2) + "\n")
         written.append(p)
-        print(f"wrote {p} ({len(req['corners']['units'])} corners: {ids_text(uncollected(picked))})")
+        print(f"wrote {p} ({len(req['corners']['units'])} corners: {ids_text(missing)})")
     return written
 
 
