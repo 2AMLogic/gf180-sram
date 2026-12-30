@@ -30,12 +30,11 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, ROOT)
 
-from design.check_macro_pins import expected  # noqa: E402
+from design.check_macro_pins import TOP_EDGE_UM, expected  # noqa: E402
 
 DEFAULT = os.path.join(HERE, "sram_256x32.gds")
 TOP = "sram_256x32"
 EDGE_UM = 1.0          # a bottom-edge pin label sits within this of the bottom of the bbox
-TOP_EDGE_UM = 12.0     # the supply straps lie within this of the top of the bbox
 
 
 def main() -> int:
