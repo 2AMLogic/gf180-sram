@@ -961,7 +961,7 @@ class GradeTest(unittest.TestCase):
                 rep["corners"][i] = lost(c)
         with tempfile.TemporaryDirectory() as td:
             _, _, _, picked = mt.merged(write_reps([rep], td))[dk.name]
-            req = mt.followup_request(dk, picked, mt.FOLLOWUP_DIR)
+            req = mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR)
         self.assertEqual(len(req["corners"]["units"]), 2)
         want = mt.klt_request(dk)
         self.assertEqual([m for m in req["measurements"] if "crossings" in m], [m for m in want["measurements"] if "crossings" in m])
@@ -1716,7 +1716,7 @@ class FollowupTest(unittest.TestCase):
         dk, rep = deck_stub("arc_d", lost_ids={"ss_25c_3.30v", "tt_25c_2.97v", "tt_125c_2.97v"})
         with tempfile.TemporaryDirectory() as td:
             _, _, _, picked = mt.merged(write_reps([rep], td))["arc_d"]
-            req = mt.followup_request(dk, picked, mt.FOLLOWUP_DIR)
+            req = mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR)
         tt = {"name": "tt", "sections": ["typical"]}
         ss = {"name": "ss", "sections": ["ss"]}
         self.assertEqual(
@@ -1745,7 +1745,7 @@ class FollowupTest(unittest.TestCase):
             picked = mt.merged(write_reps([rep], td))["arc_d"][3]
         self.assertEqual(mt.uncollected(picked), ["ff_-40c_2.97v"])
         self.assertEqual(
-            mt.followup_request(dk, picked, mt.FOLLOWUP_DIR)["corners"],
+            mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR)["corners"],
             {"units": [{"process": {"name": "ff", "sections": ["ff"]}, "supply_v": {"vvdd": 2.97}, "temperature_c": -40}]},
         )
 
@@ -1755,7 +1755,7 @@ class FollowupTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             picked = mt.merged(write_reps([rep], td))["arc_d"][3]
         self.assertEqual(mt.uncollected(picked), [])
-        self.assertIsNone(mt.followup_request(dk, picked, mt.FOLLOWUP_DIR))
+        self.assertIsNone(mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR))
 
     def test_write_followups_merges_reports_and_removes_a_stale_request(self):
         ids = mt.corner_ids()
@@ -1858,7 +1858,7 @@ class FollowupTest(unittest.TestCase):
         self.assertEqual(set(committed), {n for n, (_, picked) in decks.items() if mt.uncollected(picked)})
         for name, (dk, picked) in decks.items():
             if name in committed:
-                self.assertEqual(mt.followup_request(dk, picked, mt.FOLLOWUP_DIR), committed[name], name)
+                self.assertEqual(mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR), committed[name], name)
             else:
                 self.assertEqual(mt.uncollected(picked), [], name)
 
