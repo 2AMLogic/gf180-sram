@@ -274,12 +274,9 @@ def build() -> kdb.Layout:
     assert abs(bb["io_slice"].width() - SLICE_W) < 1e-6
     strip_w = bb["row_path"].width()
 
-    def lbl(block, name, lp=None):
-        hits = [(x, y) for (l, n, x, y) in lab[block] if n == name and (lp is None or l == lp)]
-        return hits
-
+    wl0_ys = [y for layer, name, _, y in lab["row_path"] if layer == L_M3_LBL and name == "wl0"]
     wl_y = 0.5 * (bitcell.Y_WL_BOT + bitcell.Y_WL_TOP)
-    y_arr0 = round(lbl("row_path", "wl0", L_M3_LBL)[0][1] - wl_y, 3)   # strip frame y of array row 0
+    y_arr0 = round(wl0_ys[0] - wl_y, 3)   # strip frame y of array row 0
 
     # -- x / y frame ------------------------------------------------------------
     XLP = round(AW + PB + SIDE_MARGIN, 3)   # left half: mirror axis (x -> XLP - x)

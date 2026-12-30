@@ -689,13 +689,14 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
 # ---------------------------------------------------------------------------
 # Ports: bottom pins
 # ---------------------------------------------------------------------------
-def add_bottom_pin(ctx: Ctx, net: str, col: int, jend: int = 2) -> None:
+def add_bottom_pin(ctx: Ctx, net: str, col: int) -> None:
+    end_row = 2
     x = X(col)
-    rect = (x - HWIRE, 0.0, x + HWIRE, Y(jend) + HWIRE)
+    rect = (x - HWIRE, 0.0, x + HWIRE, Y(end_row) + HWIRE)
     ctx.box(L_METAL2, *rect)
     ctx.router.add_obstacle(M2, rect, net, M1_WIDE_SPACE)
-    ctx.term(net, [(M2, col, jend)])
-    ctx.labels.append((L_METAL2_LBL, net, x, 0.5 * Y(jend)))
+    ctx.term(net, [(M2, col, end_row)])
+    ctx.labels.append((L_METAL2_LBL, net, x, 0.5 * Y(end_row)))
 
 
 # ---------------------------------------------------------------------------

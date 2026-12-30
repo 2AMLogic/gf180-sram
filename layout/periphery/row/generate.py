@@ -282,7 +282,7 @@ def build():
     # ---- address pins: Metal2 stubs on the bottom edge ----------------------------
     pin_cols = [4 + 6 * i for i in range(len(ADDR_PINS))]
     for net, c in zip(ADDR_PINS, pin_cols):
-        add_bottom_pin(ctx, net, c, jend=2)
+        add_bottom_pin(ctx, net, c)
     return ctx, dict(drv_height=drv_height, y_arr0=y_arr0, top_row=top_row, pred_rows=pred_rows, j_trunk0=j_trunk0,
                      block_rows=block_rows)
 
