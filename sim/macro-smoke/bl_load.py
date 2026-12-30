@@ -189,13 +189,9 @@ def standin_layout(load: dict):
     return cards
 
 
-def is_read(op) -> bool:
-    """CEN=0 and GWEN=1: the cycles in which the control block fires `s_en`."""
-    return op[1] == 0 and op[2] == 1
-
-
 def read_ops():
-    return [(i, o) for i, o in enumerate(smoke.OPS) if is_read(o)]
+    """CEN=0 and GWEN=1: the cycles in which the control block fires `s_en`."""
+    return [(i, op) for i, op in enumerate(smoke.OPS) if op[1:3] == (0, 1)]
 
 
 def column(op, bit) -> int:
