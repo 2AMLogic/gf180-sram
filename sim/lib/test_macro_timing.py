@@ -207,7 +207,11 @@ class StimulusTest(unittest.TestCase):
         for name, fn in mt.DECKS.items():
             dk = fn()
             for k, lates in dk.late.items():
-                before = mt.signals(_DeckUpTo(dk, k, ignore_cycle=k))
+                # nominal inputs of cycle k, late transitions of earlier cycles only
+                prefix = mt.Deck(dk.name)
+                prefix.ops = dk.ops[: k + 1]
+                prefix.late = {c: v for c, v in dk.late.items() if c < k}
+                before = mt.signals(prefix)
                 for sig, off, value in lates:
                     # A moves as a whole address: only the bits that differ move
                     targets = [(f"A{b}", value >> b & 1) for b in range(8) if (value >> b & 1) != before[f"A{b}"][-1][1]] if sig == "A" else [(sig, value)]
@@ -232,14 +236,6 @@ class StimulusTest(unittest.TestCase):
                     self.assertEqual(len(dk.late[t["cycle"]]), 32)
                     self.assertEqual(t["result"], t["cycle"] + 1)
                 self.assertLessEqual(t["off"] if t["off"] is not None else 0, 8.0, "hold offsets must leave the next cycle's setup intact")
-
-
-class _DeckUpTo(mt.Deck):
-    """`dk` with its nominal transitions up to cycle `k` and no late entry in `k`."""
-
-    def __init__(self, dk, k, ignore_cycle):
-        super().__init__(dk.name)
-        self.ops, self.late = dk.ops[: k + 1], {c: v for c, v in dk.late.items() if c < k}
 
 
 class FoldTest(unittest.TestCase):
