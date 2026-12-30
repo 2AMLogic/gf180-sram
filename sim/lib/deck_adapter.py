@@ -68,6 +68,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import corner_matrix  # noqa: E402
 import run_mc_campaign as mc  # noqa: E402
 import snm_extract  # noqa: E402
 from corner_matrix import (  # noqa: E402
@@ -76,13 +77,6 @@ from corner_matrix import (  # noqa: E402
     corner_ids,
     corners,
 )
-
-# Re-exported, not used directly in this module: the ratified corner matrix
-# has a single owner (sim/lib/corner_matrix.py, #331), and
-# sim/lib/test_corner_matrix.py still reads the axes through this module
-# (`da.TEMPS` et al.), so the names stay bound here as a re-export. The
-# launcher-equality guards that once consumed them were retired by #438.
-from corner_matrix import PROCESSES, TEMPS, VDDS  # noqa: E402,F401
 from repo_root import find_repo_root  # noqa: E402
 
 REPO_ROOT = find_repo_root(Path(__file__))
@@ -181,12 +175,12 @@ def parse_corner_spec(spec):
     if len(parts) != 3:
         raise ValueError(f"corner {spec!r} must be process:temp:vdd (e.g. tt:25:3.30)")
     process, temp, vdd = parts
-    if process not in PROCESSES:
-        raise ValueError(f"corner {spec!r}: process must be one of {list(PROCESSES)}")
-    if temp not in TEMPS:
-        raise ValueError(f"corner {spec!r}: temperature must be one of {list(TEMPS)} (spec/sram.md corner set)")
-    if vdd not in VDDS:
-        raise ValueError(f"corner {spec!r}: vdd must be one of {list(VDDS)} (spec/sram.md corner set)")
+    if process not in corner_matrix.PROCESSES:
+        raise ValueError(f"corner {spec!r}: process must be one of {list(corner_matrix.PROCESSES)}")
+    if temp not in corner_matrix.TEMPS:
+        raise ValueError(f"corner {spec!r}: temperature must be one of {list(corner_matrix.TEMPS)} (spec/sram.md corner set)")
+    if vdd not in corner_matrix.VDDS:
+        raise ValueError(f"corner {spec!r}: vdd must be one of {list(corner_matrix.VDDS)} (spec/sram.md corner set)")
     return process, temp, vdd
 
 

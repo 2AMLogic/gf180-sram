@@ -98,7 +98,7 @@ class ConsumersHaveNoPrivateCopyTest(unittest.TestCase):
     def test_deck_adapter(self):
         self.assertEqual(da.corner_ids(), cm.corner_ids())
         self.assertIs(da.LIB_SECTION, cm.LIB_SECTION)
-        self.assertEqual(list(da.TEMPS), list(cm.TEMPS))
+        self.assertEqual(da.select_corners(), cm.corners())
 
     def test_render_signoff_table(self):
         self.assertEqual(rst.CORNER_ORDER, cm.corner_ids())
