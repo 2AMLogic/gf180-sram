@@ -114,11 +114,11 @@ DIFF_BITS = (0, 4)
 # OPS label -> the short tag in measurement names; both reads are sampled.
 READS = (("read A7", "rdA7"), ("read 3C", "rd3C"))
 READ_LABEL = {tag: label for label, tag in READS}
-# measurement tag -> (control net, the pulse whose rising-edge ordinal it takes)
-TIMING = (("wlen", "wl_en", "wl_en"), ("sen", "s_en", "s_en"), ("qclk", "q_clk", "q_clk"))
+# (measurement tag, control net) for the first read's timestamps.
+TIMING = (("wlen", "wl_en"), ("sen", "s_en"), ("qclk", "q_clk"))
 
 # Every recorded crossing as `<control>_<read tag>` (measurement `t_<key>`).
-CROSSINGS = tuple(f"{name}_{READS[0][1]}" for name, _, _ in TIMING) + (f"sen_{READS[1][1]}",)
+CROSSINGS = tuple(f"{name}_{READS[0][1]}" for name, _ in TIMING) + (f"sen_{READS[1][1]}",)
 
 # The array-stripped DUT both legs ran, as records 20261221-191732-0606f37 and
 # 20261221-204412-771e5be cite it (sha256 61514f9590100c8a49b2c5df296fbf72309c0f60a07ee7d254060d650cb2d1bd):
@@ -204,11 +204,14 @@ def _find(name, expr):
     return {"name": name, "spice": f".meas tran {name} FIND {expr}", "unit": "V"}
 
 
-def _sense_when(i):
-    """Sense enable of cycle `i`: the `s_en` rising VDD/2 crossing. A literal,
-    because ngspice refuses an expression as a WHEN target; it is HALF_VDD of
-    the one corner the requests name."""
-    return f"v(xdut.s_en)={HALF_VDD:g} RISE={rise_ordinal(i, 's_en')}"
+def _rise_when(net, i):
+    """Rising VDD/2 crossing of `net` in cycle `i`. ngspice requires a
+    literal WHEN target, so use half the supply of the requested corner."""
+    return f"v(xdut.{net})={HALF_VDD:g} RISE={rise_ordinal(i, net)}"
+
+
+def _timestamp(name, when):
+    return {"name": name, "spice": f".meas tran {name} WHEN {when}", "unit": "s"}
 
 
 def measurements(leg, *, include_q=True):
@@ -224,46 +227,31 @@ def measurements(leg, *, include_q=True):
             if o[6] is not None
         )
 
-    tag = READS[0][1]
-    i0 = ap.op_index(READ_LABEL[tag])
-    when0 = _sense_when(i0)
+    label, tag = READS[0]
+    i0 = ap.op_index(label)
+    sense_when = {short: _rise_when("s_en", ap.op_index(label)) for label, short in READS}
     at0 = f"AT={smoke.edge(i0) + smoke.SAMPLE:g}n"
     meas.append(_find("eqn_idle_40n", f"{gate(leg)} AT={IDLE_PROBE_NS:g}n"))
     meas.append(
         _find("eqn_idle_174n", f"{gate(leg)} AT={smoke.edge(ap.op_index(IDLE_LABEL)) + smoke.SAMPLE:g}n")
     )
-    meas.append(_find("eqn_sen_rdA7", f"{gate(leg)} WHEN {when0}"))
+    meas.append(_find("eqn_sen_rdA7", f"{gate(leg)} WHEN {sense_when[tag]}"))
 
-    for label, short in READS:
-        when = _sense_when(ap.op_index(label))
+    for short, when in sense_when.items():
         for b in DIFF_BITS:
             for pin in ("bl", "blb"):
                 meas.append(_find(f"{pin}_b{b}_sen_{short}", f"{latch(b, pin)} WHEN {when}"))
     # The second read's sense-enable instant, so its samples can be bound to
     # that cycle's window (read A7's is in TIMING below).
     other = READS[1][1]
-    meas.append(
-        {
-            "name": f"t_sen_{other}",
-            "spice": f".meas tran t_sen_{other} WHEN {_sense_when(ap.op_index(READ_LABEL[other]))}",
-            "unit": "s",
-        }
-    )
+    meas.append(_timestamp(f"t_sen_{other}", sense_when[other]))
     for b in DIFF_BITS:
         for pin in ("bl", "blb"):
             meas.append(_find(f"{pin}_b{b}_sample_{tag}", f"{latch(b, pin)} {at0}"))
 
-    for name, net, pulse in TIMING:
-        meas.append(
-            {
-                "name": f"t_{name}_{tag}",
-                "spice": (
-                    f".meas tran t_{name}_{tag} WHEN v(xdut.{net})={HALF_VDD:g}"
-                    f" RISE={rise_ordinal(i0, pulse)}"
-                ),
-                "unit": "s",
-            }
-        )
+    for name, net in TIMING:
+        when = sense_when[tag] if net == "s_en" else _rise_when(net, i0)
+        meas.append(_timestamp(f"t_{name}_{tag}", when))
     return meas
 
 
