@@ -5,7 +5,9 @@ Run: python3 scripts/ci/test_check_artifact_manifests.py   (or via `npm test`)
 Never contacts a broker.
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -344,8 +346,15 @@ class WriterTests(unittest.TestCase):
     def test_store_installs_a_checked_manifest_and_summary(self):
         mpath = self.store(notes=["a re-run of the committed request"])
         self.assertEqual(mpath.name, "bench-run1.manifest.json")
-        self.assertEqual(chk.check(self.repo), 0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(chk.check(self.repo), 0)
+        # exit 0 alone also means "found no manifests": require it was counted
+        self.assertIn("OK: 1 manifest(s), 1 entry ", out.getvalue())
         summary = mpath.with_name("bench-run1.summary.md").read_text()
+        rel = mpath.relative_to(self.repo).as_posix()
+        self.assertIn(f"klt artifact verify {rel}\n", summary)
+        self.assertIn(f"klt artifact get {rel}#<name> -o <out>\n", summary)
         self.assertIn("| `bench/run1/report.json` | 19 |", summary)
         self.assertIn("| `bench/run1/out/stderr.bin` | 0 |", summary)  # empty: listed, not stored
         self.assertIn("a re-run of the committed request", summary)
