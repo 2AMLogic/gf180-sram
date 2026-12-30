@@ -42,8 +42,8 @@ both sides, which the comparer refuses.
     uv run --with klayout python3 layout/macro/lvs_inputs.py OUTDIR [--cut-net CLK]
 
 Prints one line per output. Exits 1 when an assertion fails, or without the
-``klayout`` module (``uv run --with klayout python3 ...``); only
-:func:`stub_reference` and :func:`pin_declarations` run without it.
+``klayout`` module (``uv run --with klayout python3 ...``). The netlist and
+request helpers can be used without KLayout.
 """
 from __future__ import annotations
 
@@ -119,29 +119,21 @@ def assert_leaf_identical(macro: kdb.Layout, bitcell: kdb.Layout) -> None:
                  f"{info.layer}/{info.datatype}")
 
 
-def leaf_pin_texts(bitcell: kdb.Layout) -> list[tuple[str, int, int, int, int]]:
-    """The ``(name, layer, datatype, x, y)`` of the standalone bitcell's pin texts.
-
-    These are what ``layout.abstract_cell_pins`` declares for the macro's leaf
-    cell, in cell-local database units.
-    """
+def leaf_pin_declarations(bitcell: kdb.Layout) -> dict:
+    """Build ``layout.abstract_cell_pins`` from the bitcell labels in cell-local database units."""
     source = bitcell.top_cell()
-    pins = []
+    pins: dict[str, list[list[int]]] = {}
     for li in bitcell.layer_indexes():
         info = bitcell.get_info(li)
-        for s in source.shapes(li).each():
-            if s.is_text() and s.text.string in LEAF_PORTS:
-                pins.append((s.text.string, info.layer, info.datatype, s.text.x, s.text.y))
-    got = sorted(p[0] for p in pins)
-    if got != sorted(LEAF_PORTS):
-        fail(f"the standalone bitcell carries pin texts {got}, want one text each for "
-             f"{sorted(LEAF_PORTS)}")
-    return pins
-
-
-def pin_declarations(pins: list[tuple[str, int, int, int, int]]) -> dict:
-    """``layout.abstract_cell_pins`` for the leaf cell, from :func:`leaf_pin_texts`' output."""
-    return {LEAF_CELL: {name: [[layer, datatype, x, y]] for name, layer, datatype, x, y in pins}}
+        for shape in source.shapes(li).each(kdb.Shapes.STexts):
+            text = shape.text
+            if text.string in LEAF_PORTS:
+                pins.setdefault(text.string, []).append([info.layer, info.datatype, text.x, text.y])
+    got = sorted(name for name, locations in pins.items() for _ in locations)
+    wanted = sorted(LEAF_PORTS)
+    if got != wanted:
+        fail(f"the standalone bitcell carries pin texts {got}, want one text each for {wanted}")
+    return {LEAF_CELL: pins}
 
 
 def cut_stub(macro: kdb.Layout, name: str) -> kdb.Box:
@@ -286,7 +278,7 @@ def main() -> int:
              f"{len(top_labels)} labels")
     bitcell = read(BITCELL_GDS)
     assert_leaf_identical(macro, bitcell)
-    cell_pins = pin_declarations(leaf_pin_texts(bitcell))
+    cell_pins = leaf_pin_declarations(bitcell)
     with open(out(REQUEST), "w", encoding="utf-8") as handle:
         json.dump(request(MACRO_GDS, stub_path, ports, cell_pins), handle, indent=1)
         handle.write("\n")

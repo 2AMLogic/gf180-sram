@@ -3265,6 +3265,25 @@ class CheckerTest(Scratch):
     def repeated(self, text: str) -> list[str]:
         return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
 
+    def test_repeated_attributes_follow_first_seen_key_order_within_a_group(self):
+        text = """library (test) {
+            voltage_map (VDD, 3.3);
+            nom_voltage : 3.3;
+            voltage_map (VSS, 0);
+            voltage_map (VSS, 0);
+            voltage_map (VDD, 3.3);
+            nom_voltage : 3.3;
+        }"""
+        # Groups store simple attributes first, then calls in their own file order.
+        self.assertEqual(
+            self.repeated(text),
+            [
+                "library (test) repeats nom_voltage",
+                "library (test) repeats voltage_map (VDD)",
+                "library (test) repeats voltage_map (VSS)",
+            ],
+        )
+
     def test_an_attribute_stated_twice_in_one_group_is_rejected_once(self):
         """One rule reads every group, the library down to a table: each
         attribute a group states twice is one diagnostic naming the groups

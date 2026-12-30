@@ -1146,7 +1146,7 @@ XMAR BLB WLB QB VSS nfet_03v3 L=0.28u W=0.24u nf=1 ad='int((nf+1)/2) * W/nf * 0.
 
 * ---- write-margin observers (writemargin.py); nothing here loads XDUT ----
 .include './wl_row_64.r15.ported.spice'
-* preset: wordline 1..3 ns, BL high / BLB low until 4 ns
+* preset: wordline 1..3 ns, write-low line high / write-high line low until 4 ns
 Vpw pw 0 PWL(0 0 1n 0 1.1n 1 3n 1 3.1n 0)
 Vpb pb 0 PWL(0 1 4n 1 4.1n 0)
 * row 15: copied driver inputs -> rowdrv -> centre-fed extracted row
@@ -1170,548 +1170,548 @@ Vwin1d0 win1d0 0 PWL(0 0 23n 0 23.1n 1 40.9n 1 41n 0)
 Bwl1d0 wlc1d0 0 V='v(xma41.wl0__t120)*v(win1d0) + v(VDD)*v(pw)'
 Bwlb1d0 wlcb1d0 0 V='v(mfar41)*v(win1d0) + v(VDD)*v(pw)'
 Bh1d0 bh1d0 0 V='(1-v(pb))*v(xdut.blb19)'
-Bl1d0f0 bl1d0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.0*v(VDD))'
-Rl1d0f0 bl1d0f0 blr1d0f0 111.1
-Rh1d0f0 bh1d0 blb1d0f0 111.1
-Xc1d0f0 blr1d0f0 blb1d0f0 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f0 l1d0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.0*v(VDD))'
+Rl1d0f0 l1d0f0 lr1d0f0 111.1
+Rh1d0f0 bh1d0 hr1d0f0 111.1
+Xc1d0f0 lr1d0f0 hr1d0f0 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f0 s1d0f0 0 V='(v(xc1d0f0.q) - v(xc1d0f0.qb))/v(VDD)'
-Bl1d0f1 bl1d0f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.1*v(VDD))'
-Rl1d0f1 bl1d0f1 blr1d0f1 111.1
-Rh1d0f1 bh1d0 blb1d0f1 111.1
-Xc1d0f1 blr1d0f1 blb1d0f1 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f1 l1d0f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.1*v(VDD))'
+Rl1d0f1 l1d0f1 lr1d0f1 111.1
+Rh1d0f1 bh1d0 hr1d0f1 111.1
+Xc1d0f1 lr1d0f1 hr1d0f1 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f1 s1d0f1 0 V='(v(xc1d0f1.q) - v(xc1d0f1.qb))/v(VDD)'
-Bl1d0f2 bl1d0f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.2*v(VDD))'
-Rl1d0f2 bl1d0f2 blr1d0f2 111.1
-Rh1d0f2 bh1d0 blb1d0f2 111.1
-Xc1d0f2 blr1d0f2 blb1d0f2 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f2 l1d0f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.2*v(VDD))'
+Rl1d0f2 l1d0f2 lr1d0f2 111.1
+Rh1d0f2 bh1d0 hr1d0f2 111.1
+Xc1d0f2 lr1d0f2 hr1d0f2 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f2 s1d0f2 0 V='(v(xc1d0f2.q) - v(xc1d0f2.qb))/v(VDD)'
-Bl1d0f3 bl1d0f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.225*v(VDD))'
-Rl1d0f3 bl1d0f3 blr1d0f3 111.1
-Rh1d0f3 bh1d0 blb1d0f3 111.1
-Xc1d0f3 blr1d0f3 blb1d0f3 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f3 l1d0f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.225*v(VDD))'
+Rl1d0f3 l1d0f3 lr1d0f3 111.1
+Rh1d0f3 bh1d0 hr1d0f3 111.1
+Xc1d0f3 lr1d0f3 hr1d0f3 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f3 s1d0f3 0 V='(v(xc1d0f3.q) - v(xc1d0f3.qb))/v(VDD)'
-Bl1d0f4 bl1d0f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.25*v(VDD))'
-Rl1d0f4 bl1d0f4 blr1d0f4 111.1
-Rh1d0f4 bh1d0 blb1d0f4 111.1
-Xc1d0f4 blr1d0f4 blb1d0f4 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f4 l1d0f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.25*v(VDD))'
+Rl1d0f4 l1d0f4 lr1d0f4 111.1
+Rh1d0f4 bh1d0 hr1d0f4 111.1
+Xc1d0f4 lr1d0f4 hr1d0f4 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f4 s1d0f4 0 V='(v(xc1d0f4.q) - v(xc1d0f4.qb))/v(VDD)'
-Bl1d0f5 bl1d0f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.275*v(VDD))'
-Rl1d0f5 bl1d0f5 blr1d0f5 111.1
-Rh1d0f5 bh1d0 blb1d0f5 111.1
-Xc1d0f5 blr1d0f5 blb1d0f5 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f5 l1d0f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.275*v(VDD))'
+Rl1d0f5 l1d0f5 lr1d0f5 111.1
+Rh1d0f5 bh1d0 hr1d0f5 111.1
+Xc1d0f5 lr1d0f5 hr1d0f5 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f5 s1d0f5 0 V='(v(xc1d0f5.q) - v(xc1d0f5.qb))/v(VDD)'
-Bl1d0f6 bl1d0f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.3*v(VDD))'
-Rl1d0f6 bl1d0f6 blr1d0f6 111.1
-Rh1d0f6 bh1d0 blb1d0f6 111.1
-Xc1d0f6 blr1d0f6 blb1d0f6 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f6 l1d0f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.3*v(VDD))'
+Rl1d0f6 l1d0f6 lr1d0f6 111.1
+Rh1d0f6 bh1d0 hr1d0f6 111.1
+Xc1d0f6 lr1d0f6 hr1d0f6 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f6 s1d0f6 0 V='(v(xc1d0f6.q) - v(xc1d0f6.qb))/v(VDD)'
-Bl1d0f7 bl1d0f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.325*v(VDD))'
-Rl1d0f7 bl1d0f7 blr1d0f7 111.1
-Rh1d0f7 bh1d0 blb1d0f7 111.1
-Xc1d0f7 blr1d0f7 blb1d0f7 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f7 l1d0f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.325*v(VDD))'
+Rl1d0f7 l1d0f7 lr1d0f7 111.1
+Rh1d0f7 bh1d0 hr1d0f7 111.1
+Xc1d0f7 lr1d0f7 hr1d0f7 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f7 s1d0f7 0 V='(v(xc1d0f7.q) - v(xc1d0f7.qb))/v(VDD)'
-Bl1d0f8 bl1d0f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.35*v(VDD))'
-Rl1d0f8 bl1d0f8 blr1d0f8 111.1
-Rh1d0f8 bh1d0 blb1d0f8 111.1
-Xc1d0f8 blr1d0f8 blb1d0f8 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f8 l1d0f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.35*v(VDD))'
+Rl1d0f8 l1d0f8 lr1d0f8 111.1
+Rh1d0f8 bh1d0 hr1d0f8 111.1
+Xc1d0f8 lr1d0f8 hr1d0f8 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f8 s1d0f8 0 V='(v(xc1d0f8.q) - v(xc1d0f8.qb))/v(VDD)'
-Bl1d0f9 bl1d0f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.375*v(VDD))'
-Rl1d0f9 bl1d0f9 blr1d0f9 111.1
-Rh1d0f9 bh1d0 blb1d0f9 111.1
-Xc1d0f9 blr1d0f9 blb1d0f9 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f9 l1d0f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.375*v(VDD))'
+Rl1d0f9 l1d0f9 lr1d0f9 111.1
+Rh1d0f9 bh1d0 hr1d0f9 111.1
+Xc1d0f9 lr1d0f9 hr1d0f9 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f9 s1d0f9 0 V='(v(xc1d0f9.q) - v(xc1d0f9.qb))/v(VDD)'
-Bl1d0f10 bl1d0f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.4*v(VDD))'
-Rl1d0f10 bl1d0f10 blr1d0f10 111.1
-Rh1d0f10 bh1d0 blb1d0f10 111.1
-Xc1d0f10 blr1d0f10 blb1d0f10 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f10 l1d0f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.4*v(VDD))'
+Rl1d0f10 l1d0f10 lr1d0f10 111.1
+Rh1d0f10 bh1d0 hr1d0f10 111.1
+Xc1d0f10 lr1d0f10 hr1d0f10 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f10 s1d0f10 0 V='(v(xc1d0f10.q) - v(xc1d0f10.qb))/v(VDD)'
-Bl1d0f11 bl1d0f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.425*v(VDD))'
-Rl1d0f11 bl1d0f11 blr1d0f11 111.1
-Rh1d0f11 bh1d0 blb1d0f11 111.1
-Xc1d0f11 blr1d0f11 blb1d0f11 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f11 l1d0f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.425*v(VDD))'
+Rl1d0f11 l1d0f11 lr1d0f11 111.1
+Rh1d0f11 bh1d0 hr1d0f11 111.1
+Xc1d0f11 lr1d0f11 hr1d0f11 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f11 s1d0f11 0 V='(v(xc1d0f11.q) - v(xc1d0f11.qb))/v(VDD)'
-Bl1d0f12 bl1d0f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.45*v(VDD))'
-Rl1d0f12 bl1d0f12 blr1d0f12 111.1
-Rh1d0f12 bh1d0 blb1d0f12 111.1
-Xc1d0f12 blr1d0f12 blb1d0f12 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f12 l1d0f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.45*v(VDD))'
+Rl1d0f12 l1d0f12 lr1d0f12 111.1
+Rh1d0f12 bh1d0 hr1d0f12 111.1
+Xc1d0f12 lr1d0f12 hr1d0f12 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f12 s1d0f12 0 V='(v(xc1d0f12.q) - v(xc1d0f12.qb))/v(VDD)'
-Bl1d0f13 bl1d0f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.475*v(VDD))'
-Rl1d0f13 bl1d0f13 blr1d0f13 111.1
-Rh1d0f13 bh1d0 blb1d0f13 111.1
-Xc1d0f13 blr1d0f13 blb1d0f13 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f13 l1d0f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.475*v(VDD))'
+Rl1d0f13 l1d0f13 lr1d0f13 111.1
+Rh1d0f13 bh1d0 hr1d0f13 111.1
+Xc1d0f13 lr1d0f13 hr1d0f13 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f13 s1d0f13 0 V='(v(xc1d0f13.q) - v(xc1d0f13.qb))/v(VDD)'
-Bl1d0f14 bl1d0f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.5*v(VDD))'
-Rl1d0f14 bl1d0f14 blr1d0f14 111.1
-Rh1d0f14 bh1d0 blb1d0f14 111.1
-Xc1d0f14 blr1d0f14 blb1d0f14 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f14 l1d0f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.5*v(VDD))'
+Rl1d0f14 l1d0f14 lr1d0f14 111.1
+Rh1d0f14 bh1d0 hr1d0f14 111.1
+Xc1d0f14 lr1d0f14 hr1d0f14 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f14 s1d0f14 0 V='(v(xc1d0f14.q) - v(xc1d0f14.qb))/v(VDD)'
-Bl1d0f15 bl1d0f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.525*v(VDD))'
-Rl1d0f15 bl1d0f15 blr1d0f15 111.1
-Rh1d0f15 bh1d0 blb1d0f15 111.1
-Xc1d0f15 blr1d0f15 blb1d0f15 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f15 l1d0f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.525*v(VDD))'
+Rl1d0f15 l1d0f15 lr1d0f15 111.1
+Rh1d0f15 bh1d0 hr1d0f15 111.1
+Xc1d0f15 lr1d0f15 hr1d0f15 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f15 s1d0f15 0 V='(v(xc1d0f15.q) - v(xc1d0f15.qb))/v(VDD)'
-Bl1d0f16 bl1d0f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.55*v(VDD))'
-Rl1d0f16 bl1d0f16 blr1d0f16 111.1
-Rh1d0f16 bh1d0 blb1d0f16 111.1
-Xc1d0f16 blr1d0f16 blb1d0f16 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f16 l1d0f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.55*v(VDD))'
+Rl1d0f16 l1d0f16 lr1d0f16 111.1
+Rh1d0f16 bh1d0 hr1d0f16 111.1
+Xc1d0f16 lr1d0f16 hr1d0f16 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f16 s1d0f16 0 V='(v(xc1d0f16.q) - v(xc1d0f16.qb))/v(VDD)'
-Bl1d0f17 bl1d0f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.575*v(VDD))'
-Rl1d0f17 bl1d0f17 blr1d0f17 111.1
-Rh1d0f17 bh1d0 blb1d0f17 111.1
-Xc1d0f17 blr1d0f17 blb1d0f17 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f17 l1d0f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.575*v(VDD))'
+Rl1d0f17 l1d0f17 lr1d0f17 111.1
+Rh1d0f17 bh1d0 hr1d0f17 111.1
+Xc1d0f17 lr1d0f17 hr1d0f17 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f17 s1d0f17 0 V='(v(xc1d0f17.q) - v(xc1d0f17.qb))/v(VDD)'
-Bl1d0f18 bl1d0f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.6*v(VDD))'
-Rl1d0f18 bl1d0f18 blr1d0f18 111.1
-Rh1d0f18 bh1d0 blb1d0f18 111.1
-Xc1d0f18 blr1d0f18 blb1d0f18 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f18 l1d0f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.6*v(VDD))'
+Rl1d0f18 l1d0f18 lr1d0f18 111.1
+Rh1d0f18 bh1d0 hr1d0f18 111.1
+Xc1d0f18 lr1d0f18 hr1d0f18 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f18 s1d0f18 0 V='(v(xc1d0f18.q) - v(xc1d0f18.qb))/v(VDD)'
-Bl1d0f19 bl1d0f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.625*v(VDD))'
-Rl1d0f19 bl1d0f19 blr1d0f19 111.1
-Rh1d0f19 bh1d0 blb1d0f19 111.1
-Xc1d0f19 blr1d0f19 blb1d0f19 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f19 l1d0f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.625*v(VDD))'
+Rl1d0f19 l1d0f19 lr1d0f19 111.1
+Rh1d0f19 bh1d0 hr1d0f19 111.1
+Xc1d0f19 lr1d0f19 hr1d0f19 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f19 s1d0f19 0 V='(v(xc1d0f19.q) - v(xc1d0f19.qb))/v(VDD)'
-Bl1d0f20 bl1d0f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.65*v(VDD))'
-Rl1d0f20 bl1d0f20 blr1d0f20 111.1
-Rh1d0f20 bh1d0 blb1d0f20 111.1
-Xc1d0f20 blr1d0f20 blb1d0f20 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
+Bl1d0f20 l1d0f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl19), 0.65*v(VDD))'
+Rl1d0f20 l1d0f20 lr1d0f20 111.1
+Rh1d0f20 bh1d0 hr1d0f20 111.1
+Xc1d0f20 lr1d0f20 hr1d0f20 wlc1d0 wlcb1d0 VDD 0 bitcell_6t_wl2
 Bs1d0f20 s1d0f20 0 V='(v(xc1d0f20.q) - v(xc1d0f20.qb))/v(VDD)'
 * op 1 (row 41) writing 1: bit slice 0, low line xdut.blb3
 Vwin1d1 win1d1 0 PWL(0 0 23n 0 23.1n 1 40.9n 1 41n 0)
 Bwl1d1 wlc1d1 0 V='v(xma41.wl0__t120)*v(win1d1) + v(VDD)*v(pw)'
 Bwlb1d1 wlcb1d1 0 V='v(mfar41)*v(win1d1) + v(VDD)*v(pw)'
 Bh1d1 bh1d1 0 V='(1-v(pb))*v(xdut.bl3)'
-Bl1d1f0 bl1d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.0*v(VDD))'
-Rl1d1f0 bl1d1f0 blr1d1f0 111.1
-Rh1d1f0 bh1d1 blb1d1f0 111.1
-Xc1d1f0 blr1d1f0 blb1d1f0 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f0 l1d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.0*v(VDD))'
+Rl1d1f0 l1d1f0 lr1d1f0 111.1
+Rh1d1f0 bh1d1 hr1d1f0 111.1
+Xc1d1f0 hr1d1f0 lr1d1f0 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f0 s1d1f0 0 V='(v(xc1d1f0.q) - v(xc1d1f0.qb))/v(VDD)'
-Bl1d1f1 bl1d1f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.1*v(VDD))'
-Rl1d1f1 bl1d1f1 blr1d1f1 111.1
-Rh1d1f1 bh1d1 blb1d1f1 111.1
-Xc1d1f1 blr1d1f1 blb1d1f1 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f1 l1d1f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.1*v(VDD))'
+Rl1d1f1 l1d1f1 lr1d1f1 111.1
+Rh1d1f1 bh1d1 hr1d1f1 111.1
+Xc1d1f1 hr1d1f1 lr1d1f1 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f1 s1d1f1 0 V='(v(xc1d1f1.q) - v(xc1d1f1.qb))/v(VDD)'
-Bl1d1f2 bl1d1f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.2*v(VDD))'
-Rl1d1f2 bl1d1f2 blr1d1f2 111.1
-Rh1d1f2 bh1d1 blb1d1f2 111.1
-Xc1d1f2 blr1d1f2 blb1d1f2 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f2 l1d1f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.2*v(VDD))'
+Rl1d1f2 l1d1f2 lr1d1f2 111.1
+Rh1d1f2 bh1d1 hr1d1f2 111.1
+Xc1d1f2 hr1d1f2 lr1d1f2 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f2 s1d1f2 0 V='(v(xc1d1f2.q) - v(xc1d1f2.qb))/v(VDD)'
-Bl1d1f3 bl1d1f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.225*v(VDD))'
-Rl1d1f3 bl1d1f3 blr1d1f3 111.1
-Rh1d1f3 bh1d1 blb1d1f3 111.1
-Xc1d1f3 blr1d1f3 blb1d1f3 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f3 l1d1f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.225*v(VDD))'
+Rl1d1f3 l1d1f3 lr1d1f3 111.1
+Rh1d1f3 bh1d1 hr1d1f3 111.1
+Xc1d1f3 hr1d1f3 lr1d1f3 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f3 s1d1f3 0 V='(v(xc1d1f3.q) - v(xc1d1f3.qb))/v(VDD)'
-Bl1d1f4 bl1d1f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.25*v(VDD))'
-Rl1d1f4 bl1d1f4 blr1d1f4 111.1
-Rh1d1f4 bh1d1 blb1d1f4 111.1
-Xc1d1f4 blr1d1f4 blb1d1f4 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f4 l1d1f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.25*v(VDD))'
+Rl1d1f4 l1d1f4 lr1d1f4 111.1
+Rh1d1f4 bh1d1 hr1d1f4 111.1
+Xc1d1f4 hr1d1f4 lr1d1f4 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f4 s1d1f4 0 V='(v(xc1d1f4.q) - v(xc1d1f4.qb))/v(VDD)'
-Bl1d1f5 bl1d1f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.275*v(VDD))'
-Rl1d1f5 bl1d1f5 blr1d1f5 111.1
-Rh1d1f5 bh1d1 blb1d1f5 111.1
-Xc1d1f5 blr1d1f5 blb1d1f5 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f5 l1d1f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.275*v(VDD))'
+Rl1d1f5 l1d1f5 lr1d1f5 111.1
+Rh1d1f5 bh1d1 hr1d1f5 111.1
+Xc1d1f5 hr1d1f5 lr1d1f5 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f5 s1d1f5 0 V='(v(xc1d1f5.q) - v(xc1d1f5.qb))/v(VDD)'
-Bl1d1f6 bl1d1f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.3*v(VDD))'
-Rl1d1f6 bl1d1f6 blr1d1f6 111.1
-Rh1d1f6 bh1d1 blb1d1f6 111.1
-Xc1d1f6 blr1d1f6 blb1d1f6 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f6 l1d1f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.3*v(VDD))'
+Rl1d1f6 l1d1f6 lr1d1f6 111.1
+Rh1d1f6 bh1d1 hr1d1f6 111.1
+Xc1d1f6 hr1d1f6 lr1d1f6 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f6 s1d1f6 0 V='(v(xc1d1f6.q) - v(xc1d1f6.qb))/v(VDD)'
-Bl1d1f7 bl1d1f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.325*v(VDD))'
-Rl1d1f7 bl1d1f7 blr1d1f7 111.1
-Rh1d1f7 bh1d1 blb1d1f7 111.1
-Xc1d1f7 blr1d1f7 blb1d1f7 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f7 l1d1f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.325*v(VDD))'
+Rl1d1f7 l1d1f7 lr1d1f7 111.1
+Rh1d1f7 bh1d1 hr1d1f7 111.1
+Xc1d1f7 hr1d1f7 lr1d1f7 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f7 s1d1f7 0 V='(v(xc1d1f7.q) - v(xc1d1f7.qb))/v(VDD)'
-Bl1d1f8 bl1d1f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.35*v(VDD))'
-Rl1d1f8 bl1d1f8 blr1d1f8 111.1
-Rh1d1f8 bh1d1 blb1d1f8 111.1
-Xc1d1f8 blr1d1f8 blb1d1f8 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f8 l1d1f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.35*v(VDD))'
+Rl1d1f8 l1d1f8 lr1d1f8 111.1
+Rh1d1f8 bh1d1 hr1d1f8 111.1
+Xc1d1f8 hr1d1f8 lr1d1f8 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f8 s1d1f8 0 V='(v(xc1d1f8.q) - v(xc1d1f8.qb))/v(VDD)'
-Bl1d1f9 bl1d1f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.375*v(VDD))'
-Rl1d1f9 bl1d1f9 blr1d1f9 111.1
-Rh1d1f9 bh1d1 blb1d1f9 111.1
-Xc1d1f9 blr1d1f9 blb1d1f9 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f9 l1d1f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.375*v(VDD))'
+Rl1d1f9 l1d1f9 lr1d1f9 111.1
+Rh1d1f9 bh1d1 hr1d1f9 111.1
+Xc1d1f9 hr1d1f9 lr1d1f9 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f9 s1d1f9 0 V='(v(xc1d1f9.q) - v(xc1d1f9.qb))/v(VDD)'
-Bl1d1f10 bl1d1f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.4*v(VDD))'
-Rl1d1f10 bl1d1f10 blr1d1f10 111.1
-Rh1d1f10 bh1d1 blb1d1f10 111.1
-Xc1d1f10 blr1d1f10 blb1d1f10 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f10 l1d1f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.4*v(VDD))'
+Rl1d1f10 l1d1f10 lr1d1f10 111.1
+Rh1d1f10 bh1d1 hr1d1f10 111.1
+Xc1d1f10 hr1d1f10 lr1d1f10 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f10 s1d1f10 0 V='(v(xc1d1f10.q) - v(xc1d1f10.qb))/v(VDD)'
-Bl1d1f11 bl1d1f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.425*v(VDD))'
-Rl1d1f11 bl1d1f11 blr1d1f11 111.1
-Rh1d1f11 bh1d1 blb1d1f11 111.1
-Xc1d1f11 blr1d1f11 blb1d1f11 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f11 l1d1f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.425*v(VDD))'
+Rl1d1f11 l1d1f11 lr1d1f11 111.1
+Rh1d1f11 bh1d1 hr1d1f11 111.1
+Xc1d1f11 hr1d1f11 lr1d1f11 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f11 s1d1f11 0 V='(v(xc1d1f11.q) - v(xc1d1f11.qb))/v(VDD)'
-Bl1d1f12 bl1d1f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.45*v(VDD))'
-Rl1d1f12 bl1d1f12 blr1d1f12 111.1
-Rh1d1f12 bh1d1 blb1d1f12 111.1
-Xc1d1f12 blr1d1f12 blb1d1f12 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f12 l1d1f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.45*v(VDD))'
+Rl1d1f12 l1d1f12 lr1d1f12 111.1
+Rh1d1f12 bh1d1 hr1d1f12 111.1
+Xc1d1f12 hr1d1f12 lr1d1f12 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f12 s1d1f12 0 V='(v(xc1d1f12.q) - v(xc1d1f12.qb))/v(VDD)'
-Bl1d1f13 bl1d1f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.475*v(VDD))'
-Rl1d1f13 bl1d1f13 blr1d1f13 111.1
-Rh1d1f13 bh1d1 blb1d1f13 111.1
-Xc1d1f13 blr1d1f13 blb1d1f13 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f13 l1d1f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.475*v(VDD))'
+Rl1d1f13 l1d1f13 lr1d1f13 111.1
+Rh1d1f13 bh1d1 hr1d1f13 111.1
+Xc1d1f13 hr1d1f13 lr1d1f13 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f13 s1d1f13 0 V='(v(xc1d1f13.q) - v(xc1d1f13.qb))/v(VDD)'
-Bl1d1f14 bl1d1f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.5*v(VDD))'
-Rl1d1f14 bl1d1f14 blr1d1f14 111.1
-Rh1d1f14 bh1d1 blb1d1f14 111.1
-Xc1d1f14 blr1d1f14 blb1d1f14 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f14 l1d1f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.5*v(VDD))'
+Rl1d1f14 l1d1f14 lr1d1f14 111.1
+Rh1d1f14 bh1d1 hr1d1f14 111.1
+Xc1d1f14 hr1d1f14 lr1d1f14 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f14 s1d1f14 0 V='(v(xc1d1f14.q) - v(xc1d1f14.qb))/v(VDD)'
-Bl1d1f15 bl1d1f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.525*v(VDD))'
-Rl1d1f15 bl1d1f15 blr1d1f15 111.1
-Rh1d1f15 bh1d1 blb1d1f15 111.1
-Xc1d1f15 blr1d1f15 blb1d1f15 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f15 l1d1f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.525*v(VDD))'
+Rl1d1f15 l1d1f15 lr1d1f15 111.1
+Rh1d1f15 bh1d1 hr1d1f15 111.1
+Xc1d1f15 hr1d1f15 lr1d1f15 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f15 s1d1f15 0 V='(v(xc1d1f15.q) - v(xc1d1f15.qb))/v(VDD)'
-Bl1d1f16 bl1d1f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.55*v(VDD))'
-Rl1d1f16 bl1d1f16 blr1d1f16 111.1
-Rh1d1f16 bh1d1 blb1d1f16 111.1
-Xc1d1f16 blr1d1f16 blb1d1f16 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f16 l1d1f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.55*v(VDD))'
+Rl1d1f16 l1d1f16 lr1d1f16 111.1
+Rh1d1f16 bh1d1 hr1d1f16 111.1
+Xc1d1f16 hr1d1f16 lr1d1f16 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f16 s1d1f16 0 V='(v(xc1d1f16.q) - v(xc1d1f16.qb))/v(VDD)'
-Bl1d1f17 bl1d1f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.575*v(VDD))'
-Rl1d1f17 bl1d1f17 blr1d1f17 111.1
-Rh1d1f17 bh1d1 blb1d1f17 111.1
-Xc1d1f17 blr1d1f17 blb1d1f17 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f17 l1d1f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.575*v(VDD))'
+Rl1d1f17 l1d1f17 lr1d1f17 111.1
+Rh1d1f17 bh1d1 hr1d1f17 111.1
+Xc1d1f17 hr1d1f17 lr1d1f17 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f17 s1d1f17 0 V='(v(xc1d1f17.q) - v(xc1d1f17.qb))/v(VDD)'
-Bl1d1f18 bl1d1f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.6*v(VDD))'
-Rl1d1f18 bl1d1f18 blr1d1f18 111.1
-Rh1d1f18 bh1d1 blb1d1f18 111.1
-Xc1d1f18 blr1d1f18 blb1d1f18 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f18 l1d1f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.6*v(VDD))'
+Rl1d1f18 l1d1f18 lr1d1f18 111.1
+Rh1d1f18 bh1d1 hr1d1f18 111.1
+Xc1d1f18 hr1d1f18 lr1d1f18 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f18 s1d1f18 0 V='(v(xc1d1f18.q) - v(xc1d1f18.qb))/v(VDD)'
-Bl1d1f19 bl1d1f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.625*v(VDD))'
-Rl1d1f19 bl1d1f19 blr1d1f19 111.1
-Rh1d1f19 bh1d1 blb1d1f19 111.1
-Xc1d1f19 blr1d1f19 blb1d1f19 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f19 l1d1f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.625*v(VDD))'
+Rl1d1f19 l1d1f19 lr1d1f19 111.1
+Rh1d1f19 bh1d1 hr1d1f19 111.1
+Xc1d1f19 hr1d1f19 lr1d1f19 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f19 s1d1f19 0 V='(v(xc1d1f19.q) - v(xc1d1f19.qb))/v(VDD)'
-Bl1d1f20 bl1d1f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.65*v(VDD))'
-Rl1d1f20 bl1d1f20 blr1d1f20 111.1
-Rh1d1f20 bh1d1 blb1d1f20 111.1
-Xc1d1f20 blr1d1f20 blb1d1f20 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
+Bl1d1f20 l1d1f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb3), 0.65*v(VDD))'
+Rl1d1f20 l1d1f20 lr1d1f20 111.1
+Rh1d1f20 bh1d1 hr1d1f20 111.1
+Xc1d1f20 hr1d1f20 lr1d1f20 wlc1d1 wlcb1d1 VDD 0 bitcell_6t_wl2
 Bs1d1f20 s1d1f20 0 V='(v(xc1d1f20.q) - v(xc1d1f20.qb))/v(VDD)'
 * op 2 (row 15) writing 0: bit slice 0, low line xdut.bl0
 Vwin2d0 win2d0 0 PWL(0 0 41n 0 41.1n 1 58.9n 1 59n 0)
 Bwl2d0 wlc2d0 0 V='v(xma15.wl0__t120)*v(win2d0) + v(VDD)*v(pw)'
 Bwlb2d0 wlcb2d0 0 V='v(mfar15)*v(win2d0) + v(VDD)*v(pw)'
 Bh2d0 bh2d0 0 V='(1-v(pb))*v(xdut.blb0)'
-Bl2d0f0 bl2d0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.0*v(VDD))'
-Rl2d0f0 bl2d0f0 blr2d0f0 111.1
-Rh2d0f0 bh2d0 blb2d0f0 111.1
-Xc2d0f0 blr2d0f0 blb2d0f0 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f0 l2d0f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.0*v(VDD))'
+Rl2d0f0 l2d0f0 lr2d0f0 111.1
+Rh2d0f0 bh2d0 hr2d0f0 111.1
+Xc2d0f0 lr2d0f0 hr2d0f0 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f0 s2d0f0 0 V='(v(xc2d0f0.q) - v(xc2d0f0.qb))/v(VDD)'
-Bl2d0f1 bl2d0f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.1*v(VDD))'
-Rl2d0f1 bl2d0f1 blr2d0f1 111.1
-Rh2d0f1 bh2d0 blb2d0f1 111.1
-Xc2d0f1 blr2d0f1 blb2d0f1 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f1 l2d0f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.1*v(VDD))'
+Rl2d0f1 l2d0f1 lr2d0f1 111.1
+Rh2d0f1 bh2d0 hr2d0f1 111.1
+Xc2d0f1 lr2d0f1 hr2d0f1 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f1 s2d0f1 0 V='(v(xc2d0f1.q) - v(xc2d0f1.qb))/v(VDD)'
-Bl2d0f2 bl2d0f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.2*v(VDD))'
-Rl2d0f2 bl2d0f2 blr2d0f2 111.1
-Rh2d0f2 bh2d0 blb2d0f2 111.1
-Xc2d0f2 blr2d0f2 blb2d0f2 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f2 l2d0f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.2*v(VDD))'
+Rl2d0f2 l2d0f2 lr2d0f2 111.1
+Rh2d0f2 bh2d0 hr2d0f2 111.1
+Xc2d0f2 lr2d0f2 hr2d0f2 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f2 s2d0f2 0 V='(v(xc2d0f2.q) - v(xc2d0f2.qb))/v(VDD)'
-Bl2d0f3 bl2d0f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.225*v(VDD))'
-Rl2d0f3 bl2d0f3 blr2d0f3 111.1
-Rh2d0f3 bh2d0 blb2d0f3 111.1
-Xc2d0f3 blr2d0f3 blb2d0f3 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f3 l2d0f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.225*v(VDD))'
+Rl2d0f3 l2d0f3 lr2d0f3 111.1
+Rh2d0f3 bh2d0 hr2d0f3 111.1
+Xc2d0f3 lr2d0f3 hr2d0f3 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f3 s2d0f3 0 V='(v(xc2d0f3.q) - v(xc2d0f3.qb))/v(VDD)'
-Bl2d0f4 bl2d0f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.25*v(VDD))'
-Rl2d0f4 bl2d0f4 blr2d0f4 111.1
-Rh2d0f4 bh2d0 blb2d0f4 111.1
-Xc2d0f4 blr2d0f4 blb2d0f4 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f4 l2d0f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.25*v(VDD))'
+Rl2d0f4 l2d0f4 lr2d0f4 111.1
+Rh2d0f4 bh2d0 hr2d0f4 111.1
+Xc2d0f4 lr2d0f4 hr2d0f4 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f4 s2d0f4 0 V='(v(xc2d0f4.q) - v(xc2d0f4.qb))/v(VDD)'
-Bl2d0f5 bl2d0f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.275*v(VDD))'
-Rl2d0f5 bl2d0f5 blr2d0f5 111.1
-Rh2d0f5 bh2d0 blb2d0f5 111.1
-Xc2d0f5 blr2d0f5 blb2d0f5 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f5 l2d0f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.275*v(VDD))'
+Rl2d0f5 l2d0f5 lr2d0f5 111.1
+Rh2d0f5 bh2d0 hr2d0f5 111.1
+Xc2d0f5 lr2d0f5 hr2d0f5 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f5 s2d0f5 0 V='(v(xc2d0f5.q) - v(xc2d0f5.qb))/v(VDD)'
-Bl2d0f6 bl2d0f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.3*v(VDD))'
-Rl2d0f6 bl2d0f6 blr2d0f6 111.1
-Rh2d0f6 bh2d0 blb2d0f6 111.1
-Xc2d0f6 blr2d0f6 blb2d0f6 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f6 l2d0f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.3*v(VDD))'
+Rl2d0f6 l2d0f6 lr2d0f6 111.1
+Rh2d0f6 bh2d0 hr2d0f6 111.1
+Xc2d0f6 lr2d0f6 hr2d0f6 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f6 s2d0f6 0 V='(v(xc2d0f6.q) - v(xc2d0f6.qb))/v(VDD)'
-Bl2d0f7 bl2d0f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.325*v(VDD))'
-Rl2d0f7 bl2d0f7 blr2d0f7 111.1
-Rh2d0f7 bh2d0 blb2d0f7 111.1
-Xc2d0f7 blr2d0f7 blb2d0f7 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f7 l2d0f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.325*v(VDD))'
+Rl2d0f7 l2d0f7 lr2d0f7 111.1
+Rh2d0f7 bh2d0 hr2d0f7 111.1
+Xc2d0f7 lr2d0f7 hr2d0f7 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f7 s2d0f7 0 V='(v(xc2d0f7.q) - v(xc2d0f7.qb))/v(VDD)'
-Bl2d0f8 bl2d0f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.35*v(VDD))'
-Rl2d0f8 bl2d0f8 blr2d0f8 111.1
-Rh2d0f8 bh2d0 blb2d0f8 111.1
-Xc2d0f8 blr2d0f8 blb2d0f8 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f8 l2d0f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.35*v(VDD))'
+Rl2d0f8 l2d0f8 lr2d0f8 111.1
+Rh2d0f8 bh2d0 hr2d0f8 111.1
+Xc2d0f8 lr2d0f8 hr2d0f8 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f8 s2d0f8 0 V='(v(xc2d0f8.q) - v(xc2d0f8.qb))/v(VDD)'
-Bl2d0f9 bl2d0f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.375*v(VDD))'
-Rl2d0f9 bl2d0f9 blr2d0f9 111.1
-Rh2d0f9 bh2d0 blb2d0f9 111.1
-Xc2d0f9 blr2d0f9 blb2d0f9 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f9 l2d0f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.375*v(VDD))'
+Rl2d0f9 l2d0f9 lr2d0f9 111.1
+Rh2d0f9 bh2d0 hr2d0f9 111.1
+Xc2d0f9 lr2d0f9 hr2d0f9 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f9 s2d0f9 0 V='(v(xc2d0f9.q) - v(xc2d0f9.qb))/v(VDD)'
-Bl2d0f10 bl2d0f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.4*v(VDD))'
-Rl2d0f10 bl2d0f10 blr2d0f10 111.1
-Rh2d0f10 bh2d0 blb2d0f10 111.1
-Xc2d0f10 blr2d0f10 blb2d0f10 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f10 l2d0f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.4*v(VDD))'
+Rl2d0f10 l2d0f10 lr2d0f10 111.1
+Rh2d0f10 bh2d0 hr2d0f10 111.1
+Xc2d0f10 lr2d0f10 hr2d0f10 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f10 s2d0f10 0 V='(v(xc2d0f10.q) - v(xc2d0f10.qb))/v(VDD)'
-Bl2d0f11 bl2d0f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.425*v(VDD))'
-Rl2d0f11 bl2d0f11 blr2d0f11 111.1
-Rh2d0f11 bh2d0 blb2d0f11 111.1
-Xc2d0f11 blr2d0f11 blb2d0f11 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f11 l2d0f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.425*v(VDD))'
+Rl2d0f11 l2d0f11 lr2d0f11 111.1
+Rh2d0f11 bh2d0 hr2d0f11 111.1
+Xc2d0f11 lr2d0f11 hr2d0f11 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f11 s2d0f11 0 V='(v(xc2d0f11.q) - v(xc2d0f11.qb))/v(VDD)'
-Bl2d0f12 bl2d0f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.45*v(VDD))'
-Rl2d0f12 bl2d0f12 blr2d0f12 111.1
-Rh2d0f12 bh2d0 blb2d0f12 111.1
-Xc2d0f12 blr2d0f12 blb2d0f12 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f12 l2d0f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.45*v(VDD))'
+Rl2d0f12 l2d0f12 lr2d0f12 111.1
+Rh2d0f12 bh2d0 hr2d0f12 111.1
+Xc2d0f12 lr2d0f12 hr2d0f12 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f12 s2d0f12 0 V='(v(xc2d0f12.q) - v(xc2d0f12.qb))/v(VDD)'
-Bl2d0f13 bl2d0f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.475*v(VDD))'
-Rl2d0f13 bl2d0f13 blr2d0f13 111.1
-Rh2d0f13 bh2d0 blb2d0f13 111.1
-Xc2d0f13 blr2d0f13 blb2d0f13 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f13 l2d0f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.475*v(VDD))'
+Rl2d0f13 l2d0f13 lr2d0f13 111.1
+Rh2d0f13 bh2d0 hr2d0f13 111.1
+Xc2d0f13 lr2d0f13 hr2d0f13 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f13 s2d0f13 0 V='(v(xc2d0f13.q) - v(xc2d0f13.qb))/v(VDD)'
-Bl2d0f14 bl2d0f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.5*v(VDD))'
-Rl2d0f14 bl2d0f14 blr2d0f14 111.1
-Rh2d0f14 bh2d0 blb2d0f14 111.1
-Xc2d0f14 blr2d0f14 blb2d0f14 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f14 l2d0f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.5*v(VDD))'
+Rl2d0f14 l2d0f14 lr2d0f14 111.1
+Rh2d0f14 bh2d0 hr2d0f14 111.1
+Xc2d0f14 lr2d0f14 hr2d0f14 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f14 s2d0f14 0 V='(v(xc2d0f14.q) - v(xc2d0f14.qb))/v(VDD)'
-Bl2d0f15 bl2d0f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.525*v(VDD))'
-Rl2d0f15 bl2d0f15 blr2d0f15 111.1
-Rh2d0f15 bh2d0 blb2d0f15 111.1
-Xc2d0f15 blr2d0f15 blb2d0f15 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f15 l2d0f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.525*v(VDD))'
+Rl2d0f15 l2d0f15 lr2d0f15 111.1
+Rh2d0f15 bh2d0 hr2d0f15 111.1
+Xc2d0f15 lr2d0f15 hr2d0f15 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f15 s2d0f15 0 V='(v(xc2d0f15.q) - v(xc2d0f15.qb))/v(VDD)'
-Bl2d0f16 bl2d0f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.55*v(VDD))'
-Rl2d0f16 bl2d0f16 blr2d0f16 111.1
-Rh2d0f16 bh2d0 blb2d0f16 111.1
-Xc2d0f16 blr2d0f16 blb2d0f16 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f16 l2d0f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.55*v(VDD))'
+Rl2d0f16 l2d0f16 lr2d0f16 111.1
+Rh2d0f16 bh2d0 hr2d0f16 111.1
+Xc2d0f16 lr2d0f16 hr2d0f16 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f16 s2d0f16 0 V='(v(xc2d0f16.q) - v(xc2d0f16.qb))/v(VDD)'
-Bl2d0f17 bl2d0f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.575*v(VDD))'
-Rl2d0f17 bl2d0f17 blr2d0f17 111.1
-Rh2d0f17 bh2d0 blb2d0f17 111.1
-Xc2d0f17 blr2d0f17 blb2d0f17 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f17 l2d0f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.575*v(VDD))'
+Rl2d0f17 l2d0f17 lr2d0f17 111.1
+Rh2d0f17 bh2d0 hr2d0f17 111.1
+Xc2d0f17 lr2d0f17 hr2d0f17 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f17 s2d0f17 0 V='(v(xc2d0f17.q) - v(xc2d0f17.qb))/v(VDD)'
-Bl2d0f18 bl2d0f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.6*v(VDD))'
-Rl2d0f18 bl2d0f18 blr2d0f18 111.1
-Rh2d0f18 bh2d0 blb2d0f18 111.1
-Xc2d0f18 blr2d0f18 blb2d0f18 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f18 l2d0f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.6*v(VDD))'
+Rl2d0f18 l2d0f18 lr2d0f18 111.1
+Rh2d0f18 bh2d0 hr2d0f18 111.1
+Xc2d0f18 lr2d0f18 hr2d0f18 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f18 s2d0f18 0 V='(v(xc2d0f18.q) - v(xc2d0f18.qb))/v(VDD)'
-Bl2d0f19 bl2d0f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.625*v(VDD))'
-Rl2d0f19 bl2d0f19 blr2d0f19 111.1
-Rh2d0f19 bh2d0 blb2d0f19 111.1
-Xc2d0f19 blr2d0f19 blb2d0f19 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f19 l2d0f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.625*v(VDD))'
+Rl2d0f19 l2d0f19 lr2d0f19 111.1
+Rh2d0f19 bh2d0 hr2d0f19 111.1
+Xc2d0f19 lr2d0f19 hr2d0f19 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f19 s2d0f19 0 V='(v(xc2d0f19.q) - v(xc2d0f19.qb))/v(VDD)'
-Bl2d0f20 bl2d0f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.65*v(VDD))'
-Rl2d0f20 bl2d0f20 blr2d0f20 111.1
-Rh2d0f20 bh2d0 blb2d0f20 111.1
-Xc2d0f20 blr2d0f20 blb2d0f20 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
+Bl2d0f20 l2d0f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.bl0), 0.65*v(VDD))'
+Rl2d0f20 l2d0f20 lr2d0f20 111.1
+Rh2d0f20 bh2d0 hr2d0f20 111.1
+Xc2d0f20 lr2d0f20 hr2d0f20 wlc2d0 wlcb2d0 VDD 0 bitcell_6t_wl2
 Bs2d0f20 s2d0f20 0 V='(v(xc2d0f20.q) - v(xc2d0f20.qb))/v(VDD)'
 * op 2 (row 15) writing 1: bit slice 3, low line xdut.blb12
 Vwin2d1 win2d1 0 PWL(0 0 41n 0 41.1n 1 58.9n 1 59n 0)
 Bwl2d1 wlc2d1 0 V='v(xma15.wl0__t120)*v(win2d1) + v(VDD)*v(pw)'
 Bwlb2d1 wlcb2d1 0 V='v(mfar15)*v(win2d1) + v(VDD)*v(pw)'
 Bh2d1 bh2d1 0 V='(1-v(pb))*v(xdut.bl12)'
-Bl2d1f0 bl2d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.0*v(VDD))'
-Rl2d1f0 bl2d1f0 blr2d1f0 111.1
-Rh2d1f0 bh2d1 blb2d1f0 111.1
-Xc2d1f0 blr2d1f0 blb2d1f0 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f0 l2d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.0*v(VDD))'
+Rl2d1f0 l2d1f0 lr2d1f0 111.1
+Rh2d1f0 bh2d1 hr2d1f0 111.1
+Xc2d1f0 hr2d1f0 lr2d1f0 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f0 s2d1f0 0 V='(v(xc2d1f0.q) - v(xc2d1f0.qb))/v(VDD)'
-Bl2d1f1 bl2d1f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.1*v(VDD))'
-Rl2d1f1 bl2d1f1 blr2d1f1 111.1
-Rh2d1f1 bh2d1 blb2d1f1 111.1
-Xc2d1f1 blr2d1f1 blb2d1f1 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f1 l2d1f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.1*v(VDD))'
+Rl2d1f1 l2d1f1 lr2d1f1 111.1
+Rh2d1f1 bh2d1 hr2d1f1 111.1
+Xc2d1f1 hr2d1f1 lr2d1f1 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f1 s2d1f1 0 V='(v(xc2d1f1.q) - v(xc2d1f1.qb))/v(VDD)'
-Bl2d1f2 bl2d1f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.2*v(VDD))'
-Rl2d1f2 bl2d1f2 blr2d1f2 111.1
-Rh2d1f2 bh2d1 blb2d1f2 111.1
-Xc2d1f2 blr2d1f2 blb2d1f2 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f2 l2d1f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.2*v(VDD))'
+Rl2d1f2 l2d1f2 lr2d1f2 111.1
+Rh2d1f2 bh2d1 hr2d1f2 111.1
+Xc2d1f2 hr2d1f2 lr2d1f2 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f2 s2d1f2 0 V='(v(xc2d1f2.q) - v(xc2d1f2.qb))/v(VDD)'
-Bl2d1f3 bl2d1f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.225*v(VDD))'
-Rl2d1f3 bl2d1f3 blr2d1f3 111.1
-Rh2d1f3 bh2d1 blb2d1f3 111.1
-Xc2d1f3 blr2d1f3 blb2d1f3 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f3 l2d1f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.225*v(VDD))'
+Rl2d1f3 l2d1f3 lr2d1f3 111.1
+Rh2d1f3 bh2d1 hr2d1f3 111.1
+Xc2d1f3 hr2d1f3 lr2d1f3 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f3 s2d1f3 0 V='(v(xc2d1f3.q) - v(xc2d1f3.qb))/v(VDD)'
-Bl2d1f4 bl2d1f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.25*v(VDD))'
-Rl2d1f4 bl2d1f4 blr2d1f4 111.1
-Rh2d1f4 bh2d1 blb2d1f4 111.1
-Xc2d1f4 blr2d1f4 blb2d1f4 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f4 l2d1f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.25*v(VDD))'
+Rl2d1f4 l2d1f4 lr2d1f4 111.1
+Rh2d1f4 bh2d1 hr2d1f4 111.1
+Xc2d1f4 hr2d1f4 lr2d1f4 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f4 s2d1f4 0 V='(v(xc2d1f4.q) - v(xc2d1f4.qb))/v(VDD)'
-Bl2d1f5 bl2d1f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.275*v(VDD))'
-Rl2d1f5 bl2d1f5 blr2d1f5 111.1
-Rh2d1f5 bh2d1 blb2d1f5 111.1
-Xc2d1f5 blr2d1f5 blb2d1f5 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f5 l2d1f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.275*v(VDD))'
+Rl2d1f5 l2d1f5 lr2d1f5 111.1
+Rh2d1f5 bh2d1 hr2d1f5 111.1
+Xc2d1f5 hr2d1f5 lr2d1f5 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f5 s2d1f5 0 V='(v(xc2d1f5.q) - v(xc2d1f5.qb))/v(VDD)'
-Bl2d1f6 bl2d1f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.3*v(VDD))'
-Rl2d1f6 bl2d1f6 blr2d1f6 111.1
-Rh2d1f6 bh2d1 blb2d1f6 111.1
-Xc2d1f6 blr2d1f6 blb2d1f6 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f6 l2d1f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.3*v(VDD))'
+Rl2d1f6 l2d1f6 lr2d1f6 111.1
+Rh2d1f6 bh2d1 hr2d1f6 111.1
+Xc2d1f6 hr2d1f6 lr2d1f6 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f6 s2d1f6 0 V='(v(xc2d1f6.q) - v(xc2d1f6.qb))/v(VDD)'
-Bl2d1f7 bl2d1f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.325*v(VDD))'
-Rl2d1f7 bl2d1f7 blr2d1f7 111.1
-Rh2d1f7 bh2d1 blb2d1f7 111.1
-Xc2d1f7 blr2d1f7 blb2d1f7 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f7 l2d1f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.325*v(VDD))'
+Rl2d1f7 l2d1f7 lr2d1f7 111.1
+Rh2d1f7 bh2d1 hr2d1f7 111.1
+Xc2d1f7 hr2d1f7 lr2d1f7 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f7 s2d1f7 0 V='(v(xc2d1f7.q) - v(xc2d1f7.qb))/v(VDD)'
-Bl2d1f8 bl2d1f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.35*v(VDD))'
-Rl2d1f8 bl2d1f8 blr2d1f8 111.1
-Rh2d1f8 bh2d1 blb2d1f8 111.1
-Xc2d1f8 blr2d1f8 blb2d1f8 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f8 l2d1f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.35*v(VDD))'
+Rl2d1f8 l2d1f8 lr2d1f8 111.1
+Rh2d1f8 bh2d1 hr2d1f8 111.1
+Xc2d1f8 hr2d1f8 lr2d1f8 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f8 s2d1f8 0 V='(v(xc2d1f8.q) - v(xc2d1f8.qb))/v(VDD)'
-Bl2d1f9 bl2d1f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.375*v(VDD))'
-Rl2d1f9 bl2d1f9 blr2d1f9 111.1
-Rh2d1f9 bh2d1 blb2d1f9 111.1
-Xc2d1f9 blr2d1f9 blb2d1f9 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f9 l2d1f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.375*v(VDD))'
+Rl2d1f9 l2d1f9 lr2d1f9 111.1
+Rh2d1f9 bh2d1 hr2d1f9 111.1
+Xc2d1f9 hr2d1f9 lr2d1f9 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f9 s2d1f9 0 V='(v(xc2d1f9.q) - v(xc2d1f9.qb))/v(VDD)'
-Bl2d1f10 bl2d1f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.4*v(VDD))'
-Rl2d1f10 bl2d1f10 blr2d1f10 111.1
-Rh2d1f10 bh2d1 blb2d1f10 111.1
-Xc2d1f10 blr2d1f10 blb2d1f10 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f10 l2d1f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.4*v(VDD))'
+Rl2d1f10 l2d1f10 lr2d1f10 111.1
+Rh2d1f10 bh2d1 hr2d1f10 111.1
+Xc2d1f10 hr2d1f10 lr2d1f10 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f10 s2d1f10 0 V='(v(xc2d1f10.q) - v(xc2d1f10.qb))/v(VDD)'
-Bl2d1f11 bl2d1f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.425*v(VDD))'
-Rl2d1f11 bl2d1f11 blr2d1f11 111.1
-Rh2d1f11 bh2d1 blb2d1f11 111.1
-Xc2d1f11 blr2d1f11 blb2d1f11 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f11 l2d1f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.425*v(VDD))'
+Rl2d1f11 l2d1f11 lr2d1f11 111.1
+Rh2d1f11 bh2d1 hr2d1f11 111.1
+Xc2d1f11 hr2d1f11 lr2d1f11 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f11 s2d1f11 0 V='(v(xc2d1f11.q) - v(xc2d1f11.qb))/v(VDD)'
-Bl2d1f12 bl2d1f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.45*v(VDD))'
-Rl2d1f12 bl2d1f12 blr2d1f12 111.1
-Rh2d1f12 bh2d1 blb2d1f12 111.1
-Xc2d1f12 blr2d1f12 blb2d1f12 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f12 l2d1f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.45*v(VDD))'
+Rl2d1f12 l2d1f12 lr2d1f12 111.1
+Rh2d1f12 bh2d1 hr2d1f12 111.1
+Xc2d1f12 hr2d1f12 lr2d1f12 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f12 s2d1f12 0 V='(v(xc2d1f12.q) - v(xc2d1f12.qb))/v(VDD)'
-Bl2d1f13 bl2d1f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.475*v(VDD))'
-Rl2d1f13 bl2d1f13 blr2d1f13 111.1
-Rh2d1f13 bh2d1 blb2d1f13 111.1
-Xc2d1f13 blr2d1f13 blb2d1f13 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f13 l2d1f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.475*v(VDD))'
+Rl2d1f13 l2d1f13 lr2d1f13 111.1
+Rh2d1f13 bh2d1 hr2d1f13 111.1
+Xc2d1f13 hr2d1f13 lr2d1f13 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f13 s2d1f13 0 V='(v(xc2d1f13.q) - v(xc2d1f13.qb))/v(VDD)'
-Bl2d1f14 bl2d1f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.5*v(VDD))'
-Rl2d1f14 bl2d1f14 blr2d1f14 111.1
-Rh2d1f14 bh2d1 blb2d1f14 111.1
-Xc2d1f14 blr2d1f14 blb2d1f14 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f14 l2d1f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.5*v(VDD))'
+Rl2d1f14 l2d1f14 lr2d1f14 111.1
+Rh2d1f14 bh2d1 hr2d1f14 111.1
+Xc2d1f14 hr2d1f14 lr2d1f14 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f14 s2d1f14 0 V='(v(xc2d1f14.q) - v(xc2d1f14.qb))/v(VDD)'
-Bl2d1f15 bl2d1f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.525*v(VDD))'
-Rl2d1f15 bl2d1f15 blr2d1f15 111.1
-Rh2d1f15 bh2d1 blb2d1f15 111.1
-Xc2d1f15 blr2d1f15 blb2d1f15 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f15 l2d1f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.525*v(VDD))'
+Rl2d1f15 l2d1f15 lr2d1f15 111.1
+Rh2d1f15 bh2d1 hr2d1f15 111.1
+Xc2d1f15 hr2d1f15 lr2d1f15 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f15 s2d1f15 0 V='(v(xc2d1f15.q) - v(xc2d1f15.qb))/v(VDD)'
-Bl2d1f16 bl2d1f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.55*v(VDD))'
-Rl2d1f16 bl2d1f16 blr2d1f16 111.1
-Rh2d1f16 bh2d1 blb2d1f16 111.1
-Xc2d1f16 blr2d1f16 blb2d1f16 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f16 l2d1f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.55*v(VDD))'
+Rl2d1f16 l2d1f16 lr2d1f16 111.1
+Rh2d1f16 bh2d1 hr2d1f16 111.1
+Xc2d1f16 hr2d1f16 lr2d1f16 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f16 s2d1f16 0 V='(v(xc2d1f16.q) - v(xc2d1f16.qb))/v(VDD)'
-Bl2d1f17 bl2d1f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.575*v(VDD))'
-Rl2d1f17 bl2d1f17 blr2d1f17 111.1
-Rh2d1f17 bh2d1 blb2d1f17 111.1
-Xc2d1f17 blr2d1f17 blb2d1f17 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f17 l2d1f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.575*v(VDD))'
+Rl2d1f17 l2d1f17 lr2d1f17 111.1
+Rh2d1f17 bh2d1 hr2d1f17 111.1
+Xc2d1f17 hr2d1f17 lr2d1f17 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f17 s2d1f17 0 V='(v(xc2d1f17.q) - v(xc2d1f17.qb))/v(VDD)'
-Bl2d1f18 bl2d1f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.6*v(VDD))'
-Rl2d1f18 bl2d1f18 blr2d1f18 111.1
-Rh2d1f18 bh2d1 blb2d1f18 111.1
-Xc2d1f18 blr2d1f18 blb2d1f18 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f18 l2d1f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.6*v(VDD))'
+Rl2d1f18 l2d1f18 lr2d1f18 111.1
+Rh2d1f18 bh2d1 hr2d1f18 111.1
+Xc2d1f18 hr2d1f18 lr2d1f18 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f18 s2d1f18 0 V='(v(xc2d1f18.q) - v(xc2d1f18.qb))/v(VDD)'
-Bl2d1f19 bl2d1f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.625*v(VDD))'
-Rl2d1f19 bl2d1f19 blr2d1f19 111.1
-Rh2d1f19 bh2d1 blb2d1f19 111.1
-Xc2d1f19 blr2d1f19 blb2d1f19 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f19 l2d1f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.625*v(VDD))'
+Rl2d1f19 l2d1f19 lr2d1f19 111.1
+Rh2d1f19 bh2d1 hr2d1f19 111.1
+Xc2d1f19 hr2d1f19 lr2d1f19 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f19 s2d1f19 0 V='(v(xc2d1f19.q) - v(xc2d1f19.qb))/v(VDD)'
-Bl2d1f20 bl2d1f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.65*v(VDD))'
-Rl2d1f20 bl2d1f20 blr2d1f20 111.1
-Rh2d1f20 bh2d1 blb2d1f20 111.1
-Xc2d1f20 blr2d1f20 blb2d1f20 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
+Bl2d1f20 l2d1f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb12), 0.65*v(VDD))'
+Rl2d1f20 l2d1f20 lr2d1f20 111.1
+Rh2d1f20 bh2d1 hr2d1f20 111.1
+Xc2d1f20 hr2d1f20 lr2d1f20 wlc2d1 wlcb2d1 VDD 0 bitcell_6t_wl2
 Bs2d1f20 s2d1f20 0 V='(v(xc2d1f20.q) - v(xc2d1f20.qb))/v(VDD)'
 * op 5 (row 41) writing 1: bit slice 16, low line xdut.blb67
 Vwin5d1 win5d1 0 PWL(0 0 95n 0 95.1n 1 112.9n 1 113n 0)
 Bwl5d1 wlc5d1 0 V='v(xma41.wl0__t120)*v(win5d1) + v(VDD)*v(pw)'
 Bwlb5d1 wlcb5d1 0 V='v(mfar41)*v(win5d1) + v(VDD)*v(pw)'
 Bh5d1 bh5d1 0 V='(1-v(pb))*v(xdut.bl67)'
-Bl5d1f0 bl5d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.0*v(VDD))'
-Rl5d1f0 bl5d1f0 blr5d1f0 111.1
-Rh5d1f0 bh5d1 blb5d1f0 111.1
-Xc5d1f0 blr5d1f0 blb5d1f0 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f0 l5d1f0 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.0*v(VDD))'
+Rl5d1f0 l5d1f0 lr5d1f0 111.1
+Rh5d1f0 bh5d1 hr5d1f0 111.1
+Xc5d1f0 hr5d1f0 lr5d1f0 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f0 s5d1f0 0 V='(v(xc5d1f0.q) - v(xc5d1f0.qb))/v(VDD)'
-Bl5d1f1 bl5d1f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.1*v(VDD))'
-Rl5d1f1 bl5d1f1 blr5d1f1 111.1
-Rh5d1f1 bh5d1 blb5d1f1 111.1
-Xc5d1f1 blr5d1f1 blb5d1f1 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f1 l5d1f1 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.1*v(VDD))'
+Rl5d1f1 l5d1f1 lr5d1f1 111.1
+Rh5d1f1 bh5d1 hr5d1f1 111.1
+Xc5d1f1 hr5d1f1 lr5d1f1 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f1 s5d1f1 0 V='(v(xc5d1f1.q) - v(xc5d1f1.qb))/v(VDD)'
-Bl5d1f2 bl5d1f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.2*v(VDD))'
-Rl5d1f2 bl5d1f2 blr5d1f2 111.1
-Rh5d1f2 bh5d1 blb5d1f2 111.1
-Xc5d1f2 blr5d1f2 blb5d1f2 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f2 l5d1f2 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.2*v(VDD))'
+Rl5d1f2 l5d1f2 lr5d1f2 111.1
+Rh5d1f2 bh5d1 hr5d1f2 111.1
+Xc5d1f2 hr5d1f2 lr5d1f2 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f2 s5d1f2 0 V='(v(xc5d1f2.q) - v(xc5d1f2.qb))/v(VDD)'
-Bl5d1f3 bl5d1f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.225*v(VDD))'
-Rl5d1f3 bl5d1f3 blr5d1f3 111.1
-Rh5d1f3 bh5d1 blb5d1f3 111.1
-Xc5d1f3 blr5d1f3 blb5d1f3 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f3 l5d1f3 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.225*v(VDD))'
+Rl5d1f3 l5d1f3 lr5d1f3 111.1
+Rh5d1f3 bh5d1 hr5d1f3 111.1
+Xc5d1f3 hr5d1f3 lr5d1f3 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f3 s5d1f3 0 V='(v(xc5d1f3.q) - v(xc5d1f3.qb))/v(VDD)'
-Bl5d1f4 bl5d1f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.25*v(VDD))'
-Rl5d1f4 bl5d1f4 blr5d1f4 111.1
-Rh5d1f4 bh5d1 blb5d1f4 111.1
-Xc5d1f4 blr5d1f4 blb5d1f4 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f4 l5d1f4 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.25*v(VDD))'
+Rl5d1f4 l5d1f4 lr5d1f4 111.1
+Rh5d1f4 bh5d1 hr5d1f4 111.1
+Xc5d1f4 hr5d1f4 lr5d1f4 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f4 s5d1f4 0 V='(v(xc5d1f4.q) - v(xc5d1f4.qb))/v(VDD)'
-Bl5d1f5 bl5d1f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.275*v(VDD))'
-Rl5d1f5 bl5d1f5 blr5d1f5 111.1
-Rh5d1f5 bh5d1 blb5d1f5 111.1
-Xc5d1f5 blr5d1f5 blb5d1f5 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f5 l5d1f5 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.275*v(VDD))'
+Rl5d1f5 l5d1f5 lr5d1f5 111.1
+Rh5d1f5 bh5d1 hr5d1f5 111.1
+Xc5d1f5 hr5d1f5 lr5d1f5 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f5 s5d1f5 0 V='(v(xc5d1f5.q) - v(xc5d1f5.qb))/v(VDD)'
-Bl5d1f6 bl5d1f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.3*v(VDD))'
-Rl5d1f6 bl5d1f6 blr5d1f6 111.1
-Rh5d1f6 bh5d1 blb5d1f6 111.1
-Xc5d1f6 blr5d1f6 blb5d1f6 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f6 l5d1f6 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.3*v(VDD))'
+Rl5d1f6 l5d1f6 lr5d1f6 111.1
+Rh5d1f6 bh5d1 hr5d1f6 111.1
+Xc5d1f6 hr5d1f6 lr5d1f6 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f6 s5d1f6 0 V='(v(xc5d1f6.q) - v(xc5d1f6.qb))/v(VDD)'
-Bl5d1f7 bl5d1f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.325*v(VDD))'
-Rl5d1f7 bl5d1f7 blr5d1f7 111.1
-Rh5d1f7 bh5d1 blb5d1f7 111.1
-Xc5d1f7 blr5d1f7 blb5d1f7 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f7 l5d1f7 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.325*v(VDD))'
+Rl5d1f7 l5d1f7 lr5d1f7 111.1
+Rh5d1f7 bh5d1 hr5d1f7 111.1
+Xc5d1f7 hr5d1f7 lr5d1f7 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f7 s5d1f7 0 V='(v(xc5d1f7.q) - v(xc5d1f7.qb))/v(VDD)'
-Bl5d1f8 bl5d1f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.35*v(VDD))'
-Rl5d1f8 bl5d1f8 blr5d1f8 111.1
-Rh5d1f8 bh5d1 blb5d1f8 111.1
-Xc5d1f8 blr5d1f8 blb5d1f8 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f8 l5d1f8 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.35*v(VDD))'
+Rl5d1f8 l5d1f8 lr5d1f8 111.1
+Rh5d1f8 bh5d1 hr5d1f8 111.1
+Xc5d1f8 hr5d1f8 lr5d1f8 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f8 s5d1f8 0 V='(v(xc5d1f8.q) - v(xc5d1f8.qb))/v(VDD)'
-Bl5d1f9 bl5d1f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.375*v(VDD))'
-Rl5d1f9 bl5d1f9 blr5d1f9 111.1
-Rh5d1f9 bh5d1 blb5d1f9 111.1
-Xc5d1f9 blr5d1f9 blb5d1f9 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f9 l5d1f9 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.375*v(VDD))'
+Rl5d1f9 l5d1f9 lr5d1f9 111.1
+Rh5d1f9 bh5d1 hr5d1f9 111.1
+Xc5d1f9 hr5d1f9 lr5d1f9 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f9 s5d1f9 0 V='(v(xc5d1f9.q) - v(xc5d1f9.qb))/v(VDD)'
-Bl5d1f10 bl5d1f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.4*v(VDD))'
-Rl5d1f10 bl5d1f10 blr5d1f10 111.1
-Rh5d1f10 bh5d1 blb5d1f10 111.1
-Xc5d1f10 blr5d1f10 blb5d1f10 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f10 l5d1f10 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.4*v(VDD))'
+Rl5d1f10 l5d1f10 lr5d1f10 111.1
+Rh5d1f10 bh5d1 hr5d1f10 111.1
+Xc5d1f10 hr5d1f10 lr5d1f10 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f10 s5d1f10 0 V='(v(xc5d1f10.q) - v(xc5d1f10.qb))/v(VDD)'
-Bl5d1f11 bl5d1f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.425*v(VDD))'
-Rl5d1f11 bl5d1f11 blr5d1f11 111.1
-Rh5d1f11 bh5d1 blb5d1f11 111.1
-Xc5d1f11 blr5d1f11 blb5d1f11 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f11 l5d1f11 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.425*v(VDD))'
+Rl5d1f11 l5d1f11 lr5d1f11 111.1
+Rh5d1f11 bh5d1 hr5d1f11 111.1
+Xc5d1f11 hr5d1f11 lr5d1f11 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f11 s5d1f11 0 V='(v(xc5d1f11.q) - v(xc5d1f11.qb))/v(VDD)'
-Bl5d1f12 bl5d1f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.45*v(VDD))'
-Rl5d1f12 bl5d1f12 blr5d1f12 111.1
-Rh5d1f12 bh5d1 blb5d1f12 111.1
-Xc5d1f12 blr5d1f12 blb5d1f12 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f12 l5d1f12 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.45*v(VDD))'
+Rl5d1f12 l5d1f12 lr5d1f12 111.1
+Rh5d1f12 bh5d1 hr5d1f12 111.1
+Xc5d1f12 hr5d1f12 lr5d1f12 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f12 s5d1f12 0 V='(v(xc5d1f12.q) - v(xc5d1f12.qb))/v(VDD)'
-Bl5d1f13 bl5d1f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.475*v(VDD))'
-Rl5d1f13 bl5d1f13 blr5d1f13 111.1
-Rh5d1f13 bh5d1 blb5d1f13 111.1
-Xc5d1f13 blr5d1f13 blb5d1f13 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f13 l5d1f13 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.475*v(VDD))'
+Rl5d1f13 l5d1f13 lr5d1f13 111.1
+Rh5d1f13 bh5d1 hr5d1f13 111.1
+Xc5d1f13 hr5d1f13 lr5d1f13 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f13 s5d1f13 0 V='(v(xc5d1f13.q) - v(xc5d1f13.qb))/v(VDD)'
-Bl5d1f14 bl5d1f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.5*v(VDD))'
-Rl5d1f14 bl5d1f14 blr5d1f14 111.1
-Rh5d1f14 bh5d1 blb5d1f14 111.1
-Xc5d1f14 blr5d1f14 blb5d1f14 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f14 l5d1f14 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.5*v(VDD))'
+Rl5d1f14 l5d1f14 lr5d1f14 111.1
+Rh5d1f14 bh5d1 hr5d1f14 111.1
+Xc5d1f14 hr5d1f14 lr5d1f14 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f14 s5d1f14 0 V='(v(xc5d1f14.q) - v(xc5d1f14.qb))/v(VDD)'
-Bl5d1f15 bl5d1f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.525*v(VDD))'
-Rl5d1f15 bl5d1f15 blr5d1f15 111.1
-Rh5d1f15 bh5d1 blb5d1f15 111.1
-Xc5d1f15 blr5d1f15 blb5d1f15 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f15 l5d1f15 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.525*v(VDD))'
+Rl5d1f15 l5d1f15 lr5d1f15 111.1
+Rh5d1f15 bh5d1 hr5d1f15 111.1
+Xc5d1f15 hr5d1f15 lr5d1f15 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f15 s5d1f15 0 V='(v(xc5d1f15.q) - v(xc5d1f15.qb))/v(VDD)'
-Bl5d1f16 bl5d1f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.55*v(VDD))'
-Rl5d1f16 bl5d1f16 blr5d1f16 111.1
-Rh5d1f16 bh5d1 blb5d1f16 111.1
-Xc5d1f16 blr5d1f16 blb5d1f16 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f16 l5d1f16 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.55*v(VDD))'
+Rl5d1f16 l5d1f16 lr5d1f16 111.1
+Rh5d1f16 bh5d1 hr5d1f16 111.1
+Xc5d1f16 hr5d1f16 lr5d1f16 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f16 s5d1f16 0 V='(v(xc5d1f16.q) - v(xc5d1f16.qb))/v(VDD)'
-Bl5d1f17 bl5d1f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.575*v(VDD))'
-Rl5d1f17 bl5d1f17 blr5d1f17 111.1
-Rh5d1f17 bh5d1 blb5d1f17 111.1
-Xc5d1f17 blr5d1f17 blb5d1f17 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f17 l5d1f17 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.575*v(VDD))'
+Rl5d1f17 l5d1f17 lr5d1f17 111.1
+Rh5d1f17 bh5d1 hr5d1f17 111.1
+Xc5d1f17 hr5d1f17 lr5d1f17 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f17 s5d1f17 0 V='(v(xc5d1f17.q) - v(xc5d1f17.qb))/v(VDD)'
-Bl5d1f18 bl5d1f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.6*v(VDD))'
-Rl5d1f18 bl5d1f18 blr5d1f18 111.1
-Rh5d1f18 bh5d1 blb5d1f18 111.1
-Xc5d1f18 blr5d1f18 blb5d1f18 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f18 l5d1f18 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.6*v(VDD))'
+Rl5d1f18 l5d1f18 lr5d1f18 111.1
+Rh5d1f18 bh5d1 hr5d1f18 111.1
+Xc5d1f18 hr5d1f18 lr5d1f18 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f18 s5d1f18 0 V='(v(xc5d1f18.q) - v(xc5d1f18.qb))/v(VDD)'
-Bl5d1f19 bl5d1f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.625*v(VDD))'
-Rl5d1f19 bl5d1f19 blr5d1f19 111.1
-Rh5d1f19 bh5d1 blb5d1f19 111.1
-Xc5d1f19 blr5d1f19 blb5d1f19 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f19 l5d1f19 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.625*v(VDD))'
+Rl5d1f19 l5d1f19 lr5d1f19 111.1
+Rh5d1f19 bh5d1 hr5d1f19 111.1
+Xc5d1f19 hr5d1f19 lr5d1f19 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f19 s5d1f19 0 V='(v(xc5d1f19.q) - v(xc5d1f19.qb))/v(VDD)'
-Bl5d1f20 bl5d1f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.65*v(VDD))'
-Rl5d1f20 bl5d1f20 blr5d1f20 111.1
-Rh5d1f20 bh5d1 blb5d1f20 111.1
-Xc5d1f20 blr5d1f20 blb5d1f20 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
+Bl5d1f20 l5d1f20 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v(xdut.blb67), 0.65*v(VDD))'
+Rl5d1f20 l5d1f20 lr5d1f20 111.1
+Rh5d1f20 bh5d1 hr5d1f20 111.1
+Xc5d1f20 hr5d1f20 lr5d1f20 wlc5d1 wlcb5d1 VDD 0 bitcell_6t_wl2
 Bs5d1f20 s5d1f20 0 V='(v(xc5d1f20.q) - v(xc5d1f20.qb))/v(VDD)'

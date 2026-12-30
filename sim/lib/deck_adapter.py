@@ -234,7 +234,7 @@ def _sha256(data: bytes) -> str:
 
 
 def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root, deck_source=None):
-    """(tb_bytes, deck_bytes, needs_staging, staged) for one family's testbench.
+    """(tb_bytes, deck_bytes, staged) for one family's testbench.
 
     The load-and-validate half both deck builders share: read the family
     testbench, compose the transport deck (`@@REPO_ROOT@@` -> `.`), and
@@ -266,38 +266,35 @@ def _load_testbench_and_staged(exp_dir, tb_name, staged_files, repo_root, deck_s
         deck_bytes = tb_bytes
         needs_staging = True
     staged = []
-    for rel in staged_files:
+    for rel in staged_files if needs_staging else ():
         src = Path(repo_root) / rel
-        if needs_staging:
-            if not src.is_file():
-                raise FileNotFoundError(f"staged deck input not found: {src}")
-            staged.append((rel, src.read_bytes()))
-    return tb_bytes, deck_bytes, needs_staging, staged
+        if not src.is_file():
+            raise FileNotFoundError(f"staged deck input not found: {src}")
+        staged.append((rel, src.read_bytes()))
+    return tb_bytes, deck_bytes, staged
 
 
-def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, needs_staging, staged, datafile):
+def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, staged, datafile):
     """Stage one unit dir under `stage` and return its deck-list entry.
 
     The per-unit half both deck builders share: the deck bytes, the
     generated `corner.inc`, the pinned run-directory `.spiceinit` (#338,
     transported as a staged deck input because the deck path silently
-    drops `options.ngspice_init`), and -- when the testbench references
-    the REPO_ROOT token -- the family's staged DUT inputs at their
-    repo-relative paths, written from the request's byte snapshot so every
-    unit carries the same bytes (#691), wrapped as the `{id, deck,
-    timeout_s, inputs[, outputs]}` entry, with a declared output colliding
-    with the staged `.spiceinit` refused.
+    drops `options.ngspice_init`), and the loader's staged DUT inputs (none
+    when nothing is staged) at their repo-relative paths, written from the
+    request's byte snapshot so every unit carries the same bytes (#691),
+    wrapped as the `{id, deck, timeout_s, inputs[, outputs]}` entry, with a
+    declared output colliding with the staged `.spiceinit` refused.
     """
     unit = stage / "units" / uid
     unit.mkdir(parents=True, exist_ok=True)
     (unit / tb_name).write_bytes(deck_bytes)
     (unit / "corner.inc").write_text(corner_inc_text, encoding="utf-8")
     (unit / SPICEINIT_NAME).write_text(SPICEINIT_TEXT, encoding="utf-8")
-    if needs_staging:
-        for rel, data in staged:
-            dest = unit / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(data)
+    for rel, data in staged:
+        dest = unit / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
     entry = {
         "id": uid,
         "deck": f"units/{uid}/{tb_name}",
@@ -353,7 +350,7 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
     """
     exp_dir, tb_name, mode, staged_files = FAMILIES[family]
     kind, datafile, _label = parse_mode(mode)
-    tb_bytes, deck_bytes, needs_staging, staged = _load_testbench_and_staged(
+    tb_bytes, deck_bytes, staged = _load_testbench_and_staged(
         exp_dir, tb_name, staged_files, repo_root, deck_source
     )
 
@@ -370,7 +367,7 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
         units.append(_stage_unit(
             stage, cid, tb_name, deck_bytes,
             compose_corner_inc(process, temp, vdd, design_inc, model_file),
-            needs_staging, staged, datafile,
+            staged, datafile,
         ))
 
     request = _base_deck_request(units, pdk_dir)
@@ -766,7 +763,7 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     exp_dir, tb_name, _, staged_files = FAMILIES[family]
     kind, datafile, label = mc_mode(family)
     key = MC_KEYS[family]
-    tb_bytes, deck_bytes, needs_staging, staged = _load_testbench_and_staged(
+    tb_bytes, deck_bytes, staged = _load_testbench_and_staged(
         exp_dir, tb_name, staged_files, repo_root
     )
     if pdk_dir is not None:
@@ -778,11 +775,11 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     stage = Path(stage_dir)
     decks = []
     for m in manifest:
-        inc = mc.build_corner_inc({"GF180_MODEL_FILE": model_file}, m["process"], m["temp"],
+        inc = mc.build_corner_inc(model_file, m["process"], m["temp"],
                                   m["vdd"], m["seed"], m["sw_stat_mismatch"])
         m["corner_inc_sha256"] = _sha256(inc.encode("utf-8"))
         decks.append(_stage_unit(stage, m["id"], tb_name, deck_bytes, inc,
-                                 needs_staging, staged, datafile))
+                                 staged, datafile))
 
     request = _base_deck_request(decks, pdk_dir)
     request["x_gf180_sram_adapter"] = {

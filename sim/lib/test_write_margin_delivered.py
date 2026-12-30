@@ -24,18 +24,20 @@ import writemargin as wm  # noqa: E402
 VDD = 3.0
 
 
-def values(passing: int, vmin: float = 0.0) -> dict:
+def values(passing: int, vmin: float = 0.0, d: int = 0) -> dict:
     """A case whose first `passing` floors write and the rest do not."""
-    v = {"vdd_v": VDD, "vmin1d0": vmin, "farpk1d0": VDD,
-         "farrise1d0": 22e-9, "farfall1d0": 25e-9}
+    key = f"1d{d}"
+    preset = 1.0 if d == 0 else -1.0
+    v = {"vdd_v": VDD, f"vmin{key}": vmin, f"farpk{key}": VDD,
+         f"farrise{key}": 22e-9, f"farfall{key}": 25e-9}
     for j in range(len(wm.FLOORS)):
-        v[f"pre1d0f{j}"] = 1.0
-        v[f"end1d0f{j}"] = -1.0 if j < passing else 1.0
+        v[f"pre{key}f{j}"] = preset
+        v[f"end{key}f{j}"] = -preset if j < passing else preset
     return v
 
 
-def grade(v: dict) -> dict:
-    return wm.grade_case(v, "1d0", 21.0, 33.0)
+def grade(v: dict, d: int = 0) -> dict:
+    return wm.grade_case(v, f"1d{d}", d, 21.0, 33.0)
 
 
 class Generated(unittest.TestCase):
@@ -75,6 +77,41 @@ class Generated(unittest.TestCase):
         self.assertIn("XMAL BL WL Q ", cell)
         self.assertIn("XMAR BLB WLB QB ", cell)
 
+    def test_floor_and_preset_keep_physical_bit_line_and_gate_pairing(self):
+        components = {}
+        for line in wm.fixture(6.0, 4.0):
+            fields = line.split(maxsplit=1)
+            if fields and fields[0][0] in "BRX":
+                components[fields[0]] = fields[1]
+        for i, row, col, d, bit in wm.cases():
+            key = f"{i}d{d}"
+            index = 4 * bit + col
+            bl = f"xdut.bl{index}"
+            blb = f"xdut.blb{index}"
+            low, high = (bl, blb) if d == 0 else (blb, bl)
+            self.assertIn(f"v(xma{row}.wl0__t120)*", components[f"Bwl{key}"])
+            self.assertIn(f"v(mfar{row})*", components[f"Bwlb{key}"])
+            self.assertIn(f"(1-v(pb))*v({high})", components[f"Bh{key}"])
+            for j in range(len(wm.FLOORS)):
+                trial = f"{key}f{j}"
+                with self.subTest(trial=trial):
+                    low_source, low_terminal, _ = components[f"Rl{trial}"].split()
+                    high_source, high_terminal, _ = components[f"Rh{trial}"].split()
+                    self.assertIn(
+                        f"v(VDD)*v(pb) + (1-v(pb))*max(v({low}),",
+                        components[f"Bl{trial}"],
+                    )
+                    self.assertEqual(components[f"Bl{trial}"].split()[0], low_source)
+                    self.assertEqual(components[f"Bh{key}"].split()[0], high_source)
+                    bl_terminal, blb_terminal = (
+                        (low_terminal, high_terminal) if d == 0 else (high_terminal, low_terminal)
+                    )
+                    self.assertEqual(
+                        components[f"Xc{trial}"].split(),
+                        [bl_terminal, blb_terminal, f"wlc{key}", f"wlcb{key}", "VDD", "0", wm.SPLIT],
+                    )
+                    self.assertIn(f"v(xc{trial}.q) - v(xc{trial}.qb)", components[f"Bs{trial}"])
+
     def test_observers_drive_no_dut_node(self):
         for line in wm.fixture(6.0, 4.0):
             tokens = line.split()
@@ -87,12 +124,16 @@ class Generated(unittest.TestCase):
 
 class CaseRules(unittest.TestCase):
     def test_pass_headroom_is_last_floor_minus_low_line(self):
-        got = grade(values(5, vmin=0.01))
-        self.assertEqual(got["status"], wm.PASS)
-        self.assertAlmostEqual(got["headroom"], wm.FLOORS[4] * VDD - 0.01)
+        for d in (0, 1):
+            with self.subTest(data=d):
+                got = grade(values(5, vmin=0.01, d=d), d)
+                self.assertEqual(got["status"], wm.PASS)
+                self.assertAlmostEqual(got["headroom"], wm.FLOORS[4] * VDD - 0.01)
 
     def test_actual_waveform_not_writing_is_fail(self):
-        self.assertEqual(grade(values(0))["status"], wm.FAIL)
+        for d in (0, 1):
+            with self.subTest(data=d):
+                self.assertEqual(grade(values(0, d=d), d)["status"], wm.FAIL)
 
     def test_only_the_actual_waveform_writing_is_open(self):
         self.assertEqual(grade(values(1, vmin=0.001))["status"], wm.OPEN)
@@ -106,6 +147,9 @@ class CaseRules(unittest.TestCase):
         for name, value in (("end1d0f2", 0.1), ("pre1d0f2", -1.0), ("end1d0f2", None)):
             with self.subTest(name=name, value=value):
                 self.assertEqual(grade(values(5) | {name: value})["status"], wm.OPEN)
+
+    def test_write_one_preset_must_be_zero(self):
+        self.assertEqual(grade(values(5, d=1) | {"pre1d1f0": 1.0}, 1)["status"], wm.OPEN)
 
     def test_pulse_outside_the_cycle_or_line_never_low_is_open(self):
         self.assertEqual(grade(values(5) | {"farfall1d0": 34e-9})["status"], wm.OPEN)

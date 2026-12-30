@@ -263,10 +263,32 @@ class LoadSweepTest(unittest.TestCase):
             for arm, (_, base) in pairs.items():
                 shutil.copytree(base, root / "out" / arm)
             kept = root / "kept"
-            with mock.patch.object(
-                Path, "read_text", autospec=True, side_effect=Path.read_text
-            ) as reads:
+            read_log = sweep.da._read_log
+            streamed = []
+
+            def changes_on_repeat(base, unit, uid):
+                repeat = (base, uid) in streamed
+                streamed.append((base, uid))
+                return "" if repeat else read_log(base, unit, uid)
+
+            with (
+                mock.patch.object(
+                    Path, "read_text", autospec=True, side_effect=Path.read_text
+                ) as reads,
+                mock.patch.object(
+                    sweep.da, "_read_log", side_effect=changes_on_repeat
+                ),
+            ):
                 rows = sweep.collect(root / "stage", root / "out", kept)
+            # One stream read per unit: graded, sampled and archived together.
+            self.assertEqual(
+                streamed,
+                [
+                    (root / "out" / arm, m["id"])
+                    for arm in sweep.ARMS
+                    for m in sweep.manifest(["tt:25:3.30"])
+                ],
+            )
             # One decode per arm: what is archived is what was validated.
             self.assertEqual(
                 [

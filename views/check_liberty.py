@@ -69,6 +69,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import NamedTuple
@@ -632,16 +633,12 @@ def repeated_attributes(g: Group, above: str = "") -> list[str]:
     attribute of one name collide, but the library's ``voltage_map`` calls
     are keyed by the supply each maps, so VDD and VSS coexist."""
     path = f"{above} / {shown_group(g)}" if above else shown_group(g)
-    stated = [n for n, _ in g.attrs]
+    counts = Counter(key for key, _ in g.attrs)
     for key, args in g.calls:
         if g.name == "library" and key == "voltage_map":
             key = f"voltage_map ({args[0]})" if args else "voltage_map ()"
-        stated.append(key)
-    out = [
-        f"{path} repeats {key}"
-        for key in dict.fromkeys(stated)
-        if stated.count(key) > 1
-    ]
+        counts[key] += 1
+    out = [f"{path} repeats {key}" for key, count in counts.items() if count > 1]
     for sub in g.groups:
         out += repeated_attributes(sub, path)
     return out
@@ -1321,15 +1318,14 @@ def check_coverage(report: dict, lib_dir: Path, timing: RecordTables, slew: Reco
         )
     shipped = [s.get("corner_id") for s in report.get("shipped", [])]
     omitted = [o.get("corner_id") for o in report.get("omitted", [])]
-    if sorted(shipped + omitted) != sorted(corner_ids()) or len(
-        shipped + omitted
-    ) != len(set(shipped + omitted)):
+    ratified = corner_ids()
+    if sorted(shipped + omitted) != sorted(ratified):
         errors.append("coverage is not every ratified corner exactly once")
     if (
         report.get("ratified_corners"),
         report.get("shipped_count"),
         report.get("omitted_count"),
-    ) != (len(corner_ids()), len(shipped), len(omitted)):
+    ) != (len(ratified), len(shipped), len(omitted)):
         errors.append("coverage counts disagree with its lists")
     files = sorted(p.name for p in lib_dir.glob("*.lib"))
     want = sorted(Path(s.get("file", "")).name for s in report.get("shipped", []))

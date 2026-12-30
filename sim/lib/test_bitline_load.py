@@ -260,12 +260,13 @@ class CommittedDecksTest(unittest.TestCase):
                 for rel in pairs[standin] + pairs[other]:
                     (root / rel).parent.mkdir(exist_ok=True)
                     (root / rel).write_text("untouched")
-                with mock.patch.object(bl, "HERE", root):
+                load_path = bl.LOAD_JSON if standin == "layout" else root / "missing-bitline-load.json"
+                with mock.patch.object(bl, "HERE", root), mock.patch.object(bl, "LOAD_JSON", load_path):
                     self.assertEqual(bl.main(["gen-klt", "--standin", standin]), 0)
                 for rel in pairs[other]:
                     self.assertEqual((root / rel).read_text(), "untouched", rel)
                 for rel in pairs[standin]:
-                    self.assertEqual((root / rel).read_text(), (SMOKE_DIR / rel).read_text(), rel)
+                    self.assertEqual((root / rel).read_bytes(), (SMOKE_DIR / rel).read_bytes(), rel)
 
     def test_the_deck_differs_from_the_smoke_deck_only_in_standin_and_probes(self):
         theirs, ours = cards(smoke.gen_klt()), cards(bl.gen_klt())
@@ -598,7 +599,7 @@ def extraction(lines=derive.BITLINES, rows=derive.ROWS):
 
 class DeriveTest(unittest.TestCase):
     def test_bit_lines_are_the_nets_with_one_access_device_per_row(self):
-        lines = derive.bitline_nets(extraction())
+        lines, _, _ = derive.bitline_nets_and_devices(extraction())
         self.assertEqual(len(lines), 256)
         self.assertEqual({len(v) for v in lines.values()}, {64})
         self.assertNotIn(line(0).replace("bl", "mbl"), lines)
@@ -607,15 +608,15 @@ class DeriveTest(unittest.TestCase):
         rep = extraction()
         rep["devices"] = [d for d in rep["devices"] if d["name"] != "$a3_10"]
         with self.assertRaises(SystemExit):
-            derive.bitline_nets(rep)
+            derive.bitline_nets_and_devices(rep)
 
     def test_a_missing_bit_line_is_refused(self):
         with self.assertRaises(SystemExit):
-            derive.bitline_nets(extraction(lines=254))
+            derive.bitline_nets_and_devices(extraction(lines=254))
 
     def test_a_report_without_devices_is_refused(self):
         with self.assertRaises(SystemExit):
-            derive.bitline_nets({"devices": []})
+            derive.bitline_nets_and_devices({"devices": []})
 
     def test_slim_drops_the_leg_detail_and_nothing_else(self):
         raw = {
@@ -1056,12 +1057,16 @@ class GradePathTest(unittest.TestCase):
         vals = bl.measurement_values(c)
         p = bl.grade_path(c, vals)
         self.assertEqual(sorted(p["latch_sen"]), [3, 4, 6, 7, 9])
-        for where, expected in (("latch_sen", LATCH_DIFF), ("latch_end", 3.3 - 0.02 * 3.3)):
-            for op, rows in p[where].items():
-                self.assertEqual(sorted(rows), [0, 4])
-                for bit, (signed, mbl, mblb) in rows.items():
-                    self.assertAlmostEqual(signed, expected)
-                    self.assertEqual((mbl > mblb), bool(smoke.OPS[op][6] >> bit & 1))
+        for op, rows in p["latch_sen"].items():
+            self.assertEqual(sorted(rows), [0, 4])
+            for bit, (signed, mbl, mblb) in rows.items():
+                data = smoke.OPS[op][6] >> bit & 1
+                self.assertAlmostEqual(signed, LATCH_DIFF)
+                self.assertEqual(mbl > mblb, bool(data))
+
+                end = p["reads"][op]["bits"][bit]["end"]
+                end_diff = end["mbl"] - end["mblb"]
+                self.assertAlmostEqual(end_diff if data else -end_diff, 3.3 - 0.02 * 3.3)
         d = bl.grade_diff(vals)
         self.assertAlmostEqual(d["read1"][0], DIFF)
 

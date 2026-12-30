@@ -3,13 +3,12 @@
 
 ``layout/macro/lvs_inputs.py`` prepares the inputs of the macro compare and
 ``layout/macro/lvs_verdict.py`` reads its report; both are pinned here with
-no PDK and no klt, on inputs small enough to read, and no klayout except for
-the cut (skipped without it):
+no PDK and no klt. The bitcell scan and cut tests use KLayout when installed.
 
 * the committed macro netlist's stub substitution (8,192 calls, every other
   byte kept);
 * the pin declarations the request makes for the abstracted bitcell, from
-  the ``(name, layer, datatype, x, y)`` texts of the standalone leaf;
+  the labels in the standalone bitcell GDS;
 * the request shape: the committed GDS compared as it is, the stub kept, the
   nets paired by klt itself under the pin anchors, no ``hints`` -- and two
   requests differing only in their layout path;
@@ -58,8 +57,15 @@ NETLIST = os.path.join(ROOT, "design", "netlist", "sram_256x32.spice")
 GDS = os.path.join(ROOT, "layout", "macro", "sram_256x32.gds")
 MACRO_CUT = (326840, -248050, 327190, -247950)    # the CLK stub's gap on the committed macro, dbu
 MACRO_CUT_SHA256 = "7993773a71fc44a0d6649364c90b72dbd46c01259f2e246effaa4a2f399b4c1a"
-LEAF_PINS = [("BL", 34, 10, 350, 2700), ("BLB", 34, 10, 4110, 2700), ("WL", 30, 10, 180, 1010),
-             ("VDD", 36, 10, 960, 2700), ("VSS", 36, 10, 2230, 1350)]
+LEAF_PINS = {
+    "sram_bitcell_6t": {
+        "BL": [[34, 10, 350, 2700]],
+        "BLB": [[34, 10, 4110, 2700]],
+        "WL": [[30, 10, 180, 1010]],
+        "VDD": [[36, 10, 960, 2700]],
+        "VSS": [[36, 10, 2230, 1350]],
+    },
+}
 PROGRESS = "klt extract: extract_layout started (0s total)\nklt extract: extract_layout finished in 12.5s (13s total)\n"
 
 
@@ -85,14 +91,30 @@ def report(status: str) -> dict:
     }
 
 
+@unittest.skipUnless(kdb is not None, "klayout not installed")
 class TestPinDeclarations(unittest.TestCase):
     def test_the_leaf_texts_become_the_abstract_cell_pins(self):
-        self.assertEqual(inputs.pin_declarations(LEAF_PINS),
-                         {"sram_bitcell_6t": {"BL": [[34, 10, 350, 2700]],
-                                              "BLB": [[34, 10, 4110, 2700]],
-                                              "WL": [[30, 10, 180, 1010]],
-                                              "VDD": [[36, 10, 960, 2700]],
-                                              "VSS": [[36, 10, 2230, 1350]]}})
+        bitcell = inputs.read(inputs.BITCELL_GDS)
+        bitcell.top_cell().shapes(bitcell.layer(34, 10)).insert(kdb.Text("other", kdb.Trans()))
+        pins = inputs.leaf_pin_declarations(bitcell)
+        self.assertEqual(pins, LEAF_PINS)
+        self.assertEqual(list(pins["sram_bitcell_6t"]), list(LEAF_PINS["sram_bitcell_6t"]))
+
+    def test_missing_and_duplicate_labels_report_every_occurrence(self):
+        wanted = ["BL", "BLB", "VDD", "VSS", "WL"]
+        for names in (["WL", "BL", "BLB", "VSS"],
+                      ["WL", "BL", "BLB", "VSS", "VDD", "BL"],
+                      ["WL", "BL", "BLB", "VSS", "BL"]):
+            with self.subTest(names=names):
+                layout = kdb.Layout()
+                shapes = layout.create_cell("bitcell").shapes(layout.layer(34, 10))
+                for name in names:
+                    shapes.insert(kdb.Text(name, kdb.Trans()))
+                with self.assertRaises(SystemExit) as ctx:
+                    inputs.leaf_pin_declarations(layout)
+                self.assertEqual(str(ctx.exception),
+                                 f"FAIL: the standalone bitcell carries pin texts {sorted(names)}, "
+                                 f"want one text each for {wanted}")
 
 
 class TestStubReference(unittest.TestCase):
@@ -161,7 +183,7 @@ class TestStubReference(unittest.TestCase):
 class TestRequest(unittest.TestCase):
     def req(self, gds: str, **override) -> dict:
         args = {"gds": gds, "stub": "stub.spice", "ports": ["B[1]", "A[0]", "VDD"],
-                "cell_pins": inputs.pin_declarations(LEAF_PINS)}
+                "cell_pins": copy.deepcopy(LEAF_PINS)}
         return inputs.request(**{**args, **override})
 
     def test_request_shape(self):
@@ -170,7 +192,7 @@ class TestRequest(unittest.TestCase):
                        "top": "sram_256x32",
                        "top_cell_pins": True, "declared_pins": ["A[0]", "B[1]", "VDD"],
                        "abstract_cells": ["sram_bitcell_6t"],
-                       "abstract_cell_pins": inputs.pin_declarations(LEAF_PINS)},
+                       "abstract_cell_pins": LEAF_PINS},
             "reference": {"netlist": os.path.abspath("stub.spice"), "top": "sram_256x32",
                           "form": "subckt-call"},
             "options": {"flatten_reference": ["sram_bitcell_6t"], "derive_net_anchors": True,

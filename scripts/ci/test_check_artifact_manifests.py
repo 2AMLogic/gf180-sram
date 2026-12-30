@@ -364,6 +364,26 @@ class WriterTests(unittest.TestCase):
             self.store(put_lie=True)
         self.assertFalse((self.repo / "manifests").exists())
 
+    def test_each_staged_file_is_hashed_once(self):
+        (self.staged / "deck.spice").write_bytes(BLOB)
+        (self.repo / "deck.spice").write_bytes(BLOB)
+        with mock.patch.object(store, "sha256_file", wraps=store.sha256_file) as hashed:
+            self.store(skip_committed=True)
+        self.assertEqual(sorted(c.args[0] for c in hashed.call_args_list),
+                         store.stage_files(self.staged))
+
+    def test_file_changed_after_the_duplicate_scan_installs_nothing(self):
+        real_put = store.put_files
+
+        def change_then_put(*args):
+            (self.staged / "report.json").write_bytes(b'{"status": "fail"}\n')  # same size
+            return real_put(*args)
+
+        with mock.patch.object(store, "put_files", change_then_put):
+            with self.assertRaisesRegex(store.NotStored, "does not match the file's"):
+                self.store()
+        self.assertFalse((self.repo / "manifests").exists())
+
     def test_symlink_and_existing_run_id_refused(self):
         (self.staged / "link").symlink_to(self.staged / "report.json")
         with self.assertRaisesRegex(store.NotStored, "symlink"):

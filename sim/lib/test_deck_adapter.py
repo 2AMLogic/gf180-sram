@@ -13,7 +13,6 @@ import contextlib
 import hashlib
 import io
 import json
-import math
 import os
 import shutil
 import subprocess
@@ -27,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import deck_adapter as da  # noqa: E402
 from checks import check, run  # noqa: E402
+from snm_fixtures import vtc, write_sweep  # noqa: E402
 
 REPO = da.REPO_ROOT
 
@@ -671,7 +671,7 @@ def test_mc_build_identity():
                 k = f"{m['kind']}-{m['side']}" if m["side"] else m["kind"]
                 check(f"{family} seed {m['id']}", m["seed"] == mc.derive_seed(20260817, m["corner_id"], k, m["index"]))
                 inc = (Path(td) / "units" / m["id"] / "corner.inc").read_text()
-                expect = mc.build_corner_inc({"GF180_MODEL_FILE": f"$PDK_ROOT/{da.MODEL_REL}"}, m["process"], m["temp"],
+                expect = mc.build_corner_inc(f"$PDK_ROOT/{da.MODEL_REL}", m["process"], m["temp"],
                                              m["vdd"], m["seed"], m["sw_stat_mismatch"])
                 check(f"{family} corner.inc bytes {m['id']}", inc == expect)
                 check(f"{family} seed in inc {m['id']}", f".options seed={m['seed']}\n" in inc)
@@ -1030,19 +1030,6 @@ def test_mc_reduce_failure_outside_emitted_corners():
               and result["infra_failures"] == [{"id": failed_id, "reason": "engine timed out"}])
 
 
-def _vtc(vm, k):
-    """An analytic inverter VTC on the SNM benches' own 0 -> 3.3 V, 5 mV grid
-    (the shape test_snm_extract.vtc uses); k above 0.825 (loop gain below
-    1) is monostable."""
-    return [(x, 3.3 / (1.0 + math.exp((x - vm) / k))) for x in [i * 0.005 for i in range(661)]]
-
-
-def _write_sweep(path, pts):
-    """Write a two-column sweep file like ngspice's `wrdata` output."""
-    path.write_text("".join(f"{x:.6f} {y:.6f}\n" for x, y in pts))
-    return path
-
-
 def _snm_cli(*argv):
     """snm_extract.py as a real process: (exit status, stdout, stderr)."""
     p = subprocess.run([sys.executable, "-X", "utf8", str(REPO / "sim/lib/snm_extract.py"), *map(str, argv)],
@@ -1069,12 +1056,12 @@ def test_snm_sweep_grading_shared_with_cli():
     """
     label = "read_snm"
     with tempfile.TemporaryDirectory() as td:
-        fwd = _write_sweep(Path(td) / "fwd.txt", _vtc(1.65, 0.15))
-        single = _write_sweep(Path(td) / "single.txt", list(reversed(_vtc(1.65, 0.15))))
-        mate = _write_sweep(Path(td) / "mate.txt", list(reversed(_vtc(1.75, 0.15))))
-        mono = _write_sweep(Path(td) / "mono.txt", list(reversed(_vtc(1.65, 1.0))))
-        short = _write_sweep(Path(td) / "short.txt", _vtc(1.65, 0.15)[:4])
-        five = _write_sweep(Path(td) / "five.txt", _vtc(1.65, 0.15)[:5])
+        fwd = write_sweep(Path(td) / "fwd.txt", vtc(1.65, 0.15))
+        single = write_sweep(Path(td) / "single.txt", list(reversed(vtc(1.65, 0.15))))
+        mate = write_sweep(Path(td) / "mate.txt", list(reversed(vtc(1.75, 0.15))))
+        mono = write_sweep(Path(td) / "mono.txt", list(reversed(vtc(1.65, 1.0))))
+        short = write_sweep(Path(td) / "short.txt", vtc(1.65, 0.15)[:4])
+        five = write_sweep(Path(td) / "five.txt", vtc(1.65, 0.15)[:5])
         missing = Path(td) / "missing.txt"
         cases = [
             ("valid single", [single], 0),
@@ -1125,7 +1112,7 @@ def test_snm_sweep_grading_shared_with_cli():
         rep = _stub_report("read-snm", td)
         cid = da.corner_ids()[0]
         _kind, datafile, label = da.parse_mode(da.FAMILIES["read-snm"][2])
-        short = _write_sweep(Path(td) / cid / datafile, _vtc(1.65, 0.15)[:4])
+        short = write_sweep(Path(td) / cid / datafile, vtc(1.65, 0.15)[:4])
         r = da.reduce_report("read-snm", rep)
         bad = [c for c in r["corners"] if c["id"] == cid][0]
         check("deterministic reducer: a too-short sweep => OPEN",
@@ -1137,10 +1124,10 @@ def test_snm_sweep_grading_shared_with_cli():
     with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
         req = _mc_build("read-snm", bd)
         rep = _mc_stub("read-snm", req, rd)
-        left = _write_sweep(Path(rd) / da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L") / "read_snm_sweep.txt",
-                            _vtc(1.65, 0.15)[:4])
-        right = _write_sweep(Path(rd) / da.mc_unit_id("tt_25c_3.30v", "mm", 0, "R") / "read_snm_sweep.txt",
-                             list(reversed(_vtc(1.65, 0.15))))
+        left = write_sweep(Path(rd) / da.mc_unit_id("tt_25c_3.30v", "mm", 0, "L") / "read_snm_sweep.txt",
+                            vtc(1.65, 0.15)[:4])
+        right = write_sweep(Path(rd) / da.mc_unit_id("tt_25c_3.30v", "mm", 0, "R") / "read_snm_sweep.txt",
+                             list(reversed(vtc(1.65, 0.15))))
         r = da.reduce_mc_report("read-snm", req, rep, outdir=rd)
         samples = r["batches"]["tt_25c_3.30v"]["mm"]["samples"]
         check("mc reducer: a too-short side => an errored sample with the CLI's diagnostic",
@@ -1154,7 +1141,7 @@ def test_snm_decode_error_keeps_caller_diagnostics():
     """Corrupt text raises in the CLI and is reported by the adapter."""
     label = "read_snm"
     with tempfile.TemporaryDirectory() as td:
-        good = _write_sweep(Path(td) / "good.txt", _vtc(1.65, 0.15))
+        good = write_sweep(Path(td) / "good.txt", vtc(1.65, 0.15))
         corrupt = Path(td) / "corrupt.txt"
         corrupt.write_bytes(b"\xff")
         # Match the subprocess's UTF-8 mode for the in-process adapter reads.

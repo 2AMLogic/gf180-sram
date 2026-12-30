@@ -75,10 +75,11 @@ The record's reports are in the artifact store
 `writemargin.py` adds observers to each write-pulse deck, without loading the
 DUT: copies of the selected row driver's inputs drive the extracted centre-fed
 row at 15 ohm/sq. Grounded test cells take their two access gates from the
-taps of the row's own far cell (no load is added to the row) and see the DUT's
-own bit-line waveforms with a ladder of floors on the low line, each cell
-through its own series resistors. Headroom is the
-highest floor that still writes minus the level the actual low line reaches.
+taps of the row's own far cell without adding row load. BL uses `WL0__t120`
+and BLB uses `WL0__t19` for both write polarities. Each cell sees the DUT's
+bit-line waveforms through its own series resistors, with a ladder of floors
+on the line that goes low for the write. Headroom is the highest floor that
+still writes minus the lowest level the actual low line reaches.
 
 ```bash
 python3 sim/write-pulse/writemargin.py gen-klt
@@ -87,10 +88,8 @@ PDK_ROOT=<pdk root> klt sim --batch-set sim/write-pulse/requests/wrmargin_*.json
 python3 sim/write-pulse/writemargin.py check-klt <outdir>/*/report.json
 ```
 
-**Collected**: [`records/20261230-091500-a6e0c751.md`](records/20261230-091500-a6e0c751.md):
-54 PASS, 0 FAIL, 0 OPEN; smallest headroom at least 1.188 V. Nominal devices.
-**Recollection pending:** that record used the earlier fixture (a high-side
-resistor shared by the floor trials, and an added far-cell load). The decks
-above have changed, so `check-klt` refuses its reports and its figures are not
-shown to be a lower bound.
+**Current status: OPEN** pending evidence from the corrected fixture.
+The [historical record](records/20261230-091500-a6e0c751.md) reported 54 passes
+and 1.188 V from a fixture with a shared high-side resistor and an added
+far-cell load. `check-klt` rejects its reports against the current decks.
 Offline tests: `sim/lib/test_write_margin_delivered.py`.

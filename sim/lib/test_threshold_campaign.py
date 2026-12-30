@@ -232,7 +232,7 @@ def test_build_stages_stimulus():
             )
             inc = (ud / "corner.inc").read_text()
             base = mc.build_corner_inc(
-                {"GF180_MODEL_FILE": f"$PDK_ROOT/{da.MODEL_REL}"},
+                f"$PDK_ROOT/{da.MODEL_REL}",
                 m["process"],
                 m["temp"],
                 m["vdd"],
@@ -378,6 +378,26 @@ def test_reduce_recorded():
             doc["corners"][0]["records"][-1] == {"stimulus": 0.35, "outcome": True},
         )
         check("nc doc", len(tc.records_document(res, "nc")["corners"][0]["records"]) == 6)
+
+
+def test_reduce_shuffled_manifest_and_empty_corner():
+    with tempfile.TemporaryDirectory() as td:
+        req = _build(td)
+        report = _stub(req, Path(td) / "out")
+        meta = req["x_gf180_sram_adapter"]
+        meta["units"].reverse()
+        meta["corners"].insert(1, "ff_25c_3.30v")
+
+        corners = tc.reduce_report("sa-offset", req, report)["corners"]
+        check("requested corner order", [c["corner_id"] for c in corners] == meta["corners"])
+        check("empty corner", corners[1]["kinds"] == {})
+        for corner in (corners[0], corners[2]):
+            check("first-seen kind order", list(corner["kinds"]) == ["nc", "ctrl", "mm"])
+            for kind, group in corner["kinds"].items():
+                check("level order", [lv["level_index"] for lv in group["levels"]] == [0, 1, 2])
+                for level in group["levels"]:
+                    indices = [draw["index"] for draw in level["samples"]]
+                    check("draw order", indices == ([0, 1, 2] if kind == "mm" else [0, 1]))
 
 
 def test_reduce_fails_closed():

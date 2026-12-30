@@ -88,7 +88,7 @@ def fixture(high: float, low: float) -> list[str]:
         "",
         "* ---- write-margin observers (writemargin.py); nothing here loads XDUT ----",
         f".include './{ROW_DUT}'",
-        "* preset: wordline 1..3 ns, BL high / BLB low until 4 ns",
+        "* preset: wordline 1..3 ns, write-low line high / write-high line low until 4 ns",
         "Vpw pw 0 PWL(0 0 1n 0 1.1n 1 3n 1 3.1n 0)",
         "Vpb pb 0 PWL(0 1 4n 1 4.1n 0)",
     ]
@@ -117,11 +117,13 @@ def fixture(high: float, low: float) -> list[str]:
         ]
         for j, floor in enumerate(FLOORS):
             c = f"{key}f{j}"
+            low_node, high_node = f"lr{c}", f"hr{c}"
+            bl, blb = (low_node, high_node) if d == 0 else (high_node, low_node)
             out += [
-                f"Bl{c} bl{c} 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v({lo}), {floor}*v(VDD))'",
-                f"Rl{c} bl{c} blr{c} {RBL}",
-                f"Rh{c} bh{key} blb{c} {RBL}",
-                f"Xc{c} blr{c} blb{c} wlc{key} wlcb{key} VDD 0 {SPLIT}",
+                f"Bl{c} l{c} 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v({lo}), {floor}*v(VDD))'",
+                f"Rl{c} l{c} {low_node} {RBL}",
+                f"Rh{c} bh{key} {high_node} {RBL}",
+                f"Xc{c} {bl} {blb} wlc{key} wlcb{key} VDD 0 {SPLIT}",
                 f"Bs{c} s{c} 0 V='(v(xc{c}.q) - v(xc{c}.qb))/v(VDD)'",
             ]
     return out
@@ -199,17 +201,20 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     return written
 
 
-def grade_case(v: dict, key: str, start: float, end: float) -> dict:
+def grade_case(v: dict, key: str, d: int, start: float, end: float) -> dict:
     """One write and polarity: verdict, headroom (V) and the numbers behind it."""
     vdd, vmin = v.get("vdd_v"), v.get(f"vmin{key}")
     rise, fall = v.get(f"farrise{key}"), v.get(f"farfall{key}")
+    # Q starts at the complement of the target data. Orient the signed
+    # differential so the opposite state is positive for both polarities.
+    preset_sign = 1 - 2 * d
     ladder = []
     for j in range(len(FLOORS)):
         pre, fin = v.get(f"pre{key}f{j}"), v.get(f"end{key}f{j}")
-        if pre is None or fin is None or pre < FLIP or abs(fin) < FLIP:
+        if pre is None or fin is None or preset_sign * pre < FLIP or abs(fin) < FLIP:
             ladder.append(None)
         else:
-            ladder.append(fin < 0)
+            ladder.append(preset_sign * fin < 0)
     out = {"status": OPEN, "why": "", "headroom": None, "floor": None, "vmin": vmin,
            "width": None, "peak": v.get(f"farpk{key}")}
     if vdd is None or vmin is None:
@@ -241,7 +246,7 @@ def grade(corner: dict, high: float, low: float) -> dict:
         return {"status": OPEN, "why": f"klt status {klt_status}", "cases": {}, "klt_status": klt_status}
     values = measurement_values(corner)
     windows = {i: (s, e) for i, _, s, e in wp.write_windows(high, low)}
-    res = {f"{i}d{d}": grade_case(values, f"{i}d{d}", *windows[i]) for i, _, _, d, _ in cases()}
+    res = {f"{i}d{d}": grade_case(values, f"{i}d{d}", d, *windows[i]) for i, _, _, d, _ in cases()}
     readback = grade_ops_corner(corner, OPS)["status"]
     states = [readback] + [c["status"] for c in res.values()]
     status = FAIL if FAIL in states else OPEN if any(s != PASS for s in states) else PASS

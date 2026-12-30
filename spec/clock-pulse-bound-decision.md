@@ -9,12 +9,11 @@ recorded passing together; see "Amendment 2026-12-29". Amended 2026-12-29
 (issue #1027): a demonstrated clock period is stated, and no minimum period is
 derived; see "Clock period". Amended 2026-12-30 (issue #1006): the pulse the
 write path receives is measured at the two offered clocks per corner; see
-section 3. Amended again 2026-12-30 (issue #1006): write margin at the far
-cell under that drive is positive at all 54 corner/clock rows, under the
-conditions of section 3.
+section 3.
 **Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
 bounds an integrator can design against"); its criterion 3 (write margin under
-the pulse the write path receives) is shown for nominal devices (section 3)
+the pulse the write path receives) is OPEN pending evidence from the corrected
+far-cell fixture (section 3).
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
@@ -60,19 +59,16 @@ off:**
   applied ("Amendment 2026-12-29"). The attribute implies that every wider
   clock passes; only the clocks run are measured. The values are not the
   per-phase minima at 9 of 27 corners, where those fail together (section 2).
-- **Write margin is shown only at the two offered clocks, for nominal
-  devices.** At each corner's Liberty pair and at its `CLK` high minimum with
-  `CLK` low at 10 ns, the far cell is written under the delivered row drive and
-  loaded bit-line waveforms with at least 1.188 V of headroom at all 54
-  corner/clock rows (section 3 gives the metric and limits). Nothing is shown
-  for other clocks or for mismatch.
+- **Far-cell write margin under the delivered pulse is OPEN.** The corrected
+  fixture targets the corner's Liberty pair and its `CLK` high minimum with
+  `CLK` low at 10 ns, for nominal devices (section 3).
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
 | `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in). The Liberty `rise_constraint` is at or above this width ("Amendment 2026-12-29") |
 | `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`. The Liberty `fall_constraint` is at or above this width |
 | The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
-| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, which establishes the pulse width and readback at those 54 corner/clock rows. **Write margin at the far cell under the delivered drive and bit-line waveforms: positive at all 54 corner/clock rows, headroom at least 1.188 V**, nominal devices (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md`; `sim/write-pulse/records/20261230-091500-a6e0c751.md` |
+| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, which establishes the pulse width and readback at those 54 corner/clock rows. **Far-cell write margin under the delivered drive and bit-line waveforms is OPEN** (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md` |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
 | `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
@@ -228,32 +224,25 @@ and a driver-input overlap of at least 2 ns at VDD/2 in all three writes. The
 shortest such overlap ranges over the rows from 2.606 ns (`ff/3.630V/-40C`) to
 6.098 ns (`ss/2.970V/125C`); the shortest 90 % overlap in any row is 2.372 ns.
 
-**Write margin under the delivered pulse** (2026-12-30, issue #1006).
-`sim/write-pulse/records/20261230-091500-a6e0c751.md` measures it at the far cell for
-the same 54 corner/clock rows: **54 PASS, 0 FAIL, 0 OPEN**, each with matching
-readback in the same run. The pulse-width record above is not by itself a
-margin result; this one is.
+**Write margin under the delivered pulse is OPEN** (issue #1006).
+The historical record `sim/write-pulse/records/20261230-091500-a6e0c751.md`
+reported 54 passes and 1.188 V on a fixture with a shared high-side resistor
+and an added far-cell gate load. The corrected fixture gives each trial its own
+resistors and preserves both physical bit-line-to-gate connections.
 
-**Recollection pending (EE review of PR #1393).** That record was collected on
-a fixture whose floor trials shared one high-side resistor per write and which
-added a second far-cell gate load to the row. `writemargin.py` and its decks
-are corrected, and the 54 rows have not yet been regraded on them. The counts
-and headroom stated here are those of the earlier fixture and are not shown to
-be a lower bound.
-
-- **What is supported.** At every ratified corner, both offered clocks: the
+- **Clocks under test.** At every ratified corner, both offered clocks: the
   Liberty `min_pulse_width` pair, and the section 1 high minimum with `CLK` low
   at 10 ns (at `ss/2.970V/125C`, 10 / 6 ns and 8 / 10 ns).
 - **Drive.** Copies of the selected row driver's two delivered input waveforms
-  drive a `rowdrv` into the extracted centre-fed row at 15 ohm/sq. The far-cell
-  wordline stays above VDD/2 for at least 2.609 ns.
-- **Bit lines.** A grounded `bitcell_6t` at the far end sees the DUT's own
-  layout-loaded bit-line waveforms (amplitude, duration and timing), through
-  111.1 ohm each, for the writes at ops 1, 2 and 5.
+  drive a `rowdrv` into the extracted centre-fed row at 15 ohm/sq. The
+  grounded test cell takes BL's access gate from `WL0__t120` and BLB's from
+  `WL0__t19` for both write polarities.
+- **Bit lines.** Each trial sees the DUT's layout-loaded BL and BLB waveforms
+  through its own 111.1 ohm resistors for the writes at ops 1, 2 and 5.
 - **Metric.** Headroom is the highest floor on the low bit line at which the
   cell still writes (a ladder of 0.025 VDD steps) minus the lowest level that
-  line actually reaches. It is at least **1.188 V** (`ss/2.970V/25C`, 8 / 4 ns)
-  and is a lower bound. It degrades the low level only, with timing unchanged.
+  line actually reaches. The ladder gives a lower bound by degrading the low
+  level only, with timing preserved.
 - **Limits.** Nominal devices, no mismatch; uniform clocks only; a schematic,
   reduced-array DUT with lumped bit-line capacitance, so bit-line resistance in
   the write driver's discharge of the line is not modelled; one bit slice per
@@ -500,11 +489,9 @@ would need runs that sweep both phases together until each corner fails.
 
 ## Amendment 2026-12-30, write margin (issue #1006)
 
-`sim/write-pulse/records/20261230-091500-a6e0c751.md` shows positive far-cell write
-headroom under the delivered drive and bit-line waveforms at all 54
-corner/clock rows, replacing the OPEN margin statement of the amendment below.
-Its conditions and limits are in section 3. No ratified row, Liberty value or
-earlier record changes.
+Criterion 3 stays OPEN pending evidence for all 54 corner/clock rows from
+the corrected fixture. Section 3 records the earlier measurement and the
+circuit corrections.
 
 ## Amendment 2026-12-30 (issue #1006)
 

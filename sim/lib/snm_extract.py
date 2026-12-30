@@ -139,10 +139,10 @@ def interp(pts: Curve, x: float) -> float:
     return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
 
 
-def find_crossings(pts1: Curve, pts2: Curve | None = None) -> list[float]:
+def find_crossings(pts1: Curve, h_values: list[float]) -> list[float]:
     """x-values where f1(x) = f2^-1(x), found as the fixed points of f2 o f1.
 
-    `pts2` defaults to `pts1` (the original single-curve/self-composed mode).
+    `h_values` contains f2(f1(x)) - x at each sample of `pts1`, in order.
 
     This is *not* the same as f1(x) = x: for two cross-coupled inverters with
     output-vs-input curves f1 (left) and f2 (right), the two stable states
@@ -157,14 +157,7 @@ def find_crossings(pts1: Curve, pts2: Curve | None = None) -> list[float]:
     VDDC 0.005` sweep, so they share a grid; a mismatched grid would only
     affect where h() is evaluated, not correctness, since interp() clamps).
     """
-    if pts2 is None:
-        pts2 = pts1
-
-    def h(x: float, y_at_x: float) -> float:
-        return interp(pts2, y_at_x) - x
-
     raw_crossings = []
-    h_values = [h(x, y) for x, y in pts1]
     for i in range(len(pts1) - 1):
         prev_x, prev_h = pts1[i][0], h_values[i]
         cur_x, cur_h = pts1[i + 1][0], h_values[i + 1]
@@ -208,7 +201,7 @@ def find_crossings(pts1: Curve, pts2: Curve | None = None) -> list[float]:
     return deduped
 
 
-def bistability_deficit(pts1: Curve, pts2: Curve, crossings: list[float]) -> float | None:
+def bistability_deficit(pts1: Curve, h_values: list[float], crossings: list[float]) -> float | None:
     """How far a *monostable* pair is from being bistable, in volts.
 
     When the cell is bistable, h(x) = f2(f1(x)) - x crosses zero three times
@@ -243,10 +236,10 @@ def bistability_deficit(pts1: Curve, pts2: Curve, crossings: list[float]) -> flo
     # mistaken for a near-tangency.
     window = max(span * 0.02, 1e-9)
     best: float | None = None
-    for x, y in pts1:
+    for (x, _), h in zip(pts1, h_values):
         if any(abs(x - r) <= window for r in crossings):
             continue
-        value = abs(interp(pts2, y) - x)
+        value = abs(h)
         if best is None or value < best:
             best = value
     return best
@@ -268,7 +261,8 @@ def snm(pts1: Curve, pts2: Curve | None = None) -> tuple[float, float]:
     """
     if pts2 is None:
         pts2 = pts1
-    crossings = find_crossings(pts1, pts2)
+    h_values = [interp(pts2, y) - x for x, y in pts1]
+    crossings = find_crossings(pts1, h_values)
     if len(crossings) < 3:
         # Monostable: the cell has NO static noise margin. Report the signed
         # continuation (-deficit) rather than dropping the draw -- see
@@ -276,7 +270,7 @@ def snm(pts1: Curve, pts2: Curve | None = None) -> tuple[float, float]:
         # note. Dropping it would understate a failure as a measurement
         # error, which is exactly the failure a Monte Carlo yield campaign
         # exists to count.
-        deficit = bistability_deficit(pts1, pts2, crossings)
+        deficit = bistability_deficit(pts1, h_values, crossings)
         if deficit is None:
             raise ValueError(
                 f"f2(f1(x))-x has {len(crossings)} root(s), not the 3 required "

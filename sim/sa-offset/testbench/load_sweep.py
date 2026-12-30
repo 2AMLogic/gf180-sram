@@ -48,6 +48,7 @@ class Sample(NamedTuple):
 class Reading(NamedTuple):
     pdk: dict
     samples: list
+    streams: dict  # unit id: the simulator text that was graded
 
 
 def bounds(rows):
@@ -201,15 +202,17 @@ def reduce_arm(request, report, base, arm, specs):
     ]
     if requested != planned:
         raise ValueError(f"{arm}: request differs from the planned mismatch-off grid")
-    reduced = tc.reduce_report(FAMILY, request, report, outdir=base)
+    streams = {}
+    reduced = tc.reduce_report(
+        FAMILY, request, report, outdir=base, streams=streams
+    )
     if reduced["overall"] != "recorded":
         raise ValueError(
             f"{arm}: {reduced['coverage_errors']} {reduced['infra_failures']}"
         )
-    runs = {u["id"]: u for u in report["units"]}
     samples = []
     for m in planned:
-        log = da._read_log(base, runs[m["id"]], m["id"])
+        log = streams[m["id"]]
         values = [float(v) for k, v in da.RESULT_RE.findall(log) if k == "sa_diff_v"]
         if len(values) != 1 or not math.isfinite(values[0]):
             raise ValueError(f"{arm} {m['id']}: missing or invalid sample differential")
@@ -227,7 +230,7 @@ def reduce_arm(request, report, base, arm, specs):
                 {None: "unresolved", True: "high", False: "low"}[outcome],
             )
         )
-    return Reading(reduced["provenance"]["pdk"], samples)
+    return Reading(reduced["provenance"]["pdk"], samples, streams)
 
 
 def bind_logs(evidence, arm, meta, base):
@@ -347,7 +350,6 @@ def collect(stage, output, evidence):
             canonical = hashlib.sha256(tc._as_requested(executed)).hexdigest()
             if canonical != m["corner_inc_sha256"]:
                 raise ValueError(f"{arm} {m['id']}: executed corner.inc differs")
-            log = da._read_log(output / arm, runs[m["id"]], m["id"])
             logs.setdefault(m["corner_id"], []).append(
                 {
                     "id": m["id"],
@@ -358,7 +360,7 @@ def collect(stage, output, evidence):
                     "deck_sha256": runs[m["id"]]["deck_sha256"],
                     "results": [
                         line
-                        for line in log.splitlines()
+                        for line in reading.streams[m["id"]].splitlines()
                         if da.RESULT_RE.match(line) or da.RESULT_ERROR_RE.match(line)
                     ],
                 }

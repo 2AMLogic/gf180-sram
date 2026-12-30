@@ -171,7 +171,7 @@ def compose_unit_inc(model_file, m, stimulus_param):
     combined card -- see run_mc_campaign's "Known ngspice/PDK-file quirk")."""
     return (
         mc.build_corner_inc(
-            {"GF180_MODEL_FILE": model_file},
+            model_file,
             m["process"],
             m["temp"],
             m["vdd"],
@@ -210,7 +210,7 @@ def build_request(
         raise ValueError("at least two corners are required (nominal-only is not an MC campaign)")
     fam = THRESHOLD_FAMILIES[family]
     tb_name = fam["testbench"]
-    tb_bytes, deck_bytes, needs_staging, staged = da._load_testbench_and_staged(
+    tb_bytes, deck_bytes, staged = da._load_testbench_and_staged(
         fam["exp_dir"], tb_name, fam["staged"], repo_root
     )
     if deck_variant is not None:
@@ -235,7 +235,7 @@ def build_request(
     for m in manifest:
         inc = compose_unit_inc(model_file, m, fam["stimulus_param"])
         m["corner_inc_sha256"] = da._sha256(inc.encode("utf-8"))
-        decks.append(da._stage_unit(stage, m["id"], tb_name, deck_bytes, inc, needs_staging, staged, None))
+        decks.append(da._stage_unit(stage, m["id"], tb_name, deck_bytes, inc, staged, None))
 
     request = da._base_deck_request(decks, pdk_dir)
     request["x_gf180_sram_adapter"] = {
@@ -422,7 +422,7 @@ def unit_failure_reasons(unit):
     return reasons
 
 
-def reduce_report(family, request, report, *, outdir=None):
+def reduce_report(family, request, report, *, outdir=None, streams=None):
     """Regroup a deck report into per-level `(index, seed, outcome)` draws.
 
     Returns `{"corners": [{"corner_id", "kinds": {kind: {"levels": [{"level_index",
@@ -433,6 +433,9 @@ def reduce_report(family, request, report, *, outdir=None):
     errored draw (RESULT-ERROR) stays in its level with `outcome: null`.
     Raises `ValueError` when neither `outdir` nor the report names the run
     directory (`resolve_run_dir`).
+
+    A `streams` dict receives `{unit id: stdout+stderr text}`: the very text
+    graded, for each unit that passed the input checks.
     """
     fam = THRESHOLD_FAMILIES[family]
     key = fam["key"]
@@ -462,7 +465,7 @@ def reduce_report(family, request, report, *, outdir=None):
     infra = []
     unbound = []
     pdks = set()
-    levels_by_key = {}
+    levels_by_corner = {}
     for m in manifest:
         unit = by_id.get(m["id"])
         draw = {"index": m["index"], "seed": m["seed"], "outcome": None, "error": None}
@@ -479,14 +482,18 @@ def reduce_report(family, request, report, *, outdir=None):
                 unbound.append(f"{m['id']} ({draw['error']})")
             else:
                 pdks.add(pdk)
-                draw["outcome"], draw["error"] = outcome_from_log(da._read_log(base, unit, m["id"]), key)
+                log = da._read_log(base, unit, m["id"])
+                if streams is not None:
+                    streams[m["id"]] = log
+                draw["outcome"], draw["error"] = outcome_from_log(log, key)
                 if draw["error"] and draw["error"].startswith("expected one RESULT"):
                     infra.append({"id": m["id"], "reason": draw["error"]})
-        lk = (m["corner_id"], m["kind"], m["level_index"])
-        levels_by_key.setdefault(
-            lk,
-            {"level_index": m["level_index"], "stimulus": m["stimulus"], "samples": []},
-        )["samples"].append(draw)
+        by_kind = levels_by_corner.setdefault(m["corner_id"], {})
+        by_index = by_kind.setdefault(m["kind"], {})
+        index = m["level_index"]
+        if index not in by_index:
+            by_index[index] = {"level_index": index, "stimulus": m["stimulus"], "samples": []}
+        by_index[index]["samples"].append(draw)
 
     if unbound:
         coverage_errors.append(
@@ -496,12 +503,11 @@ def reduce_report(family, request, report, *, outdir=None):
     corners = []
     for cid in meta.get("corners", []):
         kinds = {}
-        for (ccid, kind, _li), level in levels_by_key.items():
-            if ccid == cid:
+        for kind, by_index in levels_by_corner.get(cid, {}).items():
+            levels = [by_index[i] for i in sorted(by_index)]
+            for level in levels:
                 level["samples"].sort(key=lambda d: d["index"])
-                kinds.setdefault(kind, {"levels": []})["levels"].append(level)
-        for kind in kinds:
-            kinds[kind]["levels"].sort(key=lambda lv: lv["level_index"])
+            kinds[kind] = {"levels": levels}
         corners.append({"corner_id": cid, "kinds": kinds})
 
     provenance = {field: meta.get(field) for field in PROVENANCE_FIELDS}

@@ -82,28 +82,13 @@ def record_id_and_sha(path: Path) -> tuple[str, str]:
     return record_id, sha
 
 
-def parse_fields(text: str) -> dict[str, str]:
-    """Collect every top-level '- **Label**: value' bullet into a dict, first
-    occurrence wins. Used for the small set of scalar metadata fields (Record
-    ID, Timestamp / author, Seed, Sample count, ...) each record type carries
-    -- not for the per-corner Result rows, which have their own parser."""
-    fields: dict[str, str] = {}
+def record_timestamp(text: str) -> str:
+    """Read the date token from the first timestamp bullet, or '?' if missing or empty."""
     for line in text.splitlines():
-        m = FIELD_RE.match(line.strip())
-        if m:
-            fields.setdefault(m.group(1), m.group(2))
-    return fields
-
-
-def field_like(fields: dict[str, str], *substrings: str) -> str | None:
-    """Look up a field whose label contains every one of `substrings`
-    (case-insensitive) -- tolerates the odd inline backtick/formatting
-    variance between record types without requiring an exact label match."""
-    for label, value in fields.items():
-        lowered = label.lower()
-        if all(s.lower() in lowered for s in substrings):
-            return value
-    return None
+        field = FIELD_RE.match(line.strip())
+        if field and "timestamp" in field.group(1).lower():
+            return (field.group(2) or "?").split(maxsplit=1)[0].rstrip(",")
+    return "?"
 
 
 def rel(p: Path) -> str:
@@ -182,8 +167,6 @@ def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, str]:
 
 
 def mc_summary(record: Path, text: str) -> dict:
-    fields = parse_fields(text)
-
     table = parse_md_table(text, "## Per-corner result")
     data_rows = table[2:]  # skip header + separator
     # Columns: Corner | N | errored | mean | stddev | empirical yield lower
@@ -197,7 +180,7 @@ def mc_summary(record: Path, text: str) -> dict:
         "record": record,
         "record_id": record_id,
         "sha": sha,
-        "timestamp": (field_like(fields, "timestamp") or "?").split()[0].rstrip(","),
+        "timestamp": record_timestamp(text),
         "n_corners": len(data_rows),
         "min_cpk": min(cpks) if cpks else None,
         "min_sigma_to_spec": min(sigmas) if sigmas else None,
@@ -432,8 +415,7 @@ def main() -> int:
     for row in worst:
         record = row["record"]
         record_id, sha = record_id_and_sha(record.path)
-        fields = parse_fields(signoff.decode_record(record.data))
-        ts = (field_like(fields, "timestamp") or "?").split()[0].rstrip(",")
+        ts = record_timestamp(signoff.decode_record(record.data))
         lines.append(
             f"| {row['measurement']} | 27-corner PVT | `{rel(record.path)}` |"
             f" `{record_id}` | `{sha}` | {ts} |"

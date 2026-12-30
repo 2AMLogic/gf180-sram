@@ -460,6 +460,11 @@ def unit_id(variant: str, cid: str) -> str:
     return f"{variant}_{cid}"
 
 
+def pulse_corner_inc(process, temp, vdd, design_inc: str, model_file: str, pulse: str) -> str:
+    """The floor/oper `corner.inc`: the base corner include plus the pulse card."""
+    return da.compose_corner_inc(process, temp, vdd, design_inc, model_file) + f".param WPULSE={pulse}\n"
+
+
 def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corner_specs=None):
     """Stage one unit dir per corner under `stage_dir`; return the request dict."""
     if variant == "ideal":
@@ -470,7 +475,7 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
     if variant not in ("floor", "oper"):
         raise ValueError(f"variant must be one of {VARIANTS}, got {variant!r}")
     widths = operating_widths(repo_root)
-    tb_bytes, deck_bytes, needs_staging, staged = da._load_testbench_and_staged(
+    tb_bytes, deck_bytes, staged = da._load_testbench_and_staged(
         EXP_DIR, TESTBENCH_NAME, STAGED, repo_root
     )
     if pdk_dir is not None:
@@ -483,9 +488,9 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
     for process, temp, vdd in selected:
         cid = corner_id(process, temp, vdd)
         pulse = pulse_for(variant, cid, widths)
-        inc = da.compose_corner_inc(process, temp, vdd, design_inc, model_file) + f".param WPULSE={pulse}\n"
+        inc = pulse_corner_inc(process, temp, vdd, design_inc, model_file, pulse)
         uid = unit_id(variant, cid)
-        entry = da._stage_unit(stage, uid, TESTBENCH_NAME, deck_bytes, inc, needs_staging, staged, None)
+        entry = da._stage_unit(stage, uid, TESTBENCH_NAME, deck_bytes, inc, staged, None)
         entry["timeout_s"] = 900
         decks.append(entry)
         units.append({"id": uid, "corner_id": cid, "process": process, "temp": temp, "vdd": vdd,
@@ -551,18 +556,18 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
         else:
             coverage = []
         expected = list(meta.get("corners") or [])
-        pulse_of = {}
-        inc_of = {}
+        pulsed = {}
     else:
         meta = request.get("x_gf180_sram_adapter") or {}
         coverage = []
         if meta.get("campaign") != CAMPAIGN or meta.get("variant") != variant:
             coverage.append(f"request is not a {CAMPAIGN} request for variant {variant!r}")
-        expected = [u["id"] for u in meta.get("units") or []]
-        pulse_of = {u["id"]: u["pulse"] for u in meta.get("units") or []}
-        inc_of = {u["id"]: da.compose_corner_inc(u["process"], u["temp"], u["vdd"], f"$PDK_ROOT/{da.DESIGN_INC_REL}",
-                                                   f"$PDK_ROOT/{da.MODEL_REL}") + f".param WPULSE={u['pulse']}\n"
-                  for u in meta.get("units") or []}
+        expected, pulsed = [], {}  # pulsed: unit id -> (pulse, expected corner.inc)
+        for u in meta.get("units") or []:
+            expected.append(u["id"])
+            inc = pulse_corner_inc(u["process"], u["temp"], u["vdd"], f"$PDK_ROOT/{da.DESIGN_INC_REL}",
+                                   f"$PDK_ROOT/{da.MODEL_REL}", u["pulse"])
+            pulsed[u["id"]] = (u["pulse"], inc)
     composed = meta.get("composed_deck_sha256") or None
     if composed is None:
         coverage.append("request has no x_gf180_sram_adapter.composed_deck_sha256")
@@ -578,7 +583,8 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
     infra, unbound, units = [], [], {}
     for uid in expected:
         unit = by_id.get(uid)
-        entry = {"status": "open", "values": {}, "errors": [], "pulse": pulse_of.get(uid)}
+        pulse, pulsed_inc = pulsed.get(uid, (None, None))
+        entry = {"status": "open", "values": {}, "errors": [], "pulse": pulse}
         if unit is None:
             entry["errors"].append("no unit in report")
         elif reasons := tc.unit_failure_reasons(unit):
@@ -586,7 +592,7 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
             infra += [{"id": uid, "reason": r} for r in reasons]
         else:
             run_dir = da._unit_stream_paths(base, unit, uid)[0].parent
-            expected_inc = inc_of.get(uid) or expected_corner_inc(uid)
+            expected_inc = pulsed_inc or expected_corner_inc(uid)
             input_errors, _ = tc.staged_input_errors(run_dir, meta, da._sha256(expected_inc.encode("utf-8")),
                                                      shard_prefixes.get(uid, init_prefix))
             if input_errors:

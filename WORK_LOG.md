@@ -13,6 +13,92 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **PR #1385**: Remove the redundant staging flag from simulation unit writers
+- **PR #1391**: Reuse the graded simulator streams in sense-amp load sweep collection
+- **PR #1373**: perf(sim): reuse sampled loop residuals for the SNM deficit
+- **PR #1358**: Group threshold Monte Carlo draws by corner during reduction
+- **PR #1348**: fix: skip the layout load for the 20 fF smoke control
+- **PR #1381**: pin-cap: read each window endpoint once
+- **PR #1379**: Drop redundant uniqueness check on shipped and omitted PVT IDs
+- **PR #1380**: Merge each macro supply source layer once
+- **PR #1374**: Reuse the manifest file digest helper for route records
+- **PR #1349**: Read characterization timestamps directly from selected records
+- **PR #1378**: Share the far-cell pulse include between staging and reduction
+- **PR #1372**: Reuse cached pin geometry when emitting periphery symbols
+- **PR #1375**: Parse receipt file references during the section walk
+- **PR #1377**: Build the missing-bit mask while decoding each Q word
+- **PR #1189**: docs(sim): diagnose nine CLK pair failures from stored Q samples
+- **PR #1376**: Use the recorded time and Git SHA for Monte Carlo IDs
+- **PR #1367**: Count coverage blocks during validation
+- **PR #1360**: Count minimum-clock-pulse variants once per axis
+- **PR #1345**: refactor(sim): drop always-true with_90 filter from wordline RC request builder
+- **PR #1362**: layout: draw row-decoder trunks with the shared add_strap helper
+- **PR #1356**: Group Liberty timing tables and capacitance by pin
+- **PR #1354**: Collect Monte Carlo determinism values during raw-log classification
+- **PR #1355**: Use the scored coordinates to draw macro top-channel risers
+- **PR #1365**: Use the ratified macro pin order in the shared bench renderer
+- **PR #1351**: perf: classify each device once during bit-line load derivation
+- **PR #1366**: Index only the macro instance's terminals in the route checker
+- **PR #1361**: Build Liberty Q delay and slew tables with one shared loop
+- **PR #1352**: Pass record text directly to the Liberty table parser
+- **PR #1363**: Keep Monte Carlo samples and seed labels in one batch
+- **PR #1347**: Remove four redundant sorts from the macro timing renderer
+- **PR #1350**: Select clock-pattern request corners directly from the recorded pairs
+- **PR #1346**: Compute the COMP fill region once per measurement
+- **PR #1310**: Count pin label names once in the macro pin checker
+- **PR #1318**: Validate Liberty pulse rows at lookup and read each traced axis once
+- **PR #1339**: Return the periphery device map directly from the shared netlist engine
+- **PR #1333**: Select the far-cell write-trip minimum and corner together
+- **PR #1281**: Inline the wl0 lookup and fix bottom pins at row 2
+- **PR #1317**: Emit corner evidence from validated grading rows
+- **PR #1325**: Remove the receipt warning's backward heading scan
+- **PR #1296**: Remove unused fixture inputs from the far-cell reducer tests
+- **PR #1279**: Decode write-pulse Q and width samples once per passing corner
+- **PR #1323**: Find the stable CLK minimum after the last failing grid point
+- **PR #1314**: Format only the three DRC violations shown by the route checker
+- **Issue #1320** (closed): Remove the redundant staging flag from simulation unit writers
+- **Issue #1330** (closed): Reuse the graded simulator streams in sense-amp load sweep collection
+- **Issue #1357** (closed): Reuse the sampled SNM loop residuals for the signed deficit
+- **Issue #1327** (closed): Group threshold Monte Carlo draws by corner before emitting levels
+- **Issue #1322** (closed): Generate the 20 fF macro-smoke control without reading the layout load
+- **Issue #1334** (closed): Read each pin-capacitance window endpoint once
+- **Issue #1326** (closed): Drop the redundant uniqueness check on shipped and omitted PVT IDs
+- **Issue #1329** (closed): Merge each macro supply source layer once
+- **Issue #1369** (closed): Reuse the manifest file digest helper for route records
+- **Issue #1331** (closed): Read characterization provenance timestamps without building a field map
+- **Issue #1353** (closed): Share the far-cell pulse include between staging and reduction
+- **Issue #1368** (closed): Reuse cached pin geometry when emitting periphery symbols
+- **Issue #1342** (closed): Parse receipt file references in the section walker
+- **Issue #1364** (closed): Derive the Q-word missing-bit count and mask from one probe pass
+- **Issue #1097** (closed): Track the nine CLK pair failures at the layout-derived bit-line load
+- **Issue #1359** (closed): Use one Git lookup and UTC timestamp for Monte Carlo record IDs and provenance
+- **Issue #1341** (closed): Count validated coverage blocks during the existing envelope scan
+- **Issue #1336** (closed): Count minimum-clock-pulse variants once per axis
+- **Issue #1315** (closed): Remove the always-true with_90 filter from the wordline RC request builder
+- **Issue #1321** (closed): Reuse the shared Metal2 geometry for row-decoder trunks
+- **Issue #1338** (closed): Group Liberty timing and capacitance by pin before rendering
+- **Issue #1344** (closed): Collect Monte Carlo determinism values during raw-log classification
+- **Issue #1306** (closed): Use the scored coordinates to draw macro top-channel risers
+- **Issue #1319** (closed): Use the ratified pin order in the shared SRAM bench renderer
+- **Issue #1340** (closed): Classify each device once when deriving the bit-line load
+- **Issue #1337** (closed): Index only the macro instance’s terminals in the route checker
+- **Issue #1324** (closed): Build Liberty Q delay and slew tables with one shared loop
+- **Issue #1343** (closed): Pass record text directly to the Liberty table parser
+- **Issue #1308** (closed): Keep reduced Monte Carlo samples and seed labels in one batch map
+- **Issue #1335** (closed): Remove four redundant sorts from the macro timing renderer
+- **Issue #1307** (closed): Select clock-pattern request corners directly from the recorded pairs
+- **Issue #1332** (closed): Compute the shared COMP fill geometry once per measurement
+- **Issue #1298** (closed): Use a frequency count to report duplicate pin names
+- **Issue #1258** (closed): Validate each Liberty pulse row at lookup and read its axis once per trace
+- **Issue #1290** (closed): Return the periphery device map directly from the shared netlist engine
+- **Issue #1302** (closed): Derive the far-cell write-trip minimum and its corner from the same row
+- **Issue #1262** (closed): Inline the wl0 label lookup and fix the periphery bottom-pin endpoint at row 2
+- **Issue #1292** (closed): Emit corner evidence from the validated grading rows
+- **Issue #1293** (closed): Remove the receipt warning’s backward heading scan
+- **Issue #1232** (closed): Remove unused fixture inputs from the far-cell reducer tests
+- **Issue #1250** (closed): Decode write-pulse Q and width samples once per passing corner
+- **Issue #1301** (closed): Find the stable CLK minimum after the last failing grid point
+- **Issue #1294** (closed): Format only the three DRC violations shown by the route checker
 - **PR #1295**: Derive the common poly pad row from existing strip bounds
 - **PR #1311**: refactor(layout): keep routing channel counts on control strip rows
 - **PR #1312**: layout: derive supply strap rows from Plan.rails
