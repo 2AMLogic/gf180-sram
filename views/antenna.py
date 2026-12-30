@@ -57,7 +57,6 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 
 TOP = "sram_256x32"
 GDS = os.path.join(ROOT, "layout", "macro", "sram_256x32.gds")
-LEF = os.path.join(ROOT, "views", "sram_256x32.lef")
 
 # GDS layer and datatype of each drawn layer this model reads
 # (libs.tech/klayout/tech/drc/generic_layers.rb of the PDK).
