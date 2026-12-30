@@ -412,10 +412,11 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         ]
 
     # -- every signal pin on a routed net that reaches it -------------------
-    by_term: dict[tuple, list[str]] = {}
+    nets_by_pin: dict[str, list[str]] = {}  # this instance's terminals only
     for net in design["nets"].values():
-        for term in net["terms"]:
-            by_term.setdefault(term, []).append(net["name"])
+        for owner, pin_name in net["terms"]:
+            if owner == instance:
+                nets_by_pin.setdefault(pin_name, []).append(net["name"])
     access = Counter()
     for name in signal_pins:
         pin = macro["pins"].get(name)
@@ -425,7 +426,7 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         if pin["use"] in SUPPLY_PINS.values() or not pin["rects"]:
             errors.append(f"{name}: the LEF PIN is {pin['use']} with {len(pin['rects'])} PORT rectangle(s), not a routable signal pin")
             continue
-        names = by_term.get((instance, name), [])
+        names = nets_by_pin.get(name, [])
         if len(names) != 1:
             errors.append(f"{name}: on {len(names)} nets of the DEF ({', '.join(names) or 'none'}), expected exactly one")
             continue
