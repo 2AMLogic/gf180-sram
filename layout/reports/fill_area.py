@@ -256,6 +256,15 @@ def measure(gds: str, top_name: str = TOP) -> dict:
             )
         return regions[layer]
 
+    growths: dict[tuple[tuple[int, int], int], kdb.Region] = {}
+
+    def grown(layer: tuple[int, int], width: int) -> kdb.Region:
+        """``region(layer)`` grown by ``width`` database units. Shared between
+        the terms and estimates that ask for it, so not to be modified."""
+        if (layer, width) not in growths:
+            growths[layer, width] = region(layer).sized(width)
+        return growths[layer, width]
+
     def um2(area_dbu2: int) -> float:
         return round(area_dbu2 * dbu * dbu, 2)
 
@@ -276,12 +285,13 @@ def measure(gds: str, top_name: str = TOP) -> dict:
             source = term.layer
         if source is None:
             return kdb.Region(), f"{lp(None)} ({term.var}, {term.rule})"
-        shapes = comp20 if term.kind == "comp20" else region(source)
         width = dbu_of(term.um)
-        if term.kind == "ring":
-            cleared = shapes.sized(width) - shapes.sized(-width)
+        if term.kind == "grown":
+            cleared = grown(source, width)
+        elif term.kind == "ring":
+            cleared = region(source).sized(width) - region(source).sized(-width)
         else:
-            cleared = shapes.sized(width)
+            cleared = comp20.sized(width)
         return cleared, f"{lp(source)} {term.kind} {term.um:g} um ({term.var}, {term.rule})"
 
     path = display_path(gds)
@@ -291,7 +301,7 @@ def measure(gds: str, top_name: str = TOP) -> dict:
         terms = KEEP_OUTS[spec.script]
         # Unpacking requires the script to have exactly one same-layer term.
         (same,) = [term for term in terms if term.layer == "same"]
-        same_area = (frame - drawn.sized(dbu_of(same.um))).area()
+        same_area = (frame - grown(spec.drawn, dbu_of(same.um))).area()
         cleared, keep_outs = kdb.Region(), []
         for term in terms:
             region_of, name = cleared_by(term, spec)
