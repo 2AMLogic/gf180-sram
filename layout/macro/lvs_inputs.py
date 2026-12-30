@@ -181,6 +181,7 @@ def stub_reference(text: str) -> tuple[str, int]:
     statement: list[str] = []
     calls = replaced = 0
     inside = False
+    leaf_suffix = re.compile(r"(?i)(" + re.escape(LEAF_SUBCKT) + r")([ \t\r]*\n?)$")
 
     def flush() -> None:
         nonlocal calls, replaced, inside
@@ -200,11 +201,12 @@ def stub_reference(text: str) -> tuple[str, int]:
             replaced += 1
             inside = True
             return
-        last = statement[-1]
-        tail = re.search(r"(?i)(" + re.escape(LEAF_SUBCKT) + r")([ \t\r]*\n?)$", last)
-        if tokens and tokens[0][0] in "xX" and tail:
-            statement[-1] = last[:tail.start(1)] + LEAF_CELL + tail.group(2)
-            calls += 1
+        if tokens and tokens[0][0] in "xX":
+            last = statement[-1]
+            tail = leaf_suffix.search(last)
+            if tail:
+                statement[-1] = last[:tail.start(1)] + LEAF_CELL + tail.group(2)
+                calls += 1
         out.extend(statement)
 
     for line in text.splitlines(keepends=True):
