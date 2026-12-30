@@ -326,7 +326,7 @@ def both_words(vdd=VDD) -> list:
 
 
 class GradeOpsCornerTest(unittest.TestCase):
-    """The OPS-walking corner loop around read_word (#521): the OPEN > FAIL >
+    """The OPS-walking corner loop over sampled words (#521): the OPEN > FAIL >
     PASS roll, the unsampled-row skip, and the q_probes naming it parses."""
 
     def verdict(self, measurements, vdd=VDD) -> dict:
@@ -429,9 +429,9 @@ class GradeOpsCornerTest(unittest.TestCase):
         ]
         for name, probes in cases:
             with self.subTest(case=name):
-                with patch.object(klt_bench, "read_word", wraps=klt_bench.read_word) as read:
+                with patch.object(klt_bench, "_decode_word", wraps=klt_bench._decode_word) as decode:
                     v = klt_bench.grade_ops_corner(corner(probes), OPS)
-                self.assertEqual(read.call_count, len(WORDS))
+                self.assertEqual(decode.call_count, len(WORDS))
                 self.assertEqual(v, klt_bench.grade_ops_words(klt_bench.ops_words(corner(probes), OPS)))
 
 
@@ -598,7 +598,7 @@ class GradeOpsWordsTest(unittest.TestCase):
         """The rows are the whole input: a grader that calls this on the rows
         it already holds rebuilds no word a second time."""
         rows = klt_bench.ops_words(corner(both_words()[:-1]), OPS)
-        with patch.object(klt_bench, "read_word", side_effect=AssertionError("grade_ops_words rebuilt a word")):
+        with patch.object(klt_bench, "_decode_word", side_effect=AssertionError("grade_ops_words rebuilt a word")):
             self.assertEqual(klt_bench.grade_ops_words(rows), {"status": "OPEN", "words_bad": 0, "unmeasured_bits": 1, "undefined_bits": 0})
 
 
