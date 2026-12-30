@@ -411,21 +411,22 @@ class TestGeneratorContract(unittest.TestCase):
         here = Path(__file__).resolve().parent
         timing = sorted((here.parent / "macro-timing" / "testbench").glob("tb_*.spice"))
         pulse = sorted((here.parent / "min-clock-pulse" / "testbench").glob("tb_*.spice"))
-        self.assertTrue(timing and pulse)
+        pattern = sorted((here.parent / "clk-pattern" / "testbench").glob("tb_*.spice"))
+        self.assertTrue(timing and pulse and pattern)
+        shared_dut = here.parent / "macro-smoke" / "testbench" / "sram_256x32.noarray.spice"
         decks = (
             here / "testbench" / "tb_access_power.klt.spice",
             here.parent / "macro-smoke" / "testbench" / "tb_macro_write_read.klt.spice",
             *timing,
             *pulse,
+            *pattern,
         )
         for deck in decks:
             with self.subTest(deck=deck.name):
-                targets = include_targets(deck.read_text())
-                self.assertTrue(targets, f"{deck.name}: no .include card")
+                targets = [(deck.parent / name).resolve() for name in include_targets(deck.read_text())]
+                self.assertIn(shared_dut, targets)
                 for target in targets:
-                    self.assertTrue(
-                        (deck.parent / target).is_file(), f"{deck.name}: {target!r} is not a file"
-                    )
+                    self.assertTrue(target.is_file(), f"{deck.name}: {target} is not a file")
 
     def test_repo_root_placeholder_include_is_skipped(self):
         text = (

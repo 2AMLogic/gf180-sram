@@ -173,10 +173,7 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(tm["setups"][1:], [d["SETUP"]] * (len(smoke.OPS) - 1))
             self.assertEqual(tm["end"], pulse.edge(len(smoke.OPS) - 1, d["PERIOD"]) + d["PERIOD"])
             body = pattern.body(tag)
-            self.assertEqual(vclk(body), vclk(pulse.gen_klt(high, low)))
-            # this bench keeps its own DUT copy; the pulse-width bench includes the macro-smoke file
-            expect = [smoke.DUT_INCLUDE if ln == pulse.DUT_INCLUDE else ln for ln in content_lines(pulse.gen_klt(high, low))]
-            self.assertEqual(without_tail(body), expect)
+            self.assertEqual(without_tail(body), content_lines(pulse.gen_klt(high, low)))
 
     def test_one_body_one_v1clk_and_the_probes(self):
         for tag in pattern.tags():
@@ -248,7 +245,7 @@ class ScheduleTest(unittest.TestCase):
 
 class GenKltTest(unittest.TestCase):
     def test_gen_all_reproduces_the_committed_files_from_one_read_per_run(self):
-        for load, count in (("20ff", 13), ("layout", 9)):
+        for load, count in (("20ff", 12), ("layout", 8)):
             with self.subTest(load=load), tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp)
                 record = pattern.PULSE_RECORDS[load]
@@ -264,7 +261,9 @@ class GenKltTest(unittest.TestCase):
                     self.assertEqual(source.read_bytes.call_count, 1 if load == "layout" else 0)
                     for built in (sched, ops):
                         self.assertEqual([c.args[0] for c in built.call_args_list], pattern.tags(load))
-                    self.assertEqual(len(set(written)), count)
+                    outputs = list(out.glob("*/*"))
+                    self.assertEqual(len(outputs), count)
+                    self.assertCountEqual(written, outputs)
                     for path in written:
                         rel = path.relative_to(out)
                         self.assertEqual(path.read_bytes(), (pattern.HERE / rel).read_bytes(), str(rel))
@@ -319,15 +318,13 @@ class LayoutLoadTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             written = [p.name for p in pattern.gen_all(Path(tmp) / "testbench", Path(tmp) / "requests", "layout")]
         self.assertEqual(sorted(written), sorted(
-            [pattern.DUT_COPY] + [f"tb_clkpat_{t}_blload.klt.spice" for t in pattern.PAIRS] + [f"clkpat_{t}_blload.json" for t in pattern.PAIRS]
+            [f"tb_clkpat_{t}_blload.klt.spice" for t in pattern.PAIRS] + [f"clkpat_{t}_blload.json" for t in pattern.PAIRS]
         ))
 
     def test_layout_pair_decks_are_the_sweep_decks_under_a_pattern_clock(self):
         for tag, (high, low) in pattern.PAIRS.items():
             body = pattern.body(tag, "layout")
-            self.assertEqual(vclk(body), vclk(pulse.gen_klt(high, low, "layout")))
-            expect = [smoke.DUT_INCLUDE if ln == pulse.DUT_INCLUDE else ln for ln in content_lines(pulse.gen_klt(high, low, "layout"))]
-            self.assertEqual(without_tail(body), expect, tag)
+            self.assertEqual(without_tail(body), content_lines(pulse.gen_klt(high, low, "layout")), tag)
             # and against the 20 fF deck of the same variant: only the banner and the stand-in differ
             a, b = pattern.body(tag), body
             self.assertEqual(
@@ -652,7 +649,7 @@ class GraderTest(unittest.TestCase):
             tb, req = out / "testbench", out / "requests"
             tb.mkdir()
             req.mkdir()
-            existing = {tb / pattern.DUT_COPY: b"previous DUT\n", req / "clkpat_h06_l04.json": b"{}\n"}
+            existing = {tb / "tb_clkpat_h06_l04.klt.spice": b"previous deck\n", req / "clkpat_h06_l04.json": b"{}\n"}
             for path, content in existing.items():
                 path.write_bytes(content)
             with patch.dict(pattern.PULSE_RECORDS, {"20ff": str(record)}):

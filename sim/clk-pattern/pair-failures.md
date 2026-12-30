@@ -101,7 +101,7 @@ wordline and BL/BLB, muxed sense nodes, `s_en` and `q_clk` alongside the
 registered inputs, `clk_buf`, `dn`, `p` and `wl_en`. If launch is late, vary low
 with input setup fixed, then vary setup with the clock fixed. These traces
 would distinguish the causes in
-the [simulated DUT](testbench/sram_256x32.noarray.spice). The published pair
+the [simulated DUT](../macro-smoke/testbench/sram_256x32.noarray.spice). The published pair
 verdicts stand at their original sample points.
 
 ## Repeat the extraction

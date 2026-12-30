@@ -97,16 +97,22 @@ any is OPEN, MISSING or UNSTATED, 1 on any FAIL or a structural error.
 
 | File | What |
 |---|---|
-| `pattern.py` | `gen-klt [--load 20ff\|layout]`: bodies + requests + the DUT copy; `check-klt`, `fold-pairs` |
+| `pattern.py` | `gen-klt [--load 20ff\|layout]` writes bodies and requests. `check-klt` and `fold-pairs` grade reports. |
 | `testbench/tb_clkpat_<tag>.klt.spice` | one body per variant at the 20 fF stand-in (generated) |
 | `testbench/tb_clkpat_<pair>_blload.klt.spice`, `requests/clkpat_<pair>_blload.json` | the four pair variants at the layout-derived load (generated) |
-| `testbench/sram_256x32.noarray.spice` | byte-for-byte copy of `sim/macro-smoke/testbench/`'s stripped DUT |
+| [`../macro-smoke/testbench/sram_256x32.noarray.spice`](../macro-smoke/testbench/sram_256x32.noarray.spice) | shared array-stripped macro DUT included by every clock-pattern body |
 | `requests/clkpat_<tag>.json` | one request per variant (generated) |
 | [`../lib/test_clk_pattern.py`](../lib/test_clk_pattern.py) | offline tests (`npm test`) |
 | `records/` | append-only summary record |
 | `manifests/artifacts/clk-pattern-<record-id>.*` | the raw run output is in the artifact store, not git ([manifests/README.md](../../manifests/README.md)) |
 
 ## Records
+
+The earlier runs used a bench-local DUT. To replay the 20 fF probes, use
+the single-corner requests from the [probe manifest](../../manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.manifest.json)
+with the decks from `f0e4c5e5`. For the layout-load collection,
+the manifest names the run's base commit `4771ff4c`. The four decks and
+requests as run were first committed with the record in `76a2b8fc`.
 
 | Record | Result |
 |---|---|

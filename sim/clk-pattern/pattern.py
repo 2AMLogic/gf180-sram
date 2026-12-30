@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Clock-pattern bench behind spec/clock-pulse-bound-decision.md (issue #1006).
 
-    pattern.py gen-klt [--load 20ff|layout]       # bodies + requests + DUT copy
+    pattern.py gen-klt [--load 20ff|layout]       # bodies + requests
     pattern.py check-klt <klt-sim-report.json> [...]  # grade each report per corner
     pattern.py fold-pairs <report.json> [...]         # per-corner stated pair -> verdict
 
@@ -101,16 +101,15 @@ from record_markdown import (  # noqa: E402
     RecordError,
     pulse_result_rows,
 )
-from pulse import CLK_HIGH_GRID, CLK_LOW_GRID  # noqa: E402
+from pulse import CLK_HIGH_GRID, CLK_LOW_GRID, DUT_INCLUDE  # noqa: E402
 from pulse import LOADS as _PULSE_LOADS  # noqa: E402
 from pulse import PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
-from smoke import DUT_INCLUDE, FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
+from smoke import FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
-DUT_COPY = "sram_256x32.noarray.spice"  # copied from sim/macro-smoke/testbench/
 
 NORMAL = 10.0  # ns: the ratified operating point's high and low width
 STRETCH = 100.0  # ns: a stretched phase, ten normal phases
@@ -384,7 +383,7 @@ def tags(load: str = "20ff") -> list[str]:
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
-    """Write every variant's body and request plus the DUT copy.
+    """Write every variant's body and request.
 
     Read the minimum-width record and prepare the load once per run. Share
     each variant's timing between its body and request. Every stated pair
@@ -397,9 +396,7 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     prepared_load = load_banner_and_standin(load)
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
-    src = HERE.parent / "macro-smoke" / "testbench" / DUT_COPY
-    (out_tb / DUT_COPY).write_bytes(src.read_bytes())
-    written = [out_tb / DUT_COPY]
+    written = []
     for tag in tags(load):
         stem = f"clkpat_{tag}{LOADS[load]}"
         tm = timing(tag)

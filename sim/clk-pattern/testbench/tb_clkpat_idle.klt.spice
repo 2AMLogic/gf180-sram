@@ -9,7 +9,7 @@
 * Variant idle: per-cycle CLK (high, low after the fall) in ns: op0=10.0/10, op1=10.0/10, op2=10.0/10, op3=10.0/10, op4=10.0/10, op5=10.0/10, op6=10.0/10, op7=10.0/10, op8=0.5/10, op9=1.0/1, op10=10.0/10, op11=none/10, op12=3.0/10, op13=10.0/10, op14=10.0/10.
 * Derived stimulus constants per cycle (pulse.py's rule):
 * SETUP = min(6, low - 1), SAMPLE = min(high, 10) - 1 (ns).
-.include './sram_256x32.noarray.spice'
+.include '../../macro-smoke/testbench/sram_256x32.noarray.spice'
 * PDK default params normally supplied by design.ngspice (via corner.inc)
 .param sw_stat_global=0
 .param sw_stat_mismatch=0
