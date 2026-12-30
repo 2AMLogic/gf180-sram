@@ -112,8 +112,9 @@ def netlist(block: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Floorplans: strips bottom to top; an item is (kind, [instances]) -- an
-# inverter-like kind takes one or two instances (two share supply diffusion).
+# Floorplans: (name, base channel count, items) in bottom-to-top order.
+# An item is (kind, [instances]). An inverter-like kind takes one or two
+# instances (two share supply diffusion).
 # ---------------------------------------------------------------------------
 def _pairs(prefix: str, lo: int, hi: int) -> list:
     names = [f"X{prefix}{i}" for i in range(lo, hi)]
@@ -121,23 +122,23 @@ def _pairs(prefix: str, lo: int, hi: int) -> list:
 
 
 SRAM_CTRL_STRIPS = [
-    ("dly_ctl", _pairs("dd", 0, 6) + _pairs("db", 0, 6) + _pairs("dq", 0, 4)),
-    ("dly_pulse_a", _pairs("dp", 0, 18)),
-    ("dly_pulse_b", _pairs("dp", 18, 35)),
-    ("drv_x16", [("inv_x16", ["Xcb2", "Xw2"])]),
-    ("drv_x8", [("inv_x8", ["Xwe1", "Xwe2"]), ("inv_x8", ["Xs1", "Xq1"]), ("inv_x4", ["Xw1"])]),
-    ("logic_a", [("inv", ["Xcb1"]), ("inv", ["Xp"]), ("nand2", ["Xpn"]), ("nand2", ["Xqn"]),
-                 ("nand2", ["Xwn"]), ("nand3", ["Xwen"])]),
-    ("logic_b", [("nand3", ["Xsn"]), ("and2", ["Xrd"]), ("and2", ["Xwr"])]),
-    ("flops_a", [("dff", ["Xfa0"]), ("dff", ["Xfa1"])]),
-    ("flops_b", [("dff", ["Xfa2"]), ("dff", ["Xfa3"])]),
-    ("flops_c", [("dff", ["Xfa4"]), ("dff", ["Xfa5"])]),
-    ("flops_d", [("dff", ["Xfa6"]), ("dff", ["Xfa7"])]),
-    ("flops_e", [("dff", ["Xfcen"]), ("dff", ["Xfgw"])]),
+    ("dly_ctl", 2, _pairs("dd", 0, 6) + _pairs("db", 0, 6) + _pairs("dq", 0, 4)),
+    ("dly_pulse_a", 2, _pairs("dp", 0, 18)),
+    ("dly_pulse_b", 2, _pairs("dp", 18, 35)),
+    ("drv_x16", 3, [("inv_x16", ["Xcb2", "Xw2"])]),
+    ("drv_x8", 3, [("inv_x8", ["Xwe1", "Xwe2"]), ("inv_x8", ["Xs1", "Xq1"]), ("inv_x4", ["Xw1"])]),
+    ("logic_a", 4, [("inv", ["Xcb1"]), ("inv", ["Xp"]), ("nand2", ["Xpn"]), ("nand2", ["Xqn"]),
+                    ("nand2", ["Xwn"]), ("nand3", ["Xwen"])]),
+    ("logic_b", 4, [("nand3", ["Xsn"]), ("and2", ["Xrd"]), ("and2", ["Xwr"])]),
+    ("flops_a", 5, [("dff", ["Xfa0"]), ("dff", ["Xfa1"])]),
+    ("flops_b", 5, [("dff", ["Xfa2"]), ("dff", ["Xfa3"])]),
+    ("flops_c", 5, [("dff", ["Xfa4"]), ("dff", ["Xfa5"])]),
+    ("flops_d", 5, [("dff", ["Xfa6"]), ("dff", ["Xfa7"])]),
+    ("flops_e", 5, [("dff", ["Xfcen"]), ("dff", ["Xfgw"])]),
 ]
 COL_DECODE_STRIPS = [
-    ("nands", [("nand3", [f"Xn{k}"]) for k in range(4)]),
-    ("drivers", [("inv_x16", [f"Xc{k}", f"Xcn{k}"]) for k in range(4)]),
+    ("nands", 3, [("nand3", [f"Xn{k}"]) for k in range(4)]),
+    ("drivers", 4, [("inv_x16", [f"Xc{k}", f"Xcn{k}"]) for k in range(4)]),
 ]
 
 SRAM_CTRL_PINS = {
@@ -151,19 +152,9 @@ COL_DECODE_PINS = {
 }
 
 BLOCKS = {
-    "sram_ctrl": dict(strips=SRAM_CTRL_STRIPS, pins=SRAM_CTRL_PINS, ncols=58, bottom_stride=3, top_stride=2,
-                      chan={"dly": 2, "drv": 3, "logic": 4, "flops": 5}),
-    "col_decode": dict(strips=COL_DECODE_STRIPS, pins=COL_DECODE_PINS, ncols=38, bottom_stride=3, top_stride=3,
-                       chan={"nands": 3, "drivers": 4}),
+    "sram_ctrl": dict(strips=SRAM_CTRL_STRIPS, pins=SRAM_CTRL_PINS, ncols=58, bottom_stride=3, top_stride=2),
+    "col_decode": dict(strips=COL_DECODE_STRIPS, pins=COL_DECODE_PINS, ncols=38, bottom_stride=3, top_stride=3),
 }
-
-
-def chan_for(block: str, strip: str, bump: int) -> int:
-    table = BLOCKS[block]["chan"]
-    for key, val in table.items():
-        if strip.startswith(key):
-            return val + bump
-    raise KeyError(strip)
 
 
 # ---------------------------------------------------------------------------
@@ -222,8 +213,8 @@ def build(block: str, bump: int = 0):
     plan = Plan()
 
     jrb = 6  # rows 0..5 under the first rail carry the bottom pin stubs
-    for name, items in cfg["strips"]:
-        strip, c_end = make_strip(name, items, chan_for(block, name, bump), ncols)
+    for name, chan, items in cfg["strips"]:
+        strip, c_end = make_strip(name, items, chan + bump, ncols)
         jrt = layout_cells(ctx, plan, devmap, strip, jrb, c_vss=0, c_vdd=1, c_end=c_end)
         jrb = jrt + STRIP_SEP
     top_row = jrt + EDGE_ROWS + 3
