@@ -325,9 +325,9 @@ def check_klt(report) -> int:
     return 1 if fail else 2 if open_ else 0
 
 
-def fold_axis(statuses: dict, grid: tuple) -> tuple:
-    """Reduce one corner's one axis ({width: PASS/FAIL/OPEN}) to its report
-    value. Returns (display, note). The reported minimum is the smallest grid
+def fold_axis(statuses: dict[float, str]) -> tuple[str, str]:
+    """Reduce one corner's validated width-to-verdict map for one axis.
+    Returns (display, note). The reported minimum is the smallest grid
     width that passes AND has no failing or unmeasured point above it; a pass
     island below it is recorded in the note, not smoothed. Sentinels per AC2:
     any unmeasured width -> OPEN (the sweep is incomplete at this corner); no
@@ -339,10 +339,11 @@ def fold_axis(statuses: dict, grid: tuple) -> tuple:
     passing = sorted(w for w, s in statuses.items() if s == PASS)
     if not passing:
         return OPEN, "no passing width in the swept grid"
-    last_fail = max((w for w in grid if statuses[w] != PASS), default=float("-inf"))
+    last_fail = max((w for w, s in statuses.items() if s != PASS), default=float("-inf"))
+    max_width = max(statuses)
     w_star = next((w for w in passing if w > last_fail), None)
     if w_star is None:
-        return f">= {max(grid):g} ns", (
+        return f">= {max_width:g} ns", (
             "every passing width has a failing width above it (pass islands);"
             " no bracketed minimum"
         )
@@ -350,8 +351,8 @@ def fold_axis(statuses: dict, grid: tuple) -> tuple:
     note = ""
     if islands:
         note = "pass island at " + ", ".join(f"{w:g} ns" for w in islands)
-    if w_star == max(grid):
-        return f">= {max(grid):g} ns", (
+    if w_star == max_width:
+        return f">= {max_width:g} ns", (
             (note + "; " if note else "")
             + "smallest passing width is the largest grid point; the grid does not bracket the minimum"
         )
@@ -466,8 +467,8 @@ def grade_set(reports) -> int:
 
     for cid in sorted(by_axis):
         high, low = by_axis[cid]["high"], by_axis[cid]["low"]
-        high_min, high_note = fold_axis(high, CLK_HIGH_GRID)
-        low_min, low_note = fold_axis(low, CLK_LOW_GRID)
+        high_min, high_note = fold_axis(high)
+        low_min, low_note = fold_axis(low)
         sentinels += sum(d == OPEN or d.startswith(">=") for d in (high_min, low_min))
         print(
             f"MIN: {cid} high={high_min} low={low_min}"
