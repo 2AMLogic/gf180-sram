@@ -357,19 +357,11 @@ def check_raw_run_outputs(
                     errors.append(changed_raw_output_message(path, pinned, found))
 
 
-def resolve_glob(pattern: str, tracked: set[str]) -> list[str]:
-    matches = []
-    for path in tracked:
-        if fnmatch.fnmatch(path, pattern):
-            matches.append(path)
-    return matches
-
-
 def link_check_docs(tracked: set[str]) -> set[str]:
     """Docs the markdown-link and receipt-table checks scan."""
     doc_paths: set[str] = set()
     for pattern in LINK_CHECK_GLOBS:
-        doc_paths.update(resolve_glob(pattern, tracked))
+        doc_paths.update(fnmatch.filter(tracked, pattern))
     return doc_paths
 
 
