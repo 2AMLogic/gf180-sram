@@ -271,7 +271,30 @@ class LoadSweepTest(unittest.TestCase):
                 streamed.append((base, uid))
                 return "" if repeat else read_log(base, unit, uid)
 
+            read_bytes = Path.read_bytes
+            included = []
+
+            def includes_change_on_repeat(path):
+                data = read_bytes(path)
+                if path.name != "corner.inc" or not path.is_relative_to(root / "out"):
+                    return data
+                repeat = path in included
+                included.append(path)
+                if not repeat:
+                    return data
+                # Same canonical digest, different executed bytes.
+                moved = data.replace(b"$PDK_ROOT/", b"/opt/pdk/")
+                self.assertNotEqual(moved, data)
+                self.assertEqual(sweep.tc._as_requested(moved), data)
+                return moved
+
             with (
+                mock.patch.object(
+                    Path,
+                    "read_bytes",
+                    autospec=True,
+                    side_effect=includes_change_on_repeat,
+                ),
                 mock.patch.object(
                     Path, "read_text", autospec=True, side_effect=Path.read_text
                 ) as reads,
@@ -285,6 +308,15 @@ class LoadSweepTest(unittest.TestCase):
                 streamed,
                 [
                     (root / "out" / arm, m["id"])
+                    for arm in sweep.ARMS
+                    for m in sweep.manifest(["tt:25:3.30"])
+                ],
+            )
+            # One include read per unit: what is hashed is what was verified.
+            self.assertEqual(
+                included,
+                [
+                    root / "out" / arm / m["id"] / "corner.inc"
                     for arm in sweep.ARMS
                     for m in sweep.manifest(["tt:25:3.30"])
                 ],
@@ -324,6 +356,11 @@ class LoadSweepTest(unittest.TestCase):
                 )
                 self.assertEqual(len(collected), 43)
                 for before, after in zip(original, collected):
+                    staged = root / "out" / arm / before["id"] / "corner.inc"
+                    self.assertEqual(
+                        after["corner_inc_sha256"],
+                        hashlib.sha256(staged.read_bytes()).hexdigest(),
+                    )
                     after["corner_inc_sha256"] = before["corner_inc_sha256"]
                     self.assertEqual(after, before)
             # Evidence is append-only: an existing directory is refused.

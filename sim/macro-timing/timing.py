@@ -111,6 +111,7 @@ from smoke import (  # noqa: E402
     SETUP,
     TRISE,
     edge,
+    op_bits,
     render_body,
 )
 
@@ -451,41 +452,29 @@ DECK_ISSUE = {"arc_d_zero": "issue #840"}
 def signals(dk: Deck) -> dict[str, list[tuple[float, int]]]:
     """Per-stimulus PWL breakpoints {signal: [(t_ns, 0/1), ...]}.
 
-    Every cycle drives its nominal state from `edge - SETUP`; a late entry
-    moves one input to its value at `edge + off`. A breakpoint equal to the
-    value already held is dropped, so a late transition always lands.
+    The first cycle sets the levels at time zero. Each subsequent cycle
+    drives its nominal state from `edge - SETUP`. A late entry in any cycle
+    moves one input at `edge + off`. Repeated levels add no breakpoint.
     """
-    first = dk.ops[0]
-    init = {"CEN": first[1], "GWEN": first[2]}
-    for b in range(8):
-        init[f"A{b}"] = first[3] >> b & 1
-    for b in range(32):
-        init[f"D{b}"] = first[4] >> b & 1
-        init[f"WEN{b}"] = first[5] >> b & 1
+    nominal = op_bits(dk.ops)
+    breakpoints = {sig: [(0.0, levels[0])] for sig, levels in nominal.items()}
 
-    def nominal(op):
-        yield "CEN", op[1]
-        yield "GWEN", op[2]
-        for b in range(8):
-            yield f"A{b}", op[3] >> b & 1
-        for b in range(32):
-            yield f"D{b}", op[4] >> b & 1
-            yield f"WEN{b}", op[5] >> b & 1
+    def drive(sig, time_ns, value):
+        points = breakpoints[sig]
+        if value != points[-1][1]:
+            points.append((time_ns, value))
 
-    ev = {s: [] for s in init}
-    cur = dict(init)
-    for k, op in enumerate(dk.ops):
-        for s, v in nominal(op):
-            if v != cur[s]:
-                ev[s].append((edge(k) - SETUP, v))
-                cur[s] = v
+    for k in range(len(dk.ops)):
+        cycle_edge = edge(k)
+        for sig, levels in nominal.items():
+            drive(sig, cycle_edge - SETUP, levels[k])
         for sig, off, value in dk.late.get(k, []):
-            targets = [(f"A{b}", value >> b & 1) for b in range(8)] if sig == "A" else [(sig, value)]
-            for s, v in targets:
-                if v != cur[s]:
-                    ev[s].append((edge(k) + off, v))
-                    cur[s] = v
-    return {s: [(0.0, init[s])] + e for s, e in ev.items()}
+            if sig == "A":
+                for b in range(8):
+                    drive(f"A{b}", cycle_edge + off, value >> b & 1)
+            else:
+                drive(sig, cycle_edge + off, value)
+    return breakpoints
 
 
 def gen_klt(dk: Deck) -> str:
