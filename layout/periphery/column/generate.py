@@ -384,9 +384,11 @@ def check_bitline_seams(layout: kdb.Layout, top: kdb.Cell, x_off: int, arr_h: in
                     reg.merge()
                     below = kdb.Region(kdb.Box(x - 10, seam_y - 200, x + 10, seam_y - 100))
                     above = kdb.Region(kdb.Box(x - 10, seam_y + 100, x + 10, seam_y + 200))
-                    joined = [p for p in reg.each() if
-                              not (kdb.Region(p) & below).is_empty() and not (kdb.Region(p) & above).is_empty()]
-                    if not joined:
+                    for p in reg.each():
+                        one = kdb.Region(p)
+                        if not (one & below).is_empty() and not (one & above).is_empty():
+                            break
+                    else:
                         raise RuntimeError(f"bit line at x={x * 0.001:.3f} (slice {i}) does not cross the {label} seam")
                     checked += 1
     return checked
