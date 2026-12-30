@@ -121,13 +121,9 @@ def top(tag):
             f".param wmwrite=0\n.include './{wm.deck_name(tag)}'\n.include './{OVERLAY}'\n")
 
 
-def make_request(label, clock, kind, count, seed, bench_dir):
+def make_request(label, clock, pair, kind, count, seed, bench_dir):
     if kind not in KINDS or type(count) is not int or count <= 0:
         raise ValueError("expected mm, ctrl or nc and a positive sample count")
-    clocks = dict(wp.offered().get(label, []))
-    if clock not in clocks:
-        raise ValueError(f"no offered {clock} clock at {label}")
-    pair = clocks[clock]
     tag = wp.variant_tag(*pair)
     req = wm.request(tag, pair, [label])
     req["netlist"] = str(Path(bench_dir) / deck_name(tag))
@@ -164,10 +160,6 @@ def points_from_rows(rows):
     return [(label, clock) for label, clock in rows if label in corners]
 
 
-def sampling_points(nominal_reports):
-    return points_from_rows(wm.fold(nominal_reports, batch_only=True))
-
-
 def request_stem(label, clock, kind):
     return f"{label.replace('/', '_')}_{clock}_{kind}"
 
@@ -178,7 +170,11 @@ def stage(out, points, counts, seed, *, nominal_reports=None):
     if nominal_reports is not None:
         if points is not None:
             raise ValueError("choose either nominal selection or explicit points")
-        points = sampling_points(nominal_reports)
+        rows = wm.fold(nominal_reports, batch_only=True)
+        points = points_from_rows(rows)
+        pairs = {point: rows[point]["pair"] for point in points}
+    else:
+        pairs = {(label, clock): pair for label, clocks in wp.offered().items() for clock, pair in clocks}
     if not points:
         raise ValueError("campaign has no points")
     requests = {}
@@ -186,8 +182,11 @@ def stage(out, points, counts, seed, *, nominal_reports=None):
     # decks so every closure entry in the batch report has a verifiable name.
     bench_dir = os.path.relpath(wm.TB_DIR, out.resolve() / "requests")
     for label, clock in points:
+        pair = pairs.get((label, clock))
+        if pair is None:
+            raise ValueError(f"no offered {clock} clock at {label}")
         for kind, count in zip(KINDS, counts, strict=True):
-            _, req = make_request(label, clock, kind, count, seed, bench_dir)
+            _, req = make_request(label, clock, pair, kind, count, seed, bench_dir)
             stem = request_stem(label, clock, kind)
             if stem in requests:
                 raise ValueError(f"repeated sampling point {label} {clock}")

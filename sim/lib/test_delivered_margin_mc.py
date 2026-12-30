@@ -117,8 +117,11 @@ class Campaign(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = (Path(tmp) / n for n in ("a", "b"))
             for out in (a, b):
-                stems = mc.stage(out, [(LABEL, CLOCK), (LABEL, "high")], (3, 2, 1), SEED)
-                self.assertEqual(len(stems), 6)
+                with patch.object(wp, "offered", wraps=wp.offered) as offered:
+                    stems = mc.stage(out, [(LABEL, CLOCK), (LABEL, "high")], (3, 2, 1), SEED)
+                    offered.assert_called_once_with()
+                expected = [mc.request_stem(LABEL, clock, kind) for clock in (CLOCK, "high") for kind in mc.KINDS]
+                self.assertEqual(stems, expected)
                 for name in stems:
                     req = json.loads((out / "requests" / f"{name}.json").read_text())
                     deck = (out / "requests" / req["netlist"]).resolve()
@@ -132,7 +135,7 @@ class Campaign(unittest.TestCase):
         seeds = set()
         for clock, pair in ((CLOCK, (10, 6)), ("high", (8, 10))):
             for kind in mc.KINDS:
-                tag, req = mc.make_request(LABEL, clock, kind, 3, SEED, "../testbench")
+                tag, req = mc.make_request(LABEL, clock, pair, kind, 3, SEED, "../testbench")
                 self.assertEqual(tag, wp.variant_tag(*pair))
                 unit, = req["corners"]["units"]
                 self.assertEqual(unit["params"], {"wmwrite": int(kind != "nc")})
@@ -145,27 +148,38 @@ class Campaign(unittest.TestCase):
                 seeds.add(spec["seed"])
         self.assertEqual(len(seeds), 6)
 
+    def test_explicit_stage_rejects_unknown_clocks_and_repeated_points(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "stage"
+            for clock, reason in (("unknown", "no offered"), (CLOCK, "repeated sampling point")):
+                with self.subTest(clock=clock), self.assertRaisesRegex(ValueError, reason):
+                    mc.stage(out, [(LABEL, CLOCK), (LABEL, clock)], (3, 2, 1), SEED)
+                self.assertFalse(out.exists())
+
     def test_selects_both_clocks_at_every_tied_or_failed_limiting_corner(self):
         from fractions import Fraction
-        points = {(c, s): {"status": wm.PASS, "cases": {"a": {"headroom": Fraction(3, 2)}}}
-                  for c, clocks in wp.offered().items() for s, _ in clocks}
+        rows = {(c, s): {"pair": pair, "status": wm.PASS, "cases": {"a": {"headroom": Fraction(3, 2)}}}
+                for c, clocks in wp.offered().items() for s, pair in clocks}
         c1, c2, c3 = "ff/2.970V/25C", "tt/3.630V/125C", "ss/3.300V/125C"
-        points[c1, "high"]["cases"]["a"]["headroom"] = Fraction(9019, 10000)
-        points[c2, CLOCK]["cases"]["a"]["headroom"] = Fraction(901, 1000)
-        points[c3, CLOCK]["status"] = wm.FAIL
-        with patch.object(wm, "fold", return_value=points) as fold:
-            selection = mc.sampling_points(["fleet.json"])
+        rows[c1, "high"]["cases"]["a"]["headroom"] = Fraction(9019, 10000)
+        rows[c2, CLOCK]["cases"]["a"]["headroom"] = Fraction(901, 1000)
+        rows[c3, CLOCK]["status"] = wm.FAIL
+        with tempfile.TemporaryDirectory() as tmp, patch.object(wm, "fold", return_value=rows) as fold:
+            out = Path(tmp) / "stage"
+            with patch.object(wp, "offered", side_effect=AssertionError("fold already resolved the clocks")):
+                mc.stage(out, None, (3, 2, 1), SEED, nominal_reports=["fleet.json"])
             fold.assert_called_once_with(["fleet.json"], batch_only=True)
-            self.assertEqual(set(selection), {(c, s) for c in (c1, c2, c3, LABEL, "tt/3.300V/25C")
-                                              for s in (CLOCK, "high")})
-            points[c1, "high"]["status"] = wm.OPEN
+            selection = json.loads((out / "campaign.json").read_text())["points"]
+            corners = (c1, c2, c3, LABEL, "tt/3.300V/25C")
+            self.assertEqual({tuple(point) for point in selection}, {(c, s) for c in corners for s in (CLOCK, "high")})
+            rows[c1, "high"]["status"] = wm.OPEN
             with self.assertRaisesRegex(ValueError, "1 nominal rows OPEN"):
-                mc.sampling_points(["fleet.json"])
+                mc.stage(Path(tmp) / "partial", None, (3, 2, 1), SEED, nominal_reports=["fleet.json"])
 
 
 class Evidence(unittest.TestCase):
     def setUp(self):
-        self.tag, self.request = mc.make_request(LABEL, CLOCK, "mm", 2, SEED, "../testbench")
+        self.tag, self.request = mc.make_request(LABEL, CLOCK, (10, 6), "mm", 2, SEED, "../testbench")
         self.seeds = [{"sample_index": i, "seed": 432 + i, "process_seed": 1, "mismatch_seed": 32 + i,
                        "injected": [{"instance": "xdrawpl", "parameter": "k", "draw": i, "relative_delta": 0.0}]} for i in range(2)]
         self.report = response(self.tag, self.request, self.seeds, missing=(1,))
@@ -386,9 +400,17 @@ class NominalEvidence(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "extra.json"):
                     check.reduce_campaign(stage, root / "reports", [path])
                 extra.unlink()
-                draws, _ = check.reduce_campaign(stage, root / "reports", [path])
+                with patch.object(wp, "offered", wraps=wp.offered) as offered:
+                    draws, _ = check.reduce_campaign(stage, root / "reports", [path])
+                    offered.assert_called_once_with()
                 self.assertEqual(draws["campaign"]["selection"], "explicit")
-                next((stage / "requests").glob("*.json")).unlink()
+                request = next((stage / "requests").glob("*.json"))
+                tampered = json.loads(request.read_text())
+                tampered["monte_carlo"]["seed"] += 1
+                request.write_text(json.dumps(tampered))
+                with self.assertRaisesRegex(ValueError, "staged request differs"):
+                    check.reduce_campaign(stage, root / "reports", [path])
+                request.unlink()
                 with self.assertRaisesRegex(ValueError, "missing"):
                     check.reduce_campaign(stage, root / "reports", [path])
 
