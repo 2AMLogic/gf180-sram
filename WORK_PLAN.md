@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-29T22:26:20Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T00:55:54Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -30,7 +30,8 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#1126**: Derive the idle clock-pattern schedule from its cycle table
+- **#1127**: Parse each delivered Liberty view once for timing and capacitance checks
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -43,12 +44,16 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
+- **#1128**: Use one CLK sweep snapshot for widths and load attribution
+- **#1129**: Call the manifest checker directly in CheckTests
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#1125**: sim: write-pulse bench for the stated CLK bounds (#1006 criterion 3 still OPEN)
+- **#1130**: Call the manifest checker directly in CheckTests
+- **#1131**: Use one CLK sweep snapshot for widths and load attribution
 
 ## Approved (Awaiting Merge)
 
@@ -82,10 +87,10 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
 | Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 2 |
+| In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 3 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 5 |
 | Architect / Hermit proposals | 2 |
