@@ -413,14 +413,6 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     here."""
     records, values = load_evidence(repo_root) if evidence is None else evidence
 
-    # Per-family working state, all keyed (and therefore ordered) by
-    # RECORD_CLAIMS: the per-corner measured value, its verdict, and the
-    # [verdicted, total] counter the Aggregate section reports. Bounded
-    # families (BOUNDED_FAMILIES) take the strictly-> 0 V threshold
-    # verdict; the two access-time families are record-only.
-    counts: dict[str, list[int]] = {family: [0, 0] for family in RECORD_CLAIMS}
-    all_pass = True
-
     rows = []
     for corner in CORNER_ORDER:
         corner_values = {
@@ -434,18 +426,6 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
             )
             for family in RECORD_CLAIMS
         }
-        for family, verdict in verdicts.items():
-            counts[family][1] += 1
-            if verdict in ("PASS", "RECORDED"):
-                counts[family][0] += 1
-
-        if any(
-            verdicts[family] != "PASS"
-            for family in RECORD_CLAIMS
-            if family in BOUNDED_FAMILIES
-        ):
-            all_pass = False
-
         row_overall = (
             "PASS"
             if all(
@@ -561,9 +541,10 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     lines.append("")
     lines.append("## Aggregate")
     lines.append("")
+    total = len(rows)
     for family in RECORD_CLAIMS:
         label = FAMILY_LABELS[family]
-        verdicted, total = counts[family]
+        count = sum(row["verdicts"][family] in ("PASS", "RECORDED") for row in rows)
         if family in BOUNDED_FAMILIES:
             unit = RECORD_CLAIMS[family][3]
             fmt = UNIT_FORMATTERS[unit]
@@ -576,16 +557,16 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
                 default=None,
             )
             lines.append(
-                f"- {label}: {verdicted}/{total} PASS"
+                f"- {label}: {count}/{total} PASS"
                 f" (min {fmt(worst) if worst is not None else 'n/a'} {unit})"
             )
         else:
-            lines.append(f"- {label}: {verdicted}/{total} RECORDED")
+            lines.append(f"- {label}: {count}/{total} RECORDED")
     lines.append("")
-    overall = "PASS" if all_pass else "FAIL"
+    overall = "PASS" if all(row["row_overall"] == "PASS" for row in rows) else "FAIL"
     lines.append(
         f"**Overall signoff (read SNM + hold SNM + write margin, all"
-        f" {len(CORNER_ORDER)} corner points, per `spec/sram.md`'s Signoff"
+        f" {total} corner points, per `spec/sram.md`'s Signoff"
         f" definition): {overall}.**"
     )
     lines.append("")

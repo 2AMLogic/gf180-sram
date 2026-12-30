@@ -150,6 +150,32 @@ class SectionsFollowRecordClaimsTest(unittest.TestCase):
         self.assertEqual(cm.exception.args, (SIXTH,))
 
 
+class AggregateVerdictTest(unittest.TestCase):
+    def test_missing_access_time_and_bounded_verdicts(self):
+        total = len(rst.CORNER_ORDER)
+        values = {
+            family: dict.fromkeys(rst.CORNER_ORDER, 1.0) for family in rst.RECORD_CLAIMS
+        }
+        values["read-access"][A] = None
+        evidence = rst.CornerEvidence(rst.load_evidence(REPO).records, values)
+
+        for snm, snm_verdict, passes, overall in (
+            (1.0, "PASS", total, "PASS"),
+            (None, "OPEN", total - 1, "FAIL"),
+            (rst.BOUNDED_LIMIT_MIN, "FAIL", total - 1, "FAIL"),
+        ):
+            with self.subTest(read_snm=snm):
+                values["read-snm"][A] = snm
+                text = rst.render(REPO, evidence)
+                table = section(text, "Per-corner results")
+                row = cells(next(line for line in table if line.startswith(f"| {A} |")))
+                self.assertEqual((row[2], row[8], row[-1]), (snm_verdict, "OPEN", overall))
+                aggregate = "\n".join(section(text, "Aggregate"))
+                self.assertIn(f"- Read SNM: {passes}/{total} PASS (min ", aggregate)
+                self.assertIn(f"- Read access time: {total - 1}/{total} RECORDED", aggregate)
+                self.assertIn(f"definition): {overall}.**", aggregate)
+
+
 class FamilyClassificationTest(unittest.TestCase):
     """#490: every RECORD_CLAIMS family is explicitly bounded or record-only,
     and every unit has a formatter."""
