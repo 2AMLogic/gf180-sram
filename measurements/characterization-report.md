@@ -260,13 +260,14 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 #### Verdict rule (`spec/sram.md`, "### Signoff definition")
 
 - Read SNM, hold SNM, write margin: **PASS** iff the recorded value is strictly `> 0` V; **FAIL** otherwise; **OPEN** if the source record has no valid measurement for that corner (see `sim/README.md` "Append-only rule").
-- Read/write access time: `spec/sram.md` only requires these be **recorded**, not compared against a numeric threshold, so a corner with a valid measured value is marked **RECORDED**, not PASS/FAIL.
+- Read and write access times have no numeric threshold. Each time is **RECORDED** when measured and **OPEN** when missing.
+- A corner passes when all three margins pass and both access times are recorded.
 
 **Note on corner count**: the table below has 27 rows, one per distinct `process x temperature x voltage` combination in the ratified corner matrix `sim/lib/corner_matrix.py` (`3 x 3 x 3 = 27`; the committed records were swept by the `run_corner_sweep.sh` launcher that #230's deck-mode cutover retired, over this same matrix), matching every one of the five source records above (each has exactly this many `- **<corner-id>**:` rows) and `spec/sram.md`'s "Corner set" section. That section computed the same product as "9 corners" until #53 corrected the arithmetic (3 x 3 x 3 = 27, not 9) -- see `spec/corner-count-correction.md`; the corner set, the Signoff definition, and every verdict below are unchanged by that correction. Records written before it still say "9 corner points" in their own generated prose while listing all 27 rows, because records are never edited after the fact (`sim/README.md`, "Append-only rule").
 
 #### Per-corner results
 
-| Corner | Read SNM (V) | Verdict | Hold SNM (V) | Verdict | Write margin (V) | Verdict | Read access time (s) | Verdict | Write access time (s) | Verdict | Row overall (SNM + margin) |
+| Corner | Read SNM (V) | Verdict | Hold SNM (V) | Verdict | Write margin (V) | Verdict | Read access time (s) | Verdict | Write access time (s) | Verdict | Row overall (SNM + margin + access times) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | ff_-40c_2.97v | 0.264687 | PASS | 0.853046 | PASS | 1.540830 | PASS | 1.9204e-11 | RECORDED | 5.9428e-11 | RECORDED | PASS |
 | ff_-40c_3.30v | 0.262503 | PASS | 0.909126 | PASS | 1.788570 | PASS | 1.6226e-11 | RECORDED | 5.6868e-11 | RECORDED | PASS |
@@ -304,6 +305,6 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 - Read access time: 27/27 RECORDED
 - Write access time: 27/27 RECORDED
 
-**Overall signoff (read SNM + hold SNM + write margin, all 27 corner points, per `spec/sram.md`'s Signoff definition): PASS.**
+**Overall signoff (all 27 corner points, per `spec/sram.md`'s Signoff definition): PASS.**
 
 Footnote on write-margin resolution: `tb_write_margin.spice` finds the write trip voltage (WTV) by bisection over the bit-line drive on `[0, VDD]`: 14 halvings (`wtv_bits = 14`), a search step of `VDD/2^14` (0.18 mV at 2.97 V, 0.22 mV at 3.63 V). It records the last trial drive that still wrote the cell, or one step below zero for a cell that did not write even with the bit line at ground. A recorded WTV of zero or more is therefore less than one step below the true trip point: the write margin is understated, never overstated, and no corner's PASS verdict turns on the resolution. The smallest margin in the table, 1.337620 V at `ss_-40c_2.97v`, is about 7,379 steps.

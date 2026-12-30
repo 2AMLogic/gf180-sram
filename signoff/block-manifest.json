@@ -32,7 +32,7 @@
     },
     "8": {
       "file": "measurements/characterization.signoff.json",
-      "content_hash": "sha256:29e237206d8eaa30ea703cfbe4e18ce9bebcf8778842621ebceb6dbf10a38b82"
+      "content_hash": "sha256:5a0b2bdd84d22efa68dfb6b0a3086dffac163a35c7311e8a83b09d47cf8b1147"
     },
     "9": {
       "file": "sim/testbenches.signoff.json",
