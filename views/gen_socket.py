@@ -160,8 +160,6 @@ def _serialize_base_pin(
 
 
 def build_descriptor(array_gen) -> dict:
-    import klayout.db as kdb
-
     bitcell = array_gen.bitcell
 
     layout = array_gen.build()
@@ -176,17 +174,14 @@ def build_descriptor(array_gen) -> dict:
     )
 
     pins = []
-    for layer_pair in label_layers:
-        layer_index = layout.find_layer(*layer_pair)
-        if layer_index is None:
+    for layer_pair, text in iter_cell_texts(layout, top):
+        if layer_pair not in label_layers:
             continue
-        for shape in top.shapes(layer_index).each(kdb.Shapes.STexts):
-            text = shape.text
-            name = text.string
-            direction, use = _classify(name)
-            pins.append(
-                _serialize_base_pin(name, layer_pair, text.x, text.y, direction, use, dbu)
-            )
+        name = text.string
+        direction, use = _classify(name)
+        pins.append(
+            _serialize_base_pin(name, layer_pair, text.x, text.y, direction, use, dbu)
+        )
 
     pins.sort(key=lambda p: p["name"])
 
