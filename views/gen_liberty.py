@@ -1625,7 +1625,7 @@ def render_liberty(
 
 def coverage_report(
     provenance: dict,
-    tables: dict[str, list[dict]],
+    values: dict[str, dict],
     missing: dict,
     interface: dict,
     area: str,
@@ -1633,11 +1633,12 @@ def coverage_report(
     unmeasured: dict[str, str],
     capacitance: dict[str, list[dict]],
 ) -> dict:
-    """The coverage report: every ratified corner in matrix order, shipped
-    with the tables its Liberty file is rendered from (`tables`, keyed by
-    corner id) at the `file` path it is written to -- `generate_views` walks
-    these entries -- or omitted with the record's own `missing` text. Every
-    shipped corner states its `unmeasured` tables: the `arc_d_zero` brackets
+    """Report every ratified corner in matrix order. For each shipped corner,
+    build the timing tables from its collected `values`. `generate_views`
+    renders those tables at the entry's `file` path. Omitted corners carry
+    the record's own `missing` text.
+
+    Every shipped corner states its `unmeasured` tables: the `arc_d_zero` brackets
     it does not carry, each with the cells of its own row (`unmeasured`, by
     corner id), and an empty list where both are written. `records` cites
     the six characterization records the run read, ``{role: citation}``
@@ -1663,7 +1664,7 @@ def coverage_report(
                 {
                     **base,
                     "file": f"{LIB_SUBDIR}/{MACRO}__{base['liberty_corner']}.lib",
-                    "tables": tables[cid],
+                    "tables": corner_tables(values[cid]),
                     "unmeasured": unmeasured_tables(unmeasured.get(cid)),
                     "pin_capacitance": capacitance[cid],
                 }
@@ -1766,10 +1767,9 @@ def generate_views(
             f"design/check_macro_pins.py: bus widths are no longer A 8, D/WEN/Q 32: {widths}"
         )
     area = lef_area(lef_path)
-    per_corner = {cid: corner_tables(entry) for cid, entry in values.items()}
     capacitance = collect_capacitance(records["cap_record"])
     coverage = coverage_report(
-        provenance, per_corner, missing, interface, area, sources, zero_unmeasured, capacitance
+        provenance, values, missing, interface, area, sources, zero_unmeasured, capacitance
     )
     load = pulse_load(records["pulse_record"], pulse_data)
     lib_dir = out_dir / LIB_SUBDIR
