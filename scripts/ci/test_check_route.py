@@ -757,9 +757,11 @@ class CommittedRoute(unittest.TestCase):
 
     def test_the_record_hashes_the_committed_files(self):
         self.assertEqual(check_route.check_record(self.record, str(ROOT), self.drc), [])
-        for path in ("views/sram_256x32.lef", "layout/macro/sram_256x32.gds", check_route.LIBERTY,
-                     "views/route/sram_256x32_wrap.v", "views/route/par_sram_256x32_wrap.json"):
-            self.assertEqual(self.record["inputs"][path], check_route.sha256(str(ROOT / path)), path)
+        # named here, not read from RECORD_FILES, so dropping an input there fails (#918);
+        # check_record above already compared each recorded hash with its file
+        self.assertCountEqual(self.record["inputs"], [
+            "views/sram_256x32.lef", "layout/macro/sram_256x32.gds", check_route.LIBERTY,
+            "views/route/sram_256x32_wrap.v", "views/route/par_sram_256x32_wrap.json"])
         self.assertIn("views/route/sram_256x32_wrap.def", self.record["outputs"])
         self.assertEqual(sorted(self.record["inputs"]), sorted(check_route.RECORD_FILES["inputs"]))
         self.assertEqual(sorted(self.record["outputs"]), sorted(check_route.RECORD_FILES["outputs"]))
