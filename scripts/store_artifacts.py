@@ -102,6 +102,22 @@ def _klt_error(stderr: str) -> str:
         return lines[-1][:300] if lines else "no diagnostic"
 
 
+def _verify_probe(klt: str, prefix: str, *, sha: str, producer_repo: str, uri: str,
+                  name: str, broker_args=()) -> subprocess.CompletedProcess:
+    """`klt artifact verify` on a synthetic one-entry manifest, written to a
+    temporary directory that is removed before returning. The caller supplies
+    what distinguishes its probe and judges the outcome."""
+    entry = {"sha256": sha, "size": 1, "kind": "evidence",
+             "producer": {"tool": "probe", "version": "0", "loom.repo": producer_repo,
+                          "commit": None},
+             "uri": uri, "name": name}
+    with tempfile.TemporaryDirectory(prefix=prefix) as tmp:
+        mpath = Path(tmp) / "probe.manifest.json"
+        mpath.write_text(json.dumps({"schema_version": 1, "entries": [entry]}), encoding="utf-8")
+        return _run([klt, "artifact", "verify", str(mpath), *broker_args, "--format", "json"],
+                    cwd=tmp, timeout=PROBE_TIMEOUT_S)
+
+
 def check_klt_uri_scheme(klt: str) -> None:
     """Raise NotStored unless `klt` is at or after KLT_ARTIFACT_MIN_COMMIT, i.e.
     one that writes `artifact:<key>` uris. Hands `klt artifact verify` a
@@ -110,16 +126,9 @@ def check_klt_uri_scheme(klt: str) -> None:
     naming `artifact:`; an older one accepts the uri and fails on the broker
     or on usage. Every other outcome refuses too (fail closed)."""
     sha = hashlib.sha256(b"klt uri-scheme probe").hexdigest()
-    entry = {"sha256": sha, "size": 1, "kind": "evidence",
-             "producer": {"tool": "probe", "version": "0", "loom.repo": "probe/probe",
-                          "commit": None},
-             "uri": f"{LEGACY_URI_SCHEME}://probe/evidence/probe__probe/{sha[:2]}/{sha}",
-             "name": "sim/probe"}
-    with tempfile.TemporaryDirectory(prefix="klt-scheme-probe-") as tmp:
-        mpath = Path(tmp) / "probe.manifest.json"
-        mpath.write_text(json.dumps({"schema_version": 1, "entries": [entry]}), encoding="utf-8")
-        p = _run([klt, "artifact", "verify", str(mpath), "--broker", PROBE_BROKER,
-                  "--format", "json"], cwd=tmp, timeout=PROBE_TIMEOUT_S)
+    p = _verify_probe(klt, "klt-scheme-probe-", sha=sha, producer_repo="probe/probe",
+                      uri=f"{LEGACY_URI_SCHEME}://probe/evidence/probe__probe/{sha[:2]}/{sha}",
+                      name="sim/probe", broker_args=("--broker", PROBE_BROKER))
     try:
         err = json.loads(p.stderr)["error"]
         problems = err.get("problems")
@@ -155,15 +164,9 @@ def probe_broker(klt: str, repo: Path) -> None:
     broker is any other outcome."""
     sha = EMPTY_SHA256
     name = repo_name(repo)
-    entry = {"sha256": sha, "size": 1, "kind": "evidence",
-             "producer": {"tool": "probe", "version": "0", "loom.repo": name, "commit": None},
-             "uri": f"artifact:evidence/{name.replace('/', '__', 1)}/{sha[:2]}/{sha}",
-             "name": "probe"}
-    with tempfile.TemporaryDirectory(prefix="klt-broker-probe-") as tmp:
-        mpath = Path(tmp) / "probe.manifest.json"
-        mpath.write_text(json.dumps({"schema_version": 1, "entries": [entry]}), encoding="utf-8")
-        p = _run([klt, "artifact", "verify", str(mpath), "--format", "json"],
-                 cwd=tmp, timeout=PROBE_TIMEOUT_S)
+    p = _verify_probe(klt, "klt-broker-probe-", sha=sha, producer_repo=name,
+                      uri=f"artifact:evidence/{name.replace('/', '__', 1)}/{sha[:2]}/{sha}",
+                      name="probe")
     try:
         report = json.loads(p.stdout)
         missing = report["entries"][0]["status"] == "missing"
