@@ -155,6 +155,7 @@ import os
 import re
 import sys
 import textwrap
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import quote_from_bytes
@@ -528,11 +529,32 @@ _BRACKET = re.compile(
 )
 
 
+def edge_result(
+    row: list[str],
+    head: list[str],
+    reasons: list[str],
+    endpoint: Callable[[str], str | None],
+) -> dict:
+    """A row's rise and fall cells (columns 2 and 3) as {rise, fall} (each {ns,
+    record}), `ns` being what `endpoint` picks out of the cell, or {reasons}.
+    An edge is only reported, the first unreadable one, when nothing earlier
+    in the row already failed."""
+    parsed = {}
+    for edge, col in (("rise", 2), ("fall", 3)):
+        text = row[col]
+        ns = endpoint(text)
+        if ns is not None:
+            parsed[edge] = {"ns": f"{Decimal(ns):.3f}", "record": text}
+        elif not reasons:
+            reasons.append(f"{head[col]} {text}")
+    return {"reasons": reasons} if reasons else parsed
+
+
 def clkq_result(row: list[str]) -> dict:
     """One CLK-to-Q row as {rise, fall, multi} (each {ns, record}) or {reasons}:
     the row's own cells, each behind its column title, that keep it from being
     a clean PASS."""
-    cid, words, rise, fall, arcs, multi, glitch, missing, unmeasured, verdict = row
+    _, words, _, _, arcs, multi, glitch, missing, unmeasured, verdict = row
     reasons = []
     if verdict != "PASS":
         reasons.append(f"verdict {verdict}")
@@ -547,20 +569,13 @@ def clkq_result(row: list[str]) -> dict:
             reasons.append(f"{title} {value}")
     if not re.fullmatch(r"(\d+)/\1", arcs):
         reasons.append(f"arcs timed {arcs}")
-    parsed = {}
-    for edge, title, text in (
-        ("rise", CLKQ_HEAD[2], rise),
-        ("fall", CLKQ_HEAD[3], fall),
-    ):
+
+    def endpoint(text: str) -> str | None:
         m = _CROSSING.match(text)
-        if m:
-            parsed[edge] = {
-                "ns": f"{Decimal(m.group('l_hi') or m.group('f_hi')):.3f}",
-                "record": text,
-            }
-        elif not reasons:
-            reasons.append(f"{title} {text}")
-    return {"reasons": reasons} if reasons else {**parsed, "multi": int(multi)}
+        return (m.group("l_hi") or m.group("f_hi")) if m else None
+
+    result = edge_result(row, CLKQ_HEAD, reasons, endpoint)
+    return result if "reasons" in result else {**result, "multi": int(multi)}
 
 
 def slew_result(row: list[str]) -> dict:
@@ -568,7 +583,7 @@ def slew_result(row: list[str]) -> dict:
     the row's own cells, each behind its column title, that keep it from
     being a clean PASS. The `ns` written is the span's maximum, the slowest
     paired edge."""
-    cid, words, rise, fall, _delay_rise, _delay_fall, paired, ambiguous, missing, unmeasured, verdict = row
+    _, words, _, _, _, _, paired, ambiguous, missing, unmeasured, verdict = row
     reasons = []
     if verdict != "PASS":
         reasons.append(f"verdict {verdict}")
@@ -583,17 +598,12 @@ def slew_result(row: list[str]) -> dict:
     ):
         if value != "0":
             reasons.append(f"{title} {value}")
-    parsed = {}
-    for edge, title, text in (
-        ("rise", SLEW_HEAD[2], rise),
-        ("fall", SLEW_HEAD[3], fall),
-    ):
+
+    def endpoint(text: str) -> str | None:
         m = _SLEW_SPAN.fullmatch(text)
-        if m and Decimal(m.group(1)) <= Decimal(m.group(2)):
-            parsed[edge] = {"ns": f"{Decimal(m.group(2)):.3f}", "record": text}
-        elif not reasons:
-            reasons.append(f"{title} {text}")
-    return {"reasons": reasons} if reasons else parsed
+        return m.group(2) if m and Decimal(m.group(1)) <= Decimal(m.group(2)) else None
+
+    return edge_result(row, SLEW_HEAD, reasons, endpoint)
 
 
 def arc_title(deck: str) -> str:
