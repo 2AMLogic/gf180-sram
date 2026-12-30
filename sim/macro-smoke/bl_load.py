@@ -360,7 +360,7 @@ def klt_request(body: str = "../" + BODY) -> dict:
     return req
 
 
-def grade_diff(corner) -> dict:
+def grade_diff(vals: dict) -> dict:
     """One corner's differential, signed towards the data, in volts.
 
     Returns `collected` (every probe of every read present, each `s_en`
@@ -368,7 +368,6 @@ def grade_diff(corner) -> dict:
     `read1` / `read0` as `(volts, op index, bit)` for the smallest
     differential of each polarity (None if that polarity has no value), and
     `t_sen` as `{op index: seconds after that cycle's CLK edge}`."""
-    vals = measurement_values(corner)
     missing = 0
     best = {1: None, 0: None}
     t_sen = {}
@@ -464,7 +463,7 @@ def _signed(nodes: dict, data: int) -> tuple:
     return (d if data else -d, nodes["mbl"], nodes["mblb"])
 
 
-def grade_path(corner) -> dict:
+def grade_path(corner, vals: dict) -> dict:
     """One corner's read path (#869): the controller crossings and, per read
     and bit, the latch input nodes at `q_clk`; on `LATCH_BITS` also the nodes
     at `s_en` and at the sample instant, each side's half-VDD crossing after
@@ -482,7 +481,6 @@ def grade_path(corner) -> dict:
     bit's side at `q_clk` against half of the corner's own VDD) and
     `latch_sen` / `latch_end` as `{op index: {bit: _signed(...)}}` over
     `LATCH_BITS`. Everything here is recorded, not graded."""
-    vals = measurement_values(corner)
     never = _unreached(corner)
     vdd = corner["supply_v"]["vvdd"]
     missing = 0
@@ -622,13 +620,13 @@ def declares_path(rep: dict) -> bool:
 def grade_report(rep: dict, subset: bool = False) -> list:
     """Every ratified corner, in matrix order, as a row dict: `label`,
     `words` (PASS / FAIL / OPEN / the reason there is nothing to grade) and
-    the `grade_diff()`, `words_read()` and `grade_path()` fields. Each carried
-    corner's words are rebuilt once (`ops_words`); the verdict rolls those rows
-    up (`grade_ops_words`) and `words_read()` counts off them, so the tally is
-    the detail behind the verdict and cannot disagree with it. With `subset`,
-    only the corners the report carries (a single-corner control run); a
-    corner outside the matrix is a row either way. `path` is the read path
-    only where the request declared its probes."""
+    the `grade_diff()`, `words_read()` and `grade_path()` fields. The word and
+    diagnostic graders share one scalar index for each uniquely present
+    ratified corner. `ops_words` rebuilds each sampled word once, and both
+    `grade_ops_words` and `words_read` use those rows for the verdict and
+    directional tally. With `subset`, only corners present in the report
+    have rows. A corner outside the matrix has a row either way. `path`
+    is the read path only where the request declared its probes."""
     index = index_corners(rep.get("corners"))
     keys = matrix_keys()
     wants_path = declares_path(rep)
@@ -648,16 +646,18 @@ def grade_report(rep: dict, subset: bool = False) -> list:
             row["words"] = "OPEN"
             row["detail"] = f"uncollected: corner carried {len(got)} times"
         else:
-            sampled = ops_words(got[0], smoke.OPS)
+            corner = got[0]
+            vals = measurement_values(corner)
+            sampled = ops_words(corner, smoke.OPS, vals)
             v = grade_ops_words(sampled)
             row["words"] = v["status"]
             row["detail"] = (
                 f"words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']} undefined_bits={v['undefined_bits']}"
             )
-            row["diff"] = grade_diff(got[0])
+            row["diff"] = grade_diff(vals)
             row["read"] = words_read(sampled)
             if wants_path:
-                row["path"] = grade_path(got[0])
+                row["path"] = grade_path(corner, vals)
         rows.append(row)
     return rows
 
