@@ -308,39 +308,33 @@ class FoldAxisTest(unittest.TestCase):
     """The per-axis reduction rule, directly."""
 
     def test_monotonic_knee(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
         s = {4.0: "FAIL", 6.0: "FAIL", 8.0: "PASS", 10.0: "PASS"}
-        self.assertEqual(pulse.fold_axis(s, grid), ("8 ns", ""))
+        self.assertEqual(pulse.fold_axis(s), ("8 ns", ""))
 
     def test_smallest_width_passing(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
-        s = {w: "PASS" for w in grid}
-        self.assertEqual(pulse.fold_axis(s, grid), ("4 ns", ""))
+        s = dict.fromkeys((4.0, 6.0, 8.0, 10.0), "PASS")
+        self.assertEqual(pulse.fold_axis(s), ("4 ns", ""))
 
     def test_no_passing_width_is_open(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
-        s = {w: "FAIL" for w in grid}
-        display, note = pulse.fold_axis(s, grid)
+        s = dict.fromkeys((4.0, 6.0, 8.0, 10.0), "FAIL")
+        display, note = pulse.fold_axis(s)
         self.assertEqual(display, "OPEN")
         self.assertIn("no passing width", note)
 
     def test_pass_island_not_smoothed(self):
-        grid = (4.0, 6.0, 8.0, 10.0, 12.0, 14.0)
         s = {4.0: "FAIL", 6.0: "PASS", 8.0: "FAIL", 10.0: "PASS", 12.0: "PASS", 14.0: "PASS"}
-        display, note = pulse.fold_axis(s, grid)
+        display, note = pulse.fold_axis(s)
         self.assertEqual(display, "10 ns")
         self.assertIn("pass island at 6 ns", note)
 
     def test_min_at_largest_grid_point_is_sentinel(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
         s = {4.0: "FAIL", 6.0: "FAIL", 8.0: "FAIL", 10.0: "PASS"}
-        display, _ = pulse.fold_axis(s, grid)
+        display, _ = pulse.fold_axis(s)
         self.assertEqual(display, ">= 10 ns")
 
     def test_unmeasured_width_is_open(self):
-        grid = (4.0, 6.0, 8.0, 10.0)
         s = {4.0: "PASS", 6.0: "OPEN", 8.0: "PASS", 10.0: "PASS"}
-        display, note = pulse.fold_axis(s, grid)
+        display, note = pulse.fold_axis(s)
         self.assertEqual(display, "OPEN")
         self.assertIn("unmeasured", note)
 
