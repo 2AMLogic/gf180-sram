@@ -66,8 +66,6 @@ class HashTests(unittest.TestCase):
                     p.write_bytes(data)
                     self.assertEqual(chk.sha256_file(p), (hashlib.sha256(data).hexdigest(), size))
                     self.assertEqual(chk.sha256_of(p), hashlib.sha256(data).hexdigest())
-                    self.assertEqual(store.sha256_file(p), chk.sha256_file(p))
-                    self.assertEqual(store.sha256_of(p), chk.sha256_of(p))
 
     def test_storage_reads_through_the_checker(self):
         self.assertIs(store.sha256_file, chk.sha256_file)
@@ -76,7 +74,7 @@ class HashTests(unittest.TestCase):
     def test_unreadable_file_raises_from_both_names(self):
         with tempfile.TemporaryDirectory() as t:
             missing = Path(t) / "missing.bin"
-            for fn in (chk.sha256_file, chk.sha256_of, store.sha256_file, store.sha256_of):
+            for fn in (chk.sha256_file, chk.sha256_of):
                 with self.subTest(fn=fn.__name__):
                     with self.assertRaises(FileNotFoundError):
                         fn(missing)
