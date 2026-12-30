@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T09:56:00Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T11:46:28Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -72,27 +72,22 @@ Issues carrying `loom:curated`.
 - **#1191**: Use validate directly in LEF tests and retire the diagnostics-only check wrapper *(hermit)* *(held)*
 - **#1257**: Use the minted record text in tests and retire the path-based parse_record wrapper *(hermit)* *(held)*
 - **#1304**: Retire the test-only sha256_of re-export in artifact storage *(hermit)* *(held)*
-- **#1370**: Derive the signoff aggregate from its rendered corner verdicts *(hermit)*
-- **#1371**: Skip JSON-only metal measurements in the LEF flow *(hermit)*
-- **#1382**: Reuse grown fill keep-outs by source layer and spacing *(hermit)*
-- **#1383**: Transform the macro bounds directly in the clearance check *(hermit)*
-- **#1384**: Build the periphery gate column index directly during placement *(hermit)*
-- **#1386**: Use the shared bit-line classifier directly in request generation and retire bitline_nets *(hermit)*
-- **#1387**: Retire the unused --allow-prefix pass-through in commit_report.py *(hermit)*
-- **#1388**: Drop unused DEF net USE metadata from the route checker *(hermit)*
-- **#1389**: Reuse the baseline smoke request for both bit-line load variants *(hermit)*
-- **#1390**: Collect OpenSTA diagnostics while reading report blocks *(hermit)*
-- **#1392**: Reuse the selected corner IDs when writing macro timing follow-ups *(hermit)*
-- **#1394**: Apply each LEF antenna negative control to one pin *(hermit)*
-- **#1395**: Share the synthetic SNM sweep fixture between extractor and deck adapter tests *(hermit)*
-- **#1396**: Pass the resolved model path directly to the Monte Carlo corner renderer *(hermit)*
-- **#1397**: Keep the extracted load consistent across each clock sweep *(hermit)*
-- **#1398**: Retire the test-only write-pulse labels() helper while keeping the matrix order check *(hermit)*
-- **#1399**: Count Liberty attribute names once per group *(hermit)*
-- **#1400**: Check the five route input paths without hashing their files twice *(hermit)*
-- **#1401**: Stop retaining unused MOS bulk nets in the periphery parser *(hermit)*
-- **#1402**: Remove the unused sample-instant latch differential copy from read-path grading *(hermit)*
-- **#1403**: Return SNM result text directly to the deck adapter *(hermit)*
+- **#1387**: Retire the unused --allow-prefix pass-through in commit_report.py *(hermit)* *(held)*
+- **#1388**: Drop unused DEF net USE metadata from the route checker *(hermit)* *(held)*
+- **#1398**: Retire the test-only write-pulse labels() helper while keeping the matrix order check *(hermit)* *(held)*
+- **#1430**: Run native column DRC through the pinned deck *(hermit)* *(held)*
+- **#1439**: Use direct terminal lookups for bit-line diffusion geometry *(hermit)*
+- **#1442**: Index source labels during macro layout import *(hermit)*
+- **#1446**: Build the evidence checker’s tracked path set directly in tracked_files() *(hermit)*
+- **#1447**: Grade clock-pattern wordline widths in one pass without a temporary list *(hermit)*
+- **#1448**: Validate each Liberty capacitance header once *(hermit)*
+- **#1452**: Drop unused unit labels from far-cell result key lists *(hermit)*
+- **#1453**: Use dictionary key views for the macro report field union *(hermit)*
+- **#1454**: Reuse the stored write-margin record ID for the delta *(hermit)*
+- **#1455**: Fold macro timing sweeps without rewalking the sorted offsets *(hermit)*
+- **#1457**: Remove scratch JSON writes from sense-amp replay *(hermit)*
+- **#1458**: Keep antenna pin probes with their routing-layer region *(hermit)*
+- **#1459**: Share the in-cycle crossing formatter in macro smoke probes *(hermit)*
 
 ## Epics
 
@@ -111,6 +106,6 @@ _None._
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 4 |
-| Architect / Hermit proposals | 27 |
+| Architect / Hermit proposals | 22 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
