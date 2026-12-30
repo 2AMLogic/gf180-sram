@@ -576,12 +576,16 @@ def _path_rollup(path) -> dict:
     per stored polarity (index 0, 1) the half-VDD crossing span with its never
     count, the class counts, the settled counts, and the bit-reads at or above
     half of VDD with their total."""
-    reads = list(path["reads"].values())
-    probed = [(b["data"], b) for r in reads for b in r["bits"].values() if b["half"] is not None]
+    reads = path["reads"].values()
+    crossings_by_bit = [[], []]
+    for read in reads:
+        for bit in read["bits"].values():
+            if bit["half"] is not None:
+                crossings_by_bit[bit["data"]].append(bit["half"][bit["low"]])
     half, cls, end = [], [], []
-    for d in (0, 1):
-        span = _span(b["half"][b["low"]] for data, b in probed if data == d)
-        never = sum(1 for data, b in probed if data == d and b["half"][b["low"]] is None)
+    for d, crossings in enumerate(crossings_by_bit):
+        span = _span(crossings)
+        never = crossings.count(None)
         half.append(f"{span + ' ' if span else ''}never={never}")
         cls.append(" ".join(f"{c}={path['counts'][d][c]}" for c in CLASSES))
         end.append(" ".join(f"{e}={path['end_counts'][d][e]}" for e in END_STATES))
