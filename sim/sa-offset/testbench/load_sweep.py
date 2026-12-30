@@ -339,7 +339,6 @@ def collect(stage, output, evidence):
         pdks.add(json.dumps(reading.pdk, sort_keys=True))
         shared.add(json.dumps(request_pins(meta), sort_keys=True))
         kept[f"{arm}/report.json"] = json.dumps(portable(report), indent=2) + "\n"
-        runs = {u["id"]: u for u in report["units"]}
         logs = {}
         for m in meta["units"]:
             unit = reading.units[m["id"]]
@@ -354,7 +353,7 @@ def collect(stage, output, evidence):
                     "imposed_V": m["stimulus_text"],
                     "corner_inc_sha256": hashlib.sha256(executed).hexdigest(),
                     "canonical_corner_inc_sha256": canonical,
-                    "deck_sha256": runs[m["id"]]["deck_sha256"],
+                    "deck_sha256": meta["composed_deck_sha256"],
                     "results": [
                         line
                         for line in unit.log.splitlines()
