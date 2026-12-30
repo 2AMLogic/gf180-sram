@@ -21,7 +21,11 @@ Two clocks are run at each of the 27 corners (54 corner-runs):
 `check-klt` verifies the report's netlist SHA-256 and the closure hashes for
 the variant deck and its included DUT against the files in `testbench/`.
 Missing or mismatched identity evidence causes the command to refuse the
-report. `check-klt` also prints the KLT corner status alongside each verdict.
+report. Those hashes describe the files before any run-time replacement, so a
+report that declares `environment.netlist_overrides` or `environment.stimulus`
+is also refused. Rows are matched on their reported process, supply and
+temperature; a disagreeing `corner_id`, a repeated corner or a corner outside
+the variant refuses the report. `check-klt` also prints the KLT corner status alongside each verdict.
 Only a `pass` solve can supply evidence. Any other or missing status is
 OPEN. For a passing solve, missing Q samples are OPEN and a fully sampled
 word mismatch is FAIL.

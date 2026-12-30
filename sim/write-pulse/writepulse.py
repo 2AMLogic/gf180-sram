@@ -19,7 +19,9 @@ SETUP = min(6, low - 1), SAMPLE = min(high, 10) - 1 (ns).
 
 A PASS requires a passing KLT solve, matching Q samples, a rise followed by a
 fall inside the write cycle at each probe level, and at least 2 ns with both
-driver inputs above 50 % of VDD on every write. A completed solve with a word
+driver inputs above 50 % of VDD on every write. Reports that declare a netlist
+or stimulus replacement, or a corner label that disagrees with the row's
+process, supply and temperature, are refused. A completed solve with a word
 mismatch is FAIL. Incomplete evidence or a shorter pulse is OPEN. Exit 0 for
 all PASS, 1 for any FAIL or refused report, and 2 for OPEN or missing coverage.
 """
@@ -40,10 +42,12 @@ for _d in ("lib", "macro-smoke", "min-clock-pulse"):
 from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
+    corner_key,
     corners_block,
     grade_ops_corner,
     matrix_keys,
     measurement_values,
+    index_corners,
     pwl,
     q_probes,
     refuse_repeated_corners,
@@ -65,6 +69,8 @@ LEVELS = (10, 50, 90)  # % of VDD
 WRITES = [(i, o[3] >> 2) for i, o in enumerate(OPS) if o[1] == 0 and o[2] == 0]
 ROWS = sorted({r for _, r in WRITES})
 PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
+# report `environment` keys under which KLT simulates other than the hashed files
+REPLACEMENTS = ("netlist_overrides", "stimulus")
 
 
 def nodes(row: int) -> tuple[str, str, str]:
@@ -277,10 +283,16 @@ def grade(corner: dict, high: float, low: float) -> dict:
 
 
 def verify_netlist(report: dict, deck: str) -> None:
-    """Bind the measurements to the variant body and its included DUT copy."""
+    """Bind the measurements to the variant body and its included DUT copy.
+
+    The source hashes describe the files before any run-time replacement, so a
+    report that declares one is refused: the committed requests declare none."""
     env = report.get("environment")
     if not isinstance(env, dict):
         raise ValueError(f"{deck}: missing report environment")
+    for key in REPLACEMENTS:
+        if key in env:
+            raise ValueError(f"{deck}: environment.{key} replaces part of the committed circuit")
     body_sha = sha256((TB_DIR / deck).read_bytes()).hexdigest()
     if env.get("netlist_sha256") != body_sha:
         raise ValueError(f"{deck}: missing or mismatched environment.netlist_sha256")
@@ -301,6 +313,28 @@ def verify_netlist(report: dict, deck: str) -> None:
             raise ValueError(f"{deck}: missing, ambiguous or mismatched netlist closure entry for {name}")
 
 
+def index_report(tag: str, corners, expected: list[str]) -> dict:
+    """{label: row}, matched on the reported process, supply and temperature.
+    Refuses a row whose `corner_id` disagrees with those axes, a corner the
+    variant does not offer, and a corner carried twice."""
+    refuse_repeated_corners(tag, corners)
+    wanted = {key: report_label(*key) for key in matrix_keys() if report_label(*key) in expected}
+    for c in corners:
+        key = corner_key(c)
+        if c.get("corner_id") != report_label(*key):
+            raise ValueError(
+                f"{tag}: corner_id {c.get('corner_id')} labels a row measured at {report_label(*key)}"
+            )
+        if key not in wanted:
+            raise ValueError(f"{tag}: {report_label(*key)} is not a corner of this variant")
+    out = {}
+    for key, rows in index_corners(corners).items():
+        if len(rows) != 1:
+            raise ValueError(f"{tag}: {wanted[key]} measured on {len(rows)} rows")
+        out[wanted[key]] = rows[0]
+    return out
+
+
 def fold(reports) -> dict:
     """{(label, source): result or None} over every offered clock."""
     bounds = offered()
@@ -318,8 +352,7 @@ def fold(reports) -> dict:
         if tag in by_tag:
             raise ValueError(f"{tag} appears in more than one report")
         verify_netlist(rep, deck)
-        refuse_repeated_corners(tag, rep["corners"])
-        by_tag[tag] = {c["corner_id"]: c for c in rep["corners"]}
+        by_tag[tag] = index_report(tag, rep["corners"], variants()[tag][1])
     out = {}
     for label, clocks in bounds.items():
         for src, pair in clocks:

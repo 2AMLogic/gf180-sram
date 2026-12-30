@@ -262,6 +262,48 @@ class Grade(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, re.escape(reason)):
                     wp.fold([{**report, "environment": unbound}])
 
+    def full_report_set(self):
+        return {
+            tag: klt_report(tag, [corner(high, low, label=label) for label in labels])
+            for tag, ((high, low), labels) in wp.variants().items()
+        }
+
+    def assert_refused(self, reports, message):
+        run = check_reports(*reports.values())
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn(message, run.stderr)
+        self.assertEqual(run.stdout, "")
+
+    def test_cli_refuses_replaced_circuit_with_matching_source_hashes(self):
+        for key, value in (
+            ("netlist_overrides", {"subckt": [{"name": "sram_256x32", "replacement_sha256": "0" * 64}]}),
+            ("stimulus", {"signals": []}),
+        ):
+            with self.subTest(key=key):
+                reports = self.full_report_set()
+                reports["h10_l06"]["environment"][key] = value
+                self.assert_refused(reports, f"environment.{key} replaces part of the committed circuit")
+
+    def test_cli_refuses_corner_rows_that_do_not_match_their_label(self):
+        cold, room = "tt/3.300V/-40C", "tt/3.300V/25C"
+        reports = self.full_report_set()
+        rows = reports["h06_l04"]["corners"]
+        at = {row["corner_id"]: i for i, row in enumerate(rows)}
+        # The -40 C row relabelled as 25 C, in place of the 25 C row.
+        rows[at[room]] = {**rows[at[cold]], "corner_id": room}
+        self.assert_refused(reports, f"corner_id {room} labels a row measured at {cold}")
+
+    def test_cli_refuses_one_physical_corner_twice(self):
+        reports = self.full_report_set()
+        rows = reports["h06_l04"]["corners"]
+        rows.append({**rows[0], "corner_id": "other"})
+        self.assert_refused(reports, "corner_id other labels a row measured at")
+
+    def test_cli_refuses_a_corner_outside_the_variant(self):
+        reports = self.full_report_set()
+        reports["h06_l04"]["corners"].append(corner(label="tt/3.300V/85C"))
+        self.assert_refused(reports, "tt/3.300V/85C is not a corner of this variant")
+
     def test_inconclusive_corner_in_full_cli_report_set(self):
         reports = []
         for tag, ((high, low), labels) in wp.variants().items():
