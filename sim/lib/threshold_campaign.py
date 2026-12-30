@@ -462,7 +462,7 @@ def reduce_report(family, request, report, *, outdir=None):
     infra = []
     unbound = []
     pdks = set()
-    levels_by_key = {}
+    levels_by_corner = {}
     for m in manifest:
         unit = by_id.get(m["id"])
         draw = {"index": m["index"], "seed": m["seed"], "outcome": None, "error": None}
@@ -482,11 +482,12 @@ def reduce_report(family, request, report, *, outdir=None):
                 draw["outcome"], draw["error"] = outcome_from_log(da._read_log(base, unit, m["id"]), key)
                 if draw["error"] and draw["error"].startswith("expected one RESULT"):
                     infra.append({"id": m["id"], "reason": draw["error"]})
-        lk = (m["corner_id"], m["kind"], m["level_index"])
-        levels_by_key.setdefault(
-            lk,
-            {"level_index": m["level_index"], "stimulus": m["stimulus"], "samples": []},
-        )["samples"].append(draw)
+        by_kind = levels_by_corner.setdefault(m["corner_id"], {})
+        by_index = by_kind.setdefault(m["kind"], {})
+        index = m["level_index"]
+        if index not in by_index:
+            by_index[index] = {"level_index": index, "stimulus": m["stimulus"], "samples": []}
+        by_index[index]["samples"].append(draw)
 
     if unbound:
         coverage_errors.append(
@@ -496,12 +497,11 @@ def reduce_report(family, request, report, *, outdir=None):
     corners = []
     for cid in meta.get("corners", []):
         kinds = {}
-        for (ccid, kind, _li), level in levels_by_key.items():
-            if ccid == cid:
+        for kind, by_index in levels_by_corner.get(cid, {}).items():
+            levels = [by_index[i] for i in sorted(by_index)]
+            for level in levels:
                 level["samples"].sort(key=lambda d: d["index"])
-                kinds.setdefault(kind, {"levels": []})["levels"].append(level)
-        for kind in kinds:
-            kinds[kind]["levels"].sort(key=lambda lv: lv["level_index"])
+            kinds[kind] = {"levels": levels}
         corners.append({"corner_id": cid, "kinds": kinds})
 
     provenance = {field: meta.get(field) for field in PROVENANCE_FIELDS}
