@@ -2402,7 +2402,7 @@ class CornerNameTest(Scratch):
 
     def test_both_commands_read_the_one_naming_rule(self):
         self.assertIs(gl.liberty_corner, lc.liberty_corner)
-        self.assertIs(cl.liberty_corner, lc.liberty_corner)
+        self.assertIs(cl.corner_table, lc.corner_table)
         self.assertEqual(lc.corner_parts("tt_-40c_3.30v"), ("tt", "-40", "3.30"))
         self.assertEqual(lc.liberty_corner("tt_-40c_3.30v"), "tt_n40C_3v30")
         with self.assertRaises(lc.CornerNameError):

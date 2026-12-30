@@ -87,7 +87,6 @@ from liberty_corner import (  # noqa: E402
     CornerTableError,
     corner_parts,
     corner_table,
-    liberty_corner,
 )
 
 MACRO = "sram_256x32"
