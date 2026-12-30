@@ -674,13 +674,10 @@ def main(argv=None):
         merged = merge_reductions([json.loads(Path(p).read_text()) for p in args.reduced])
         Path(args.json_out).write_text(json.dumps(merged, indent=2) + "\n")
         print(
-            f"merged {len(merged['corners'])} corners from {len(args.reduced)} reductions; overall: {merged['overall']}"
+            f"merged {len(merged['corners'])} corners from {len(args.reduced)} reductions; overall: {merged['overall']}",
+            flush=True,  # ahead of the stderr diagnostics when both share a pipe
         )
-        for e in merged["coverage_errors"]:
-            print(f"COVERAGE: {e}", file=sys.stderr)
-        for f in merged["infra_failures"]:
-            print(f"OPEN: {f['id']}: {f['reason']}", file=sys.stderr)
-        return 0 if merged["overall"] == "recorded" else 1
+        return da.report_mc_outcome(merged)
     request = json.loads(Path(args.request).read_text())
     report = json.loads(Path(args.report).read_text())
     meta = request.get("x_gf180_sram_adapter") or {}
@@ -700,12 +697,7 @@ def main(argv=None):
             ok = sum(1 for lv in body["levels"] for d in lv["samples"] if d["outcome"] is not None)
             err = sum(1 for lv in body["levels"] for d in lv["samples"] if d["outcome"] is None)
             print(f"{c['corner_id']} {kind}: {ok} decided, {err} errored")
-    for e in result["coverage_errors"]:
-        print(f"COVERAGE: {e}", file=sys.stderr)
-    for f in result["infra_failures"]:
-        print(f"OPEN: {f['id']}: {f['reason']}", file=sys.stderr)
-    print(f"overall: {result['overall']}")
-    return 0 if result["overall"] == "recorded" else 1
+    return da.report_mc_outcome(result, footer=True)
 
 
 if __name__ == "__main__":
