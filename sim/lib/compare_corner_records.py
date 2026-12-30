@@ -35,7 +35,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from corner_matrix import corner_ids  # noqa: E402
-from render_signoff_table import parse_record_text, verdict_recorded, verdict_threshold  # noqa: E402
+from render_signoff_table import (  # noqa: E402
+    measured_values,
+    parse_record_text,
+    verdict_recorded,
+    verdict_threshold,
+)
 
 OPEN = "OPEN"
 
@@ -48,24 +53,18 @@ def load(records_dir, record_id: str) -> dict:
     return parse_record_text(path.read_text(encoding="utf-8"))
 
 
-def measured(parsed: dict, corner_id: str, key: str) -> float | None:
-    """The corner's value for `key`, or None where the row is open or lacks it."""
-    values = parsed.get(corner_id)
-    if not isinstance(values, dict):
-        return None
-    return values.get(key)
-
-
 def compare(prior, corrected, key, corners=None) -> list[tuple]:
     """`(corner_id, prior, corrected, delta, pct)` per corner, in corner order.
 
     `delta` and `pct` are None wherever either record is open for the
     corner; `pct` is the delta as a percentage of |prior| (None for a prior
     of exactly 0)."""
+    prior_values = measured_values(prior, key)
+    corrected_values = measured_values(corrected, key)
     rows = []
     for cid in (corner_ids() if corners is None else corners):
-        a = measured(prior, cid, key)
-        b = measured(corrected, cid, key)
+        a = prior_values.get(cid)
+        b = corrected_values.get(cid)
         delta = None if a is None or b is None else b - a
         pct = None if delta is None or a == 0 else 100.0 * delta / abs(a)
         rows.append((cid, a, b, delta, pct))
