@@ -2136,7 +2136,7 @@ class GeneratorTest(Scratch):
             Path, "resolve", side_effect=AssertionError("record already resolved")
         ):
             self.assertEqual(gl.citation(TIMING), gl.TIMING_RECORD)
-            gl.collect(TIMING, PULSE, SLEW)
+            gl.collect(TIMING, PULSE, SLEW, PULSE.read_text())
 
     def test_the_corner_matrix_is_built_once_per_table(self):
         """`collect()` materializes the matrix once per table it reads -- one
@@ -2148,7 +2148,7 @@ class GeneratorTest(Scratch):
         ) as axes, mock.patch.object(
             gl, "corner_ids", wraps=gl.corner_ids
         ) as ids:
-            gl.collect(TIMING, PULSE, SLEW)
+            gl.collect(TIMING, PULSE, SLEW, PULSE.read_text())
         self.assertEqual(axes.call_count, 2)
         self.assertEqual(ids.call_count, 1 + len(gl.TIMING_DECKS + gl.SLEW_DECKS))
 
@@ -2159,7 +2159,7 @@ class GeneratorTest(Scratch):
         transition decks of the transition record -- whichever of the other
         kind's tables a source also carries."""
         with mock.patch.object(gl, "deck_tables", wraps=gl.deck_tables) as read:
-            gl.collect(TIMING, PULSE, SLEW)
+            gl.collect(TIMING, PULSE, SLEW, PULSE.read_text())
         self.assertEqual(
             [(c.args[1], c.args[2]) for c in read.call_args_list],
             [(SLEW.name, gl.SLEW_DECKS), (TIMING.name, gl.TIMING_DECKS)],

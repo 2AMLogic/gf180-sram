@@ -720,7 +720,7 @@ def _corner_ids() -> dict[tuple[str, str, int], str]:
     return {_corner_key(p, t, v): corner_id(p, t, v) for p, t, v in corners()}
 
 
-def parse_pulse(path: Path, text: str | None = None) -> dict[str, dict]:
+def parse_pulse(path: Path, text: str) -> dict[str, dict]:
     """The pulse sweep's per-corner minimum CLK high/low widths, joined to the
     ratified matrix by numeric axes at millivolt precision (#585): the rows
     must be exactly the matrix, each once, each map monotonic and consistent
@@ -729,8 +729,8 @@ def parse_pulse(path: Path, text: str | None = None) -> dict[str, dict]:
     report (#603). The
     rows are the record's ``Result`` table under its pulse header
     (:func:`record_markdown.pulse_result_rows`), the ones the timing
-    renderer's reuse table is held to. `text`, when given, is the record as
-    already loaded, and `path` only names it."""
+    renderer's reuse table is held to. `text` holds the loaded record and
+    `path` names it in diagnostics."""
     label = citation(path)
     out: dict[str, dict] = {}
     corner_of = _corner_ids()
@@ -1153,7 +1153,7 @@ def collect_slew(
 
 
 def collect(
-    timing: Path, pulse: Path, slew: Path, pulse_text: str | None = None
+    timing: Path, pulse: Path, slew: Path, pulse_text: str
 ) -> tuple[dict, dict, dict]:
     """``(provenance, values, missing)`` over the ratified matrix:
     `values[cid]` holds every number of a corner each required deck covers
@@ -1162,7 +1162,7 @@ def collect(
     timing and slew select the same path, the transition role takes its decks
     from the delay role's sections and validated summary. Both roles then
     use the contents of a single read (#922).
-    `pulse_text`, when given, is `pulse` as the caller already loaded it."""
+    `pulse_text` holds the caller's snapshot of `pulse`."""
     text = timing.read_text()
     sections = read_sections(text, timing.name)
     for name in (
@@ -1748,7 +1748,9 @@ def generate_views(
     pairs = parse_pairs(records["pair_record"])
     layout_record = (ROOT / PULSE_RECORD_LAYOUT).resolve()
     layout = (
-        None if records["pulse_record"] == layout_record else parse_pulse(layout_record)
+        None
+        if records["pulse_record"] == layout_record
+        else parse_pulse(layout_record, layout_record.read_text())
     )
     for cid, entry in values.items():
         row = entry["pulse"] if layout is None else layout[cid]
