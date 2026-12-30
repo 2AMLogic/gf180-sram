@@ -181,12 +181,12 @@ def evidence_specs(evidence):
 
 def read_arm(stage, output, arm, specs):
     request = json.loads((stage / arm / f"{arm}.json").read_text())
-    return reduce_arm(request, output / arm, arm, specs)
+    report = json.loads((output / arm / "report.json").read_text())
+    return reduce_arm(request, report, output / arm, arm, specs)
 
 
-def reduce_arm(request, base, arm, specs):
+def reduce_arm(request, report, base, arm, specs):
     """Verify the executed unit identities before interpreting any differential."""
-    report = json.loads((base / "report.json").read_text())
     meta = request["x_gf180_sram_adapter"]
     root = input_root(request_pins(meta))
     family = tc.THRESHOLD_FAMILIES[FAMILY]
@@ -299,7 +299,9 @@ def replay(evidence):
     with TemporaryDirectory() as scratch:
         pairs = materialize(evidence, Path(scratch))
         for arm, (request, base) in pairs.items():
-            yield from reduce_arm(request, base, arm, request_specs(request)).samples
+            report = json.loads((base / "report.json").read_text())
+            specs = request_specs(request)
+            yield from reduce_arm(request, report, base, arm, specs).samples
 
 
 def portable(report):
@@ -334,11 +336,11 @@ def collect(stage, output, evidence):
         request = json.loads((stage / arm / f"{arm}.json").read_text())
         meta = request["x_gf180_sram_adapter"]
         specs = request_specs(request)
-        reading = reduce_arm(request, output / arm, arm, specs)
+        report = json.loads((output / arm / "report.json").read_text())
+        reading = reduce_arm(request, report, output / arm, arm, specs)
         arm_corners[arm] = tuple(specs)
         pdks.add(json.dumps(reading.pdk, sort_keys=True))
         shared.add(json.dumps(request_pins(meta), sort_keys=True))
-        report = json.loads((output / arm / "report.json").read_text())
         kept[f"{arm}/report.json"] = json.dumps(portable(report), indent=2) + "\n"
         runs = {u["id"]: u for u in report["units"]}
         logs = {}
