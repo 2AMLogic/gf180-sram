@@ -170,17 +170,19 @@ class SocketCheckVerdict(unittest.TestCase):
         """Every stdout line that reports a socket-check verdict."""
         return [line + "\n" for line in proc.stdout.splitlines() if VERDICT in line]
 
-    def test_passing_report_passes(self):
-        proc = self.run_verifier(json.dumps(PASSING), "plain")
+    def assert_passing_report(self, scratch: str) -> None:
+        """A passing report passes from the named scratch directory and
+        reaches LEF abstraction with the report intact."""
+        proc = self.run_verifier(json.dumps(PASSING), scratch)
         self.assertEqual((proc.returncode, proc.stderr, self.calls()),
                          (REFUSED, "", REACHED_LEF), proc.stdout)
         self.assertEqual(self.verdicts(proc), [PASS], proc.stdout)
 
+    def test_passing_report_passes(self):
+        self.assert_passing_report("plain")
+
     def test_passing_report_passes_from_a_scratch_directory_with_an_apostrophe(self):
-        proc = self.run_verifier(json.dumps(PASSING), "it's here")
-        self.assertEqual((proc.returncode, proc.stderr, self.calls()),
-                         (REFUSED, "", REACHED_LEF), proc.stdout)
-        self.assertEqual(self.verdicts(proc), [PASS], proc.stdout)
+        self.assert_passing_report("it's here")
 
     def test_non_pass_status_fails_naming_the_status(self):
         report = copy.deepcopy(PASSING)
