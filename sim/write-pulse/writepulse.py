@@ -342,6 +342,8 @@ def verify_netlist(
         ]
         if hashes != [digest]:
             raise ValueError(f"{deck}: missing, ambiguous or mismatched netlist closure entry for {name}")
+    if len(closure) != len(expected):
+        raise ValueError(f"{deck}: unexpected netlist closure entries beyond the committed circuit")
     return dut_sha
 
 

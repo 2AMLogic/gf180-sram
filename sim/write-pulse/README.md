@@ -105,7 +105,9 @@ sections and the hash of the pinned `sm141064.ngspice` library. Those sections
 load the transistor parameters from `sm141064.spice`, so the grader also
 requires that file's hash in each selection's `model_library_closure`.
 For batch runs it checks the producing job's `runner_models_lib_sha256` and
-`runner_model_library_closure`. When a resume report lists
+`runner_model_library_closure`. For each measured row, the same job must
+carry KLT's worker or receipt verification of the staged deck and all its
+includes (`netlist_closure_verified_by`). When a resume report lists
 `environment.remote.run.jobs`, each measured corner's `job_id` must name an
 observed record that lists the corner. An earlier job may also list a corner
 that it skipped. Missing producer evidence prevents credit for the report.
@@ -116,6 +118,8 @@ through `options.ngspice_init`
 a measured row must record those lines (`worker_environment.ngspice_init`).
 When KLT reports a lost shard, failed job, timeout or other recognized skip
 with no engine result or measured values, the row is OPEN with KLT's reason.
+The same rule applies when KLT withholds a worker's measurements because
+its PDK stamp differs or cannot be compared.
 A job that returned no corner IDs supplies no evidence. The grader checks
 and publishes the other workers' rows, including any measured failures.
 
@@ -150,3 +154,126 @@ The [historical record](records/20261230-091500-a6e0c751.md) reported 54 passes
 and 1.188 V from a fixture with a shared high-side resistor and an added
 far-cell load. `check-klt` rejects its reports against the current decks.
 Offline tests: `sim/lib/test_write_margin_delivered.py`.
+
+## Device mismatch under the delivered drive
+
+**Collection status.** All 54 corrected nominal margin rows are OPEN. The
+delivered-drive mismatch campaign has no collected draws. The earlier
+[54-row pulse record](records/20261230-050300-e6bbf31a.md) establishes
+readback and driver-input overlap at the two offered clocks.
+
+Each draw represents **one grounded, six-transistor far cell** tested on
+all six writes and all 21 floors. The macro, extracted row and bit-line
+drivers use nominal devices at the selected PVT. The eight MC top decks
+each include the corresponding corrected nominal deck and the same
+[observer circuit](testbench/tb_wrmargin_mc_observers.spice). Every new
+trial connects to the nominal bench's ideal waveform copies through its own
+111.1 ohm resistors. It inherits the schematic storage nodes, fixed bit-line
+bias on the row replicas, lumped DUT load and prior-state limitations of
+the nominal bench.
+
+KLT draws two independent Gaussian coefficients per transistor using
+`monte_carlo.injected`. Their standard deviations are the pinned GF180
+`fets_mm` wrapper's `par_vth` and `par_k` for the device type. The observer
+uses the wrapper's effective-area scaling and applies the results to
+`delvto` and `mulu0`. All copies of the same transistor consume the same
+two named coefficients for that sample. The [fixture test](../lib/test_delivered_margin_mc.py)
+reads both parameters back from ngspice's six primitives in two differently
+biased floor trials. It also checks every trial's connection to the shared
+cell definition. With the pinned PDK installed, this command regenerates the decks.
+
+```sh
+python3 sim/write-pulse/margin_mc.py gen-klt \
+  --model "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.spice"
+```
+
+The default plan runs both offered clocks at every corner tied for the lowest
+published nominal headroom or with a measured nominal failure. It also runs
+both clocks at `tt/3.300V/25C` as a typical reference and at `ss/2.970V/125C`,
+where the 10/6 ns Liberty pair differs from the 8/10 ns high-minimum clock.
+Each corner and clock has its own population of 200 independent cell draws,
+four mismatch-off controls and 100 independently seeded negative controls.
+The negative control preserves the cell preset and disables the write
+wordline at the observer. The grader checks the measured enable setting.
+The base seed, corner, clock and kind identify the request seed. For each
+completed transient the grader replays the sample seed and compares all
+twelve expected coefficients with their ngspice measurements. It accepts a
+relative difference of at most 5 parts per million at the simulator’s output
+precision and requires exact zeros for mismatch-off controls.
+
+Use the Python environment of the collection KLT (`f3c51ea0` supports both
+the model-closure evidence and the seed replay), with its `yield` extra.
+On the submitting host, `nominal` below is the output directory of the
+corrected nominal batch set. Stage requests in a fresh scratch directory
+inside the source checkout. They reference the tracked testbenches so KLT
+retains all deck and include names in its report. For replay, restore the
+stage at its original path relative to the same revision.
+
+```sh
+set -e
+python3 scripts/store_artifacts.py --preflight
+mc=.artifact-scratch/write-pulse-mc
+python sim/write-pulse/margin_mc.py stage "$mc/stage" \
+  --nominal "$nominal"/*/report.json --seed 20261230
+klt sim --batch-set "$mc"/stage/requests/*.json --backend batch \
+  --wait-for-capacity 600 --max-in-flight 2 -o "$mc/out" \
+  --report-out "$mc/batch-set.json" --format json
+python sim/write-pulse/check_margin_mc.py "$mc/stage" "$mc/out" \
+  --nominal "$nominal"/*/report.json --out "$mc/results"
+```
+
+For an incomplete nominal collection, `stage --point 'ss/2.970V/125C' liberty`
+selects one explicit population. Repeat `--point` to select more. The limiting
+nominal corner remains unknown while rows are OPEN. The stage records the
+selection method in `campaign.json`. For a nominal selection, the grader
+recomputes the points from the nominal reports it uses to grade the controls.
+If the selected points change, restage from the updated reports. For either
+method the request files must match the manifest's points and populations.
+Interrupted batch sets can resume in the same output directory. To grade a
+partial collection, run the reduction on the reports that returned.
+
+`results/draws.json` accounts for every requested index, seed, producing job
+when observed, and all six case verdicts for each graded draw. The recorded
+digests identify the exact report bytes used to grade both nominal and
+mismatch results. Each measured row must trace to a producing batch job.
+The macro readback qualifies the drive for each cell draw. A wrong word or
+missing bit makes the draw OPEN for yield. The record retains the readback
+verdict, each observer case and the minimum headroom when all six cases pass.
+At least two measured mismatch-off draws are required. All requested
+mismatch-off draws must agree exactly on each case at the published
+millivolt resolution. Their common result must reproduce the corrected
+nominal verdict, decisions and floors, with at most 1 mV difference per
+case from nominal. The disabled-write control must show a failed baseline
+write.
+
+Each corner and clock needs at least two measured mismatch draws and two
+measured disabled-write draws for `klt yield` to compare empirical yields.
+Clocks meeting those requirements and both control checks contribute to
+`results/samples/` and `results/yield-reports/`. Each point in `draws.json`
+names its yield measurement or gives a reason it is unavailable.
+
+- With at least two numerical mismatch headrooms, `far_cell_headroom` uses
+  the minimum across all six cases, rounded down to 1 mV. Its inclusive
+  0.001 V limit tests a strictly positive published bound. Measured
+  failures enter the empirical denominator through `failed_unmeasurable`.
+- With fewer than two numerical headrooms, `far_cell_positive_headroom`
+  grades the binary outcome for each measured draw. PASS contributes 1 and
+  FAIL contributes 0 to both the mismatch and disabled-write samples. The
+  inclusive limit is 1. Read the empirical Clopper–Pearson interval for
+  this dimensionless outcome. A voltage fit is unavailable at this clock.
+
+Both forms count OPEN or missing draws in `errored`, outside the empirical
+denominator. Every population retains its PASS, FAIL and OPEN counts.
+Exit 0 requires a verdict for every requested draw, matching controls and
+a detectable yield degradation at each selected clock. For an explicit
+selection this status applies only to the named points. Exit 2 flags an
+open draw or unmet yield requirement. Older stages can still publish
+per-clock results. Their selection is marked `unrecorded` and the grader
+exits 2 because their coverage is unverified.
+
+Store the staged requests, batch output and reduction with
+`scripts/store_artifacts.py write-pulse-mc <record-id> "$mc" --skip-committed`.
+The append-only collection record must identify that manifest, the actual
+coverage, both controls and the per-population statistics. These populations
+measure sampled cell headroom at specific uniform clocks. Array yield and a
+numeric target yield remain outside the claim.
