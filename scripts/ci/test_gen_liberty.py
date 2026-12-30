@@ -943,15 +943,17 @@ class GeneratorTest(Scratch):
         out = self.gen()
         self.assertEqual(fresh(out, TIMING, PULSE), [])
         lib = out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib"
-        clean = lib.read_text()
-        self.assertEqual(clean.count(TT_CELL_RISE), 1)
-        lib.write_text(clean.replace(TT_CELL_RISE, TT_CELL_RISE_EDITED))
+        clean = lib.read_bytes()
+        self.assertEqual(clean.count(TT_CELL_RISE.encode()), 1)
+        lib.write_bytes(
+            clean.replace(TT_CELL_RISE.encode(), TT_CELL_RISE_EDITED.encode())
+        )
         self.assertEqual(
             fresh(out, TIMING, PULSE),
             ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
         )
-        again = self.gen(name="again")
-        lib.write_text((again / gl.LIB_SUBDIR / lib.name).read_text())
+        lib.write_bytes(clean)
+        coverage = (out / gl.COVERAGE_REPORT).read_bytes()
         (out / gl.COVERAGE_REPORT).unlink()
         self.assertEqual(
             fresh(out, TIMING, PULSE),
@@ -973,7 +975,7 @@ class GeneratorTest(Scratch):
                 "FAIL: 2 Liberty view check(s) failed\n",
             ),
         )
-        (out / gl.COVERAGE_REPORT).write_bytes((again / gl.COVERAGE_REPORT).read_bytes())
+        (out / gl.COVERAGE_REPORT).write_bytes(coverage)
         for backup in (
             "backups/sram_256x32.liberty-coverage.json",
             f"backups/{gl.LIB_SUBDIR}/old.lib",
