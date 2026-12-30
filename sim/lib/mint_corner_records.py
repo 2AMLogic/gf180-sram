@@ -278,7 +278,8 @@ def mint_record(
     if reduced.get("expected_deck_sha256") != meta.get("composed_deck_sha256"):
         raise ValueError("reduced grading does not pin this request's composed deck sha256")
     expected = reduced.get("expected") or []
-    grid = [corner_id(*c) for c in corners()]
+    axes = _corner_axes()
+    grid = list(axes)
     if expected != grid:
         raise ValueError(
             "reduced report did not grade the full ratified corner grid "
@@ -353,14 +354,13 @@ def mint_record(
         if path.exists():
             raise ValueError(f"append-only: {path} already exists -- records are never overwritten")
 
-    by_id = {c["id"]: c for c in graded}
-    axes = _corner_axes()
-
     unit = Path(unit_dir)
     log_bodies = {}
-    for cid, (process, temp, vdd) in axes.items():
-        entry = by_id.get(cid)
-        if entry is not None and entry.get("status") == "recorded" and cid not in report_units:
+    for entry in graded:
+        cid = entry["id"]
+        process, temp, vdd = axes[cid]
+        recorded = entry.get("status") == "recorded"
+        if recorded and cid not in report_units:
             raise ValueError(
                 f"recorded corner {cid} has no unit in the report -- the "
                 "reduced grading and the report disagree; refusing"
@@ -372,10 +372,10 @@ def mint_record(
             p = unit / rel
             if p.is_file():
                 streams.append(p.read_bytes().decode("utf-8", errors="replace"))
-            elif entry is not None and entry.get("status") == "recorded":
+            elif recorded:
                 raise ValueError(f"raw {rel} missing for recorded corner {cid} under {unit}")
         streams.append(f"=== corner: {cid} (process={process} temp={temp}C vdd={vdd}V) ===\n")
-        streams.append(f"=== ngspice exit status: {entry.get('engine_exit_code') if entry else None} ===\n")
+        streams.append(f"=== ngspice exit status: {entry.get('engine_exit_code')} ===\n")
         if kind == "snm":
             # The SNM families' measurement is extracted from the unit's own
             # sweep data, not from a RESULT line the engine printed -- the
@@ -433,10 +433,8 @@ def mint_record(
         "- **Statistical convention**: N/A (corner-matrix claim, not a distribution claim)",
         "- **Result**:",
     ]
-    for cid in axes:
-        entry = by_id.get(cid)
-        body = _result_row(entry) if entry is not None else "OPEN -- no unit in the graded report"
-        lines.append(f"  - **{cid}**: {body}")
+    for entry in graded:
+        lines.append(f"  - **{entry['id']}**: {_result_row(entry)}")
     if open_count:
         lines.append(
             "  - **Overall: OPEN** -- at least one corner did not produce a valid measured result "
