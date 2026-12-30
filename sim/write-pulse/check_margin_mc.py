@@ -210,15 +210,16 @@ def reduce_campaign(stage, reports, nominal_reports):
     points, measurements = [], []
     for label, clock in plan["points"]:
         row = nominal[label, clock]
+        pair = row["pair"]
         anchor = summarize(row, nominal=True)
         populations = {}
         for kind in mc.KINDS:
-            tag, req = mc.make_request(label, clock, kind, plan["counts"][kind], plan["seed"],
+            tag, req = mc.make_request(label, clock, pair, kind, plan["counts"][kind], plan["seed"],
                                        plan["testbench_from_requests"])
             stem = mc.request_stem(label, clock, kind)
             if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
                 raise ValueError(f"{stem}: staged request differs from the campaign")
-            populations[kind] = read_population(reports / stem / "report.json", label, row["pair"], tag, req)
+            populations[kind] = read_population(reports / stem / "report.json", label, pair, tag, req)
 
         mm, nc = populations["mm"], populations["nc"]
         anchored = controls_match_nominal(populations["ctrl"]["draws"], anchor)
@@ -229,7 +230,7 @@ def reduce_campaign(stage, reports, nominal_reports):
         if reason is None:
             measurement = yield_measurement(label, clock, mm, nc)
             measurements.append(measurement)
-        points.append({"corner": label, "clock": clock, "high_low_ns": row["pair"], "nominal": anchor,
+        points.append({"corner": label, "clock": clock, "high_low_ns": pair, "nominal": anchor,
                        "controls_match_nominal": anchored, "disabled_write_failed": degraded,
                        "yield_measurement": measurement["name"] if measurement else None,
                        "yield_unavailable_reason": reason, "populations": populations})
