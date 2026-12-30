@@ -692,6 +692,13 @@ class GraderTest(unittest.TestCase):
         self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04_blload PASS wlen_min=2.500ns", out)
         self.assertIn("at the layout load (0 FAIL, 26 OPEN, MISSING or UNSTATED)", out)
 
+    def test_a_report_of_the_pulse_sweep_is_refused(self):
+        """The shared reader (#1633) matches only this bench's netlist names
+        and names this bench when it refuses a report."""
+        rep = {"netlist": {"path": "x/tb_min_clk_h10_l10.klt.spice"}, "corners": []}
+        with self.assertRaisesRegex(ValueError, "^report is not a clk-pattern variant: "):
+            pattern.parse_report(rep)
+
     def test_fold_pairs_reports_an_unstated_corner(self):
         rows = [(report_label(p, v, t), ">= 14 ns", "", "4 ns", "") for p, v, t in matrix_keys()]
         with patch.object(pattern, "pulse_result_rows", return_value=rows):
