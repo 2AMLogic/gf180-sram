@@ -186,9 +186,6 @@ D_ZERO_TABLES = {
     ("D", "setup_rising", "!CEN & !GWEN", "fall_constraint"): "setup",
     ("D", "hold_rising", "!CEN & !GWEN", "rise_constraint"): "hold",
 }
-# Which record a coverage entry's `record_file` names, by the kind of row it
-# cites: a setup/hold or CLK-to-Q deck row, or a pulse row.
-DECK_RECORDS = ("timing_record", "slew_record", "d_zero_record")
 
 
 class LibertyError(ValueError):
@@ -1033,7 +1030,8 @@ def check_traced(
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a pulse axis whose width does not follow from its map: {row}"
                     )
-            elif record_file in DECK_RECORDS:
+            elif record_file in deck_records:
+                deck_record = deck_records[record_file]
                 expected_source = (
                     "d_zero_record" if deck == D_ZERO_DECK
                     else "slew_record" if deck in SLEW_DECKS
@@ -1044,7 +1042,7 @@ def check_traced(
                         f"{cid}: {t['pin']} {t['table']} cites {deck} in {record_file}, which is not the record of that deck"
                     )
                     continue
-                table, row = deck_row(deck_records[record_file], deck, cid)
+                table, row = deck_row(deck_record, deck, cid)
                 if row is None:
                     which = "transition record" if record_file == "slew_record" else record_file.replace("_", " ")
                     errors.append(
@@ -1070,7 +1068,7 @@ def check_traced(
                         f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
                     )
                     continue
-                if not deck_records[record_file].is_clean(table, cid):
+                if not deck_record.is_clean(table, cid):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a row that is not a clean PASS: {row[1:]}"
                     )
