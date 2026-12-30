@@ -1102,15 +1102,19 @@ class GradePathTest(unittest.TestCase):
         c = corner("tt", 3.3, 25)
         vals = bl.measurement_values(c)
         p = bl.grade_path(c, vals)
-        self.assertEqual(sorted(p["latch_sen"]), [3, 4, 6, 7, 9])
-        for op, rows in p["latch_sen"].items():
-            self.assertEqual(sorted(rows), [0, 4])
-            for bit, (signed, mbl, mblb) in rows.items():
+        self.assertEqual(sorted(p["reads"]), [3, 4, 6, 7, 9])
+        for op, read in p["reads"].items():
+            sampled = [bit for bit, row in read["bits"].items() if row["sen"] is not None]
+            self.assertEqual(sorted(sampled), [0, 4])
+            for bit in sampled:
+                row = read["bits"][bit]
+                signed, mbl, mblb = row["sen"]
                 data = smoke.OPS[op][6] >> bit & 1
                 self.assertAlmostEqual(signed, LATCH_DIFF)
+                self.assertEqual((mbl, mblb), (vals[f"mbl{bit}_sen_op{op}"], vals[f"mblb{bit}_sen_op{op}"]))
                 self.assertEqual(mbl > mblb, bool(data))
 
-                end = p["reads"][op]["bits"][bit]["end"]
+                end = row["end"]
                 end_diff = end["mbl"] - end["mblb"]
                 self.assertAlmostEqual(end_diff if data else -end_diff, 3.3 - 0.02 * 3.3)
         d = bl.grade_diff(vals)
@@ -1168,6 +1172,7 @@ class GradePathTest(unittest.TestCase):
         self.assertFalse(p["collected"])
         self.assertEqual(p["missing"], 1)
         self.assertIsNone(p["reads"][3]["bits"][4]["cls"])
+        self.assertIsNone(p["reads"][3]["bits"][4]["sen"])
         self.assertEqual(grade({"corners": [c]}, subset=True)[0], 2)
 
     def test_a_half_crossing_outside_its_cycle_is_uncollected(self):
