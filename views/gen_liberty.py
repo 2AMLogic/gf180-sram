@@ -550,16 +550,23 @@ def edge_result(
     return {"reasons": reasons} if reasons else parsed
 
 
-def clkq_result(row: list[str]) -> dict:
-    """One CLK-to-Q row as {rise, fall, multi} (each {ns, record}) or {reasons}:
-    the row's own cells, each behind its column title, that keep it from being
-    a clean PASS."""
-    _, words, _, _, arcs, multi, glitch, missing, unmeasured, verdict = row
+def verdict_reasons(verdict: str, words: str) -> list[str]:
+    """A new list of the reasons a timing row's verdict and words give against
+    it, to which its reader appends the deck's own counts."""
     reasons = []
     if verdict != "PASS":
         reasons.append(f"verdict {verdict}")
     if not words.startswith("PASS ("):
         reasons.append(f"words {words}")
+    return reasons
+
+
+def clkq_result(row: list[str]) -> dict:
+    """One CLK-to-Q row as {rise, fall, multi} (each {ns, record}) or {reasons}:
+    the row's own cells, each behind its column title, that keep it from being
+    a clean PASS."""
+    _, words, _, _, arcs, multi, glitch, missing, unmeasured, verdict = row
+    reasons = verdict_reasons(verdict, words)
     for title, value in (
         ("glitch arcs", glitch),
         ("missing arcs", missing),
@@ -584,11 +591,7 @@ def slew_result(row: list[str]) -> dict:
     being a clean PASS. The `ns` written is the span's maximum, the slowest
     paired edge."""
     _, words, _, _, _, _, paired, ambiguous, missing, unmeasured, verdict = row
-    reasons = []
-    if verdict != "PASS":
-        reasons.append(f"verdict {verdict}")
-    if not words.startswith("PASS ("):
-        reasons.append(f"words {words}")
+    reasons = verdict_reasons(verdict, words)
     if paired != "160/160":  # Five timed reads of all 32 Q bits.
         reasons.append(f"edges paired {paired}")
     for title, value in (
