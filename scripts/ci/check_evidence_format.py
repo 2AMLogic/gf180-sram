@@ -207,14 +207,14 @@ SIM_ENVELOPE = DerivedFile(
 DERIVED_FILES = [SIGNOFF_SUMMARY, CHARACTERIZATION_REPORT, SIM_ENVELOPE]
 
 
-def tracked_files() -> list[str]:
+def tracked_files() -> set[str]:
     result = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "ls-files"],
         check=True,
         capture_output=True,
         text=True,
     )
-    return [line for line in result.stdout.splitlines() if line]
+    return {line for line in result.stdout.splitlines() if line}
 
 
 def check_readmes(tracked: set[str], errors: list[str]) -> None:
@@ -845,7 +845,7 @@ def check_derived_fresh(
 
 
 def main() -> int:
-    tracked = set(tracked_files())
+    tracked = tracked_files()
     errors: list[str] = []
     warnings: list[str] = []
 

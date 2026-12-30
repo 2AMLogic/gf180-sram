@@ -832,7 +832,7 @@ class ScratchRepoFixture(unittest.TestCase):
         for d in cef.DELIVERABLE_DIRS:
             self.write(f"{d}/README.md", f"# {d}\n")
         gate = mock.patch.multiple(
-            cef, REPO_ROOT=self.tmp, tracked_files=lambda: list(self.tracked)
+            cef, REPO_ROOT=self.tmp, tracked_files=lambda: set(self.tracked)
         )
         gate.start()
         self.addCleanup(gate.stop)
@@ -1517,7 +1517,7 @@ class RawRunOutputGateTest(unittest.TestCase):
         """The gate passes on every file already tracked (issue #262): the
         raw run output in the real tree is the baseline, no more, no less,
         and every grandfathered file still holds its pinned bytes."""
-        tracked = set(cef.tracked_files())
+        tracked = cef.tracked_files()
         baseline = cef.read_raw_baseline()
         self.assertEqual({p for p in tracked if cef.raw_run_output_kind(p)}, set(baseline))
         self.assertGreater(len(baseline), 2000)
