@@ -254,9 +254,13 @@ class GenKltTest(unittest.TestCase):
                 out = Path(tmp)
                 record = pattern.PULSE_RECORDS[load]
                 for _ in range(2):  # regeneration in place must also be byte-identical
-                    with patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows:
+                    with (
+                        patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows,
+                        patch.object(pulse.bl_load, "LOAD_JSON", wraps=pulse.bl_load.LOAD_JSON) as source,
+                    ):
                         written = pattern.gen_all(out / "testbench", out / "requests", load)
                     read_rows.assert_called_once_with(REPO / record, record)
+                    self.assertEqual(source.read_bytes.call_count, 1 if load == "layout" else 0)
                     self.assertEqual(len(set(written)), count)
                     for path in written:
                         rel = path.relative_to(out)

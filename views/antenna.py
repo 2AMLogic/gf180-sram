@@ -34,10 +34,10 @@ deep N-well, the natural-Vt marker -- are refused rather than approximated:
 the macro draws none, and a number derived through a class this module
 does not model would be wrong without saying so.
 
-The metal the net draws inside the macro is measured too (area, and side
-area as perimeter times thickness, on Poly2, Metal1, Metal2 and Metal3). It
-is not written into the LEF: the decision record says why, and these
-numbers are what it quotes for how far the router's ratio is optimistic.
+The JSON report also measures the metal the net draws inside the macro
+(area, and side area as perimeter times thickness, on Poly2, Metal1,
+Metal2 and Metal3). The decision record uses these numbers to quantify
+how far the router's ratio is optimistic.
 
 Needs the ``klayout`` module, no PDK.
 
@@ -100,12 +100,13 @@ def _read(path: str) -> kdb.Layout:
     return layout
 
 
-def measure(layout: kdb.Layout, *, top: str = TOP) -> dict[str, dict]:
+def measure(layout: kdb.Layout, *, top: str = TOP, include_metal: bool = True) -> dict[str, dict]:
     """``{pin: {"gate", "diff", "metal"}}`` in um^2 for every GDS label on a
     routing layer of the top cell ``top``: ``gate`` is the thin-gate area on
     the label's net, ``diff`` the deck's ``darea`` on it, and ``metal`` maps
     each of :data:`METAL` to ``{"area", "side"}`` of that net's metal on the
     layer, the side area being the perimeter times :data:`THICKNESS_UM`.
+    With ``include_metal=False``, only ``gate`` and ``diff`` are measured and returned.
     Raises :class:`AntennaError` when the layout draws a layer of
     :data:`UNMODELLED`, when a pin has two labels or lies on two nets, or
     when a label lies on no drawn metal."""
@@ -175,17 +176,19 @@ def measure(layout: kdb.Layout, *, top: str = TOP) -> dict[str, dict]:
             continue
         device = {name: um2(l2n.shapes_of_net(net, layers[name], True).area())
                   for name in ("gate", "n_diode", "p_diode", "nwell")}
-        metal = {}
-        for name in METAL:
-            shapes = regions[name] if name in regions else l2n.shapes_of_net(net, layers[name], True)
-            metal[name] = {"area": um2(shapes.area()),
-                           "side": shapes.perimeter() * layout.dbu * THICKNESS_UM}
+        areas: dict = {"gate": device["gate"],
+                       "diff": device["n_diode"] + device["p_diode"] + device["nwell"]}
+        if include_metal:
+            metal = {}
+            for name in METAL:
+                shapes = regions[name] if name in regions else l2n.shapes_of_net(net, layers[name], True)
+                metal[name] = {"area": um2(shapes.area()),
+                               "side": shapes.perimeter() * layout.dbu * THICKNESS_UM}
+            areas["metal"] = metal
         for pin in hits:
             if pin in pins:
                 raise AntennaError(f"label {pin} lies on two nets")
-            pins[pin] = {"gate": device["gate"],
-                         "diff": device["n_diode"] + device["p_diode"] + device["nwell"],
-                         "metal": metal}
+            pins[pin] = areas.copy()
     unlabelled = sorted(set(labels) - set(pins))
     if unlabelled:
         raise AntennaError(f"GDS label(s) on no drawn metal of a net: {unlabelled}")
@@ -246,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--lef is required unless --json")
 
     try:
-        areas = measure(_read(args.gds))
+        areas = measure(_read(args.gds), include_metal=args.json)
         if args.json:
             out = json.dumps(areas, indent=1, sort_keys=True) + "\n"
         else:

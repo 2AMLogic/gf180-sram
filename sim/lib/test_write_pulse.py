@@ -28,6 +28,7 @@ sys.path.insert(0, str(LIB.parent / "write-pulse"))
 from corner_matrix import corner_ids  # noqa: E402
 import klt_bench  # noqa: E402
 import writepulse as wp  # noqa: E402
+import bl_load  # noqa: E402
 
 
 def corner(high=6, low=4, drv_ns=3.0, label="tt/3.300V/-40C"):
@@ -105,7 +106,10 @@ class Clocks(unittest.TestCase):
 class Generated(unittest.TestCase):
     def test_committed_decks_and_requests_regenerate(self):
         with tempfile.TemporaryDirectory() as d:
-            for path in wp.gen_all(Path(d) / "testbench", Path(d) / "requests"):
+            with mock.patch.object(bl_load, "LOAD_JSON", wraps=bl_load.LOAD_JSON) as source:
+                written = wp.gen_all(Path(d) / "testbench", Path(d) / "requests")
+            source.read_bytes.assert_called_once_with()
+            for path in written:
                 committed = wp.HERE / path.relative_to(d)
                 self.assertEqual(path.read_bytes(), committed.read_bytes(), committed)
 

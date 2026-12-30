@@ -49,6 +49,7 @@ class Reading(NamedTuple):
     pdk: dict
     samples: list
     streams: dict  # unit id: the simulator text that was graded
+    corner_incs: dict  # unit id: the corner.inc bytes that were verified
 
 
 def bounds(rows):
@@ -202,9 +203,14 @@ def reduce_arm(request, report, base, arm, specs):
     ]
     if requested != planned:
         raise ValueError(f"{arm}: request differs from the planned mismatch-off grid")
-    streams = {}
+    streams, corner_incs = {}, {}
     reduced = tc.reduce_report(
-        FAMILY, request, report, outdir=base, streams=streams
+        FAMILY,
+        request,
+        report,
+        outdir=base,
+        streams=streams,
+        corner_incs=corner_incs,
     )
     if reduced["overall"] != "recorded":
         raise ValueError(
@@ -230,7 +236,7 @@ def reduce_arm(request, report, base, arm, specs):
                 {None: "unresolved", True: "high", False: "low"}[outcome],
             )
         )
-    return Reading(reduced["provenance"]["pdk"], samples, streams)
+    return Reading(reduced["provenance"]["pdk"], samples, streams, corner_incs)
 
 
 def bind_logs(evidence, arm, meta, base):
@@ -346,7 +352,7 @@ def collect(stage, output, evidence):
         runs = {u["id"]: u for u in report["units"]}
         logs = {}
         for m in meta["units"]:
-            executed = (output / arm / m["id"] / "corner.inc").read_bytes()
+            executed = reading.corner_incs[m["id"]]
             canonical = hashlib.sha256(tc._as_requested(executed)).hexdigest()
             if canonical != m["corner_inc_sha256"]:
                 raise ValueError(f"{arm} {m['id']}: executed corner.inc differs")

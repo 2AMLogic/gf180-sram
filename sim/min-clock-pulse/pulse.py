@@ -136,6 +136,7 @@ CLK_LOW_GRID = (4.0, 6.0, 8.0, 10.0)
 # Bit-line load -> file-name suffix. "20ff" is the committed stand-in; "layout"
 # is the extracted load (issue #1010).
 LOADS = {"20ff": "", "layout": "_blload"}
+PreparedLoad = tuple[list[str], Callable[[int, int], list[str]]]
 
 
 def variant_tag(clk_high: float, clk_low: float) -> str:
@@ -179,7 +180,7 @@ def edge(i: int, period: float) -> float:
 
 def load_banner_and_standin(
     load: str, *, layout_caption: str = "* Same reduced two-row array as sim/macro-smoke, with the layout-derived",
-) -> tuple[list[str], Callable[[int, int], list[str]]]:
+) -> PreparedLoad:
     """Return the load banner and card generator. Both use one snapshot of the layout load."""
     if load == "20ff":
         return [
@@ -198,7 +199,9 @@ def load_banner_and_standin(
     ], bl_load.standin_layout(doc)
 
 
-def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
+def gen_klt(
+    clk_high: float, clk_low: float, load: str = "20ff", *, prepared_load: PreparedLoad | None = None,
+) -> str:
     """klt sim circuit BODY for one grid point: smoke.py's `render_body()`
     under this variant's banner, clock and stimulus.
 
@@ -207,7 +210,9 @@ def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
     """
     d = derived(clk_high, clk_low)
     period, setup = d["PERIOD"], d["SETUP"]
-    load_lines, standin = load_banner_and_standin(load)
+    if prepared_load is None:
+        prepared_load = load_banner_and_standin(load)
+    load_lines, standin = prepared_load
     banner = [
         f"* Minimum clock pulse width, variant {variant_tag(clk_high, clk_low)}",
         f"* (CLK high {clk_high:g} ns / low {clk_low:g} ns) -- klt sim circuit BODY (issue #328).",
@@ -488,13 +493,14 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     """Write every grid point's body + request. A pure function of this
     module (and, for the layout load, the committed load file), so re-running
     leaves `git status` clean (idempotency is pinned by the offline test)."""
+    prepared_load = load_banner_and_standin(load)
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     written = []
     for high, low in grid_points():
         tag = variant_tag(high, low) + LOADS[load]
         body = out_tb / f"tb_min_clk_{tag}.klt.spice"
-        body.write_text(gen_klt(high, low, load))
+        body.write_text(gen_klt(high, low, load, prepared_load=prepared_load))
         req = out_req / f"min_clk_{tag}.json"
         req.write_text(json.dumps(klt_request(high, low, load), indent=2) + "\n")
         written += [body, req]

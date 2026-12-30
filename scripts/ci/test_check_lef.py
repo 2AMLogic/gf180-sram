@@ -535,6 +535,23 @@ class CheckLef(unittest.TestCase):
             check_lef.parse_lef = parse
         self.assertEqual(reads, ["lef"])
 
+    def test_a_control_whose_diagnostic_is_suppressed_fails(self):
+        real = check_lef.antenna_errors
+        for suppressed, control in (
+            (": ANTENNAGATEAREA ", "ANTENNAGATEAREA rewritten on its pin"),
+            ("no ANTENNADIFFAREA", "ANTENNADIFFAREA rewritten on its pin"),
+            ("VDD: carries ", "an antenna statement on a supply pin"),
+        ):
+            with self.subTest(suppressed=suppressed):
+                check_lef.antenna_errors = lambda pins, areas: [
+                    e for e in real(pins, areas) if suppressed not in e]
+                try:
+                    errors, summary = self.validate(ANTENNA_FULL_LEF, controls=True, **ANTENNA_GDS)
+                finally:
+                    check_lef.antenna_errors = real
+                self.assertIsNone(summary)
+                self.assert_one_error(errors, control)
+
     def test_a_missing_antenna_statement_fails(self):
         errors, summary = self.validate(mutated(ANTENNA_OBS), **ANTENNA_GDS)
         self.assertIsNone(summary)
@@ -669,6 +686,9 @@ class Antenna(unittest.TestCase):
 
     def test_the_areas_are_the_hand_computed_ones(self):
         areas = antenna.measure(self.layout, top=TOP)
+        lef_areas = antenna.measure(self.layout, top=TOP, include_metal=False)
+        self.assertEqual(lef_areas, {pin: {"gate": values["gate"], "diff": values["diff"]}
+                                     for pin, values in areas.items()})
         self.assertEqual(sorted(areas), sorted(ANTENNA_AREAS))
         for pin, expected in ANTENNA_AREAS.items():
             for kind in ("gate", "diff"):

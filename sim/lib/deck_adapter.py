@@ -375,7 +375,7 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
         "testbench": deck_source or f"{exp_dir}/testbench/{tb_name}",
         "testbench_sha256": _sha256(tb_bytes),
         "composed_deck_sha256": _sha256(deck_bytes),
-        "corners": [corner_id(*c) for c in selected],
+        "corners": [unit["id"] for unit in units],
         "corner_count": len(units),
         # The pinned .spiceinit every unit carries (#338); recorded so the
         # environment the request ran under is auditable from the request.
