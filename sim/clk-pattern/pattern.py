@@ -360,15 +360,14 @@ def request(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None,
     meas = q_probes(
         (f"op{i}", tm["rises"][i] + tm["samples"][i]) for i, o in enumerate(ops) if o[6] is not None
     )
-    req = base_request(
+    if tag in PAIRS:
+        meas.extend(wlen_measures(ops, tm["sched"]))
+    return base_request(
         f"../testbench/tb_clkpat_{tag}{LOADS[load]}.klt.spice",
         f"0.02n {tm['end']:g}n",
         meas,
+        corners=corners_of(tag, load, pairs=pairs),
     )
-    if tag in PAIRS:
-        req["measurements"] += wlen_measures(ops, tm["sched"])
-    req["corners"] = corners_of(tag, load, pairs=pairs)
-    return req
 
 
 def tags(load: str = "20ff") -> list[str]:
