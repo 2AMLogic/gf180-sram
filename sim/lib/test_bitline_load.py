@@ -690,9 +690,13 @@ class DeriveLoadTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 derive.main([*args, "-o", str(root / "standalone-load.json")])
                 derive.main(["slim", str(raw), "-o", str(root / "standalone-slim.json")])
-                with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read:
+                with (
+                    patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read,
+                    patch.object(derive, "is_access", wraps=derive.is_access) as classify,
+                ):
                     self.assertEqual(derive.main([*args, "-o", str(load), "--slim-out", str(slim)]), 0)
                 read.assert_called_once_with(raw)
+                self.assertEqual(classify.call_count, len(rep["devices"]))
             self.assertEqual(load.read_bytes(), (root / "standalone-load.json").read_bytes())
             self.assertEqual(slim.read_bytes(), (root / "standalone-slim.json").read_bytes())
 
