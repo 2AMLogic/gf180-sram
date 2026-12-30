@@ -419,11 +419,11 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         ]
 
     # -- every signal pin on a routed net that reaches it -------------------
-    nets_by_pin: dict[str, list[str]] = {}  # this instance's terminals only
+    nets_by_pin: dict[str, list[dict]] = {}  # this instance's terminals only
     for net in design["nets"].values():
         for owner, pin_name in net["terms"]:
             if owner == instance:
-                nets_by_pin.setdefault(pin_name, []).append(net["name"])
+                nets_by_pin.setdefault(pin_name, []).append(net)
     access = Counter()
     for name in signal_pins:
         pin = macro["pins"].get(name)
@@ -433,11 +433,12 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         if pin["use"] in check_macro_pins.SUPPLY_USE.values() or not pin["rects"]:
             errors.append(f"{name}: the LEF PIN is {pin['use']} with {len(pin['rects'])} PORT rectangle(s), not a routable signal pin")
             continue
-        names = nets_by_pin.get(name, [])
-        if len(names) != 1:
-            errors.append(f"{name}: on {len(names)} nets of the DEF ({', '.join(names) or 'none'}), expected exactly one")
+        nets = nets_by_pin.get(name, [])
+        if len(nets) != 1:
+            names = ", ".join(net["name"] for net in nets) or "none"
+            errors.append(f"{name}: on {len(nets)} nets of the DEF ({names}), expected exactly one")
             continue
-        net = design["nets"][names[0]]
+        net = nets[0]
         if len(net["terms"]) < 2:
             errors.append(f"{name}: net {net['name']} has no other terminal")
             continue
