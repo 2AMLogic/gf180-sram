@@ -39,6 +39,13 @@ checker independently reads the delivered LEF and fails on
 Needs the ``klayout`` module (``uv run --with klayout python3 ...``), no PDK.
 
     python3 views/check_lef.py [--lef PATH] [--gds PATH] [--controls]
+                               [--abstract PATH]
+
+``--abstract`` takes ``klt lef-abstract``'s bare output, adds the antenna
+statements to it (``views/antenna.py``'s ``add_to_lef``) and fails, before any
+other check, unless the result is byte for byte the LEF at ``--lef``. The GDS
+is measured once for that and for the checks of ``--lef`` (issue #1723):
+``views/verify.sh`` runs it this way.
 
 ``--controls`` then runs the antenna check on the same read with one gate
 statement written 0.01 um^2 off, one diffusion statement missing and one
@@ -48,6 +55,7 @@ that the check can fail (``views/verify.sh`` runs it).
 from __future__ import annotations
 
 import argparse
+import difflib
 import math
 import os
 import sys
@@ -61,7 +69,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
-from antenna import GATE, DIFF, AntennaError, measure  # noqa: E402
+from antenna import GATE, DIFF, AntennaError, add_to_lef, measure  # noqa: E402
 from design import check_macro_pins  # noqa: E402
 from lef_syntax import LefError, parse_lef  # noqa: E402
 
@@ -159,8 +167,26 @@ def control_errors(pins: list[dict], areas: dict[str, dict]) -> tuple[int, list[
     return run, expected
 
 
+def abstract_diff(abstract_path, lef_path, areas: dict[str, dict]) -> list[str]:
+    """How the bare ``klt lef-abstract`` output at ``abstract_path``, with the
+    statements of ``areas`` added, differs from the bytes of the LEF at
+    ``lef_path``: the lines of a unified diff, none when they are equal.
+    Raises :class:`AntennaError` when the statements cannot be added."""
+    with open(abstract_path, encoding="utf-8") as handle:
+        expected = add_to_lef(handle.read(), areas).encode("utf-8")
+    committed = Path(lef_path).read_bytes()
+    if expected == committed:
+        return []
+    # repr() a line that differs only in its ending, which would not show
+    old, new = (b.decode("utf-8", "replace").splitlines() for b in (expected, committed))
+    if old == new:
+        old, new = ([repr(l) for l in b.splitlines(keepends=True)] for b in (expected, committed))
+    return list(difflib.unified_diff(old, new, "regenerated", "committed", lineterm=""))
+
+
 def validate(lef_path, gds_path, *, top: str, names, directions: dict,
-             controls: bool = False) -> tuple[list[str], str | None]:
+             controls: bool = False, areas: dict[str, dict] | None = None,
+             ) -> tuple[list[str], str | None]:
     """Every way the LEF abstract at ``lef_path`` disagrees with the GDS at
     ``gds_path`` (top cell ``top``), the expected pin ``names`` and the model's
     ``{name: "INPUT" | "OUTPUT" | "INOUT"}`` ``directions``, and when there is
@@ -168,7 +194,9 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
     unreadable or malformed LEF is one error on its own; beside any error the
     line is ``None``. With ``controls`` the negative controls of
     :func:`control_errors` are run on the same read, and a rewrite the antenna
-    check does not report is an error like any other."""
+    check does not report is an error like any other. ``areas`` is what
+    ``views/antenna.py`` ``measure``d on ``gds_path`` for a caller that already
+    has it; without it the GDS is measured here."""
     try:
         macros = parse_lef(Path(lef_path).read_text())
     except (LefError, OSError, UnicodeDecodeError) as exc:
@@ -307,10 +335,11 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
                           f"{spare:g} um^2 of PIN/OBS over no metal")
     if errors:
         return errors, None
-    try:
-        areas = measure(ly, top=top, include_metal=False)
-    except AntennaError as exc:
-        return [f"{gds_path}: antenna areas not measurable ({exc})"], None
+    if areas is None:
+        try:
+            areas = measure(ly, top=top, include_metal=False)
+        except AntennaError as exc:
+            return [f"{gds_path}: antenna areas not measurable ({exc})"], None
     errors += antenna_errors(pins, areas)
     run = 0
     if not errors and controls:
@@ -341,12 +370,30 @@ def main() -> int:
     ap.add_argument("--gds", default=os.path.join(ROOT, GDS), help="default: " + GDS)
     ap.add_argument("--controls", action="store_true",
                     help="then fail unless three rewritten antenna statements are each reported")
+    ap.add_argument("--abstract", help="klt lef-abstract's output: with the antenna statements "
+                                       "added it must be byte for byte the LEF")
     args = ap.parse_args()
     lef_path, gds_path = args.lef, args.gds
+    areas = None
+    if args.abstract:
+        name = os.path.relpath(lef_path, ROOT)
+        try:
+            ly = kdb.Layout()
+            ly.read(gds_path)
+            areas = measure(ly, top=TOP, include_metal=False)
+            diff = abstract_diff(args.abstract, lef_path, areas)
+        except (AntennaError, OSError, UnicodeDecodeError) as exc:
+            print(f"FAIL: {exc}")
+            return 1
+        if diff:
+            print(f"FAIL: regenerated LEF differs from the committed {name}")
+            print("\n".join(diff[:60]))
+            return 1
+        print(f"PASS: regenerated LEF is byte-identical to the committed {name}")
     directions = check_macro_pins.verilog_port_directions(os.path.join(ROOT, MODEL))
 
     errors, summary = validate(lef_path, gds_path, top=TOP, names=check_macro_pins.expected(),
-                               directions=directions, controls=args.controls)
+                               directions=directions, controls=args.controls, areas=areas)
     if errors:
         print(f"FAIL: {len(errors)} problem(s) in {os.path.relpath(lef_path, ROOT)}")
         for e in errors:
