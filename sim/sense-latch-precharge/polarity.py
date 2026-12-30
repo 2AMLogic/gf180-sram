@@ -180,10 +180,6 @@ def nominal_key():
     return (process, round(float(vdd), 3), int(temp))
 
 
-def op_index(label):
-    return ap.op_index(label)
-
-
 def rise_ordinal(i, pulse):
     """1-based index of cycle `i`'s rising edge of `pulse` among that pulse's
     rising edges over the whole stimulus, for `.meas ... RISE=`. `wl_en`
@@ -226,17 +222,17 @@ def measurements(leg):
     )
 
     tag = READS[0][1]
-    i0 = op_index(READ_LABEL[tag])
+    i0 = ap.op_index(READ_LABEL[tag])
     when0 = _sense_when(i0)
     at0 = f"AT={smoke.edge(i0) + smoke.SAMPLE:g}n"
     meas.append(_find("eqn_idle_40n", f"{gate(leg)} AT={IDLE_PROBE_NS:g}n"))
     meas.append(
-        _find("eqn_idle_174n", f"{gate(leg)} AT={smoke.edge(op_index(IDLE_LABEL)) + smoke.SAMPLE:g}n")
+        _find("eqn_idle_174n", f"{gate(leg)} AT={smoke.edge(ap.op_index(IDLE_LABEL)) + smoke.SAMPLE:g}n")
     )
     meas.append(_find("eqn_sen_rdA7", f"{gate(leg)} WHEN {when0}"))
 
     for label, short in READS:
-        when = _sense_when(op_index(label))
+        when = _sense_when(ap.op_index(label))
         for b in DIFF_BITS:
             for pin in ("bl", "blb"):
                 meas.append(_find(f"{pin}_b{b}_sen_{short}", f"{latch(b, pin)} WHEN {when}"))
@@ -246,7 +242,7 @@ def measurements(leg):
     meas.append(
         {
             "name": f"t_sen_{other}",
-            "spice": f".meas tran t_sen_{other} WHEN {_sense_when(op_index(READ_LABEL[other]))}",
+            "spice": f".meas tran t_sen_{other} WHEN {_sense_when(ap.op_index(READ_LABEL[other]))}",
             "unit": "s",
         }
     )
@@ -457,7 +453,7 @@ def grade_leg(leg, report):
         if t is None:
             continue
         t_ns = t * 1e9
-        t0 = smoke.edge(op_index(READ_LABEL[key.rsplit("_", 1)[1]]))
+        t0 = smoke.edge(ap.op_index(READ_LABEL[key.rsplit("_", 1)[1]]))
         t1 = t0 + smoke.PERIOD
         if not t0 <= t_ns < t1:
             res["open"].append(
@@ -530,7 +526,7 @@ def leg_lines(res):
     )
     cells = []
     for _, short in READS:
-        i = op_index(READ_LABEL[short])
+        i = ap.op_index(READ_LABEL[short])
         for b in DIFF_BITS:
             d = res["diff"][f"b{b}_{short}"]
             data = (smoke.OPS[i][6] >> b) & 1
