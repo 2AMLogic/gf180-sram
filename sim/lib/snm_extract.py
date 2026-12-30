@@ -370,11 +370,11 @@ def _run(pts1: Curve, pts2: Curve | None, label: str) -> int:
     return 0
 
 
-def _extract(paths: list[str], label: str) -> int:
-    """Grade one measurement from its sweep file(s): prepare, then score.
+def extract(paths: list[str | os.PathLike[str]], label: str) -> int:
+    """Grade one measurement from a single sweep or an ordered L/R pair.
 
-    A too-short sweep is a RESULT-ERROR (exit 1). Read errors propagate
-    and appear as tracebacks.
+    A too-short sweep prints a RESULT-ERROR and returns 1. Read errors
+    propagate to the caller.
     """
     try:
         pts = prepare_sweeps(paths)
@@ -390,13 +390,13 @@ def main() -> int:
         if len(args) != 4:
             print("usage: snm_extract.py --pair <data-file-1> <data-file-2> <label>", file=sys.stderr)
             return 2
-        return _extract([args[1], args[2]], args[3])
+        return extract([args[1], args[2]], args[3])
 
     if len(args) < 2:
         print("usage: snm_extract.py <data-file> <label>", file=sys.stderr)
         print("       snm_extract.py --pair <data-file-1> <data-file-2> <label>", file=sys.stderr)
         return 2
-    return _extract([args[0]], args[1])
+    return extract([args[0]], args[1])
 
 
 if __name__ == "__main__":
