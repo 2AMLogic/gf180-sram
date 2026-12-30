@@ -36,6 +36,7 @@ import io
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -214,7 +215,25 @@ class FillArea(unittest.TestCase):
         self.assertIn("stale", err)
         self.assertIn(json.loads(committed)["provenance"]["input"]["content_hash"], err)
         self.assertIn(sha256(self.gds), err)
-        self.assertIn(f"--output {self.report}", err)
+        self.assertIn(f"--output={self.report}", shlex.split(err.splitlines()[-1]))
+
+    def test_printed_repair_command_regenerates_the_checked_report(self):
+        gds = fixture_gds(str(self.tmp / "fixture layout.gds"))
+        report = self.tmp / "cell's report.json"
+        other = self.tmp / "other.json"
+        for check_args in (["--check", str(report)], [f"--check={report}"], ["--chec", str(report)]):
+            with self.subTest(check_args=check_args):
+                report.write_text("{}")
+                args = [*check_args, "--output", str(other), "--top", TOP, gds]
+                code, _, err = run_main(*args)
+                self.assertEqual(code, 1)
+                command = shlex.split(err.splitlines()[-1])
+                self.assertEqual(command[:2], ["python3", fill_area.GENERATOR])
+                replay = subprocess.run([sys.executable, *command[1:]], cwd=ROOT,
+                                        capture_output=True, text=True)
+                self.assertEqual(replay.returncode, 0, replay.stderr)
+                self.assertEqual(run_main(*args)[0], 0)
+                self.assertFalse(other.exists())
 
     def test_stdout_and_output_file_carry_the_same_document(self):
         fixture_gds(self.gds)

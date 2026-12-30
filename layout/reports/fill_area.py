@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shlex
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -372,27 +373,10 @@ def measure(gds: str, top_name: str = TOP) -> dict:
     }
 
 
-def mint_command(argv: list[str]) -> str:
-    """The command that rewrites the file ``--check`` names: ``--check`` swapped
-    for ``--output``, every other argument as given."""
-    swapped, pending = [], False
-    for arg in argv:
-        if pending:
-            swapped += ["--output", arg]
-            pending = False
-        elif arg == "--check":
-            pending = True
-        elif arg.startswith("--check="):
-            swapped.append("--output=" + arg[len("--check="):])
-        else:
-            swapped.append(arg)
-    return " ".join(["python3", GENERATOR, *swapped])
-
-
-def check(path: str, fresh: str, doc: dict, argv: list[str]) -> int:
+def check(path: str, fresh: str, doc: dict, repair_command: str) -> int:
     """0 when ``path`` holds exactly ``fresh``; 1 and the reason otherwise."""
     name = display_path(path)
-    fix = f"Measure it again and commit it:\n    {mint_command(argv)}"
+    fix = f"Measure it again and commit it:\n    {repair_command}"
     try:
         committed = Path(path).read_text(encoding="utf-8")
     except OSError as exc:
@@ -417,7 +401,6 @@ def check(path: str, fresh: str, doc: dict, argv: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else list(argv)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("gds", nargs="?", default=str(ROOT / GDS),
                         help=f"the layout to measure (default: {GDS})")
@@ -429,7 +412,10 @@ def main(argv: list[str] | None = None) -> int:
     doc = measure(args.gds, args.top)
     fresh = json.dumps(doc, indent=2) + "\n"
     if args.check:
-        return check(args.check, fresh, doc, argv)
+        repair_command = shlex.join([
+            "python3", GENERATOR, f"--top={args.top}", f"--output={args.check}", "--", args.gds,
+        ])
+        return check(args.check, fresh, doc, repair_command)
     if args.output:
         Path(args.output).write_text(fresh, encoding="utf-8")
         print(f"wrote {display_path(args.output)}: {doc['file']['path']} at "
