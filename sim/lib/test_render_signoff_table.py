@@ -108,7 +108,7 @@ class PerCornerTableFollowsRecordClaimsTest(unittest.TestCase):
 
     def test_header_columns_are_the_record_claims_families_with_their_units(self):
         self.assertEqual(self.header[0], "Corner")
-        self.assertEqual(self.header[-1], "Row overall (SNM + margin)")
+        self.assertEqual(self.header[-1], "Row overall (SNM + margin + access times)")
         labels = self.header[1:-1:2]
         verdicts = self.header[2:-1:2]
         self.assertEqual(verdicts, ["Verdict"] * (len(rst.RECORD_CLAIMS) + 1))
@@ -151,28 +151,49 @@ class SectionsFollowRecordClaimsTest(unittest.TestCase):
 
 
 class AggregateVerdictTest(unittest.TestCase):
-    def test_missing_access_time_and_bounded_verdicts(self):
+    def test_signoff_requires_both_access_times_and_passing_margins(self):
         total = len(rst.CORNER_ORDER)
-        values = {
-            family: dict.fromkeys(rst.CORNER_ORDER, 1.0) for family in rst.RECORD_CLAIMS
-        }
-        values["read-access"][A] = None
-        evidence = rst.CornerEvidence(rst.load_evidence(REPO).records, values)
-
-        for snm, snm_verdict, passes, overall in (
-            (1.0, "PASS", total, "PASS"),
-            (None, "OPEN", total - 1, "FAIL"),
-            (rst.BOUNDED_LIMIT_MIN, "FAIL", total - 1, "FAIL"),
+        records = rst.load_evidence(REPO).records
+        for changes, expected, overall in (
+            ({}, {}, "PASS"),
+            ({"read-access": 0.0, "write-access": 0.0}, {}, "PASS"),
+            ({"read-access": None}, {"read-access": "OPEN"}, "FAIL"),
+            ({"write-access": None}, {"write-access": "OPEN"}, "FAIL"),
+            (
+                {"read-access": None, "write-access": None},
+                {"read-access": "OPEN", "write-access": "OPEN"},
+                "FAIL",
+            ),
+            ({"read-snm": None}, {"read-snm": "OPEN"}, "FAIL"),
+            ({"read-snm": rst.BOUNDED_LIMIT_MIN}, {"read-snm": "FAIL"}, "FAIL"),
         ):
-            with self.subTest(read_snm=snm):
-                values["read-snm"][A] = snm
-                text = rst.render(REPO, evidence)
-                table = section(text, "Per-corner results")
-                row = cells(next(line for line in table if line.startswith(f"| {A} |")))
-                self.assertEqual((row[2], row[8], row[-1]), (snm_verdict, "OPEN", overall))
+            with self.subTest(changes=changes):
+                values = {
+                    family: dict.fromkeys(rst.CORNER_ORDER, 1.0)
+                    for family in rst.RECORD_CLAIMS
+                }
+                for family, value in changes.items():
+                    values[family][A] = value
+                text = rst.render(REPO, rst.CornerEvidence(records, values))
+                table = [
+                    cells(line) for line in section(text, "Per-corner results")
+                    if line.startswith("|")
+                ]
+                rows = table[2:]
+                self.assertEqual(len(rows), total)
+                self.assertEqual(rows[0][0], A)
+                self.assertEqual(rows[0][-1], overall)
+                self.assertTrue(all(row[-1] == "PASS" for row in rows[1:]))
+
                 aggregate = "\n".join(section(text, "Aggregate"))
-                self.assertIn(f"- Read SNM: {passes}/{total} PASS (min ", aggregate)
-                self.assertIn(f"- Read access time: {total - 1}/{total} RECORDED", aggregate)
+                for family, verdict in zip(rst.RECORD_CLAIMS, rows[0][2:-1:2]):
+                    success = "PASS" if family in rst.BOUNDED_FAMILIES else "RECORDED"
+                    self.assertEqual(verdict, expected.get(family, success))
+                    count = total - int(family in expected)
+                    self.assertIn(
+                        f"- {rst.FAMILY_LABELS[family]}: {count}/{total} {success}", aggregate
+                    )
+                self.assertIn(f"all {total} corner points", aggregate)
                 self.assertIn(f"definition): {overall}.**", aggregate)
 
 

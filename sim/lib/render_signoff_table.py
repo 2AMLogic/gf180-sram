@@ -32,6 +32,8 @@ definition"):
     threshold -- so every corner with a valid measured value is marked
     RECORDED, not PASS/FAIL. A corner with no valid RESULT line (an
     OPEN result, see sim/README.md) is marked OPEN for any metric.
+  - A corner passes when all three margins pass and both access times
+    are recorded. Overall signoff requires every corner to pass.
 
 Usage:
     python3 sim/lib/render_signoff_table.py [repo-root]
@@ -413,6 +415,10 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     here."""
     records, values = load_evidence(repo_root) if evidence is None else evidence
 
+    required_verdicts = {
+        family: "PASS" if family in BOUNDED_FAMILIES else "RECORDED"
+        for family in RECORD_CLAIMS
+    }
     rows = []
     for corner in CORNER_ORDER:
         corner_values = {
@@ -426,15 +432,7 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
             )
             for family in RECORD_CLAIMS
         }
-        row_overall = (
-            "PASS"
-            if all(
-                verdicts[family] == "PASS"
-                for family in RECORD_CLAIMS
-                if family in BOUNDED_FAMILIES
-            )
-            else "FAIL"
-        )
+        row_overall = "PASS" if verdicts == required_verdicts else "FAIL"
 
         rows.append(
             {
@@ -495,10 +493,12 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
         " `sim/README.md` \"Append-only rule\")."
     )
     lines.append(
-        "- Read/write access time: `spec/sram.md` only requires these be"
-        " **recorded**, not compared against a numeric threshold, so a"
-        " corner with a valid measured value is marked **RECORDED**, not"
-        " PASS/FAIL."
+        "- Read and write access times have no numeric threshold. Each"
+        " time is **RECORDED** when measured and **OPEN** when missing."
+    )
+    lines.append(
+        "- A corner passes when all three margins pass and both access"
+        " times are recorded."
     )
     lines.append("")
     lines.append(
@@ -528,7 +528,7 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     for family, (_records_rel, _claim, _metric, unit) in RECORD_CLAIMS.items():
         header.append(f"{FAMILY_LABELS[family]} ({unit})")
         header.append("Verdict")
-    header.append("Row overall (SNM + margin)")
+    header.append("Row overall (SNM + margin + access times)")
     lines.append("| " + " | ".join(header) + " |")
     lines.append("|" + "---|" * len(header))
     for r in rows:
@@ -543,8 +543,9 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     lines.append("")
     total = len(rows)
     for family in RECORD_CLAIMS:
-        label = FAMILY_LABELS[family]
-        count = sum(row["verdicts"][family] in ("PASS", "RECORDED") for row in rows)
+        required = required_verdicts[family]
+        count = sum(row["verdicts"][family] == required for row in rows)
+        line = f"- {FAMILY_LABELS[family]}: {count}/{total} {required}"
         if family in BOUNDED_FAMILIES:
             unit = RECORD_CLAIMS[family][3]
             fmt = UNIT_FORMATTERS[unit]
@@ -556,18 +557,13 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
                 ),
                 default=None,
             )
-            lines.append(
-                f"- {label}: {count}/{total} PASS"
-                f" (min {fmt(worst) if worst is not None else 'n/a'} {unit})"
-            )
-        else:
-            lines.append(f"- {label}: {count}/{total} RECORDED")
+            line += f" (min {fmt(worst) if worst is not None else 'n/a'} {unit})"
+        lines.append(line)
     lines.append("")
     overall = "PASS" if all(row["row_overall"] == "PASS" for row in rows) else "FAIL"
     lines.append(
-        f"**Overall signoff (read SNM + hold SNM + write margin, all"
-        f" {total} corner points, per `spec/sram.md`'s Signoff"
-        f" definition): {overall}.**"
+        f"**Overall signoff (all {total} corner points, per `spec/sram.md`'s"
+        f" Signoff definition): {overall}.**"
     )
     lines.append("")
     lines.append(write_margin_resolution_footnote(values["write-margin"]))
