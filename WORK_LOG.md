@@ -11,8 +11,73 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #1205**: Remove test-only corner axis exports from deck_adapter and check actual corner selection
+- **PR #1199**: Use one spacing value per fill script in the fill-area estimate
+- **PR #1198**: Reuse graded read-path rows for the smoke checker's OPEN count
+- **PR #1197**: Share the four fit columns in sense-amp threshold records
+- **PR #1192**: Archive the same sense-amp report that collection validates
+- **PR #1183**: Remove grade_set_captured from FixtureGradingTest
+- **PR #1177**: Index write-pulse rows during corner validation
+- **PR #1176**: test(ci): share runner setup and launch across the three stubbed suites
+- **PR #1175**: Share the passing socket-check assertions across both scratch paths
+- **PR #1174**: Share rise and fall handling in the Liberty generator's delay and transition rows
+- **PR #1173**: Reuse the characterization record parser for the far-cell ideal control
+- **PR #1172**: Remove unused signoff grader version-file constant
+- **PR #1171**: Build write-pulse variants from the grader's existing clock map
+- **PR #1170**: test(liberty): check the checker's shared corner_table binding
+- **PR #1167**: Reuse the shared PWL emitter for pin-capacitance stimulus
+- **PR #1163**: Index layout-load smoke measurements once per corner
+- **PR #1158**: docs: Guide document maintenance update
+- **PR #1152**: Build clock-deck load banners and cards from one file read
+- **PR #1151**: test: use one ordered sweep list per SNM CLI and adapter parity case
+- **PR #1150**: sim: reuse the signoff metric lookup in corner-record comparisons
+- **PR #1149**: perf: reuse the parsed bit-line extraction for the slim report
+- **PR #1147**: Scan shared signoff records once per evidence load
+- **PR #1146**: Reuse the route checker's streaming digest in the run-record writer
+- **PR #1145**: Reuse the manifest checker's SHA-256 reader for raw evidence pins
+- **PR #1144**: perf(sim): read the clock-pair record once per fold
+- **PR #1137**: Parse each shipped Liberty view once during validation
+- **PR #1133**: Derive the idle clock-pattern schedule from its cycle table
+- **PR #1132**: docs: Guide document maintenance update
+- **PR #1131**: Use one CLK sweep snapshot for widths and load attribution
+- **PR #1130**: Call the manifest checker directly in CheckTests
+- **PR #1125**: sim: write-pulse bench for the stated CLK bounds (#1006 criterion 3 still OPEN)
+- **Issue #1190** (closed): Share the four fit columns in sense-amp threshold records
+- **Issue #1187** (closed): Reuse graded read-path rows for the smoke checker’s OPEN count
+- **Issue #1178** (closed): Use one spacing value per fill script in the fill-area estimate
+- **Issue #1168** (closed): Remove the test-only corner axis exports from deck_adapter and check actual corner selection
+- **Issue #1165** (closed): Check the Liberty checker’s shared corner_table binding and drop its unused formatter import
+- **Issue #1164** (closed): Index write-pulse rows during corner validation
+- **Issue #1161** (closed): Share rise and fall handling in the Liberty generator’s delay and transition rows
+- **Issue #1160** (closed): Remove the unused KLT_VERSION_FILE constant from the signoff grader
+- **Issue #1159** (closed): Archive the same sense-amp report that collection validates
+- **Issue #1157** (closed): Share the passing socket-check assertions across both scratch paths
+- **Issue #1156** (closed): Reuse the shared PWL emitter for pin-capacitance stimulus
+- **Issue #1155** (closed): Remove grade_set_captured from FixtureGradingTest
+- **Issue #1154** (closed): Build write-pulse variants from the grader's existing clock map
+- **Issue #1153** (closed): Reuse the characterization record parser for the far-cell ideal control
+- **Issue #1148** (closed): Share shell runner setup and launch across the three stubbed CI suites
+- **Issue #1143** (closed): Index layout-load smoke measurements once per corner
+- **Issue #1142** (closed): Scan shared access-time records once per signoff evidence load
+- **Issue #1141** (closed): Reuse the signoff metric lookup in corner-record comparisons
+- **Issue #1140** (closed): Use one ordered sweep list per SNM CLI and adapter parity case
+- **Issue #1139** (closed): Derive both bit-line PEX outputs from one raw report read
+- **Issue #1138** (closed): Build clock-deck load banners and cards from one file read
+- **Issue #1136** (closed): Remove per-corner Markdown reparsing from fold-pairs
+- **Issue #1135** (closed): Reuse the route verifier's streaming digest in the run-record writer
+- **Issue #1134** (closed): Reuse the manifest checker’s streaming SHA-256 reader for raw evidence pins
+- **Issue #1129** (closed): Call the manifest checker directly in CheckTests
+- **Issue #1128** (closed): Use one CLK sweep snapshot for widths and load attribution
+- **Issue #1127** (closed): Parse each delivered Liberty view once for timing and capacitance checks
+- **Issue #1126** (closed): Derive the idle clock-pattern schedule from its cycle table
 ### 2026-12-29
 
+- **PR #1124**: docs: Guide document maintenance update
+- **PR #1123**: docs: Guide document maintenance update
+- **PR #1117**: docs: Guide document maintenance update
+- **PR #1108**: docs: Guide document maintenance update
 - **PR #1122**: chore(loom): resync installed Loom to v0.20.203
 - **PR #1121**: refactor(sim): share deck_adapter's SHA-256 helper (#1120)
 - **PR #1119**: spec: state the demonstrated clock period of the 256x32 macro (#1027)
