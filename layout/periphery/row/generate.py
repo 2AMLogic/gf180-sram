@@ -83,7 +83,6 @@ from layout.periphery.engine import (  # noqa: E402
     M1_WIDE_SPACE,
     M2,
     M3,
-    NETLIST_DIR,
     X,
     X0,
     Y,
@@ -95,10 +94,9 @@ from layout.periphery.engine import (  # noqa: E402
     bitcell,
     draw_plan,
     emit_routes,
-    flatten,
     layout_cells,
+    load_devices,
     layout_strip,
-    parse_spice,
     route,
     to_cell,
 )
@@ -106,7 +104,6 @@ from layout.periphery.engine import (  # noqa: E402
 array = load_module("_sram_array_generate", "layout/sram_256x32/generate.py")
 
 TOP_CELL = "row_path"
-NETLIST = os.path.join(NETLIST_DIR, "row_path.spice")
 
 # ---------------------------------------------------------------------------
 # Floorplan (grid columns of the column path's G = 0.65 um grid)
@@ -177,8 +174,7 @@ def add_trunk(ctx, net: str, c: int, j_lo: int, j_hi: int) -> None:
 
 
 def build():
-    subs = parse_spice(NETLIST)
-    devmap = {d.name: d for d in flatten(subs, TOP_CELL)}
+    devmap = load_devices(TOP_CELL)
 
     ctx = Ctx(row_lo=1, row_hi=10_000, ncols=NCOLS)
     plan = Plan()
