@@ -94,6 +94,11 @@ def ci_of(fit, name):
     return ci(box.get("lower"), box.get("upper"))
 
 
+def fit_columns(fit):
+    """The `mu | mu 95% CI | sigma | sigma 95% CI` cells of a record table row."""
+    return f"{fmt(fit.get('mu'))} | {ci_of(fit, 'mu_ci')} | {fmt(fit.get('sigma'))} | {ci_of(fit, 'sigma_ci')}"
+
+
 def report_row(report, corner_id):
     """The first corner row of a `klt yield-threshold` JSON report named
     `corner_id`, or `None` when the corner is absent."""
@@ -394,8 +399,7 @@ def mint(
             rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - | - | - |")
         else:
             rows.append(
-                f"| `{cid}` | {mm_n} | {mm_err} | {fmt(mm_fit.get('mu'))} | {ci_of(mm_fit, 'mu_ci')} "
-                f"| {fmt(mm_fit.get('sigma'))} | {ci_of(mm_fit, 'sigma_ci')} "
+                f"| `{cid}` | {mm_n} | {mm_err} | {fit_columns(mm_fit)} "
                 f"| {mm_fit.get('status')} | {fmt(mm_p, 3)} "
                 f"| {control_text(verdict, ratio)} |"
             )
@@ -405,10 +409,7 @@ def mint(
         )
         if nc_fit and nc_fit.get("status") == "ok":
             nc_rows.append(
-                f"| `{cid}` | {nc_n} | {nc_err} | {fmt(nc_fit.get('mu'))} | "
-                f"{ci_of(nc_fit, 'mu_ci')} | "
-                f"{fmt(nc_fit.get('sigma'))} | "
-                f"{ci_of(nc_fit, 'sigma_ci')} | {control_text(verdict, ratio)} |"
+                f"| `{cid}` | {nc_n} | {nc_err} | {fit_columns(nc_fit)} | {control_text(verdict, ratio)} |"
             )
         else:
             nc_rows.append(f"| `{cid}` | {nc_n} | {nc_err} | - | - | - | - | no fit ({fit_status(nc_fit)}) |")
