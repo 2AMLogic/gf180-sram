@@ -67,20 +67,20 @@ def _statements(text: str):
     (``MACRO n``, ``PIN n``, ``PORT``, ``OBS``, ``END [n]``) is a statement on
     its own; any other statement runs to its ``;`` across line breaks. ``#``
     starts a comment."""
-    pending = ""
+    pending: list[str] = []
     for raw in text.splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
-        if not pending and line.split()[0].upper() in _BLOCKS:
+        if not pending and line.split(None, 1)[0].upper() in _BLOCKS:
             yield line.split()
             continue
-        pending = f"{pending} {line}".strip()
-        if pending.endswith(";"):
-            yield pending[:-1].split()
-            pending = ""
+        pending.append(line)
+        if line.endswith(";"):
+            yield " ".join(pending)[:-1].split()
+            pending = []
     if pending:
-        raise LefError(f"unterminated statement '{pending}'")
+        raise LefError(f"unterminated statement '{' '.join(pending)}'")
 
 
 def _numbers(words: list[str], count: int, number: Callable[[str], _N]) -> list[_N]:
