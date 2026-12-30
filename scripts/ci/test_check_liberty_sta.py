@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """PDK-free tests for views/check_liberty_sta.py's Q load selection (issue #620),
-report boundaries (issue #689), shared setup/hold declaration (issue #712), one
+report boundaries (issue #689), one pulse-width report (issue #1229), shared setup/hold declaration (issue #712), one
 Tcl script for every corner (issue #726), the propagated Q slew (issue #838),
 the session exit status (issue #836) and the two write-data checks a corner
 carries only where they were measured (issue #840).
 
 OpenROAD is not needed: ``check_corner`` is fed a synthetic OpenSTA transcript
-built from the committed coverage report, one block per check, so the tests
+built from the committed coverage report, one block per report, so the tests
 pin which of a Q table's values each check is compared with. For the script
 and ``main`` a Python stand-in plays OpenROAD: it records what each
 session was handed and prints the transcript of the corner it was pointed at.
@@ -24,6 +24,9 @@ session was handed and prints the transcript of the corner it was pointed at.
 * a report whose END marker is missing is the only one diagnosed, though an
   END marker sharing its prefix is still there and every later report is
   intact;
+* the Tcl runs the pulse-width report once and both ``CLK`` width checks read
+  its block: a missing or wrong row fails only its own polarity, and a missing
+  END marker fails both;
 * re-declaring a write-mode setup check on the other of A and D moves its
   Tcl command and its coverage key together;
 * the Tcl names no Liberty file: it reads ``$env(OPENROAD_LIBSTA_LIBERTY)``,
@@ -78,7 +81,8 @@ def read_q_commands():
         if line.startswith('puts "LIBSTA: BEGIN '):
             marker = line.removeprefix('puts "LIBSTA: BEGIN ').removesuffix('"')
             scene, index = marker.split("|")
-            read_index = int(index) if scene == "read" else None
+            # A shared report has a name, not an index, and reads no Q.
+            read_index = int(index) if scene == "read" and index.isdigit() else None
         elif read_index is not None and (
             (line.startswith("set_load ") and line.endswith("[get_ports Q]"))
             or "[get_ports {Q[0]}]" in line
@@ -148,7 +152,7 @@ def transcript(entry: dict, override: dict | None = None) -> str:
     delays.update(override or {})
     arrivals = {i: delays[key] for i, key in read_q_reports()}
     first_value = first_values(entry)
-    out = ["LIBSTA: LINK-OK"]
+    reports: dict[str, list[str]] = {}
     for scene, _analysis, checks in sta.SCENES:
         for i, check in enumerate(checks):
             value = (
@@ -156,11 +160,12 @@ def transcript(entry: dict, override: dict | None = None) -> str:
                 if scene == "read" and i in arrivals
                 else first_value.get(check.key)
             )
-            out += [
-                f"LIBSTA: BEGIN {scene}|{i}",
-                block(check, value),
-                f"LIBSTA: END {scene}|{i}",
-            ]
+            reports.setdefault(sta.report_id(scene, i, check), []).append(
+                block(check, value)
+            )
+    out = ["LIBSTA: LINK-OK"]
+    for report_id, rows in reports.items():
+        out += [f"LIBSTA: BEGIN {report_id}", *rows, f"LIBSTA: END {report_id}"]
     return "\n".join(out + ["LIBSTA: DONE"]) + "\n"
 
 
@@ -277,6 +282,71 @@ class ReportBoundaries(unittest.TestCase):
         self.assertEqual(
             sta.check_corner("c", output, entry),
             ["c: read: A setup fall: no report"],
+        )
+
+
+class SharedPulseReport(unittest.TestCase):
+    """Both CLK width checks read the one pulse-width report (issue #1229)."""
+
+    LABELS = {"high": "CLK high width", "low": "CLK low width"}
+    BEGIN, END = "LIBSTA: BEGIN read|pulse_width\n", "LIBSTA: END read|pulse_width\n"
+
+    def setUp(self):
+        self.entry = COVERAGE["shipped"][0]
+        self.output = transcript(self.entry)
+        values = first_values(self.entry)
+        self.values = {
+            "high": values["CLK", "min_pulse_width", None, "rise_constraint"],
+            "low": values["CLK", "min_pulse_width", None, "fall_constraint"],
+        }
+
+    def row(self, polarity: str, value: Decimal) -> str:
+        return f"Pin\n   {value}   required pulse width ({polarity})\n"
+
+    def test_the_tcl_runs_the_report_once(self):
+        tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"))
+        self.assertEqual(tcl.count("report_min_pulse_width_checks"), 1)
+        self.assertIn(
+            f'puts "{self.BEGIN.strip()}"\n{sta.PULSE}\nputs "{self.END.strip()}"\n',
+            tcl,
+        )
+
+    def test_both_rows_are_in_one_block(self):
+        rows = "".join(self.row(p, v) for p, v in self.values.items())
+        self.assertIn(self.BEGIN + rows + self.END, self.output)
+
+    def test_a_missing_or_wrong_row_fails_only_its_own_check(self):
+        for polarity, value in self.values.items():
+            row = self.row(polarity, value)
+            with self.subTest(polarity=polarity, row="missing"):
+                errors = sta.check_corner(
+                    "c", self.output.replace(row, ""), self.entry
+                )
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(
+                    f"c: read: {self.LABELS[polarity]}: no pulse {polarity} line",
+                    errors[0],
+                )
+            with self.subTest(polarity=polarity, row="wrong"):
+                moved = value + Decimal("0.1")
+                errors = sta.check_corner(
+                    "c",
+                    self.output.replace(row, self.row(polarity, moved)),
+                    self.entry,
+                )
+                self.assertEqual(
+                    errors,
+                    [
+                        f"c: read: {self.LABELS[polarity]}: OpenSTA used {moved}, "
+                        f"the view states {value}"
+                    ],
+                )
+
+    def test_a_missing_end_fails_both_checks(self):
+        self.assertIn(self.END, self.output)
+        self.assertEqual(
+            sta.check_corner("c", self.output.replace(self.END, ""), self.entry),
+            [f"c: read: {label}: no report" for label in self.LABELS.values()],
         )
 
 
