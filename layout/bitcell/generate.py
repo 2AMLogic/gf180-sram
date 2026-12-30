@@ -487,40 +487,28 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
     out[L_METAL1].append(
         _b(X["pad_vss"][0], Y_CO_P[0] - CO_ENC_M1, X["pad_vss"][1], m1_ntie[1])
     )
-    # Q strap: NMOS drain -> PMOS drain, plus the branch to the Q landing pad
-    out[L_METAL1].append(
-        _b(
-            X_Q_C - 0.5 * M1_BAR_W,
-            Y_CO_N[0] - CO_ENC_M1,
-            X_Q_C + 0.5 * M1_BAR_W,
-            Y_CO_P[1] + CO_ENC_M1,
+    # Storage-node straps: each is NMOS drain -> PMOS drain, plus a branch to
+    # its own landing pad. Q branches right; QB branches left, one band higher.
+    for drain_x, branch_l, branch_r, jog_y in (
+        (X_Q_C, X_Q_C, X_CENTER, Y_CO_JOG_Q),
+        (X_QB_C, X_CENTER, X_QB_C, Y_CO_JOG_QB),
+    ):
+        out[L_METAL1].append(
+            _b(
+                drain_x - 0.5 * M1_BAR_W,
+                Y_CO_N[0] - CO_ENC_M1,
+                drain_x + 0.5 * M1_BAR_W,
+                Y_CO_P[1] + CO_ENC_M1,
+            )
         )
-    )
-    out[L_METAL1].append(
-        _b(
-            X_Q_C - 0.5 * M1_BAR_W,
-            Y_CO_JOG_Q[0] - CO_ENC_M1,
-            X_CENTER + 0.5 * M1_BAR_W,
-            Y_CO_JOG_Q[1] + CO_ENC_M1,
+        out[L_METAL1].append(
+            _b(
+                branch_l - 0.5 * M1_BAR_W,
+                jog_y[0] - CO_ENC_M1,
+                branch_r + 0.5 * M1_BAR_W,
+                jog_y[1] + CO_ENC_M1,
+            )
         )
-    )
-    # QB strap: mirror image, one band higher
-    out[L_METAL1].append(
-        _b(
-            X_QB_C - 0.5 * M1_BAR_W,
-            Y_CO_N[0] - CO_ENC_M1,
-            X_QB_C + 0.5 * M1_BAR_W,
-            Y_CO_P[1] + CO_ENC_M1,
-        )
-    )
-    out[L_METAL1].append(
-        _b(
-            X_CENTER - 0.5 * M1_BAR_W,
-            Y_CO_JOG_QB[0] - CO_ENC_M1,
-            X_QB_C + 0.5 * M1_BAR_W,
-            Y_CO_JOG_QB[1] + CO_ENC_M1,
-        )
-    )
 
     # -- Via1 + Metal2 rails (vertical, so they never cross the wordline) --
     y_v1_vss = 0.5 * (Y_WL_TOP + Y_N)
