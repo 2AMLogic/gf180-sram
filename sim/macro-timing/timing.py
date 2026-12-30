@@ -674,17 +674,14 @@ def _vals(corner) -> dict:
     return {m["name"]: m for m in corner.get("measurements") or []}
 
 
-def verdict_word(vals, k, expect, vdd) -> dict:
-    """Grade cycle `k`'s Q sample from the scalar map `measurement_values`
-    indexed (`vals[name]` is the sample or None where it is unavailable): the
-    shared defined-bit rule (a bit is defined only if strictly below 0.2 x or
-    strictly above 0.8 x the corner's own VDD; the band 0.2..0.8 x VDD, ends
-    included, is undefined) and the shared unmeasured-is-OPEN rule."""
+def verdict_word(vals, k, expect, vdd) -> str:
+    """Grade cycle `k`'s Q word. Any unmeasured bit makes it OPEN.
+    A fully measured word passes only if every bit is defined and the word
+    matches `expect`."""
     word, undefined, unmeasured = read_word([vals.get(f"q{b}_op{k}") for b in range(32)], vdd)
     if unmeasured:
-        return {"status": OPEN, "word": word, "undefined": undefined, "unmeasured": unmeasured}
-    ok = not undefined and word == expect
-    return {"status": PASS if ok else FAIL, "word": word, "undefined": undefined, "unmeasured": 0}
+        return OPEN
+    return PASS if not undefined and word == expect else FAIL
 
 
 def _crossing_series(measurement) -> tuple[list[tuple[float, str]], bool]:
@@ -941,11 +938,11 @@ def grade_arc(corner, dk) -> dict:
     maps, pre_bad = {}, 0
     for t in dk.trials:
         cells = maps.setdefault((t["sig"], t["mode"], t["kind"]), {})
-        pre_ok = all(verdict_word(vals, k, dk.ops[k][6], vdd)["status"] == PASS for k in t["pre"])
+        pre_ok = all(verdict_word(vals, k, dk.ops[k][6], vdd) == PASS for k in t["pre"])
         pre_bad += not pre_ok
         if t["bit_offs"] is None:
-            v = verdict_word(vals, t["result"], dk.ops[t["result"]][6], vdd)
-            cells[t["off"]] = OPEN if not pre_ok or v["status"] == OPEN else v["status"]
+            k = t["result"]
+            cells[t["off"]] = verdict_word(vals, k, dk.ops[k][6], vdd) if pre_ok else OPEN
             continue
         expected_level = "high" if t["reads"] else "low"
         for b, off in enumerate(t["bit_offs"]):
