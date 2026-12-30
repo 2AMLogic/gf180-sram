@@ -372,10 +372,6 @@ def measure(gds: str, top_name: str = TOP) -> dict:
     }
 
 
-def render(doc: dict) -> str:
-    return json.dumps(doc, indent=2) + "\n"
-
-
 def mint_command(argv: list[str]) -> str:
     """The command that rewrites the file ``--check`` names: ``--check`` swapped
     for ``--output``, every other argument as given."""
@@ -431,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="exit 1 unless FILE is what a fresh run writes")
     args = parser.parse_args(argv)
     doc = measure(args.gds, args.top)
-    fresh = render(doc)
+    fresh = json.dumps(doc, indent=2) + "\n"
     if args.check:
         return check(args.check, fresh, doc, argv)
     if args.output:
