@@ -512,8 +512,14 @@ class WhereMeasured(unittest.TestCase):
     def test_neither_check_is_reported_in_read_mode(self):
         read = next(checks for scene, _, checks in sta.SCENES if scene == "read")
         for label, command in (
-            ("a falling D has no setup check in read mode", sta.setup("D[0]", "fall")),
-            ("a rising D has no hold check in read mode", sta.hold("D[5]", "rise")),
+            (
+                "a falling D has no setup check in read mode",
+                "report_checks -path_delay max -fall_to [get_pins {u0/D[0]}]",
+            ),
+            (
+                "a rising D has no hold check in read mode",
+                "report_checks -path_delay min -rise_to [get_pins {u0/D[5]}]",
+            ),
         ):
             with self.subTest(label):
                 index = next(i for i, c in enumerate(read) if c.label == label)
