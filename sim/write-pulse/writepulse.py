@@ -45,7 +45,7 @@ from klt_bench import (  # noqa: E402
     DuplicateCornerError,
     base_request,
     corner_key,
-    corners_block,
+    corner_units,
     grade_ops_corner,
     matrix_keys,
     measurement_values,
@@ -215,14 +215,7 @@ def request(tag: str, pair: tuple[float, float], corner_labels: list[str]) -> di
     meas = q_probes((f"op{i}", tm["rises"][i] + tm["sample"]) for i, o in enumerate(OPS) if o[6] is not None)
     req = base_request(f"../testbench/{deck_name(tag)}", f"0.02n {tm['end']:g}n", meas)
     req["measurements"] += pulse_measures(high, low)
-    procs = {p["name"]: p for p in corners_block()["process"]}
-    req["corners"] = {
-        "units": [
-            {"process": procs[p], "supply_v": {"vvdd": v}, "temperature_c": t}
-            for p, v, t in matrix_keys()
-            if report_label(p, v, t) in corner_labels
-        ]
-    }
+    req["corners"] = corner_units(key for key in matrix_keys() if report_label(*key) in corner_labels)
     return req
 
 

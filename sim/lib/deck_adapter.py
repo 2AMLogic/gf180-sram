@@ -313,6 +313,14 @@ def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, needs_staging,
     return entry
 
 
+def pdk_include_path(include_rel, pdk_dir):
+    """Format a PDK-root-relative pin for an already-normalized variant directory."""
+    if pdk_dir is None:
+        return f"$PDK_ROOT/{include_rel}"
+    variant_rel = include_rel.removeprefix(f"{PDK_VARIANT}/")
+    return f"{pdk_dir}/{variant_rel}"
+
+
 def _base_deck_request(decks, pdk_dir):
     """The request envelope both builders write; `pdk_dir` must already be
     absolutized by the caller (None leaves `models` unset so the executing
@@ -351,11 +359,8 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
 
     if pdk_dir is not None:
         pdk_dir = os.path.abspath(pdk_dir)
-        design_inc = f"{pdk_dir}/libs.tech/ngspice/design.ngspice"
-        model_file = f"{pdk_dir}/libs.tech/ngspice/sm141064.ngspice"
-    else:
-        design_inc = f"$PDK_ROOT/{DESIGN_INC_REL}"
-        model_file = f"$PDK_ROOT/{MODEL_REL}"
+    design_inc = pdk_include_path(DESIGN_INC_REL, pdk_dir)
+    model_file = pdk_include_path(MODEL_REL, pdk_dir)
 
     stage = Path(stage_dir)
     selected = select_corners(corner_specs)
@@ -777,9 +782,7 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     )
     if pdk_dir is not None:
         pdk_dir = os.path.abspath(pdk_dir)
-        model_file = f"{pdk_dir}/libs.tech/ngspice/sm141064.ngspice"
-    else:
-        model_file = f"$PDK_ROOT/{MODEL_REL}"
+    model_file = pdk_include_path(MODEL_REL, pdk_dir)
 
     cids, manifest = _plan_mc(family, corner_specs, n=n, n_control=n_control, n_nc=n_nc, seed=seed,
                               nc_mismatch_scale=nc_mismatch_scale, nc_vdd=nc_vdd)
@@ -965,6 +968,22 @@ def reduce_mc_report(family, request, report, *, outdir=None):
     }
 
 
+def report_mc_outcome(result, *, footer=False):
+    """Report a Monte Carlo reduction's open items; return the CLI exit status.
+
+    Coverage errors, then infrastructure failures, go to stderr; `footer`
+    adds the `overall:` line to stdout. 0 only for a `recorded` result.
+    Shared by `mc-reduce` and `threshold_campaign.py`'s `reduce` and `merge`.
+    """
+    for e in result["coverage_errors"]:
+        print(f"COVERAGE: {e}", file=sys.stderr)
+    for f in result["infra_failures"]:
+        print(f"OPEN: {f['id']}: {f['reason']}", file=sys.stderr)
+    if footer:
+        print(f"overall: {result['overall']}")
+    return 0 if result["overall"] == "recorded" else 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1034,12 +1053,7 @@ def main(argv=None):
             Path(args.json_out).write_text(json.dumps(result, indent=2) + "\n")
         for m in result["measurements"]:
             print(f"{m['name']}: {len(m['samples'])} ok, {m['errored']} open")
-        for e in result["coverage_errors"]:
-            print(f"COVERAGE: {e}", file=sys.stderr)
-        for f in result["infra_failures"]:
-            print(f"OPEN: {f['id']}: {f['reason']}", file=sys.stderr)
-        print(f"overall: {result['overall']}")
-        return 0 if result["overall"] == "recorded" else 1
+        return report_mc_outcome(result, footer=True)
 
     if args.cmd == "families":
         for name, (d, tb, mode, staged) in sorted(FAMILIES.items()):

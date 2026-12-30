@@ -82,7 +82,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "macro-smoke"))
 from corner_matrix import corner_id, corner_ids, corners  # noqa: E402
 from klt_bench import (  # noqa: E402
     base_request,
-    corners_block,
+    corner_units,
     grade_ops_corner,
     index_corners,
     level,
@@ -608,15 +608,10 @@ def followup_request(dk: Deck, picked, out_dir: Path) -> dict | None:
     missing = set(uncollected(picked))
     if not missing:
         return None
-    process = {p["name"]: p for p in corners_block()["process"]}
     req = klt_request(dk)
-    req["corners"] = {
-        "units": [
-            {"process": process[p], "supply_v": {"vvdd": float(v)}, "temperature_c": int(t)}
-            for p, t, v in corners()
-            if corner_id(p, t, v) in missing
-        ]
-    }
+    req["corners"] = corner_units(
+        (p, float(v), int(t)) for p, t, v in corners() if corner_id(p, t, v) in missing
+    )
     req["netlist"] = os.path.relpath(TB_DIR / f"tb_macro_timing_{dk.name}.klt.spice", out_dir)
     return req
 

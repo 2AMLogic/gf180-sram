@@ -253,10 +253,10 @@ def _blb_x(s: int) -> float:
     return round(bitcell.X_BLB_C + s * bitcell.W_CELL, 3)
 
 
-def _middle_rows(info: dict, count: int) -> list[int]:
-    lo, hi = info["jrb"] + 1, info["jrt"] - 1
+def _middle_rows(jrb: int, jrt: int, count: int) -> range:
+    lo, hi = jrb + 1, jrt - 1
     start = lo + max(0, (hi - lo + 1 - count) // 2)
-    return list(range(start, start + count))
+    return range(start, start + count)
 
 
 def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
@@ -268,7 +268,7 @@ def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
     strip = Strip("precharge", "N", {"P": [(0, names)]}, chan=3 + chan_bump, bottom_rail=False, strap=True)
     jl = 1
     ctx = Ctx(row_lo=1, row_hi=10_000, ncols=NCOLS)  # rhi is lowered once the cell height is known
-    jrt, _ = layout_strip(ctx, strip, devmap, jrb=0, jfloor=jl)
+    jrt = layout_strip(ctx, strip, devmap, jrb=0, jfloor=jl)
     j_vss = jrt + 2
     ctx.rails[j_vss] = "VSS"
     top_row = j_vss + 1
@@ -330,8 +330,8 @@ def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
     jrb = 1
     bus_plan: list[tuple[str, int]] = []
     for strip, bus in strips:
-        jrt, info = layout_strip(ctx, strip, devmap, jrb)
-        for net, row in zip(bus, _middle_rows(info, len(bus))):
+        jrt = layout_strip(ctx, strip, devmap, jrb)
+        for net, row in zip(bus, _middle_rows(jrb, jrt, len(bus))):
             bus_plan.append((net, row))
         jrb = jrt
     jl = jrb + 2

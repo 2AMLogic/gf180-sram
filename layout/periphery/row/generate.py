@@ -185,7 +185,6 @@ def build():
 
     # ---- predecoders (three stacked strips, each with its own rail pair) ----
     jrb = 6
-    pred_rows: list[tuple[int, int]] = []
     for si, cells in enumerate(PRED_STRIPS):
         chains = {"N": [], "P": []}
         c0 = PRED_C0
@@ -196,11 +195,9 @@ def build():
             chains["N"].append((c0, n))
             c0 += WIDTH[kind] + 1
         assert c0 - 1 <= NCOLS - 1, f"predecoder strip {si} is {c0} columns wide"
-        jrt, _ = layout_cells(ctx, plan, devmap, Strip(f"pred{si}", "N", chains, chan=CHAN),
-                              jrb, c_vss=0, c_vdd=1, c_end=c0 - 2)
-        pred_rows.append((jrb, jrt))
-        jrb = jrt + 5
-    pred_top = pred_rows[-1][1]
+        pred_top = layout_cells(ctx, plan, devmap, Strip(f"pred{si}", "N", chains, chan=CHAN),
+                                jrb, c_vss=0, c_vdd=1, c_end=c0 - 2)
+        jrb = pred_top + 5
 
     # ---- corridor: supply jumpers, then the trunks start ---------------------
     j_vss_jump = pred_top + 3
@@ -212,7 +209,7 @@ def build():
     y_arr0 = Y(r_arr0)
     drv_off = None
     drv_height = None
-    block_rows: list[list[tuple[int, int]]] = [[] for _ in range(NSTAG)]
+    drv_top = 0  # highest driver top rail
     tracks: list[tuple[int, int, int]] = []  # (k, track row, block)
     for k in range(NROWS):
         b = k % NSTAG
@@ -223,18 +220,18 @@ def build():
         p, n = chains_for("rowdrv", f"Xrow{k}", f"wl{k}")
         if drv_off is None:
             probe = Ctx(1, 10_000, NCOLS)
-            _jrt, _ = layout_strip(probe, Strip("p", "N", {"P": [(0, p)], "N": [(0, n)]},
-                                                chan=CHAN), devmap, 1)
-            drv_off = (_jrt - 1) // 2 + 1
-            drv_height = round(Y(_jrt) - Y(1), 3)
+            probe_jrt = layout_strip(probe, Strip("p", "N", {"P": [(0, p)], "N": [(0, n)]},
+                                                  chan=CHAN), devmap, 1)
+            drv_off = (probe_jrt - 1) // 2 + 1
+            drv_height = round(Y(probe_jrt) - Y(1), 3)
         jb = rk - drv_off
-        jrt, _ = layout_cells(
+        jrt = layout_cells(
             ctx, plan, devmap,
             Strip(f"drv{k}", "N", {"P": [(c0, p)], "N": [(c0, n)]}, chan=CHAN),
             jb, c_vss=cb + N_TRUNK, c_vdd=cb + N_TRUNK + 1, c_end=c0 + CELL_W - 1)
-        block_rows[b].append((jb, jrt))
+        drv_top = max(drv_top, jrt)
         tracks.append((k, rk, b))
-    top_row = max(jrt for rows in block_rows for (_, jrt) in rows) + 2
+    top_row = drv_top + 2
     ctx.router.rhi = top_row
 
     draw_plan(ctx, plan)
@@ -283,8 +280,7 @@ def build():
     pin_cols = [4 + 6 * i for i in range(len(ADDR_PINS))]
     for net, c in zip(ADDR_PINS, pin_cols):
         add_bottom_pin(ctx, net, c, jend=2)
-    return ctx, dict(drv_height=drv_height, y_arr0=y_arr0, top_row=top_row, pred_rows=pred_rows, j_trunk0=j_trunk0,
-                     block_rows=block_rows)
+    return ctx, dict(drv_height=drv_height, y_arr0=y_arr0)
 
 
 def build_cell(layout: kdb.Layout):

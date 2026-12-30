@@ -234,6 +234,7 @@ if ! grep -q '^if \[ \$# -eq 0 \] || \[ -z "\${1:-}" \]; then$' "$MUT/layout/rep
     fail "mutation template drifted — sed no longer matches generate.sh's dispatch; update it"
 else
     cp "$REPO_ROOT/layout/lvs_request.sh" "$MUT/layout/lvs_request.sh"
+    mkdir -p "$MUT/signoff" && cp "$REPO_ROOT/signoff/klt-version" "$MUT/signoff/klt-version"
     chmod +x "$MUT/layout/reports/generate.sh"
     : > "$CALL_LOG"
     mrc=0

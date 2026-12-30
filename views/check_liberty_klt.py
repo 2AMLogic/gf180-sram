@@ -12,8 +12,7 @@ LIB_DIR = Path("views/liberty")
 REPORT = Path("views/reports/sram_256x32.liberty-check.json")
 
 
-def read_views(paths: list[Path], expected_exit: int) -> dict:
-    version = (ROOT / "views/klt-liberty-version").read_text().strip()
+def read_views(version: str, paths: list[Path], expected_exit: int) -> dict:
     result = subprocess.run(
         [
             "uvx",
@@ -47,9 +46,11 @@ def read_views(paths: list[Path], expected_exit: int) -> dict:
 
 
 def main():
+    # One release for the report and both controls, even if the pin file changes.
+    version = (ROOT / "views/klt-liberty-version").read_text().strip()
     # Relative inputs keep host paths out of the report. klt preserves input order.
     paths = sorted(path.relative_to(ROOT) for path in (ROOT / LIB_DIR).glob("*.lib"))
-    report = read_views(paths, expected_exit=0)
+    report = read_views(version, paths, expected_exit=0)
     if report != json.loads((ROOT / REPORT).read_text()):
         raise SystemExit(f"FAIL: klt Liberty report differs from {REPORT}")
     print(
@@ -76,7 +77,7 @@ def main():
                     f"FAIL: expected one mutation for {code}, found {count}"
                 )
             copy.write_text(mutated)
-            findings = read_views([copy], expected_exit=1)["findings"]
+            findings = read_views(version, [copy], expected_exit=1)["findings"]
             if [finding["code"] for finding in findings] != [code]:
                 raise SystemExit(f"FAIL: expected {code}, got {findings}")
             print(f"PASS: klt rejected the scratch view with {code}")
