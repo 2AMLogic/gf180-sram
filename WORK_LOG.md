@@ -13,6 +13,25 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-30
 
+- **Issue #1791** (closed): Stop SNM bisection at floating-point convergence
+- **PR #1810**: perf(sim): stop SNM bisection at floating-point convergence
+- **Issue #1803** (closed): Reuse the binding corner in the signoff aggregate and write-margin footnote
+- **PR #1813**: Reuse the binding corner in the signoff aggregate and write-margin footnote
+- **PR #1822**: docs: Guide document maintenance update
+- **Issue #1772** (closed): Remove the redundant _b wrapper from the bitcell generator
+- **PR #1790**: Use kdb.DBox directly in the bitcell generator
+- **Issue #1793** (closed): Keep PDK discovery scratch variables local to the sourced resolver
+- **PR #1818**: Keep PDK discovery scratch variables local to the sourced resolver
+- **Issue #1788** (closed): Share Metal1–Metal3 GDS numbers between LEF validation and antenna extraction
+- **PR #1806**: views: share the Metal1–Metal3 GDS numbers between LEF validation and antenna extraction
+- **Issue #1802** (closed): Read each evidence input pin once during signoff regeneration
+- **PR #1808**: Read each evidence input pin once during signoff regeneration
+- **Issue #1798** (closed): Reuse scratch_file for raw baseline fixtures in evidence format tests
+- **PR #1807**: Reuse scratch_file for raw baseline fixtures
+- **Issue #1794** (closed): Inline request_specs in the sense-amp load sweep
+- **PR #1809**: refactor: read load-sweep corners directly from request metadata
+- **Issue #1762** (closed): Build the fill-area repair command from parsed arguments
+- **PR #1787**: Build the fill-area repair command from parsed arguments
 - **Issue #1769** (closed): Clip each macro supply slice edge once
 - **PR #1789**: Clip each macro supply slice edge once
 - **Issue #1767** (closed): Use one access-device terminal decision for bit-line pairing and diffusion
