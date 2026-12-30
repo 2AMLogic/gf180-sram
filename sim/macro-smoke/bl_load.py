@@ -111,13 +111,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
 sys.path.insert(0, str(HERE))
 from klt_bench import (  # noqa: E402
-    base_request,
     grade_ops_words,
     index_corners,
     matrix_keys,
     measurement_values,
     ops_words,
-    q_probes,
     report_label,
 )
 import smoke  # noqa: E402
@@ -359,9 +357,10 @@ def path_probes() -> list:
 
 def klt_request(body: str = "../" + BODY) -> dict:
     """smoke.klt_request()'s Q probes (same names, same times) plus the differential and read-path probes."""
-    ops = smoke.OPS
-    meas = q_probes((f"op{i}", smoke.edge(i) + smoke.SAMPLE) for i, o in enumerate(ops) if o[6] is not None)
-    req = base_request(body, f"0.02n {smoke.edge(len(ops) - 1) + smoke.PERIOD:g}n", meas + diff_probes() + path_probes())
+    req = smoke.klt_request()
+    req["netlist"] = body
+    req["measurements"].extend(diff_probes())
+    req["measurements"].extend(path_probes())
     req["remote"] = {"hosts": REMOTE_HOSTS}
     return req
 
