@@ -151,12 +151,15 @@ PULSE_REUSE_SECTION = "External `CLK` high / low width (reused from `sim/min-clo
 EXERCISED_SECTION = "Exercised patterns (what each setup / hold bracket covers)"
 
 
-def pulse_result_rows(path: Path, label: str) -> list[list[str]]:
+def pulse_result_rows(
+    path: Path, label: str, text: str | None = None
+) -> list[list[str]]:
     """The per-corner rows of the pulse sweep record at `path` -- the cells of
     its ``Result`` table, without the header -- each ``[label, high, high map,
     low, low map]`` as written, backticks included. `label` names the record
-    in every error."""
-    sections = read_sections(path.read_text(), label)
+    in every error. A caller that has already loaded the record passes its
+    `text`, and `path` is not opened."""
+    sections = read_sections(path.read_text() if text is None else text, label)
     if PULSE_SECTION not in sections:
         raise RecordError(f"{label}: no {PULSE_SECTION!r} section")
     where = f"{label}: {PULSE_SECTION}"
