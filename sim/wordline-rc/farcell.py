@@ -135,7 +135,7 @@ SUBCKT_RE = re.compile(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", re.M | re.
 
 def format_ns(seconds: float) -> str:
     """A PWL-ready width: `2n`, `2.64n`, `5.84n` (6 significant digits)."""
-    return f"{seconds * 1e9:.6g}n"
+    return _fmt(_ns(seconds)) + "n"
 
 
 def parse_operating_widths(text: str) -> dict[str, str]:
