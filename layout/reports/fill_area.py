@@ -60,32 +60,27 @@ GENERATOR = "layout/reports/fill_area.py"
 
 class Layer(NamedTuple):
     """A layer the density deck counts: its drawn and dummy GDS layers, the
-    rules that count them, the fill script that fills it, and that script's
-    same-layer spacing (the script's variable name and its value in um)."""
+    rules that count them, and the fill script that fills it."""
 
     name: str
     drawn: tuple[int, int]
     dummy: tuple[int, int]
     density_rules: tuple[str, ...]
     script: str
-    same_layer_var: str
-    same_layer_um: float
 
 
 LAYERS = (
-    Layer("COMP", (22, 0), (22, 4), ("DCF.1b", "DCF.1d"), "fill_comp.rb", "space_to_COMP", 3.5),
-    Layer("Poly2", (30, 0), (30, 4), ("PL.8",), "fill_poly2.rb", "space_to_Poly2", 5.0),
-    Layer("Metal1", (34, 0), (34, 4), ("M1.4",), "fill_metal.rb", "space_to_Metal", 2.0),
-    Layer("Metal2", (36, 0), (36, 4), ("M2.4",), "fill_metal.rb", "space_to_Metal", 2.0),
-    Layer("Metal3", (42, 0), (42, 4), ("M3.4",), "fill_metal.rb", "space_to_Metal", 2.0),
-    Layer("Metal4", (46, 0), (46, 4), ("M4.4",), "fill_metal.rb", "space_to_Metal", 2.0),
+    Layer("COMP", (22, 0), (22, 4), ("DCF.1b", "DCF.1d"), "fill_comp.rb"),
+    Layer("Poly2", (30, 0), (30, 4), ("PL.8",), "fill_poly2.rb"),
+    Layer("Metal1", (34, 0), (34, 4), ("M1.4",), "fill_metal.rb"),
+    Layer("Metal2", (36, 0), (36, 4), ("M2.4",), "fill_metal.rb"),
+    Layer("Metal3", (42, 0), (42, 4), ("M3.4",), "fill_metal.rb"),
+    Layer("Metal4", (46, 0), (46, 4), ("M4.4",), "fill_metal.rb"),
     # MT.3 reads ``top_metal``, which the deck's generic_layers.rb aliases to
     # metal5 at metal_level 5LM (gf180mcuD): the same shapes as M5.4, not a
     # sixth layer.
-    Layer("Metal5", (81, 0), (81, 4), ("M5.4", "MT.3"), "fill_metal.rb", "space_to_Metal", 2.0),
+    Layer("Metal5", (81, 0), (81, 4), ("M5.4", "MT.3"), "fill_metal.rb"),
 )
-SCRIPT = {layer.name: layer.script for layer in LAYERS}
-SAME_LAYER = {layer.name: (layer.same_layer_var, layer.same_layer_um) for layer in LAYERS}
 
 # fill_metal.rb's ``previous_metals`` and ``subsequent_metals`` maps. It gives
 # Metal5 an empty layer as the metal above.
@@ -289,10 +284,12 @@ def measure(gds: str, top_name: str = TOP) -> dict:
     layers = []
     for spec in LAYERS:
         drawn, dummy = region(spec.drawn), region(spec.dummy)
-        var, spacing = SAME_LAYER[spec.name]
-        same_area = (frame - drawn.sized(dbu_of(spacing))).area()
+        terms = KEEP_OUTS[spec.script]
+        # Unpacking requires the script to have exactly one same-layer term.
+        (same,) = [term for term in terms if term.layer == "same"]
+        same_area = (frame - drawn.sized(dbu_of(same.um))).area()
         cleared, keep_outs = kdb.Region(), []
-        for term in KEEP_OUTS[spec.script]:
+        for term in terms:
             region_of, name = cleared_by(term, spec)
             cleared += region_of
             keep_outs.append(name)
@@ -311,7 +308,7 @@ def measure(gds: str, top_name: str = TOP) -> dict:
                 "same_layer": {
                     "area_um2": um2(same_area),
                     "percent": round(same_area / frame_area * 100, 4),
-                    "keep_outs": [f"{lp(spec.drawn)} grown {spacing:g} um ({var})"],
+                    "keep_outs": [f"{lp(spec.drawn)} grown {same.um:g} um ({same.var})"],
                 },
                 "pdk_fill_script": {
                     "area_um2": um2(pdk_area),
