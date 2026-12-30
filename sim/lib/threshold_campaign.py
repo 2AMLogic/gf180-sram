@@ -26,8 +26,8 @@ reduction is the probit fit `klt yield-threshold` makes over the per-sample
 
 Identity is the MC convention's (`sim/README.md` "Monte Carlo / yield
 evidence records"), imported rather than re-derived: the seed of every unit is
-`run_mc_campaign.derive_seed(base_seed, corner_id, "<kind>-<level tag>",
-sample_index)`, the unit id is `deck_adapter.mc_unit_id`, and `corner.inc` is
+`run_mc_campaign.derive_seed(base_seed, corner_id, kind, sample_index,
+side=level_tag(level_index))`, the unit id is `deck_adapter.mc_unit_id`, and `corner.inc` is
 `run_mc_campaign.build_corner_inc`'s text plus one `.param` line for the
 stimulus. `reduce` keeps the reducers' fail-closed rules: the request's seeds
 must still hold, every unit's `deck_sha256` must equal the composed deck, and
@@ -158,7 +158,7 @@ def plan(corner_specs, levels, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.
                             "stimulus": value,
                             "stimulus_text": text,
                             "index": i,
-                            "seed": mc.derive_seed(seed, cid, f"{kind}-{side}", i),
+                            "seed": mc.derive_seed(seed, cid, kind, i, side=side),
                             "sw_stat_mismatch": sw,
                         }
                     )
@@ -259,11 +259,6 @@ def build_request(
         "units": manifest,
     }
     return request
-
-
-def seed_key(m):
-    """The `kind` string a unit's seed was derived with."""
-    return f"{m['kind']}-{level_tag(m['level_index'])}"
 
 
 def outcome_from_log(log, key):
@@ -453,7 +448,10 @@ def reduce_report(family, request, report, *, outdir=None, streams=None, corner_
     if not meta.get("spiceinit_sha256"):
         coverage_errors.append("request has no x_gf180_sram_adapter.spiceinit_sha256")
     for m in manifest:
-        if m["seed"] != mc.derive_seed(meta.get("base_seed"), m["corner_id"], seed_key(m), m["index"]):
+        expected_seed = mc.derive_seed(
+            meta.get("base_seed"), m["corner_id"], m["kind"], m["index"], side=level_tag(m["level_index"])
+        )
+        if m["seed"] != expected_seed:
             coverage_errors.append(f"seed drift for {m['id']}")
     expected = [m["id"] for m in manifest]
     deck_errors, by_id = da._check_deck_coverage(report, expected, composed, missing_label="units")
