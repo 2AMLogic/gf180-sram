@@ -218,8 +218,9 @@ def gen_klt(clk_high: float, clk_low: float, load: str = "20ff") -> str:
     ]
     changes = [0.0] + [edge(i, period) - setup for i in range(1, len(OPS))]
     stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
+    pulses = ((edge(i, period), clk_high) for i in range(len(OPS)))
     return render_body(
-        banner, stimulus, [edge(i, period) for i in range(len(OPS))], clk_high,
+        banner, stimulus, pulses,
         standin=standin, dut_include=DUT_INCLUDE,
     )
 

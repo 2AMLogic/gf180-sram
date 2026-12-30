@@ -55,9 +55,8 @@ high keeps the 9 ns probe of a 10 ns cycle) and `SETUP = min(6.0, low - 1.0)`
 uniform (10, 10) the body is `pulse.py`'s `h10_l10`, which is line-for-line
 the macro-smoke baseline (pinned by `sim/lib/test_clk_pattern.py`).
 
-`render_body()` stays the one writer of the harness cards (#837): a body is
-`smoke.render_body()` and then its single `V1CLK` card is replaced by the
-per-cycle clock, since `render_body` takes one `clk_high` for every cycle.
+`smoke.render_body()` writes the harness cards (#837), including the clock
+pulse for each scheduled rise.
 
 `check-klt` grades with the shared OPS walker (`klt_bench.ops_words`, rolled
 up by `grade_ops_words`, over the one probe index the widths are read from):
@@ -256,17 +255,6 @@ def timing(tag: str) -> dict:
     return {"rises": rises, "setups": setups, "samples": samples, "end": t}
 
 
-def clk_card(rises, highs) -> str:
-    """The `V1CLK` card: render_body's format per cycle, no points for a cycle
-    without a pulse."""
-    clk = ["0 0"]
-    for r, h in zip(rises, highs):
-        if h is None:
-            continue
-        clk += [f"{r:g}n 0", f"{r + TRISE:g}n 1", f"{r + h:g}n 1", f"{r + h + TRISE:g}n 0"]
-    return "V1CLK CLK_s 0 PWL(" + " ".join(clk) + ")"
-
-
 def wlen_measures(tag: str) -> list[dict]:
     """`wl_en` width and `CLK`-rise-to-`wl_en` for every active (CEN=0)
     cycle: the n-th `wl_en` pulse is the n-th active cycle, the n-th `CLK`
@@ -313,20 +301,20 @@ def bench_banner(load: str, load_lines: list[str]) -> list[str]:
 
 
 def body(tag: str, load: str = "20ff") -> str:
-    """The klt sim circuit BODY of one variant: smoke.py's `render_body()`
-    with the V1CLK card replaced by this variant's per-cycle clock.
+    """The klt sim circuit BODY with this variant's per-cycle clock.
 
     Each input changes at `rises[i] - setups[i]`, the time `timing()` gives
     cycle i. A cycle without an edge has no such time, and no input changes
     in one (pinned by the offline test), so its breakpoint carries 0."""
     ops = ops_of(tag)
     tm = timing(tag)
-    highs = [h for h, _ in schedule(tag)]
+    sched = schedule(tag)
     if tag in PAIRS:
-        shape = f"uniform CLK high {highs[0]:g} ns / low {schedule(tag)[0][1]:g} ns"
+        high, low = sched[0]
+        shape = f"uniform CLK high {high:g} ns / low {low:g} ns"
     else:
         shape = "per-cycle CLK (high, low after the fall) in ns: " + ", ".join(
-            f"op{i}={h if h is not None else 'none'}/{low:g}" for i, (h, low) in enumerate(schedule(tag))
+            f"op{i}={h if h is not None else 'none'}/{low:g}" for i, (h, low) in enumerate(sched)
         )
     load_lines, standin = load_banner_and_standin(load)
     banner = bench_banner(load, load_lines) + [
@@ -337,13 +325,8 @@ def body(tag: str, load: str = "20ff") -> str:
     ]
     changes = [0.0] + [r - s if r is not None else 0.0 for r, s in zip(tm["rises"][1:], tm["setups"][1:])]
     stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(ops).items()}
-    text = render_body(banner, stimulus, [r for r in tm["rises"] if r is not None], NORMAL, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL, standin=standin)
-    lines = text.split("\n")
-    idx = [k for k, line in enumerate(lines) if line.startswith("V1CLK ")]
-    if len(idx) != 1:
-        raise ValueError(f"{tag}: render_body wrote {len(idx)} V1CLK cards")
-    lines[idx[0]] = clk_card(tm["rises"], highs)
-    return "\n".join(lines)
+    pulses = ((rise, high) for rise, (high, _) in zip(tm["rises"], sched) if high is not None)
+    return render_body(banner, stimulus, pulses, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL, standin=standin)
 
 
 def stated_corners(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = None) -> list[str]:

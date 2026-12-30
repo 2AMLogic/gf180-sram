@@ -126,11 +126,9 @@ def op_bits(ops):
     return bits
 
 
-def render_body(banner, stimulus, edges, clk_high, *, dut_include=DUT_INCLUDE, ops=None, standin=standin_20ff, q_load_ff=20, tail=()):
+def render_body(banner, stimulus, pulses, *, dut_include=DUT_INCLUDE, ops=None, standin=standin_20ff, q_load_ff=20, tail=()):
     """The macro bench's klt sim circuit BODY (no corner.inc, .tran, .meas or
-    .end), the one writer of its harness cards for every generator (#837):
-    this module's gen_klt(), sim/min-clock-pulse/pulse.py's and
-    sim/macro-timing/timing.py's.
+    .end), shared by the macro bench generators (#837).
 
     The supply is `VVDD` (altered by the request's `corners.supply_v.vvdd`
     axis); every stimulus is a 0..1 PWL scaled by V(VDD) through a B-source,
@@ -138,8 +136,8 @@ def render_body(banner, stimulus, edges, clk_high, *, dut_include=DUT_INCLUDE, o
 
     `banner` is the list of leading comment lines and `dut_include` the DUT
     include card that follows them. `stimulus` maps each op_bits() signal to
-    its 0..1 `PWL(...)` card. `CLK` rises at each of `edges` (ns) and stays
-    high `clk_high` ns. `ops` and `standin` are reduced_array()'s (this
+    its 0..1 `PWL(...)` card. `pulses` supplies one (rise time, high width)
+    pair in ns per clock pulse. `ops` and `standin` are reduced_array()'s (this
     bench's OPS and 20 fF by default), `q_load_ff` the capacitor on every `Q`
     bit, and `tail` the caller's own cards, written after the `Q` loads."""
     out = list(banner)
@@ -153,8 +151,9 @@ def render_body(banner, stimulus, edges, clk_high, *, dut_include=DUT_INCLUDE, o
     reduced_array(w, ops, standin)
     w("")
     clk = ["0 0"]
-    for e in edges:
-        clk += [f"{e:g}n 0", f"{e + TRISE:g}n 1", f"{e + clk_high:g}n 1", f"{e + clk_high + TRISE:g}n 0"]
+    for rise, high in pulses:
+        fall = rise + high
+        clk += [f"{rise:g}n 0", f"{rise + TRISE:g}n 1", f"{fall:g}n 1", f"{fall + TRISE:g}n 0"]
     w("V1CLK CLK_s 0 PWL(" + " ".join(clk) + ")")
     w("V1CEN CEN_s 0 " + stimulus["CEN"])
     w("V1GWEN GWEN_s 0 " + stimulus["GWEN"])
@@ -193,7 +192,8 @@ def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE, standin=standin_20ff):
     shared `klt_bench.pwl` over op_bits()' levels, changing at edge(i)-SETUP."""
     changes = [0.0] + [edge(i) - SETUP for i in range(1, len(OPS))]
     stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
-    return render_body(banner, stimulus, [edge(i) for i in range(len(OPS))], CLK_HIGH, dut_include=dut_include, standin=standin)
+    pulses = ((edge(i), CLK_HIGH) for i in range(len(OPS)))
+    return render_body(banner, stimulus, pulses, dut_include=dut_include, standin=standin)
 
 
 def klt_request():
