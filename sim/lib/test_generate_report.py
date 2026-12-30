@@ -9,7 +9,7 @@ No ngspice, no PDK, no fleet, no scratch tree: every test runs
 `generate_report.main()` -- the entry point
 `scripts/ci/check_evidence_format.py` re-renders the committed report
 through -- over the real committed records, with only
-`render_signoff_table.latest_record_for_claim` wrapped (and, for the open
+`render_signoff_table.latest_records_for_claims` wrapped (and, for the open
 counts, `Path.read_bytes` / `Path.read_text`).
 
 Why these tests exist. The report promises that every number traces to a
@@ -64,8 +64,9 @@ sys.path.insert(0, str(REPO / "measurements"))
 import generate_report  # noqa: E402
 
 SELECT_LATEST = generate_report.signoff.latest_record_for_claim
+SELECT_CLAIMS = generate_report.signoff.latest_records_for_claims
 SelectedRecord = generate_report.signoff.SelectedRecord
-Selector = Callable[[Path, str], SelectedRecord]
+Selector = Callable[[Path, list[str]], dict[str, SelectedRecord]]
 COMMITTED_REPORT = REPO / "measurements" / "characterization-report.md"
 MC_LOOKUPS = [
     (generate_report.REPO_ROOT / "sim" / slug / "mc" / "records", claim)
@@ -179,14 +180,14 @@ def latest_corner_citations() -> dict[str, dict[str, str]]:
 
 
 class Report(unittest.TestCase):
-    def render(self, selector: Selector) -> str:
+    def render(self, selector: Selector = SELECT_CLAIMS) -> str:
         """main()'s stdout with render_signoff_table's claim selector
         replaced by `selector`, called with the records dir and the Claim
-        substring the generator passes it."""
+        substrings the generator passes it."""
         out = io.StringIO()
         with (
             mock.patch.object(
-                generate_report.signoff, "latest_record_for_claim", selector
+                generate_report.signoff, "latest_records_for_claims", selector
             ),
             mock.patch.object(sys, "argv", ["generate_report.py"]),
             contextlib.redirect_stdout(out),
@@ -203,33 +204,34 @@ class Report(unittest.TestCase):
         visible between the two."""
         looked_up: set[tuple[Path, str]] = set()
 
-        def selector(records_dir: Path, claim: str) -> SelectedRecord:
-            latest = SELECT_LATEST(records_dir, claim)
-            key = (records_dir, claim)
-            if key in lookups:
-                if key in looked_up:
+        def selector(records_dir: Path, claims: list[str]) -> dict[str, SelectedRecord]:
+            latest = SELECT_CLAIMS(records_dir, claims)
+            for claim in claims:
+                key = (records_dir, claim)
+                if key in lookups and key in looked_up:
                     others = [
-                        p for p in sorted(records_dir.glob("*.md")) if p != latest.path
+                        p for p in sorted(records_dir.glob("*.md"))
+                        if p != latest[claim].path
                     ]
                     self.assertTrue(others, f"{records_dir} holds a single record")
-                    return SelectedRecord(others[0], others[0].read_bytes())
+                    latest[claim] = SelectedRecord(others[0], others[0].read_bytes())
                 looked_up.add(key)
             return latest
 
         return selector
 
 
-class OneSelectionPerCampaign(Report):
-    def test_each_campaign_is_selected_once_in_report_order(self):
+class OneSelectionPerClaim(Report):
+    def test_each_corner_claim_and_campaign_is_selected_once(self):
         lookups: list[tuple[Path, str]] = []
 
-        def counting_selector(records_dir: Path, claim: str) -> Path:
-            if (records_dir, claim) in MC_LOOKUPS:
-                lookups.append((records_dir, claim))
-            return SELECT_LATEST(records_dir, claim)
+        def counting_selector(records_dir: Path, claims: list[str]):
+            lookups.extend((records_dir, claim) for claim in claims)
+            return SELECT_CLAIMS(records_dir, claims)
 
         report = self.render(counting_selector)
-        self.assertEqual(lookups, MC_LOOKUPS)
+        for expected in (CORNER_LOOKUPS, MC_LOOKUPS):
+            self.assertEqual([key for key in lookups if key in expected], expected)
         self.assertEqual(report, COMMITTED_REPORT.read_text())
 
 
@@ -237,20 +239,6 @@ class SecondLookupCannotSplitTheReport(Report):
     def test_a_different_record_on_a_second_lookup_is_never_embedded(self):
         report = self.render(self.superseding_selector(MC_LOOKUPS))
         self.assertEqual(mc_citations(report), latest_citations())
-        self.assertEqual(report, COMMITTED_REPORT.read_text())
-
-
-class OneSelectionPerClaim(Report):
-    def test_each_claim_is_selected_once_in_family_order(self):
-        lookups: list[tuple[Path, str]] = []
-
-        def counting_selector(records_dir: Path, claim: str) -> Path:
-            if (records_dir, claim) in CORNER_LOOKUPS:
-                lookups.append((records_dir, claim))
-            return SELECT_LATEST(records_dir, claim)
-
-        report = self.render(counting_selector)
-        self.assertEqual(lookups, CORNER_LOOKUPS)
         self.assertEqual(report, COMMITTED_REPORT.read_text())
 
 
@@ -291,7 +279,7 @@ class ReadsEachCampaignRecordOnce(Report):
             mock.patch.object(Path, "read_bytes", counting(read_bytes)),
             mock.patch.object(Path, "read_text", counting(read_text)),
         ):
-            report = self.render(SELECT_LATEST)
+            report = self.render()
         self.assertEqual(sorted(opens), sorted(records))
         self.assertEqual(report, COMMITTED_REPORT.read_text())
 
@@ -318,11 +306,11 @@ class ProvenanceDatesTheSelectedContents(Report):
         reopened: list[Path] = []
         read_bytes, read_text = Path.read_bytes, Path.read_text
 
-        def select(records_dir: Path, claim: str) -> SelectedRecord:
+        def select(records_dir: Path, claims: list[str]):
             nonlocal selecting
             selecting = True
             try:
-                return SELECT_LATEST(records_dir, claim)
+                return SELECT_CLAIMS(records_dir, claims)
             finally:
                 selecting = False
 
@@ -384,7 +372,7 @@ class IntroductionAgreesWithTheRecordsOnPdkVariant(Report):
                 self.assertEqual(len(variants), 1, variants)
 
     def test_only_the_historical_paragraph_names_another_variant(self):
-        introduction = self.render(SELECT_LATEST).split("\n## ", 1)[0]
+        introduction = self.render().split("\n## ", 1)[0]
         named = {
             variant
             for paragraph in introduction.split("\n\n")
@@ -519,7 +507,7 @@ class CommittedCampaignsStateTheirAnchor(Report):
     record ID."""
 
     def test_summary_rows_and_notes_follow_the_comparison(self):
-        report = self.render(SELECT_LATEST)
+        report = self.render()
         evidence = generate_report.signoff.load_evidence(generate_report.REPO_ROOT)
         summary = report.split("## Monte Carlo / yield summary (9-corner subset)\n", 1)[1]
         summary = summary.split("\n### ", 1)[0]

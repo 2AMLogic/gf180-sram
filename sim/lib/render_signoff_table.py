@@ -153,8 +153,8 @@ def decode_record(data: bytes) -> str:
 
 
 class SelectedRecord(NamedTuple):
-    """What latest_record_for_claim() returns: the record it chose, and the
-    bytes it read to recognize that record's Claim line (#729). Every
+    """The record chosen for one Claim substring, together with the
+    bytes the selector read to recognize that record's Claim line (#729). Every
     consumer that needs the selected record's content -- the per-corner
     parse, the digests, the embedded text -- takes these bytes rather than
     opening the path again, so the Claim check and what is derived from the
@@ -164,33 +164,39 @@ class SelectedRecord(NamedTuple):
     data: bytes
 
 
-def latest_record_for_claim(records_dir: Path, claim_substring: str) -> SelectedRecord:
-    """Return the most recent record file (by <record-id> filename, which
-    sorts chronologically -- see sim/README.md's <record-id> convention)
-    under records_dir whose Claim line contains claim_substring, together
-    with the bytes it was read as."""
+def latest_records_for_claims(
+    records_dir: Path, claims: list[str]
+) -> dict[str, SelectedRecord]:
+    """Scan a directory once for the latest record matching each Claim substring."""
     # <record-id> = <YYYYMMDD>-<HHMMSS>-<short-sha> sorts chronologically as
     # a plain string, so the scan runs oldest to newest and the last match
     # it keeps is the lexicographically-last (= most recent) one.
-    latest: SelectedRecord | None = None
+    latest: dict[str, SelectedRecord] = {}
     for path in sorted(records_dir.glob("*.md")):
         data = path.read_bytes()
         for line in decode_record(data).splitlines():
-            if line.startswith("- **Claim**:") and claim_substring in line:
-                latest = SelectedRecord(path, data)
-                break
-    if latest is None:
-        raise SystemExit(
-            f"no record under {records_dir} has a Claim containing "
-            f"{claim_substring!r}"
-        )
+            if not line.startswith("- **Claim**:"):
+                continue
+            for claim in claims:
+                if claim in line:
+                    latest[claim] = SelectedRecord(path, data)
+    for claim in claims:
+        if claim not in latest:
+            raise SystemExit(
+                f"no record under {records_dir} has a Claim containing {claim!r}"
+            )
     return latest
+
+
+def latest_record_for_claim(records_dir: Path, claim_substring: str) -> SelectedRecord:
+    """Return the latest matching record and the bytes read to select it."""
+    return latest_records_for_claims(records_dir, [claim_substring])[claim_substring]
 
 
 def parse_record_text(text: str) -> dict[str, dict[str, float] | str]:
     """parse_record()'s per-corner Result-row parse over a record's text
     (decode_record() output), for a caller that already holds the record's
-    bytes -- the ones latest_record_for_claim() read (#729), which
+    bytes -- the ones the claim selector read (#729), which
     sim/lib/mint_sim_envelope.py hashes too (#675)."""
     per_corner: dict[str, dict[str, float] | str] = {}
     for line in text.splitlines():
@@ -318,20 +324,25 @@ class CornerEvidence(NamedTuple):
 
 def load_evidence(repo_root: Path) -> CornerEvidence:
     """Select and parse every RECORD_CLAIMS family's latest record under
-    repo_root/sim: one claim selection and one per-corner parse per family,
+    repo_root/sim: one scan per directory and one per-corner parse per family,
     the parse over the bytes the selection read (#729), so the consumers
     that share the result -- render(), the minted sim envelope's values and
     digests (mint_sim_envelope.py), and measurements/generate_report.py's
     worst-case table and embedded signoff section -- cannot each land on a
     different record of the same claim."""
     sim_dir = repo_root / "sim"
-    # The five records come from RECORD_CLAIMS (see its comment): same
-    # (records dir, Claim substring) pairs render() has always resolved, now
-    # shared with mint_sim_envelope.py and measurements/generate_report.py.
+    claims_by_dir: dict[str, list[str]] = {}
+    for records_rel, claim, _metric, _unit in RECORD_CLAIMS.values():
+        claims_by_dir.setdefault(records_rel, []).append(claim)
+    latest = {
+        records_rel: latest_records_for_claims(sim_dir / records_rel, claims)
+        for records_rel, claims in claims_by_dir.items()
+    }
+
     records: dict[str, SelectedRecord] = {}
     values: dict[str, dict[str, float | None]] = {}
     for family, (records_rel, claim, metric, _unit) in RECORD_CLAIMS.items():
-        selected = latest_record_for_claim(sim_dir / records_rel, claim)
+        selected = latest[records_rel][claim]
         records[family] = selected
         values[family] = measured_values(
             parse_record_text(decode_record(selected.data)), metric
