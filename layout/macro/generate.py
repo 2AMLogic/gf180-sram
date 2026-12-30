@@ -412,14 +412,13 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
                   [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"]}
     strip_x = {n: pin_of("row_path", n)[0] for n in
                [f"aq{i}" for i in range(2, 8)] + [f"aqb{i}" for i in range(2, 8)] + ["wl_en"]}
-    top_nets = [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"]
 
     def top_xs(dx):
         xc = SX + dx
         xcd1 = xc + ctrl_w + 4.0 + cd_w
         pts = {}  # net -> {source block: riser x}; scored and drawn from the same values
-        for n in top_nets:
-            pts[n] = {"ctrl": round(xc + ctrl_top_x[n], 3)}
+        for n, x in ctrl_top_x.items():  # insertion order is the track order
+            pts[n] = {"ctrl": round(xc + x, 3)}
             if n in strip_x:
                 pts[n]["strip"] = round(SX + strip_x[n], 3)
             if n in cd_in:
@@ -443,9 +442,8 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     Y_CD_BOT = round(Y_CTRL_TOP - cd_h, 3)
 
     # ---- top channel: one Metal3 track per net, Metal2 risers ----------------------------
-    for i, n in enumerate(top_nets):
+    for i, xs in enumerate(pts.values()):
         yt = round(Y_CTRL_TOP + 2.0 + TRK * i, 3)
-        xs = pts[n]
         m.wire(L_M3, min(xs.values()), yt, max(xs.values()), yt)
         for block, x in xs.items():
             if block == "strip":  # comes down from the track; the other two come up to it
