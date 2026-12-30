@@ -480,16 +480,17 @@ def grade_path(corner, vals: dict) -> dict:
     value; a crossing the cycle never reached is a value), `reads` as
     `{op index: {"t": {crossing: seconds after the CLK edge}, "bits": {bit:
     row}}}` -- a row's `at` holds the stored bit's side at `q_clk` for every
-    bit and the other side on `LATCH_BITS` -- `counts` / `end_counts` as
+    bit and the other side on `LATCH_BITS`, where `end` holds both nodes at
+    the sample instant -- `counts` / `end_counts` as
     `{stored bit: {class: bit-reads}}` over `LATCH_BITS`, `above_half` /
     `below_half` as `{stored bit: bit-reads}` over all 32 bits (the stored
     bit's side at `q_clk` against half of the corner's own VDD) and
-    `latch_sen` / `latch_end` as `{op index: {bit: _signed(...)}}` over
+    `latch_sen` as `{op index: {bit: _signed(...)}}` at `s_en` over
     `LATCH_BITS`. Everything here is recorded, not graded."""
     never = _unreached(corner)
     vdd = corner["supply_v"]["vvdd"]
     missing = 0
-    reads, latch_sen, latch_end = {}, {}, {}
+    reads, latch_sen = {}, {}
     counts = {d: dict.fromkeys(CLASSES, 0) for d in (0, 1)}
     end_counts = {d: dict.fromkeys(END_STATES, 0) for d in (0, 1)}
     above, below = {0: 0, 1: 0}, {0: 0, 1: 0}
@@ -553,7 +554,6 @@ def grade_path(corner, vals: dict) -> dict:
             row["end_cls"] = _settled(end, low, vdd)
             end_counts[data][row["end_cls"]] += 1
             latch_sen.setdefault(i, {})[b] = _signed(sen, data)
-            latch_end.setdefault(i, {})[b] = _signed(end, data)
     return {
         "collected": missing == 0,
         "missing": missing,
@@ -563,7 +563,6 @@ def grade_path(corner, vals: dict) -> dict:
         "above_half": above,
         "below_half": below,
         "latch_sen": latch_sen,
-        "latch_end": latch_end,
     }
 
 
