@@ -13,7 +13,7 @@
 * Variant h08_l06: uniform CLK high 8 ns / low 6 ns.
 * Derived stimulus constants per cycle (pulse.py's rule):
 * SETUP = min(6, low - 1), SAMPLE = min(high, 10) - 1 (ns).
-.include './sram_256x32.noarray.spice'
+.include '../../macro-smoke/testbench/sram_256x32.noarray.spice'
 * PDK default params normally supplied by design.ngspice (via corner.inc)
 .param sw_stat_global=0
 .param sw_stat_mismatch=0
