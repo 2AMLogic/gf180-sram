@@ -50,9 +50,10 @@ trap 'if [ "$keep_scratch" -eq 1 ]; then echo "scratch kept for a store retry: $
 # command, never captured: its progress streams, and `set -e` aborts it on any
 # non-zero step before the mint -- `reduce` exits 1 on any grading but
 # `recorded`, so its exit status is the gate. Only the minter's stdout is
-# kept, teed to a per-leg log for record_id().
+# kept, teed to a per-leg log for record_id(). The id is read once, and the
+# one the store accepted is assigned to the caller's variable named by $4.
 run_leg() {
-  local family="$1" leg="$2" claim="$3" id
+  local family="$1" leg="$2" claim="$3" id_var="$4" id
   echo "--- $leg leg ($family) ---"
   python3 sim/lib/deck_adapter.py build "$family" \
     --stage-dir "$scratch/$family" \
@@ -100,6 +101,7 @@ run_leg() {
     keep_scratch=1
     exit 10
   }
+  printf -v "$id_var" '%s' "$id"
 }
 
 # record_id <mint-log> -- echo the id the minter announced. The minter
@@ -126,13 +128,13 @@ echo
 echo "=== 2/3: deck-mode 27-corner grid + record mint, per leg ==="
 sch_family=pex-write-margin-schematic
 run_leg "$sch_family" SCHEMATIC \
-  "spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), SCHEMATIC leg"
-sch_record_id="$(record_id "$scratch/mint-$sch_family.log")"
+  "spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), SCHEMATIC leg" \
+  sch_record_id
 
 ext_family=pex-write-margin-extracted
 run_leg "$ext_family" EXTRACTED \
-  "spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), EXTRACTED leg"
-ext_record_id="$(record_id "$scratch/mint-$ext_family.log")"
+  "spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), EXTRACTED leg" \
+  ext_record_id
 
 echo
 echo "=== 3/3: compare_corner_records.py ==="
