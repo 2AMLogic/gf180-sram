@@ -18,6 +18,7 @@ import unittest
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+from unittest import mock
 
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
@@ -153,7 +154,8 @@ def resumed_report(sharded):
 
 class Generated(unittest.TestCase):
     def test_low_line_minimum_is_measured_at_the_dut(self):
-        probes = {m["name"]: m["spice"] for m in wm.margin_measures(8.0, 4.0)}
+        windows = wm.timing(8.0, 4.0)["windows"]
+        probes = {m["name"]: m["spice"] for m in wm.margin_measures(windows)}
         for case in wm.cases():
             low_line = "bl" if case.data == 0 else "blb"
             index = 4 * case.bit + case.col
@@ -181,7 +183,13 @@ class Generated(unittest.TestCase):
             tb, req = Path(d) / "testbench", Path(d) / "requests"
             tb.mkdir()
             req.mkdir()
-            for path in wm.gen_all(tb, req):
+            pairs = [pair for pair, _ in wm.wp.variants(wm.wp.offered()).values()]
+            with mock.patch.object(wm.wp, "timing", wraps=wm.wp.timing) as timing, \
+                    mock.patch.object(wm.wp, "write_windows", wraps=wm.wp.write_windows) as windows:
+                written = wm.gen_all(tb, req)
+            self.assertEqual([call.args for call in timing.call_args_list], pairs)
+            self.assertEqual([call.args[:2] for call in windows.call_args_list], pairs)
+            for path in written:
                 committed = (wm.TB_DIR if path.parent == tb else wm.REQ_DIR) / path.name
                 self.assertEqual(path.read_bytes(), committed.read_bytes(), path.name)
 
@@ -198,7 +206,8 @@ class Generated(unittest.TestCase):
 
     def test_floor_trials_are_electrically_independent(self):
         """Trials may share only nodes an ideal source holds, or a supply."""
-        lines = [t for t in (x.split() for x in wm.fixture(6.0, 4.0)) if t and t[0][0] in "BXR"]
+        fixture = wm.fixture(wm.timing(6.0, 4.0)["windows"])
+        lines = [t for t in (x.split() for x in fixture) if t and t[0][0] in "BXR"]
         held = {t[1] for t in lines if t[0][0] == "B"} | {"0", "VDD"}
         owner: dict[str, str] = {}
         trials = set()
@@ -213,7 +222,7 @@ class Generated(unittest.TestCase):
         self.assertEqual(len(trials), len(list(wm.cases())) * len(wm.FLOORS))
 
     def test_row_carries_only_its_own_far_cell(self):
-        lines = wm.fixture(6.0, 4.0)
+        lines = wm.fixture(wm.timing(6.0, 4.0)["windows"])
         for row in wm.wp.ROWS:
             on_far = [x.split()[0] for x in lines if f"mfar{row}" in x.split()]
             self.assertEqual(on_far, [f"Xma{row}"])
@@ -225,7 +234,7 @@ class Generated(unittest.TestCase):
 
     def test_floor_and_preset_keep_physical_bit_line_and_gate_pairing(self):
         components = {}
-        for line in wm.fixture(6.0, 4.0):
+        for line in wm.fixture(wm.timing(6.0, 4.0)["windows"]):
             fields = line.split(maxsplit=1)
             if fields and fields[0][0] in "BRX":
                 components[fields[0]] = fields[1]
@@ -260,7 +269,7 @@ class Generated(unittest.TestCase):
                     self.assertIn(f"v(xc{trial}.q) - v(xc{trial}.qb)", components[f"Bs{trial}"])
 
     def test_observers_drive_no_dut_node(self):
-        for line in wm.fixture(6.0, 4.0):
+        for line in wm.fixture(wm.timing(6.0, 4.0)["windows"]):
             tokens = line.split()
             if not tokens or tokens[0].startswith(("*", ".")):
                 continue
