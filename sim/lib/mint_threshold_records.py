@@ -116,10 +116,6 @@ def fit_cells(row):
     )
 
 
-def fit_status(fit):
-    return fit.get("status") if fit else "not collected"
-
-
 def gof_p(row):
     """The Pearson goodness-of-fit p-value of one report corner row, `None`
     where the row or its p-value is absent."""
@@ -406,12 +402,15 @@ def mint(
             f"| `{cid}` | {n_levels} levels | {unanimous}/{n_levels} | `{pattern}` | "
             f"{'PINNED' if det_ok else 'NOT DETERMINISTIC'} |"
         )
-        if nc_fit and nc_fit.get("status") == "ok":
+        nc_status = nc_fit.get("status") if nc_fit else "not collected"
+        if nc_status == "ok":
             nc_rows.append(
                 f"| `{cid}` | {nc_n} | {nc_err} | {fit_columns(nc_fit)} | {control_text(verdict, ratio)} |"
             )
         else:
-            nc_rows.append(f"| `{cid}` | {nc_n} | {nc_err} | - | - | - | - | no fit ({fit_status(nc_fit)}) |")
+            nc_rows.append(
+                f"| `{cid}` | {nc_n} | {nc_err} | - | - | - | - | no fit ({nc_status}) |"
+            )
 
     # the table shows the planned matrix; the recorded request and replay
     # commands name only the corners that ran
