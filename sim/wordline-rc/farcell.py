@@ -153,8 +153,9 @@ def parse_operating_widths(text: str) -> dict[str, str]:
         if not w:
             raise ValueError(f"macro-smoke row for {process}/{vdd}V/{temp}C carries no wr_wl_en_width")
         widths[corner_id(process, temp, label)] = format_ns(float(w.group(1)))
-    missing = sorted(set(corner_ids()) - set(widths))
-    extra = sorted(set(widths) - set(corner_ids()))
+    expected = set(corner_ids())
+    missing = sorted(expected - widths.keys())
+    extra = sorted(widths.keys() - expected)
     if missing or extra:
         raise ValueError(f"operating widths do not cover the ratified matrix: missing {missing}, extra {extra}")
     return widths
