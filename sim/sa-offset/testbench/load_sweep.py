@@ -118,10 +118,6 @@ def manifest(specs):
     )[1]
 
 
-def request_specs(request):
-    return corner_specs(request["x_gf180_sram_adapter"]["corners"])
-
-
 def request_pins(meta):
     return {
         da.SPICEINIT_NAME: meta["spiceinit_sha256"],
@@ -297,7 +293,7 @@ def replay(evidence):
         staged = materialize(evidence, Path(scratch))
         for arm, (request, base, text) in staged.items():
             report = json.loads(text)
-            specs = request_specs(request)
+            specs = corner_specs(request["x_gf180_sram_adapter"]["corners"])
             yield from reduce_arm(request, report, base, arm, specs).samples
 
 
@@ -332,7 +328,7 @@ def collect(stage, output, evidence):
     for arm in ARMS:
         request = json.loads((stage / arm / f"{arm}.json").read_text())
         meta = request["x_gf180_sram_adapter"]
-        specs = request_specs(request)
+        specs = corner_specs(meta["corners"])
         report = json.loads((output / arm / "report.json").read_text())
         reading = reduce_arm(request, report, output / arm, arm, specs)
         arm_corners[arm] = tuple(specs)
