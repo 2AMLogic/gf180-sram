@@ -126,11 +126,11 @@ def check(root: Path, baseline_path: Path) -> int:
         )
         return 1
     findings = scan(root, files)
-    by_key = {f.key(): f for f in findings}
+    finding_keys = {f.key() for f in findings}
 
     new = [f for f in findings if f.key() not in baseline]
-    stale = sorted(set(baseline) - set(by_key))
-    grandfathered = sorted(set(baseline) & set(by_key))
+    stale = sorted(baseline.keys() - finding_keys)
+    grandfathered = sorted(baseline.keys() & finding_keys)
 
     print(
         f"klt env-provenance scan: {len(files)} tracked report(s) under "
