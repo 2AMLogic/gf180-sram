@@ -444,9 +444,9 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
 
     exp_dir = deck_adapter.FAMILIES[family][0]
     key = reduced.get("key") or deck_adapter.MC_KEYS[family]
-    rid = record_id or new_record_id()
     now = now or datetime.now(timezone.utc)
     sha = git_short_sha()
+    rid = record_id or new_record_id(now=now, git_sha=sha)
     pdk = pdk_identity()
     klt_bin_resolved = klt_bin or os.environ.get("KLT", "klt")
     klt_ver = klt_version(klt_bin_resolved)

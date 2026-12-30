@@ -211,6 +211,35 @@ def test_mc_mint(tmp: Path) -> None:
     check("no absolute host path in the record", str(tmp) not in text)
 
 
+def test_mc_default_record_id(tmp: Path) -> None:
+    tmp.mkdir()
+    request, reduced, _ = stub_mc_request(tmp)
+    shim = install_stub_klt(tmp)
+    now = mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc)
+    rid = "20270101-000000-aaaaaaa"
+    # Count lookups from both the writer and the shared ID helper.
+    with (
+        patch.object(mint_records, "git_short_sha", side_effect=["aaaaaaa", "bbbbbbb"]) as git_sha,
+        patch.object(mint_records.mcr, "git_short_sha", git_sha),
+        patch.object(mint_records, "pdk_identity", return_value=STUB_PDK),
+    ):
+        record = mint_records.mint_mc("read-snm", request, reduced, supersedes="",
+                                      repo_root=tmp, now=now, klt_bin=str(shim))
+
+    check("default ID uses one Git lookup", git_sha.call_count == 1, str(git_sha.call_count))
+    check("default ID uses the supplied UTC time and Git SHA", record.stem == rid, record.stem)
+    mc = tmp / "sim" / "read-snm" / "mc"
+    sample = json.loads((mc / "samples" / f"{record.stem}.json").read_text())["provenance"]
+    summary = json.loads((mc / "raw-logs" / record.stem / "summary.json").read_text())
+    check("sample and summary record the default ID", sample["record_id"] == summary["record_id"] == rid)
+    check("sample and summary record the ID's SHA", sample["git_sha"] == summary["git_sha"] == "aaaaaaa")
+    check("summary records the ID's UTC time", summary["timestamp"] == "2027-01-01T00:00:00Z")
+    text = record.read_text()
+    check("Markdown records the default ID, SHA and UTC time",
+          f"**Record ID**: `{rid}`" in text and "**git**: `aaaaaaa`" in text
+          and "**Timestamp / author**: 2027-01-01T00:00:00Z /" in text)
+
+
 def test_mc_determinism_control(tmp: Path) -> None:
     """The control tally and distinct-value list cover the successful control
     draws only; an absent or empty batch is zero draws, a null one refuses, as
@@ -578,6 +607,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         test_mc_mint(tmp / "t3")
+        test_mc_default_record_id(tmp / "default-id")
         test_mc_determinism_control(tmp / "det")
         test_mc_default_key(tmp / "t5")
         test_mc_reused_id_preserves_evidence(tmp / "t4")
