@@ -220,39 +220,49 @@ python sim/write-pulse/check_margin_mc.py "$mc/stage" "$mc/out" \
 
 For an incomplete nominal collection, `stage --point 'ss/2.970V/125C' liberty`
 selects one explicit population. Repeat `--point` to select more. The limiting
-nominal corner remains unknown while rows are OPEN. Interrupted batch sets
-can be resumed in the same output directory. To grade a partial collection,
-run the reduction on the reports that returned.
+nominal corner remains unknown while rows are OPEN. The stage records the
+selection method in `campaign.json`. For a nominal selection, the grader
+recomputes the points from the nominal reports it uses to grade the controls.
+If the selected points change, restage from the updated reports. For either
+method the request files must match the manifest's points and populations.
+Interrupted batch sets can resume in the same output directory. To grade a
+partial collection, run the reduction on the reports that returned.
 
 `results/draws.json` accounts for every requested index, seed, producing job
 when observed, and all six case verdicts for each graded draw. The recorded
 digests identify the exact report bytes used to grade both nominal and
 mismatch results. Each measured row must trace to a producing batch job.
-Mismatch-off draws must agree exactly on each case at the published
+At least two measured mismatch-off draws are required. All requested
+mismatch-off draws must agree exactly on each case at the published
 millivolt resolution. Their common result must reproduce the corrected
 nominal verdict, decisions and floors, with at most 1 mV difference per
 case from nominal. The disabled-write control must show a failed baseline
 write.
 
-For each corner and clock, `klt yield` needs at least two numerical mismatch
-samples to fit a distribution and at least two measured disabled-write draws
-to compare empirical yields. A measured failure counts toward the latter.
-Clocks meeting these requirements and both control checks contribute to
-`results/samples/` and `results/yield-reports/`. Every population retains
-its PASS, FAIL and OPEN counts in `draws.json`. A clock with too few samples
-keeps its individual verdicts and a reason for the missing yield report.
+Each corner and clock needs at least two measured mismatch draws and two
+measured disabled-write draws for `klt yield` to compare empirical yields.
+Clocks meeting those requirements and both control checks contribute to
+`results/samples/` and `results/yield-reports/`. Each point in `draws.json`
+names its yield measurement or gives a reason it is unavailable.
 
-A PASS contributes the minimum headroom across all six cases, rounded down
-to 1 mV. The inclusive 0.001 V yield limit tests a strictly positive
-published bound. A demonstrated failure contributes to the empirical failure
-count (`failed_unmeasurable`). An unresolved or missing draw is OPEN and
-counted in `errored`, outside the empirical denominator. Read the resulting
-Clopper–Pearson interval with those counts. The distribution and normal fit
-describe the numerical lower bounds on the floor grid. Exit 0 requires a
-verdict for every draw, matching controls and a detectable yield degradation
-at every clock. Exit 2 flags an open draw or an unmet yield requirement.
-Even a fully collected population can have too few numerical headrooms for
-a fit.
+- With at least two numerical mismatch headrooms, `far_cell_headroom` uses
+  the minimum across all six cases, rounded down to 1 mV. Its inclusive
+  0.001 V limit tests a strictly positive published bound. Measured
+  failures enter the empirical denominator through `failed_unmeasurable`.
+- With fewer than two numerical headrooms, `far_cell_positive_headroom`
+  grades the binary outcome for each measured draw. PASS contributes 1 and
+  FAIL contributes 0 to both the mismatch and disabled-write samples. The
+  inclusive limit is 1. Read the empirical Clopper–Pearson interval for
+  this dimensionless outcome. A voltage fit is unavailable at this clock.
+
+Both forms count OPEN or missing draws in `errored`, outside the empirical
+denominator. Every population retains its PASS, FAIL and OPEN counts.
+Exit 0 requires a verdict for every requested draw, matching controls and
+a detectable yield degradation at each selected clock. For an explicit
+selection this status applies only to the named points. Exit 2 flags an
+open draw or unmet yield requirement. Older stages can still publish
+per-clock results. Their selection is marked `unrecorded` and the grader
+exits 2 because their coverage is unverified.
 
 Store the staged requests, batch output and reduction with
 `scripts/store_artifacts.py write-pulse-mc <record-id> "$mc" --skip-committed`.

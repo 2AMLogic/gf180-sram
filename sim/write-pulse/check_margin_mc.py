@@ -115,7 +115,7 @@ def read_population(path, label, pair, tag, req):
 
 def controls_match_nominal(controls, nominal):
     """All controls must repeat at publication precision and agree with nominal."""
-    if nominal["status"] == wm.OPEN or not controls:
+    if nominal["status"] == wm.OPEN or len(controls) < 2:
         return False
     cases = controls[0].get("cases", {})
     if cases.keys() != nominal["cases"].keys():
@@ -132,7 +132,12 @@ def controls_match_nominal(controls, nominal):
     return True
 
 
-def yield_population(population):
+def yield_population(population, *, binary=False):
+    if binary:
+        return {
+            "samples": [int(d["status"] == wm.PASS) for d in population["draws"] if d["status"] != wm.OPEN],
+            "errored": population["counts"][wm.OPEN],
+        }
     return {
         "samples": [d["headroom_mv"] / 1000 for d in population["draws"] if d["status"] == wm.PASS],
         "failed_unmeasurable": population["counts"][wm.FAIL],
@@ -142,27 +147,69 @@ def yield_population(population):
 
 def yield_unavailable_reason(anchored, degraded, mm, nc):
     if not anchored:
-        return "mismatch-off controls did not reproduce the nominal result"
+        return "need at least two repeatable mismatch-off controls matching nominal"
     if not degraded:
         return "no measured baseline write failure in the disabled-write control"
-    # KLT fits a distribution to numerical mismatch samples. Its negative
-    # control only evaluates empirical yield, so measured failures count there.
-    if mm["counts"][wm.PASS] < 2:
-        return "fewer than two numerical mismatch samples"
+    if mm["counts"][wm.PASS] + mm["counts"][wm.FAIL] < 2:
+        return "fewer than two measured mismatch draws"
     if nc["counts"][wm.PASS] + nc["counts"][wm.FAIL] < 2:
         return "fewer than two measured disabled-write draws"
     return None
 
 
+def yield_measurement(label, clock, mm, nc):
+    # With fewer than two voltages KLT can still grade the binary outcomes.
+    # Use the same observable and limit for the disabled-write comparison.
+    binary = mm["counts"][wm.PASS] < 2
+    observable = "far_cell_positive_headroom" if binary else "far_cell_headroom"
+    return {
+        "name": f"{observable}@{label}/{clock}",
+        "unit": "1" if binary else "V",
+        **yield_population(mm, binary=binary),
+        "limits": {"min": 1 if binary else 0.001},
+        "source_corners": [label],
+        "negative_control": {
+            **yield_population(nc, binary=binary),
+            "description": "observer write gates disabled after preset",
+        },
+    }
+
+
+def check_campaign(plan, requests, nominal):
+    """Verify the coverage claim and the complete batch-set request inventory."""
+    if not plan["points"]:
+        raise ValueError("campaign has no points")
+    points = set()
+    for label, clock in plan["points"]:
+        if (label, clock) not in nominal:
+            raise ValueError(f"unknown campaign point {label} {clock}")
+        if (label, clock) in points:
+            raise ValueError(f"duplicate campaign point {label} {clock}")
+        points.add((label, clock))
+
+    selection = plan["selection"]
+    if selection == "nominal":
+        selected = set(mc.points_from_rows(nominal))
+        if points != selected:
+            raise ValueError(f"nominal selection changed: missing {sorted(selected - points)}, "
+                             f"no longer selected {sorted(points - selected)}; restage from the current reports")
+    elif selection not in ("explicit", "unrecorded"):
+        raise ValueError(f"unknown campaign selection {selection!r}")
+
+    expected = {f"{mc.request_stem(label, clock, kind)}.json" for label, clock in points for kind in mc.KINDS}
+    staged = {path.name for path in requests.glob("*.json")}
+    if staged != expected:
+        raise ValueError(f"staged requests differ from campaign: missing {sorted(expected - staged)}, "
+                         f"unexpected {sorted(staged - expected)}")
+
+
 def reduce_campaign(stage, reports, nominal_reports):
     plan = json.loads((stage / "campaign.json").read_text())
+    plan.setdefault("selection", "unrecorded")  # Stages created before selection tracking.
     nominal, nominal_hashes = wm.fold_with_hashes(nominal_reports, batch_only=True)
+    check_campaign(plan, stage / "requests", nominal)
     points, measurements = [], []
-    seen = set()
     for label, clock in plan["points"]:
-        if (label, clock) in seen:
-            raise ValueError(f"duplicate campaign point {label} {clock}")
-        seen.add((label, clock))
         row = nominal[label, clock]
         anchor = summarize(row)
         populations = {}
@@ -179,14 +226,14 @@ def reduce_campaign(stage, reports, nominal_reports):
         degraded = any(c["why"] == "test cell not written by the actual waveforms"
                        for d in nc["draws"] for c in d.get("cases", {}).values())
         reason = yield_unavailable_reason(anchored, degraded, mm, nc)
+        measurement = None
+        if reason is None:
+            measurement = yield_measurement(label, clock, mm, nc)
+            measurements.append(measurement)
         points.append({"corner": label, "clock": clock, "high_low_ns": row["pair"], "nominal": anchor,
                        "controls_match_nominal": anchored, "disabled_write_failed": degraded,
+                       "yield_measurement": measurement["name"] if measurement else None,
                        "yield_unavailable_reason": reason, "populations": populations})
-        if reason is None:
-            measurements.append({"name": f"far_cell_headroom@{label}/{clock}", "unit": "V", **yield_population(mm),
-                                 "limits": {"min": 0.001}, "source_corners": [label],
-                                 "negative_control": {**yield_population(nc),
-                                                      "description": "observer write gates disabled after preset"}})
     return {"campaign": plan, "nominal_report_sha256": nominal_hashes, "points": points}, {"measurements": measurements}
 
 
@@ -222,13 +269,14 @@ def main():
                 verdicts = {m["name"]: m["negative_control"]["degradation_detected"]
                             for m in json.loads(js.stdout)["measurements"]}
             for point in draws["points"]:
-                name = f"far_cell_headroom@{point['corner']}/{point['clock']}"
-                point["negative_control_detected"] = verdicts.get(name)
+                point["negative_control_detected"] = verdicts.get(point["yield_measurement"])
             (ready / "draws.json").write_text(json.dumps(draws, indent=2) + "\n")
             ready.rename(args.out)
     except (ValueError, OSError, KeyError, ImportError) as exc:
         ap.exit(1, f"{exc}\n")
-    complete = True
+    complete = draws["campaign"]["selection"] != "unrecorded"
+    if not complete:
+        print("Stage predates selection tracking. Coverage is unverified.")
     for point in draws["points"]:
         counts = {kind: pop["counts"] for kind, pop in point["populations"].items()}
         print(point["corner"], point["clock"], counts, "nominal control", point["controls_match_nominal"],

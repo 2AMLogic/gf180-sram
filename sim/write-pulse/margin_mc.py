@@ -149,9 +149,8 @@ def make_request(label, clock, kind, count, seed, bench_dir):
     return tag, req
 
 
-def sampling_points(nominal_reports):
+def points_from_rows(rows):
     """Both clocks at the lowest published nominal margin, measured failures and two reference corners."""
-    rows = wm.fold(nominal_reports, batch_only=True)
     unresolved = sum(r["status"] == wm.OPEN for r in rows.values())
     if unresolved:
         raise ValueError(f"{unresolved} nominal rows OPEN: the limiting row is unknown; use --point for a partial run")
@@ -165,13 +164,23 @@ def sampling_points(nominal_reports):
     return [(label, clock) for label, clock in rows if label in corners]
 
 
+def sampling_points(nominal_reports):
+    return points_from_rows(wm.fold(nominal_reports, batch_only=True))
+
+
 def request_stem(label, clock, kind):
     return f"{label.replace('/', '_')}_{clock}_{kind}"
 
 
-def stage(out, points, counts, seed):
+def stage(out, points, counts, seed, *, nominal_reports=None):
     if out.exists():
         raise ValueError(f"stage already exists: {out}")
+    if nominal_reports is not None:
+        if points is not None:
+            raise ValueError("choose either nominal selection or explicit points")
+        points = sampling_points(nominal_reports)
+    if not points:
+        raise ValueError("campaign has no points")
     requests = {}
     # KLT redacts the paths of ignored scratch copies. Use the tracked source
     # decks so every closure entry in the batch report has a verifiable name.
@@ -191,7 +200,8 @@ def stage(out, points, counts, seed):
         (ready / "requests").mkdir(parents=True)
         for stem, req in requests.items():
             (ready / "requests" / f"{stem}.json").write_text(json.dumps(req, indent=2) + "\n")
-        plan = {"points": points, "counts": dict(zip(KINDS, counts, strict=True)), "seed": seed,
+        plan = {"selection": "nominal" if nominal_reports is not None else "explicit",
+                "points": points, "counts": dict(zip(KINDS, counts, strict=True)), "seed": seed,
                 "testbench_from_requests": bench_dir}
         (ready / "campaign.json").write_text(json.dumps(plan, indent=2) + "\n")
         ready.rename(out)
@@ -216,8 +226,8 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "stage":
-            points = sampling_points(args.nominal) if args.nominal else args.point
-            stems = stage(args.out, points, (args.samples, args.controls, args.negative), args.seed)
+            stems = stage(args.out, args.point, (args.samples, args.controls, args.negative), args.seed,
+                          nominal_reports=args.nominal)
             print(f"Staged {len(stems)} requests in {args.out}")
         else:
             (wm.TB_DIR / OVERLAY).write_text(overlay(args.model))
