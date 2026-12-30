@@ -589,7 +589,8 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
         expected = list(expected_ids)
         if not expected:
             raise ValueError("expected corner list is empty")
-        unknown = [c for c in expected if c not in corner_ids()]
+        ratified_ids = corner_ids()
+        unknown = [c for c in expected if c not in ratified_ids]
         if unknown:
             raise ValueError(f"not ratified corner ids: {unknown}")
     base = Path(resolve_run_dir(report, outdir))
