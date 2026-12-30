@@ -56,13 +56,19 @@ OUR_INCLUDE = ".include '../../macro-smoke/testbench/sram_256x32.noarray.spice'"
 WRITE_LABEL = "write A7"
 READ_LABEL = "read A7"
 
+# Measurement name, smoke operation label, and output label in report order.
+CHARGE_CYCLES = (
+    ("q_write", WRITE_LABEL, "write"),
+    ("q_read", READ_LABEL, "read"),
+)
+CHARGE_NAMES = tuple(name for name, _, _ in CHARGE_CYCLES)
+
 # ngspice reports the current *through* a voltage source as flowing from its
 # `+` node into the source, so `i(vvdd)` is negative while VVDD supplies the
 # circuit. The raw `.meas ... INTEG` is kept unsigned in SPICE and negated
 # here, so the committed report holds the simulator's own number and the
 # convention lives in exactly one place.
 CHARGE_SIGN = -1.0
-CHARGE_NAMES = ("q_write", "q_read")
 
 
 def op_index(label):
@@ -91,7 +97,7 @@ def charge_probes():
     (#923) -- and a fresh list on every call, since each caller extends it in
     place with its own probes."""
     meas = []
-    for name, label in (("q_write", WRITE_LABEL), ("q_read", READ_LABEL)):
+    for name, label, _ in CHARGE_CYCLES:
         t0, t1 = window(op_index(label))
         meas.append(
             {
@@ -177,7 +183,7 @@ def grade_corner(c, expected_word):
         return "FAIL", " ".join(bad)
 
     parts = []
-    for name, op in (("q_write", "write"), ("q_read", "read")):
+    for name, _, op in CHARGE_CYCLES:
         q = charges[name]
         parts.append(f"e_{op}={q * vdd / 1e-12:.4g} pJ (q={q / 1e-12:.4g} pC)")
     return "PASS", " ".join(parts) + f" vdd={vdd:g} V"

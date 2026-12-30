@@ -519,7 +519,7 @@ def leg_lines(res):
         + " ".join(f"b{b}_{tag}={_dv(res['sample'][f'b{b}_{tag}'])}" for b in DIFF_BITS)
     )
     parts = []
-    for name, op in (("q_write", "write"), ("q_read", "read")):
+    for name, _, op in ap.CHARGE_CYCLES:
         if name in res["energy"]:
             e = res["energy"][name]
             parts.append(f"e_{op}={e / 1e-12:.4g} pJ (q={e / vdd / 1e-12:.4g} pC)")
@@ -551,7 +551,7 @@ def pair_lines(base, inv):
         )
     ]
     parts = []
-    for name, op in (("q_write", "write"), ("q_read", "read")):
+    for name, _, op in ap.CHARGE_CYCLES:
         if name in base["energy"] and name in inv["energy"]:
             d = inv["energy"][name] - base["energy"][name]
             parts.append(f"{op}={d / 1e-12:+.4g} ({d / base['energy'][name] * 100:+.1f}%)")
