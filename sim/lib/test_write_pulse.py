@@ -271,15 +271,45 @@ class Grade(unittest.TestCase):
             for tag, ((high, low), labels) in wp.variants(wp.offered()).items()
         }
 
-    def test_fold_reads_the_offered_clocks_once(self):
-        reports = list(self.full_report_set().values())
+    def test_fold_reads_each_clock_source_and_netlist_file_once(self):
+        reports = self.full_report_set()
         with mock.patch.object(wp, "liberty_pair", wraps=wp.liberty_pair) as liberty, \
-                mock.patch.object(wp, "high_minimums", wraps=wp.high_minimums) as sweep:
-            result = wp.fold(reports)
+                mock.patch.object(wp, "high_minimums", wraps=wp.high_minimums) as sweep, \
+                mock.patch.object(Path, "read_bytes", autospec=True, side_effect=Path.read_bytes) as reads:
+            result = wp.fold(reports.values())
         self.assertEqual([c.args[0] for c in liberty.call_args_list], corner_ids())
         self.assertEqual(sweep.call_count, 1)
+        bodies = [wp.TB_DIR / wp.deck_name(tag) for tag in reports]
+        paths_read = [call.args[0] for call in reads.call_args_list]
+        self.assertCountEqual([p for p in paths_read if p.parent == wp.TB_DIR], [wp.TB_DIR / wp.DUT_COPY, *bodies])
         self.assertEqual(list(result), [(label, src) for label in wp.labels() for src in ("liberty", "high")])
         self.assertEqual({r["status"] for r in result.values()}, {wp.PASS})
+
+    def test_missing_closure_is_refused_before_reading_the_dut(self):
+        tag = "h06_l04"
+        report = klt_report(tag, [corner()])
+        del report["environment"]["netlist_closure"]
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(wp.TB_DIR / wp.deck_name(tag), d)
+            with mock.patch.object(wp, "TB_DIR", Path(d)), \
+                    self.assertRaisesRegex(ValueError, "missing or invalid environment.netlist_closure"):
+                wp.fold([report])
+
+    def test_dut_change_between_reports_applies_to_the_next_fold(self):
+        with tempfile.TemporaryDirectory() as d:
+            bench = shutil.copytree(wp.TB_DIR, Path(d) / "testbench")
+            with mock.patch.object(wp, "TB_DIR", bench):
+                def changing_reports():
+                    yield klt_report("h10_l06", [])
+                    (bench / wp.DUT_COPY).write_bytes(b"* revised test DUT\n")
+                    yield klt_report("h06_l04", [corner()])
+
+                error = (f"{wp.deck_name('h06_l04')}: missing, ambiguous or mismatched "
+                         f"netlist closure entry for {wp.DUT_COPY}")
+                with self.assertRaisesRegex(ValueError, re.escape(error)):
+                    wp.fold(changing_reports())
+                result = wp.fold([klt_report("h06_l04", [corner()])])
+                self.assertEqual(result["tt/3.300V/-40C", "liberty"]["status"], wp.PASS)
 
     def test_fold_indexes_each_passing_corner_once(self):
         reports = self.full_report_set()
