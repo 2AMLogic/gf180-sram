@@ -342,6 +342,18 @@ def test_mint_refusals():
                 check("partial grid refused", False)
             except ValueError as ve:
                 check("partial grid refused", "full ratified corner grid" in str(ve), str(ve))
+            # A complete expected grid still requires one graded row per ID, in order.
+            rows = good["corners"]
+            for case, malformed in (
+                ("missing graded row", rows[:-1]),
+                ("duplicate graded ID", [rows[1], *rows[1:]]),
+                ("reordered graded rows", list(reversed(rows))),
+            ):
+                try:
+                    mint(reduced=dict(good, corners=malformed), unit_dir=Path(good["_stub_report_outdir"]))
+                    check(f"{case} refused", False, "minted")
+                except ValueError as ve:
+                    check(f"{case} refused", "graded entry" in str(ve), str(ve))
             # a grading that does not pin this request's composed deck sha256
             # (the check the retired mint_records.py corner path contributed
             # at the #452 consolidation)
