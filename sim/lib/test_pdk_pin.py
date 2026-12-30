@@ -43,6 +43,21 @@ def resolve(home: Path, **env_extra: str) -> subprocess.CompletedProcess:
     )
 
 
+def source_with_sentinels(home: Path, **env_extra: str) -> subprocess.CompletedProcess:
+    """Source the resolver in a shell that owns `candidate`/`_pdk_env_variant`."""
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), **env_extra}
+    script = f'''
+candidate=sentinel-c
+_pdk_env_variant=sentinel-v
+source "{LIB}/pdk_env.sh"
+echo "STATUS=$?"
+echo "CANDIDATE=$candidate"
+echo "VARIANT=$_pdk_env_variant"
+declare -F _pdk_env_resolve || echo "HELPER=removed"
+'''
+    return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+
+
 class PdkPin(unittest.TestCase):
     def setUp(self):
         self._t = tempfile.TemporaryDirectory()
@@ -90,6 +105,35 @@ class PdkPin(unittest.TestCase):
         r = resolve(self.home)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(f"VERSION={PIN}", r.stdout)
+
+    def assert_caller_untouched(self, r: subprocess.CompletedProcess, status: int):
+        self.assertEqual(
+            r.stdout.splitlines(),
+            [f"STATUS={status}", "CANDIDATE=sentinel-c", "VARIANT=sentinel-v", "HELPER=removed"],
+            r.stderr,
+        )
+
+    def test_caller_variables_survive_fallback_discovery(self):
+        fake_variant(self.home / ".ciel", PIN)
+        self.assert_caller_untouched(source_with_sentinels(self.home), 0)
+
+    def test_caller_variables_survive_invalid_override(self):
+        r = source_with_sentinels(self.home, GF180_PDK_PATH=str(self.home / "nope"))
+        self.assert_caller_untouched(r, 1)
+        self.assertIn("not a valid gf180mcu install", r.stderr)
+
+    def test_caller_variables_survive_revision_mismatch(self):
+        fake_variant(self.home / ".volare", OLD)
+        r = source_with_sentinels(self.home)
+        self.assert_caller_untouched(r, 1)
+        self.assertIn("mismatch", r.stderr)
+
+    def test_direct_execution_exit_status(self):
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.home)}
+        cmd = ["bash", str(LIB / "pdk_env.sh")]
+        self.assertEqual(subprocess.run(cmd, env=env, capture_output=True).returncode, 1)
+        fake_variant(self.home / ".ciel", PIN)
+        self.assertEqual(subprocess.run(cmd, env=env, capture_output=True).returncode, 0)
 
 
 if __name__ == "__main__":
