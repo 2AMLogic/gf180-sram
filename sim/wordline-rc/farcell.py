@@ -56,6 +56,7 @@ import deck_adapter as da  # noqa: E402
 import mint_corner_records as mcr  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
 from corner_matrix import VDDS, corner_id, corner_ids  # noqa: E402
+from render_signoff_table import measured_values, parse_record_text  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
 REPO_ROOT = find_repo_root(Path(__file__))
@@ -715,17 +716,13 @@ def reduce_collection(parts: dict[str, dict], *, repo_root=REPO_ROOT, cids=None)
 
 
 def parse_ideal_record(repo_root=REPO_ROOT) -> dict[str, float | None]:
-    """`{corner_id: write_trip_voltage_v}` from the committed ideal-wordline
-    record the control replays; `None` where that record is open."""
+    """Return the pinned record's WTV for each ratified corner it reports.
+
+    OPEN rows and rows with other measurements but no WTV map to None.
+    """
     text = (Path(repo_root) / IDEAL_RECORD).read_text(encoding="utf-8")
-    out: dict[str, float | None] = {}
-    for line in text.splitlines():
-        m = re.match(r"^\s*- \*\*([a-z]{2,3}_-?\d+c_[0-9.]+v)\*\*: (.*)$", line)
-        if not m:
-            continue
-        values = dict(da.RESULT_RE.findall(m.group(2).replace(";", "\n")))
-        out[m.group(1)] = float(values[WTV_KEY]) if WTV_KEY in values else None
-    return out
+    values = measured_values(parse_record_text(text), WTV_KEY)
+    return {cid: values[cid] for cid in corner_ids() if cid in values}
 
 
 # --------------------------------------------------------------------------

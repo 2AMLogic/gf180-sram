@@ -497,6 +497,22 @@ def test_ideal_control_and_rollup():
         check("per-corner rows carry the pulse and the ideal record value",
               reduced["corners"][0]["operating_pulse"] == "5.84n"
               and reduced["corners"][0]["ideal_committed_wtv"] == 1.70634)
+
+        partial = td / "partial.md"
+        partial.write_text(
+            f"  - **{cids[0]}**: OPEN\n"
+            f"  - **{cids[1]}**: RESULT: write_vdd_v = 3.63;\n"
+            "  - **tt_25c_5.00v**: RESULT: write_trip_voltage_v = 2.1;\n",
+            encoding="utf-8",
+        )
+        with patch.object(fc, "IDEAL_RECORD", str(partial)):
+            parsed = fc.parse_ideal_record()
+            check("only ratified corners are included, with None for OPEN or missing WTV",
+                  parsed == {cids[0]: None, cids[1]: None}, parsed)
+            control = fc.reduce_collection(parts, cids=cids)["ideal_control"]
+            check("unmeasured ideal corners contribute no delta",
+                  control == {"compared": 0, "max_abs_delta_v": None}, control)
+
         # one FAIL drags the overall to FAIL; one OPEN to OPEN
         timed = next(u for u in parts["floor"]["report"]["units"] if u["id"] == f"floor_{cids[1]}")
         timed["status"] = "timeout"
