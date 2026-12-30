@@ -9,6 +9,7 @@ Run: python3 sim/lib/test_write_margin_delivered.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import unittest
@@ -46,6 +47,33 @@ class Generated(unittest.TestCase):
             for path in wm.gen_all(tb, req):
                 committed = (wm.TB_DIR if path.parent == tb else wm.REQ_DIR) / path.name
                 self.assertEqual(path.read_bytes(), committed.read_bytes(), path.name)
+
+    def test_floor_trials_are_electrically_independent(self):
+        """Trials may share only nodes an ideal source holds, or a supply."""
+        lines = [t for t in (x.split() for x in wm.fixture(6.0, 4.0)) if t and t[0][0] in "BXR"]
+        held = {t[1] for t in lines if t[0][0] == "B"} | {"0", "VDD"}
+        owner: dict[str, str] = {}
+        trials = set()
+        for t in lines:
+            m = re.fullmatch(r"(?:Rl|Rh|Xc)(\d+d[01]f\d+)", t[0])
+            if not m:
+                continue
+            trials.add(m[1])
+            for node in (t[1:3] if t[0][0] == "R" else t[1:-1]):
+                if node not in held:
+                    self.assertEqual(owner.setdefault(node, m[1]), m[1], node)
+        self.assertEqual(len(trials), len(list(wm.cases())) * len(wm.FLOORS))
+
+    def test_row_carries_only_its_own_far_cell(self):
+        lines = wm.fixture(6.0, 4.0)
+        for row in wm.wp.ROWS:
+            on_far = [x.split()[0] for x in lines if f"mfar{row}" in x.split()]
+            self.assertEqual(on_far, [f"Xma{row}"])
+
+    def test_split_cell_differs_only_in_the_blb_gate(self):
+        cell = "\n".join(wm.split_cell())
+        self.assertIn("XMAL BL WL Q ", cell)
+        self.assertIn("XMAR BLB WLB QB ", cell)
 
     def test_observers_drive_no_dut_node(self):
         for line in wm.fixture(6.0, 4.0):

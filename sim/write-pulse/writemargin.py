@@ -10,9 +10,12 @@ layout-derived bit-line load) plus observers that do not load the DUT:
 * ideal copies of the selected row driver's two inputs drive a second `rowdrv`
   (rows 41 and 15), which drives two 64-cell halves of the extracted
   centre-fed wordline at 15 ohm/sq;
-* grounded `bitcell_6t` test cells take their wordline from an ideal copy of
-  that row's far end, gated to one write cycle, and their bit lines from ideal
-  copies of the DUT's own bit lines through the extracted series resistance.
+* grounded `bitcell_6t` test cells take their two access gates from ideal
+  copies of the two gate taps of the extracted row's own far cell (BL side
+  `WL0__t120`, BLB side `WL0__t19`), gated to one write cycle, and their bit
+  lines from ideal copies of the DUT's own bit lines through the extracted
+  series resistance. No load is added to the row. Each test cell has its own
+  series resistors, so the floor trials are electrically independent.
 
 On each test cell the low bit line is max(actual bit line, floor x VDD). The
 floor ladder brackets the write-trip level under the delivered row drive and
@@ -47,6 +50,10 @@ PASS, FAIL, OPEN = wp.PASS, wp.FAIL, wp.OPEN
 FLOORS = (0.0, 0.1) + tuple(round(0.2 + 0.025 * i, 3) for i in range(19))
 RBL = 111.1  # ohm: largest extracted per-line resistance (bitline-load.json)
 FLIP = 0.9   # |Q - QB| / VDD that counts as a settled state
+# The extracted row's far cell (column 63) gates BL from WL0__t120 and BLB from
+# WL0__t19, the far-end node the row exposes as `mfar`.
+TAP_BL = "wl0__t120"
+SPLIT = "bitcell_6t_wl2"
 
 
 def writes() -> list[tuple[int, int, int, dict[int, int]]]:
@@ -95,8 +102,6 @@ def fixture(high: float, low: float) -> list[str]:
             f"Rmpad{row} mdrv{row} mpad{row} 1m",
             f"Xma{row} {vdd_ports} 0 mmida{row} mpad{row} mfar{row} wl_row_64",
             f"Xmb{row} {vdd_ports} 0 mmidb{row} mpad{row} mfarb{row} wl_row_64",
-            f"* the far cell's own gate load",
-            f"Xmload{row} VDD VDD mfar{row} VDD 0 bitcell_6t",
             f"Bd50_far{row} d50_far{row} 0 V='v(mfar{row}) - 0.5*v(VDD)'",
         ]
     for i, row, col, d, bit in cases():
@@ -106,19 +111,36 @@ def fixture(high: float, low: float) -> list[str]:
         out += [
             f"* op {i} (row {row}) writing {d}: bit slice {bit}, low line {lo}",
             f"Vwin{key} win{key} 0 PWL(0 0 {start:g}n 0 {start + 0.1:g}n 1 {end - 0.1:g}n 1 {end:g}n 0)",
-            f"Bwl{key} wlc{key} 0 V='v(mfar{row})*v(win{key}) + v(VDD)*v(pw)'",
+            f"Bwl{key} wlc{key} 0 V='v(xma{row}.{TAP_BL})*v(win{key}) + v(VDD)*v(pw)'",
+            f"Bwlb{key} wlcb{key} 0 V='v(mfar{row})*v(win{key}) + v(VDD)*v(pw)'",
             f"Bh{key} bh{key} 0 V='(1-v(pb))*v({hi})'",
-            f"Rh{key} bh{key} blb{key} {RBL}",
         ]
         for j, floor in enumerate(FLOORS):
             c = f"{key}f{j}"
             out += [
                 f"Bl{c} bl{c} 0 V='v(VDD)*v(pb) + (1-v(pb))*max(v({lo}), {floor}*v(VDD))'",
                 f"Rl{c} bl{c} blr{c} {RBL}",
-                f"Xc{c} blr{c} blb{key} wlc{key} VDD 0 bitcell_6t",
+                f"Rh{c} bh{key} blb{c} {RBL}",
+                f"Xc{c} blr{c} blb{c} wlc{key} wlcb{key} VDD 0 {SPLIT}",
                 f"Bs{c} s{c} 0 V='(v(xc{c}.q) - v(xc{c}.qb))/v(VDD)'",
             ]
     return out
+
+
+def split_cell() -> list[str]:
+    """The DUT's `bitcell_6t` with the BLB access gate on its own port."""
+    text = (TB_DIR / wp.DUT_COPY).read_text()
+    start = text.index(".subckt bitcell_6t ")
+    cell = text[start:text.index(".ends", start)]
+    for old, new in (
+        (".subckt bitcell_6t BL BLB WL ", f".subckt {SPLIT} BL BLB WL WLB "),
+        ("XMAR BLB WL QB ", "XMAR BLB WLB QB "),
+    ):
+        if cell.count(old) != 1:
+            raise ValueError(f"bitcell_6t changed: expected one {old!r}")
+        cell = cell.replace(old, new)
+    return ["", "* bitcell_6t with one wordline port per access gate (writemargin.py)",
+            *cell.rstrip("\n").split("\n"), ".ends"]
 
 
 def margin_measures(high: float, low: float) -> list[dict]:
@@ -154,7 +176,7 @@ def body(tag: str, pair: tuple[float, float]) -> str:
         "* Plus the far-cell write-margin observers (end of file); in the DUT itself,\n"
         "* bit-line series resistance stays unmodelled.",
     )
-    return base.rstrip("\n") + "\n" + "\n".join(fixture(*pair)) + "\n"
+    return base.rstrip("\n") + "\n" + "\n".join(split_cell() + fixture(*pair)) + "\n"
 
 
 def request(tag: str, pair: tuple[float, float], labels: list[str]) -> dict:
