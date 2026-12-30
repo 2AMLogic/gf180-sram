@@ -253,10 +253,10 @@ def _blb_x(s: int) -> float:
     return round(bitcell.X_BLB_C + s * bitcell.W_CELL, 3)
 
 
-def _middle_rows(jrb: int, jrt: int, count: int) -> list[int]:
+def _middle_rows(jrb: int, jrt: int, count: int) -> range:
     lo, hi = jrb + 1, jrt - 1
     start = lo + max(0, (hi - lo + 1 - count) // 2)
-    return list(range(start, start + count))
+    return range(start, start + count)
 
 
 def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
