@@ -329,13 +329,14 @@ def mint(
         reports[kind], texts[kind] = run_yield_threshold(stem, yield_dir, klt)
 
     # per-draw raw logs: one file per corner, one line per draw in sample order
+    switches = dict(tc.mismatch_switches(meta["nc_mismatch_scale"]))
     for c in reduced["corners"]:
         lines = []
         for kind, _s in KIND_DOCS:
             body = c["kinds"].get(kind)
             if body is None:
                 continue
-            sw = {"mm": 1, "ctrl": 0, "nc": meta["nc_mismatch_scale"]}[kind]
+            sw = switches[kind]
             lines.append(f"=== corner {c['corner_id']} -- {KIND_LABEL[kind]} samples (sw_stat_mismatch={sw:g}) ===")
             for level in body["levels"]:
                 for d in level["samples"]:
