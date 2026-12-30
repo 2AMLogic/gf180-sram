@@ -599,7 +599,7 @@ def extraction(lines=derive.BITLINES, rows=derive.ROWS):
 
 class DeriveTest(unittest.TestCase):
     def test_bit_lines_are_the_nets_with_one_access_device_per_row(self):
-        lines = derive.bitline_nets(extraction())
+        lines, _, _ = derive.bitline_nets_and_devices(extraction())
         self.assertEqual(len(lines), 256)
         self.assertEqual({len(v) for v in lines.values()}, {64})
         self.assertNotIn(line(0).replace("bl", "mbl"), lines)
@@ -608,15 +608,15 @@ class DeriveTest(unittest.TestCase):
         rep = extraction()
         rep["devices"] = [d for d in rep["devices"] if d["name"] != "$a3_10"]
         with self.assertRaises(SystemExit):
-            derive.bitline_nets(rep)
+            derive.bitline_nets_and_devices(rep)
 
     def test_a_missing_bit_line_is_refused(self):
         with self.assertRaises(SystemExit):
-            derive.bitline_nets(extraction(lines=254))
+            derive.bitline_nets_and_devices(extraction(lines=254))
 
     def test_a_report_without_devices_is_refused(self):
         with self.assertRaises(SystemExit):
-            derive.bitline_nets({"devices": []})
+            derive.bitline_nets_and_devices({"devices": []})
 
     def test_slim_drops_the_leg_detail_and_nothing_else(self):
         raw = {
