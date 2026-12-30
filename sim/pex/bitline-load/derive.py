@@ -254,15 +254,15 @@ def cmd_load(a) -> int:
     # tiled by translation, so one geometry per side is expected; anything
     # else means the tally below does not describe "a bit line".
     geom = collections.Counter(t for v in lines.values() for t in v)
-    by_side = {side: sorted((g for g in geom if g[0] == side)) for side in ("S", "D")}
-    if any(len(v) != 1 for v in by_side.values()):
+    by_side = {g[0]: g for g in geom}
+    if len(geom) != 2 or set(by_side) != {"S", "D"}:
         sys.exit(f"derive: bit-line-side diffusion is not one geometry per terminal: {dict(geom)}")
     storage = collections.Counter()
     for d in access_devices:
         p = d["params"]
         far = ("D", p["ad_um2"], p["pd_um"]) if d["nets"]["s"] in lines else ("S", p["as_um2"], p["ps_um"])
         storage[far] += 1
-    (s_side,), (d_side,) = by_side["S"], by_side["D"]
+    s_side, d_side = by_side["S"], by_side["D"]
     far_of = {t[0]: t for t in storage}
     if len(storage) != 2 or set(far_of) != {"S", "D"}:
         sys.exit(f"derive: storage-side diffusion is not one geometry per terminal: {dict(storage)}")
