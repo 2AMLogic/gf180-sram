@@ -15,7 +15,7 @@ blocks, with no PDK:
 * one build looks up ``(io_slice, VDD)``, ``(io_slice, VSS)``,
   ``(precharge_slice, VDD)`` and ``(precharge_slice, VSS)`` exactly once
   each, so the trunk bars on both sides and the seam bridges on both sides
-  read one set of bounds. ``rail_at_edge`` is local to ``wire_macro``, so
+  read one set of bounds. ``rail_at_edge`` is local to ``_assemble_macro``, so
   its calls are counted through a profile hook, not the module namespace.
 * VDD and VSS share one recursive read of each slice's Metal1 and each
   decoder or control block's Metal2.
