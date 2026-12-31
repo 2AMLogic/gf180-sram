@@ -39,6 +39,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -701,6 +702,49 @@ class DeriveLoadTest(unittest.TestCase):
             self.assertEqual(load.read_bytes(), (root / "standalone-load.json").read_bytes())
             self.assertEqual(slim.read_bytes(), (root / "standalone-slim.json").read_bytes())
 
+    def test_compact_handoff_publishes_the_same_bytes_as_slim_and_drop(self):
+        rep, lines = pex_report()
+        rep["device_count"], rep["net_count"] = len(rep["devices"]), 2
+        rep["nets"] = [{"name": lines[0]}, {"name": lines[1]}]
+        rep["parasitics"]["nets"][0]["terminals"] = [{"device": "$a0_0"}]
+        rep["parasitics"]["leg_resistance_spread"] = [{"net": lines[0]}]
+        rep["warnings"] = [derive.LEG_SPREAD_WARNING + lines[0], "other warning"]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            raw = root / "raw.json"
+            raw.write_text(json.dumps(rep))
+            args = ["load", str(raw), "--report", "sim/pex/bitline-load/extract-report.json"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                for flag, name in (("--slim-out", "slim"), ("--compact-out", "compact")):
+                    derive.main([*args, "-o", str(root / f"{name}-load.json"), flag, str(root / f"{name}.json")])
+            slim = json.loads((root / "slim.json").read_text())
+            compact = json.loads((root / "compact.json").read_text())
+            del slim["devices"], slim["nets"]
+            self.assertEqual(compact, slim)
+            self.assertEqual(list(compact), list(slim))
+
+            # Both through the shared writer and its real provenance lint.
+            for name, drop in (("slim", ["--drop", "devices", "--drop", "nets"]), ("compact", [])):
+                subprocess.run(
+                    [
+                        sys.executable,
+                        str(derive.REPO / "layout" / "reports" / "commit_report.py"),
+                        "commit",
+                        str(root / f"{name}.json"),
+                        str(root / f"{name}-report.json"),
+                        "--root",
+                        str(derive.REPO),
+                        "--work",
+                        d,
+                        *drop,
+                    ],
+                    check=True,
+                )
+            for suffix in ("load", "report"):
+                self.assertEqual(
+                    (root / f"compact-{suffix}.json").read_bytes(), (root / f"slim-{suffix}.json").read_bytes()
+                )
+
     def test_invalid_scope_writes_neither_load_nor_slim(self):
         rep, _ = pex_report()
         rep["parasitics"]["nets"].pop(3)
@@ -709,6 +753,10 @@ class DeriveLoadTest(unittest.TestCase):
             raw.write_text(json.dumps(rep))
             with self.assertRaisesRegex(SystemExit, "the parasitic pass measured 257 nets"):
                 derive.main(["load", str(raw), "--report", "report.json", "-o", str(load), "--slim-out", str(slim)])
+            self.assertFalse(load.exists())
+            self.assertFalse(slim.exists())
+            with self.assertRaisesRegex(SystemExit, "the parasitic pass measured 257 nets"):
+                derive.main(["load", str(raw), "--report", "report.json", "-o", str(load), "--compact-out", str(slim)])
             self.assertFalse(load.exists())
             self.assertFalse(slim.exists())
 

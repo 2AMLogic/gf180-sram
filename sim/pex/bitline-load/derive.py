@@ -3,10 +3,10 @@
 
     derive.py request <plain-report.json> --gds PATH --netlist-out PATH -o <request.json>
     derive.py slim    <raw-report.json> -o <report.json>
-    derive.py load    <raw-report.json> --report <committed report path> -o <bitline-load.json> [--slim-out PATH]
+    derive.py load    <raw-report.json> --report <committed report path> -o <bitline-load.json> [--slim-out PATH | --compact-out PATH]
 
-`generate.sh` runs `request` after the first extraction and `load --slim-out`
-after the second. The load table and slim report come from one read of that
+`generate.sh` runs `request` after the first extraction and `load --compact-out`
+after the second. The load table and compact report come from one read of that
 second extraction. See README.md for why there are two passes.
 
 The macro's 256 bit lines carry no label, so the extractor names them `$N`.
@@ -35,7 +35,9 @@ series-resistance leg detail (`parasitics.nets[].terminals`,
 4 MB that restates one resistance per access device. The capacitances, the
 coupling pairs, the per-layer split and the totals are untouched;
 `layout/reports/commit_report.py` then drops `devices[]` / `nets[]` and lints
-the paths, as it does for every committed report.
+the paths, as it does for every committed report. `load --compact-out` is the
+same trim with those two top-level arrays already omitted: the publication
+handoff, so they are not encoded only to be decoded and dropped.
 """
 from __future__ import annotations
 
@@ -360,6 +362,11 @@ def cmd_load(a) -> int:
     )
     if a.slim_out is not None:
         write_slim(rep, a.slim_out)
+    if a.compact_out is not None:
+        # Every check above has read the arrays; the published report omits them.
+        rep.pop("devices", None)
+        rep.pop("nets", None)
+        write_slim(rep, a.compact_out)
     return 0
 
 
@@ -378,7 +385,11 @@ def main(argv=None) -> int:
     ld.add_argument("report")
     ld.add_argument("--report", dest="committed", required=True, help="repo-relative path of the committed report")
     ld.add_argument("-o", "--out", required=True)
-    ld.add_argument("--slim-out", metavar="PATH", help="also write the slim report after successful load derivation")
+    handoff = ld.add_mutually_exclusive_group()
+    handoff.add_argument("--slim-out", metavar="PATH", help="also write the slim report after successful load derivation")
+    handoff.add_argument(
+        "--compact-out", metavar="PATH", help="like --slim-out, without the top-level devices[] and nets[]"
+    )
     a = ap.parse_args(argv)
     return {"request": cmd_request, "slim": cmd_slim, "load": cmd_load}[a.cmd](a)
 

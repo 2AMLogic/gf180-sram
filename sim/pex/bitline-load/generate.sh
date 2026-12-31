@@ -41,10 +41,9 @@ klt extract "$WORK/extract-request.json" --format json > "$WORK/pex-raw.json"
 # The same rule, applied to pass 2's own devices[]: fails unless the nets it
 # measured are the bit lines of that very run.
 $DERIVE load "$WORK/pex-raw.json" --report "$OUT/extract-report.json" -o "$OUT/bitline-load.json" \
-  --slim-out "$WORK/pex-slim.json"
+  --compact-out "$WORK/pex-compact.json"
 
-python3 layout/reports/commit_report.py commit "$WORK/pex-slim.json" "$OUT/extract-report.json" \
+python3 layout/reports/commit_report.py commit "$WORK/pex-compact.json" "$OUT/extract-report.json" \
   --root "$ROOT" --work "$WORK" \
-  --drop devices --drop nets \
   --set-format '_note=devices[]/nets[] omitted from this committed report ({device_count} devices / {net_count} nets -- see device_count/net_count/pin_count above), and see _slim; parasitics.nets[] is the 256 bit-line nets, named by this extraction, and the VDD and VSS nets this run was scoped to (parasitics.parasitics_nets). Full output reproducible via sim/pex/bitline-load/generate.sh' \
   --print 'extract-report: {status} | devices: {device_count} | nets: {net_count}'
