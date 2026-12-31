@@ -400,6 +400,24 @@ class WriterTests(unittest.TestCase):
         self.assertEqual([e["name"] for e in manifest["entries"]], ["bench/run1/report.json"])
         self.assertNotIn(str(self.staged), mpath.read_text())
 
+    def test_cli_reports_published_files_for_dotted_ids(self):
+        bench, run_id = "bench.manifest.json", "run.manifest.json.retry"
+        out = io.StringIO()
+        with mock.patch.object(store, "REPO_ROOT", self.repo), \
+             mock.patch.object(store, "preflight", return_value=str(self.klt)), \
+             contextlib.redirect_stdout(out):
+            self.assertEqual(store.main([bench, run_id, str(self.staged)]), 0)
+
+        stem = f"manifests/artifacts/{bench}-{run_id}"
+        manifest, summary = f"{stem}.manifest.json", f"{stem}.summary.md"
+        self.assertIn(f"stored; commit {manifest} and {summary}", out.getvalue().splitlines())
+        self.assertTrue((self.repo / manifest).is_file())
+        content = (self.repo / summary).read_text()
+        name = Path(manifest).name
+        self.assertIn(f"[`{name}`]({name})", content)
+        self.assertIn(f"klt artifact verify {manifest}\n", content)
+        self.assertIn(f"klt artifact get {manifest}#<name> -o <out>\n", content)
+
     def test_verify_failure_installs_nothing(self):
         with self.assertRaisesRegex(store.NotStored, "verify failed"):
             self.store(verify="missing")

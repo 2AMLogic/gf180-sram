@@ -303,8 +303,12 @@ def _verify_report(stdout: str) -> str:
         return "no report"
 
 
-def summary_markdown(bench: str, run_id: str, manifest: dict, empty: list[str],
-                     notes=(), skipped=()) -> str:
+def _summary_path(manifest_path: Path) -> Path:
+    return manifest_path.with_name(manifest_path.name.removesuffix(".manifest.json") + ".summary.md")
+
+
+def summary_markdown(bench: str, run_id: str, rel_manifest: Path, manifest: dict,
+                     empty: list[str], notes=(), skipped=()) -> str:
     entries = manifest["entries"]
     total = sum(e["size"] for e in entries)
     producer = entries[0]["producer"]
@@ -319,7 +323,7 @@ def summary_markdown(bench: str, run_id: str, manifest: dict, empty: list[str],
         f"- **Stored by**: `{producer['tool']}` {producer['version']} at "
         f"`{producer['loom.repo']}` commit `{producer['commit']}`",
         f"- **Objects**: {len(entries)} ({total} B)",
-        f"- **Manifest**: [`{bench}-{run_id}.manifest.json`]({bench}-{run_id}.manifest.json)",
+        f"- **Manifest**: [`{rel_manifest.name}`]({rel_manifest.name})",
     ]
     for note in notes:
         lines.append(f"- **Note**: {note}")
@@ -328,8 +332,8 @@ def summary_markdown(bench: str, run_id: str, manifest: dict, empty: list[str],
         "Check or fetch them from a fleet worker (`$KLT_ARTIFACT_BROKER` set):",
         "",
         "```",
-        f"klt artifact verify {MANIFEST_DIR}/{bench}-{run_id}.manifest.json",
-        f"klt artifact get {MANIFEST_DIR}/{bench}-{run_id}.manifest.json#<name> -o <out>",
+        f"klt artifact verify {rel_manifest.as_posix()}",
+        f"klt artifact get {rel_manifest.as_posix()}#<name> -o <out>",
         "```",
         "",
         "| name | size (bytes) | sha256 |",
@@ -344,8 +348,9 @@ def summary_markdown(bench: str, run_id: str, manifest: dict, empty: list[str],
 
 def store(klt: str, bench: str, run_id: str, staged: Path, repo: Path, notes=(),
           skip_committed: bool = False) -> Path:
-    manifest_path = repo / MANIFEST_DIR / f"{bench}-{run_id}.manifest.json"
-    summary_path = manifest_path.with_name(f"{bench}-{run_id}.summary.md")
+    rel_manifest = Path(MANIFEST_DIR) / f"{bench}-{run_id}.manifest.json"
+    manifest_path = repo / rel_manifest
+    summary_path = _summary_path(manifest_path)
     if manifest_path.exists() or summary_path.exists():
         raise NotStored(f"{manifest_path.name} already exists; run ids are append-only")
     files = stage_files(staged)
@@ -371,7 +376,7 @@ def store(klt: str, bench: str, run_id: str, staged: Path, repo: Path, notes=(),
         with manifest_path.open("xb") as out, tmp_manifest.open("rb") as src:
             shutil.copyfileobj(src, out)
         with summary_path.open("x", encoding="utf-8") as out:
-            out.write(summary_markdown(bench, run_id, manifest, empty, notes, skipped))
+            out.write(summary_markdown(bench, run_id, rel_manifest, manifest, empty, notes, skipped))
     return manifest_path
 
 
@@ -419,7 +424,7 @@ def main(argv=None) -> int:
         print(f"EVIDENCE NOT STORED -- nothing written (fail closed): {exc}", file=sys.stderr)
         return EXIT_NOT_STORED
     rel = manifest.relative_to(REPO_ROOT)
-    print(f"stored; commit {rel} and {rel.with_name(rel.name.replace('.manifest.json', '.summary.md'))}")
+    print(f"stored; commit {rel} and {_summary_path(rel)}")
     print(f"verified: klt artifact verify {rel}")
     return EXIT_OK
 
