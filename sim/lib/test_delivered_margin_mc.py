@@ -320,6 +320,66 @@ class Evidence(unittest.TestCase):
                     self.assertEqual(point["controls_match_nominal"], anchored)
                     self.assertEqual(bool(samples["measurements"]), anchored)
 
+    def test_one_reduction_reads_each_include_once_and_still_checks_every_population(self):
+        points = [(LABEL, CLOCK), (LABEL, "high")]
+        pairs = [dict(wp.offered()[LABEL])[clock] for _, clock in points]
+        tags = [wp.variant_tag(*pair) for pair in pairs]
+        self.assertEqual(len(set(tags)), 2)
+        decks = {mc.deck_name(tag) for tag in tags}
+        includes = {wp.DUT_COPY, mc.OVERLAY, wm.ROW_DUT, *(wm.deck_name(tag) for tag in tags)}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            mc.stage(stage, points, (2, 2, 2), SEED)
+            nominal = []
+            for tag in tags:
+                nominal.append(root / f"{tag}.json")
+                nominal[-1].write_text(json.dumps(nominal_report(tag)))
+            for (label, clock), tag in zip(points, tags):
+                for kind in mc.KINDS:
+                    stem = mc.request_stem(label, clock, kind)
+                    req = json.loads((stage / "requests" / f"{stem}.json").read_text())
+                    path = root / "reports" / stem / "report.json"
+                    path.parent.mkdir(parents=True)
+                    path.write_text(json.dumps(response(tag, req, self.seeds)))
+            last, saved = path, json.loads(path.read_text())
+
+            reads = []
+            read_bytes = Path.read_bytes
+            fold = wm.fold
+
+            def counted(source):
+                if source.parent == wp.TB_DIR:
+                    reads.append(source.name)
+                return read_bytes(source)
+
+            def uncounted_fold(*args, **kwargs):
+                # The nominal grading keeps its own digests; count the population reads alone.
+                result = fold(*args, **kwargs)
+                reads.clear()
+                return result
+
+            with patch.object(check, "expected_samples", return_value=self.seeds), \
+                    patch.object(wm, "fold", uncounted_fold), patch.object(Path, "read_bytes", counted):
+                for _ in range(2):  # A fresh reduction rereads the includes.
+                    check.reduce_campaign(stage, root / "reports", nominal)
+                    self.assertEqual(sorted(n for n in reads if n in includes), sorted(includes))
+                    self.assertEqual(sum(n in decks for n in reads), len(points) * len(mc.KINDS))
+                for fault in ("stale", "missing", "duplicate"):
+                    report = deepcopy(saved)
+                    closure = report["environment"]["netlist_closure"]
+                    entry, = (e for e in closure if Path(e["path"]).name == mc.OVERLAY)
+                    if fault == "stale":
+                        entry["sha256"] = "stale"
+                    elif fault == "missing":
+                        closure.remove(entry)
+                    else:
+                        closure.append(dict(entry))
+                    last.write_text(json.dumps(report))
+                    with self.subTest(fault=fault), \
+                            self.assertRaisesRegex(ValueError, f"netlist closure entry for {mc.OVERLAY}"):
+                        check.reduce_campaign(stage, root / "reports", nominal)
+
     def test_anchor_checks_all_slices_including_floor_and_resolution(self):
         self.report = response(self.tag, self.request, self.seeds)
         controls = self.read()["draws"]

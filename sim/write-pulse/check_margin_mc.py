@@ -57,7 +57,8 @@ def population_record(draws, report_sha256):
     return {"report_sha256": report_sha256, "draws": draws, "counts": counts}
 
 
-def read_population(path, label, pair, tag, req):
+def read_population(path, label, pair, tag, req, *, include_shas=None):
+    """Grade one returned population. `include_shas` is verify_netlist()'s per-invocation cache."""
     expected = list(expected_samples(req))
     draws = [{**{k: v for k, v in sample.items() if k != "injected"},
               "status": wm.OPEN, "why": "not collected"} for sample in expected]
@@ -69,7 +70,7 @@ def read_population(path, label, pair, tag, req):
     deck = mc.deck_name(tag)
     if Path(str((report.get("netlist") or {}).get("path"))).name != deck:
         raise ValueError(f"{path}: expected {deck}")
-    wp.verify_netlist(report, deck, extra_includes=(wm.deck_name(tag), mc.OVERLAY, wm.ROW_DUT))
+    wp.verify_netlist(report, deck, include_shas, extra_includes=(wm.deck_name(tag), mc.OVERLAY, wm.ROW_DUT))
     env = report["environment"]
     jobs = wm.verify_request(report, deck, req, batch_only=True)
     spec = req["monte_carlo"]
@@ -212,6 +213,7 @@ def reduce_campaign(stage, reports, nominal_reports):
     check_campaign(plan, stage / "requests", nominal)
     cards = mc.devices()
     points, measurements = [], []
+    include_shas = {}  # One digest per include across every population of this reduction.
     for label, clock in plan["points"]:
         row = nominal[label, clock]
         pair = row["pair"]
@@ -223,7 +225,8 @@ def reduce_campaign(stage, reports, nominal_reports):
             stem = mc.request_stem(label, clock, kind)
             if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
                 raise ValueError(f"{stem}: staged request differs from the campaign")
-            populations[kind] = read_population(reports / stem / "report.json", label, pair, tag, req)
+            populations[kind] = read_population(reports / stem / "report.json", label, pair, tag, req,
+                                                include_shas=include_shas)
 
         mm, nc = populations["mm"], populations["nc"]
         anchored = controls_match_nominal(populations["ctrl"]["draws"], anchor)
