@@ -534,10 +534,11 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
     return errors, summary
 
 
-def check_report(report: dict, design: dict, summary: dict, *, instance: str, netlist_sha256: str | None) -> list[str]:
+def check_report(report: dict, summary: dict, *, netlist_sha256: str | None) -> list[str]:
     """Hold the committed ``klt place-and-route`` report to the verdict the
-    record states, and to the DEF beside it."""
+    record states, and to the DEF beside it, as ``check`` summarized it."""
     errors = []
+    instance = summary["instance"]
 
     def want(label: str, got, expected) -> None:
         if got != expected:
@@ -560,7 +561,7 @@ def check_report(report: dict, design: dict, summary: dict, *, instance: str, ne
     want("congestion.completeness.partially_routed_net_count", completeness.get("partially_routed_net_count"), 0)
     want("congestion.completeness.pin_connectivity.open_nets",
          (completeness.get("pin_connectivity") or {}).get("open_nets"), [])
-    want("hdl_toplevel", report.get("hdl_toplevel"), design["design"])
+    want("hdl_toplevel", report.get("hdl_toplevel"), summary["design"])
     want("timing_status", observed["timing_status"], "constrained")
     macros = [m for m in report.get("macros") or [] if m.get("instance") == instance]
     if len(macros) != 1:
@@ -699,8 +700,7 @@ def main() -> int:
             if isinstance(lateral, dict) and isinstance(lateral.get("left"), dict) and isinstance(lateral.get("right"), dict):
                 summary["lateral_clearance"] = lateral
         if args.report:
-            errors += check_report(report, design, summary, instance=INSTANCE,
-                                   netlist_sha256=netlist_sha256)
+            errors += check_report(report, summary, netlist_sha256=netlist_sha256)
     except (OSError, RouteCheckError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         print(f"FAIL: {exc}")
         return 1

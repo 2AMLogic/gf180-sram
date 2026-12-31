@@ -642,7 +642,7 @@ class CommittedRoute(unittest.TestCase):
 
     def report_errors(self, report: dict) -> list:
         netlist = self.record["inputs"]["views/route/sram_256x32_wrap.v"]
-        return check_route.check_report(report, self.design, self.summary(), instance="u_sram", netlist_sha256=netlist)
+        return check_route.check_report(report, self.summary(), netlist_sha256=netlist)
 
     def test_the_committed_report_carries_the_verdict(self):
         self.assertEqual(self.report_errors(self.report), [])
