@@ -594,6 +594,16 @@ class CheckLef(unittest.TestCase):
                                       text=ANTENNA_FULL_LEF))
         self.assertEqual(errors, ["VDD: carries ANTENNADIFFAREA, a supply pin carries no antenna statement"])
 
+    def test_a_supply_pin_reports_each_keyword_once_in_first_seen_order(self):
+        for first, second in ((check_lef.DIFF, check_lef.GATE), (check_lef.GATE, check_lef.DIFF)):
+            with self.subTest(first=first):
+                pin = {"name": "VSS", "antenna": [(first, 1.0, None), (second, 1.0, "Metal2"),
+                                                  (first, 2.0, None)]}
+                areas = {"VSS": {"gate": 1.0, "diff": 1.0}}
+                self.assertEqual(check_lef.antenna_errors([pin], areas), [
+                    f"VSS: carries {kw}, a supply pin carries no antenna statement"
+                    for kw in (first, second)])
+
     def test_a_layer_qualified_or_repeated_statement_fails(self):
         self.assert_one_error(
             self.antenna(mutated(("ANTENNADIFFAREA 0.3600 ;", "ANTENNADIFFAREA 0.3600 LAYER Metal2 ;"),
