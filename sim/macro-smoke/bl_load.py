@@ -508,7 +508,6 @@ def grade_path(corner, vals: dict) -> dict:
                 "half": None,
                 "end": None,
                 "cls": None,
-                "end_cls": None,
             }
             bits[b] = row
             if row["at"][low] is None:
@@ -540,8 +539,7 @@ def grade_path(corner, vals: dict) -> dict:
                 continue
             row["cls"] = _classify(half, low, t["t_qclk"] - t["t_sen"])
             counts[data][row["cls"]] += 1
-            row["end_cls"] = _settled(end, low, vdd)
-            end_counts[data][row["end_cls"]] += 1
+            end_counts[data][_settled(end, low, vdd)] += 1
             row["sen"] = _signed(sen, data)
     return {
         "collected": missing == 0,
