@@ -468,79 +468,81 @@ class ControlsAreComparedWithTheCornerRecord(unittest.TestCase):
 
     def anchor(self, rows, sweep=None):
         return generate_report.mc_anchor(
+            "Write margin",
             control_record(rows).splitlines(),
             self.SWEEP if sweep is None else sweep,
+            "RID",
         )
 
+    def differing_note(self, rows, sweep=None):
+        _cell, notes = self.anchor(rows, sweep)
+        (note,) = [n for n in notes if "mismatch-off controls" in n]
+        return note
+
     def test_controls_equal_at_the_precision_the_record_prints(self):
-        anchor = self.anchor([
+        cell, notes = self.anchor([
             ("ff_125c_2.97v", "1.72156", "PINNED"),
             # the record prints six significant figures of 2.035891
             ("tt_-40c_3.63v", "2.03589", "PINNED"),
         ])
-        self.assertEqual(anchor["corners"], ["ff_125c_2.97v", "tt_-40c_3.63v"])
-        self.assertEqual(anchor["differing"], [])
+        self.assertEqual(cell, "2/2")
+        self.assertNotIn("mismatch-off controls", " ".join(notes))
 
     def test_a_pinned_control_on_another_fixture_differs(self):
-        anchor = self.anchor([
+        rows = [
             ("ff_125c_2.97v", "1.64053", "PINNED"),
             ("ss_25c_2.97v", "1.35883", "PINNED"),
-        ])
-        self.assertEqual(anchor["differing"], ["ff_125c_2.97v"])
+        ]
+        self.assertEqual(self.anchor(rows)[0], "1/2")
+        self.assertIn("(they differ at `ff_125c_2.97v`)", self.differing_note(rows))
 
     def test_an_unpinned_or_missing_control_differs(self):
-        anchor = self.anchor([
+        rows = [
             ("ff_125c_2.97v", "1.72156, 1.72157", "**NOT PINNED**"),
             ("ss_25c_2.97v", "(none)", "PINNED"),
-        ])
-        self.assertEqual(anchor["differing"], ["ff_125c_2.97v", "ss_25c_2.97v"])
+        ]
+        self.assertEqual(self.anchor(rows)[0], "0/2")
+        self.assertIn(
+            "(they differ at `ff_125c_2.97v`, `ss_25c_2.97v`)",
+            self.differing_note(rows),
+        )
 
     def test_a_corner_the_sweep_left_open_differs(self):
-        anchor = self.anchor(
-            [("ff_125c_2.97v", "1.72156", "PINNED")], sweep={"ff_125c_2.97v": None}
-        )
-        self.assertEqual(anchor["differing"], ["ff_125c_2.97v"])
-
-    def test_limiting_corner_outside_the_subset_is_reported_with_the_lowest_sampled(self):
-        anchor = self.anchor([
-            ("ff_125c_2.97v", "1.72156", "PINNED"),
-            ("ss_25c_2.97v", "1.35883", "PINNED"),
-        ])
-        self.assertEqual(anchor["limiting"], ("ss_-40c_2.97v", 1.33762))
-        self.assertFalse(anchor["limiting_sampled"])
-        self.assertEqual(anchor["lowest_sampled"], ("ss_25c_2.97v", 1.35883))
-
-    def test_limiting_corner_inside_the_subset(self):
-        anchor = self.anchor([
-            ("ss_-40c_2.97v", "1.33762", "PINNED"),
-            ("ss_25c_2.97v", "1.35883", "PINNED"),
-        ])
-        self.assertTrue(anchor["limiting_sampled"])
-        self.assertEqual(anchor["lowest_sampled"], anchor["limiting"])
+        rows = [("ff_125c_2.97v", "1.72156", "PINNED")]
+        cell, notes = self.anchor(rows, sweep={"ff_125c_2.97v": None})
+        self.assertEqual(cell, "0/1")
+        # nothing measured, so there is no limiting corner to report
+        self.assertEqual(len(notes), 1)
+        self.assertIn("(they differ at `ff_125c_2.97v`)", notes[0])
 
     def test_an_anchored_campaign_that_samples_the_limiting_corner_needs_no_note(self):
-        anchor = self.anchor([("ss_-40c_2.97v", "1.33762", "PINNED")])
         self.assertEqual(
-            generate_report.mc_anchor_notes("Write margin", anchor, "RID"), []
+            self.anchor([
+                ("ss_-40c_2.97v", "1.33762", "PINNED"),
+                ("ss_25c_2.97v", "1.35883", "PINNED"),
+            ]),
+            ("2/2", []),
         )
 
     def test_differing_controls_are_named_with_the_record_they_miss(self):
-        anchor = self.anchor([
+        cell, notes = self.anchor([
             ("ss_-40c_2.97v", "1.64053", "PINNED"),
             ("ss_25c_2.97v", "1.35883", "PINNED"),
         ])
-        (note,) = generate_report.mc_anchor_notes("Write margin", anchor, "RID")
+        self.assertEqual(cell, "1/2")
+        (note,) = notes
         self.assertIn("1 of 2 sampled corners", note)
         self.assertIn("`RID`", note)
         self.assertIn("`ss_-40c_2.97v`", note)
         self.assertNotIn("`ss_25c_2.97v`", note)
 
     def test_an_unsampled_limiting_corner_is_named_with_its_value(self):
-        anchor = self.anchor([
+        cell, notes = self.anchor([
             ("ff_125c_2.97v", "1.72156", "PINNED"),
             ("ss_25c_2.97v", "1.35883", "PINNED"),
         ])
-        (note,) = generate_report.mc_anchor_notes("Write margin", anchor, "RID")
+        self.assertEqual(cell, "2/2")
+        (note,) = notes
         self.assertIn("`ss_-40c_2.97v` (1.337620 V)", note)
         self.assertIn("not one of the 2 sampled corners", note)
         self.assertIn("minimum Cpk above does not describe it", note)
@@ -554,27 +556,29 @@ class CommittedCampaignsStateTheirAnchor(Report):
     record ID."""
 
     def test_summary_rows_and_notes_follow_the_comparison(self):
-        report = self.render()
+        family_labels = {
+            slug: f"{label} (test)"
+            for slug, label in zip(generate_report.MC_FAMILIES, LABELS)
+        }
+        with mock.patch.dict(generate_report.signoff.FAMILY_LABELS, family_labels):
+            report = self.render()
         evidence = generate_report.signoff.load_evidence(generate_report.REPO_ROOT)
         summary = report.split("## Monte Carlo / yield summary (9-corner subset)\n", 1)[1]
         summary = summary.split("\n### ", 1)[0]
-        for (records_dir, claim), slug, label in zip(
-            MC_LOOKUPS, generate_report.MC_FAMILIES, LABELS
-        ):
+        for (records_dir, claim), slug in zip(MC_LOOKUPS, generate_report.MC_FAMILIES):
+            label = family_labels[slug]
             record = SELECT_LATEST(records_dir, claim)
-            anchor = generate_report.mc_anchor(
+            cell, notes = generate_report.mc_anchor(
+                label,
                 generate_report.signoff.decode_record(record.data).splitlines(),
                 evidence.values[slug],
+                evidence.records[slug].path.stem,
             )
             (row,) = [
                 ln for ln in summary.splitlines() if ln.startswith(f"| {label} |")
             ]
-            total = len(anchor["corners"])
-            equal = total - len(anchor["differing"])
-            self.assertIn(f"| {equal}/{total} |", row)
-            for note in generate_report.mc_anchor_notes(
-                label, anchor, evidence.records[slug].path.stem
-            ):
+            self.assertIn(f"| {cell} |", row)
+            for note in notes:
                 self.assertIn(note, summary)
         self.assertNotIn("floating", summary)
 

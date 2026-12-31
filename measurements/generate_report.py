@@ -185,8 +185,15 @@ def mc_summary(lines: list[str]) -> dict:
     }
 
 
-def mc_anchor(lines: list[str], sweep: dict[str, float | None]) -> dict:
-    """How one campaign sits against the 27-corner record for the same claim.
+def mc_anchor(
+    label: str,
+    lines: list[str],
+    sweep: dict[str, float | None],
+    sweep_record_id: str,
+) -> tuple[str, list[str]]:
+    """How one campaign sits against the 27-corner record for the same claim:
+    the summary table's `matches/total` cell, and the notes it calls for
+    under the table.
 
     `lines` is the campaign record, `sweep` that claim's per-corner values
     from the 27-corner record (render_signoff_table's measured_values()).
@@ -196,12 +203,14 @@ def mc_anchor(lines: list[str], sweep: dict[str, float | None]) -> dict:
       `PINNED` verdict only says the control draws agreed with each other
       (`sim/lib/mint_records.py` never reads a corner record), so a campaign
       taken on a different fixture from the sweep still reads `PINNED`.
-      `differing` lists the sampled corners whose control is not the
-      sweep's value at the six significant figures the record prints
-      (`mint_records._fmt`) -- an unpinned control, or a corner the sweep
-      left open, differs;
+      A sampled corner matches only when its control is the sweep's value at
+      the six significant figures the record prints (`mint_records._fmt`) --
+      an unpinned control, or a corner the sweep left open, differs;
     * whether the sweep's limiting corner is one it sampled. The minimum
-      Cpk is a minimum over the sampled corners only."""
+      Cpk is a minimum over the sampled corners only.
+
+    A campaign that matches everywhere and sampled the limiting corner gets
+    no note."""
     rows = parse_md_table(lines, "## Determinism control")
     corners = [row[0].strip("`") for row in rows]
     differing = [
@@ -209,51 +218,39 @@ def mc_anchor(lines: list[str], sweep: dict[str, float | None]) -> dict:
         for corner, row in zip(corners, rows)
         if sweep.get(corner) is None or row[3] != f"{sweep[corner]:.6g}"
     ]
-    limiting = signoff.binding_corner(sweep, True)
-    lowest_sampled = signoff.binding_corner(
-        {corner: sweep.get(corner) for corner in corners}, True
-    )
-    return {
-        "corners": corners,
-        "differing": differing,
-        "limiting": limiting,
-        "limiting_sampled": limiting is not None and limiting[0] in corners,
-        "lowest_sampled": lowest_sampled,
-    }
-
-
-def mc_anchor_notes(label: str, anchor: dict, sweep_record_id: str) -> list[str]:
-    """The sentences mc_anchor()'s result calls for under the summary
-    table: one when the controls do not all equal the 27-corner record,
-    one when that record's limiting corner was not sampled. An anchored
-    campaign that sampled the limiting corner gets none."""
-    notes = []
-    total = len(anchor["corners"])
+    total = len(corners)
+    matched = total - len(differing)
     fmt = signoff.fmt_v
-    if anchor["differing"]:
-        named = ", ".join(f"`{corner}`" for corner in anchor["differing"])
+
+    notes = []
+    if differing:
+        named = ", ".join(f"`{corner}`" for corner in differing)
         notes.append(
             f"{label}: the mismatch-off controls equal the 27-corner record"
-            f" `{sweep_record_id}` at {total - len(anchor['differing'])} of"
+            f" `{sweep_record_id}` at {matched} of"
             f" {total} sampled corners (they differ at {named}). The yield and"
             " Cpk in this row were therefore taken on a different fixture"
             " from the 27-corner row for the same measurement."
         )
-    if anchor["limiting"] is not None and not anchor["limiting_sampled"]:
-        corner, value = anchor["limiting"]
+    limiting = signoff.binding_corner(sweep, True)
+    if limiting is not None and limiting[0] not in corners:
+        corner, value = limiting
         note = (
             f"{label}: the limiting corner across all 27, `{corner}`"
             f" ({fmt(value)} V), is not one of the {total} sampled corners,"
             " so the minimum Cpk above does not describe it."
         )
-        if anchor["lowest_sampled"] is not None:
-            low_corner, low_value = anchor["lowest_sampled"]
+        lowest_sampled = signoff.binding_corner(
+            {corner: sweep.get(corner) for corner in corners}, True
+        )
+        if lowest_sampled is not None:
+            low_corner, low_value = lowest_sampled
             note += (
                 " The lowest 27-corner value among the sampled corners is"
                 f" {fmt(low_value)} V at `{low_corner}`."
             )
         notes.append(note)
-    return notes
+    return f"{matched}/{total}", notes
 
 
 def embed_mc_record(record: Path, lines: list[str]) -> str:
@@ -313,12 +310,6 @@ def main() -> int:
     }
     mc_stats = {
         slug: mc_summary(record_lines)
-        for slug, (_record, record_lines) in mc_sources.items()
-    }
-    # Each campaign against the 27-corner record for the same claim, from
-    # the record lines and the corner values this report already holds.
-    mc_anchors = {
-        slug: mc_anchor(record_lines, evidence.values[slug])
         for slug, (_record, record_lines) in mc_sources.items()
     }
 
@@ -474,10 +465,11 @@ def main() -> int:
         " Source record |"
     )
     lines.append("|---|---|---|---|---|---|---|")
+    anchor_notes: list[str] = []
     for slug in MC_FAMILIES:
         label = signoff.FAMILY_LABELS[slug]
         stats = mc_stats[slug]
-        record, _record_lines = mc_sources[slug]
+        record, record_lines = mc_sources[slug]
         cpk = f"{stats['min_cpk']:.4f}" if stats["min_cpk"] is not None else "--"
         sigma = (
             f"{stats['min_sigma_to_spec']:.4f}"
@@ -485,22 +477,24 @@ def main() -> int:
             else "--"
         )
         nc = f"{stats['negative_control_detected']}/{stats['n_corners']} detected"
-        anchor = mc_anchors[slug]
-        sampled = len(anchor["corners"])
-        anchored = f"{sampled - len(anchor['differing'])}/{sampled}"
+        # The campaign against the 27-corner record for the same claim, from
+        # the record lines and the corner values this report already holds.
+        anchored, notes = mc_anchor(
+            label,
+            record_lines,
+            evidence.values[slug],
+            evidence.records[slug].path.stem,
+        )
+        anchor_notes.extend(notes)
         lines.append(
             f"| {label} | {stats['n_corners']} | {cpk} | {sigma} | {nc} |"
             f" {anchored} | `{record.relative_to(root)}` |"
         )
     lines.append("")
 
-    for slug in MC_FAMILIES:
-        label = signoff.FAMILY_LABELS[slug]
-        for note in mc_anchor_notes(
-            label, mc_anchors[slug], evidence.records[slug].path.stem
-        ):
-            lines.append(note)
-            lines.append("")
+    for note in anchor_notes:
+        lines.append(note)
+        lines.append("")
 
     for slug in MC_FAMILIES:
         label = signoff.FAMILY_LABELS[slug]
