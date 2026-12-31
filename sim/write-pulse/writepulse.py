@@ -336,15 +336,13 @@ def verify_netlist(
         if name not in include_shas:
             include_shas[name] = sha256((TB_DIR / name).read_bytes()).hexdigest()
         expected[name] = include_shas[name]
+    hashes_by_name = {}
+    for entry in closure:
+        if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+            name = Path(entry["path"]).name
+            hashes_by_name.setdefault(name, []).append(entry.get("sha256"))
     for name, digest in expected.items():
-        hashes = [
-            entry.get("sha256")
-            for entry in closure
-            if isinstance(entry, dict)
-            and isinstance(entry.get("path"), str)
-            and Path(entry["path"]).name == name
-        ]
-        if hashes != [digest]:
+        if hashes_by_name.get(name) != [digest]:
             raise ValueError(f"{deck}: missing, ambiguous or mismatched netlist closure entry for {name}")
     if len(closure) != len(expected):
         raise ValueError(f"{deck}: unexpected netlist closure entries beyond the committed circuit")
