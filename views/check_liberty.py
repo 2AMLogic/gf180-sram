@@ -567,12 +567,11 @@ def pulse_row(tables: dict[str, dict], label: str) -> list[str] | None:
 
 
 class Pairs(NamedTuple):
-    """The applied-together record: per corner label, ``(pair, verdict)``,
-    and the labels where :data:`COMMON_PAIR` failed, or ``None`` when its
-    totals do not show which."""
+    """Per-corner CLK pairs and verdicts, and whether the common variant's
+    totals agree with the failures recorded for :data:`COMMON_PAIR`."""
 
     rows: dict[str, tuple[tuple[Decimal, ...], str]]
-    common_fails: set[str] | None
+    common_totals_match: bool
 
 
 def pair_record(path: Path) -> Pairs:
@@ -590,10 +589,9 @@ def pair_record(path: Path) -> Pairs:
         if pair == COMMON_PAIR and cells[2] != COMMON_VARIANT:
             raise LibertyError(f"{path.name}: an 8 / 6 ns row is not from {COMMON_VARIANT}: {cells}")
         rows[label] = (pair, cells[3].strip("*"))
-    fails = {k for k, (p, v) in rows.items() if p == COMMON_PAIR and v == "FAIL"}
+    failures = sum(pair == COMMON_PAIR and verdict == "FAIL" for pair, verdict in rows.values())
     totals = [tuple(map(int, t)) for t in _COMMON_TOTALS.findall(text)]
-    known = totals == [(len(rows), len(rows) - len(fails), len(fails), 0)]
-    return Pairs(rows, fails if known else None)
+    return Pairs(rows, totals == [(len(rows), len(rows) - failures, failures, 0)])
 
 
 def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
@@ -613,8 +611,7 @@ def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
         return [f"{cid}: the CLK pair record has no row {label!r}"]
     shown_pair = f"{high} ns high / {low} ns low"
     stated, verdict = pairs.rows[label]
-    common_failed = pairs.common_fails is not None and label in pairs.common_fails
-    if (verdict == "FAIL" and stated == (high, low)) or (common_failed and COMMON_PAIR == (high, low)):
+    if verdict == "FAIL" and stated == (high, low):
         return [f"{cid}: states the CLK pair {shown_pair}, which the pair record grades FAIL"]
 
     def swept(axis: str, width: Decimal) -> bool:
@@ -622,7 +619,7 @@ def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
 
     if (
         (verdict == "PASS" and stated == (high, low))
-        or (pairs.common_fails is not None and not common_failed and COMMON_PAIR == (high, low))
+        or (pairs.common_totals_match and COMMON_PAIR == (high, low))
         or (high == HELD_NS and swept("low", low))
         or (low == HELD_NS and swept("high", high))
     ):
