@@ -46,6 +46,7 @@ import re
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
+from functools import cache
 
 import klayout.db as kdb
 
@@ -289,12 +290,11 @@ class Router:
 
     # -- search --------------------------------------------------------
     def _heuristic(self, targets):
-        """A* bound: ``h(node)`` = minimum Manhattan distance to any target.
+        """A* bound: ``h(c, r)`` = minimum Manhattan distance to any target.
 
-        Targets are bucketed per column with their rows sorted, so the bound
-        is one ``bisect`` per column instead of a scan over every target node
-        -- the scan is quadratic once a net owns a 500-node trunk (#299). The
-        value is the same minimum the scan computed.
+        Targets are bucketed per column with their rows sorted, so each new
+        coordinate needs at most one ``bisect`` per column (#299). All layers
+        share the cached distance at that coordinate for this search.
         """
         bycol: dict[int, list[int]] = {}
         for (_, c, r) in targets:
@@ -303,8 +303,8 @@ class Router:
             rows.sort()
         cols = sorted(bycol)
 
-        def h(node):
-            _, c, r = node
+        @cache
+        def h(c: int, r: int) -> int:
             best = 1 << 30
             for tc in cols:
                 dc = abs(c - tc)
@@ -332,7 +332,7 @@ class Router:
         for s in sorted(sources):
             st = (s, 0)
             dist[st] = 0.0
-            heap.append((h(s), next(counter), 0.0, st))
+            heap.append((h(s[1], s[2]), next(counter), 0.0, st))
         heapq.heapify(heap)
         while heap:
             _, _, g, st = heapq.heappop(heap)
@@ -374,7 +374,7 @@ class Router:
                 if ng < dist.get(ns, 1e18) - 1e-12:
                     dist[ns] = ng
                     prev[ns] = st
-                    heapq.heappush(heap, (ng + h(nb), next(counter), ng, ns))
+                    heapq.heappush(heap, (ng + h(nb[1], nb[2]), next(counter), ng, ns))
         return None
 
     def _commit(self, net, path, tree, edges):
