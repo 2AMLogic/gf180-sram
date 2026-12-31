@@ -482,16 +482,15 @@ def unit_stream_relpath(unit, cid, stream, *, base):
     return rel
 
 
-def _check_deck_coverage(report, expected, expected_deck_sha256, *, missing_label):
+def _check_deck_coverage(report, expected, expected_deck_sha256, *, missing_label, require_pass=False):
     """(coverage_errors, by_id) for a deck report against `expected` ids.
 
-    The fail-closed coverage half both reducers share (#373): the report
-    must be a deck-list report; no duplicate, missing, or unexpected unit
-    ids; and when composed deck bytes are pinned, every executed unit's
-    `deck_sha256` must equal them, with a unit reporting none itself a
-    coverage error -- so the deck-bytes check cannot silently not-run.
-    `missing_label` names one expected id ("corners" for the deterministic
-    grid, "units" for the MC pool) in the missing-coverage error.
+    A deck-list report must contain each expected unit ID exactly once and
+    no others. When the composed deck is pinned, every executed unit must
+    report a matching `deck_sha256`. The missing-ID diagnostic uses
+    `missing_label` ("corners" or "units").
+    With `require_pass`, a report status other than "pass" adds a coverage
+    error after the unit diagnostics.
     """
     coverage_errors = []
     if report.get("mode") != "decks" or not isinstance(report.get("units"), list):
@@ -535,6 +534,8 @@ def _check_deck_coverage(report, expected, expected_deck_sha256, *, missing_labe
     if unreported:
         unreported.sort(key=str)
         coverage_errors.append(f"deck_sha256 not reported for: {unreported}")
+    if require_pass and report.get("status") != "pass":
+        coverage_errors.append(f"klt deck report status {report.get('status')!r}")
     return coverage_errors, by_id
 
 
