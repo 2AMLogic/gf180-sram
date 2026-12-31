@@ -178,7 +178,7 @@ def run_klt_yield(klt: str, samples_name: str, samples_text: str):
 
 
 def render_mc_record(summary: dict, json_report_text: str, text_report_text: str,
-                     supersedes: str, minted: str, nc_infra: list | None = None) -> str:
+                     supersedes: str, minted: str) -> str:
     """The MC record, field-for-field the retired pool's render_record()
     output (same field set sim/README.md documents), with the Supersedes
     line parameterized and the deck-mode Reproduce block this generator
@@ -286,9 +286,10 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
         f"- **Supersedes**: {supersedes}" if supersedes
         else "- **Supersedes**: (none -- first record for this claim)"
     )
-    if nc_infra:
+    nc_infra_count = len(summary["nc_infra_draws"])
+    if nc_infra_count:
         lines.append(
-            f"- **Transport grading note**: {len(nc_infra)} known-bad negative-control draw(s) "
+            f"- **Transport grading note**: {nc_infra_count} known-bad negative-control draw(s) "
             "aborted the engine before producing their declared sweep output (reducer: `declared "
             "outputs missing`); each is accounted as one of the errored negative-control draws "
             "counted above -- the same draws the superseded record's own negative-control errored "
@@ -556,8 +557,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         "author": AUTHOR,
     }
     record_text = render_mc_record(summary, json_proc.stdout, text_proc.stdout,
-                                   supersedes, f"{rid} ({MINT_SCRIPT})",
-                                   nc_infra=infra_accounted)
+                                   supersedes, f"{rid} ({MINT_SCRIPT})")
 
     # The yield reports now cover the requested corners. Only the writer
     # that atomically reserves the ID may publish the artifacts (#528).
