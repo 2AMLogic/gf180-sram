@@ -1049,9 +1049,9 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
         return table_rows(sections[name], f"{record.name}: {name}")
 
     def femtofarads(cell: str) -> Decimal:
-        if not re.fullmatch(r"\d+\.\d+", cell) or not Decimal(cell) > 0:
-            raise RecordError(f"{record.name}: not a capacitance: {cell!r}")
-        return Decimal(cell)
+        if re.fullmatch(r"\d+\.\d+", cell) and (value := Decimal(cell)) > 0:
+            return value
+        raise RecordError(f"{record.name}: not a capacitance: {cell!r}")
 
     spread = re.search(
         r"over the bits of any bus, window and corner: (\d+\.\d+)%",
