@@ -705,8 +705,6 @@ def minimum(rows):
 
 def _word_summary(words) -> str:
     """List sampled words in order, marking incomplete words by cycle."""
-    if all(not w["unmeasured_bits"] and not w["undefined_bits"] and w["got"] == w["expected"] for w in words):
-        return "as expected"
     out = []
     for w in words:
         if w["unmeasured_bits"] or w["undefined_bits"]:
@@ -801,7 +799,7 @@ def table(report) -> str:
                 cells = [f"{_mv(d[k])}{_where(d[k])}" for k in ("read1", "read0")] + [span]
             else:
                 cells = [f"uncollected ({d['missing']} probes without a value)"] * 2 + [span]
-            cells.append(_word_summary(r["read"]["words"]))
+            cells.append("as expected" if r["words"] == "PASS" else _word_summary(r["read"]["words"]))
         out.append(f"| `{r['label']}` | {words} | " + " | ".join(cells) + " |")
     return "\n".join(out) + "\n"
 
