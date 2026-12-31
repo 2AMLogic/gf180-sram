@@ -927,6 +927,20 @@ class LefSyntax(unittest.TestCase):
             lef_syntax.parse_lef(text, skip_obs=True)
         self.assertEqual(str(caught.exception), "unterminated statement 'RECT 1.0 2.0 3.0 4.0'")
 
+    def test_an_empty_statement_is_refused_in_both_modes(self):
+        inside_obs = mutated(("  OBS\n", "  OBS\n    ;\n"))
+        outside_obs = mutated(("MACRO tiny\n", "MACRO tiny\n  ; # nothing\n"))
+        for text in (inside_obs, outside_obs):
+            for skip_obs in (False, True):
+                with self.subTest(skip_obs=skip_obs), self.assertRaisesRegex(lef_syntax.LefError, "empty statement"):
+                    lef_syntax.parse_lef(text, skip_obs=skip_obs)
+        # a ';' on its own line still ends the statement pending before it
+        wrapped = mutated(("POLYGON 3.0000 5.0000", "POLYGON 3.0000 5.0000\n  "))
+        wrapped = wrapped.replace(" ;\n", "\n  ;\n")
+        for skip_obs in (False, True):
+            self.assertEqual(lef_syntax.parse_lef(wrapped, skip_obs=skip_obs),
+                             lef_syntax.parse_lef(LEF, skip_obs=skip_obs))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

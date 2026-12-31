@@ -67,7 +67,7 @@ def _statements(text: str):
     reader to split into words if it reads it. A block keyword
     (``MACRO n``, ``PIN n``, ``PORT``, ``OBS``, ``END [n]``) is a statement on
     its own; any other statement runs to its ``;`` across line breaks. ``#``
-    starts a comment."""
+    starts a comment. A ``;`` with nothing before it is refused."""
     pending: list[str] = []
     for raw in text.splitlines():
         line = raw.split("#", 1)[0].strip()
@@ -78,7 +78,10 @@ def _statements(text: str):
             continue
         pending.append(line)
         if line.endswith(";"):
-            yield " ".join(pending)[:-1]
+            statement = " ".join(pending)[:-1]
+            if not statement:
+                raise LefError("empty statement: ';' terminates nothing")
+            yield statement
             pending = []
     if pending:
         raise LefError(f"unterminated statement '{' '.join(pending)}'")
