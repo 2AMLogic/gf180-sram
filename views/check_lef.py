@@ -227,19 +227,25 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
                       f"bounding box {bb.width() * dbu:g} BY {bb.height() * dbu:g} um")
 
     indices_by_number: dict[int, list[int]] = {number: [] for number in ROUTING.values()}
-    labels: dict[str, list] = {}
+    pins = m["pins"]
+    counts = Counter(p["name"] for p in pins)
+    # Only declared pin names are looked up, and a position only when there is
+    # one match: count every match, keep the first, on any layer or depth.
+    label_counts: Counter[str] = Counter()
+    label_at: dict[str, tuple[int, int, int]] = {}
     for li in layout.layer_indexes():
         number = layout.get_info(li).layer
         if number in indices_by_number:
             indices_by_number[number].append(li)
         for text in kdb.Texts(cell.begin_shapes_rec(li)).each():
-            labels.setdefault(text.string, []).append((number, text.x, text.y))
+            name = text.string
+            if name in counts:
+                label_counts[name] += 1
+                label_at.setdefault(name, (number, text.x, text.y))
 
     def dbu_box(values: list[float]) -> kdb.Box:
         return kdb.Box(*(round(v / dbu) for v in values))
 
-    pins = m["pins"]
-    counts = Counter(p["name"] for p in pins)
     duplicates = sorted(n for n, c in counts.items() if c > 1)
     if duplicates:
         errors.append(f"duplicate PIN blocks: {duplicates}")
@@ -266,11 +272,10 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
             errors.append(f"{n}: expected one PORT on {layer} with one RECT, found {found}")
             continue
         rect = dbu_box(ports[0]["layers"][0][1][0][1])
-        hits = labels.get(n, [])
-        if len(hits) != 1:
-            errors.append(f"{n}: {len(hits)} GDS label(s) named like the pin, expected one")
+        if label_counts[n] != 1:
+            errors.append(f"{n}: {label_counts[n]} GDS label(s) named like the pin, expected one")
             continue
-        number, x, y = hits[0]
+        number, x, y = label_at[n]
         if number != ROUTING[layer]:
             errors.append(f"{n}: GDS label on GDS layer {number}, which is not {layer} ({ROUTING[layer]})")
         point = kdb.Point(x - bb.left, y - bb.bottom)
