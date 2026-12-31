@@ -235,18 +235,24 @@ def variant_keys(labels: list[str]) -> list:
     return [key for key in matrix_keys() if report_label(*key) in labels]
 
 
+def readback_request(deck: str, tm: dict, corner_labels: list[str]) -> dict:
+    """The request both write benches start from: Q readback on the clock
+    schedule `tm`, over the corners in `corner_labels`."""
+    return base_request(
+        f"../testbench/{deck}",
+        f"0.02n {tm['end']:g}n",
+        ops_q_probes(OPS, lambda i: tm["rises"][i] + tm["sample"]),
+        corners=corner_units(variant_keys(corner_labels)),
+    )
+
+
 def request(tag: str, pair: tuple[float, float], corner_labels: list[str], *, tm: dict | None = None) -> dict:
     high, low = pair
     if tm is None:
         tm = timing(high, low)
-    meas = ops_q_probes(OPS, lambda i: tm["rises"][i] + tm["sample"])
-    meas.extend(pulse_measures(write_windows(high, low, tm["rises"])))
-    return base_request(
-        f"../testbench/{deck_name(tag)}",
-        f"0.02n {tm['end']:g}n",
-        meas,
-        corners=corner_units(variant_keys(corner_labels)),
-    )
+    req = readback_request(deck_name(tag), tm, corner_labels)
+    req["measurements"].extend(pulse_measures(write_windows(high, low, tm["rises"])))
+    return req
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:

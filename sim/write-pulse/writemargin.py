@@ -52,8 +52,7 @@ from pathlib import Path
 
 import writepulse as wp
 from deck_adapter import SPICEINIT_TEXT
-from klt_bench import (base_request, corner_units, grade_ops_words, measurement_values, ops_q_probes,
-                       ops_words)
+from klt_bench import grade_ops_words, measurement_values, ops_words
 from smoke import OPS
 
 HERE, TB_DIR, REQ_DIR = wp.HERE, wp.TB_DIR, wp.REQ_DIR
@@ -236,14 +235,8 @@ def deck_name(tag: str) -> str:
 def request(tag: str, pair: tuple[float, float], labels: list[str], *, tm: dict | None = None) -> dict:
     if tm is None:
         tm = timing(*pair)
-    meas = ops_q_probes(OPS, lambda i: tm["rises"][i] + tm["sample"])
-    meas.extend(margin_measures(tm["windows"]))
-    req = base_request(
-        f"../testbench/{deck_name(tag)}",
-        f"0.02n {tm['end']:g}n",
-        meas,
-        corners=corner_units(wp.variant_keys(labels)),
-    )
+    req = wp.readback_request(deck_name(tag), tm, labels)
+    req["measurements"].extend(margin_measures(tm["windows"]))
     req["options"]["ngspice_init"] = list(INIT_LINES)
     return req
 
