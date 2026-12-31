@@ -418,18 +418,13 @@ def lef_area(path: Path) -> str:
 def pin_widths() -> dict[str, int]:
     """``{bus: bit width}`` in the #198 order, from the single owner of the pin
     list (``design/check_macro_pins.py``), the list the LEF is checked against."""
-    expected = check_macro_pins.expected()
-    names = list(dict.fromkeys(name.split("[")[0] for name in expected))
+    signals = check_macro_pins.SIGNAL_PORTS
+    names = [port for port, _ in signals] + list(check_macro_pins.SUPPLY_USE)
     if names != list(SIGNAL_PINS) + ["VDD", "VSS"]:
         raise RecordError(
             f"design/check_macro_pins.py: the pin list is no longer {', '.join(SIGNAL_PINS)}, VDD, VSS: {names}"
         )
-    widths = {}
-    for name in expected:
-        m = re.fullmatch(r"(\w+)\[(\d+)\]", name)
-        if m:
-            widths[m.group(1)] = max(widths.get(m.group(1), 0), int(m.group(2)) + 1)
-    return widths
+    return {port: msb + 1 for port, msb in signals if msb is not None}
 
 
 def index_rows(
