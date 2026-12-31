@@ -645,6 +645,14 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
         ctx.router.noviablock.add((col, jg))
         ctx.term(net, [(M1, col, jg)])
 
+    def gate_extension(side: str, p, yb: float, yt: float, pad: int) -> None:
+        """Poly2 of one gate: from past its COMP onto pad row ``pad``."""
+        xg, hg = X(p.cg), hgate(p.dev)
+        if side == "A":
+            ctx.box(L_POLY2, xg - hg, yb - POLY_EXT, xg + hg, Y(pad) + HGATE)
+        else:
+            ctx.box(L_POLY2, xg - hg, Y(pad) - HGATE, xg + hg, yt + POLY_EXT)
+
     if strip.strap:
         for kind in ("N", "P"):
             side = "A" if kind == kind_a else "B"
@@ -655,11 +663,7 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                     pads = [pad for *_, pad in grp]
                     pad = max(pads) if side == "A" else min(pads)
                     for p, yb, yt, _ in grp:
-                        hg = hgate(p.dev)
-                        if side == "A":
-                            ctx.box(L_POLY2, X(p.cg) - hg, yb - POLY_EXT, X(p.cg) + hg, Y(pad) + HGATE)
-                        else:
-                            ctx.box(L_POLY2, X(p.cg) - hg, Y(pad) - HGATE, X(p.cg) + hg, yt + POLY_EXT)
+                        gate_extension(side, p, yb, yt, pad)
                     ctx.box(L_POLY2, X(grp[0][0].cg) - HGATE, Y(pad) - HGATE,
                             X(grp[-1][0].cg) + HGATE, Y(pad) + HGATE)
                     gate_pad(grp[len(grp) // 2][0].cg, pad, net)
@@ -674,18 +678,11 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
             ctx.box(L_POLY2, xg - hg, a[1] - POLY_EXT, xg + hg, b[2] + POLY_EXT)
             gate_pad(col, common_pad, a[0].dev.g)
             continue
-        if a:
-            p, yb, yt, pad = a
-            xg = X(col)
-            hg = hgate(p.dev)
-            ctx.box(L_POLY2, xg - hg, yb - POLY_EXT, xg + hg, Y(pad) + HGATE)
-            gate_pad(col, pad, p.dev.g)
-        if b:
-            p, yb, yt, pad = b
-            xg = X(col)
-            hg = hgate(p.dev)
-            ctx.box(L_POLY2, xg - hg, Y(pad) - HGATE, xg + hg, yt + POLY_EXT)
-            gate_pad(col, pad, p.dev.g)
+        for side, gate in (("A", a), ("B", b)):
+            if gate:
+                p, yb, yt, pad = gate
+                gate_extension(side, p, yb, yt, pad)
+                gate_pad(col, pad, p.dev.g)
     return jrt
 
 
