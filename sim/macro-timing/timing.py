@@ -87,7 +87,7 @@ from klt_bench import (  # noqa: E402
     grade_ops_words,
     index_corners,
     level,
-    matrix_keys,
+    matrix_key_ids,
     measurement_values,
     ops_q_probes,
     pwl,
@@ -1016,10 +1016,8 @@ def matrix_rows(rep) -> list[tuple[str, list]]:
     none where the run did not collect the corner -- an unmeasured row, never
     a missing one -- exactly one where it did, and more than one where the
     report carries the corner repeatedly, of which no copy may be graded."""
-    from corner_matrix import corner_ids
-
     index = index_corners(rep["corners"])
-    return [(cid, index.get(key, [])) for cid, key in zip(corner_ids(), matrix_keys())]
+    return [(cid, index.get(key, [])) for key, cid in matrix_key_ids().items()]
 
 
 DUPLICATE_KEY = "duplicate_rows"  # marks the stand-in for a corner a report carries repeatedly

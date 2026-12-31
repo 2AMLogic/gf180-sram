@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
 sys.path.insert(0, str(ROOT / "sim" / "macro-smoke"))
 
-from corner_matrix import corner_id, corner_ids  # noqa: E402
+from corner_matrix import corner_id  # noqa: E402
 from design import check_macro_pins  # noqa: E402
 from record_markdown import (  # noqa: E402
     CAP_CLK_HEAD,
@@ -47,7 +47,7 @@ from klt_bench import (  # noqa: E402
     base_request,
     corner_key,
     index_corners,
-    matrix_keys,
+    matrix_key_ids,
     measurement_values,
     pwl,
 )
@@ -228,11 +228,11 @@ def grade_matrix(report: dict) -> dict[str, dict]:
     """``{corner id: {(pin, window): fF}}`` over the whole ratified matrix,
     with the positive control held to TOLERANCE at every corner."""
     index = index_corners(report.get("corners"))
-    keys = matrix_keys()
-    if set(index) != set(keys) or any(len(v) != 1 for v in index.values()):
+    key_ids = matrix_key_ids()
+    if set(index) != set(key_ids) or any(len(v) != 1 for v in index.values()):
         raise ValueError("the report's corners are not the ratified matrix, each once")
     out = {}
-    for cid, key in zip(corner_ids(), keys):
+    for key, cid in key_ids.items():
         got = grade_corner(index[key][0])
         for win in DATA_WINDOWS:
             err = got["ref", win] / REF_FF - 1

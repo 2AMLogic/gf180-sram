@@ -123,6 +123,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     ops_words(corner, ops)                          # that verdict's per-word rows
     grade_ops_words(words)                          # those rows, rolled up
     corner_key(corner)                              # a report corner's identity
+    matrix_key_ids()                                # every ratified corner's key -> id
     matrix_keys()                                   # every ratified corner's
     index_corners(corners)                          # a report's corners, grouped
     refuse_repeated_corners(tag, corners)           # one row per corner_id, or DuplicateCornerError
@@ -146,7 +147,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The ratified corner matrix has a single owner, sim/lib/corner_matrix.py
 # (#331). By default, macro-netlist requests sweep the deck adapter's matrix.
-from corner_matrix import LIB_SECTION, PROCESSES, TEMPS, VDDS, corners as ratified_corners  # noqa: E402
+from corner_matrix import LIB_SECTION, PROCESSES, TEMPS, VDDS, corner_id, corners as ratified_corners  # noqa: E402
 
 # The model library every macro-netlist request points at, and the default per-unit
 # simulator timeout it allows. Held once here because a change made in one
@@ -447,11 +448,21 @@ def report_label(process, vdd, temp) -> str:
     return f"{process}/{float(vdd):.3f}V/{_temperature(temp)}C"
 
 
+def matrix_key_ids() -> dict:
+    """`{corner_key: corner_id}` of every ratified corner, in the matrix
+    owner's own order (`corner_matrix.corners()`). Each key and its literal id
+    come from one matrix row, so a grader joining a report to the ids never
+    pairs two lists by position."""
+    return {
+        (p, round(float(v), _SUPPLY_DECIMALS), _temperature(t)): corner_id(p, t, v)
+        for p, t, v in ratified_corners()
+    }
+
+
 def matrix_keys() -> list:
-    """`corner_key` of every ratified corner, in the matrix owner's own order
-    (`corner_matrix.corners()`): the keys a complete report carries, one per
-    entry of `corner_matrix.corner_ids()` in the same positions."""
-    return [(p, round(float(v), _SUPPLY_DECIMALS), _temperature(t)) for p, t, v in ratified_corners()]
+    """The keys of `matrix_key_ids()`, in matrix order: the keys a complete
+    report carries."""
+    return list(matrix_key_ids())
 
 
 def index_corners(corners) -> dict:
