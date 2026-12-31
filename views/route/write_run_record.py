@@ -6,14 +6,14 @@ import sys
 from pathlib import Path
 
 from scripts.check_artifact_manifests import sha256_of
-from views.route.check_route import RECORD_FILES, REPORT
+from views.route.check_route import RECORD, RECORD_FILES, REPORT
 
 
 def main() -> None:
-    route_dir, top, run_dir, klt_release, lateral, route_s, drc_s = sys.argv[1:]
+    route_dir, merged_gds, klt_release, lateral, route_s, drc_s = sys.argv[1:]
 
     reports = Path(route_dir) / "reports"
-    report_bytes = (reports / f"{top}.place-and-route.json").read_bytes()
+    report_bytes = (reports / Path(REPORT).name).read_bytes()
     report = json.loads(report_bytes)
     report_sha256 = hashlib.sha256(report_bytes).hexdigest()
     record = {
@@ -38,9 +38,9 @@ def main() -> None:
         # and how far the macro's own N-well and diffusion stay inside it.
         "lateral_clearance": json.loads(Path(lateral).read_text(encoding="utf-8")),
         # Not committed: the merged stream the DRC report grades.
-        "merged_gds_sha256": {"place_and_route": sha256_of(Path(run_dir) / f"{top}.gds")},
+        "merged_gds_sha256": {"place_and_route": sha256_of(Path(merged_gds))},
     }
-    path = reports / f"{top}.run.json"
+    path = reports / Path(RECORD).name
     with path.open("w", encoding="utf-8") as handle:
         json.dump(record, handle, indent=2)
         handle.write("\n")
