@@ -794,8 +794,8 @@ class GeneratorTest(Scratch):
         refreshed past the cross-check fails here until the header follows."""
         self.assertIs(gl.PULSE_RECORD_LAYOUT, rm.PULSE_RECORD_LAYOUT)
         self.assertEqual(
-            gl.pulse_result_rows(PULSE, "pulse"),
-            gl.pulse_result_rows(PULSE_LAYOUT, "layout"),
+            gl.pulse_result_rows(PULSE.read_text(), "pulse"),
+            gl.pulse_result_rows(PULSE_LAYOUT.read_text(), "layout"),
         )
         out = self.gen()
         names = sorted((out / gl.LIB_SUBDIR).glob("*.lib"))

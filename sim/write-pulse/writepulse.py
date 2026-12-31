@@ -114,7 +114,8 @@ def high_minimums() -> dict[str, float]:
     """label -> the per-corner CLK high minimum (CLK low at 10 ns) of the
     layout-load sweep record."""
     out = {}
-    for label, high, *_ in pulse_result_rows(ROOT / PULSE_RECORD_LAYOUT, PULSE_RECORD_LAYOUT):
+    text = (ROOT / PULSE_RECORD_LAYOUT).read_text()
+    for label, high, *_ in pulse_result_rows(text, PULSE_RECORD_LAYOUT):
         out[label.strip("`")] = float(re.match(r"^(\d+) ns", high).group(1))
     return out
 

@@ -188,7 +188,7 @@ def recorded_pairs(load: str) -> RecordedPairs:
     rel = PULSE_RECORDS[load]
     expected = {report_label(p, v, t) for p, v, t in matrix_keys()}
     pairs: RecordedPairs = {}
-    for label, high, _hmap, low, _lmap in pulse_result_rows(ROOT / rel, rel):
+    for label, high, _hmap, low, _lmap in pulse_result_rows((ROOT / rel).read_text(), rel):
         where = f"{rel}: {label}"
         label = label.strip("`")
         if label not in expected or label in pairs:

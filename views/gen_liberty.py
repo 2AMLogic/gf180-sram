@@ -732,7 +732,7 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
     label = citation(path)
     out: dict[str, dict] = {}
     corner_of = _corner_ids()
-    for row in pulse_result_rows(path, label, text):
+    for row in pulse_result_rows(text, label):
         where = f"{label}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:
