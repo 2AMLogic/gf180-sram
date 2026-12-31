@@ -783,20 +783,15 @@ def is_bench_path(path: str) -> bool:
     )
 
 
-def bench_paths(tracked: set[str]) -> set[str]:
-    """The tracked files that are benches under the is_bench_path rule."""
-    return {p for p in tracked if is_bench_path(p)}
-
-
-def attestation_gaps(bench_paths: set[str], pinned: set[str]) -> list[str]:
+def attestation_gaps(tracked: set[str], pinned: set[str]) -> list[str]:
     """Benches the item-9 wrapper fails to pin, sorted.
 
-    Pure helper: takes the tracked bench set and the wrapper's pinned
-    paths, so it unit-tests without a repo walk. A pinned path that is not
-    a bench (sim/README.md, the DUT netlist copies) is never reported --
-    gaps are computed over benches only.
+    Pure helper: takes the tracked paths and the wrapper's pinned paths,
+    so it unit-tests without a repo walk. Only unpinned paths passing
+    is_bench_path are reported -- never a non-bench, pinned or not
+    (sim/README.md, the DUT netlist copies).
     """
-    return sorted(bench_paths - pinned)
+    return sorted(p for p in tracked if p not in pinned and is_bench_path(p))
 
 
 def pinned_attestation_paths(wrapper: str) -> set[str]:
@@ -812,7 +807,7 @@ def check_testbench_attestation(tracked: set[str], errors: list[str]) -> None:
         # Wrapper not committed in this checkout -- nothing to compare.
         return
     gaps = attestation_gaps(
-        bench_paths(tracked), pinned_attestation_paths(TESTBENCH_ATTESTATION)
+        tracked, pinned_attestation_paths(TESTBENCH_ATTESTATION)
     )
     for path in gaps:
         errors.append(
