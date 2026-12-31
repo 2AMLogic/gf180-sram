@@ -243,10 +243,14 @@ def request(tag: str, pair: tuple[float, float], labels: list[str], *, tm: dict 
     if tm is None:
         tm = timing(*pair)
     meas = ops_q_probes(OPS, lambda i: tm["rises"][i] + tm["sample"])
-    req = base_request(f"../testbench/{deck_name(tag)}", f"0.02n {tm['end']:g}n", meas)
-    req["measurements"] += margin_measures(tm["windows"])
+    meas.extend(margin_measures(tm["windows"]))
+    req = base_request(
+        f"../testbench/{deck_name(tag)}",
+        f"0.02n {tm['end']:g}n",
+        meas,
+        corners=corner_units(wp.variant_keys(labels)),
+    )
     req["options"]["ngspice_init"] = list(INIT_LINES)
-    req["corners"] = corner_units(k for k in wp.matrix_keys() if wp.report_label(*k) in labels)
     return req
 
 
