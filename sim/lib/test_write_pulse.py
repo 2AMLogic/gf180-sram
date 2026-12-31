@@ -292,6 +292,20 @@ class Grade(unittest.TestCase):
         self.assertEqual(list(result), [(label, src) for label in wp.labels() for src in ("liberty", "high")])
         self.assertEqual({r["status"] for r in result.values()}, {wp.PASS})
 
+    def test_fold_builds_windows_once_per_collected_clock_pair(self):
+        reports = self.full_report_set()
+        pairs = [pair for pair, _ in wp.variants(wp.offered()).values()]
+        partial = {tag: reports[tag] for tag in ("h06_l04", "h10_l06")}
+        for collected, expected in (
+            (reports, pairs),
+            (partial, [(6.0, 4.0), (10.0, 6.0)]),
+            ({}, []),
+        ):
+            with self.subTest(reports=list(collected)), \
+                    mock.patch.object(wp, "write_windows", wraps=wp.write_windows) as windows:
+                wp.fold(list(collected.values()))
+                self.assertCountEqual([c.args for c in windows.call_args_list], expected)
+
     def test_missing_closure_is_refused_before_reading_the_dut(self):
         tag = "h06_l04"
         report = klt_report(tag, [corner()])
