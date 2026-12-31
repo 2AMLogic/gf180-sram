@@ -73,7 +73,7 @@ def _graded(family, request, values, *, drop=(), open_corners=(), stream_decl="d
     and `_stub_report` (the report to pass as `report`) -- which no real
     reduce output ever has."""
     ids = [c for c in request["x_gf180_sram_adapter"]["corners"] if c not in drop]
-    kind, datafile, _label = da.parse_mode(da.FAMILIES[family][2])
+    kind, datafile, _label = da.FAMILIES[family][2]
     outdir = Path(tempfile.mkdtemp(prefix="mint-units-"))
     units = []
     for cid in ids:
@@ -571,8 +571,7 @@ def test_claim_ownership():
     for family in sorted(mcr.FAMILY_CLAIMS):
         _exp, _tb, mode, _staged = da.FAMILIES[family]
         check(f"claimed family {family} resolves in FAMILIES", len(da.FAMILIES[family]) == 4)
-        check(f"claimed family {family} mode parses",
-              da.parse_mode(mode)[0] in ("direct", "snm"))
+        check(f"claimed family {family} supports deterministic grading", mode[0] in ("direct", "snm"))
 
     saved = stub_pdk()
     try:
@@ -653,7 +652,7 @@ def test_mint_claimed_families():
                       (exp / "netlist-snapshots" / f"{rid}.spice").read_bytes()
                       == _tb_composed(family))
                 log = (exp / "corners" / rid / "tt_25c_3.30v.log").read_text()
-                kind, _datafile, label = da.parse_mode(da.FAMILIES[family][2])
+                kind, _datafile, label = da.FAMILIES[family][2]
                 if kind == "snm":
                     # deterministic stub curve -> deterministic extractor RESULT
                     check(f"{family} corner log carries the extractor RESULT",
@@ -676,7 +675,7 @@ def test_missing_snm_sweep_in_grade_and_log():
                 req = da.build_request(family, ud)
                 reduced = _graded(family, req, {}, open_corners=(cid,))
                 corner = next(c for c in reduced["corners"] if c["id"] == cid)
-                _, datafile, label = da.parse_mode(da.FAMILIES[family][2])
+                _, datafile, label = da.FAMILIES[family][2]
                 diagnostic = f"RESULT-ERROR: {label} -- expected data file {datafile} not produced"
                 check(f"{family} missing sweep explains OPEN grade",
                       corner["status"] == "OPEN" and corner["reasons"] == [diagnostic], str(corner))

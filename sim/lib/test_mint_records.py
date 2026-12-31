@@ -83,7 +83,7 @@ def stub_mc_request(tmp: Path, key: str | None = "stub_v",
         "engine": "ngspice", "decks": [], "options": {},
         "x_gf180_sram_adapter": {
             "campaign": "monte-carlo", "family": family,
-            "mode": deck_adapter.format_mc_mode(*deck_adapter.mc_mode(family)),
+            "mode": deck_adapter.format_mode(*deck_adapter.mc_mode(family)),
             "key": deck_adapter.MC_KEYS[family],
             "testbench": f"{family}/testbench/tb.spice",
             "testbench_sha256": "a" * 64, "composed_deck_sha256": "b" * 64,

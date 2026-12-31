@@ -62,7 +62,14 @@ def test_corner_inc_shape():
 
 
 def test_build_all_families():
-    for family, (exp_dir, tb, mode, staged) in da.FAMILIES.items():
+    snm_modes = {
+        "read-snm": "snm:read_snm_sweep.txt:read_snm",
+        "hold-snm": "snm:hold_snm_sweep.txt:hold_snm",
+    }
+    listing = []
+    for family, (exp_dir, tb, (_kind, datafile, _label), staged) in sorted(da.FAMILIES.items()):
+        expected_mode = snm_modes.get(family, "direct")
+        listing.append(f"{family}\t{exp_dir}/testbench/{tb}\t{expected_mode}\t{','.join(staged)}\n")
         with tempfile.TemporaryDirectory() as td:
             req = da.build_request(family, td)
             check(f"{family} unit count", len(req["decks"]) == 27)
@@ -71,6 +78,7 @@ def test_build_all_families():
                 check(f"{family} no corner field {bad}", bad not in req)
             src = (REPO / exp_dir / "testbench" / tb).read_bytes()
             meta = req["x_gf180_sram_adapter"]
+            check(f"{family} request mode", meta["mode"] == expected_mode, repr(meta["mode"]))
             check(f"{family} source sha", meta["testbench_sha256"] == hashlib.sha256(src).hexdigest())
             for d in req["decks"]:
                 unit = Path(td) / "units" / d["id"]
@@ -83,9 +91,10 @@ def test_build_all_families():
                         check(f"{family} {d['id']} staged {rel}", (unit / rel).is_file())
             first = Path(td) / "units" / da.corner_ids()[0] / tb
             check(f"{family} deck hash", meta["composed_deck_sha256"] == hashlib.sha256(first.read_bytes()).hexdigest())
-            kind, datafile, _ = da.parse_mode(mode)
             has_outputs = all(d.get("outputs") == [datafile] for d in req["decks"]) if datafile else all("outputs" not in d for d in req["decks"])
             check(f"{family} outputs", has_outputs)
+    rc, stdout, stderr = _cli("families")
+    check("families listing", rc == 0 and stdout == "".join(listing), stdout + stderr)
 
 
 LEGACY_FAMILIES = ("read-snm", "hold-snm", "write-margin", "read-access", "write-access")
@@ -173,7 +182,7 @@ def test_pex_family_staging():
     token_re = __import__("re").compile(r"\.include '\./([^']+)'")
     for family in PEX_FAMILIES:
         exp_dir, tb, mode, staged = da.FAMILIES[family]
-        check(f"{family} direct mode", mode == "direct", mode)
+        check(f"{family} direct mode", mode == ("direct", None, None), repr(mode))
         with tempfile.TemporaryDirectory() as td:
             req = da.build_request(family, td)
             meta = req["x_gf180_sram_adapter"]
@@ -547,7 +556,7 @@ def _stub_report(family, outdir, *, drop=(), keep=None, dup=None, timeouts=(), s
     `deck_sha256=_OMIT` omits the key from every unit entirely (the
     key-absent shape of #347); any other value, including None, is written.
     """
-    kind, datafile, label = da.parse_mode(da.FAMILIES[family][2])
+    kind, datafile, label = da.FAMILIES[family][2]
     units = []
     for cid in da.corner_ids():
         if cid in drop or (keep is not None and cid not in keep):
@@ -598,6 +607,7 @@ def test_parse_results():
 def test_reducer_direct():
     with tempfile.TemporaryDirectory() as td:
         r = da.reduce_report("write-margin", _stub_report("write-margin", td))
+        check("direct reduction mode", r["mode"] == "direct", repr(r["mode"]))
         check("direct recorded", r["overall"] == "recorded", json.dumps(r["coverage_errors"]))
         check("direct shape", all(set(c["results"]) == {"write-margin_stub_s".replace("write-margin", "write-margin")} for c in r["corners"]))
         line = "RESULT: write-margin_stub_s = 1.5e-09\n"  # group(0) keeps the trailing newline the regex's \s* consumed
@@ -641,6 +651,7 @@ def test_reducer_direct():
 def test_reducer_snm():
     with tempfile.TemporaryDirectory() as td:
         r = da.reduce_report("read-snm", _stub_report("read-snm", td))
+        check("single-sweep reduction mode", r["mode"] == "snm:read_snm_sweep.txt:read_snm", repr(r["mode"]))
         check("snm recorded", r["overall"] == "recorded", json.dumps(r["corners"][0]))
         keys = set(r["corners"][0]["results"]) if r["corners"] else set()
         check("snm result shape", keys == {"read_snm_lobe_low_v", "read_snm_lobe_high_v", "read_snm_v"}, str(keys))
@@ -853,13 +864,13 @@ def test_mc_mode_derived_from_family():
     """The MC mode is derived from FAMILIES, never declared a second time:
     MC_KEYS keeps the explicit membership and measurement keys, and mc_mode
     names the shared testbench's own output file and result label as the
-    parsed `(kind, datafile, label)` every MC caller consumes, so a renamed
+    `(kind, datafile, label)` every MC caller consumes, so a renamed
     sweep file in the family configuration reaches the MC request's declared
     outputs and the reducer's data path with it. The mode string a request
     or a reduction records is formatted from that same triple, so the
     committed JSON strings are unchanged."""
     pinned = {
-        # family: (parsed mode, recorded mode string, default key)
+        # family: (mode fields, recorded mode string, default key)
         "read-snm": (("snm-pair", "read_snm_sweep.txt", "read_snm"), "snm-pair:read_snm_sweep.txt:read_snm", "read_snm_v"),
         "hold-snm": (("snm-pair", "hold_snm_sweep.txt", "hold_snm"), "snm-pair:hold_snm_sweep.txt:hold_snm", "hold_snm_v"),
         "write-margin": (("direct", None, None), "direct", "write_trip_voltage_v"),
@@ -871,15 +882,15 @@ def test_mc_mode_derived_from_family():
     for family, (mode, mode_string, key) in pinned.items():
         check(f"{family} MC_KEYS pinned value", da.MC_KEYS[family] == key, repr(da.MC_KEYS[family]))
         check(f"{family} mc_mode pinned value", da.mc_mode(family) == mode, repr(da.mc_mode(family)))
-        check(f"{family} recorded mode string", da.format_mc_mode(*mode) == mode_string, mode_string)
-        kind, datafile, label = da.parse_mode(da.FAMILIES[family][2])
+        check(f"{family} recorded mode string", da.format_mode(*mode) == mode_string, mode_string)
+        kind, datafile, label = da.FAMILIES[family][2]
         check(f"{family} mc output file and label are the family's own",
               mode[1:] == (datafile, label), f"{mode[1:]} != {(datafile, label)}")
         check(f"{family} mc kind", mode[0] == {"direct": "direct", "snm": "snm-pair"}[kind], mode[0])
     with tempfile.TemporaryDirectory() as bd:
         base = _mc_build("read-snm", bd)["x_gf180_sram_adapter"]["units"]
     saved = da.FAMILIES["read-snm"]
-    da.FAMILIES["read-snm"] = (saved[0], saved[1], "snm:renamed_sweep.txt:read_snm", saved[3])
+    da.FAMILIES["read-snm"] = (saved[0], saved[1], ("snm", "renamed_sweep.txt", "read_snm"), saved[3])
     try:
         check("renamed sweep file reaches the mc mode",
               da.mc_mode("read-snm") == ("snm-pair", "renamed_sweep.txt", "read_snm"),
@@ -915,7 +926,7 @@ def test_mc_mode_derived_from_family():
 
 
 def test_mc_mode_contract():
-    """The MC path keeps one representation of a mode: the parsed `(kind,
+    """The MC path keeps one representation of a mode: the `(kind,
     datafile, label)` mc_mode derives, passed straight to planning, staging
     and reduction. Its kind is always one of run_mc_campaign.py's two modes
     -- `direct`, or the two-instance `snm-pair` for every SNM family: one
@@ -926,13 +937,11 @@ def test_mc_mode_contract():
     keeps its own single-sweep path."""
     check("mc kinds are exactly direct and snm-pair",
           {da.mc_mode(f)[0] for f in da.MC_KEYS} == {"direct", "snm-pair"})
-    check("deterministic single-sweep mode still parses",
-          da.parse_mode("snm:read_snm_sweep.txt:read_snm") == ("snm", "read_snm_sweep.txt", "read_snm"))
     for family in da.MC_KEYS:
         with tempfile.TemporaryDirectory() as bd, tempfile.TemporaryDirectory() as rd:
             req = _mc_build(family, bd)
             r = da.reduce_mc_report(family, req, _mc_stub(family, req, rd), outdir=rd)
-            want = da.format_mc_mode(*da.mc_mode(family))
+            want = da.format_mode(*da.mc_mode(family))
             check(f"{family} request records the formatted mode",
                   req["x_gf180_sram_adapter"]["mode"] == want, req["x_gf180_sram_adapter"]["mode"])
             check(f"{family} reduction records the request's mode", r["mode"] == want, r["mode"])
@@ -1172,7 +1181,7 @@ def test_snm_sweep_grading_shared_with_cli():
     with tempfile.TemporaryDirectory() as td:
         rep = _stub_report("read-snm", td)
         cid = da.corner_ids()[0]
-        _kind, datafile, label = da.parse_mode(da.FAMILIES["read-snm"][2])
+        _kind, datafile, label = da.FAMILIES["read-snm"][2]
         short = write_sweep(Path(td) / cid / datafile, vtc(1.65, 0.15)[:4])
         r = da.reduce_report("read-snm", rep)
         bad = [c for c in r["corners"] if c["id"] == cid][0]
