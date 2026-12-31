@@ -22,8 +22,8 @@ on a four-pin block small enough to read, with no PDK, no klt and no netlist:
 * geometry other than RECT and POLYGON is refused by name, in a PORT and in
   an OBS alike: it is outside what ``klt lef-abstract`` emits, and ignoring
   it would grade an abstract against metal it never read;
-* standalone and combined ``--abstract`` checks each parse the committed LEF
-  once, load the GDS once and measure its antenna areas once;
+* standalone and combined ``--abstract`` checks each open and parse the
+  committed LEF once, load the GDS once and measure its antenna areas once;
 * each signal pin's ``ANTENNAGATEAREA`` and ``ANTENNADIFFAREA`` equal the
   areas ``views/antenna.py`` measures on the GDS (issue #1059): a missing
   statement, one the GDS does not back, a value off by 0.01 um^2, a
@@ -605,12 +605,6 @@ class CheckLef(unittest.TestCase):
 
     # -- the bare klt abstract compared with the LEF (issue #1723) -----------
 
-    def abstract_diff(self, bare: str, committed: bytes, areas=ANTENNA_AREAS) -> list[str]:
-        abstract, lef = self.dir / "bare.lef", self.dir / "committed.lef"
-        abstract.write_text(bare)
-        lef.write_bytes(committed)
-        return check_lef.abstract_diff(abstract, lef, areas)
-
     @staticmethod
     def bare(text: str) -> str:
         return "".join(l for l in text.splitlines(keepends=True) if "ANTENNA" not in l)
@@ -629,8 +623,8 @@ class CheckLef(unittest.TestCase):
 
     def test_annotated_abstract_equal_to_the_lef_has_no_diff(self):
         bare = self.bare(ANTENNA_FULL_LEF)
-        committed = antenna.add_to_lef(bare, ANTENNA_AREAS).encode()
-        self.assertEqual(self.abstract_diff(bare, committed), [])
+        expected = antenna.add_to_lef(bare, ANTENNA_AREAS).encode()
+        self.assertEqual(check_lef.abstract_diff(expected, ANTENNA_FULL_LEF.encode()), [])
 
     def test_regeneration_drift_is_a_readable_diff(self):
         self._write_fixture(ANTENNA_FULL_LEF, ANTENNA_GDS)
@@ -647,14 +641,18 @@ class CheckLef(unittest.TestCase):
         self.assertTrue(any(l.startswith("+") and "SIZE 20.0000" in l for l in diff), diff)
 
     def test_a_line_ending_difference_alone_is_shown(self):
-        bare = self.bare(ANTENNA_FULL_LEF)
-        committed = antenna.add_to_lef(bare, ANTENNA_AREAS).replace("\n", "\r\n")
-        diff = self.abstract_diff(bare, committed.encode())
-        self.assertTrue(any("\\r\\n" in l for l in diff), diff)
+        self._write_fixture(ANTENNA_FULL_LEF.replace("\n", "\r\n"), ANTENNA_GDS)
+        bare = self.dir / "bare.lef"
+        bare.write_text(self.bare(ANTENNA_FULL_LEF))
+        status, output = self.run_cli("--abstract", str(bare))
+        self.assertEqual(status, 1, output)
+        self.assertIn("\\r\\n", output)
 
     def test_an_abstract_that_already_carries_statements_is_refused(self):
-        with self.assertRaisesRegex(check_lef.AntennaError, "already carries an ANTENNA"):
-            self.abstract_diff(ANTENNA_FULL_LEF, ANTENNA_FULL_LEF.encode())
+        self._write_fixture(ANTENNA_FULL_LEF, ANTENNA_GDS)
+        status, output = self.run_cli("--abstract", self.lef)
+        self.assertEqual(status, 1, output)
+        self.assertIn("already carries an ANTENNA", output)
 
     # -- the PASS line the CLI prints ----------------------------------------
 
@@ -671,7 +669,7 @@ class CheckLef(unittest.TestCase):
                                         top=TOP, names=NAMES, directions=DIRECTIONS)
         self.assertIsNone(summary)
 
-    def test_cli_parses_the_lef_and_loads_and_measures_the_gds_once(self):
+    def test_cli_opens_and_parses_the_lef_and_loads_and_measures_the_gds_once(self):
         self._write_fixture(ANTENNA_FULL_LEF, ANTENNA_GDS)
         bare = self.dir / "bare.lef"
         bare.write_text(self.bare(ANTENNA_FULL_LEF))
@@ -685,6 +683,8 @@ class CheckLef(unittest.TestCase):
             with self.subTest(args=args):
                 reads = []
                 with (
+                    patch("builtins.open", wraps=open) as opened,
+                    patch.object(io, "open", opened),
                     patch.object(kdb, "Layout", CountingLayout),
                     patch.object(check_lef, "parse_lef", wraps=check_lef.parse_lef) as parse,
                     patch.object(check_lef, "measure", wraps=check_lef.measure) as measure,
@@ -692,6 +692,8 @@ class CheckLef(unittest.TestCase):
                     status, output = self.run_cli("--controls", *args)
                 self.assertEqual(status, 0, output)
                 self.assertEqual(output.splitlines()[-1], ANTENNA_PASS + "; 3 negative controls reported")
+                paths = [str(call.args[0]) for call in opened.call_args_list]
+                self.assertEqual(paths.count(self.lef), 1)
                 self.assertEqual(reads, [self.gds])
                 parse.assert_called_once_with(ANTENNA_FULL_LEF)
                 measure.assert_called_once()
