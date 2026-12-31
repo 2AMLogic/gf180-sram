@@ -11,8 +11,18 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2026-12-31
+
+- **Issue #1844** (closed): Resolve GDS layers once in the macro pin checker
+- **PR #1857**: Resolve GDS layers once in the macro pin checker
+
 ### 2026-12-30
 
+- **PR #1851**: docs: Guide document maintenance update
+- **Issue #1811** (closed): Stop rereading the Liberty views for every mismatch population
+- **PR #1840**: Reuse each sampling point’s clock pair across mismatch populations
+- **Issue #1827** (closed): Reuse the observer sample index for Monte Carlo readback
+- **PR #1836**: Reuse the observer float index for Monte Carlo readback
 - **Issue #1791** (closed): Stop SNM bisection at floating-point convergence
 - **PR #1810**: perf(sim): stop SNM bisection at floating-point convergence
 - **Issue #1803** (closed): Reuse the binding corner in the signoff aggregate and write-margin footnote
