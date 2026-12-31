@@ -94,6 +94,10 @@ MODEL_SHA256 = {
 }
 
 
+def pinned_open_pdks_revision() -> str:
+    return (HERE.parent / "lib" / "pdk_pin.txt").read_text().strip()
+
+
 @dataclass(frozen=True)
 class WriteCase:
     op: int
@@ -411,7 +415,7 @@ def verify_request(report: dict, deck: str, req: dict, *, batch_only=False) -> d
         raise ValueError(f"{deck}: campaign evidence must come from the batch fleet")
     if env.get("request_identity") != request_identity(req):
         raise ValueError(f"{deck}: missing or mismatched environment.request_identity for the committed request")
-    revision = (HERE.parent / "lib" / "pdk_pin.txt").read_text().strip()
+    revision = pinned_open_pdks_revision()
     if revision not in MODEL_SHA256:
         raise ValueError(f"{deck}: no model digest for pinned open_pdks {revision}")
     model_files = MODEL_SHA256[revision]
