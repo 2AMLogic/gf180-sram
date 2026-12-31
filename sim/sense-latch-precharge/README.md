@@ -70,8 +70,8 @@ equals the access-power deck's, which the record cites.
 Per leg, at `tt` / 3.30 V / 25 C:
 
 - every sampled `Q` word of the smoke stimulus, including the masked write
-  and its readback, decoded using the shared `read_word` function and the
-  exact requested smoke probe names;
+  and its readback, classified bit by bit with the shared `level` function
+  from the exact requested smoke probe names;
 - `q_write` and `q_read`, `INTEG i(vvdd)` over the same edge-to-edge windows
   `sim/access-power` uses (imported from `access_power.py`, never re-typed):
   `q = -INTEG(i(vvdd))`, `E = q x VDD`;

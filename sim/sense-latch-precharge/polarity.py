@@ -32,7 +32,7 @@ not forked), so the baseline leg runs at exactly the operating point the
 functional smoke grades. The measurement set, shared by both legs:
 
 - every sampled `Q` word of the smoke stimulus (`q{b}_op{i}`, decoded by
-  `klt_bench.read_word` from the exact requested names), including the masked
+  `klt_bench.level` from the exact requested names), including the masked
   write and its readback;
 - `q_write` and `q_read`: the access-power bench's own two charge cards,
   `INTEG i(vvdd)` over its edge-to-edge cycle windows
@@ -96,7 +96,6 @@ from klt_bench import (  # noqa: E402
     level,
     measurement_values,
     ops_q_probes,
-    read_word,
     report_label,
     sampled_ops,
 )
@@ -388,23 +387,28 @@ def grade_leg(leg, report):
     missing_bits = []
     words_bad = 0
     for i, expected in sampled_ops(smoke.OPS):
-        probes = [vals.get(f"q{b}_op{i}") for b in range(32)]
-        word, undefined, unmeasured = read_word(probes, vdd)
+        word = 0
         unresolved = []
         word_failures = []
-        for b, v in enumerate(probes):
+        for b in range(32):
+            v = vals.get(f"q{b}_op{i}")
             if v is None:
                 missing_bits.append(f"op{i} b{b} unmeasured")
                 unresolved.append(f"b{b}")
-            elif level(v, vdd) == "mid":
+                continue
+            rail = level(v, vdd)
+            if rail == "mid":
                 word_failures.append(f"op{i} b{b} undefined ({v:.4f} V)")
                 unresolved.append(f"b{b}")
-            elif (word ^ expected) & (1 << b):
+                continue
+            bit = int(rail == "high")
+            word |= bit << b
+            if bit != (expected >> b) & 1:
                 word_failures.append(f"op{i} b{b} wrong ({v:.4f} V)")
         words_bad += bool(word_failures)
         bad_bits.extend(word_failures)
         res["words"][f"op{i}"] = (
-            f"unresolved({_some(unresolved)})" if undefined or unmeasured else f"0x{word:08X}"
+            f"unresolved({_some(unresolved)})" if unresolved else f"0x{word:08X}"
         )
     if bad_bits:
         res["fail"].append(f"words_bad={words_bad}: {_some(bad_bits)}")
