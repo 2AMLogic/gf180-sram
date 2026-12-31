@@ -191,15 +191,11 @@ CAP_CLK_HEAD = ["Corner", "rise, inputs 0", "fall, inputs 0", "rise, inputs 1", 
 CAP_WIRE_HEAD = ["Pin", "bits", "smallest", "largest"]
 
 
-def pulse_result_rows(
-    path: Path, label: str, text: str | None = None
-) -> list[list[str]]:
-    """The per-corner rows of the pulse sweep record at `path` -- the cells of
-    its ``Result`` table, without the header -- each ``[label, high, high map,
-    low, low map]`` as written, backticks included. `label` names the record
-    in every error. A caller that has already loaded the record passes its
-    `text`, and `path` is not opened."""
-    sections = read_sections(path.read_text() if text is None else text, label)
+def pulse_result_rows(text: str, label: str) -> list[list[str]]:
+    """Return the per-corner rows from the sweep text's ``Result`` table.
+    Each row holds the corner, high width and map, and low width and map
+    as written, including backticks. `label` names the record in errors."""
+    sections = read_sections(text, label)
     if PULSE_SECTION not in sections:
         raise RecordError(f"{label}: no {PULSE_SECTION!r} section")
     where = f"{label}: {PULSE_SECTION}"

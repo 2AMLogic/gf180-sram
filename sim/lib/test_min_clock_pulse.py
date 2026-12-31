@@ -866,8 +866,8 @@ class LayoutLoadRecordTest(unittest.TestCase):
     def test_result_table_reads_and_matches_the_stand_in_record(self):
         from record_markdown import PULSE_RECORD, pulse_result_rows
 
-        layout = pulse_result_rows(self.record(), "layout")
-        standin = pulse_result_rows(REPO / PULSE_RECORD, "stand-in")
+        layout = pulse_result_rows(self.record().read_text(), "layout")
+        standin = pulse_result_rows((REPO / PULSE_RECORD).read_text(), "stand-in")
         self.assertEqual(len(layout), 27)
         self.assertEqual([r[0] for r in layout], [r[0] for r in standin])
         self.assertEqual(layout, standin)  # no row moved between the two loads at the 2 ns grid

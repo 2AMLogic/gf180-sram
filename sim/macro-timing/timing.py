@@ -1427,7 +1427,7 @@ def pulse_width_table(path: str | Path = PULSE_RECORD) -> list[str]:
 
     corner_of = {report_label(p, v, t): corner_id(p, t, v) for p, t, v in corners()}
     rows = {}
-    for label, hi, hmap, lo, lmap in pulse_result_rows(Path(path), str(path)):
+    for label, hi, hmap, lo, lmap in pulse_result_rows(Path(path).read_text(), str(path)):
         m = _PULSE_CODE_CELL.fullmatch(label)
         if not m:
             raise RecordError(f"{path}: pulse corner cell is not a quoted label: {label!r}")
