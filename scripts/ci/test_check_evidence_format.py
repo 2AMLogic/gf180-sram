@@ -833,6 +833,22 @@ class FilesTableCoverageTest(unittest.TestCase):
             )
             self.assertFalse(cef.is_receipt_doc(readme), f"{readme} must be out of scope")
 
+    def test_collector_free_walk_keeps_errors_and_empty_set_still_warns(self):
+        # A non-receipt collects no header positions but still resolves its
+        # rows; a receipt that gates nothing has an empty set, not None.
+        table = "| File | What |\n|---|---|\n| `gone.log` | x |\n"
+        docs = [
+            cef.LoadedDoc("sim/x/README.md", f"## Files in `run/`\n\n{table}", None),
+            cef.LoadedDoc("sim/deck-parity/r.md", f"## Other\n\n{table}", None),
+        ]
+        errors: list[str] = []
+        warnings: list[str] = []
+        cef.check_receipt_files_tables(docs, set(), errors, warnings)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("sim/x/README.md", errors[0])
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("sim/deck-parity/r.md", warnings[0])
+
     def test_live_receipts_emit_no_warnings(self):
         # Only the warnings are under test: the stand-in file list resolves
         # nothing, so the errors it produces are not asserted.
