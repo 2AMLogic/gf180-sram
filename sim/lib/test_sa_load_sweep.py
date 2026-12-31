@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from collections import Counter
 from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -307,6 +308,15 @@ class LoadSweepTest(unittest.TestCase):
             root = Path(scratch)
             fabricate_run(EVIDENCE, root / "stage", root / "out")
             kept = root / "kept"
+            expected_hashes = Counter()
+            for inc in (root / "out").glob("*/*/corner.inc"):
+                canonical = inc.read_bytes()
+                expected_hashes[canonical] += 1
+                if inc.parents[1].name == "mirrored":
+                    expanded = canonical.replace(b"$PDK_ROOT/", b"/opt/pdk/")
+                    self.assertNotEqual(expanded, canonical)
+                    inc.write_bytes(expanded)
+                    expected_hashes[expanded] += 1
             read_log = sweep.da._read_log
             streamed = []
 
@@ -327,12 +337,14 @@ class LoadSweepTest(unittest.TestCase):
                 if not repeat:
                     return data
                 # Same canonical digest, different executed bytes.
-                moved = data.replace(b"$PDK_ROOT/", b"/opt/pdk/")
+                canonical = data.replace(b"/opt/pdk/", b"$PDK_ROOT/")
+                moved = canonical.replace(b"$PDK_ROOT/", b"/moved/pdk/")
                 self.assertNotEqual(moved, data)
-                self.assertEqual(sweep.tc._as_requested(moved), data)
+                self.assertEqual(sweep.tc._as_requested(moved), canonical)
                 return moved
 
             with (
+                mock.patch.object(hashlib, "sha256", wraps=hashlib.sha256) as hashes,
                 mock.patch.object(
                     Path,
                     "read_bytes",
@@ -352,6 +364,10 @@ class LoadSweepTest(unittest.TestCase):
                 ) as decisions,
             ):
                 rows = sweep.collect(root / "stage", root / "out", kept)
+            # Hash each executed include once, plus its portable form if it changed.
+            hashed = Counter(call.args[0] for call in hashes.call_args_list if call.args)
+            for data, count in expected_hashes.items():
+                self.assertEqual(hashed[data], count, data)
             # One stream read per unit: graded, sampled and archived together.
             self.assertEqual(
                 streamed,
@@ -386,8 +402,7 @@ class LoadSweepTest(unittest.TestCase):
             self.assertEqual(table, (EVIDENCE / "samples.tsv").read_text())
             self.assertEqual((kept / "samples.tsv").read_text(), table)
             self.assertEqual(list(sweep.replay(kept)), rows)
-            # The staged include names $PDK_ROOT, so this run cannot carry
-            # the original's versioned path; the revision is unverified here.
+            # Neither fixture path carries the original's PDK revision.
             shared = json.loads((kept / "inputs.json").read_text())
             original = json.loads((EVIDENCE / "inputs.json").read_text())
             self.assertEqual(shared["sha256"], original["sha256"])
@@ -400,8 +415,7 @@ class LoadSweepTest(unittest.TestCase):
                     (EVIDENCE / arm / "report.json").read_bytes(),
                     msg=arm,
                 )
-                # The staged include carries $PDK_ROOT, so the executed hash
-                # equals the canonical one here; everything else is the same.
+                # Only the executed hash can differ from the retained log.
                 original, collected = (
                     log_rows(folder, arm, sweep.NOMINAL) for folder in (EVIDENCE, kept)
                 )
@@ -417,6 +431,34 @@ class LoadSweepTest(unittest.TestCase):
             # Evidence is append-only: an existing directory is refused.
             with self.assertRaisesRegex(ValueError, "already exists"):
                 sweep.collect(root / "stage", root / "out", kept)
+
+    def test_collect_refuses_a_pin_matching_only_the_expanded_include(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            stage, output, kept = root / "stage", root / "out", root / "kept"
+            fabricate_run(EVIDENCE, stage, output)
+            request_file = stage / "shipped/shipped.json"
+            request = json.loads(request_file.read_text())
+            unit = request["x_gf180_sram_adapter"]["units"][0]
+            base = output / "shipped"
+            inc = base / unit["id"] / "corner.inc"
+            expanded = inc.read_bytes().replace(b"$PDK_ROOT/", b"/opt/pdk/")
+            inc.write_bytes(expanded)
+            unit["corner_inc_sha256"] = hashlib.sha256(expanded).hexdigest()
+            request_file.write_text(json.dumps(request))
+
+            report = json.loads((base / "report.json").read_text())
+            with mock.patch.object(
+                sweep.tc, "_as_requested", wraps=sweep.tc._as_requested
+            ) as normalize:
+                result = sweep.tc.reduce_report(
+                    sweep.FAMILY, request, report, outdir=base
+                )
+            self.assertEqual(result["overall"], "recorded")
+            normalize.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "executed corner.inc differs"):
+                sweep.collect(stage, output, kept)
+            self.assertFalse(kept.exists())
 
     def test_collect_refuses_mixed_corner_grids_without_writing_evidence(self):
         with TemporaryDirectory() as scratch:

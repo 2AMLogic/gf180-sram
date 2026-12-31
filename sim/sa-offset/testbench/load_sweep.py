@@ -339,17 +339,15 @@ def collect(stage, output, evidence):
         logs = {}
         for m in meta["units"]:
             unit = reading.units[m["id"]]
-            executed = unit.corner_inc
-            canonical = hashlib.sha256(tc._as_requested(executed)).hexdigest()
-            if canonical != m["corner_inc_sha256"]:
+            if unit.canonical_corner_inc_sha256 != m["corner_inc_sha256"]:
                 raise ValueError(f"{arm} {m['id']}: executed corner.inc differs")
             logs.setdefault(m["corner_id"], []).append(
                 {
                     "id": m["id"],
                     "corner": m["corner_id"],
                     "imposed_V": m["stimulus_text"],
-                    "corner_inc_sha256": hashlib.sha256(executed).hexdigest(),
-                    "canonical_corner_inc_sha256": canonical,
+                    "corner_inc_sha256": unit.corner_inc_sha256,
+                    "canonical_corner_inc_sha256": unit.canonical_corner_inc_sha256,
                     "deck_sha256": meta["composed_deck_sha256"],
                     "results": [
                         line
