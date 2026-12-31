@@ -322,7 +322,7 @@ def measure(gds: str, top_name: str = TOP) -> dict:
             cleared += region_of
             keep_outs.append(name)
         pdk_area = (frame - cleared).area()
-        covered = (drawn | dummy).area()
+        covered = drawn.area() if dummy.is_empty() else (drawn | dummy).area()
         layers.append({
             "name": spec.name,
             "drawn": lp(spec.drawn),
