@@ -626,21 +626,32 @@ def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
     return [f"{cid}: states the CLK pair {shown_pair}, which no record shows passing together"]
 
 
-def repeated_attributes(g: Group, above: str = "") -> list[str]:
-    """``{path} repeats {attribute}`` for every attribute `g` states more than
-    once, then the same for each subgroup in file order: `path` is the groups
-    from the library down through `above` to `g`. A simple and a complex
-    attribute of one name collide, but the library's ``voltage_map`` calls
-    are keyed by the supply each maps, so VDD and VSS coexist."""
-    path = f"{above} / {shown_group(g)}" if above else shown_group(g)
-    counts = Counter(key for key, _ in g.attrs)
-    for key, args in g.calls:
-        if g.name == "library" and key == "voltage_map":
-            key = f"voltage_map ({args[0]})" if args else "voltage_map ()"
-        counts[key] += 1
-    out = [f"{path} repeats {key}" for key, count in counts.items() if count > 1]
-    for sub in g.groups:
-        out += repeated_attributes(sub, path)
+def repeated_attributes(root: Group) -> list[str]:
+    """Report repeated attributes with their group path, visiting each group
+    before its children in file order. Simple and complex attributes of one
+    name collide. Library ``voltage_map`` calls are keyed by supply."""
+    stack: list[Group] = []
+    out: list[str] = []
+
+    def visit(g: Group) -> None:
+        stack.append(g)
+        counts = Counter(key for key, _ in g.attrs)
+        for key, args in g.calls:
+            if g.name == "library" and key == "voltage_map":
+                key = f"voltage_map ({args[0]})" if args else "voltage_map ()"
+            counts[key] += 1
+
+        path = None
+        for key, count in counts.items():
+            if count > 1:
+                if path is None:
+                    path = " / ".join(map(shown_group, stack))
+                out.append(f"{path} repeats {key}")
+        for sub in g.groups:
+            visit(sub)
+        stack.pop()
+
+    visit(root)
     return out
 
 
