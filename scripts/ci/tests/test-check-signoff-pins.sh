@@ -17,8 +17,8 @@
 #   - restoring the original bytes returns the gate to success after each
 #     case,
 #   - a malformed or missing wrapper and usage errors exit 2, never 0,
-#   - each wrapper is parsed by exactly one jq run, and incomplete member
-#     output or a failing jq exits 2 (issue #1520).
+#   - each wrapper is parsed once and fully validated before hashing,
+#   - a filename containing a tab and a newline hashes normally.
 #
 # The fixture lives under TMPDIR (default /tmp) and is removed on exit.
 # The gate takes the tree to check as its optional
@@ -126,7 +126,7 @@ drift() {
 }
 
 echo "=== 1. clean-ref pass: this repo's tree (no explicit root argument) ==="
-if (cd "$REPO_ROOT" && "$GATE" >"$OUT" 2>&1); then
+if (cd "$SCRATCH" && "$GATE" >"$OUT" 2>&1); then
     pass "gate is green on the current repo tree"
 else
     fail "gate is not green on the current repo tree:"
@@ -218,34 +218,67 @@ cp "$SCRATCH/two-documents" "$FX/design/design.signoff.json"
 run_gate "wrapper holding two JSON documents exits 2 and is named" "$FX" 2 \
     "malformed wrapper" "design/design.signoff.json"
 
-echo "=== 8b. one parse per wrapper; incomplete jq output dies (exit 2) ==="
-new_fixture
-# A jq shim on PATH that logs each run and can damage the gate's input.
-mkdir -p "$SCRATCH/bin"
-cat >"$SCRATCH/bin/jq" <<'STUB'
-#!/usr/bin/env bash
-echo run >>"$JQ_STUB_LOG"
-case "$JQ_STUB_MODE" in
-    pass) exec "$REAL_JQ" "$@" ;;
-    truncate) "$REAL_JQ" "$@" | head -c -2 ;;
-    fail) "$REAL_JQ" "$@"; exit 5 ;;
-esac
-STUB
-chmod +x "$SCRATCH/bin/jq"
-REAL_JQ="$(command -v jq)"
-export REAL_JQ JQ_STUB_LOG="$SCRATCH/jq-runs"
-: >"$JQ_STUB_LOG"
-JQ_STUB_MODE=pass PATH="$SCRATCH/bin:$PATH" run_gate "gate passes through the jq shim" "$FX" 0
-runs="$(wc -l <"$JQ_STUB_LOG")"
-if (( runs == ${#WRAPPERS[@]} )); then
-    pass "each wrapper is parsed exactly once"
-else
-    fail "expected ${#WRAPPERS[@]} jq runs, got $runs"
+echo "=== 8b. whole-wrapper validation precedes hashing ==="
+printf '%s\n' '{"provenance":{"input":{"paths":[]}}}' >"$FX/design/design.signoff.json"
+run_gate "an empty member array exits 2" "$FX" 2 "malformed wrapper" "design/design.signoff.json"
+cat >"$FX/design/design.signoff.json" <<'JSON'
+{"provenance":{"input":{"paths":[{"path":"absent","content_hash":"unused"},{"path":"bad"}]}}}
+JSON
+run_gate "malformed final member exits 2 and names the wrapper" "$FX" 2 \
+    "malformed wrapper" "design/design.signoff.json"
+if grep -qF "MISSING: absent" "$OUT"; then
+    fail "gate checked a member before validating the whole wrapper"
 fi
-JQ_STUB_MODE=truncate PATH="$SCRATCH/bin:$PATH" run_gate "truncated member output exits 2" "$FX" 2 \
-    "partial enumeration" "repo-hygiene.signoff.json"
-JQ_STUB_MODE=fail PATH="$SCRATCH/bin:$PATH" run_gate "jq failing after complete output exits 2" "$FX" 2 \
-    "jq failed while reading repo-hygiene.signoff.json"
+
+# Python's default JSON decoder accepts non-standard constants even in an
+# otherwise well-formed wrapper.
+sed '1s/{/{"invalid":NaN,/' "$REPO_ROOT/design/design.signoff.json" >"$FX/design/design.signoff.json"
+run_gate "invalid JSON next to valid pins exits 2" "$FX" 2 "malformed wrapper" "design/design.signoff.json"
+
+cat >"$FX/design/design.signoff.json" <<'JSON'
+{"provenance":{"input":{"paths":[{"path":"\ud800","content_hash":"unused"}]}}}
+JSON
+run_gate "a lone surrogate in a member path exits 2" "$FX" 2 "malformed wrapper" "design/design.signoff.json"
+
+echo "=== 8c. one parse per wrapper and a wrapper read error ==="
+new_fixture
+# Instrument the system JSON reader only for these gate invocations.
+mkdir "$SCRATCH/probe"
+cat >"$SCRATCH/probe/sitecustomize.py" <<'PY'
+import json
+import os
+
+load = json.load
+
+def traced_load(source, *args, **kwargs):
+    wrapper = os.path.relpath(source.name)
+    with open(os.environ["PARSE_LOG"], "a") as log:
+        print(wrapper, file=log)
+    if wrapper == os.environ.get("FAIL_READ"):
+        raise OSError("injected wrapper read failure")
+    return load(source, *args, **kwargs)
+
+json.load = traced_load
+PY
+export PARSE_LOG="$SCRATCH/parses"
+PYTHONPATH="$SCRATCH/probe" run_gate "gate passes with JSON reads traced" "$FX" 0
+if diff -u <(printf '%s\n' "${WRAPPERS[@]}") "$PARSE_LOG"; then
+    pass "each wrapper is parsed exactly once in order"
+else
+    fail "unexpected wrapper parses"
+fi
+FAIL_READ=design/design.signoff.json PYTHONPATH="$SCRATCH/probe" \
+    run_gate "wrapper read error exits 2" "$FX" 2 "injected wrapper read failure" "design/design.signoff.json"
+
+echo "=== 8d. tab and newline in a member path ==="
+wrapper="${WRAPPERS[0]}"
+original=""
+member_of "$wrapper" 0 original
+odd_path=$'tab\tand\nnewline'
+mv -- "$FX/$original" "$FX/$odd_path"
+jq --arg path "$odd_path" '.provenance.input.paths[0].path = $path' "$FX/$wrapper" >"$SCRATCH/renamed.json"
+cp "$SCRATCH/renamed.json" "$FX/$wrapper"
+run_gate "the pin matches the file with a tab and newline in its name" "$FX" 0
 
 echo "=== 9. usage / root errors ==="
 new_fixture
