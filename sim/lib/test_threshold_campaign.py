@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -337,8 +338,13 @@ def _level(result, cid, kind, li):
 def test_reduce_recorded():
     with tempfile.TemporaryDirectory() as td:
         req = _build(td)
-        rep = _stub(req, Path(td) / "out")
-        res = tc.reduce_report("sa-offset", req, rep, outdir=Path(td) / "out")
+        out = Path(td) / "out"
+        rep = _stub(req, out)
+        with patch.object(da, "unit_stream_relpath", wraps=da.unit_stream_relpath) as resolve:
+            res = tc.reduce_report("sa-offset", req, rep, outdir=out)
+        check("resolve each unit's streams once", resolve.call_args_list == [
+            call(unit, unit["id"], stream, base=out) for unit in rep["units"] for stream in ("stdout", "stderr")
+        ])
         check(
             "recorded",
             res["overall"] == "recorded",
@@ -552,7 +558,8 @@ def test_report_bound_to_request():
             seed=20261221,
         )
         for name, other in (("seed", other_seed), ("stimulus", shifted)):
-            res = tc.reduce_report("sa-offset", other, rep, outdir=out)
+            with patch.object(da, "_read_log", side_effect=AssertionError("log read with mismatched inputs")):
+                res = tc.reduce_report("sa-offset", other, rep, outdir=out)
             check(
                 f"other {name} => OPEN",
                 res["overall"] == "OPEN" and any("do not match the request" in e for e in res["coverage_errors"]),

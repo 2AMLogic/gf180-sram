@@ -288,10 +288,10 @@ class LoadSweepTest(unittest.TestCase):
             read_log = sweep.da._read_log
             streamed = []
 
-            def changes_on_repeat(base, unit, uid):
-                repeat = (base, uid) in streamed
-                streamed.append((base, uid))
-                return "" if repeat else read_log(base, unit, uid)
+            def changes_on_repeat(paths):
+                repeat = paths in streamed
+                streamed.append(paths)
+                return "" if repeat else read_log(paths)
 
             read_bytes = Path.read_bytes
             included = []
@@ -334,7 +334,7 @@ class LoadSweepTest(unittest.TestCase):
             self.assertEqual(
                 streamed,
                 [
-                    (root / "out" / arm, m["id"])
+                    [root / "out" / arm / m["id"] / name for name in ("stdout.bin", "stderr.bin")]
                     for arm in sweep.ARMS
                     for m in sweep.manifest(["tt:25:3.30"])
                 ],

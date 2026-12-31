@@ -586,7 +586,8 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
             entry["errors"] += reasons
             infra += [{"id": uid, "reason": r} for r in reasons]
         else:
-            run_dir = da._unit_stream_paths(base, unit, uid)[0].parent
+            stream_paths = da._unit_stream_paths(base, unit, uid)
+            run_dir = stream_paths[0].parent
             expected_inc = pulsed_inc or expected_corner_inc(uid)
             input_errors, _ = tc.staged_input_errors(run_dir, meta, da._sha256(expected_inc.encode("utf-8")),
                                                      shard_prefixes.get(uid, init_prefix))
@@ -594,7 +595,7 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
                 entry["errors"] += input_errors
                 unbound.append(f"{uid} ({'; '.join(input_errors)})")
             else:
-                values, result_errors = da.parse_results(da._read_log(base, unit, uid))
+                values, result_errors = da.parse_results(da._read_log(stream_paths))
                 result_errors = [e.strip() for e in result_errors]
                 entry["values"] = values
                 entry["errors"] += result_errors

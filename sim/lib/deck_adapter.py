@@ -546,13 +546,10 @@ def _unit_stream_paths(base, unit, uid):
     return [base / unit_stream_relpath(unit, uid, stream, base=base) for stream in ("stdout", "stderr")]
 
 
-def _read_log(base, unit, uid):
-    """A unit's captured stdout+stderr text: each `_unit_stream_paths`
-    location that is a file, opened and decoded -- the same rule the
-    record minter reads by -- with a stream that is not a file
-    contributing nothing."""
+def _read_log(stream_paths):
+    """Read existing files from the validated stdout/stderr pair in order."""
     log = ""
-    for p in _unit_stream_paths(base, unit, uid):
+    for p in stream_paths:
         if p.is_file():
             log += p.read_bytes().decode("utf-8", errors="replace")
     return log
@@ -629,7 +626,7 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
             graded.append({"id": cid, "status": "OPEN", "reasons": ["no unit in report"], "results": {}, "result_lines": []})
             continue
         reasons = _unit_infra_reasons(unit)
-        log = _read_log(base, unit, cid)
+        log = _read_log(_unit_stream_paths(base, unit, cid))
         if kind == "snm":
             log += corner_snm_lines(base, cid, datafile, label)
         errors = RESULT_ERROR_RE.findall(log)
@@ -881,11 +878,8 @@ def reduce_mc_report(family, request, report, *, outdir=None):
         if unit is None:
             return "", None, ["no unit in report"]
         reasons = _unit_infra_reasons(unit)
-        if read_log:
-            text = _read_log(base, unit, uid)
-        else:
-            _unit_stream_paths(base, unit, uid)
-            text = ""
+        stream_paths = _unit_stream_paths(base, unit, uid)
+        text = _read_log(stream_paths) if read_log else ""
         return text, (base / uid / datafile if datafile else None), reasons
 
     # Index manifest units by (corner, kind), sample index, then side.

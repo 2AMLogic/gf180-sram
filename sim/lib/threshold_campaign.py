@@ -487,14 +487,15 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
             draw["error"] = "; ".join(reasons)
             infra.extend({"id": m["id"], "reason": reason} for reason in reasons)
         else:
-            run_dir = da._unit_stream_paths(base, unit, m["id"])[0].parent
+            stream_paths = da._unit_stream_paths(base, unit, m["id"])
+            run_dir = stream_paths[0].parent
             errors, pdk, corner_inc = check_unit_inputs(run_dir, meta, m, shard_prefixes.get(m["id"], init_prefix))
             if errors:
                 draw["error"] = "; ".join(errors)
                 unbound.append(f"{m['id']} ({draw['error']})")
             else:
                 pdks.add(pdk)
-                log = da._read_log(base, unit, m["id"])
+                log = da._read_log(stream_paths)
                 draw["outcome"], draw["error"] = outcome_from_log(log, key)
                 if evidence is not None:
                     evidence[m["id"]] = UnitEvidence(log, corner_inc, draw["outcome"], draw["error"])
