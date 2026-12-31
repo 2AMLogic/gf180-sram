@@ -1155,12 +1155,10 @@ class GradePathTest(unittest.TestCase):
         self.assertEqual((op3[0]["low"], op3[4]["low"], op4[0]["low"], op4[4]["low"]), ("mblb", "mbl", "mbl", "mblb"))
         self.assertLess(op3[0]["at"]["mblb"], 0.5 * 3.3)
         self.assertGreater(op3[0]["at"]["mbl"], 0.5 * 3.3)
-        # a bit outside LATCH_BITS has its q_clk values and no crossing or class
-        self.assertEqual(op3[5]["half"], None)
-        self.assertIsNone(op3[5]["cls"])
+        # a bit outside LATCH_BITS has no half-VDD crossing probe
+        self.assertIsNone(op3[5]["half"])
         self.assertAlmostEqual(op3[4]["half"]["mbl"], T_HALF)
         self.assertIsNone(op3[4]["half"]["mblb"])  # the other side never fell: recorded, not missing
-        self.assertEqual(op3[4]["cls"], "on_time")
 
     def test_latch_differential_at_s_en_is_signed_towards_the_data_and_beside_the_bit_line(self):
         c = corner("tt", 3.3, 25)
@@ -1203,13 +1201,12 @@ class GradePathTest(unittest.TestCase):
         c = corner("tt", 3.3, 25)
         self.half(c, 3, 4, "mbl", after_sen=T_QCLK - T_SEN + 0.3e-9)
         p = grade_read_path(c)
-        self.assertEqual(p["reads"][3]["bits"][4]["cls"], "late")
         self.assertEqual(p["counts"][0], {"on_time": 4, "late": 1, "never": 0, "wrong": 0})
 
     def test_a_crossing_exactly_at_q_clk_is_on_time(self):
         c = corner("tt", 3.3, 25)
-        self.half(c, 3, 4, "mbl", after_sen=T_QCLK - T_SEN)
-        self.assertEqual(grade_read_path(c)["reads"][3]["bits"][4]["cls"], "on_time")
+        set_meas(c, "thalfmbl4_op3", smoke.edge(3) * 1e-9 + T_QCLK)
+        self.assertEqual(grade_read_path(c)["counts"][0]["on_time"], 5)
 
     def test_the_other_side_falling_first_is_wrong(self):
         for low_after in (None, 0.8e-9):
@@ -1221,13 +1218,12 @@ class GradePathTest(unittest.TestCase):
                     self.half(c, 3, 4, "mbl", after_sen=low_after)
                 self.half(c, 3, 4, "mblb", after_sen=0.2e-9)
                 p = grade_read_path(c)
-                self.assertEqual(p["reads"][3]["bits"][4]["cls"], "wrong")
-                self.assertEqual(p["counts"][0]["wrong"], 1)
+                self.assertEqual(p["counts"][0], {"on_time": 4, "late": 0, "never": 0, "wrong": 1})
 
     def test_the_low_side_first_stays_on_time_however_the_other_side_ends(self):
         c = corner("tt", 3.3, 25)
         self.half(c, 3, 4, "mblb", after_sen=1.0e-9)  # the other side falls after q_clk, later than mbl
-        self.assertEqual(grade_read_path(c)["reads"][3]["bits"][4]["cls"], "on_time")
+        self.assertEqual(grade_read_path(c)["counts"][0]["on_time"], 5)
 
     def test_a_half_crossing_before_s_en_is_uncollected(self):
         c = corner("tt", 3.3, 25)
@@ -1235,7 +1231,7 @@ class GradePathTest(unittest.TestCase):
         p = grade_read_path(c)
         self.assertFalse(p["collected"])
         self.assertEqual(p["missing"], 1)
-        self.assertIsNone(p["reads"][3]["bits"][4]["cls"])
+        self.assertEqual(p["counts"][0], {"on_time": 4, "late": 0, "never": 0, "wrong": 0})
         self.assertIsNone(p["reads"][3]["bits"][4]["sen"])
         self.assertEqual(grade({"corners": [c]}, subset=True)[0], 2)
 
