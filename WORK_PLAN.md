@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T17:30:48Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T17:56:46Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -41,12 +41,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#2110**: Import route test modules by their normal Python names
-- **#2116**: Render Monte Carlo control agreement and notes from one comparison
-- **#2124**: Draw macro supply shapes from the rectangles that passed clearance
-- **#2134**: Generate the OpenSTA bench from the ratified signal ports
-- **#2140**: Build the write benches’ shared Q readback request once
-- **#2148**: Drop the test-only numeric key from layout-load smoke verdict rows
+_None._
 
 ## PRs Awaiting Review
 
@@ -58,12 +53,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#2151**: Drop the test-only numeric key from layout-load smoke verdict rows — closes #2148
-- **#2161**: Generate the OpenSTA bench from the ratified signal ports — closes #2134
-- **#2164**: Draw macro supply shapes from the rectangles that passed clearance — closes #2124
-- **#2165**: Build the write benches' shared Q readback request once — closes #2140
-- **#2168**: Render Monte Carlo control agreement and notes from one comparison — closes #2116
-- **#2171**: Import route test modules by their normal Python names — closes #2110
+_None._
 
 ## Proposed
 
@@ -73,7 +63,6 @@ Issues carrying `loom:curated`.
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(curated)* *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(curated)* *(held)*
 - **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners *(curated)*
-- **#2110**: Import route test modules by their normal Python names *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -104,13 +93,7 @@ Issues carrying `loom:curated`.
 - **#2046**: Drop the unused design include path from record minter identity *(hermit)* *(held)*
 - **#2082**: Use one capacitance entry per pin in the Liberty renderer *(hermit)* *(held)*
 - **#2097**: Draw the macro array half without temporary pin labels *(hermit)* *(held)*
-- **#2110**: Import route test modules by their normal Python names *(hermit)*
-- **#2116**: Render Monte Carlo control agreement and notes from one comparison *(hermit)*
-- **#2124**: Draw macro supply shapes from the rectangles that passed clearance *(hermit)*
-- **#2134**: Generate the OpenSTA bench from the ratified signal ports *(hermit)*
-- **#2140**: Build the write benches’ shared Q readback request once *(hermit)*
 - **#2146**: Retire the silent skip for missing derived evidence inputs *(hermit)* *(held)*
-- **#2148**: Drop the test-only numeric key from layout-load smoke verdict rows *(hermit)*
 - **#2160**: Carry threshold draw infrastructure status out of the log parser *(hermit)*
 - **#2172**: Capture the access-time PEX exit status at the command *(hermit)*
 - **#2173**: Consume delivered-write Monte Carlo draw IDs from the existing index *(hermit)*
@@ -123,6 +106,12 @@ Issues carrying `loom:curated`.
 - **#2184**: Use one Poly2 gate-extension rule in periphery placement *(hermit)*
 - **#2185**: Derive worst-case measurement names from the signoff labels *(hermit)*
 - **#2186**: Use one patch point for the Monte Carlo minter’s Git lookup *(hermit)*
+- **#2188**: Use one timestamp and commit for PEX corner evidence *(hermit)*
+- **#2189**: Declare the setup or hold sweep once per Liberty constraint group *(hermit)*
+- **#2190**: Use the published manifest path for artifact summary filenames and links *(hermit)*
+- **#2191**: Handle SNM grading errors in extract without a private forwarding step *(hermit)*
+- **#2192**: Read extracted wordline DUT pin headers in one place *(hermit)*
+- **#2193**: Parse route-check DEF entries without retaining a section of tokens *(hermit)*
 
 ## Epics
 
@@ -136,11 +125,11 @@ _None._
 | Very important | 1 |
 | Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 6 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 6 |
-| Curated | 5 |
+| Approved PRs awaiting merge | 0 |
+| Curated | 4 |
 | Architect / Hermit proposals | 46 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
