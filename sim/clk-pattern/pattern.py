@@ -70,7 +70,6 @@ variant that pair names.
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from collections.abc import Iterator
@@ -94,6 +93,7 @@ from klt_bench import (  # noqa: E402
     refuse_repeated_corners,
     report_label,
     sampled_ops,
+    write_deck_and_request,
 )
 from record_markdown import (  # noqa: E402
     PULSE_RECORD,
@@ -391,12 +391,8 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     for tag in tags(load):
         tm = timing(tag)
         req = request(tag, load, pairs=pairs, tm=tm)
-        deck_path = out_tb / Path(req["netlist"]).name
-        stem = deck_path.name.removeprefix("tb_").removesuffix(".klt.spice")
-        request_path = out_req / f"{stem}.json"
-        deck_path.write_text(body(tag, load, prepared_load=prepared_load, tm=tm))
-        request_path.write_text(json.dumps(req, indent=2) + "\n")
-        written.extend([deck_path, request_path])
+        deck = body(tag, load, prepared_load=prepared_load, tm=tm)
+        written.extend(write_deck_and_request(out_tb, out_req, req, deck))
     return written
 
 

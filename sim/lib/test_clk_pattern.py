@@ -498,7 +498,7 @@ class GraderTest(unittest.TestCase):
             fixture("h04_l04", {"ff/3.300V/-40C": "E"}, load="_blload"),
         ]
         with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read, \
-                patch.object(pattern.json, "loads", wraps=json.loads) as decode:
+                patch.object(pulse.json, "loads", wraps=json.loads) as decode:
             code, out = self.run_cmd("check-klt", reps)
         self.assertEqual(code, 1)
         self.assertIn("RESULT: h04_l04_blload = OPEN over 1 corners", out)
