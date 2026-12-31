@@ -155,7 +155,7 @@ def timing(high: float, low: float) -> dict:
     }
 
 
-def _layout_load() -> PreparedLoad:
+def layout_load() -> PreparedLoad:
     return load_banner_and_standin(
         "layout", layout_caption="* Rows 0, 15 and 41 are populated, with the layout-derived",
     )
@@ -176,7 +176,7 @@ def body(
     if tm is None:
         tm = timing(high, low)
     if prepared_load is None:
-        prepared_load = _layout_load()
+        prepared_load = layout_load()
     load_lines, standin = prepared_load
     banner = [
         "* Write-pulse bench -- klt sim circuit BODY (issue #1006).",
@@ -249,7 +249,7 @@ def request(tag: str, pair: tuple[float, float], corner_labels: list[str], *, tm
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
-    prepared_load = _layout_load()
+    prepared_load = layout_load()
     out_tb.mkdir(parents=True, exist_ok=True)
     out_req.mkdir(parents=True, exist_ok=True)
     (out_tb / DUT_COPY).write_bytes((HERE.parent / "macro-smoke" / "testbench" / DUT_COPY).read_bytes())
