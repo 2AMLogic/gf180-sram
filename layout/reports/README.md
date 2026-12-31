@@ -819,8 +819,8 @@ order:
 1. **Drop, then rewrite the retained fields.** Each `--drop`ped top-level
    field leaves the document *first* -- the 256 × 32 array, 64 × 128 array and
    macro extractions all drop `devices` and `nets`, roughly 18 MB of unabridged
-   extraction JSON for the 256 × 32 array -- so the rewrite never walks and
-   copies a bulk array only to throw it away (issue #651). The generating
+   extraction JSON for the 256 × 32 array -- so the rewrite never walks a
+   bulk array only to throw it away (issue #651). The generating
    checkout's root (`$ROOT`) and the run's scratch directory (`$WORK`) are
    then stripped out of *every string in every field that remains* -- any
    nesting depth, any field, including fields `klt` has not invented yet.
