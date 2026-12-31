@@ -390,20 +390,17 @@ def _check_infra_accounted(request: dict, reduced: dict) -> list[dict]:
     units_by_id = {
         unit["id"]: unit for unit in request["x_gf180_sram_adapter"]["units"]
     }
-    errored_by_sample = {}
+    nc_errored = {}
     for cid, kinds in reduced["batches"].items():
-        for kind, batch in kinds.items():
-            for i, _results, errors in batch["samples"]:
-                errored_by_sample[(cid, kind, i)] = bool(errors)
+        for i, _results, errors in kinds.get("nc", {}).get("samples", []):
+            nc_errored[(cid, i)] = bool(errors)
     unaccounted = []
     for failure in reduced["infra_failures"]:
         unit = units_by_id.get(failure.get("id"))
         if (
             unit is None
             or unit["kind"] != "nc"
-            or not errored_by_sample.get(
-                (unit["corner_id"], unit["kind"], unit["index"])
-            )
+            or not nc_errored.get((unit["corner_id"], unit["index"]))
         ):
             unaccounted.append(failure)
     if unaccounted:
