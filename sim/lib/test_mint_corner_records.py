@@ -882,14 +882,20 @@ def test_mint_source_line_endings():
                 reduced = _graded(SCH_KEY, req, values)
                 exp = root / exp_rel
                 rid = f"20261117-12030{i}-deadbee"
+                source = root / req["x_gf180_sram_adapter"]["testbench"]
                 try:
-                    mcr.mint_record(SCH_KEY, reduced, req, report=reduced["_stub_report"],
-                                    unit_dir=Path(reduced["_stub_report_outdir"]),
-                                    exp_dir=exp, record_id=rid, claim="c",
-                                    repo_root=root, timestamp="2026-11-17T12:03:00Z")
+                    with patch.object(Path, "read_bytes", autospec=True,
+                                      side_effect=Path.read_bytes) as reads:
+                        mcr.mint_record(SCH_KEY, reduced, req, report=reduced["_stub_report"],
+                            unit_dir=Path(reduced["_stub_report_outdir"]),
+                            exp_dir=exp, record_id=rid, claim="c",
+                            repo_root=root, timestamp="2026-11-17T12:03:00Z")
                 except ValueError as ve:
                     check(f"{tag} source mints", False, str(ve))
                     continue
+                n_reads = sum(c.args[0] == source for c in reads.call_args_list)
+                check(f"{tag} same-path source is read once", n_reads == 1,
+                      f"{n_reads} reads of {source}")
                 snap = (exp / "netlist-snapshots" / f"{rid}.spice").read_bytes()
                 check(f"{tag} snapshot is the composed source bytes", snap == composed,
                       f"snapshot != adapter's composed {tag.upper()} deck")
