@@ -226,12 +226,12 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
         errors.append(f"SIZE {m['size'][0]:g} BY {m['size'][1]:g}: differs from the GDS "
                       f"bounding box {bb.width() * dbu:g} BY {bb.height() * dbu:g} um")
 
-    drawn_by_number = {number: kdb.Region() for number in ROUTING.values()}
+    indices_by_number: dict[int, list[int]] = {number: [] for number in ROUTING.values()}
     labels: dict[str, list] = {}
     for li in layout.layer_indexes():
         number = layout.get_info(li).layer
-        if number in drawn_by_number:
-            drawn_by_number[number] += kdb.Region(cell.begin_shapes_rec(li))
+        if number in indices_by_number:
+            indices_by_number[number].append(li)
         for text in kdb.Texts(cell.begin_shapes_rec(li)).each():
             labels.setdefault(text.string, []).append((number, text.x, text.y))
 
@@ -313,7 +313,7 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
 
     shift = kdb.Trans(-bb.left, -bb.bottom)
     for layer, number in ROUTING.items():
-        drawn = drawn_by_number[number]
+        drawn = kdb.Region(kdb.RecursiveShapeIterator(layout, cell, indices_by_number[number]))
         drawn.merge()
         drawn.transform(shift)
         abstract = abstracts[layer]
