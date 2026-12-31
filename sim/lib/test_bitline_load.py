@@ -178,7 +178,9 @@ def grade(report, subset=False):
 
 
 def grade_read_path(corner):
-    return bl.grade_path(corner, bl.measurement_values(corner))
+    never = set()
+    vals = bl.measurement_values(corner, not_reached=never)
+    return bl.grade_path(corner, vals, never)
 
 
 def archived(path=ARCHIVED) -> dict:
@@ -1162,7 +1164,7 @@ class GradePathTest(unittest.TestCase):
     def test_latch_differential_at_s_en_is_signed_towards_the_data_and_beside_the_bit_line(self):
         c = corner("tt", 3.3, 25)
         vals = bl.measurement_values(c)
-        p = bl.grade_path(c, vals)
+        p = grade_read_path(c)
         self.assertEqual(sorted(p["reads"]), [3, 4, 6, 7, 9])
         for op, read in p["reads"].items():
             sampled = [bit for bit, row in read["bits"].items() if row["sen"] is not None]
@@ -1392,6 +1394,39 @@ class SingleReconstructionTest(unittest.TestCase):
             ):
                 self.assert_grading_calls(rep, self.MATRIX, grader=grader)
                 self.assertEqual((diff.call_count, declares.call_count, path.call_count), (diffs, declared, graded))
+
+    def test_the_read_path_takes_its_statuses_from_the_scalar_pass(self):
+        rep = full_report()
+        legacy = full_report()
+        names = {m["name"] for m in bl.path_probes()}
+        for c in legacy["corners"]:
+            c["measurements"] = [m for m in c["measurements"] if m["name"] not in names]
+        cases = (
+            ("graded", rep, bl.check_klt, True),
+            ("graded", rep, bl.path_table, True),
+            ("not graded by the caller", rep, bl.table, False),
+            ("not declared", legacy, bl.check_klt, False),
+            ("not declared", legacy, bl.path_table, False),
+        )
+        for why, report, grader, requested in cases:
+            with (
+                self.subTest(why=why, grader=grader.__name__),
+                tempfile.TemporaryDirectory() as d,
+                patch.object(bl, "measurement_values", wraps=klt_bench.measurement_values) as index,
+                patch.object(bl, "grade_path", wraps=bl.grade_path) as path,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                file = Path(d) / "klt-sim-report.json"
+                file.write_text(json.dumps(report))
+                grader(str(file))
+                collected = [call.kwargs.get("not_reached") for call in index.call_args_list]
+                self.assertEqual(len(collected), len(self.MATRIX))
+                if requested:
+                    self.assertEqual([id(call.args[2]) for call in path.call_args_list], [id(s) for s in collected])
+                    self.assertTrue(all(collected))
+                else:
+                    self.assertEqual(collected, [None] * len(self.MATRIX))
+                    path.assert_not_called()
 
     def test_each_sampled_word_is_rebuilt_once_whatever_the_corner(self):
         rep = full_report()
