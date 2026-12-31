@@ -26,6 +26,7 @@ sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(LIB.parent / "write-pulse"))
 
 import writemargin as wm  # noqa: E402
+import bl_load  # noqa: E402
 
 VDD = 3.0
 MODEL_SHA = "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"
@@ -187,8 +188,13 @@ class Generated(unittest.TestCase):
             req.mkdir()
             pairs = [pair for pair, _ in wm.wp.variants(wm.wp.offered()).values()]
             with mock.patch.object(wm.wp, "timing", wraps=wm.wp.timing) as timing, \
-                    mock.patch.object(wm.wp, "write_windows", wraps=wm.wp.write_windows) as windows:
+                    mock.patch.object(wm.wp, "write_windows", wraps=wm.wp.write_windows) as windows, \
+                    mock.patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened:
                 written = wm.gen_all(tb, req)
+            opened_paths = [call.args[0] for call in opened.call_args_list]
+            for source in (bl_load.LOAD_JSON, wm.TB_DIR / wm.wp.DUT_COPY):
+                with self.subTest(source=source):
+                    self.assertEqual(opened_paths.count(source), 1)
             self.assertEqual([call.args for call in timing.call_args_list], pairs)
             self.assertEqual([call.args[:2] for call in windows.call_args_list], pairs)
             for path in written:
