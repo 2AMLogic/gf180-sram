@@ -71,12 +71,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402 (path-injected sibling import)
 import mint_corner_records as mcr  # noqa: E402
 from corner_matrix import corner_axes  # noqa: E402
-from mint_corner_records import (  # noqa: E402
-    git_short_sha,
-    klt_version,
-    new_record_id,
-    pdk_identity,
-)
+from mint_corner_records import klt_version, pdk_identity  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
 REPO_ROOT = find_repo_root(Path(__file__))
@@ -439,8 +434,8 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     exp_dir = deck_adapter.FAMILIES[family][0]
     key = reduced.get("key") or deck_adapter.MC_KEYS[family]
     now = now or datetime.now(timezone.utc)
-    sha = git_short_sha()
-    rid = record_id or new_record_id(now=now, git_sha=sha)
+    sha = mcr.git_short_sha()
+    rid = record_id or mcr.new_record_id(now=now, git_sha=sha)
     pdk = pdk_identity()
     klt_bin_resolved = klt_bin or os.environ.get("KLT", "klt")
     klt_ver = klt_version(klt_bin_resolved)
