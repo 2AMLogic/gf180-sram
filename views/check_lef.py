@@ -306,9 +306,10 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
                 if kind == "RECT":
                     abstract.insert(dbu_box(values))
                 else:
+                    coordinates = iter(values)
                     abstract.insert(kdb.SimplePolygon(
                         [kdb.Point(round(x / dbu), round(y / dbu))
-                         for x, y in zip(values[0::2], values[1::2])]))
+                         for x, y in zip(coordinates, coordinates)]))
     if unmapped:
         errors.append(f"LEF layer(s) no GDS layer is mapped to: {sorted(unmapped)}")
 
