@@ -44,8 +44,8 @@ Needs the ``klayout`` module (``uv run --with klayout python3 ...``), no PDK.
 ``--abstract`` takes ``klt lef-abstract``'s bare output, adds the antenna
 statements to it (``views/antenna.py``'s ``add_to_lef``) and fails, before any
 other check, unless the result is byte for byte the LEF at ``--lef``.
-``views/verify.sh`` uses this mode to check the antenna areas and the
-geometry of ``--lef`` against the same loaded layout.
+``views/verify.sh`` uses this mode to parse the bytes just compared and
+check their antenna areas and geometry against the same loaded layout.
 
 ``--controls`` then runs the antenna check on the same read with one gate
 statement written 0.01 um^2 off, one diffusion statement missing and one
@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import io
 import math
 import os
 import sys
@@ -157,14 +158,8 @@ def control_errors(pins: list[dict], areas: dict[str, dict]) -> tuple[int, list[
     return run, expected
 
 
-def abstract_diff(abstract_path, lef_path, areas: dict[str, dict]) -> list[str]:
-    """How the bare ``klt lef-abstract`` output at ``abstract_path``, with the
-    statements of ``areas`` added, differs from the bytes of the LEF at
-    ``lef_path``: the lines of a unified diff, none when they are equal.
-    Raises :class:`AntennaError` when the statements cannot be added."""
-    with open(abstract_path, encoding="utf-8") as handle:
-        expected = add_to_lef(handle.read(), areas).encode("utf-8")
-    committed = Path(lef_path).read_bytes()
+def abstract_diff(expected: bytes, committed: bytes) -> list[str]:
+    """Return a unified diff if the regenerated and committed LEF bytes differ."""
     if expected == committed:
         return []
     # repr() a line that differs only in its ending, which would not show
@@ -176,7 +171,7 @@ def abstract_diff(abstract_path, lef_path, areas: dict[str, dict]) -> list[str]:
 
 def validate(lef_path, gds_path, *, top: str, names, directions: dict,
              controls: bool = False, areas: dict[str, dict] | None = None,
-             layout: kdb.Layout | None = None,
+             layout: kdb.Layout | None = None, lef_bytes: bytes | None = None,
              ) -> tuple[list[str], str | None]:
     """Every way the LEF abstract at ``lef_path`` disagrees with the GDS at
     ``gds_path`` (top cell ``top``), the expected pin ``names`` and the model's
@@ -187,9 +182,12 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
     :func:`control_errors` are run on the same read, and a rewrite the antenna
     check does not report is an error like any other. A caller that has
     already measured antenna ``areas`` can pass them with the ``layout``
-    read from ``gds_path`` for that measurement."""
+    read from ``gds_path`` for that measurement. Pass ``lef_bytes`` to parse
+    the delivered LEF bytes already compared with the regeneration."""
     try:
-        macros = parse_lef(Path(lef_path).read_text())
+        with (Path(lef_path).open() if lef_bytes is None
+              else io.TextIOWrapper(io.BytesIO(lef_bytes))) as handle:
+            macros = parse_lef(handle.read())
     except (LefError, OSError, UnicodeDecodeError) as exc:
         return [f"{lef_path}: not a readable LEF abstract ({exc})"], None
     if len(macros) != 1:
@@ -369,13 +367,16 @@ def main() -> int:
     lef_path, gds_path = args.lef, args.gds
     layout = None
     areas = None
+    lef_bytes = None
     if args.abstract:
         name = os.path.relpath(lef_path, ROOT)
         try:
             layout = kdb.Layout()
             layout.read(gds_path)
             areas = measure(layout, top=TOP, include_metal=False)
-            diff = abstract_diff(args.abstract, lef_path, areas)
+            expected = add_to_lef(Path(args.abstract).read_text(encoding="utf-8"), areas).encode("utf-8")
+            lef_bytes = Path(lef_path).read_bytes()
+            diff = abstract_diff(expected, lef_bytes)
         except (AntennaError, OSError, UnicodeDecodeError) as exc:
             print(f"FAIL: {exc}")
             return 1
@@ -387,7 +388,8 @@ def main() -> int:
     directions = check_macro_pins.verilog_port_directions(os.path.join(ROOT, MODEL))
 
     errors, summary = validate(lef_path, gds_path, top=TOP, names=check_macro_pins.expected(),
-                               directions=directions, controls=args.controls, areas=areas, layout=layout)
+                               directions=directions, controls=args.controls, areas=areas,
+                               layout=layout, lef_bytes=lef_bytes)
     if errors:
         print(f"FAIL: {len(errors)} problem(s) in {os.path.relpath(lef_path, ROOT)}")
         for e in errors:
