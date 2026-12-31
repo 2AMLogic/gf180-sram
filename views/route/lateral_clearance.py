@@ -48,32 +48,37 @@ def measure(layout: kdb.Layout, top: kdb.Cell, instance: kdb.Instance) -> dict:
     dbu = layout.dbu
     outline = instance.bbox()
 
-    def macro_box(layer: int) -> kdb.Box:
-        index = layout.find_layer(layer, 0)
+    nwell, comp = layout.find_layer(NWELL, 0), layout.find_layer(COMP, 0)
+    outline_region = kdb.Region(outline)
+    reach, limit = round(WINDOW_UM / dbu), round(LIMIT_UM / dbu)
+
+    def macro_box(index: int | None) -> kdb.Box:
         if index is None:
             return kdb.Box()
         return kdb.Region(instance.cell.begin_shapes_rec(index)).bbox().transformed(instance.trans)
 
-    whole = {NWELL: macro_box(NWELL), COMP: macro_box(COMP)}
+    def separation(a: kdb.Region, b: kdb.Region) -> float | None:
+        least = min((pair.distance() for pair in a.separation_check(b, limit).each()), default=None)
+        return None if least is None else um(least, dbu)
+
+    whole_nwell, whole_comp = macro_box(nwell), macro_box(comp)
     sides = {}
-    for side, x_lo, x_hi in (("left", outline.left - round(WINDOW_UM / dbu), outline.left + round(WINDOW_UM / dbu)),
-                             ("right", outline.right - round(WINDOW_UM / dbu), outline.right + round(WINDOW_UM / dbu))):
-        window = kdb.Box(x_lo, outline.bottom, x_hi, outline.top)
+    for side, edge in (("left", outline.left), ("right", outline.right)):
+        window = kdb.Box(edge - reach, outline.bottom, edge + reach, outline.top)
         window_region = kdb.Region(window)
+        macro_window = window.moved(-instance.trans.disp)
 
-        def drawn(layer: int, macro: bool) -> kdb.Region:
-            index = layout.find_layer(layer, 0)
+        def drawn(index: int | None) -> tuple[kdb.Region, kdb.Region]:
+            """What the macro, and everything else under ``top``, draw on a
+            layer inside this side's window."""
             if index is None:
-                return kdb.Region()
-            src = instance.cell if macro else top
-            box = window.moved(-instance.trans.disp) if macro else window
-            region = kdb.Region(src.begin_shapes_rec_touching(index, box))
-            return (region.transformed(instance.trans) if macro else region) & window_region
-
-        def separation(a: kdb.Region, b: kdb.Region) -> float | None:
-            least = min((pair.distance() for pair in a.separation_check(b, round(LIMIT_UM / dbu)).each()),
-                        default=None)
-            return None if least is None else um(least, dbu)
+                return kdb.Region(), kdb.Region()
+            macro = kdb.Region(instance.cell.begin_shapes_rec_touching(index, macro_window))
+            macro = macro.transformed(instance.trans) & window_region
+            placed = kdb.Region(top.begin_shapes_rec_touching(index, window)) & window_region
+            # Nothing of the macro crosses into a neighbour, so the subtraction
+            # leaves every neighbour's polygon whole.
+            return macro, placed - macro
 
         def past_outline(box: kdb.Box) -> float:
             """How far ``box`` reaches past this side's outline edge: positive
@@ -84,16 +89,13 @@ def measure(layout: kdb.Layout, top: kdb.Cell, instance: kdb.Instance) -> dict:
             """How far ``box`` stays inside this side's outline edge."""
             return um(box.left - outline.left if side == "left" else outline.right - box.right, dbu)
 
-        macro_nwell, macro_comp = drawn(NWELL, True), drawn(COMP, True)
-        # Nothing of the macro crosses into a neighbour, so the subtraction
-        # leaves every neighbour's polygon whole.
-        neighbour_nwell = drawn(NWELL, False) - macro_nwell
-        neighbour_comp = drawn(COMP, False) - macro_comp
-        inside = neighbour_nwell & kdb.Region(outline)
+        macro_nwell, neighbour_nwell = drawn(nwell)
+        macro_comp, neighbour_comp = drawn(comp)
+        inside = neighbour_nwell & outline_region
         sides[side] = {
             "neighbour_nwell_reach_past_outline_um": past_outline(inside.bbox()) if not inside.is_empty() else None,
-            "macro_nwell_margin_um": inside_outline(whole[NWELL]),
-            "macro_comp_margin_um": inside_outline(whole[COMP]),
+            "macro_nwell_margin_um": inside_outline(whole_nwell),
+            "macro_comp_margin_um": inside_outline(whole_comp),
             "nwell_to_nwell_um": separation(macro_nwell, neighbour_nwell),
             "macro_comp_to_neighbour_nwell_um": separation(macro_comp, neighbour_nwell),
             "macro_nwell_to_neighbour_comp_um": separation(macro_nwell, neighbour_comp),
