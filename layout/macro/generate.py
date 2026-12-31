@@ -339,7 +339,8 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     for orientation, x in ((kdb.Trans.M90, XLB + SLICE_W), (kdb.Trans.R0, XRC)):
         m.inst_slice_band(cells["io_slice"], kdb.Trans(orientation, nm(x), nm(Y_IO)))
         m.inst_slice_band(cells["precharge_slice"], kdb.Trans(orientation, nm(x), nm(Y_PRE)))
-    m.inst(cells["row_path"], kdb.Trans(kdb.Trans.R0, nm(SX), nm(SY)))
+    row_trans = kdb.Trans(kdb.Trans.R0, nm(SX), nm(SY))
+    m.inst(cells["row_path"], row_trans)
 
     # -- control block (under the strip) and column decoder ----------------------
     ctrl_w, ctrl_h = bb["sram_ctrl"].right, bb["sram_ctrl"].top
@@ -425,8 +426,10 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     pts, XC, XCD1 = top_xs(dx_c)
     assert gap >= 0.55, f"top-channel risers only {gap:.3f} um apart"
     print(f"control block at x={XC:.3f}; top-channel riser gap {gap:.3f} um")
-    m.inst(cells["sram_ctrl"], kdb.Trans(kdb.Trans.R0, nm(XC), nm(YA)))
-    m.inst(cells["col_decode"], kdb.Trans(kdb.Trans.R180, nm(XCD1), nm(Y_CTRL_TOP)))
+    ctrl_trans = kdb.Trans(kdb.Trans.R0, nm(XC), nm(YA))
+    decoder_trans = kdb.Trans(kdb.Trans.R180, nm(XCD1), nm(Y_CTRL_TOP))
+    m.inst(cells["sram_ctrl"], ctrl_trans)
+    m.inst(cells["col_decode"], decoder_trans)
     Y_CD_BOT = round(Y_CTRL_TOP - cd_h, 3)
 
     # ---- top channel: one Metal3 track per net, Metal2 risers ----------------------------
@@ -485,14 +488,6 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
         li = m.ly.find_layer(*lp)
         return kdb.Region(cell.begin_shapes_rec(li)).merged()
 
-    def m2_strap_bounds(cell, x, y):
-        """(y_lo, y_hi) of the merged Metal2 strap of ``cell`` at (x, y), in its own frame."""
-        r = merged_source_region(cell, L_M2)
-        hit = r.interacting(kdb.Region(kdb.Box(nm(x) - 2, nm(y) - 2, nm(x) + 2, nm(y) + 2)))
-        assert not hit.is_empty(), (cell.name, L_M2, x, y)
-        b = hit.bbox()
-        return b.bottom * 0.001, b.top * 0.001
-
     def rail_at_edge(block, net, wy0, metal1, edge):
         """(y_lo, y_hi) of a ``net`` Metal1 rail of the slice where it meets frame x = 0."""
         for (px, py) in label_pts(lab[block], bitcell.L_METAL1_LBL, net):
@@ -540,19 +535,19 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
             y += TRK
         raise SystemExit(f"no clear spot for a {net} strap bar at x={x_strap:.3f}")
 
+    # Each clearance search sees the bars already drawn, so net and block order matter.
     for net in ("VSS", "VDD"):
-        # strip (left channel)
-        sx, sy = label_pts(lab["row_path"], L_M2_LBL, net)[0]
-        ylo, yhi = m2_strap_bounds(cells["row_path"], sx, sy)
-        strap_bar(net, "L", round(SX + sx, 3), SY + ylo, SY + yhi)
-        # control block (left channel)
-        cx, cy = label_pts(lab["sram_ctrl"], L_M2_LBL, net)[0]
-        ylo, yhi = m2_strap_bounds(cells["sram_ctrl"], cx, cy)
-        strap_bar(net, "L", round(XC + cx, 3), YA + ylo, YA + yhi)
-        # column decoder, rotated 180 degrees (right channel)
-        dx_, dy_ = label_pts(lab["col_decode"], L_M2_LBL, net)[0]
-        ylo, yhi = m2_strap_bounds(cells["col_decode"], dx_, dy_)
-        strap_bar(net, "R", round(XCD1 - dx_, 3), Y_CTRL_TOP - yhi, Y_CTRL_TOP - ylo)
+        for block, trans, side in (("row_path", row_trans, "L"),
+                                   ("sram_ctrl", ctrl_trans, "L"),
+                                   ("col_decode", decoder_trans, "R")):
+            x, y = label_pts(lab[block], L_M2_LBL, net)[0]
+            pin = kdb.Point(nm(x), nm(y))
+            probe = kdb.Region(kdb.Box(pin, pin).enlarged(2))
+            hit = merged_source_region(cells[block], L_M2).interacting(probe)
+            assert not hit.is_empty(), (block, L_M2, x, y)
+            placed_pin = (trans * pin).to_dtype(m.ly.dbu)
+            bounds = (trans * hit.bbox()).to_dtype(m.ly.dbu)
+            strap_bar(net, side, placed_pin.x, bounds.bottom, bounds.top)
 
     # -- array <-> precharge band seam (top): Metal2 bridge from the array's stripe to the rail --
     stripe = {"VDD": bitcell.X_VDD_M2_C, "VSS": bitcell.X_VSS_M2_C}
