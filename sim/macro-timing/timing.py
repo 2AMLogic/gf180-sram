@@ -248,6 +248,19 @@ def q_series(b: int, fraction: float) -> str:
     return f"q{b}_x" if fraction == 0.5 else f"q{b}_x{round(fraction * 100)}"
 
 
+# The CLK crossing series of a CLK-to-Q deck: its name and fraction of VDD.
+CLK_SERIES, CLK_FRACTION = "clk_x", 0.5
+
+
+def q_probes(dk: Deck):
+    """`(bit, series name, fraction of VDD)` of every Q crossing series of a
+    CLK-to-Q deck, by bit and then by `dk.levels`. The request and the
+    voltage admission of its report both read this."""
+    for b in range(32):
+        for fraction in dk.levels:
+            yield b, q_series(b, fraction), fraction
+
+
 def deck_arc_a(part: str) -> Deck:
     """A in read mode (GWEN=1: `r`) or write mode (GWEN=0: `w`).
 
@@ -541,10 +554,8 @@ def klt_request(dk: Deck, *, corners: dict | None = None) -> dict:
     tstop = transient_stop_ns(dk)
     meas = ops_q_probes(dk.ops, lambda i: edge(i) + SAMPLE)
     if dk.name.startswith("clkq"):
-        meas.append({"name": "clk_x", **vdd_fraction("CLK", 0.5, "rise")})
-        for b in range(32):
-            for fraction in dk.levels:
-                meas.append({"name": q_series(b, fraction), **vdd_fraction(f"Qn{b}", fraction)})
+        meas.append({"name": CLK_SERIES, **vdd_fraction("CLK", CLK_FRACTION, "rise")})
+        meas += [{"name": name, **vdd_fraction(f"Qn{b}", fraction)} for b, name, fraction in q_probes(dk)]
     return base_request(
         f"../testbench/tb_macro_timing_{dk.name}.klt.spice",
         f"0.02n {tstop:g}n",
@@ -670,8 +681,8 @@ def _admitted_crossings(corner, dk) -> tuple[dict, list[str]]:
     """Index the last row for each requested CLK or Q name, even when that
     row lacks crossings. Exclude series with an invalid resolved voltage
     and return their diagnostics in threshold order."""
-    thresholds = {q_series(b, f): f for b in range(32) for f in dk.levels}
-    thresholds["clk_x"] = 0.5
+    thresholds = {name: fraction for _, name, fraction in q_probes(dk)}
+    thresholds[CLK_SERIES] = CLK_FRACTION
     crossings = {m["name"]: m for m in corner.get("measurements") or [] if m["name"] in thresholds}
     invalid = []
     for name, fraction in thresholds.items():
@@ -700,7 +711,7 @@ def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], fl
     Return the windows, stop and admitted crossing rows for both edge
     graders. Diagnostics for excluded series join `out["note"]`."""
     crossings, invalid = _admitted_crossings(corner, dk)
-    clk, clk_complete = _crossing_series(crossings.get("clk_x", {}))
+    clk, clk_complete = _crossing_series(crossings.get(CLK_SERIES, {}))
     times_clk = [t for t, direction in clk if direction == "rise"]
     next_edges = times_clk[1:]
     if clk_complete and len(times_clk) == len(dk.ops):
@@ -708,7 +719,7 @@ def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], fl
     else:
         if clk_complete or len(times_clk) > len(dk.ops):
             next_edges = []
-        out["note"] = f"clk_x has {len(times_clk)} recorded rising edges, need a complete series of {len(dk.ops)}"
+        out["note"] = f"{CLK_SERIES} has {len(times_clk)} recorded rising edges, need a complete series of {len(dk.ops)}"
         if not ran(corner):
             out["note"] = not_collected(corner)
     tstop = transient_stop_ns(dk) * _NS
@@ -790,7 +801,7 @@ def grade_clkq(corner, dk) -> dict:
         "glitches": [],
     }
     windows, tstop, crossings = _read_windows(corner, dk, out)
-    q_mid = [_crossing_series(crossings.get(f"q{b}_x", {})) for b in range(32)]
+    q_mid = [_crossing_series(crossings.get(q_series(b, 0.5), {})) for b in range(32)]
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b, (series, complete) in enumerate(q_mid):

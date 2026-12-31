@@ -916,6 +916,17 @@ class GradeTest(unittest.TestCase):
                 rows.insert(0, rows.pop())
                 self.assertEqual(mt.grade_deck(corner, dk), original)
 
+    def test_combined_invalid_level_note_names_q_before_clk(self):
+        for corner_of in (self.clkq_corner, self.slew_corner):
+            dk, rep = corner_of()
+            with self.subTest(deck=dk.name):
+                corner = rep["corners"][0]
+                for m in corner["measurements"]:
+                    if m["name"] in ("clk_x", "q3_x"):
+                        del m["crossings"]["level"]
+                note = mt.grade_deck(corner, dk)["note"]
+                self.assertLess(note.index("q3_x level"), note.index("clk_x level"))
+
     def test_edge_windows_exclude_both_clk_rises(self):
         """#1086: one crossing rule (`_window_hits`) selects a read's
         crossings for both edge graders, its own CLK rise and the next one
