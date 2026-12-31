@@ -640,7 +640,7 @@ def grade_report(
     rows = []
     for key in keys | index:
         got = index.get(key, [])
-        row = {"key": key, "label": report_label(*key), "diff": None, "read": None, "path": None, "detail": ""}
+        row = {"label": report_label(*key), "diff": None, "read": None, "path": None, "detail": ""}
         if key not in keys:
             row["words"] = "OPEN"
             row["detail"] = "corner outside the ratified matrix"
