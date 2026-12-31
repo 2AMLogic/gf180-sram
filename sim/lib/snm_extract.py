@@ -362,19 +362,6 @@ def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
     return pts
 
 
-def _run(pts1: Curve, pts2: Curve | None, label: str) -> tuple[int, str]:
-    try:
-        lo, hi = snm(pts1, pts2)
-    except ValueError as exc:
-        return 1, f"RESULT-ERROR: {label} -- {exc}\n"
-    margin = min(lo, hi)
-    return 0, (
-        f"RESULT: {label}_lobe_low_v = {lo:.6f}\n"
-        f"RESULT: {label}_lobe_high_v = {hi:.6f}\n"
-        f"RESULT: {label}_v = {margin:.6f}\n"
-    )
-
-
 def extract(paths: list[str | os.PathLike[str]], label: str) -> tuple[int, str]:
     """Grade one measurement from a single sweep or an ordered L/R pair.
 
@@ -385,8 +372,20 @@ def extract(paths: list[str | os.PathLike[str]], label: str) -> tuple[int, str]:
     try:
         pts = prepare_sweeps(paths)
     except (InsufficientSweepPointsError, NaNSweepCoordinateError) as exc:
-        return 1, f"RESULT-ERROR: {label} -- {exc}\n"
-    return _run(pts[0], pts[1] if len(pts) > 1 else None, label)
+        diagnostic = str(exc)
+    else:
+        try:
+            lo, hi = snm(pts[0], pts[1] if len(pts) > 1 else None)
+        except ValueError as exc:
+            diagnostic = str(exc)
+        else:
+            margin = min(lo, hi)
+            return 0, (
+                f"RESULT: {label}_lobe_low_v = {lo:.6f}\n"
+                f"RESULT: {label}_lobe_high_v = {hi:.6f}\n"
+                f"RESULT: {label}_v = {margin:.6f}\n"
+            )
+    return 1, f"RESULT-ERROR: {label} -- {diagnostic}\n"
 
 
 def _report(paths: list[str], label: str) -> int:
