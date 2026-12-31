@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "wordline-rc"))
@@ -305,7 +305,15 @@ def test_reduce_recorded_and_graded():
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         req, out = _stub_pair(td, "floor", cids)
-        r = fc.reduce_variant("floor", req, _report(req), out)
+        report = _report(req)
+        unit = report["units"][0]
+        (out / unit["id"]).rename(out / "worker")
+        unit.update(stdout="worker/stdout.bin", stderr="worker/stderr.bin")
+        with patch.object(da, "unit_stream_relpath", wraps=da.unit_stream_relpath) as resolve:
+            r = fc.reduce_variant("floor", req, report, out)
+        check("resolve each unit's streams once", resolve.call_args_list == [
+            call(u, u["id"], stream, base=out) for u in report["units"] for stream in ("stdout", "stderr")
+        ])
         check("coverage clean", r["coverage_errors"] == [] and r["infra_failures"] == [], r["coverage_errors"])
         check("every unit recorded", all(u["status"] == "recorded" for u in r["units"].values()))
         u = r["units"]["floor_ss_125c_2.97v"]
@@ -329,6 +337,16 @@ def test_reduce_fails_closed():
         rep = _report(req)
         good = fc.reduce_variant("floor", req, copy.deepcopy(rep), out)
         check("stub baseline recorded", good["units"][uid]["status"] == "recorded", good["units"][uid])
+
+        r = copy.deepcopy(rep)
+        r["units"][0]["stderr"] = "../stderr.bin"
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("read before stream validation")):
+            try:
+                fc.reduce_variant("floor", req, r, out)
+            except ValueError as exc:
+                check("escaping stderr identified", uid in str(exc) and "../stderr.bin" in str(exc), str(exc))
+            else:
+                check("escaping stderr refused", False)
 
         r = copy.deepcopy(rep); r["units"] = []
         g = fc.reduce_variant("floor", req, r, out)
@@ -397,7 +415,8 @@ def test_reduce_fails_closed():
         g = relaunch(log=GOOD_LOG.replace("q_preset_v = 2.97", "q_preset_v = 0.2").replace(
             "write_trip_voltage_v = 1.53", "write_trip_voltage_v = 1.9"))
         check("a trivially-flipped cell is not a bigger margin", g["units"][uid]["status"] == "open")
-        g = relaunch(inc=(out / uid / "corner.inc").read_text().replace("WPULSE=2n", "WPULSE=5n"))
+        with patch.object(da, "_read_log", side_effect=AssertionError("log read with mismatched inputs")):
+            g = relaunch(inc=(out / uid / "corner.inc").read_text().replace("WPULSE=2n", "WPULSE=5n"))
         check("corner.inc not the request's is a coverage error", g["units"][uid]["status"] == "open"
               and any("executed inputs do not match" in e for e in g["coverage_errors"]))
         g = relaunch(spiceinit="set ngbehavior=hsa\n")
