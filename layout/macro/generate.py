@@ -362,21 +362,20 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
         return kdb.DPoint(*hits[0])
 
     # ---- wordline joins: strip pin (Metal3) -> Metal3 bar -> Via2 -> Metal2 -> Via1 -> pad ----
+    # A short Metal2 jog carries each join 0.9 um out of the pad band, so the
+    # Metal3 bar clears the array's own Metal3 supply straps (row 63's wordline
+    # sits within a spacing of them).
+    # X is fixed per side -- (pad center, jog center, Metal3 bar ends); rows only set Y.
+    xc_l = round(XLP - 0.5 * array.WL_PAD_M1_W, 3)
+    xj_l = round(xc_l + 0.9, 3)
+    xc_r = round(XRA + 0.5 * array.WL_PAD_M1_W, 3)
+    xj_r = round(xc_r - 0.9, 3)
+    wl_joins = ((xc_l, xj_l, xj_l - 0.19, SX + 0.35),     # left
+                (xc_r, xj_r, SR - 0.35, xj_r + 0.19))     # right
     for k in range(ROWS):
         yk = round(k * H_CELL + wl_y, 3)
-        for side in ("L", "R"):
-            # A short Metal2 jog carries the join 0.9 um out of the pad band, so the
-            # Metal3 bar clears the array's own Metal3 supply straps (row 63's wordline
-            # sits within a spacing of them).
-            if side == "L":
-                xc = round(XLP - 0.5 * array.WL_PAD_M1_W, 3)
-                xj = round(xc + 0.9, 3)
-                bar = (xj - 0.19, yk, SX + 0.35, yk)
-            else:
-                xc = round(XRA + 0.5 * array.WL_PAD_M1_W, 3)
-                xj = round(xc - 0.9, 3)
-                bar = (SR - 0.35, yk, xj + 0.19, yk)
-            m.wire(L_M3, *bar, hw=HW)
+        for xc, xj, bar_x0, bar_x1 in wl_joins:
+            m.wire(L_M3, bar_x0, yk, bar_x1, yk, hw=HW)
             m.via(L_V2, xj, yk)
             m.box(L_M2, min(xc, xj) - 0.19, yk - 0.20, max(xc, xj) + 0.19, yk + 0.20)
             m.via(L_V1, xc, yk)
