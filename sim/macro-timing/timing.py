@@ -786,7 +786,6 @@ def grade_clkq(corner, dk) -> dict:
         "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
         "arcs": 0,
         "multi": 0,
-        "glitch": 0,
         "missing": 0,
         "glitches": [],
     }
@@ -797,7 +796,6 @@ def grade_clkq(corner, dk) -> dict:
         for b, (series, complete) in enumerate(q_mid):
             hits, covered = _window_hits(series, complete, t0, t1, window_end, tstop)
             if any(e != direction for _, e in hits):
-                out["glitch"] += 1
                 out["glitches"].append((k, b, [(e, round((t - t0) / _NS, 3)) for t, e in hits]))
             elif not covered:
                 continue
@@ -808,6 +806,7 @@ def grade_clkq(corner, dk) -> dict:
                 out["multi"] += len(hits) > 1
                 out[direction].append((hits[-1][0] - t0) / _NS)
                 out[direction + "_first"].append((hits[0][0] - t0) / _NS)
+    out["glitch"] = len(out["glitches"])
     return _finalize_edges(out, out["glitch"])
 
 
@@ -840,7 +839,6 @@ def grade_slew(corner, dk) -> dict:
         "fall_delay": [],
         "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
         "arcs": 0,
-        "ambiguous": 0,
         "missing": 0,
         "ambiguities": [],
     }
@@ -848,7 +846,6 @@ def grade_slew(corner, dk) -> dict:
     q_levels = [[_crossing_series(crossings.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
 
     def ambiguous(k, b, t0, per_level):
-        out["ambiguous"] += 1
         out["ambiguities"].append(
             (k, b, [(f, e, round((t - t0) / _NS, 3)) for f, (hits, _covered) in zip(dk.levels, per_level) for t, e in hits])
         )
@@ -876,6 +873,7 @@ def grade_slew(corner, dk) -> dict:
             t10, t50, t90 = times
             out[direction].append((t90 - t10 if direction == "rise" else t10 - t90) / _NS)
             out[direction + "_delay"].append((t50 - t0) / _NS)
+    out["ambiguous"] = len(out["ambiguities"])
     return _finalize_edges(out, out["ambiguous"])
 
 
