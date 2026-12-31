@@ -531,8 +531,8 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
             rect = (min(x_strap, xt) - 0.19, y - 0.19, max(x_strap, xt) + 0.19, y + 0.19)
             v2 = (x_strap - HV, y - HV, x_strap + HV, y + HV)
             if clear(m, L_M3, rect) and clear(m, L_V2, v2, spacing=0.28):
-                m.wire(L_M3, x_strap, y, xt, y, hw=0.19)
-                m.via(L_V2, x_strap, y)
+                m.box(L_M3, *rect)
+                m.box(L_V2, *v2)
                 m.via(L_V2, xt, y)
                 taps_y[(side, net)].append(y)
                 return
@@ -565,16 +565,17 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
                 for yv in [round(0.5 * (ylo + yhi) + d, 3) for d in (0, 0.2, -0.2, 0.4, -0.4)]:
                     if not (ylo + 0.1 <= yv <= yhi - 0.1) and (yhi - ylo) > 0.5:
                         continue
-                    via_box = (cx - HV - 0.06, yv - HV - 0.06, cx + HV + 0.06, yv + HV + 0.06)
-                    if not covered(m, L_M1, via_box):
+                    m1_enclosure = (cx - HV - 0.06, yv - HV - 0.06, cx + HV + 0.06, yv + HV + 0.06)
+                    if not covered(m, L_M1, m1_enclosure):
                         continue
                     bridge = (cx - 0.19, H_ARR - 0.5, cx + 0.19, yv + 0.2)
                     if not clear(m, L_M2, bridge, anchors=[(cx, H_ARR - 0.3)]):
                         continue
-                    if not clear(m, L_V1, (cx - HV, yv - HV, cx + HV, yv + HV), spacing=0.28):
+                    v1 = (cx - HV, yv - HV, cx + HV, yv + HV)
+                    if not clear(m, L_V1, v1, spacing=0.28):
                         continue
                     m.box(L_M2, *bridge)
-                    m.via(L_V1, cx, yv)
+                    m.box(L_V1, *v1)
                     done = True
                     break
                 if done:
