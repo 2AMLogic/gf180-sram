@@ -656,10 +656,6 @@ def deck_of(report) -> tuple[str, dict]:
     return m.group(1), rep
 
 
-def _vals(corner) -> dict:
-    return {m["name"]: m for m in corner.get("measurements") or []}
-
-
 def _crossing_series(measurement) -> tuple[list[tuple[float, str]], bool]:
     """Return observed crossings and whether KLT returned the full series."""
     xs = measurement.get("crossings") or {}
@@ -669,21 +665,16 @@ def _crossing_series(measurement) -> tuple[list[tuple[float, str]], bool]:
     return list(zip(times, edges)), xs.get("truncated") is False
 
 
-def _admit_levels(vals, corner, dk) -> list[str]:
-    """Exclude from `vals` every CLK or Q crossing series whose reported
-    resolved voltage is not the requested fraction of the corner's own
-    supply (`dk.levels` for the Q series, 50 % for the CLK window), and
-    return the diagnostic of each.
-
-    KLT reports the resolved threshold in volts. A matching measurement name
-    alone cannot establish that the crossings are at the requested fraction
-    of this corner's supply, so such a series is unavailable to whichever
-    grader reads it -- delay or transition -- exactly as an absent one."""
+def _admitted_crossings(corner, dk) -> tuple[dict, list[str]]:
+    """Index the last row for each requested CLK or Q name, even when that
+    row lacks crossings. Exclude series with an invalid resolved voltage
+    and return their diagnostics in threshold order."""
     thresholds = {q_series(b, f): f for b in range(32) for f in dk.levels}
     thresholds["clk_x"] = 0.5
+    crossings = {m["name"]: m for m in corner.get("measurements") or [] if m["name"] in thresholds}
     invalid = []
     for name, fraction in thresholds.items():
-        xs = vals.get(name, {}).get("crossings")
+        xs = crossings.get(name, {}).get("crossings")
         if not xs:
             continue
         expected = fraction * corner["supply_v"]["vvdd"]
@@ -691,11 +682,11 @@ def _admit_levels(vals, corner, dk) -> list[str]:
         if type(level) not in (int, float) or not math.isclose(level, expected):
             actual = f"{level:g} V" if type(level) in (int, float) else "missing or nonnumeric"
             invalid.append(f"{name} level {actual} (expected {expected:g} V)")
-            del vals[name]
-    return invalid
+            del crossings[name]
+    return crossings, invalid
 
 
-def _read_windows(vals, corner, dk, out) -> tuple[list[tuple[float, float, float]], float]:
+def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], float, dict]:
     """The timed reads' windows `(t0, t1, window_end)` from the CLK rising
     50 % series, with the transient stop `tstop` of the deck request: read
     `k` opens at `times_clk[k]` and ends at the next recorded rising edge,
@@ -705,14 +696,10 @@ def _read_windows(vals, corner, dk, out) -> tuple[list[tuple[float, float, float
     ambiguous; a truncated prefix can bound early reads. A series that
     bounds no read says why in `out["note"]`.
 
-    The one preparation both edge graders share: every CLK and Q series is
-    admitted against its resolved voltage (`_admit_levels`) before the
-    windows are read, so an excluded series is gone by the time a grader
-    reads the Q series, and the diagnostic of each joins `out["note"]`. The
-    stop is returned for `_window_hits`, the crossing filter of a window
-    that both graders share."""
-    invalid = _admit_levels(vals, corner, dk)
-    clk, clk_complete = _crossing_series(vals.get("clk_x", {}))
+    Return the windows, stop and admitted crossing rows for both edge
+    graders. Diagnostics for excluded series join `out["note"]`."""
+    crossings, invalid = _admitted_crossings(corner, dk)
+    clk, clk_complete = _crossing_series(crossings.get("clk_x", {}))
     times_clk = [t for t, direction in clk if direction == "rise"]
     next_edges = times_clk[1:]
     if clk_complete and len(times_clk) == len(dk.ops):
@@ -726,7 +713,8 @@ def _read_windows(vals, corner, dk, out) -> tuple[list[tuple[float, float, float
     tstop = transient_stop_ns(dk) * _NS
     if invalid:
         out["note"] = "; ".join(filter(None, (out.get("note"), "invalid crossing levels: " + ", ".join(invalid))))
-    return [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))], tstop
+    windows = [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
+    return windows, tstop, crossings
 
 
 def _window_hits(series, t0, t1, tstop) -> list[tuple[float, str]]:
@@ -781,7 +769,6 @@ def grade_clkq(corner, dk) -> dict:
     failures, including bad functional samples, take precedence over
     unmeasured evidence.
     """
-    vals = _vals(corner)
     functional = grade_ops_corner(corner, dk.ops)
     out = {
         "functional": functional,
@@ -796,8 +783,8 @@ def grade_clkq(corner, dk) -> dict:
         "missing": 0,
         "glitches": [],
     }
-    windows, tstop = _read_windows(vals, corner, dk, out)
-    q_mid = [_crossing_series(vals.get(f"q{b}_x", {})) for b in range(32)]
+    windows, tstop, crossings = _read_windows(corner, dk, out)
+    q_mid = [_crossing_series(crossings.get(f"q{b}_x", {})) for b in range(32)]
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b, (series, complete) in enumerate(q_mid):
@@ -837,7 +824,6 @@ def grade_slew(corner, dk) -> dict:
     Proven failures, including bad functional samples, take precedence over
     unmeasured evidence.
     """
-    vals = _vals(corner)
     functional = grade_ops_corner(corner, dk.ops)
     out = {
         "functional": functional,
@@ -851,8 +837,8 @@ def grade_slew(corner, dk) -> dict:
         "missing": 0,
         "ambiguities": [],
     }
-    windows, tstop = _read_windows(vals, corner, dk, out)
-    q_levels = [[_crossing_series(vals.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
+    windows, tstop, crossings = _read_windows(corner, dk, out)
+    q_levels = [[_crossing_series(crossings.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
 
     def ambiguous(k, b, t0, per_level):
         out["ambiguous"] += 1
