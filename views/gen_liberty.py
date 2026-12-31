@@ -194,6 +194,8 @@ from record_markdown import (  # noqa: E402
     PULSE_SECTION,
     RecordError,
     SLEW_HEAD,
+    WRITE_ZERO,
+    arc_columns,
     pulse_result_rows,
     read_sections,
     table_rows,
@@ -217,17 +219,19 @@ CLKQ_LOAD_PF = {
     f"clkq_c{load_ff}": f"{load_ff / 1000:.3f}" for load_ff in CLKQ_LOADS_FF
 }
 SLEW_DECKS = tuple(f"clkq_slew_c{load_ff}" for load_ff in CLKQ_LOADS_FF)
-ARC_TITLE = {
-    "arc_a_r": "A (read, GWEN=1)",
-    "arc_a_w": "A (write, GWEN=0)",
-    "arc_cen_r": "CEN (read)",
-    "arc_cen_w": "CEN (write)",
-    "arc_gwen_r": "GWEN (read)",
-    "arc_gwen_w": "GWEN (write)",
-    "arc_d": "D (write)",
-    "arc_wen": "WEN (write, per-bit)",
+# The (signal, mode) each setup/hold deck measures, in deck order (#705); the
+# record's column titles for it are `record_markdown.arc_columns`'s (#1969).
+ARC_DECKS = {
+    "arc_a_r": ("A", "read"),
+    "arc_a_w": ("A", "write"),
+    "arc_cen_r": ("CEN", "read"),
+    "arc_cen_w": ("CEN", "write"),
+    "arc_gwen_r": ("GWEN", "read"),
+    "arc_gwen_w": ("GWEN", "write"),
+    "arc_d": ("D", "write"),
+    "arc_wen": ("WEN", "write"),
 }
-TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_TITLE)
+TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_DECKS)
 # The opposite data polarity of `arc_d` (issue #840): `D` setup of a falling
 # input and `D` hold of a rising one. It keeps its own record, rendered from
 # the same campaign's `arc_d_zero` report (#939), and is read from its own
@@ -254,7 +258,6 @@ HELD_NS = 10  # the other phase of each of the sweep's two 1-D sweeps
 # Input pin capacitance (issue #1014): its own record and role.
 CAP_RECORD = "sim/pin-cap/records/20261228-034142-6c814211.md"
 CAP_MAX_SPREAD_PCT = Decimal("1")  # a bus carries its largest bit
-D_ZERO_TITLE = "D (write, capturing 0)"
 D_ZERO_EXERCISED = {
     "`D` (write, capturing 0)": (
         "setup: `D[i]` falls `1 -> 0`",
@@ -613,8 +616,8 @@ def slew_result(row: list[str]) -> dict:
 
 def arc_head(deck: str) -> list[str]:
     """The header of a setup/hold deck's per-corner table."""
-    title = D_ZERO_TITLE if deck == D_ZERO_DECK else ARC_TITLE[deck]
-    return ["Corner", "sweep", f"{title}: T_su", f"{title}: T_h"]
+    arc = ("D", WRITE_ZERO) if deck == D_ZERO_DECK else ARC_DECKS[deck]
+    return ["Corner", "sweep", *arc_columns(*arc)]
 
 
 def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]]:
@@ -1212,7 +1215,7 @@ def collect(
                     lack[deck] = result["reasons"]
                 else:
                     entry[deck] = result
-        for deck in ARC_TITLE:
+        for deck in ARC_DECKS:
             if deck in tables:
                 reasons, cells = bracket_cells(tables[deck][cid], deck)
                 if reasons:
