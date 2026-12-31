@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T03:28:38Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T08:44:52Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -29,7 +29,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#1976**: Read wrapper identity from the route summary in check_report
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -41,19 +41,37 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#1883**: Declare Liberty characterization record flags once
+- **#1961**: Render the Monte Carlo transport note from the saved draw list
+- **#1963**: Drive macro bottom-channel tracks from the source-coordinate map
+- **#1966**: Keep Liberty pulse minima as integers through CLK pair selection
+- **#1968**: Share the byte comparison for regenerated socket and array LEF files
+- **#1969**: Give setup and hold record columns one definition
+- **#1970**: Read the pinned sense-latch netlist only when generating testbenches
+- **#1973**: Read signoff pin wrappers directly in the offline check
+- **#1974**: Use the selected solo-control pins in capacitance comparison records
+- **#1975**: Keep fill-area layer numbers numeric until report rendering
+- **#1977**: Render routing wrapper buses from the ratified port shapes
+- **#1978**: Prepare the write-margin layout load and observer cell once per sweep
+- **#1979**: Read the corner-record testbench once when both paths match
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#1982**: Keep Liberty pulse minima as integers through CLK pair selection
+- **#1983**: Render the Monte Carlo transport note from the saved draw count
+- **#1984**: Give setup and hold record columns one definition
+- **#1985**: Read signoff pins directly in the offline gate
+- **#1987**: Keep fill-area layer numbers numeric until report rendering
+- **#1988**: Drive macro bottom-channel tracks from source coordinates
+- **#1989**: refactor: use the selected solo pins in capacitance comparisons
+- **#1992**: Prepare nominal write-margin inputs once per sweep
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#1898**: Declare Liberty characterization record flags once — closes #1883
+_None._
 
 ## Proposed
 
@@ -81,18 +99,14 @@ Issues carrying `loom:curated`.
 - **#1755**: Drop the test-only stimulus cycle from macro timing trial descriptors *(hermit)* *(held)*
 - **#1842**: Retire sampling_points and check batch-only selection through write-margin staging *(hermit)* *(held)*
 - **#1856**: Anchor the column seam to the emitted I/O band *(hermit)* *(held)*
-- **#1883**: Declare Liberty characterization record flags once *(hermit)*
-- **#1904**: Index only negative-control samples when accounting for Monte Carlo failures *(hermit)*
-- **#1907**: Skip tokenizing discarded LEF obstruction statements *(hermit)*
-- **#1910**: Tally junction geometry without storing every access terminal *(hermit)*
-- **#1911**: Drop the full report copy when archiving sense-amp load sweeps *(hermit)*
-- **#1915**: Keep macro placement and wiring in one coordinate frame *(hermit)*
-- **#1916**: Parse each validated Liberty pin capacitance once *(hermit)*
-- **#1917**: Skip the fill-area polygon union when the dummy layer is empty *(hermit)*
-- **#1918**: Render characterization provenance rows from the selected records *(hermit)*
-- **#1919**: Stop the macro LEF regeneration diff after 60 lines *(hermit)*
-- **#1920**: Store only planar wire edges in periphery routes *(hermit)*
-- **#1921**: Format Liberty group paths only for repeated attributes *(hermit)*
+- **#1911**: Drop the full report copy when archiving sense-amp load sweeps *(hermit)* *(held)*
+- **#1924**: Retire the test-only clock-pattern grade_report wrapper *(hermit)* *(held)*
+- **#1964**: Remove the far-cell reducer’s test-only corner override *(hermit)* *(held)*
+- **#1971**: Keep one attachment count per bit-line net *(hermit)* *(held)*
+- **#1972**: Stop storing wire centrelines for supply-net paths *(hermit)* *(held)*
+- **#1986**: Retire the corner comparator’s test-only subset flag *(hermit)*
+- **#1990**: Remove the uncalled --block selector from the control-block layout generator *(hermit)*
+- **#1991**: Skip snapshot hashing when the route run record is disabled *(hermit)*
 
 ## Epics
 
@@ -105,12 +119,12 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
 | Important | 2 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 12 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 1 |
+| PRs awaiting review | 8 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 4 |
-| Architect / Hermit proposals | 27 |
+| Architect / Hermit proposals | 23 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
