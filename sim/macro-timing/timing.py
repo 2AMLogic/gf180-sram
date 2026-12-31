@@ -668,13 +668,14 @@ def deck_of(report) -> tuple[str, dict]:
     return m.group(1), rep
 
 
-def _crossing_series(measurement) -> tuple[list[tuple[float, str]], bool]:
-    """Return observed crossings and whether KLT returned the full series."""
+def _crossing_series(measurement) -> tuple[list[float], list[str], bool]:
+    """Return the report's own crossing times and edges, parallel and not to
+    be modified, and whether KLT returned the full series."""
     xs = measurement.get("crossings") or {}
     times, edges = xs.get("times"), xs.get("edges")
     if not isinstance(times, list) or not isinstance(edges, list) or len(times) != len(edges):
-        return [], False
-    return list(zip(times, edges)), xs.get("truncated") is False
+        return [], [], False
+    return times, edges, xs.get("truncated") is False
 
 
 def _admitted_crossings(corner, dk) -> tuple[dict, list[str]]:
@@ -711,8 +712,8 @@ def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], fl
     Return the windows, stop and admitted crossing rows for both edge
     graders. Diagnostics for excluded series join `out["note"]`."""
     crossings, invalid = _admitted_crossings(corner, dk)
-    clk, clk_complete = _crossing_series(crossings.get(CLK_SERIES, {}))
-    times_clk = [t for t, direction in clk if direction == "rise"]
+    clk_times, clk_edges, clk_complete = _crossing_series(crossings.get(CLK_SERIES, {}))
+    times_clk = [t for t, direction in zip(clk_times, clk_edges) if direction == "rise"]
     next_edges = times_clk[1:]
     if clk_complete and len(times_clk) == len(dk.ops):
         next_edges.append(float("inf"))
@@ -729,8 +730,9 @@ def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], fl
     return windows, tstop, crossings
 
 
-def _window_hits(series, complete, t0, t1, window_end, tstop) -> tuple[list[tuple[float, str]], bool]:
-    """The crossings of `series` that belong to one read window, and whether
+def _window_hits(times, edges, complete, t0, t1, window_end, tstop) -> tuple[list[tuple[float, str]], bool]:
+    """The `(time, edge)` crossings of one series (the parallel `times` and
+    `edges` of `_crossing_series`) that belong to one read window, and whether
     the series covers that window. The one timestamp and coverage rule of
     both edge graders, so the CLK-to-Q delay and the Q transition of a read
     are timed on the same crossings.
@@ -743,8 +745,8 @@ def _window_hits(series, complete, t0, t1, window_end, tstop) -> tuple[list[tupl
     selection: read through `window_end` alone, a crossing at the next CLK
     rise would be the read's. Coverage reads the full series, so that
     crossing can establish it while belonging to neither read."""
-    hits = [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
-    return hits, complete or (bool(series) and series[-1][0] >= window_end)
+    hits = [(t, e) for t, e in zip(times, edges) if t0 < t < t1 and t <= tstop]
+    return hits, complete or (bool(times) and times[-1] >= window_end)
 
 
 def _finalize_edges(out: dict, proven: int) -> dict:
@@ -804,8 +806,8 @@ def grade_clkq(corner, dk) -> dict:
     q_mid = [_crossing_series(crossings.get(q_series(b, 0.5), {})) for b in range(32)]
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
-        for b, (series, complete) in enumerate(q_mid):
-            hits, covered = _window_hits(series, complete, t0, t1, window_end, tstop)
+        for b, series in enumerate(q_mid):
+            hits, covered = _window_hits(*series, t0, t1, window_end, tstop)
             if any(e != direction for _, e in hits):
                 out["glitches"].append((k, b, [(e, round((t - t0) / _NS, 3)) for t, e in hits]))
             elif not covered:
@@ -864,7 +866,7 @@ def grade_slew(corner, dk) -> dict:
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b in range(32):
-            per_level = [_window_hits(series, complete, t0, t1, window_end, tstop) for series, complete in q_levels[b]]
+            per_level = [_window_hits(*series, t0, t1, window_end, tstop) for series in q_levels[b]]
             if any(e != direction for hits, _covered in per_level for _, e in hits) or any(len(hits) > 1 for hits, _covered in per_level):
                 ambiguous(k, b, t0, per_level)
                 continue
