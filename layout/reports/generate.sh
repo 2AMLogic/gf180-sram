@@ -220,6 +220,7 @@ bash layout/macro/lvs.sh "$WORK"
 commit_report "$WORK/lvs-macro-raw.json" "$OUT/lvs-macro.json" \
   --set "_note=${MACRO_LVS_NOTE/__SHA256__/$(sha256sum "$MACRO_REF" | cut -d' ' -f1)}" \
   --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count} | derived pairs: {derived_net_anchors[pair_count]}'
+run_macro_erc
 }
 
 # --- 0mn. the assembled macro vs the PDK's native DRC deck (issue #849) ----
@@ -479,8 +480,6 @@ run_array64
 
 run_macro
 
-run_macro_erc
-
 hr "done -- reports written under $OUT/"
 }
 
@@ -527,7 +526,6 @@ case "$1" in
   --erc)         run_erc ;;
   --macro)
     run_macro
-    run_macro_erc
     if [ "${2:-}" = "--native" ]; then run_macro_native; fi ;;
   --macro-erc)   run_macro_erc ;;
   --array64)     run_array64 ;;
