@@ -1,6 +1,8 @@
 """Contracts for the delivered-drive Monte Carlo fixture. Synthetic grades are not evidence."""
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import math
 import os
@@ -344,14 +346,38 @@ class Evidence(unittest.TestCase):
                     path.write_text(json.dumps(response(tag, req, self.seeds)))
             last, saved = path, json.loads(path.read_text())
 
-            reads = []
-            read_bytes = Path.read_bytes
+            reads, replayed = [], []
+            read_bytes, read_text = Path.read_bytes, Path.read_text
             fold = wm.fold
+            overlay = wp.TB_DIR / mc.OVERLAY
+            # CRLF endings tell the text view apart from the raw bytes the digest covers.
+            initial = read_bytes(overlay).replace(b"\n", b"\r\n")
+            initial_text = read_text(overlay)
+            for path in (root / "reports").glob("*/report.json"):
+                report = json.loads(path.read_text())
+                for entry in report["environment"]["netlist_closure"]:
+                    if Path(entry["path"]).name == mc.OVERLAY:
+                        entry["sha256"] = hashlib.sha256(initial).hexdigest()
+                path.write_text(json.dumps(report))
+            saved = json.loads(last.read_text())
 
-            def counted(source):
-                if source.parent == wp.TB_DIR:
-                    reads.append(source.name)
-                return read_bytes(source)
+            def observed(source):
+                """Count a testbench read; the observer is replaced after its first one."""
+                if source.parent != wp.TB_DIR:
+                    return read_bytes(source)
+                reads.append(source.name)
+                if source != overlay:
+                    return read_bytes(source)
+                return initial if reads.count(mc.OVERLAY) == 1 else b"* replaced\n"
+
+            def counted_text(source, *args, **kwargs):
+                if source != overlay:
+                    return read_text(source, *args, **kwargs)
+                return io.TextIOWrapper(io.BytesIO(observed(source)), *args, **kwargs).read()
+
+            def replay(request, overlay_text=None):
+                replayed.append(overlay_text)
+                return self.seeds
 
             def uncounted_fold(*args, **kwargs):
                 # The nominal grading keeps its own digests; count the population reads alone.
@@ -359,10 +385,12 @@ class Evidence(unittest.TestCase):
                 reads.clear()
                 return result
 
-            with patch.object(check, "expected_samples", return_value=self.seeds), \
-                    patch.object(wm, "fold", uncounted_fold), patch.object(Path, "read_bytes", counted):
+            with patch.object(check, "expected_samples", replay), patch.object(wm, "fold", uncounted_fold), \
+                    patch.object(Path, "read_bytes", observed), patch.object(Path, "read_text", counted_text):
                 for _ in range(2):  # A fresh reduction rereads the includes.
+                    replayed.clear()
                     check.reduce_campaign(stage, root / "reports", nominal)
+                    self.assertEqual(replayed, [initial_text] * (len(points) * len(mc.KINDS)))
                     self.assertEqual(sorted(n for n in reads if n in includes), sorted(includes))
                     self.assertEqual(sum(n in decks for n in reads), len(points) * len(mc.KINDS))
                 for fault in ("stale", "missing", "duplicate"):
@@ -531,7 +559,7 @@ class NominalEvidence(unittest.TestCase):
             replacement = root / "resumed.json"
             replacement.write_text(json.dumps(nominal))
 
-            def pending_draws(request):
+            def pending_draws(request, overlay_text=None):
                 if replacement.exists():
                     replacement.replace(path)
                 return [{"sample_index": i} for i in range(request["monte_carlo"]["n"])]
