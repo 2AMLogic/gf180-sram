@@ -410,29 +410,22 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
         family: "PASS" if family in BOUNDED_FAMILIES else "RECORDED"
         for family in RECORD_CLAIMS
     }
-    rows = []
+    table_rows = []
+    graded = []  # (family verdicts, row overall) per corner, for Aggregate
     for corner in CORNER_ORDER:
-        corner_values = {
-            family: values[family].get(corner) for family in RECORD_CLAIMS
-        }
-        verdicts = {
-            family: (
-                verdict_threshold(corner_values[family])
-                if family in BOUNDED_FAMILIES
-                else verdict_recorded(corner_values[family])
+        cells = [corner]
+        verdicts = {}
+        for family, (_records_rel, _claim, _metric, unit) in RECORD_CLAIMS.items():
+            value = values[family].get(corner)
+            grade = (
+                verdict_threshold if family in BOUNDED_FAMILIES else verdict_recorded
             )
-            for family in RECORD_CLAIMS
-        }
+            verdicts[family] = grade(value)
+            cells += [fmt_value(value, unit), verdicts[family]]
         row_overall = "PASS" if verdicts == required_verdicts else "FAIL"
-
-        rows.append(
-            {
-                "corner": corner,
-                "values": corner_values,
-                "verdicts": verdicts,
-                "row_overall": row_overall,
-            }
-        )
+        cells.append(row_overall)
+        table_rows.append("| " + " | ".join(cells) + " |")
+        graded.append((verdicts, row_overall))
 
     def rel(p: Path) -> str:
         return str(p.relative_to(repo_root))
@@ -522,24 +515,18 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
     header.append("Row overall (SNM + margin + access times)")
     lines.append("| " + " | ".join(header) + " |")
     lines.append("|" + "---|" * len(header))
-    for r in rows:
-        cells = [r["corner"]]
-        for family, (_records_rel, _claim, _metric, unit) in RECORD_CLAIMS.items():
-            cells.append(fmt_value(r["values"][family], unit))
-            cells.append(r["verdicts"][family])
-        cells.append(r["row_overall"])
-        lines.append("| " + " | ".join(cells) + " |")
+    lines.extend(table_rows)
     lines.append("")
     lines.append("## Aggregate")
     lines.append("")
-    total = len(rows)
+    total = len(graded)
     bindings = {
         family: binding_corner(values[family], bounded=True)
         for family in BOUNDED_FAMILIES
     }
     for family in RECORD_CLAIMS:
         required = required_verdicts[family]
-        count = sum(row["verdicts"][family] == required for row in rows)
+        count = sum(verdicts[family] == required for verdicts, _ in graded)
         line = f"- {FAMILY_LABELS[family]}: {count}/{total} {required}"
         if family in bindings:
             unit = RECORD_CLAIMS[family][3]
@@ -548,7 +535,7 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
             line += f" (min {minimum} {unit})"
         lines.append(line)
     lines.append("")
-    overall = "PASS" if all(row["row_overall"] == "PASS" for row in rows) else "FAIL"
+    overall = "PASS" if all(row_overall == "PASS" for _, row_overall in graded) else "FAIL"
     lines.append(
         f"**Overall signoff (all {total} corner points, per `spec/sram.md`'s"
         f" Signoff definition): {overall}.**"
