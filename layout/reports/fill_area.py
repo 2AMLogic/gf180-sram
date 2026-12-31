@@ -364,11 +364,11 @@ def measure(gds: str, top_name: str = TOP) -> dict:
         "bbox_um": {side: round(getattr(box, side) * dbu, 6)
                     for side in ("left", "bottom", "right", "top")},
         "area_um2": um2(frame_area),
-        "layers_drawn": sorted(
-            (f"{info.layer}/{info.datatype}" for info in layout.layer_infos()
-             if not top.begin_shapes_rec(layout.layer(info)).at_end()),
-            key=lambda name: tuple(int(part) for part in name.split("/")),
-        ),
+        "layers_drawn": [lp(layer) for layer in sorted(
+            (info.layer, info.datatype)
+            for info in (layout.get_info(index) for index in layout.layer_indices()
+                         if not top.begin_shapes_rec(index).at_end())
+        )],
         "marker_layers_drawn": [lp(layer) for layer in MARKERS if not region(layer).is_empty()],
         "pdk": {
             "pin": pdk_pin(),
