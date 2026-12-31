@@ -129,7 +129,7 @@ def top(tag):
             f".param wmwrite=0\n.include './{wm.deck_name(tag)}'\n.include './{OVERLAY}'\n")
 
 
-def make_request(label, clock, pair, kind, count, seed, bench_dir):
+def make_request(label, clock, pair, kind, count, seed, bench_dir, *, cards=None):
     if kind not in KINDS or type(count) is not int or count <= 0:
         raise ValueError("expected mm, ctrl or nc and a positive sample count")
     tag = wp.variant_tag(*pair)
@@ -144,7 +144,7 @@ def make_request(label, clock, pair, kind, count, seed, bench_dir):
             measure["spice"] = measure["spice"].replace("FIND v(s", "FIND v(mcs")
     req["measurements"].append({"name": "write_enabled", "unit": "1",
                                 "spice": ".meas tran write_enabled FIND v(mc_enabled) AT=1n"})
-    injected = injections(devices())
+    injected = injections(devices() if cards is None else cards)
     for item in injected:
         probe = coefficient_probe(item)
         req["measurements"].append({"name": probe, "unit": "1", "spice": f".meas tran {probe} FIND v({probe}) AT=1n"})
@@ -189,12 +189,13 @@ def stage(out, points, counts, seed, *, nominal_reports=None):
     # KLT redacts the paths of ignored scratch copies. Use the tracked source
     # decks so every closure entry in the batch report has a verifiable name.
     bench_dir = os.path.relpath(wm.TB_DIR, out.resolve() / "requests")
+    cards = devices()
     for label, clock in points:
         pair = pairs.get((label, clock))
         if pair is None:
             raise ValueError(f"no offered {clock} clock at {label}")
         for kind, count in zip(KINDS, counts, strict=True):
-            _, req = make_request(label, clock, pair, kind, count, seed, bench_dir)
+            _, req = make_request(label, clock, pair, kind, count, seed, bench_dir, cards=cards)
             stem = request_stem(label, clock, kind)
             if stem in requests:
                 raise ValueError(f"repeated sampling point {label} {clock}")

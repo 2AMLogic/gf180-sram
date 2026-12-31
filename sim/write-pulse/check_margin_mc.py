@@ -209,6 +209,7 @@ def reduce_campaign(stage, reports, nominal_reports):
     plan.setdefault("selection", "unrecorded")  # Stages created before selection tracking.
     nominal, nominal_hashes = wm.fold_with_hashes(nominal_reports, batch_only=True)
     check_campaign(plan, stage / "requests", nominal)
+    cards = mc.devices()
     points, measurements = [], []
     for label, clock in plan["points"]:
         row = nominal[label, clock]
@@ -217,7 +218,7 @@ def reduce_campaign(stage, reports, nominal_reports):
         populations = {}
         for kind in mc.KINDS:
             tag, req = mc.make_request(label, clock, pair, kind, plan["counts"][kind], plan["seed"],
-                                       plan["testbench_from_requests"])
+                                       plan["testbench_from_requests"], cards=cards)
             stem = mc.request_stem(label, clock, kind)
             if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
                 raise ValueError(f"{stem}: staged request differs from the campaign")
