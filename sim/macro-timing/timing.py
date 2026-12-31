@@ -562,11 +562,12 @@ def gen_all(names=None) -> list[Path]:
     written = []
     for name in names or DECKS:
         dk = DECKS[name]()
-        body = out_tb / f"tb_macro_timing_{dk.name}.klt.spice"
+        request = klt_request(dk)
+        body = out_tb / Path(request["netlist"]).name
         body.write_text(gen_klt(dk))
-        req = out_req / f"{dk.name}.json"
-        req.write_text(json.dumps(klt_request(dk), indent=2) + "\n")
-        written += [body, req]
+        request_path = out_req / f"{dk.name}.json"
+        request_path.write_text(json.dumps(request, indent=2) + "\n")
+        written += [body, request_path]
     return written
 
 
@@ -602,7 +603,7 @@ def followup_request(dk: Deck, missing: list[str], out_dir: Path) -> dict | None
         (p, float(v), int(t)) for p, t, v in corners() if corner_id(p, t, v) in missing
     )
     req = klt_request(dk, corners=units)
-    req["netlist"] = os.path.relpath(TB_DIR / f"tb_macro_timing_{dk.name}.klt.spice", out_dir)
+    req["netlist"] = os.path.relpath(TB_DIR / Path(req["netlist"]).name, out_dir)
     return req
 
 
