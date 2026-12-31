@@ -633,6 +633,14 @@ class CheckLef(unittest.TestCase):
         expected = antenna.add_to_lef(bare, ANTENNA_AREAS).encode()
         self.assertEqual(check_lef.abstract_diff(expected, ANTENNA_FULL_LEF.encode()), [])
 
+    def test_abstract_diff_consumes_only_the_first_60_lines(self):
+        lines = [f"diff line {i}" for i in range(61)]
+        source = iter(lines)
+        with patch.object(check_lef.difflib, "unified_diff", return_value=source):
+            diff = check_lef.abstract_diff(b"old", b"new")
+        self.assertEqual(diff, lines[:60])
+        self.assertEqual(next(source), lines[60])
+
     def test_regeneration_drift_is_a_readable_diff(self):
         self._write_fixture(ANTENNA_FULL_LEF, ANTENNA_GDS)
         bare = self.dir / "bare.lef"
