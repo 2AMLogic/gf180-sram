@@ -601,7 +601,9 @@ def check_receipt_files_tables(
             # Unreadable: already reported by check_markdown_links.
             continue
         base_dir = Path(doc.path).parent.as_posix()
-        gated_headers: set[int] = set()
+        gated_headers: set[int] | None = (
+            set() if is_receipt_doc(doc.path) else None
+        )
         findings, coverage = resolve_files_tables(
             walk_files_table_sections(doc.text),
             base_dir,
@@ -613,7 +615,7 @@ def check_receipt_files_tables(
         rows_exempt += coverage.rows_exempt
         for token, pattern in findings:
             errors.append(files_table_error(doc.path, token, pattern))
-        if is_receipt_doc(doc.path):
+        if gated_headers is not None:
             for heading, reason in ungated_receipt_headings(doc.text, gated_headers):
                 warning = ungated_files_table_warning(doc.path, heading, reason)
                 warnings.append(warning)
