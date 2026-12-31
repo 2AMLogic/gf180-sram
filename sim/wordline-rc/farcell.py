@@ -1015,22 +1015,18 @@ def main(argv=None) -> int:
     b.add_argument("--request-out", required=True)
     b.add_argument("--corner", action="append", help="process:temp:vdd, repeatable (default: all 27)")
     b.add_argument("--pdk-dir")
-    b.add_argument("--repo-root", type=Path, default=REPO_ROOT)
     r = sub.add_parser("reduce", help="grade the klt sim deck reports fail-closed")
     r.add_argument("--variant", action="append", required=True,
                    help="NAME=REQUEST,REPORT,OUTDIR (floor, oper and ideal, once each)")
     r.add_argument("--json-out", required=True)
-    r.add_argument("--repo-root", type=Path, default=REPO_ROOT)
     m = sub.add_parser("mint", help="write the append-only record from a reduction")
     m.add_argument("reduced")
     m.add_argument("--record-id")
-    m.add_argument("--repo-root", type=Path, default=REPO_ROOT)
     args = ap.parse_args(argv)
     if args.cmd == "gen":
         return gen(args.repo_root, check=args.check)
     if args.cmd == "build":
-        request = build_request(args.variant, args.stage_dir, pdk_dir=args.pdk_dir, repo_root=args.repo_root,
-                                corner_specs=args.corner)
+        request = build_request(args.variant, args.stage_dir, pdk_dir=args.pdk_dir, corner_specs=args.corner)
         out = Path(args.request_out)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
@@ -1049,7 +1045,7 @@ def main(argv=None) -> int:
         missing = [v for v in VARIANTS if v not in parts]
         if missing:
             raise SystemExit(f"missing variants: {missing}")
-        reduced = reduce_collection(parts, repo_root=args.repo_root)
+        reduced = reduce_collection(parts)
         Path(args.json_out).write_text(json.dumps(reduced, indent=2) + "\n", encoding="utf-8")
         v = reduced["verdict"]
         print(f"floor: {v['overall']} ({v['pass_count']}/{len(reduced['corners'])} PASS, {len(v['fail'])} FAIL, "
@@ -1059,7 +1055,7 @@ def main(argv=None) -> int:
                 print(f"coverage error [{var}]: {e}", file=sys.stderr)
         return 0 if v["coverage_ok"] else 1
     if args.cmd == "mint":
-        mint(args.reduced, record_id=args.record_id, repo_root=args.repo_root)
+        mint(args.reduced, record_id=args.record_id)
         return 0
     return 2
 
