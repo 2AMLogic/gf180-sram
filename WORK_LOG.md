@@ -13,6 +13,56 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-31
 
+- **Issue #1936** (closed): Store each clock-pulse variant’s verdicts once before folding
+- **PR #1952**: sim/min-clock-pulse: store each variant's verdicts once before folding
+- **Issue #1938** (closed): Reuse the antenna probe selection for individual pin checks
+- **PR #1954**: Reuse antenna probe candidates for individual pin checks
+- **Issue #1944** (closed): Use one rectangle formula per layer for the bitcell’s vertical stripes
+- **PR #1962**: Use one rectangle formula per layer for vertical bitcell stripes
+- **Issue #1945** (closed): Skip unused per-bit Q lookups when a timing trial precondition fails
+- **PR #1956**: timing: skip unused per-bit Q lookups when a trial precondition fails
+- **Issue #1923** (closed): Emit macro pin labels alongside their metal
+- **PR #1948**: layout: emit macro pin labels alongside their metal
+- **Issue #1950** (closed): Keep the characterization report checkout root local to each run
+- **PR #1967**: Keep the characterization report checkout root local to each run
+- **Issue #1934** (closed): Compute both SNM lobe maxima in one sweep traversal
+- **PR #1958**: Compute both SNM lobe maxima in one sweep traversal
+- **Issue #1947** (closed): Derive pin-capacitance measurement bits from the macro signal list
+- **PR #1965**: pin-cap: derive measured bits from the macro signal list
+- **Issue #1941** (closed): Use charge availability to classify access-power failures
+- **PR #1957**: Grade access-power failures by charge availability
+- **Issue #1940** (closed): Derive macro timing and pin-cap corner IDs from the same rows as their report keys
+- **PR #1955**: Derive macro timing and pin-cap corner IDs from the same rows as their report keys
+- **Issue #1949** (closed): Classify each sense-latch Q probe once per sampled word
+- **PR #1951**: Classify each sense-latch Q probe once per sampled word
+- **Issue #1946** (closed): Return the staged request count and check the Monte Carlo inventory on disk
+- **PR #1959**: Return the Monte Carlo staging count and verify published requests
+- **Issue #1942** (closed): Collect nominal write-margin report digests only for Monte Carlo reduction
+- **PR #1960**: Collect nominal write-margin digests only for Monte Carlo reduction
+- **Issue #1943** (closed): Count Liberty measurement rows directly in check_collection_counts
+- **PR #1953**: Count Liberty measurement rows directly in check_collection_counts
+- **Issue #1919** (closed): Stop the macro LEF regeneration diff after 60 lines
+- **PR #1929**: perf: limit LEF regeneration diff generation to 60 lines
+- **Issue #1907** (closed): Skip tokenizing discarded LEF obstruction statements
+- **PR #1928**: views: skip tokenizing discarded LEF obstruction statements
+- **Issue #1925** (closed): Use the ordered macro signal list directly in the route tools and tests
+- **PR #1939**: Share the ordered macro signal pins with the route tools
+- **Issue #1916** (closed): Parse each validated Liberty pin capacitance once
+- **PR #1937**: perf: parse each validated Liberty pin capacitance once
+- **Issue #1910** (closed): Tally junction geometry without storing every access terminal
+- **PR #1935**: Tally junction geometry without storing every access terminal
+- **Issue #1920** (closed): Store only planar wire edges in periphery routes
+- **PR #1933**: refactor: keep vias out of periphery wire edge sets
+- **Issue #1915** (closed): Keep macro placement and wiring in one coordinate frame
+- **PR #1930**: layout/macro: assemble placement and wiring in one coordinate frame
+- **Issue #1917** (closed): Skip the fill-area polygon union when the dummy layer is empty
+- **PR #1932**: perf(layout): skip fill-area union for empty dummy regions
+- **Issue #1904** (closed): Index only negative-control samples when accounting for Monte Carlo failures
+- **PR #1927**: sim/lib: index only negative-control samples in MC infra accounting
+- **Issue #1918** (closed): Render characterization provenance rows from the selected records
+- **PR #1931**: Render characterization provenance rows from the selected records
+- **Issue #1921** (closed): Format Liberty group paths only for repeated attributes
+- **PR #1926**: Format Liberty group paths only for repeated attributes
 - **Issue #1885** (closed): Index only requested crossings in macro timing graders
 - **PR #1913**: Index only requested crossings in macro timing graders
 - **Issue #1880** (closed): Size the first wordline driver without drawing a scratch strip
