@@ -161,7 +161,11 @@ SLEW_LOAD_DECKS = [
 SLEW_DECKS = tuple(deck for _, deck in SLEW_LOAD_DECKS)
 # A Q table is a delay of the timing record or a transition of the
 # transition record, and is read from that record's own edge column.
-Q_RECORD_COLUMNS = {"timing_record": CLKQ_COLUMNS, "slew_record": SLEW_COLUMNS}
+Q_TABLE_SOURCES = {
+    table: (role, column)
+    for role, columns in (("timing_record", CLKQ_COLUMNS), ("slew_record", SLEW_COLUMNS))
+    for table, column in columns.items()
+}
 PULSE_HEAD = [
     "Corner",
     "min CLK high (ns)",
@@ -1003,17 +1007,16 @@ def check_traced(
             )
             continue
         record_file = t["record_file"]
-        columns = Q_RECORD_COLUMNS.get(record_file, {})
-        clkq_column = columns.get(t["table"])
-        if t["table"] in (*CLKQ_COLUMNS, *SLEW_COLUMNS) and clkq_column is None:
-            transition = t["table"] in SLEW_COLUMNS
+        q_record, clkq_column = Q_TABLE_SOURCES.get(t["table"], (None, None))
+        transition = q_record == "slew_record"
+        if q_record is not None and record_file != q_record:
             errors.append(
                 f"{cid}: {t['pin']} {t['table']} requires "
-                f"{'slew_record' if transition else 'timing_record'} for "
-                f"{'the Q transition' if transition else 'CLK-to-Q'}, got {record_file!r}"
+                f"{q_record} for {'the Q transition' if transition else 'CLK-to-Q'}, "
+                f"got {record_file!r}"
             )
             continue
-        if t["table"] in SLEW_COLUMNS:
+        if transition:
             try:
                 loads = [Decimal(str(load)) for load in t["index_2"]]
             except (KeyError, TypeError, InvalidOperation):
@@ -1064,7 +1067,7 @@ def check_traced(
                     )
                     continue
                 if clkq_column is not None:
-                    head = SLEW_HEAD if record_file == "slew_record" else CLKQ_HEAD
+                    head = SLEW_HEAD if transition else CLKQ_HEAD
                     if table["head"] != head or len(row) != len(head):
                         errors.append(
                             f"{cid}: {t['pin']} {t['table']} requires a {deck} row "
@@ -1098,7 +1101,7 @@ def check_traced(
                 )
                 continue
             try:
-                expected = conservative(record, transition=t["table"] in SLEW_COLUMNS)
+                expected = conservative(record, transition=transition)
                 # A CLK width is one of a pair (#1104): never under the
                 # per-phase minimum here, and held to the pair record by
                 # `check_pair`.
