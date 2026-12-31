@@ -905,6 +905,19 @@ class CommittedRoute(unittest.TestCase):
         self.assertEqual(check_route.check_record(record, str(ROOT)),
                          ["record: views/route/absent.def is recorded but not in the checkout"])
 
+    def test_disabled_record_skips_snapshot_hashes(self):
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", [str(CHECK), "--record", "", "--json"]), \
+                mock.patch.object(check_route.hashlib, "sha256") as digest, redirect_stdout(out):
+            rc = check_route.main()
+        self.assertEqual(rc, 0, out.getvalue())
+        summary = json.loads(out.getvalue())
+        self.assertEqual(summary["errors"], [])
+        self.assertEqual(summary["signal_pins_on_a_routed_net"], 107)
+        self.assertEqual(summary["report"]["status"], "ok")
+        self.assertEqual(summary["drc"]["status"], "clean")
+        self.assertEqual(digest.call_count, 0)
+
     def test_the_default_run_reads_each_graded_artifact_once(self):
         opened = collections.Counter()
         real_open = builtins.open

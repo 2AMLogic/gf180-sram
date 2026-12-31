@@ -673,7 +673,8 @@ def main() -> int:
     def read_artifact(rel: str, path: str) -> str:
         with open(path, "rb") as handle:
             data = handle.read()
-        artifacts[rel] = (path, hashlib.sha256(data).hexdigest())
+        if args.record:
+            artifacts[rel] = (path, hashlib.sha256(data).hexdigest())
         return data.decode("utf-8")
 
     signal_pins = check_macro_pins.expected_signals()
