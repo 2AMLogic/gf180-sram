@@ -223,7 +223,7 @@ class ControlFlow(Scratch):
             self.assertEqual(argv, [
                 "sim", str(scratch / family / "request.json"),
                 "--backend", "batch", "--wait-for-capacity", "600",
-                "-o", str(scratch / f"out-{family}"),
+                "-o", str(scratch / f"store-{family}" / "out"),
                 "--report-out", str(scratch / f"report-{family}.json"),
                 "--format", "json",
             ])
@@ -247,6 +247,13 @@ class ControlFlow(Scratch):
             # the per-corner logs are minted into the store staging tree, never
             # the repo's corners/ (issue #262: raw run output is not committed)
             self.assertEqual(mint[mint.index("--corner-logs-to") + 1], staging)
+            # the run's unit tree is written inside that tree, and the reducer
+            # and the minter read it from there
+            unit_dir = str(Path(staging, "out"))
+            self.assertEqual(mint[mint.index("--unit-dir") + 1], unit_dir)
+            reduce = next(a for a in self.python_calls_to("deck_adapter.py")
+                          if a[1:3] == ["reduce", family])
+            self.assertEqual(reduce[reduce.index("--outdir") + 1], unit_dir)
             self.assertEqual(argv[:3], [family, RECORD_IDS[family], staging])
             self.assertEqual(argv[3:5], ["--skip-committed", "--note"])
             self.assertIn(f"records/{RECORD_IDS[family]}.md", argv[5])
