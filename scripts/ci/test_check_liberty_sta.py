@@ -663,6 +663,25 @@ print(Path({str(transcripts)!r}, Path(lib).name).read_text(), end=""){exit_tail}
 """
 
 
+class BenchFollowsTheRatifiedPorts(unittest.TestCase):
+    """The scratch bench is rendered from ``SIGNAL_PORTS`` (issue #2134)."""
+
+    def test_an_edit_to_the_list_reaches_declarations_and_connections(self):
+        with patch.object(
+            sta.check_macro_pins, "SIGNAL_PORTS", (("Z", 3), ("EN", None), ("Q", 1))
+        ):
+            bench = sta.bench_verilog()
+        self.assertEqual(
+            bench,
+            "module tb_liberty_sta (\n"
+            "  input [3:0] Z,\n"
+            "  input EN,\n"
+            "  output [1:0] Q);\n"
+            f"  {sta.MACRO} u0 (.Z(Z), .EN(EN), .Q(Q));\n"
+            "endmodule\n",
+        )
+
+
 class OneScriptForEveryCorner(unittest.TestCase):
     """``main`` writes one Tcl script, copies no Liberty view and hands each
     session its view's absolute path in the environment (issue #726)."""
