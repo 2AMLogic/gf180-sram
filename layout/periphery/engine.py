@@ -332,7 +332,8 @@ class Router:
         for s in sorted(sources):
             st = (s, 0)
             dist[st] = 0.0
-            heapq.heappush(heap, (h(s), next(counter), 0.0, st))
+            heap.append((h(s), next(counter), 0.0, st))
+        heapq.heapify(heap)
         while heap:
             _, _, g, st = heapq.heappop(heap)
             if g > dist.get(st, 1e18) + 1e-12:
