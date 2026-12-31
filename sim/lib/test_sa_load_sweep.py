@@ -403,11 +403,11 @@ class LoadSweepTest(unittest.TestCase):
             self.assertEqual((kept / "samples.tsv").read_text(), table)
             self.assertEqual(list(sweep.replay(kept)), rows)
             # Neither fixture path carries the original's PDK revision.
-            shared = json.loads((kept / "inputs.json").read_text())
-            original = json.loads((EVIDENCE / "inputs.json").read_text())
-            self.assertEqual(shared["sha256"], original["sha256"])
+            inputs = json.loads((EVIDENCE / "inputs.json").read_text())
+            inputs["pdk"]["version"] = None
             self.assertEqual(
-                shared["pdk"], {"variant": original["pdk"]["variant"], "version": None}
+                (kept / "inputs.json").read_bytes(),
+                (json.dumps(inputs, indent=2) + "\n").encode(),
             )
             for arm in sweep.ARMS:
                 self.assertEqual(
@@ -478,6 +478,33 @@ class LoadSweepTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "arms ran at different corners"):
                 sweep.collect(stage, output, kept)
             self.assertFalse(kept.exists())
+
+    def test_collect_refuses_different_arm_inputs_before_writing_evidence(self):
+        for mismatch in ("pdk", "sha256"):
+            with self.subTest(mismatch=mismatch), TemporaryDirectory() as scratch:
+                root = Path(scratch)
+                stage, output, kept = root / "stage", root / "out", root / "kept"
+                fabricate_run(EVIDENCE, stage, output)
+                arm = output / "mirrored"
+                if mismatch == "pdk":
+                    pdk_root = f"/opt/pdk/versions/{sweep.tc.PDK_PIN}"
+                    for inc in arm.glob("*/corner.inc"):
+                        inc.write_text(inc.read_text().replace("$PDK_ROOT", pdk_root))
+                else:
+                    init = (sweep.da.SPICEINIT_TEXT + "\n").encode()
+                    for path in arm.glob("*/.spiceinit"):
+                        path.write_bytes(init)
+                    request_path = stage / "mirrored/mirrored.json"
+                    request = json.loads(request_path.read_text())
+                    meta = request["x_gf180_sram_adapter"]
+                    meta["spiceinit_sha256"] = hashlib.sha256(init).hexdigest()
+                    request_path.write_text(json.dumps(request))
+
+                with self.assertRaisesRegex(
+                    ValueError, "arms ran on different PDKs or inputs"
+                ):
+                    sweep.collect(stage, output, kept)
+                self.assertFalse(kept.exists())
 
     def test_collect_refuses_an_unrecorded_run(self):
         with TemporaryDirectory() as scratch:
