@@ -26,7 +26,7 @@ Hierarchy (every block is one .sch + one .sym + one netlist/*.spice):
   leaf cells: inv*, nand*, nor3, and*, rowdrv, tg*, dff, sa_latch, wdrv
 
 Usage:
-    python3 design/generate_periphery.py [--outdir design]
+    python3 design/generate_periphery.py [--outdir design] [--block-list PATH]
 """
 from __future__ import annotations
 
@@ -527,6 +527,8 @@ def build():
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--outdir", default="design")
+    ap.add_argument("--block-list", metavar="PATH",
+                    help="write generated schematic names in order, one per line")
     args = ap.parse_args(argv)
 
     cells = build()
@@ -541,6 +543,10 @@ def main(argv=None):
     for cell in symcells:
         with open(os.path.join(args.outdir, f"{cell.name}.sym"), "w") as f:
             f.write(emit_sym(cell, symcache[cell.name]))
+    if args.block_list is not None:
+        with open(args.block_list, "w") as f:
+            for cell in allcells:
+                f.write(f"{cell.name}\n")
     print(f"wrote {len(allcells)} schematics + {len(symcells)} symbols to {args.outdir}")
     return 0
 
