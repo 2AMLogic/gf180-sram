@@ -95,8 +95,8 @@ from layout.periphery.engine import (  # noqa: E402
     emit_routes,
     layout_cells,
     load_devices,
-    layout_strip,
     route,
+    strip_rows,
     to_cell,
 )
 
@@ -206,9 +206,8 @@ def build():
         rk = int(round(yk / G))
         p, n = chains_for("rowdrv", f"Xrow{k}", f"wl{k}")
         if drv_off is None:
-            probe = Ctx(1, 10_000, NCOLS)
-            probe_jrt = layout_strip(probe, Strip("p", "N", {"P": [(0, p)], "N": [(0, n)]},
-                                                  chan=CHAN), devmap, 1)
+            wn, wp = (max(devmap[name.split("@")[0]].w for name in chain) for chain in (n, p))
+            probe_jrt = strip_rows(wn, wp, CHAN, 1)[3]
             drv_off = (probe_jrt - 1) // 2 + 1
             drv_height = round(Y(probe_jrt) - Y(1), 3)
         jb = rk - drv_off

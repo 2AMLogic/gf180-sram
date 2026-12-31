@@ -532,6 +532,29 @@ def place_chain(devs: list[Dev], c0: int, hint: str | None = None) -> list[Place
     return out
 
 
+def strip_rows(wa: float | None, wb: float | None, chan: int, jrb: int, jfloor: int = 1,
+               bottom_rail: bool = True) -> tuple[int, int, int, int]:
+    """Grid rows ``(ja0, jb0, common_pad, jrt)`` of a strip on bottom rail row ``jrb``.
+
+    ``wa`` / ``wb`` are the widest device of the bottom / top device row (None:
+    empty row). ``ja0`` / ``jb0`` are the rows' rail-side contact rows,
+    ``common_pad`` the poly pad row for gates common to both rows, and ``jrt``
+    the top rail row.
+    """
+    ja0 = jrb + 2 if bottom_rail else jfloor + 1
+    max_a_pad = jfloor if wa is None else ja0 + relpad(wa)
+    max_rel_b = 0 if wb is None else relpad(wb)
+    jb0 = max_a_pad + 1 + chan + max_rel_b
+    if wa is not None and wb is not None:
+        jb0 = max(jb0, ja0 + int(math.ceil((0.9 + wa + wb - 0.38) / G - 1e-9)))
+    elif wb is not None and bottom_rail:
+        jb0 = max(jb0, jrb + int(math.ceil((0.88 + wb) / G - 1e-9)))
+    # one poly pad row for every common gate of the strip: midway between the
+    # highest side-A pad and the lowest side-B pad (used only with both sides)
+    common_pad = (max_a_pad + jb0 - max_rel_b) // 2
+    return ja0, jb0, common_pad, jb0 + 2
+
+
 def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloor: int = 1) -> int:
     """Draw one strip whose bottom rail row is ``jrb``; return its top rail row."""
     kind_a = strip.a_kind
@@ -558,21 +581,10 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
         for k in (kind_a, kind_b)
     )
 
-    ja0 = jrb + 2 if strip.bottom_rail else jfloor + 1
+    ja0, jb0, common_pad, jrt = strip_rows(wa, wb, strip.chan, jrb, jfloor, strip.bottom_rail)
     if strip.bottom_rail:
         ctx.rails[jrb] = SUPPLY[kind_a]
-    max_a_pad = jfloor if wa is None else ja0 + relpad(wa)
-    max_rel_b = 0 if wb is None else relpad(wb)
-    jb0 = max_a_pad + 1 + strip.chan + max_rel_b
-    if wa is not None and wb is not None:
-        jb0 = max(jb0, ja0 + int(math.ceil((0.9 + wa + wb - 0.38) / G - 1e-9)))
-    elif wb is not None and strip.bottom_rail:
-        jb0 = max(jb0, jrb + int(math.ceil((0.88 + wb) / G - 1e-9)))
-    jrt = jb0 + 2
     ctx.rails[jrt] = SUPPLY[kind_b]
-    # one poly pad row for every common gate of the strip: midway between the
-    # highest side-A pad and the lowest side-B pad (used only with both sides)
-    common_pad = (max_a_pad + jb0 - max_rel_b) // 2
 
     # All devices on a side share the rail-facing COMP edge.
     a_ymin = Y(ja0) - 0.19
