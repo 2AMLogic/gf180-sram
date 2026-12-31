@@ -1113,7 +1113,7 @@ def check_klt(reports) -> int:
                 print(f"RESULT: {cid} {name} OPEN ({not_collected(c)})")
                 deck_open += 1
                 continue
-            g = grade_deck(name, c, dk)
+            g = grade_deck(c, dk)
             st = g["status"]
             if is_slew(name):
                 extra = _range_suffix(g, "rise", "fall", "no paired edges")
@@ -1261,13 +1261,13 @@ def source_lines(decks, graded) -> list[str]:
     return rows
 
 
-def grade_deck(name: str, corner, dk: Deck) -> dict:
+def grade_deck(corner, dk: Deck) -> dict:
     """One collected corner's grade for its deck family: the Q transitions of
     a transition deck, the CLK-to-Q delays of a delay deck, an arc deck's
     sweeps with their folded brackets."""
-    if is_slew(name):
+    if is_slew(dk.name):
         return grade_slew(corner, dk)
-    if name.startswith("clkq"):
+    if dk.name.startswith("clkq"):
         return grade_clkq(corner, dk)
     g = grade_arc(corner, dk)
     return dict(g, status=sweep_status(g), folded={key: fold(cells, key[2]) for key, cells in g["maps"].items()})
@@ -1318,7 +1318,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         rows, errs = {}, {}
         for cid in cids:
             c = picked.get(cid, (None, None))[1]
-            rows[cid] = grade_deck(name, c, dk) if ran(c) else None
+            rows[cid] = grade_deck(c, dk) if ran(c) else None
             if rows[cid] is None:
                 errs[cid] = not_collected(c)
         graded.append((name, dk, rows, errs))
