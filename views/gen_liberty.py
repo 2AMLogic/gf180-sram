@@ -1084,7 +1084,8 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
         for pin in SIGNAL_PINS:
             if pin not in load:
                 continue
-            rise, fall = (f"{(v + wire[pin]) / 1000:.6f}" for v in load[pin])
+            rise_pf, fall_pf = ((v + wire[pin]) / 1000 for v in load[pin])
+            rise, fall = f"{rise_pf:.6f}", f"{fall_pf:.6f}"
             entries.append(
                 {
                     "pin": pin,
@@ -1094,7 +1095,7 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
                     "wire_ff": str(wire[pin]),
                     "rise_capacitance": rise,
                     "fall_capacitance": fall,
-                    "capacitance": max(rise, fall, key=Decimal),
+                    "capacitance": rise if rise_pf >= fall_pf else fall,
                 }
             )
         out[cid] = entries
