@@ -1044,7 +1044,8 @@ class GradeTest(unittest.TestCase):
             (True, [klt_bench.matrix_keys()[i] for i in (2, 5)]),
         ):
             with self.subTest(subset=subset):
-                self.assertEqual([r["key"] for r in bl.grade_report(rep, subset=subset)], keys + off)
+                labels = [klt_bench.report_label(*key) for key in keys + off]
+                self.assertEqual([r["label"] for r in bl.grade_report(rep, subset=subset)], labels)
 
     def test_missing_probe_leaves_the_words_graded_and_the_differential_uncollected(self):
         rep = full_report()
