@@ -62,9 +62,13 @@ REF_FF = 10.0
 QCAP_PF = 1.0  # integrating capacitor: 1 mV per fC
 TOLERANCE = 0.005  # positive control: relative error of the 10 fF reference
 
-# Bus name -> bit names, in the order the record lists them.
-BUS_BITS = {"A": 8, "D": 32, "WEN": 32}
-GROUPS = {g: [f"{g}[{b}]" for b in range(BUS_BITS[g])] if g in BUS_BITS else [g] for g in CAP_PINS}
+# Record column -> its pins, in the order the record lists them. The macro's
+# buses are declared descending, so reversed they run bit 0 upwards.
+GROUPS = {g: [] for g in CAP_PINS}
+for _pin in reversed(check_macro_pins.expected_signals()):
+    _group = _pin.partition("[")[0]
+    if _group in GROUPS:
+        GROUPS[_group].append(_pin)
 DATA_PINS = [p for pins in GROUPS.values() for p in pins]
 
 TSTOP = 77
