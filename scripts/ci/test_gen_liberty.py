@@ -3282,6 +3282,27 @@ class CheckerTest(Scratch):
     def repeated(self, text: str) -> list[str]:
         return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
 
+    def test_only_groups_with_repeated_attributes_format_their_path_once(self):
+        text = """library (test) {
+            pin (CLK) { direction : input; }
+            pin (Q) {
+                direction : output;
+                direction : output;
+                capacitance : 1;
+                capacitance : 2;
+            }
+        }"""
+        lib, = cl.parse_liberty(text, "t")
+        with mock.patch.object(cl, "shown_group", wraps=cl.shown_group) as shown:
+            self.assertEqual(
+                cl.repeated_attributes(lib),
+                [
+                    "library (test) / pin (Q) repeats direction",
+                    "library (test) / pin (Q) repeats capacitance",
+                ],
+            )
+        self.assertEqual(shown.call_args_list, [mock.call(lib), mock.call(lib.groups[1])])
+
     def test_repeated_attributes_follow_first_seen_key_order_within_a_group(self):
         text = """library (test) {
             voltage_map (VDD, 3.3);
