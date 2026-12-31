@@ -5,8 +5,9 @@ Issue #247 (child of #206). Places the blocks drawn by #204/#205/#246 around the
 centre-fed 4:1 floorplan ratified in ``spec/wordline-rc-decision.md`` and wires
 them with Metal2/Metal3 (plus short Metal1/Via1 joins), so the top cell
 ``sram_256x32`` exposes exactly the 107 signal pins and ``VDD``/``VSS`` of
-``spec/macro-interface-decision.md``. Nothing is re-drawn: every block is the
-committed GDS (copied in as a child cell, hierarchy kept).
+``spec/macro-interface-decision.md``. Every periphery block is the committed
+GDS (copied in as a child cell, hierarchy kept); the array halves are drawn in
+the macro's layout by the array generator.
 
 ## Floorplan (x to the right, y up; origin = array row 0, left cell edge)
 
@@ -194,11 +195,9 @@ def import_block(layout: kdb.Layout, name: str, path: str) -> tuple[kdb.Cell, La
 
 
 def import_half(layout: kdb.Layout) -> kdb.Cell:
-    src = array.build(ROWS, HALF_COLS, "sram_64x64_half")
-    dst = layout.create_cell("sram_64x64_half")
-    dst.copy_tree(src.cell("sram_64x64_half"))
-    strip_texts(layout, dst)
-    return dst
+    half = array.draw(layout, ROWS, HALF_COLS, "sram_64x64_half")
+    strip_texts(layout, half)
+    return half
 
 
 def check_half_against_committed(layout: kdb.Layout, half: kdb.Cell) -> None:
