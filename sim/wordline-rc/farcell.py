@@ -125,7 +125,6 @@ RESULT_KEYS = (
     *IDEAL_KEYS,
 )
 
-PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
 SUBCKT_RE = re.compile(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", re.M | re.I)
 
 
@@ -210,9 +209,9 @@ def compose_dut(extracted: str) -> str:
     r1 = wl0_segments.resistances(scaled)
     if scaled == extracted or len(r0) != len(r1):
         raise ValueError("scaling the WL0 segments changed nothing or changed their count")
-    if len(PORT_LINE.findall(scaled)) != 1:
+    ported, count = wl0_segments.add_ports(scaled, pad, far)
+    if count != 1:
         raise ValueError("expected exactly one subckt pin-tail line ending in VDD VSS WL0")
-    ported = PORT_LINE.sub(rf"\1 {pad} {far}", scaled)
     header = DUT_HEADER.format(
         dut=R15_DUT, high=R_HIGH, nom=R_NOM, scale=RSCALE, far=far, r0=sum(r0), r1=sum(r1)
     )

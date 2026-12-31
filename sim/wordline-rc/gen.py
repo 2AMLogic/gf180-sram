@@ -56,9 +56,6 @@ def write(rel: str, text: str) -> None:
         fh.write(text)
 
 
-PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
-
-
 def prepare(dut: str) -> list[str]:
     """Write the x1/x1p5 ported copies and return the original subcircuit pins."""
     base = read(f"{dut}.extracted.spice")
@@ -68,12 +65,12 @@ def prepare(dut: str) -> list[str]:
     ends = wl0_segments.end_nodes(base)
     assert len(ends) == 2 and "WL0__t0" in ends, ends
     far = next(n for n in ends if n != "WL0__t0")
-    assert len(PORT_LINE.findall(base)) == 1
-    scaled = wl0_segments.scale_resistances(base, RSCALE)
-    assert scaled != base
-    for tag, text in (("x1", base), ("x1p5", scaled)):
-        ported = PORT_LINE.sub(rf"\1 WL0__t0 {far}", text)
-        write(f"dut/{dut}.{tag}.ported.spice", ported)
+    ported, count = wl0_segments.add_ports(base, "WL0__t0", far)
+    assert count == 1
+    scaled = wl0_segments.scale_resistances(ported, RSCALE)
+    assert scaled != ported
+    for tag, text in (("x1", ported), ("x1p5", scaled)):
+        write(f"dut/{dut}.{tag}.ported.spice", text)
     return pins
 
 

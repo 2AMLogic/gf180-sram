@@ -1,4 +1,4 @@
-"""Resistor cards in the extracted WL0 chain."""
+"""Resistor cards and end-node ports of the extracted WL0 chain."""
 
 import re
 from collections import Counter
@@ -7,6 +7,14 @@ from collections import Counter
 _SEGMENT = re.compile(
     r"^(?P<prefix>RWL0_seg\d+ (?P<node1>\S+) (?P<node2>\S+) )(?P<resistance>\S+)$", re.M
 )
+_PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
+
+
+def add_ports(text: str, pad: str, far: str) -> tuple[str, int]:
+    """Expose `pad` and `far` after the pins of every subckt continuation line
+    ending in `VDD VSS WL0`; return the edited text and the number of lines
+    edited. Callers require exactly one."""
+    return _PORT_LINE.subn(rf"\1 {pad} {far}", text)
 
 
 def end_nodes(text: str) -> list[str]:
