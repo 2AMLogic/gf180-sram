@@ -43,7 +43,6 @@ module: ``uv run --with klayout==0.30.12 python3 layout/reports/fill_area.py``.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shlex
 import sys
@@ -53,6 +52,10 @@ from typing import NamedTuple
 import klayout.db as kdb
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from scripts.check_artifact_manifests import sha256_of  # noqa: E402
+
 GDS = "layout/macro/sram_256x32.gds"
 TOP = "sram_256x32"
 PDK_PIN = "sim/lib/pdk_pin.txt"
@@ -377,7 +380,7 @@ def measure(gds: str, top_name: str = TOP) -> dict:
             "generator": GENERATOR,
             "input": {
                 "path": path,
-                "content_hash": "sha256:" + hashlib.sha256(Path(gds).read_bytes()).hexdigest(),
+                "content_hash": "sha256:" + sha256_of(Path(gds)),
             },
         },
     }
