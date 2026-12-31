@@ -172,6 +172,11 @@ def q_checks() -> Iterator[Check]:
         )
 
 
+def absent_check(label: str, command: str) -> Check:
+    """Require the command to report no paths in this scene."""
+    return Check(label, [command], ABSENT, None)
+
+
 SCENES = [
     (
         "read",
@@ -179,35 +184,25 @@ SCENES = [
         [
             *address_checks(READ),
             *q_checks(),
-            Check(
+            absent_check(
                 "D has no setup check in read mode",
-                [constraint_report("setup", "D[0]", "rise")],
-                ABSENT,
-                None,
+                constraint_report("setup", "D[0]", "rise"),
             ),
-            Check(
+            absent_check(
                 "a falling D has no setup check in read mode",
-                [constraint_report("setup", "D[0]", "fall")],
-                ABSENT,
-                None,
+                constraint_report("setup", "D[0]", "fall"),
             ),
-            Check(
+            absent_check(
                 "a rising D has no hold check in read mode",
-                [constraint_report("hold", "D[5]", "rise")],
-                ABSENT,
-                None,
+                constraint_report("hold", "D[5]", "rise"),
             ),
-            Check(
+            absent_check(
                 "WEN has no setup check in read mode",
-                [constraint_report("setup", "WEN[0]", "fall")],
-                ABSENT,
-                None,
+                constraint_report("setup", "WEN[0]", "fall"),
             ),
-            Check(
+            absent_check(
                 "a constant CEN has no check",
-                [constraint_report("setup", "CEN", "fall")],
-                ABSENT,
-                None,
+                constraint_report("setup", "CEN", "fall"),
             ),
             Check(
                 "CLK high width",
@@ -240,24 +235,15 @@ SCENES = [
             ),
             timing_check("WEN setup fall", "WEN[0]", "fall", "setup", WRITE),
             timing_check("WEN hold rise", "WEN[9]", "rise", "hold", WRITE),
-            Check(
+            absent_check(
                 "a rising WEN has no setup check",
-                [constraint_report("setup", "WEN[0]", "rise")],
-                ABSENT,
-                None,
+                constraint_report("setup", "WEN[0]", "rise"),
             ),
-            Check(
+            absent_check(
                 "a falling WEN has no hold check",
-                [constraint_report("hold", "WEN[9]", "fall")],
-                ABSENT,
-                None,
+                constraint_report("hold", "WEN[9]", "fall"),
             ),
-            Check(
-                "Q has no arc in write mode",
-                [Q_RISE_PATH],
-                ABSENT,
-                None,
-            ),
+            absent_check("Q has no arc in write mode", Q_RISE_PATH),
         ],
     ),
     (
@@ -284,11 +270,9 @@ SCENES = [
         [
             timing_check("CEN setup fall in read mode", "CEN", "fall", "setup", "GWEN"),
             timing_check("CEN hold rise in read mode", "CEN", "rise", "hold", "GWEN"),
-            Check(
+            absent_check(
                 "a rising CEN has no setup check",
-                [constraint_report("setup", "CEN", "rise")],
-                ABSENT,
-                None,
+                constraint_report("setup", "CEN", "rise"),
             ),
         ],
     ),
