@@ -83,6 +83,7 @@ from layout.periphery.engine import (  # noqa: E402
     X,
     Y,
     Ctx,
+    Dev,
     Plan,
     Strip,
     add_bottom_pin,
@@ -197,10 +198,9 @@ def add_top_pin(ctx, net: str, c: int, j: int, y_top: float) -> None:
     ctx.labels.append((L_METAL2_LBL, net, x, 0.5 * (Y(j) + y_top)))
 
 
-def build(block: str, bump: int = 0):
+def build(block: str, devmap: dict[str, Dev], bump: int = 0):
     cfg = BLOCKS[block]
     ncols = cfg["ncols"]
-    devmap = load_devices(block)
 
     ctx = Ctx(row_lo=1, row_hi=10_000, ncols=ncols)
     plan = Plan()
@@ -228,7 +228,8 @@ def build(block: str, bump: int = 0):
 
 
 def build_cell(layout: kdb.Layout, block: str):
-    ctx, _, bump = route_with_bumps(lambda b: (build(block, b), None), block, MAX_BUMP)
+    devmap = load_devices(block)
+    ctx, _, bump = route_with_bumps(lambda b: (build(block, devmap, b), None), block, MAX_BUMP)
     emit_routes(ctx)
     return to_cell(layout, block, ctx), bump
 
