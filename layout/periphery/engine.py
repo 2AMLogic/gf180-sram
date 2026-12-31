@@ -335,6 +335,14 @@ class Router:
         prev: dict[tuple, tuple] = {}
         h = self._heuristic(targets)
 
+        def relax(parent, neighbor, via_flag, distance):
+            state = (neighbor, via_flag)
+            if distance < dist.get(state, 1e18) - 1e-12:
+                dist[state] = distance
+                prev[state] = parent
+                priority = distance + h(neighbor[1], neighbor[2])
+                heapq.heappush(heap, (priority, next(counter), distance, state))
+
         for s in sorted(sources):
             st = (s, 0)
             dist[st] = 0.0
@@ -354,11 +362,10 @@ class Router:
                 path.reverse()
                 return path
             l, c, r = node
-            moves = []
             for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 nb = (l, c + dc, r + dr)
                 if self.node_ok(nb, net) and self.edge_ok(node, nb, net):
-                    moves.append((nb, _STEP[(l, dr == 0)], 0))
+                    relax(st, nb, 0, g + _STEP[(l, dr == 0)])
             if not vflag:
                 for dl in (1, -1):
                     nl = l + dl
@@ -373,14 +380,7 @@ class Router:
                         continue
                     nb = (nl, c, r)
                     if self.node_ok(nb, net):
-                        moves.append((nb, VIA_COST, 1))
-            for nb, cost, nf in moves:
-                ns = (nb, nf)
-                ng = g + cost
-                if ng < dist.get(ns, 1e18) - 1e-12:
-                    dist[ns] = ng
-                    prev[ns] = st
-                    heapq.heappush(heap, (ng + h(nb[1], nb[2]), next(counter), ng, ns))
+                        relax(st, nb, 1, g + VIA_COST)
         return None
 
     def _commit(self, net, path, tree, edges):
