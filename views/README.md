@@ -176,6 +176,9 @@ views/
                                          (sim/ corner id -> Liberty corner name) and of the
                                          reading of the decision record's corner table, read
                                          by gen_liberty.py and check_liberty.py alike
+  record_flags.py                       the one owner of the six characterization record
+                                         flags' spelling, taken by gen_liberty.py and
+                                         check_liberty.py alike
   sram_256x32.socket.json               committed socket descriptor of the full
                                          macro (109 pins, issue #199)
   sram_256x32.lef                       committed LEF abstract of the full macro
@@ -838,7 +841,8 @@ which this guide links to rather than repeats.
 
 1. `views/check_liberty.py` (CI, `npm run test:liberty`) does not import the
    generator (the two share only `views/liberty_corner.py`, the corner naming
-   rule and the corner-table reader). It regenerates the views twice,
+   rule and the corner-table reader, and `views/record_flags.py`, the
+   spelling of the six record flags). It regenerates the views twice,
    requires both runs and the committed files to be byte-identical, then
    reads each file with its own parser of the Liberty grammar -- the same
    parser reads the foundry's 60 `gf180mcu_fd_ip_sram` files, with their tabs,

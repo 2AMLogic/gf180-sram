@@ -175,6 +175,7 @@ from liberty_corner import (  # noqa: E402
     corner_table,
     liberty_corner as liberty_corner,  # re-export (#690)
 )
+from record_flags import add_record_arguments  # noqa: E402
 from record_markdown import (  # noqa: E402
     CAP_CLK_HEAD,
     CAP_CLK_SECTION,
@@ -681,22 +682,22 @@ def citation(record: Path) -> str:
 
 
 def resolve_records(
-    timing: Path,
-    pulse: Path,
-    slew: Path,
+    timing: Path | None,
+    pulse: Path | None,
+    slew: Path | None,
     d_zero: Path | None,
     cap: Path | None = None,
     pair: Path | None = None,
 ) -> dict[str, Path]:
     """``{role: path}`` of the six characterization records a run reads, in
     the coverage report's order: the selected path of each -- the committed
-    `arc_d_zero` record when none is given -- resolved once. Every record is
+    record of that role when none is given -- resolved once. Every record is
     read from the path here and cited by it (:func:`citation`), so no output
     names a record the run did not read (issue #940)."""
     return {
-        "timing_record": timing.resolve(),
-        "slew_record": slew.resolve(),
-        "pulse_record": pulse.resolve(),
+        "timing_record": (ROOT / TIMING_RECORD if timing is None else timing).resolve(),
+        "slew_record": (ROOT / SLEW_RECORD if slew is None else slew).resolve(),
+        "pulse_record": (ROOT / PULSE_RECORD if pulse is None else pulse).resolve(),
         "d_zero_record": (ROOT / D_ZERO_RECORD if d_zero is None else d_zero).resolve(),
         "cap_record": (ROOT / CAP_RECORD if cap is None else cap).resolve(),
         "pair_record": (ROOT / PAIR_RECORD if pair is None else pair).resolve(),
@@ -1695,9 +1696,9 @@ def coverage_report(
 
 def generate_views(
     out_dir: Path,
-    timing: Path,
-    pulse: Path,
-    slew: Path,
+    timing: Path | None,
+    pulse: Path | None,
+    slew: Path | None,
     interface_path: Path,
     lef_path: Path,
     d_zero: Path | None = None,
@@ -1712,8 +1713,8 @@ def generate_views(
     its `tables`, and the corner name, nominal temperature and voltage and
     partner its header and library group state -- so the report never names a
     file the run did not write and no file states a corner its entry does
-    not (#1078). `d_zero` is the `arc_d_zero` record (the committed one when
-    not given): a shipped corner takes its two brackets from a clean PASS row
+    not (#1078). A record given as `None` is the committed
+    one of its role. `d_zero` is the `arc_d_zero` record: a shipped corner takes its two brackets from a clean PASS row
     there and is listed as not carrying them otherwise. The six
     characterization records are resolved once (:func:`resolve_records`):
     each is read from that path and cited by it, and the coverage report's
@@ -1788,41 +1789,16 @@ def main(argv=None) -> int:
         default=HERE,
         help="where to write liberty/ and reports/ (default: views/)",
     )
-    ap.add_argument(
-        "--timing-record",
-        type=Path,
-        default=ROOT / TIMING_RECORD,
-        help="the sim/macro-timing record to read",
-    )
-    ap.add_argument(
-        "--pulse-record",
-        type=Path,
-        default=ROOT / PULSE_RECORD,
-        help="the sim/min-clock-pulse record to read",
-    )
-    ap.add_argument(
-        "--slew-record",
-        type=Path,
-        default=ROOT / SLEW_RECORD,
-        help="the sim/macro-timing transition record to read",
-    )
-    ap.add_argument(
-        "--d-zero-record",
-        type=Path,
-        default=ROOT / D_ZERO_RECORD,
-        help="the sim/macro-timing record of the arc_d_zero deck to read",
-    )
-    ap.add_argument(
-        "--cap-record",
-        type=Path,
-        default=ROOT / CAP_RECORD,
-        help="the sim/pin-cap record to read",
-    )
-    ap.add_argument(
-        "--pair-record",
-        type=Path,
-        default=ROOT / PAIR_RECORD,
-        help="the sim/clk-pattern record of CLK pairs applied together",
+    add_record_arguments(
+        ap,
+        {
+            "timing_record": "the sim/macro-timing record to read",
+            "pulse_record": "the sim/min-clock-pulse record to read",
+            "slew_record": "the sim/macro-timing transition record to read",
+            "d_zero_record": "the sim/macro-timing record of the arc_d_zero deck to read",
+            "cap_record": "the sim/pin-cap record to read",
+            "pair_record": "the sim/clk-pattern record of CLK pairs applied together",
+        },
     )
     ap.add_argument(
         "--interface-decision",

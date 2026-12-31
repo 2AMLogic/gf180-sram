@@ -4,7 +4,8 @@
 ``views/liberty/*.lib`` and ``views/reports/sram_256x32.liberty-coverage.json``
 are written by ``views/gen_liberty.py``. This checker does not import the
 generator (it shares only ``views/liberty_corner.py``, the corner naming
-rule and the reader of the decision record's corner table): it reads the
+rule and the reader of the decision record's corner table, and
+``views/record_flags.py``, the spelling of the six record flags): it reads the
 delivered Liberty back with its own parser of the Liberty grammar and fails on
 
 * a file that is not ASCII, does not parse, or states one attribute twice
@@ -47,7 +48,7 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
 Which record each role is read from follows one rule for validation and
 regeneration alike: a record flag overrides that role, and a role none is
 given for follows the coverage report's own citation of it -- relative to the
-repository root, or an absolute path for a scratch record -- for all four
+repository root, or an absolute path for a scratch record -- for all six
 records, so the selected input and the cited input cannot diverge. The rule
 is applied once per invocation: the coverage report is parsed once, and
 validation and both regenerations of a ``--fresh`` run read the one selection.
@@ -57,7 +58,8 @@ Needs only the standard library, so it runs in CI (``npm run test:liberty``).
     python3 views/check_liberty.py [--out-dir DIR] [--timing-record PATH]
                                    [--pulse-record PATH] [--slew-record PATH]
                                    [--d-zero-record PATH]
-                                   [--cap-record PATH] [--fresh]
+                                   [--cap-record PATH] [--pair-record PATH]
+                                   [--fresh]
 """
 
 from __future__ import annotations
@@ -89,6 +91,7 @@ from liberty_corner import (  # noqa: E402
     corner_parts,
     corner_table,
 )
+from record_flags import add_record_arguments, record_flag  # noqa: E402
 
 MACRO = "sram_256x32"
 LIB_SUBDIR = "liberty"
@@ -1543,7 +1546,7 @@ def check_fresh_selected(
             cmd = [sys.executable, str(GENERATOR), "--out-dir", td]
             for role, record in selection.records.items():
                 if record is not None:
-                    cmd += ["--" + role.replace("_", "-"), str(record)]
+                    cmd += [record_flag(role), str(record)]
             proc = subprocess.run(cmd, capture_output=True, text=True)
             if proc.returncode != 0:
                 return [
@@ -1589,35 +1592,16 @@ def main(argv=None) -> int:
         default=HERE,
         help="the directory holding liberty/ and reports/ (default: views/)",
     )
-    ap.add_argument(
-        "--timing-record",
-        type=Path,
-        help="read this timing record instead of the committed one",
-    )
-    ap.add_argument(
-        "--pulse-record",
-        type=Path,
-        help="read this pulse record instead of the committed one",
-    )
-    ap.add_argument(
-        "--slew-record",
-        type=Path,
-        help="read this transition record instead of the committed one",
-    )
-    ap.add_argument(
-        "--d-zero-record",
-        type=Path,
-        help="read this arc_d_zero record instead of the committed one",
-    )
-    ap.add_argument(
-        "--cap-record",
-        type=Path,
-        help="read this pin-capacitance record instead of the committed one",
-    )
-    ap.add_argument(
-        "--pair-record",
-        type=Path,
-        help="read this CLK pair record instead of the committed one",
+    add_record_arguments(
+        ap,
+        {
+            "timing_record": "read this timing record instead of the one the coverage report cites",
+            "pulse_record": "read this pulse record instead of the one the coverage report cites",
+            "slew_record": "read this transition record instead of the one the coverage report cites",
+            "d_zero_record": "read this arc_d_zero record instead of the one the coverage report cites",
+            "cap_record": "read this pin-capacitance record instead of the one the coverage report cites",
+            "pair_record": "read this CLK pair record instead of the one the coverage report cites",
+        },
     )
     ap.add_argument(
         "--fresh",
