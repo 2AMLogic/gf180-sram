@@ -4,11 +4,14 @@ The full klt signoff job grades the set digests, single-source wrappers and
 manifest. This offline gate checks the individual members of the three sets.
 """
 
-import hashlib
 import json
 import os
 import sys
 from pathlib import Path
+
+# Resolved from this file, not the cwd: the tree being checked may be another root.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from check_artifact_manifests import sha256_of  # noqa: E402  (path-injected import)
 
 WRAPPERS = {
     "repo-hygiene.signoff.json": 10,
@@ -67,7 +70,7 @@ def main() -> int:
                 violations += 1
                 continue
             try:
-                actual = "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                actual = "sha256:" + sha256_of(Path(path))
             except OSError as exc:
                 return error(f"cannot read {path} to hash it: {exc}")
             expected = member["content_hash"]
