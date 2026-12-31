@@ -48,6 +48,10 @@ python3 - <<'EOF'
 import hashlib
 import json
 import pathlib
+import sys
+
+sys.path.insert(0, "scripts")  # cwd is the repo root
+from check_artifact_manifests import sha256_of
 
 wrappers = {
     "1": "design/design.signoff.json",
@@ -57,24 +61,20 @@ wrappers = {
 }
 
 
-def sha(path):
-    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
-
-
 for item, wrapper in wrappers.items():
     path = pathlib.Path(wrapper)
     doc = json.loads(path.read_text())
     input_block = doc["provenance"]["input"]
     if "paths" in input_block:
         for member in input_block["paths"]:
-            member["content_hash"] = f"sha256:{sha(member['path'])}"
+            member["content_hash"] = f"sha256:{sha256_of(pathlib.Path(member['path']))}"
         lines = "".join(
             f"{m['content_hash'].removeprefix('sha256:')}  {m['path']}\n"
             for m in sorted(input_block["paths"], key=lambda m: m["path"].encode())
         )
         digest = hashlib.sha256(lines.encode()).hexdigest()
     else:
-        digest = sha(doc["source"])
+        digest = sha256_of(pathlib.Path(doc["source"]))
     input_block["content_hash"] = f"sha256:{digest}"
     path.write_text(json.dumps(doc, indent=2) + "\n")
 EOF
@@ -96,16 +96,14 @@ EOF
 "$WORK/venv/bin/python" layout/sram_256x32/generate.py -o "$WORK/regen_array.gds" >/dev/null
 "$WORK/venv/bin/python" layout/macro/generate.py -o "$WORK/regen_macro.gds" >/dev/null
 python3 - "$WORK" <<'EOF'
-import hashlib
 import json
 import pathlib
 import sys
 
+sys.path.insert(0, "scripts")  # cwd is the repo root
+from check_artifact_manifests import sha256_of
+
 work = pathlib.Path(sys.argv[1])
-
-
-def sha(path):
-    return f"sha256:{hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()}"
 
 
 # envelope -> (bound GDS, generator command, scratch output of the run above)
@@ -124,10 +122,10 @@ envelopes = {
 for envelope, (gds, generator, regen_name) in envelopes.items():
     path = pathlib.Path(envelope)
     doc = json.loads(path.read_text())
-    doc["provenance"]["input"] = {"path": gds, "content_hash": sha(gds)}
+    doc["provenance"]["input"] = {"path": gds, "content_hash": f"sha256:{sha256_of(pathlib.Path(gds))}"}
     doc["provenance"]["regeneration"] = {
         "generator": generator,
-        "regenerated_hash": sha(work / regen_name),
+        "regenerated_hash": f"sha256:{sha256_of(work / regen_name)}",
     }
     path.write_text(json.dumps(doc, indent=2) + "\n")
 EOF
