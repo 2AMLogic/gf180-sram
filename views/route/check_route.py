@@ -56,6 +56,7 @@ import os
 import re
 import sys
 from collections import Counter
+from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
 
@@ -136,26 +137,27 @@ def read_lef_pins(text: str) -> dict:
 _SECTION = r"^{name}\s+\d+\s*;(.*?)^END\s+{name}\b"
 
 
-def _entries(text: str, section: str) -> list[list[str]]:
-    """The ``- ... ;`` entries of one DEF section, each a list of words; ``[]``
-    when the DEF has no such section."""
+def _entries(text: str, section: str) -> Iterator[list[str]]:
+    """The ``- ... ;`` entries of one DEF section, each a list of words; none
+    when the DEF has no such section. The delimiters of every entry are
+    checked before this returns, so a framing error anywhere in the section
+    comes before any error in what an entry says. Only offsets are kept; an
+    entry is split into words when the caller reaches it."""
     match = re.search(_SECTION.format(name=section), text, re.S | re.M)
     if not match:
-        return []
-    entries, current = [], None
-    for word in match.group(1).split():
-        if current is None:
-            if word != "-":
-                raise RouteCheckError(f"{section}: expected '-' to open an entry, found '{word}'")
-            current = []
-        elif word == ";":
-            entries.append(current)
-            current = None
-        else:
-            current.append(word)
-    if current is not None:
-        raise RouteCheckError(f"{section}: the last entry is not closed by ';'")
-    return entries
+        return iter(())
+    # a word is what str.split() would give; ';' closes only as a whole word
+    word, closer = re.compile(r"\S+"), re.compile(r";(?<!\S;)(?!\S)")
+    spans, (at, stop) = [], match.span(1)
+    while opener := word.search(text, at, stop):
+        if opener.group() != "-":
+            raise RouteCheckError(f"{section}: expected '-' to open an entry, found '{opener.group()}'")
+        close = closer.search(text, opener.end(), stop)
+        if not close:
+            raise RouteCheckError(f"{section}: the last entry is not closed by ';'")
+        spans.append((opener.end(), close.start()))
+        at = close.end()
+    return (text[begin:end].split() for begin, end in spans)
 
 
 def _group(words: list[str], at: int) -> tuple[list[str], int]:

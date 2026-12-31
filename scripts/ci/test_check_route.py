@@ -368,6 +368,16 @@ class TinyBlock(unittest.TestCase):
         with self.assertRaisesRegex(check_route.RouteCheckError, "NETS: the last entry is not closed by ';'"):
             check_route.parse_def(TINY_DEF.replace("NEW Metal1 ( 12000 11000 ) Via1_VV ;", "NEW Metal1 ( 12000 11000 ) Via1_VV"))
 
+    def test_a_framing_error_comes_before_an_earlier_entrys_content_error(self):
+        for section, broken in (("COMPONENTS", "- short ;"), ("NETS", "- n ( u ) ;"), ("SPECIALNETS", "- n ( u ) ;")):
+            text = f"DESIGN d ;\nUNITS DISTANCE MICRONS 1000 ;\nDIEAREA ( 0 0 ) ( 1 1 ) ;\n{section} 2 ;\n{broken}\n"
+            for tail, message in (("stray ;", "expected '-' to open an entry, found 'stray'"),
+                                  ("- open", "the last entry is not closed by ';'")):
+                with self.subTest(section=section, tail=tail):
+                    with self.assertRaises(check_route.RouteCheckError) as caught:
+                        check_route.parse_def(f"{text}{tail}\nEND {section}\n")
+                    self.assertEqual(str(caught.exception), f"{section}: {message}")
+
     def test_a_malformed_def_is_a_named_error_from_the_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.def"
