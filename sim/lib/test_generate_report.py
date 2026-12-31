@@ -72,10 +72,15 @@ SelectedRecord = generate_report.signoff.SelectedRecord
 Selector = Callable[[Path, list[str]], dict[str, SelectedRecord]]
 COMMITTED_REPORT = REPO / "measurements" / "characterization-report.md"
 MC_LOOKUPS = [
-    (generate_report.REPO_ROOT / "sim" / slug / "mc" / "records", claim)
-    for slug, claim, _label in generate_report.MC_MEASUREMENTS
+    (
+        generate_report.REPO_ROOT / "sim" / slug / "mc" / "records",
+        generate_report.signoff.RECORD_CLAIMS[slug][1],
+    )
+    for slug in generate_report.MC_FAMILIES
 ]
-LABELS = [label for _slug, _claim, label in generate_report.MC_MEASUREMENTS]
+LABELS = [
+    generate_report.signoff.FAMILY_LABELS[slug] for slug in generate_report.MC_FAMILIES
+]
 SECTIONS = ("provenance", "summary", "detail")
 DETAIL_HEADING = " -- Monte Carlo / yield detail"
 SECTION_HEADINGS = {
@@ -553,8 +558,8 @@ class CommittedCampaignsStateTheirAnchor(Report):
         evidence = generate_report.signoff.load_evidence(generate_report.REPO_ROOT)
         summary = report.split("## Monte Carlo / yield summary (9-corner subset)\n", 1)[1]
         summary = summary.split("\n### ", 1)[0]
-        for (records_dir, claim), (slug, _claim, label) in zip(
-            MC_LOOKUPS, generate_report.MC_MEASUREMENTS
+        for (records_dir, claim), slug, label in zip(
+            MC_LOOKUPS, generate_report.MC_FAMILIES, LABELS
         ):
             record = SELECT_LATEST(records_dir, claim)
             anchor = generate_report.mc_anchor(
