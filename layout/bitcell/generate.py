@@ -461,12 +461,10 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
 
     # -- Metal1 --
     # bitline stripes, full height, abutting vertically
-    out[L_METAL1].append(
-        kdb.DBox(X_BL_C - 0.5 * M1_STRIPE_W, 0.0, X_BL_C + 0.5 * M1_STRIPE_W, H_CELL)
-    )
-    out[L_METAL1].append(
-        kdb.DBox(X_BLB_C - 0.5 * M1_STRIPE_W, 0.0, X_BLB_C + 0.5 * M1_STRIPE_W, H_CELL)
-    )
+    for cx in (X_BL_C, X_BLB_C):
+        out[L_METAL1].append(
+            kdb.DBox(cx - 0.5 * M1_STRIPE_W, 0.0, cx + 0.5 * M1_STRIPE_W, H_CELL)
+        )
     # VSS: substrate tie bar + riser to the NMOS centre (source) diffusion
     m1_ptie = (Y_PTIE_BOT + CO_ENC_COMP - CO_ENC_M1, Y_CO_PTIE[1] + CO_ENC_M1)
     out[L_METAL1].append(
@@ -511,12 +509,10 @@ def shapes() -> dict[tuple[int, int], list[kdb.DBox]]:
     out[L_VIA1].append(_via1(X_VSS_M2_C, y_v1_vss))
     y_v1_vdd = 0.5 * (m1_ntie[0] + m1_ntie[1])
     out[L_VIA1].append(_via1(X_VDD_M2_C, y_v1_vdd))
-    out[L_METAL2].append(
-        kdb.DBox(X_VSS_M2_C - 0.5 * M2_STRIPE_W, 0.0, X_VSS_M2_C + 0.5 * M2_STRIPE_W, H_CELL)
-    )
-    out[L_METAL2].append(
-        kdb.DBox(X_VDD_M2_C - 0.5 * M2_STRIPE_W, 0.0, X_VDD_M2_C + 0.5 * M2_STRIPE_W, H_CELL)
-    )
+    for cx in (X_VSS_M2_C, X_VDD_M2_C):
+        out[L_METAL2].append(
+            kdb.DBox(cx - 0.5 * M2_STRIPE_W, 0.0, cx + 0.5 * M2_STRIPE_W, H_CELL)
+        )
 
     return out
 
