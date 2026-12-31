@@ -311,9 +311,8 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
         errors.append(f"LEF layer(s) no GDS layer is mapped to: {sorted(unmapped)}")
 
     shift = kdb.Trans(-bb.left, -bb.bottom)
-    outline = kdb.Region(kdb.Box(0, 0, bb.width(), bb.height()))
     for layer, number in ROUTING.items():
-        drawn = drawn_by_number[number].merged().transformed(shift) & outline
+        drawn = drawn_by_number[number].merged().transformed(shift)
         abstract = abstracts[layer]
         if drawn.is_empty() and abstract.is_empty():
             continue

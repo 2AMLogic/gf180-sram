@@ -486,6 +486,13 @@ class CheckLef(unittest.TestCase):
             "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
             "0 um^2 of metal in neither PIN nor OBS, 0.5 um^2 of PIN/OBS over no metal")
 
+    def test_obs_crossing_the_outline_counts_its_full_excess_area(self):
+        # Shift the OBS 3 um right so its last 1 um lies beyond the 20 um outline.
+        text = mutated(("RECT 14.0000 6.0000 18.0000 6.5000", "RECT 17.0000 6.0000 21.0000 6.5000"))
+        self.assert_one_error(self.check(text),
+                              "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
+                              "1.5 um^2 of metal in neither PIN nor OBS, 1.5 um^2 of PIN/OBS over no metal")
+
     def test_obs_polygon_vertex_moved_fails(self):
         self.assert_one_error(
             self.check(mutated(("7.0000 5.0000 7.0000 6.0000", "6.0000 5.0000 6.0000 6.0000"))),
