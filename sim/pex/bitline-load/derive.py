@@ -78,7 +78,7 @@ def is_access(dev: dict) -> bool:
 def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
     """Return the bit-line map, access devices and other devices from this report.
 
-    Each bit line maps to a list of (terminal, area_um2, perimeter_um) tuples.
+    Each bit line maps to its (source, drain) attachment counts.
     Raise SystemExit unless exactly BITLINES nets have ROWS access devices each
     and every other access-device net has one, or if a bit line carries a
     supply name.
@@ -86,7 +86,8 @@ def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
     devices = report.get("devices")
     if not devices:
         sys.exit("derive: the report carries no devices[] -- pass the raw `klt extract` output, not a committed one")
-    on = collections.defaultdict(list)
+    attached = collections.Counter()  # net -> source and drain terminals on it
+    sources = collections.Counter()  # net -> the source terminals among them
     access_devices = []
     other_devices = []
     for d in devices:
@@ -95,10 +96,15 @@ def bitline_nets_and_devices(report: dict) -> tuple[dict, list, list]:
             continue
         access_devices.append(d)
         p = d["params"]
-        on[d["nets"]["s"]].append(("S", p["as_um2"], p["ps_um"]))
-        on[d["nets"]["d"]].append(("D", p["ad_um2"], p["pd_um"]))
-    by_count = collections.Counter(len(v) for v in on.values())
-    lines = {n: v for n, v in on.items() if len(v) == ROWS}
+        # All four diffusion fields are read, so a device missing one is
+        # refused here; `load` is what tallies the values.
+        source, _, _ = d["nets"]["s"], p["as_um2"], p["ps_um"]
+        drain, _, _ = d["nets"]["d"], p["ad_um2"], p["pd_um"]
+        attached[source] += 1
+        attached[drain] += 1
+        sources[source] += 1
+    by_count = collections.Counter(attached.values())
+    lines = {n: (sources[n], c - sources[n]) for n, c in attached.items() if c == ROWS}
     if len(lines) != BITLINES or set(by_count) != {1, ROWS}:
         sys.exit(
             f"derive: expected {BITLINES} nets with {ROWS} access devices each and every other "
@@ -225,11 +231,17 @@ def cmd_load(a) -> int:
         sys.exit(f"derive: lateral coupling is {par.get('lateral_coupling')!r}, expected 'computed'")
 
     # One decision per access device on which end is on the bit line: it maps
-    # the storage node at the other end and tallies that end's diffusion.
+    # the storage node at the other end and tallies that end's diffusion. The
+    # bit-line side is tallied per terminal, both of them if both are on a line.
     line_of = {}  # storage node -> its bit line
     storage = collections.Counter()
+    geom = collections.Counter()  # bit-line side
     for d in access_devices:
         nodes, p = d["nets"], d["params"]
+        if nodes["s"] in lines:
+            geom[("S", p["as_um2"], p["ps_um"])] += 1
+        if nodes["d"] in lines:
+            geom[("D", p["ad_um2"], p["pd_um"])] += 1
         if nodes["s"] in lines:
             line_of[nodes["d"]] = nodes["s"]
             storage[("D", p["ad_um2"], p["pd_um"])] += 1
@@ -275,14 +287,13 @@ def cmd_load(a) -> int:
                 "supply_coupling_ff": to_supply,
                 "total_ff": round(m["capacitance_ff"] + to_lines + to_supply, 6),
                 "resistance_ohm": m["resistance_ohm"],
-                "access_devices": len(lines[name]),
+                "access_devices": sum(lines[name]),
             }
         )
 
     # The diffusion every access device puts on its bit line. The cell is
     # tiled by translation, so one geometry per side is expected; anything
     # else means the tally below does not describe "a bit line".
-    geom = collections.Counter(t for v in lines.values() for t in v)
     by_side = {g[0]: g for g in geom}
     if len(geom) != 2 or set(by_side) != {"S", "D"}:
         sys.exit(f"derive: bit-line-side diffusion is not one geometry per terminal: {dict(geom)}")
