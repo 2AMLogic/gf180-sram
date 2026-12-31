@@ -421,32 +421,10 @@ def test_prepare_sweeps_accepts_direntry() -> None:
         check(prepared == snm_extract.prepare_sweeps([sweep]), "DirEntry and Path gave different sweeps")
 
 
-TESTS = [
-    test_interp_repeated_coordinates,
-    test_interp_nan_uses_first_interval,
-    test_symmetric_pair_has_positive_snm,
-    test_pair_mode_defaults_to_self_composition,
-    test_asymmetry_reduces_the_margin,
-    test_monostable_pair_reports_a_negative_margin,
-    test_signed_margin_is_continuous_through_the_bifurcation,
-    test_steep_vtc_matches_brute_force_square,
-    test_steep_symmetric_curve_has_equal_lobes,
-    test_shared_midpoint_sample_counts_toward_both_lobes,
-    test_read_xy_skips_comments_and_short_rows,
-    test_prepare_sweeps_sorts_and_gates_every_curve,
-    test_prepare_sweeps_accepts_direntry,
-    test_cli_grades_unsorted_single_and_paired_sweeps,
-    test_cli_pair_reports_a_signed_monostable_margin,
-    test_cli_short_sweep_is_a_result_error,
-    test_cli_nan_sweep_coordinate_is_a_result_error,
-    test_cli_missing_file_escapes_as_oserror,
-    test_cli_usage_errors_exit_2,
-]
-
-
 def main() -> int:
+    tests = [fn for name, fn in globals().items() if name.startswith("test_") and callable(fn)]
     failures = 0
-    for test in TESTS:
+    for test in tests:
         try:
             test()
         except AssertionError as exc:
@@ -455,9 +433,9 @@ def main() -> int:
         else:
             print(f"ok   {test.__name__}")
     if failures:
-        print(f"\n{failures} of {len(TESTS)} snm_extract tests failed")
+        print(f"\n{failures} of {len(tests)} snm_extract tests failed")
         return 1
-    print(f"\nall {len(TESTS)} snm_extract tests passed")
+    print(f"\nall {len(tests)} snm_extract tests passed")
     return 0
 
 
