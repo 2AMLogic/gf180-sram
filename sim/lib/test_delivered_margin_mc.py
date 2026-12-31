@@ -198,7 +198,10 @@ class Evidence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(check, "expected_samples", return_value=self.seeds):
             path = Path(tmp) / "report.json"
             path.write_text(json.dumps(self.report))
-            return check.read_population(path, LABEL, (10, 6), self.tag, self.request)
+            include_shas = {}
+            overlay_text = check.read_overlay(include_shas)
+            return check.read_population(path, LABEL, (10, 6), self.tag, self.request,
+                                         include_shas=include_shas, overlay_text=overlay_text)
 
     def test_positive_or_missing_draw_and_missing_job(self):
         index = klt_bench.measurement_values

@@ -15,6 +15,13 @@ import margin_mc as mc
 from margin_mc import wm, wp
 
 
+def read_overlay(include_shas):
+    """Cache the observer digest and decode the same bytes for seed replay."""
+    raw = (wm.TB_DIR / mc.OVERLAY).read_bytes()
+    include_shas[mc.OVERLAY] = hashlib.sha256(raw).hexdigest()
+    return io.TextIOWrapper(io.BytesIO(raw)).read()  # Decodes as read_text() does.
+
+
 def expected_samples(request, overlay_text=None):
     """Replay klt's draw generator for this single-PVT, mismatch-only request.
 
@@ -62,10 +69,10 @@ def population_record(draws, report_sha256):
     return {"report_sha256": report_sha256, "draws": draws, "counts": counts}
 
 
-def read_population(path, label, pair, tag, req, *, include_shas=None, overlay_text=None):
+def read_population(path, label, pair, tag, req, *, include_shas, overlay_text):
     """Grade one returned population. `include_shas` is verify_netlist()'s per-invocation cache.
 
-    `overlay_text`, when given, must come from the same read as that cache's observer digest."""
+    `overlay_text` comes from the same read as that cache's observer digest."""
     expected = list(expected_samples(req, overlay_text))
     draws = [{**{k: v for k, v in sample.items() if k != "injected"},
               "status": wm.OPEN, "why": "not collected"} for sample in expected]
@@ -232,10 +239,7 @@ def reduce_campaign(stage, reports, nominal_reports):
             if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
                 raise ValueError(f"{stem}: staged request differs from the campaign")
             if overlay_text is None:
-                # One read supplies both the seed replay and the closure digest.
-                raw = (wm.TB_DIR / mc.OVERLAY).read_bytes()
-                include_shas[mc.OVERLAY] = hashlib.sha256(raw).hexdigest()
-                overlay_text = io.TextIOWrapper(io.BytesIO(raw)).read()  # Decodes as read_text() does.
+                overlay_text = read_overlay(include_shas)
             populations[kind] = read_population(reports / stem / "report.json", label, pair, tag, req,
                                                 include_shas=include_shas, overlay_text=overlay_text)
 
