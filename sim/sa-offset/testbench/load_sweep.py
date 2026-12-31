@@ -31,6 +31,7 @@ RECORDED_ROOT = SIM / "sa-offset/netlist-snapshots/20261221-233034-48a1ce9b"
 ALL_CORNERS = tc.THRESHOLD_FAMILIES[FAMILY]["corners"]
 # A common signed grid, with half steps either side of the symmetry point.
 LEVELS = [f"{mv / 1000:.3f}" for mv in sorted({*range(-1000, 1001, 50), -25, 25})]
+DRAW_SETTINGS = {"n": 0, "n_control": 1, "n_nc": 0, "seed": 876}
 # The one rewrite the engine makes to `$PDK_ROOT` (see threshold_campaign's
 # `_as_requested`), for a report's model path instead of an include.
 HOST_PDK = re.compile(r"^.*(?=gf180mcu[A-D]/libs\.tech/)")
@@ -113,9 +114,7 @@ def corner_specs(wanted):
 
 def manifest(specs):
     """The planned units: corner x level, one mismatch-off draw each."""
-    return tc.plan(
-        specs, tc.parse_levels(LEVELS), n=0, n_control=1, n_nc=0, seed=876
-    )[1]
+    return tc.plan(specs, tc.parse_levels(LEVELS), **DRAW_SETTINGS)[1]
 
 
 def request_pins(meta):
@@ -140,10 +139,7 @@ def build_arm(stage, arm, specs, repo_root=da.REPO_ROOT):
         stage / arm,
         specs,
         tc.parse_levels(LEVELS),
-        n=0,
-        n_control=1,
-        n_nc=0,
-        seed=876,
+        **DRAW_SETTINGS,
         resubmit_member=len(specs) < 2,
         deck_variant=partial(variant, arm=arm),
         repo_root=repo_root,

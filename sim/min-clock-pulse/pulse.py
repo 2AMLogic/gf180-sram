@@ -81,6 +81,7 @@ import hashlib
 import json
 import re
 import sys
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -353,19 +354,18 @@ def fold_axis(statuses: dict[float, str]) -> tuple[str, str]:
     if not passing:
         return OPEN, "no passing width in the swept grid"
     last_fail = max((w for w, s in statuses.items() if s != PASS), default=float("-inf"))
-    max_width = max(statuses)
-    w_star = next((w for w in passing if w > last_fail), None)
-    if w_star is None:
-        return f">= {max_width:g} ns", (
+    first_above = bisect_right(passing, last_fail)
+    if first_above == len(passing):  # the largest grid point failed
+        return f">= {last_fail:g} ns", (
             "every passing width has a failing width above it (pass islands);"
             " no bracketed minimum"
         )
-    islands = [w for w in passing if w < w_star]
+    islands, w_star = passing[:first_above], passing[first_above]
     note = ""
     if islands:
         note = "pass island at " + ", ".join(f"{w:g} ns" for w in islands)
-    if w_star == max_width:
-        return f">= {max_width:g} ns", (
+    if w_star == passing[-1]:  # passing[-1] is the largest grid point here
+        return f">= {w_star:g} ns", (
             (note + "; " if note else "")
             + "smallest passing width is the largest grid point; the grid does not bracket the minimum"
         )

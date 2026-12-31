@@ -69,6 +69,22 @@ def recorded_pairs(record=MIN_PULSE_RECORD) -> dict:
     return pairs
 
 
+@contextlib.contextmanager
+def pulse_record_reads():
+    """Track opens for reading either load's sweep record."""
+    records = {REPO / rel for rel in pattern.PULSE_RECORDS.values()}
+    reads = []
+    open_path = Path.open
+
+    def track(path, mode="r", *args, **kwargs):
+        if path in records and "r" in mode:
+            reads.append(path)
+        return open_path(path, mode, *args, **kwargs)
+
+    with patch.object(Path, "open", track):
+        yield reads
+
+
 def unit_labels(request: dict) -> list[str]:
     """Labels of a request's `corners.units`, in request order."""
     return [
@@ -264,13 +280,13 @@ class GenKltTest(unittest.TestCase):
                 record = pattern.PULSE_RECORDS[load]
                 for _ in range(2):  # regeneration in place must also be byte-identical
                     with (
-                        patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows,
+                        pulse_record_reads() as reads,
                         patch.object(pulse.bl_load, "LOAD_JSON", wraps=pulse.bl_load.LOAD_JSON) as source,
                         patch.object(pattern, "schedule", wraps=pattern.schedule) as sched,
                         patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops,
                     ):
                         written = pattern.gen_all(out / "testbench", out / "requests", load)
-                    read_rows.assert_called_once_with(REPO / record, record)
+                    self.assertEqual(reads, [REPO / record])
                     self.assertEqual(source.read_bytes.call_count, 1 if load == "layout" else 0)
                     for built in (sched, ops):
                         self.assertEqual([c.args[0] for c in built.call_args_list], pattern.tags(load))
@@ -629,10 +645,10 @@ class GraderTest(unittest.TestCase):
             fixture("h08_l04", {"ss/2.970V/25C": "P"}),
             fixture("h08_l06", {"ss/2.970V/125C": "P"}),
         ]
-        with patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows:
+        with pulse_record_reads() as reads:
             code, out = self.run_cmd("fold-pairs", reps)
         record = pattern.PULSE_RECORDS["20ff"]
-        read_rows.assert_called_once_with(REPO / record, record)
+        self.assertEqual(reads, [REPO / record])
         self.assertEqual(code, 2)
         self.assertIn("PAIR: ff/2.970V/-40C stated=(6,4) variant=h06_l04 PASS wlen_min=2.500ns", out)
         self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS wlen_min=2.500ns", out)
@@ -649,6 +665,20 @@ class GraderTest(unittest.TestCase):
         self.assertIn("variant=h08_l06 OPEN", out)
         code, out = self.run_cmd("fold-pairs", [fixture("phase", {"tt/3.300V/25C": "P"})])
         self.assertEqual(code, 1)
+
+    def test_fold_pairs_displays_only_the_shortest_available_width(self):
+        rep = fixture("h04_l04", {"ff/3.300V/-40C": "P", "ff/3.630V/-40C": "E"})
+        measured, unmeasured = rep["corners"]
+        measured["measurements"].append({"name": "wlen_extra", "value": 2.25e-9})
+        unmeasured["measurements"].extend([
+            {"name": "wlen_op1", "value": None},
+            {"name": "clk_to_wlen_op1", "value": 1.5e-9},
+        ])
+        code, out = self.run_cmd("fold-pairs", [rep])
+        self.assertEqual(code, 2)
+        lines = out.splitlines()
+        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS wlen_min=2.250ns", lines)
+        self.assertIn("PAIR: ff/3.630V/-40C stated=(4,4) variant=h04_l04 OPEN", lines)
 
     def test_unrun_stated_pair_is_missing_when_folded_and_refused_before_generation(self):
         corner = "ff/2.970V/-40C"
@@ -693,16 +723,16 @@ class GraderTest(unittest.TestCase):
         self.assertIn('"variant": "h04_l04_blload"', out)
         self.assertEqual(pattern.parse_report(rep), ("h04_l04", "layout", rep))
         self.assertEqual(pattern.parse_report(fixture("idle", {}))[:2], ("idle", "20ff"))
-        with patch.object(pattern, "pulse_result_rows", wraps=pattern.pulse_result_rows) as read_rows:
+        with pulse_record_reads() as reads:
             with contextlib.redirect_stderr(io.StringIO()) as err:
                 code, out = self.run_cmd("fold-pairs", [rep, fixture("h06_l04", {"ff/2.970V/-40C": "P"})])
-            read_rows.assert_not_called()
+            self.assertEqual(reads, [])
             self.assertEqual(code, 1)
             self.assertIn("h06_l04 is at the 20ff load, the others at layout", err.getvalue())
             self.assertNotIn("PAIR:", out)
             code, out = self.run_cmd("fold-pairs", [rep])
         record = pattern.PULSE_RECORDS["layout"]
-        read_rows.assert_called_once_with(REPO / record, record)
+        self.assertEqual(reads, [REPO / record])
         self.assertEqual(code, 2)
         self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04_blload PASS wlen_min=2.500ns", out)
         self.assertIn("at the layout load (0 FAIL, 26 OPEN, MISSING or UNSTATED)", out)

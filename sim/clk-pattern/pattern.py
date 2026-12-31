@@ -188,7 +188,7 @@ def recorded_pairs(load: str) -> RecordedPairs:
     rel = PULSE_RECORDS[load]
     expected = {report_label(p, v, t) for p, v, t in matrix_keys()}
     pairs: RecordedPairs = {}
-    for label, high, _hmap, low, _lmap in pulse_result_rows(ROOT / rel, rel):
+    for label, high, _hmap, low, _lmap in pulse_result_rows((ROOT / rel).read_text(), rel):
         where = f"{rel}: {label}"
         label = label.strip("`")
         if label not in expected or label in pairs:
@@ -477,16 +477,21 @@ def check_klt(reports) -> int:
     return 1 if any_fail else 2 if any_open else 0
 
 
+def pair_summary(verdict: dict) -> tuple[str, float | None]:
+    widths = (value for name, value in verdict["wl"].items() if name.startswith("wlen_") and value is not None)
+    return verdict["status"], min(widths, default=None)
+
+
 def fold_pairs(reports) -> int:
     """Per corner: the pair the min-clock-pulse record of the reports' load
-    states, and the verdict and `wl_en` widths of the pair variant that names
-    it. A corner is COVERED only when that exact variant's report carries it;
+    states, and the named variant's verdict and shortest `wl_en` width.
+    A corner is COVERED only when that exact variant's report carries it;
     a corner whose stated pair was not run is MISSING, never inferred from a
     wider pair, and a corner the record states no pair for (a sentinel width)
     is UNSTATED, never given one. Reports of both loads are refused: the
     pairs stated at one load are not the other's. Exit 0 if all 27 are PASS,
     2 if any is OPEN, MISSING or UNSTATED, 1 if any FAILs."""
-    by_tag: dict[str, dict] = {}
+    by_tag: dict[str, dict[str, tuple[str, float | None]]] = {}
     load = None
     for path in reports:
         tag, rep_load, rep = parse_report(path)
@@ -496,7 +501,7 @@ def fold_pairs(reports) -> int:
             print(f"ERROR: {tag}{LOADS[rep_load]} is at the {rep_load} load, the others at {load}", file=sys.stderr)
             return 1
         try:
-            verdicts = grade_corners(tag, rep_load, rep)
+            summary = {cid: pair_summary(v) for cid, v in grade_corners(tag, rep_load, rep).items()}
         except DuplicateCornerError as e:
             return e.print_errors()
         if tag not in PAIRS:
@@ -505,7 +510,7 @@ def fold_pairs(reports) -> int:
         if tag in by_tag:
             print(f"ERROR: {tag} appears in more than one report", file=sys.stderr)
             return 1
-        by_tag[tag] = verdicts
+        by_tag[tag] = summary
     pairs = recorded_pairs(load)
     bad = open_ = 0
     for p, vdd, t in matrix_keys():
@@ -517,17 +522,16 @@ def fold_pairs(reports) -> int:
             continue
         high, low = pair
         tag = variant_tag(high, low)
-        v = by_tag.get(tag, {}).get(label)
-        if v is None:
+        corner = by_tag.get(tag, {}).get(label)
+        if corner is None:
             print(f"PAIR: {label} stated=({high:g},{low:g}) variant={tag} MISSING (not run at this corner)")
             open_ += 1
             continue
-        wl = {k: x for k, x in v["wl"].items() if k.startswith("wlen_")}
-        mine = min((x for x in wl.values() if x is not None), default=None)
-        note = "" if mine is None else f" wlen_min={mine:.3f}ns"
-        print(f"PAIR: {label} stated=({high:g},{low:g}) variant={tag}{LOADS[load]} {v['status']}{note}")
-        bad += v["status"] == FAIL
-        open_ += v["status"] == OPEN
+        status, min_width = corner
+        note = "" if min_width is None else f" wlen_min={min_width:.3f}ns"
+        print(f"PAIR: {label} stated=({high:g},{low:g}) variant={tag}{LOADS[load]} {status}{note}")
+        bad += status == FAIL
+        open_ += status == OPEN
     print(
         f"RESULT: fold-pairs over {len(by_tag)} pair variants at the {load} load"
         f" ({bad} FAIL, {open_} OPEN, MISSING or UNSTATED)"

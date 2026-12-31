@@ -400,22 +400,21 @@ def grade_diff(vals: dict) -> dict:
 
 
 def words_read(words) -> dict:
-    """What `Q` returned in each sampled cycle, counted off the rows the
-    corner's verdict was rolled up from (`klt_bench.ops_words`: each word
-    digitised once, at half of the corner's own VDD).
+    """Count, by direction, what `Q` got wrong over the rows the corners'
+    verdicts were rolled up from (`klt_bench.ops_words`: each word digitised
+    once, at half of the corner's own VDD).
 
-    `words` is those rows, in cycle order; the three counts are over every
-    sampled bit the report carries a value for. A bit without a value is in
-    neither direction, by the verdict's own mask (`unknown_bits`); a bit with
-    a value is counted as it digitised, defined or not."""
+    The three counts are over every sampled bit `words` carries a value for.
+    A bit without a value is in neither direction, by the verdict's own mask
+    (`unknown_bits`); a bit with a value is counted as it digitised, defined
+    or not."""
     sampled = one_as_zero = zero_as_one = 0
     for w in words:
         measured = ~w["unknown_bits"] & ((1 << WORD_BITS) - 1)
         sampled += WORD_BITS - w["unmeasured_bits"]
-        one_as_zero += bin(w["expected"] & ~w["got"] & measured).count("1")
-        zero_as_one += bin(~w["expected"] & w["got"] & measured).count("1")
-    return {"words": words, "sampled": sampled, "one_as_zero": one_as_zero, "zero_as_one": zero_as_one}
-
+        one_as_zero += (w["expected"] & ~w["got"] & measured).bit_count()
+        zero_as_one += (~w["expected"] & w["got"] & measured).bit_count()
+    return {"sampled": sampled, "one_as_zero": one_as_zero, "zero_as_one": zero_as_one}
 
 
 def _unreached(corner) -> set:
@@ -508,7 +507,6 @@ def grade_path(corner, vals: dict) -> dict:
                 "half": None,
                 "end": None,
                 "cls": None,
-                "end_cls": None,
             }
             bits[b] = row
             if row["at"][low] is None:
@@ -540,8 +538,7 @@ def grade_path(corner, vals: dict) -> dict:
                 continue
             row["cls"] = _classify(half, low, t["t_qclk"] - t["t_sen"])
             counts[data][row["cls"]] += 1
-            row["end_cls"] = _settled(end, low, vdd)
-            end_counts[data][row["end_cls"]] += 1
+            end_counts[data][_settled(end, low, vdd)] += 1
             row["sen"] = _signed(sen, data)
     return {
         "collected": missing == 0,
@@ -636,13 +633,14 @@ def grade_report(
     rep: dict, subset: bool = False, *, include_diff: bool = True, include_path: bool = True
 ) -> list:
     """Every ratified corner, in matrix order, as a row dict: `label`,
-    `words` (PASS / FAIL / OPEN / the reason there is nothing to grade) and
-    the `grade_diff()`, `words_read()` and `grade_path()` fields. The word and
+    `words` (PASS / FAIL / OPEN / the reason there is nothing to grade), the
+    `grade_diff()` and `grade_path()` fields and `read`, the sampled rows in
+    cycle order (None where the corner is not uniquely present). The word and
     diagnostic graders share one scalar index for each uniquely present
-    ratified corner. `ops_words` rebuilds each sampled word once, and both
-    `grade_ops_words` and `words_read` use those rows for the verdict and
-    directional tally. With `subset`, only corners present in the report
-    have rows. A corner outside the matrix has a row either way. `path`
+    ratified corner. `ops_words` rebuilds each sampled word once;
+    `grade_ops_words` takes the verdict from those rows, and `table` and
+    `check_klt`'s directional tally read the same ones. With `subset`, only
+    corners present in the report have rows. A corner outside the matrix has a row either way. `path`
     is the read path only where the request declared its probes. With
     `include_diff=False` or `include_path=False` that diagnostic is not
     graded and every `diff` or `path` is None."""
@@ -675,7 +673,7 @@ def grade_report(
             )
             if include_diff:
                 row["diff"] = grade_diff(vals)
-            row["read"] = words_read(sampled)
+            row["read"] = sampled
             if wants_path:
                 row["path"] = grade_path(corner, vals)
         rows.append(row)
@@ -751,12 +749,13 @@ def check_klt(report, subset=False) -> int:
         print(f"RESULT: {r['label']} {r['words']} ({r['detail']}) {diff}")
         if r["path"] is not None:
             print(path_line(r["label"], r["path"]))
-    read = [r["read"] for r in rows if r["read"]]
+    read = [r["read"] for r in rows if r["read"] is not None]
     if read:
+        tally = words_read(w for words in read for w in words)
         print(
-            f"RESULT: sampled bits = {sum(x['sampled'] for x in read)}: "
-            f"a 1 read as 0 in {sum(x['one_as_zero'] for x in read)}, "
-            f"a 0 read as 1 in {sum(x['zero_as_one'] for x in read)}"
+            f"RESULT: sampled bits = {tally['sampled']}: "
+            f"a 1 read as 0 in {tally['one_as_zero']}, "
+            f"a 0 read as 1 in {tally['zero_as_one']}"
         )
     low = minimum(rows)
     if low is not None:
@@ -799,7 +798,7 @@ def table(report) -> str:
                 cells = [f"{_mv(d[k])}{_where(d[k])}" for k in ("read1", "read0")] + [span]
             else:
                 cells = [f"uncollected ({d['missing']} probes without a value)"] * 2 + [span]
-            cells.append("as expected" if r["words"] == "PASS" else _word_summary(r["read"]["words"]))
+            cells.append("as expected" if r["words"] == "PASS" else _word_summary(r["read"]))
         out.append(f"| `{r['label']}` | {words} | " + " | ".join(cells) + " |")
     return "\n".join(out) + "\n"
 

@@ -908,13 +908,13 @@ class GradeTest(unittest.TestCase):
             with self.subTest(deck=dk.name):
                 corner = rep["corners"][0]
                 rows = corner["measurements"]
-                original = mt.grade_deck(dk.name, corner, dk)
+                original = mt.grade_deck(corner, dk)
                 rows.append({"name": "q3_x"})
-                grade = mt.grade_deck(dk.name, corner, dk)
+                grade = mt.grade_deck(corner, dk)
                 self.assertEqual((grade["status"], grade["unmeasured"]), ("OPEN", mt.CLKQ_READS))
                 self.assertEqual(grade["functional"], original["functional"])
                 rows.insert(0, rows.pop())
-                self.assertEqual(mt.grade_deck(dk.name, corner, dk), original)
+                self.assertEqual(mt.grade_deck(corner, dk), original)
 
     def test_edge_windows_exclude_both_clk_rises(self):
         """#1086: one crossing rule (`_window_hits`) selects a read's
@@ -1151,7 +1151,7 @@ class GradeTest(unittest.TestCase):
         self.assertIn("\n### Result\n\n" + rendered.rstrip("\n") + "\n\n### Collection note\n", committed)
         rep = json.loads(report.read_text())
         dk = mt.deck_arc_d_zero()
-        grades = [mt.grade_deck("arc_d_zero", c, dk) for c in rep["corners"]]
+        grades = [mt.grade_deck(c, dk) for c in rep["corners"]]
         self.assertEqual([(g["status"], g["pre_bad"]) for g in grades], [(mt.PASS, 0)] * 27)
         snapshot = (REPO / f"sim/macro-timing/netlist-snapshots/{rid}.arc_d_zero.spice").read_bytes()
         self.assertEqual(rep["environment"]["netlist_sha256"], hashlib.sha256(snapshot).hexdigest())
@@ -1566,7 +1566,7 @@ class GradeTest(unittest.TestCase):
         for name in ("clkq_c20", "clkq_slew_c20", "arc_d"):
             with self.subTest(deck=name):
                 dk, rep = deck_stub(name, keep={cid})
-                grade = mt.grade_deck(name, rep["corners"][0], dk)
+                grade = mt.grade_deck(rep["corners"][0], dk)
                 # Give the grade a verdict and setup bracket the raw samples cannot produce.
                 status = mt.OPEN if name == "arc_d" else mt.FAIL
                 grade["status"] = status
@@ -1674,10 +1674,11 @@ class GradeTest(unittest.TestCase):
         grid point beside it): the row it would have filled is not collected."""
         for axes, temp, cid in self.FRACTIONAL:
             with self.subTest(temp=temp):
-                _, rep = self.clkq_corner()
+                dk, rep = self.clkq_corner()
                 off = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == axes)
                 off["temperature_c"] = temp
-                self.assertEqual(dict(mt.matrix_rows(rep))[cid], [])
+                _, _, _, picked = mt.merged([rep])[dk.name]
+                self.assertNotIn(cid, picked)
                 with redirect_stdout(io.StringIO()) as stdout:
                     self.assertEqual(mt.check_klt(rep), 2)
                 out = stdout.getvalue()
@@ -1691,11 +1692,12 @@ class GradeTest(unittest.TestCase):
         for axes, temp, cid in self.FRACTIONAL:
             for first in (False, True):
                 with self.subTest(temp=temp, off_grid_first=first):
-                    _, rep = self.clkq_corner()
+                    dk, rep = self.clkq_corner()
                     on = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == axes)
                     neighbour = dict(copy.deepcopy(on), temperature_c=temp, measurements=[])
                     rep["corners"].insert(0 if first else len(rep["corners"]), neighbour)
-                    self.assertEqual(dict(mt.matrix_rows(rep))[cid], [on])
+                    _, _, _, picked = mt.merged([rep])[dk.name]
+                    self.assertEqual(picked[cid], (0, on))
                     with redirect_stdout(io.StringIO()) as stdout:
                         self.assertEqual(mt.check_klt(rep), 0)
                     lines = stdout.getvalue().splitlines()
@@ -1887,9 +1889,10 @@ class FollowupTest(unittest.TestCase):
 
         mt.Deck.__init__ = counting
         try:
-            with tempfile.TemporaryDirectory() as td:
+            with tempfile.TemporaryDirectory() as td, patch.object(mt, "matrix_key_ids", wraps=mt.matrix_key_ids) as matrix:
                 paths = write_reps([campaign, follow, other], td)
                 decks = mt.merged(paths)
+                matrix.assert_called_once_with()
         finally:
             mt.Deck.__init__ = orig
         self.assertEqual(built, ["arc_d", "clkq_c20"])  # one Deck per deck name, however many reports name it

@@ -398,7 +398,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     cd_in = {n: pin_of("col_decode", n) for n in ("aq0", "aqb0", "aq1", "aqb1", "wl_en")}
     ctrl_top_x = {n: pin_of("sram_ctrl", n, edge="top") for n in
                   [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"]}
-    strip_x = {n: pin_of("row_path", n) for n in
+    strip_x = {n: round(SX + pin_of("row_path", n), 3) for n in
                [f"aq{i}" for i in range(2, 8)] + [f"aqb{i}" for i in range(2, 8)] + ["wl_en"]}
 
     def top_xs(dx):
@@ -408,7 +408,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
         for n, x in ctrl_top_x.items():  # insertion order is the track order
             pts[n] = {"ctrl": round(xc + x, 3)}
             if n in strip_x:
-                pts[n]["strip"] = round(SX + strip_x[n], 3)
+                pts[n]["strip"] = strip_x[n]
             if n in cd_in:
                 pts[n]["col_decode"] = round(xcd1 - cd_in[n], 3)
         return pts, xc, xcd1

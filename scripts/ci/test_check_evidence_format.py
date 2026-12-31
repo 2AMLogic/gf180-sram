@@ -1268,7 +1268,7 @@ class BenchAttestationTest(unittest.TestCase):
             *self.BENCHES,
             "sim/macro-smoke/testbench/sram_256x32.noarray.spice",
         }
-        self.assertEqual(cef.bench_paths(tracked), self.BENCHES)
+        self.assertEqual(cef.attestation_gaps(tracked, self.PINNED), [])
 
     def test_bench_path_requires_at_least_one_experiment_level(self):
         # One experiment level (the classic shape) ...
@@ -1306,7 +1306,7 @@ class BenchAttestationTest(unittest.TestCase):
             "sim/pex/write-margin/testbench/dut_copy.spice",
             "sim/macro-smoke/testbench/sram_256x32.noarray.spice",
         }
-        self.assertEqual(cef.bench_paths(tracked), set())
+        self.assertEqual(cef.attestation_gaps(tracked, set()), [])
 
     def test_repo_wrapper_pins_every_committed_bench(self):
         # The shipped tree must satisfy the gate: walk the checkout (no
@@ -1316,7 +1316,8 @@ class BenchAttestationTest(unittest.TestCase):
             for p in (REPO / "sim").glob("**/testbench/*")
             if p.is_file()
         }
-        benches = cef.bench_paths(tracked)
+        # Against an empty pinned set every bench is a gap.
+        benches = cef.attestation_gaps(tracked, set())
         self.assertTrue(benches, "no benches found -- fixture broken")
         self.assertIn(
             "sim/pex/access-time/testbench/tb_read_access_time.pex.spice",
@@ -1324,7 +1325,7 @@ class BenchAttestationTest(unittest.TestCase):
             "nested walk missed the sim/pex benches -- fixture broken",
         )
         pinned = cef.pinned_attestation_paths(cef.TESTBENCH_ATTESTATION)
-        self.assertEqual(cef.attestation_gaps(benches, pinned), [])
+        self.assertEqual(cef.attestation_gaps(tracked, pinned), [])
 
 
 class EnumerationTest(unittest.TestCase):

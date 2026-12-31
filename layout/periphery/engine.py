@@ -25,7 +25,7 @@ process. It lives here once now, unchanged in behaviour:
 
 What each generator passes in instead of mutating globals: the grid width
 ``ncols`` (``Router`` / ``Ctx`` take it explicitly; ``layout_strip`` reads it
-from the ``Ctx``). The column defaults (``SLICE_W``, ``NCOLS``, ``X0``)
+from ``ctx.router``). The column defaults (``SLICE_W``, ``NCOLS``, ``X0``)
 remain module constants here because ``X0`` -- the x of grid column 0 --
 is shared by every generator's grid, whatever its width.
 
@@ -450,7 +450,6 @@ class Ctx:
     def __init__(self, row_lo: int, row_hi: int, ncols: int):
         self.shapes: dict[tuple, list] = defaultdict(list)
         self.labels: list = []
-        self.ncols = ncols
         self.router = Router(row_lo, row_hi, ncols)
         self.rails: dict[int, str] = {}
         self.rows: list = []  # (kind, side, ymin, ymax, rail_y) COMP extents of device rows
@@ -575,7 +574,7 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
             cols = set(range(ch[0].cl, ch[-1].cr + 1))
             assert not (cols & used), f"{strip.name}: overlapping {k} chains"
             used |= cols
-            assert ch[-1].cr < ctx.ncols, f"{strip.name}: chain runs past column {ctx.ncols - 1}"
+            assert ch[-1].cr < ctx.router.ncols, f"{strip.name}: chain runs past column {ctx.router.ncols - 1}"
     # widest device of each row (None: empty row); relpad is monotone in width
     wa, wb = (
         max((p.dev.w for ch in placed[k] for p in ch), default=None)
@@ -648,28 +647,22 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
 
     if strip.strap:
         for kind in ("N", "P"):
+            side = "A" if kind == kind_a else "B"
             for ch in placed[kind]:
-                i = 0
-                while i < len(ch):
-                    j = i
-                    while j + 1 < len(ch) and ch[j + 1].dev.g == ch[i].dev.g:
-                        j += 1
-                    grp = ch[i:j + 1]
-                    side = "A" if kind == kind_a else "B"
-                    infos = [by_col[p.cg][side] for p in grp]
-                    pad = max(i_[3] for i_ in infos) if side == "A" else min(i_[3] for i_ in infos)
-                    for (p, yb, yt, _) in infos:
+                for net, run in itertools.groupby(ch, key=lambda p: p.dev.g):
+                    # popped: strapped gates are skipped by the column loop below
+                    grp = [by_col[p.cg].pop(side) for p in run]
+                    pads = [pad for *_, pad in grp]
+                    pad = max(pads) if side == "A" else min(pads)
+                    for p, yb, yt, _ in grp:
                         hg = hgate(p.dev)
                         if side == "A":
                             ctx.box(L_POLY2, X(p.cg) - hg, yb - POLY_EXT, X(p.cg) + hg, Y(pad) + HGATE)
                         else:
                             ctx.box(L_POLY2, X(p.cg) - hg, Y(pad) - HGATE, X(p.cg) + hg, yt + POLY_EXT)
-                    ctx.box(L_POLY2, X(grp[0].cg) - HGATE, Y(pad) - HGATE,
-                            X(grp[-1].cg) + HGATE, Y(pad) + HGATE)
-                    gate_pad(grp[len(grp) // 2].cg, pad, grp[0].dev.g)
-                    for p in grp:
-                        by_col[p.cg].pop(side, None)
-                    i = j + 1
+                    ctx.box(L_POLY2, X(grp[0][0].cg) - HGATE, Y(pad) - HGATE,
+                            X(grp[-1][0].cg) + HGATE, Y(pad) + HGATE)
+                    gate_pad(grp[len(grp) // 2][0].cg, pad, net)
     for col, sides in sorted(by_col.items()):
         a = sides.get("A")
         b = sides.get("B")

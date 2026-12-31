@@ -786,7 +786,6 @@ def grade_clkq(corner, dk) -> dict:
         "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
         "arcs": 0,
         "multi": 0,
-        "glitch": 0,
         "missing": 0,
         "glitches": [],
     }
@@ -797,7 +796,6 @@ def grade_clkq(corner, dk) -> dict:
         for b, (series, complete) in enumerate(q_mid):
             hits, covered = _window_hits(series, complete, t0, t1, window_end, tstop)
             if any(e != direction for _, e in hits):
-                out["glitch"] += 1
                 out["glitches"].append((k, b, [(e, round((t - t0) / _NS, 3)) for t, e in hits]))
             elif not covered:
                 continue
@@ -808,6 +806,7 @@ def grade_clkq(corner, dk) -> dict:
                 out["multi"] += len(hits) > 1
                 out[direction].append((hits[-1][0] - t0) / _NS)
                 out[direction + "_first"].append((hits[0][0] - t0) / _NS)
+    out["glitch"] = len(out["glitches"])
     return _finalize_edges(out, out["glitch"])
 
 
@@ -840,7 +839,6 @@ def grade_slew(corner, dk) -> dict:
         "fall_delay": [],
         "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
         "arcs": 0,
-        "ambiguous": 0,
         "missing": 0,
         "ambiguities": [],
     }
@@ -848,7 +846,6 @@ def grade_slew(corner, dk) -> dict:
     q_levels = [[_crossing_series(crossings.get(q_series(b, f), {})) for f in dk.levels] for b in range(32)]
 
     def ambiguous(k, b, t0, per_level):
-        out["ambiguous"] += 1
         out["ambiguities"].append(
             (k, b, [(f, e, round((t - t0) / _NS, 3)) for f, (hits, _covered) in zip(dk.levels, per_level) for t, e in hits])
         )
@@ -876,6 +873,7 @@ def grade_slew(corner, dk) -> dict:
             t10, t50, t90 = times
             out[direction].append((t90 - t10 if direction == "rise" else t10 - t90) / _NS)
             out[direction + "_delay"].append((t50 - t0) / _NS)
+    out["ambiguous"] = len(out["ambiguities"])
     return _finalize_edges(out, out["ambiguous"])
 
 
@@ -1014,16 +1012,6 @@ def duplicate_note(n: int) -> str:
     return f"{DUPLICATE}, {n} rows"
 
 
-def matrix_rows(rep) -> list[tuple[str, list]]:
-    """Every ratified corner id in matrix order with the report's rows under
-    it, joined through the shared corner index (`klt_bench.index_corners`):
-    none where the run did not collect the corner -- an unmeasured row, never
-    a missing one -- exactly one where it did, and more than one where the
-    report carries the corner repeatedly, of which no copy may be graded."""
-    index = index_corners(rep["corners"])
-    return [(cid, index.get(key, [])) for key, cid in matrix_key_ids().items()]
-
-
 DUPLICATE_KEY = "duplicate_rows"  # marks the stand-in for a corner a report carries repeatedly
 
 
@@ -1065,6 +1053,7 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     name and a decoded report is dropped once its corners are selected.
     """
     decks: dict[str, tuple[Deck, str | None, list[str], dict]] = {}
+    ids_by_key = matrix_key_ids()
     for path in paths:
         name, rep = deck_of(path)
         report_identity = (rep.get("environment") or {}).get("netlist_identity")
@@ -1077,7 +1066,9 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
                 f"({report_identity} vs {first_identity}): they measured different circuits and cannot merge"
             )
         srcs.append(str(path))
-        for cid, rows in matrix_rows(rep):
+        index = index_corners(rep["corners"])
+        for key, cid in ids_by_key.items():
+            rows = index.get(key)
             if not rows:
                 continue
             c = duplicate_corner(len(rows)) if len(rows) > 1 else rows[0]
@@ -1113,7 +1104,7 @@ def check_klt(reports) -> int:
                 print(f"RESULT: {cid} {name} OPEN ({not_collected(c)})")
                 deck_open += 1
                 continue
-            g = grade_deck(name, c, dk)
+            g = grade_deck(c, dk)
             st = g["status"]
             if is_slew(name):
                 extra = _range_suffix(g, "rise", "fall", "no paired edges")
@@ -1261,13 +1252,13 @@ def source_lines(decks, graded) -> list[str]:
     return rows
 
 
-def grade_deck(name: str, corner, dk: Deck) -> dict:
+def grade_deck(corner, dk: Deck) -> dict:
     """One collected corner's grade for its deck family: the Q transitions of
     a transition deck, the CLK-to-Q delays of a delay deck, an arc deck's
     sweeps with their folded brackets."""
-    if is_slew(name):
+    if is_slew(dk.name):
         return grade_slew(corner, dk)
-    if name.startswith("clkq"):
+    if dk.name.startswith("clkq"):
         return grade_clkq(corner, dk)
     g = grade_arc(corner, dk)
     return dict(g, status=sweep_status(g), folded={key: fold(cells, key[2]) for key, cells in g["maps"].items()})
@@ -1318,7 +1309,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         rows, errs = {}, {}
         for cid in cids:
             c = picked.get(cid, (None, None))[1]
-            rows[cid] = grade_deck(name, c, dk) if ran(c) else None
+            rows[cid] = grade_deck(c, dk) if ran(c) else None
             if rows[cid] is None:
                 errs[cid] = not_collected(c)
         graded.append((name, dk, rows, errs))
@@ -1427,7 +1418,7 @@ def pulse_width_table(path: str | Path = PULSE_RECORD) -> list[str]:
 
     corner_of = {report_label(p, v, t): corner_id(p, t, v) for p, t, v in corners()}
     rows = {}
-    for label, hi, hmap, lo, lmap in pulse_result_rows(Path(path), str(path)):
+    for label, hi, hmap, lo, lmap in pulse_result_rows(Path(path).read_text(), str(path)):
         m = _PULSE_CODE_CELL.fullmatch(label)
         if not m:
             raise RecordError(f"{path}: pulse corner cell is not a quoted label: {label!r}")

@@ -431,23 +431,24 @@ def index_rows(
     rows: list[list[str]], head: list[str], label: str
 ) -> dict[str, list[str]]:
     """{corner id: cells} of a per-corner table with header `head`; a corner
-    twice, a corner that is not ratified, or a missing corner is an error. The
-    ratified ids are built once per table and reused for every row's
-    membership check and for the missing-row report, in matrix order (#603)."""
+    twice, a corner that is not ratified, or a missing corner is an error. Each
+    corner cell must be exactly one ratified id in single backticks, looked up
+    in a map built once per table; the missing-row report is in matrix order
+    (#603)."""
     if rows[0] != head:
         raise RecordError(f"{label}: header is {rows[0]}, expected {head}")
-    ratified = corner_ids()
+    ratified = {f"`{c}`": c for c in corner_ids()}
     out: dict[str, list[str]] = {}
     for row in rows[1:]:
-        m = re.fullmatch(r"`([\w.-]+)`", row[0])
-        if not m or m.group(1) not in ratified:
+        cid = ratified.get(row[0])
+        if cid is None:
             raise RecordError(
                 f"{label}: corner cell is not a ratified corner id: {row[0]!r}"
             )
-        if m.group(1) in out:
-            raise RecordError(f"{label}: corner {m.group(1)} appears twice")
-        out[m.group(1)] = row
-    missing = [c for c in ratified if c not in out]
+        if cid in out:
+            raise RecordError(f"{label}: corner {cid} appears twice")
+        out[cid] = row
+    missing = [c for c in ratified.values() if c not in out]
     if missing:
         raise RecordError(f"{label}: no row for {', '.join(missing)}")
     return out
@@ -732,7 +733,7 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
     label = citation(path)
     out: dict[str, dict] = {}
     corner_of = _corner_ids()
-    for row in pulse_result_rows(path, label, text):
+    for row in pulse_result_rows(text, label):
         where = f"{label}: {row[0]}"
         m = _PULSE_CORNER.match(row[0])
         if not m:
@@ -797,7 +798,7 @@ def parse_pairs(path: Path) -> dict[str, dict]:
         raise RecordError(f"{where}: header is {rows[0]}, expected {PAIR_HEAD}")
     corner_of = _corner_ids()
     out: dict[str, dict] = {}
-    common_fails = set()
+    common_fail_count = 0
     for row in rows[1:]:
         m = _PULSE_CORNER.match(row[0])
         stated = re.match(r"^(\d+) / (\d+) ns$", row[1])
@@ -810,9 +811,10 @@ def parse_pairs(path: Path) -> dict[str, dict]:
             raise RecordError(
                 f"{where}: a {COMMON_PAIR} row is not from {COMMON_VARIANT}: {row}"
             )
-        out[cid] = {"stated": pair, "passed": passed}
-        if pair == COMMON_PAIR and not passed:
-            common_fails.add(cid)
+        common_passed = pair != COMMON_PAIR or passed
+        out[cid] = {"stated": pair, "passed": passed, "common_passed": common_passed}
+        if not common_passed:
+            common_fail_count += 1
     missing = [c for c in corner_of.values() if c not in out]
     if missing:
         raise RecordError(f"{where}: no pair row for {', '.join(missing)}")
@@ -822,13 +824,11 @@ def parse_pairs(path: Path) -> dict[str, dict]:
         if line.startswith(f"| {COMMON_VARIANT} |")
     ]
     n = len(out)
-    want = [str(n), str(n - len(common_fails)), str(len(common_fails)), "0"]
+    want = [str(n), str(n - common_fail_count), str(common_fail_count), "0"]
     if len(totals) != 1 or totals[0][2:6] != want:
         raise RecordError(
             f"{where}: the {COMMON_VARIANT} row does not show which corners pass {COMMON_PAIR}"
         )
-    for cid, entry in out.items():
-        entry["common_passed"] = cid not in common_fails
     return out
 
 

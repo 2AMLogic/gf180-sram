@@ -6,8 +6,8 @@ writes plain-text xschem ``.sch``/``.sym`` files directly, using the same
 label-net technique (nets merge by matching ``lab=`` text on lab_pin /
 ipin / opin / iopin instances, no routed wires between instances). **xschem
 itself, via `klt netlist`, is what turns the output into SPICE** -- this
-script never writes a netlist. The output is a pure function of this file
-(no clock or environment content), so re-running reproduces it byte-for-byte.
+script never writes a netlist. This file and the ratified signal ports in
+check_macro_pins.py determine the output, so re-running reproduces it byte-for-byte.
 
 Architecture: spec/periphery-architecture.md (#202). This file owns the
 transistor sizing that record leaves open; every W/L below is a first-cut
@@ -32,6 +32,11 @@ from __future__ import annotations
 
 import argparse
 import os
+
+if __package__:
+    from .check_macro_pins import SIGNAL_PORTS
+else:  # Invoked as python3 design/generate_periphery.py
+    from check_macro_pins import SIGNAL_PORTS
 
 L_MIN = "0.28u"
 
@@ -443,8 +448,14 @@ def ctrl():
 
 
 def top(array):
-    ins = ["A[7:0]", "CEN", "GWEN", "CLK", "D[31:0]", "WEN[31:0]"]
-    c = Cell("sram_256x32", ins, ["Q[31:0]"])
+    ins, outs = [], []
+    for name, msb in SIGNAL_PORTS:
+        label = name if msb is None else f"{name}[{msb}:0]"
+        if name == "Q":
+            outs.append(label)
+        else:
+            ins.append(label)
+    c = Cell("sram_256x32", ins, outs)
     V = dict(VDD="VDD", VSS="VSS")
     ctrl_pins = {f"A{k}": f"A[{k}]" for k in range(8)}
     ctrl_pins.update(CEN="CEN", GWEN="GWEN", CLK="CLK")
@@ -479,7 +490,7 @@ def top(array):
         c.x(f"Xio{i}", "io_slice", **sl, **V)
     c.doc = (
         "Macro top level -- the LVS reference for the macro. Ports are exactly\n"
-        "the #198 pins (A[7:0], CEN, GWEN, CLK, D[31:0], WEN[31:0], Q[31:0])\n"
+        f"the #198 pins ({', '.join(ins + outs)})\n"
         "plus VDD/VSS; WL*/BL*/BLB* and every control net are internal."
     )
     return c
