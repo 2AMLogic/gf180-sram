@@ -296,38 +296,46 @@ def test_build_stages_stimulus():
             pass
 
 
+def _missing_decision(parsed):
+    outcome, error, infra_failure = parsed
+    return outcome is None and error.startswith("expected one RESULT") and infra_failure is True
+
+
 def test_outcome_from_log():
     key = "sa_decided_high"
     check(
         "high",
-        tc.outcome_from_log("RESULT: sa_diff_v = -2.5\nRESULT: sa_decided_high = 1\n", key) == (True, None),
+        tc.outcome_from_log("RESULT: sa_diff_v = -2.5\nRESULT: sa_decided_high = 1\n", key) == (True, None, False),
     )
     check(
         "low",
-        tc.outcome_from_log("RESULT: sa_decided_high = 0\n", key) == (False, None),
+        tc.outcome_from_log("RESULT: sa_decided_high = 0\n", key) == (False, None, False),
     )
     check(
         "error line",
         tc.outcome_from_log("RESULT-ERROR: sa_offset -- unresolved\n", key)
-        == (None, "RESULT-ERROR: sa_offset -- unresolved"),
+        == (None, "RESULT-ERROR: sa_offset -- unresolved", False),
     )
     check(
         "no result",
-        tc.outcome_from_log("blast\n", key)[1].startswith("expected one RESULT"),
+        _missing_decision(tc.outcome_from_log("blast\n", key)),
     )
     check(
         "malformed",
-        tc.outcome_from_log("RESULT: sa_decided_high = 2\n", key)[1].startswith("expected one RESULT"),
+        _missing_decision(tc.outcome_from_log("RESULT: sa_decided_high = 2\n", key)),
     )
     check(
         "duplicate",
-        tc.outcome_from_log("RESULT: sa_decided_high = 1\nRESULT: sa_decided_high = 0\n", key)[1].startswith(
-            "expected one RESULT"
-        ),
+        _missing_decision(tc.outcome_from_log("RESULT: sa_decided_high = 1\nRESULT: sa_decided_high = 0\n", key)),
+    )
+    check(
+        "error line quoting the missing-result wording is not infra",
+        tc.outcome_from_log("RESULT-ERROR: expected one RESULT\n", key)
+        == (None, "RESULT-ERROR: expected one RESULT", False),
     )
     check(
         "other key ignored",
-        tc.outcome_from_log("RESULT: sa_diff_v = 1\nRESULT: sa_decided_high = 0\n", key) == (False, None),
+        tc.outcome_from_log("RESULT: sa_diff_v = 1\nRESULT: sa_decided_high = 0\n", key) == (False, None, False),
     )
 
 
