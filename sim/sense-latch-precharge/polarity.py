@@ -366,8 +366,7 @@ def _signed_charge(raw):
 
 
 def grade_leg(leg, report):
-    """One leg's report -> its status with reasons, the parsed values, and
-    the differences, energies and times derived from them."""
+    """Grade one leg and return its findings and readbacks for display."""
     res = {"leg": leg, "status": "OPEN", "fail": [], "open": []}
     rows = index_corners(report.get("corners") or [])
     res["off_grid"] = [report_label(*k) for k in rows if k != NOMINAL]
@@ -379,7 +378,7 @@ def grade_leg(leg, report):
         return res
     corner = corners[0]
     vdd = res["vdd"] = float(corner["supply_v"]["vvdd"])
-    vals = res["vals"] = measurement_values(corner, allow_nonfinite=ap.CHARGE_NAMES)
+    vals = measurement_values(corner, allow_nonfinite=ap.CHARGE_NAMES)
     tag = READS[0][1]
 
     # Grade and display the same 32 requested names for each sampled word.
@@ -468,8 +467,9 @@ def grade_leg(leg, report):
     if f"sen_{tag}" not in res["time"]:
         vals[f"eqn_sen_{tag}"] = None
 
+    res["gate"] = {name: vals.get(name) for name, _ in GATE_MEAS}
     for name, when in GATE_MEAS:
-        v = vals.get(name)
+        v = res["gate"][name]
         if v is not None and level(v, vdd) != GATE_EXPECT[leg][when]:
             res["fail"].append(f"eqn_polarity: {name[4:]}={v:.4f} is not {GATE_EXPECT[leg][when]}")
 
@@ -490,9 +490,8 @@ def leg_lines(res):
     out = [f"RESULT: {leg} {label} {res['status']} ({detail})"]
     for off in res["off_grid"]:
         out.append(f"RESULT: coverage {off} OPEN (corner outside the nominal point)")
-    if "vals" not in res:
+    if "gate" not in res:
         return out
-    vals = res["vals"]
     vdd = res["vdd"]
     tag = READS[0][1]
 
@@ -502,7 +501,7 @@ def leg_lines(res):
     )
     out.append(
         f"RESULT: {leg} eqn_v "
-        + " ".join(f"{name[4:]}={_v(vals.get(name))}" for name, _ in GATE_MEAS)
+        + " ".join(f"{name[4:]}={_v(v)}" for name, v in res["gate"].items())
         + f" ({GATE_READING[leg]})"
     )
     cells = []
@@ -588,7 +587,7 @@ def check_klt(baseline_report, inverted_report):
     ]
     by_leg = {r["leg"]: r for r in results}
     lines = [ln for r in results for ln in leg_lines(r)]
-    if all("vals" in r for r in results):
+    if all("gate" in r for r in results):
         lines += pair_lines(by_leg["baseline"], by_leg["inverted"])
     else:
         lines.append("RESULT: pair inverted-baseline unmeasured (a leg has no nominal corner)")
