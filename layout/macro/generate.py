@@ -255,10 +255,12 @@ class Macro:
     def inst(self, cell: kdb.Cell, trans: kdb.Trans) -> None:
         self.top.insert(kdb.CellInstArray(cell.cell_index(), trans))
 
-    def inst_slice_band(self, cell: kdb.Cell, trans: kdb.Trans) -> None:
-        self.top.insert(kdb.CellInstArray(
+    def inst_slice_band(self, cell: kdb.Cell, trans: kdb.Trans) -> kdb.CellInstArray:
+        band = kdb.CellInstArray(
             cell.cell_index(), trans, kdb.Vector(nm(SLICE_W), 0), kdb.Vector(0, 0), SLICES_PER_HALF, 1
-        ))
+        )
+        self.top.insert(band)
+        return band
 
 
 def build() -> kdb.Layout:
@@ -335,8 +337,9 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     m.inst(half, kdb.Trans(kdb.Trans.M90, nm(XLP), 0))          # mirrored: pads face the strip
     m.inst(half, kdb.Trans(kdb.Trans.R0, nm(XRA), 0))
     XLB = SIDE_MARGIN                      # left bands: left edge; each slice is mirrored in place
+    io_bands = []
     for orientation, x in ((kdb.Trans.M90, XLB + SLICE_W), (kdb.Trans.R0, XRC)):
-        m.inst_slice_band(cells["io_slice"], kdb.Trans(orientation, nm(x), nm(Y_IO)))
+        io_bands.append(m.inst_slice_band(cells["io_slice"], kdb.Trans(orientation, nm(x), nm(Y_IO))))
         m.inst_slice_band(cells["precharge_slice"], kdb.Trans(orientation, nm(x), nm(Y_PRE)))
     row_trans = kdb.Trans(kdb.Trans.R0, nm(SX), nm(SY))
     m.inst(cells["row_path"], row_trans)
@@ -350,13 +353,13 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
 
     AL_END = round(XLB + AW, 3)               # left cells end (= left band end)
 
-    def pin_of(block, name, edge=None) -> float:
+    def pin_of(block, name, edge=None) -> kdb.DPoint:
         hits = label_pts(lab[block], L_M2_LBL, name)
         if edge is not None:
             top = bb[block].top
             hits = [(x, y) for x, y in hits if (y > top - 2.0) == (edge == "top")]
         assert len(hits) == 1, (block, name, edge, hits)
-        return hits[0][0]
+        return kdb.DPoint(*hits[0])
 
     # ---- wordline joins: strip pin (Metal3) -> Metal3 bar -> Via2 -> Metal2 -> Via1 -> pad ----
     for k in range(ROWS):
@@ -379,26 +382,28 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
             m.via(L_V1, xc, yk)
 
     # ---- pin lists of the blocks, in world coordinates ---------------------------
-    io_stub = {n: pin_of("io_slice", n) for n in ("d_in", "wen_in", "q_out")}
     bus_y_io, bus_y_pre = ({n: pts[-1][1] for n, pts in lab[block].get(L_M3_LBL, {}).items()}
                            for block in ("io_slice", "precharge_slice"))
 
     # ---- slice pins: Metal2 stubs prolonged down to the macro bottom edge -------------
-    for j in range(2 * SLICES_PER_HALF):
-        for bus, stub in (("D", "d_in"), ("WEN", "wen_in"), ("Q", "q_out")):
-            fx = io_stub[stub]
-            if j < SLICES_PER_HALF:
-                x = round(XLB + (j + 1) * SLICE_W - fx, 3)
-            else:
-                x = round(XRC + (j - SLICES_PER_HALF) * SLICE_W + fx, 3)
+    io_pins = {
+        "D": pin_of("io_slice", "d_in"),
+        "WEN": pin_of("io_slice", "wen_in"),
+        "Q": pin_of("io_slice", "q_out"),
+    }
+    slice_transforms = itertools.chain.from_iterable(band.each_trans() for band in io_bands)
+    for bit, trans in enumerate(slice_transforms):
+        trans_um = trans.to_dtype(m.ly.dbu)
+        for bus, pin in io_pins.items():
+            x = (trans_um * pin).x
             m.box(L_M2, x - HW, Y_B, x + HW, Y_IO + 1.0)
-            m.text(L_M2_LBL, f"{bus}[{j}]", x, Y_B + 0.65)
+            m.text(L_M2_LBL, f"{bus}[{bit}]", x, Y_B + 0.65)
 
     # ---- choose the control block's x offset so top-channel risers keep apart ----------
-    cd_in = {n: pin_of("col_decode", n) for n in ("aq0", "aqb0", "aq1", "aqb1", "wl_en")}
-    ctrl_top_x = {n: pin_of("sram_ctrl", n, edge="top") for n in
+    cd_in = {n: pin_of("col_decode", n).x for n in ("aq0", "aqb0", "aq1", "aqb1", "wl_en")}
+    ctrl_top_x = {n: pin_of("sram_ctrl", n, edge="top").x for n in
                   [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"]}
-    strip_x = {n: round(SX + pin_of("row_path", n), 3) for n in
+    strip_x = {n: round(SX + pin_of("row_path", n).x, 3) for n in
                [f"aq{i}" for i in range(2, 8)] + [f"aqb{i}" for i in range(2, 8)] + ["wl_en"]}
 
     def top_xs(dx):
@@ -445,14 +450,14 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     # ---- control block pins (bottom): external, and band outputs --------------------------
     ext = {f"A{i}": f"A[{i}]" for i in range(8)}
     ext.update({"CEN": "CEN", "GWEN": "GWEN", "CLK": "CLK"})
-    ctrl_bot = {n: pin_of("sram_ctrl", n, edge="bottom") for n in [*ext, *CTRL_BAND_NETS]}
+    ctrl_bot = {n: pin_of("sram_ctrl", n, edge="bottom").x for n in [*ext, *CTRL_BAND_NETS]}
     for n, pname in ext.items():
         x = round(XC + ctrl_bot[n], 3)
         m.box(L_M2, x - HW, Y_B, x + HW, YA + 0.3)
         m.text(L_M2_LBL, pname, x, Y_B + 0.65)
 
     # ---- band control nets: bottom-channel tracks and the left/right risers -------------------
-    src = {n: (round(XCD1 - pin_of("col_decode", n), 3), Y_CD_BOT) for n in CD_BAND_NETS}
+    src = {n: (round(XCD1 - pin_of("col_decode", n).x, 3), Y_CD_BOT) for n in CD_BAND_NETS}
     src.update({n: (round(XC + ctrl_bot[n], 3), YA) for n in CTRL_BAND_NETS})
     for i, (n, (sx, sy)) in enumerate(src.items()):
         yt = round(YA - 2.0 - TRK * i, 3)
