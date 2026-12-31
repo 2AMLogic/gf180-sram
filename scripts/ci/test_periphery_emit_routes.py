@@ -52,6 +52,12 @@ class TestEmitRoutesAfterRetry(unittest.TestCase):
         paths = iter([first, None, second, third])
         with mock.patch.object(e.Router, "_search", lambda *_: next(paths)):
             e.route(self.ctx, "t")
+        _, edges = self.ctx.router.routes["a"]
+        self.assertEqual(edges, {
+            ((m1, 1, 1), (m1, 2, 1)),
+            ((m3, 2, 1), (m3, 2, 9)),
+            ((m3, 2, 9), (m3, 9, 9)),
+        })
         e.emit_routes(self.ctx)
         self.assertEqual(self.ctx.router.via1, {(2, 1), (9, 9)})
         self.assertEqual(len(self.ctx.shapes[e.L_VIA1]), 2)
