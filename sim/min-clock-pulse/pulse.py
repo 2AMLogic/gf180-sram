@@ -384,11 +384,11 @@ def grade_set(reports) -> int:
     once every report is parsed and before any corner is graded, #1049).
     Every report must carry the same corner-id set, so the supplied variant
     tags are the same under every corner: completeness is therefore a SET
-    test against grid_tags(axis) ONCE per axis -- never a count, never per
+    test against each axis's grid tags ONCE per axis -- never a count, never per
     corner -- so an on-axis off-grid tag cannot substitute for an omitted
     grid point (#365, #382); both axes' tags are validated before anything
     folds, so no MIN line precedes an ERROR."""
-    by_axis = {}  # corner_id -> {"high": {width: status}, "low": {...}}
+    by_tag = {}  # variant_tag -> {corner_id: status}
     seen_axes = {"high": Counter(), "low": Counter()}  # axis -> {tag: count},
     # one increment per report-axis visit (the 10/10 baseline lands on both).
     corner_ids = None  # every report must carry the same corner-id set
@@ -425,28 +425,33 @@ def grade_set(reports) -> int:
                 file=sys.stderr,
             )
             return 1
+        by_tag[tag] = {cid: v["status"] for cid, v in verdicts.items()}
         high, low = parse_variant(tag)
         if low == CLK_LOW_HELD:
-            axes = [("high", high)]  # a high-axis variant (incl. the 10/10 baseline)
+            axes = ["high"]  # a high-axis variant (incl. the 10/10 baseline)
         else:
-            axes = [("low", low)]
+            axes = ["low"]
         if high == CLK_HIGH_HELD and low == CLK_LOW_HELD:
-            axes.append(("low", low))  # the shared baseline is the low axis's 10 ns point
-        for axis, width in axes:
+            axes.append("low")  # the shared baseline is the low axis's 10 ns point
+        for axis in axes:
             seen_axes[axis][tag] += 1
-            for cid, v in verdicts.items():
-                by_axis.setdefault(cid, {"high": {}, "low": {}})[axis][width] = v["status"]
     # Validation pass: each axis's tag counts once, high before low, checked
     # before anything folds or prints (#382 AC3). Every report carries the
     # same corner set (checked above), so one tally stands for every corner;
     # the diagnostics keep the first sorted corner id as their attribution.
     # With no corner to fold (no reports, or reports with an empty corners[])
     # there is nothing to validate, as before.
-    if by_axis:
-        first_cid = min(by_axis)
-        for axis in ("high", "low"):
+    # axis -> {variant_tag: swept width}; the high axis sweeps point[0].
+    axis_widths = {
+        axis: {variant_tag(*point): point[i] for point in _axis_points(axis)}
+        for i, axis in enumerate(("high", "low"))
+    }
+    cids = sorted(corner_ids or ())
+    if cids:
+        first_cid = cids[0]
+        for axis, widths in axis_widths.items():
             seen = seen_axes[axis]
-            want = set(grid_tags(axis))
+            want = widths.keys()
             if seen.keys() != want:  # set equality, not a distinct count (#382)
                 parts = []
                 if missing := sorted(want - seen.keys()):
@@ -473,13 +478,16 @@ def grade_set(reports) -> int:
                     )
                 return 1
     # Fold pass: reached only when both axes' tags are complete, so every
-    # corner's axis map holds exactly the grid and no structural error can
+    # corner's derived axis map holds exactly the grid and no structural error can
     # follow a printed MIN line.
     def status_str(m):
         return " ".join(f"{w:g}:{s[0]}" for w, s in sorted(m.items()))
 
-    for cid in sorted(by_axis):
-        high, low = by_axis[cid]["high"], by_axis[cid]["low"]
+    for cid in cids:
+        high, low = (
+            {width: by_tag[tag][cid] for tag, width in widths.items()}
+            for widths in axis_widths.values()
+        )
         high_min, high_note = fold_axis(high)
         low_min, low_note = fold_axis(low)
         sentinels += sum(d == OPEN or d.startswith(">=") for d in (high_min, low_min))
@@ -491,15 +499,10 @@ def grade_set(reports) -> int:
             if note:
                 print(f"NOTE: {cid} {axis}: {note}")
     print(
-        f"RESULT: grade-set over {len(by_axis)} corners x {len(reports)} variants"
+        f"RESULT: grade-set over {len(cids)} corners x {len(reports)} variants"
         f" ({sentinels} sentinel axes: OPEN or >= max grid)"
     )
     return 2 if sentinels else 0
-
-
-def grid_tags(axis: str) -> list[str]:
-    """variant_tag for every grid point on one axis."""
-    return [variant_tag(h, l) for h, l in _axis_points(axis)]
 
 
 def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") -> list[Path]:
