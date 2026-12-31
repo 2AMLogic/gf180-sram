@@ -877,6 +877,20 @@ class GradeTest(unittest.TestCase):
             self.assertEqual(mt.check_klt(rep), 1)
         self.assertIn(f"{dk.name} ambiguous cycle={last} Q[3] crossings=10%rise@+3.750ns,50%rise@+4.000ns,50%fall@+19.950ns,90%rise@+4.250ns", stdout.getvalue())
 
+    def test_edge_graders_use_last_row_for_repeated_crossing_name(self):
+        for corner_of in (self.clkq_corner, self.slew_corner):
+            dk, rep = corner_of()
+            with self.subTest(deck=dk.name):
+                corner = rep["corners"][0]
+                rows = corner["measurements"]
+                original = mt.grade_deck(dk.name, corner, dk)
+                rows.append({"name": "q3_x"})
+                grade = mt.grade_deck(dk.name, corner, dk)
+                self.assertEqual((grade["status"], grade["unmeasured"]), ("OPEN", mt.CLKQ_READS))
+                self.assertEqual(grade["functional"], original["functional"])
+                rows.insert(0, rows.pop())
+                self.assertEqual(mt.grade_deck(dk.name, corner, dk), original)
+
     def test_edge_windows_exclude_both_clk_rises(self):
         """#1086: one crossing rule (`_window_hits`) selects a read's
         crossings for both edge graders, its own CLK rise and the next one
