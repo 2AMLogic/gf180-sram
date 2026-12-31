@@ -324,13 +324,13 @@ def collect(stage, output, evidence):
     """Reduce a finished run into a new evidence directory; returns its samples."""
     if evidence.exists():
         raise ValueError(f"evidence directory already exists: {evidence}")
-    kept, rows, pdks, shared = {}, [], set(), set()
+    kept, rows = {}, []
     arm_corners = {}
+    arm_inputs = []
     for arm in ARMS:
         meta, specs, report, reading = read_arm(stage, output, arm)
         arm_corners[arm] = tuple(specs)
-        pdks.add(json.dumps(reading.pdk, sort_keys=True))
-        shared.add(json.dumps(request_pins(meta), sort_keys=True))
+        arm_inputs.append({"pdk": reading.pdk, "sha256": request_pins(meta)})
         kept[f"{arm}/report.json"] = json.dumps(portable(report), indent=2) + "\n"
         logs = {}
         for m in meta["units"]:
@@ -359,12 +359,15 @@ def collect(stage, output, evidence):
         rows += reading.samples
     if len(set(arm_corners.values())) != 1:
         raise ValueError(f"arms ran at different corners: {arm_corners}")
-    if len(pdks) != 1 or len(shared) != 1:
-        raise ValueError(
-            f"arms ran on different PDKs or inputs: {sorted(pdks | shared)}"
-        )
-    pdk, pins = (json.loads(one) for one in (pdks.pop(), shared.pop()))
-    kept["inputs.json"] = json.dumps({"pdk": pdk, "sha256": pins}, indent=2) + "\n"
+    inputs = arm_inputs[0]
+    if any(other != inputs for other in arm_inputs[1:]):
+        distinct = {
+            json.dumps(mapping, sort_keys=True)
+            for arm_input in arm_inputs
+            for mapping in arm_input.values()
+        }
+        raise ValueError(f"arms ran on different PDKs or inputs: {sorted(distinct)}")
+    kept["inputs.json"] = json.dumps(inputs, sort_keys=True, indent=2) + "\n"
     kept["samples.tsv"] = sample_table(rows)
     evidence.mkdir(parents=True)
     for rel, text in kept.items():

@@ -91,6 +91,12 @@ class OwnerAxesTest(unittest.TestCase):
         ]
         self.assertEqual(cm.corner_ids(), expected)
 
+    def test_corner_axes_maps_every_id_to_its_literal_labels(self):
+        axes = cm.corner_axes()
+        self.assertEqual(list(axes), cm.corner_ids())
+        self.assertEqual(list(axes.values()), cm.corners())
+        self.assertEqual(axes["tt_25c_3.30v"], ("tt", "25", "3.30"))
+
 
 class ConsumersHaveNoPrivateCopyTest(unittest.TestCase):
     """One assertion per consumer: it reports the owner's corners, in order."""

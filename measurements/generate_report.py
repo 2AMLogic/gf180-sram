@@ -50,11 +50,7 @@ REPO_ROOT = find_repo_root(Path(signoff.__file__))  # (#337: via the tested help
 # The three stability-margin measurements that have Monte Carlo / yield
 # evidence (issue #26). Access time has no MC campaign -- it is not a
 # statistical-margin claim, see spec/sram.md's Characterization section.
-MC_MEASUREMENTS = [
-    ("read-snm", "read SNM", "Read SNM"),
-    ("hold-snm", "hold SNM", "Hold SNM"),
-    ("write-margin", "write margin", "Write margin"),
-]
+MC_FAMILIES = ("read-snm", "hold-snm", "write-margin")
 
 # Display labels for the worst-case table rows, keyed by
 # render_signoff_table.RECORD_CLAIMS family (#479): the (records dir,
@@ -309,7 +305,8 @@ def main() -> int:
     evidence = signoff.load_evidence(root)
     worst = worst_case_rows(evidence)
     mc_sources = {
-        slug: select_mc_record(root, slug, claim) for slug, claim, _ in MC_MEASUREMENTS
+        slug: select_mc_record(root, slug, signoff.RECORD_CLAIMS[slug][1])
+        for slug in MC_FAMILIES
     }
     mc_stats = {
         slug: mc_summary(record_lines)
@@ -412,7 +409,8 @@ def main() -> int:
                 signoff.decode_record(record.data).splitlines(),
             )
         )
-    for slug, _claim, label in MC_MEASUREMENTS:
+    for slug in MC_FAMILIES:
+        label = signoff.FAMILY_LABELS[slug]
         record, record_lines = mc_sources[slug]
         lines.append(
             provenance_row(
@@ -468,7 +466,8 @@ def main() -> int:
     )
     lines.append("|---|---|---|---|---|---|---|")
     anchor_notes: list[str] = []
-    for slug, _claim, label in MC_MEASUREMENTS:
+    for slug in MC_FAMILIES:
+        label = signoff.FAMILY_LABELS[slug]
         stats = mc_stats[slug]
         record, record_lines = mc_sources[slug]
         cpk = f"{stats['min_cpk']:.4f}" if stats["min_cpk"] is not None else "--"
@@ -497,7 +496,8 @@ def main() -> int:
         lines.append(note)
         lines.append("")
 
-    for slug, _claim, label in MC_MEASUREMENTS:
+    for slug in MC_FAMILIES:
+        label = signoff.FAMILY_LABELS[slug]
         lines.append(f"### {label} -- Monte Carlo / yield detail")
         lines.append("")
         record, record_lines = mc_sources[slug]

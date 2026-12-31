@@ -64,15 +64,6 @@ def fail(message: str) -> None:
     sys.exit(1)
 
 
-def render_fresh_report() -> str:
-    """Grade with the klt on PATH through the shared pinned-grader contract."""
-    try:
-        return signoff_grader.grade("klt", REPO_ROOT)
-    except signoff_grader.GraderError as err:
-        fail(str(err))
-        raise  # unreachable; fail() exits
-
-
 def summarize_item_differences(
     committed_text: str, fresh_text: str
 ) -> str:
@@ -161,7 +152,10 @@ def main() -> None:
             file=sys.stderr,
         )
         sys.exit(1)
-    fresh_text = render_fresh_report()
+    try:
+        fresh_text = signoff_grader.grade("klt", REPO_ROOT)
+    except signoff_grader.GraderError as err:
+        fail(str(err))
     committed_text = COMMITTED_REPORT.read_text()
 
     if fresh_text == committed_text:

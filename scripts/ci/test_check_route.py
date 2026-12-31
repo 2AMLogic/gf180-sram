@@ -972,9 +972,7 @@ class CommittedRoute(unittest.TestCase):
         # report, a stand-in for the merged GDS, which is not committed, and a
         # scratch views/route so the run of record is never rewritten -- it
         # writes the committed record byte for byte but for that one digest.
-        run = self.dir / "place-and-route"
-        run.mkdir()
-        gds = run / "sram_256x32_wrap.gds"
+        gds = self.dir / "graded.gds"
         # longer than two of the 1 MiB blocks sha256_of() reads in, with a partial last one
         gds.write_bytes(bytes(range(256)) * 8193)
         lateral = self.dir / "lateral.json"
@@ -984,18 +982,18 @@ class CommittedRoute(unittest.TestCase):
         report_path = d / "reports" / Path(check_route.REPORT).name
         report_path.write_bytes((ROOT / check_route.REPORT).read_bytes())
         wall = self.record["wall_time_s"]
-        written = d / "reports" / "sram_256x32_wrap.run.json"
+        written = d / "reports" / Path(check_route.RECORD).name
 
         def write_record():
             result = subprocess.run(
-                [sys.executable, "-m", "views.route.write_run_record", str(d), "sram_256x32_wrap",
-                 str(run), self.record["klt_release"], str(lateral), str(wall["place_and_route"]), str(wall["drc"])],
+                [sys.executable, "-m", "views.route.write_run_record", str(d), str(gds),
+                 self.record["klt_release"], str(lateral), str(wall["place_and_route"]), str(wall["drc"])],
                 cwd=ROOT, text=True, capture_output=True, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout, f"wrote {written}\n")
 
         write_record()
-        committed = (REPORTS / "sram_256x32_wrap.run.json").read_bytes()
+        committed = (ROOT / check_route.RECORD).read_bytes()
         merged = self.record["merged_gds_sha256"]["place_and_route"].encode("ascii")
         self.assertEqual(committed.count(merged), 1)
         gds_digest = hashlib.sha256(gds.read_bytes()).hexdigest().encode("ascii")

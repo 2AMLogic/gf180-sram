@@ -69,3 +69,8 @@ def corner_id(process: str, temp: str, vdd: str) -> str:
 def corner_ids() -> list[str]:
     """Every corner id, in the ratified nesting order."""
     return [corner_id(*c) for c in corners()]
+
+
+def corner_axes() -> dict[str, tuple[str, str, str]]:
+    """{corner_id: (process, temp_c, vdd)}, in the ratified nesting order."""
+    return {corner_id(*c): c for c in corners()}

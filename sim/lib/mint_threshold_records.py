@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import deck_adapter as da  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
+from corner_matrix import corner_axes  # noqa: E402
 from mint_corner_records import git_short_sha, klt_version, new_record_id  # noqa: E402
 
 REPO_ROOT = da.REPO_ROOT
@@ -66,12 +67,6 @@ def run_yield_threshold(stem, yield_dir, klt="klt"):
     (yield_dir / f"{stem}.json").write_text(json_run.stdout)
     (yield_dir / f"{stem}.txt").write_text(text_run.stdout)
     return json.loads(json_run.stdout), text_run.stdout
-
-
-def corner_spec(cid):
-    """`ff_-40c_2.97v` -> `ff:-40:2.97`, the `--corner` text that names it."""
-    process, temp, vdd = cid.split("_")
-    return f"{process}:{temp.rstrip('c')}:{vdd.rstrip('v')}"
 
 
 def fmt(x, nd=6):
@@ -154,15 +149,14 @@ def control_verdict(nom_fit, nc_fit):
 
 
 def control_text(verdict, ratio):
-    """The record's verdict cell: `detected (sigma x3.00)`, `detected (mean, sigma
-    x1.00)`, `not detected (sigma x1.00)` or `no fit`."""
+    """Format the control verdict for the record, e.g. `detected (sigma x3.00)`
+    or `detected (sigma x1.00, mean shift)`."""
     if verdict == "no fit":
         return "no fit"
     if verdict == "not detected":
         return verdict if ratio is None else f"{verdict} (sigma x{ratio:.2f})"
-    decision, kind = verdict.split(" (")
-    kind = kind.rstrip(")")
-    return f"{decision} (sigma x{ratio:.2f}{'' if kind == 'sigma' else ', mean shift'})"
+    suffix = ", mean shift" if verdict == "detected (mean)" else ""
+    return f"detected (sigma x{ratio:.2f}{suffix})"
 
 
 def determinism(result_corner):
@@ -237,16 +231,18 @@ def reproduce_commands(family, cids, levels, meta, klt_ver):
     """The campaign's commands: one batch-set member per process corner (a
     single request of the whole matrix does not fit the fleet's job ceiling
     at the sizes this campaign runs), reduced per member, merged, minted."""
+    axes = corner_axes()
     members = {}
     for cid in cids:
-        members.setdefault(cid.split("_")[0], []).append(cid)
+        process, temp, vdd = axes[cid]
+        members.setdefault(process, []).append(f"{process}:{temp}:{vdd}")
     level_args = " ".join("--level " + lv["text"] for lv in levels)
     lines = []
     for name, group in members.items():
         resubmit = " --resubmit-member" if len(group) == 1 else ""
         lines.append(
             f"python3 sim/lib/threshold_campaign.py build {family}{resubmit} \\\n"
-            f"  {' '.join('--corner ' + corner_spec(c) for c in group)} \\\n"
+            f"  {' '.join('--corner ' + spec for spec in group)} \\\n"
             f"  {level_args} \\\n"
             f"  --seed {meta['base_seed']} --n {meta['n_mismatch']} --n-control {meta['n_determinism_control']} "
             f"--n-nc {meta['n_negative_control']} --nc-mismatch-scale {meta['nc_mismatch_scale']:g} \\\n"
@@ -390,22 +386,24 @@ def mint(
             },
         }
         corners_out.append(entry)
+        nc_status = nc_fit.get("status") if nc_fit else "not collected"
+        if collected or nc_status == "ok":
+            control_cell = control_text(verdict, ratio)
         if not collected:
             rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - | - | - |")
         else:
             rows.append(
                 f"| `{cid}` | {mm_n} | {mm_err} | {fit_columns(mm_fit)} "
                 f"| {mm_fit.get('status')} | {fmt(mm_p, 3)} "
-                f"| {control_text(verdict, ratio)} |"
+                f"| {control_cell} |"
             )
         det_rows.append(
             f"| `{cid}` | {n_levels} levels | {unanimous}/{n_levels} | `{pattern}` | "
             f"{'PINNED' if det_ok else 'NOT DETERMINISTIC'} |"
         )
-        nc_status = nc_fit.get("status") if nc_fit else "not collected"
         if nc_status == "ok":
             nc_rows.append(
-                f"| `{cid}` | {nc_n} | {nc_err} | {fit_columns(nc_fit)} | {control_text(verdict, ratio)} |"
+                f"| `{cid}` | {nc_n} | {nc_err} | {fit_columns(nc_fit)} | {control_cell} |"
             )
         else:
             nc_rows.append(

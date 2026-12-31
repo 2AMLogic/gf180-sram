@@ -51,6 +51,7 @@ PDK_VARIANT=gf180mcuD
 KLT_RELEASE="$(cat "$D/klt-release")"
 KLT=(uvx --from "klayout-tools==$KLT_RELEASE" klt)
 RUN="$D/.klt/place-and-route"        # klt's default: .klt/ beside the request
+MERGED_GDS="$RUN/$TOP.gds"
 
 hr() { printf '\n=== %s ===\n' "$1"; }
 now() { date +%s.%N; }
@@ -95,14 +96,14 @@ echo "wrote $D/reports/$TOP.place-and-route.json and $D/$TOP.def in $(elapsed "$
 
 hr "2. klt drc --deck gf180mcu on the merged GDS of step 1"
 t2="$(now)"
-drc "$RUN/$TOP.gds" "$D/reports/$TOP.drc.json"
+drc "$MERGED_GDS" "$D/reports/$TOP.drc.json"
 t3="$(now)"
 
 hr "3. the lateral clearance between the macro and its neighbours, on the same GDS"
-uv run --with klayout python3 "$D/lateral_clearance.py" "$RUN/$TOP.gds" > "$WORK/lateral.json"
+uv run --with klayout python3 "$D/lateral_clearance.py" "$MERGED_GDS" > "$WORK/lateral.json"
 
 hr "4. the run record"
-python3 -m views.route.write_run_record "$D" "$TOP" "$RUN" "$KLT_RELEASE" "$WORK/lateral.json" \
+python3 -m views.route.write_run_record "$D" "$MERGED_GDS" "$KLT_RELEASE" "$WORK/lateral.json" \
   "$(elapsed "$t0" "$t1")" "$(elapsed "$t2" "$t3")"
 
 hr "5. views/route/check_route.py on what was just written"

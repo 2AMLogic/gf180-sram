@@ -535,11 +535,10 @@ def edge_result(
     head: list[str],
     reasons: list[str],
     endpoint: Callable[[str], str | None],
-) -> dict:
-    """A row's rise and fall cells (columns 2 and 3) as {rise, fall} (each {ns,
-    record}), `ns` being what `endpoint` picks out of the cell, or {reasons}.
-    An edge is only reported, the first unreadable one, when nothing earlier
-    in the row already failed."""
+) -> tuple[list[str], dict]:
+    """Return the row's reasons and its readable rise and fall cells.
+    Each cell holds the endpoint in ns and the original record text. Report
+    the first unreadable edge only when nothing earlier in the row failed."""
     parsed = {}
     for edge, col in (("rise", 2), ("fall", 3)):
         text = row[col]
@@ -548,7 +547,7 @@ def edge_result(
             parsed[edge] = {"ns": f"{Decimal(ns):.3f}", "record": text}
         elif not reasons:
             reasons.append(f"{head[col]} {text}")
-    return {"reasons": reasons} if reasons else parsed
+    return reasons, parsed
 
 
 def verdict_reasons(verdict: str, words: str) -> list[str]:
@@ -562,10 +561,8 @@ def verdict_reasons(verdict: str, words: str) -> list[str]:
     return reasons
 
 
-def clkq_result(row: list[str]) -> dict:
-    """One CLK-to-Q row as {rise, fall, multi} (each {ns, record}) or {reasons}:
-    the row's own cells, each behind its column title, that keep it from being
-    a clean PASS."""
+def clkq_result(row: list[str]) -> tuple[list[str], dict]:
+    """Grade a CLK-to-Q row and include its multi-crossing count on a clean PASS."""
     _, words, _, _, arcs, multi, glitch, missing, unmeasured, verdict = row
     reasons = verdict_reasons(verdict, words)
     for title, value in (
@@ -582,15 +579,14 @@ def clkq_result(row: list[str]) -> dict:
         m = _CROSSING.match(text)
         return (m.group("l_hi") or m.group("f_hi")) if m else None
 
-    result = edge_result(row, CLKQ_HEAD, reasons, endpoint)
-    return result if "reasons" in result else {**result, "multi": int(multi)}
+    reasons, cells = edge_result(row, CLKQ_HEAD, reasons, endpoint)
+    if not reasons:
+        cells["multi"] = int(multi)
+    return reasons, cells
 
 
-def slew_result(row: list[str]) -> dict:
-    """One transition row as {rise, fall} (each {ns, record}) or {reasons}:
-    the row's own cells, each behind its column title, that keep it from
-    being a clean PASS. The `ns` written is the span's maximum, the slowest
-    paired edge."""
+def slew_result(row: list[str]) -> tuple[list[str], dict]:
+    """Grade a transition row using each span's maximum, the slowest paired edge."""
     _, words, _, _, _, _, paired, ambiguous, missing, unmeasured, verdict = row
     reasons = verdict_reasons(verdict, words)
     if paired != "160/160":  # Five timed reads of all 32 Q bits.
@@ -1199,34 +1195,27 @@ def collect(
         check_collection_counts(summary, deck, rows, passed=passed)
     absent = missing_decks(TIMING_DECKS, tables, summary)
     absent.update(slew_absent)
+    tables.update(slew_tables)
+    decks = [deck for deck in (*TIMING_DECKS, *SLEW_DECKS) if deck in tables]
     values, missing = {}, {}
     for process, temp, vdd in corners():
         cid = corner_id(process, temp, vdd)
         entry: dict = {"pulse": widths[cid]}
-        lack = {d: [why] for d, why in absent.items()}
-        for deck in CLKQ_LOAD_PF:
-            if deck in tables:
-                result = clkq_result(tables[deck][cid])
-                if "reasons" in result:
-                    lack[deck] = result["reasons"]
-                else:
-                    entry[deck] = result
-        for deck in ARC_DECKS:
-            if deck in tables:
-                reasons, cells = bracket_cells(tables[deck][cid], deck)
-                if reasons:
-                    lack[deck] = reasons
-                else:
-                    entry[deck] = cells
-        for deck in SLEW_DECKS:
-            if deck in slew_tables:
-                result = slew_result(slew_tables[deck][cid])
-                if "reasons" in result:
-                    lack[deck] = result["reasons"]
-                else:
-                    entry[deck] = result
+        lack = absent.copy()
+        for deck in decks:
+            row = tables[deck][cid]
+            if deck in CLKQ_LOAD_PF:
+                reasons, cells = clkq_result(row)
+            elif deck in ARC_DECKS:
+                reasons, cells = bracket_cells(row, deck)
+            else:
+                reasons, cells = slew_result(row)
+            if reasons:
+                lack[deck] = " | ".join(reasons)
+            else:
+                entry[deck] = cells
         if lack:
-            missing[cid] = {d: " | ".join(why) for d, why in lack.items()}
+            missing[cid] = lack
         else:
             values[cid] = entry
     return provenance, values, missing

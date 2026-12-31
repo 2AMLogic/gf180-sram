@@ -2223,6 +2223,26 @@ class GeneratorTest(Scratch):
         )
         self.assertEqual(diagnostics(out, FIRST_TIMING, FIRST_PULSE), [])
 
+    def test_absent_decks_precede_failed_rows_in_coverage(self):
+        # The first timing record lacks clkq_c100 and has failed delay and
+        # bracket rows at this corner. Also remove a slew deck and fail the other.
+        cid = "tt_-40c_3.63v"
+        row = "| " + " | ".join(deck_cells(FIRST_SLEW, "clkq_slew_c20", cid)) + " |"
+        slew = self.rewritten(FIRST_SLEW, [
+            ("#### `clkq_slew_c100`", "#### `clkq_slew_c999`"),
+            (row, row.replace("160/160", "159/160")),
+        ])
+        out = self.gen(FIRST_TIMING, FIRST_PULSE, slew, d_zero=FIRST_D_ZERO)
+        entry = next(e for e in coverage(out)["omitted"] if e["corner_id"] == cid)
+        self.assertEqual(list(entry["missing"].items()), [
+            ("clkq_c100", "no `clkq_c100` table in the record (not run)"),
+            ("clkq_slew_c100", "no `clkq_slew_c100` table in the record (pass 27)"),
+            ("clkq_c20", "verdict OPEN | words not collected (lost_shard) | "
+                         "missing arcs n/a | unmeasured arcs n/a | arcs timed 0/160"),
+            ("arc_gwen_r", "sweep not collected (lost_shard)"),
+            ("clkq_slew_c20", "edges paired 159/160"),
+        ])
+
     def test_a_record_whose_shape_changed_fails_the_run(self):
         row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
         summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | pass 27 | 216 |"
@@ -3243,6 +3263,10 @@ class CheckerTest(Scratch):
         one(
             self.in_block(D_BLOCK, D_HOLD_GROUP, D_HOLD_GROUP * 2),
             "D hold_rising timing repeats fall_constraint",
+        )
+        one(
+            self.in_block(D_BLOCK, D_HOLD_GROUP, ""),
+            "D has no hold_rising timing carrying []",
         )
         errors = self.errors_for(
             self.text.replace(self.block("    bus (WEN)", "    bus (Q)"), "")

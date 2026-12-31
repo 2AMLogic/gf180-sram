@@ -217,14 +217,15 @@ def grade_corner(corner: dict, pins=None) -> dict:
             raise ValueError(f"{corner_key(corner)}: {name} has no value")
         return value
 
-    wanted = [(p, win, w) for win, w in DATA_WINDOWS.items() for p in (pins or DATA_PINS) + ["ref"]]
-    wanted += [("CLK", win, w) for win, w in CLK_WINDOWS.items()]
-    for pin, win, (start, end, direction) in wanted:
-        v_start, v_end = (sample(meas_name(pin, t)) for t in (start, end))
-        q = (v_end - v_start) * QCAP_PF * 1e-12
-        if q * direction <= 0:
-            raise ValueError(f"{corner_key(corner)}: {pin} {win}: charge {q} has the wrong sign")
-        out[pin, win] = abs(q) / vdd * 1e15
+    data_pins = (pins or DATA_PINS) + ["ref"]
+    for group, windows in ((data_pins, DATA_WINDOWS), (["CLK"], CLK_WINDOWS)):
+        for win, (start, end, direction) in windows.items():
+            for pin in group:
+                v_start, v_end = (sample(meas_name(pin, t)) for t in (start, end))
+                q = (v_end - v_start) * QCAP_PF * 1e-12
+                if q * direction <= 0:
+                    raise ValueError(f"{corner_key(corner)}: {pin} {win}: charge {q} has the wrong sign")
+                out[pin, win] = abs(q) / vdd * 1e15
     return out
 
 

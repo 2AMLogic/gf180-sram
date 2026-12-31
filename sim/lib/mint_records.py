@@ -70,6 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # it rather than keeping a second copy.
 import deck_adapter  # noqa: E402 (path-injected sibling import)
 import mint_corner_records as mcr  # noqa: E402
+from corner_matrix import corner_axes  # noqa: E402
 from mint_corner_records import (  # noqa: E402
     git_short_sha,
     klt_version,
@@ -156,15 +157,18 @@ def build_sample_doc(family: str, request: dict, reduced: dict, rid: str,
     return {"measurements": reduced["measurements"], "provenance": provenance}
 
 
-def run_klt_yield(klt: str, samples_name: str, samples_text: str):
-    """Run both formats in scratch with the published report-relative sample path."""
+def run_klt_yield(klt: str, samples_name: str, samples_text: str) -> tuple[str, str]:
+    """Return the (JSON, text) report strings, or exit if either format fails.
+
+    Both formats run in scratch with the published report-relative sample path.
+    """
     with TemporaryDirectory() as tmp:
         samples = Path(tmp) / "samples" / samples_name
         reports = Path(tmp) / "yield-reports"
         samples.parent.mkdir()
         reports.mkdir()
         samples.write_text(samples_text, encoding="utf-8")
-        procs = []
+        outputs = []
         for fmt in ("json", "text"):
             proc = subprocess.run(
                 [klt, "yield", os.path.relpath(samples, reports), "--format", fmt],
@@ -173,8 +177,8 @@ def run_klt_yield(klt: str, samples_name: str, samples_text: str):
             if proc.returncode != 0:
                 raise SystemExit(f"klt yield --format {fmt} exited {proc.returncode}: "
                                  f"{proc.stderr.strip() or proc.stdout.strip()}")
-            procs.append(proc)
-    return procs[0], procs[1]
+            outputs.append(proc.stdout)
+    return outputs[0], outputs[1]
 
 
 def render_mc_record(summary: dict, json_report_text: str, text_report_text: str,
@@ -197,9 +201,9 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
             raise SystemExit("klt yield JSON contains an unnamed measurement")
         by_name[m["name"]] = m
     # The Reproduce block's --corner flags carry each corner's axis values,
-    # taken from the one ratified source (corner_matrix, via the single
-    # corner minter's grid) -- never re-parsed from the corner id here.
-    axes = mcr._corner_axes()
+    # taken from the one ratified source (corner_matrix) -- never re-parsed
+    # from the corner id here.
+    axes = corner_axes()
 
     rows = []
     for corner in summary["corners"]:
@@ -454,25 +458,22 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     samples_dir = mc_dir / "samples"
     reports_dir = mc_dir / "yield-reports"
     records_dir = mc_dir / "records"
+    samples_path = samples_dir / f"{rid}.json"
+    json_report_path = reports_dir / f"{rid}.json"
+    text_report_path = reports_dir / f"{rid}.txt"
+    record_path = records_dir / f"{rid}.md"
 
     # One collision decision, before any artifact is written (#528). Any
     # existing artifact for this ID -- including a partial set left by an
     # earlier failed run -- means the ID is occupied: campaign evidence is
     # append-only and a re-run takes a fresh ID (sim/README.md).
-    occupied = [p for p in (samples_dir / f"{rid}.json",
-                            reports_dir / f"{rid}.json",
-                            reports_dir / f"{rid}.txt",
-                            records_dir / f"{rid}.md",
-                            logs_dir) if p.exists()]
-    if occupied:
-        _id_occupied(rid, occupied[0])
+    for path in (samples_path, json_report_path, text_report_path, record_path, logs_dir):
+        if path.exists():
+            _id_occupied(rid, path)
 
     sample_doc = build_sample_doc(family, request, reduced, rid, nc_description, klt_ver, sha, pdk, key=key)
-    samples_path = samples_dir / f"{rid}.json"
     samples_text = json.dumps(sample_doc, indent=2) + "\n"
-    json_proc, text_proc = run_klt_yield(klt_bin_resolved, samples_path.name, samples_text)
-    json_report_path = reports_dir / f"{rid}.json"
-    text_report_path = reports_dir / f"{rid}.txt"
+    json_report, text_report = run_klt_yield(klt_bin_resolved, samples_path.name, samples_text)
 
     # Per-draw raw logs: sample index, the seed(s) that produced it, and its
     # value -- or the reason it produced none (the pool's collect() format).
@@ -550,13 +551,13 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         "nc_infra_draws": [
             {"id": f.get("id"), "reason": f.get("reason")} for f in infra_accounted
         ],
-        "klt_yield_exit_code": json_proc.returncode,
+        "klt_yield_exit_code": 0,  # run_klt_yield exits on any failure
         "klt_version": klt_ver,
         "git_sha": sha,
         "timestamp": f"{now:%Y-%m-%dT%H:%M:%SZ}",
         "author": AUTHOR,
     }
-    record_text = render_mc_record(summary, json_proc.stdout, text_proc.stdout,
+    record_text = render_mc_record(summary, json_report, text_report,
                                    supersedes, f"{rid} ({MINT_SCRIPT})")
 
     # The yield reports now cover the requested corners. Only the writer
@@ -568,13 +569,12 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     except FileExistsError:
         _id_occupied(rid, logs_dir)
     samples_path.write_text(samples_text, encoding="utf-8")
-    json_report_path.write_text(json_proc.stdout, encoding="utf-8")
-    text_report_path.write_text(text_proc.stdout, encoding="utf-8")
+    json_report_path.write_text(json_report, encoding="utf-8")
+    text_report_path.write_text(text_report, encoding="utf-8")
     for path, log_text in raw_logs.items():
         path.write_text(log_text, encoding="utf-8")
     summary_path = logs_dir / "summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    record_path = records_dir / f"{rid}.md"
     record_path.write_text(record_text, encoding="utf-8")
 
     print(f"wrote {samples_path}")

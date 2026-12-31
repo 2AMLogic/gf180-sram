@@ -62,6 +62,9 @@ from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+from design import check_macro_pins  # noqa: E402
+
 MACRO = "sram_256x32"
 LIB_SUBDIR = "liberty"
 COVERAGE_REPORT = "reports/sram_256x32.liberty-coverage.json"
@@ -70,11 +73,24 @@ PDK_VARIANT, CELL_LIBRARY = "gf180mcuD", "gf180mcu_fd_sc_mcu9t5v0"
 READ, WRITE, GWEN_FREE = "!CEN & GWEN", "!CEN & !GWEN", "!CEN"
 LIBERTY_VAR = "OPENROAD_LIBSTA_LIBERTY"
 
-BENCH = f"""module tb_liberty_sta (input CLK, input CEN, input GWEN, input [7:0] A,
-                         input [31:0] D, input [31:0] WEN, output [31:0] Q);
-  {MACRO} u0 (.CLK(CLK), .CEN(CEN), .GWEN(GWEN), .A(A), .D(D), .WEN(WEN), .Q(Q));
-endmodule
-"""
+
+def bench_verilog() -> str:
+    """The one-instance timing bench: every ratified signal port (no supplies),
+    in ratified order, connected by name to the macro. ``Q`` is the output."""
+    declarations = ",\n".join(
+        f"  {'output' if port == 'Q' else 'input'} "
+        + ("" if msb is None else f"[{msb}:0] ")
+        + port
+        for port, msb in check_macro_pins.SIGNAL_PORTS
+    )
+    connections = ", ".join(
+        f".{port}({port})" for port, _ in check_macro_pins.SIGNAL_PORTS
+    )
+    return (
+        f"module tb_liberty_sta (\n{declarations});\n"
+        f"  {MACRO} u0 ({connections});\n"
+        "endmodule\n"
+    )
 
 
 def constraint_report(check: str, pin: str, edge: str) -> str:
@@ -507,7 +523,7 @@ def main(argv=None) -> int:
     errors, per_corner = [], sum(len(c[2]) for c in SCENES)
     with tempfile.TemporaryDirectory(prefix="liberty-sta-") as td:
         work = Path(td)
-        (work / "tb.v").write_text(BENCH)
+        (work / "tb.v").write_text(bench_verilog())
         (work / "sta.tcl").write_text(tcl_script(work, tech, a.lef))
         for entry in report["shipped"]:
             name = entry["liberty_corner"]

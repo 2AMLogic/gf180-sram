@@ -161,9 +161,6 @@ def _mint_canned(td, reduced, reports, record_id="r"):
 
 
 def test_helpers():
-    check("corner_spec", mt.corner_spec("ff_-40c_2.97v") == "ff:-40:2.97")
-    check("corner_spec nominal", mt.corner_spec("tt_25c_3.30v") == "tt:25:3.30")
-    check("corner_spec hot", mt.corner_spec("ss_125c_3.63v") == "ss:125:3.63")
     check("ci", mt.ci(0.1, 0.2) == "[0.1, 0.2]" and mt.ci(None, None) == "-")
     check("ci_of", mt.ci_of(_fit(0.25, 0.03), "mu_ci") == "[0.24, 0.26]")
     check("ci_of degenerate", mt.ci_of(_fit(0, 0, "separated"), "mu_ci") == "-")

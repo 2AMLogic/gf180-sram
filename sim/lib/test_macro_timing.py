@@ -916,6 +916,17 @@ class GradeTest(unittest.TestCase):
                 rows.insert(0, rows.pop())
                 self.assertEqual(mt.grade_deck(corner, dk), original)
 
+    def test_combined_invalid_level_note_names_q_before_clk(self):
+        for corner_of in (self.clkq_corner, self.slew_corner):
+            dk, rep = corner_of()
+            with self.subTest(deck=dk.name):
+                corner = rep["corners"][0]
+                for m in corner["measurements"]:
+                    if m["name"] in ("clk_x", "q3_x"):
+                        del m["crossings"]["level"]
+                note = mt.grade_deck(corner, dk)["note"]
+                self.assertLess(note.index("q3_x level"), note.index("clk_x level"))
+
     def test_edge_windows_exclude_both_clk_rises(self):
         """#1086: one crossing rule (`_window_hits`) selects a read's
         crossings for both edge graders, its own CLK rise and the next one
@@ -1002,8 +1013,7 @@ class GradeTest(unittest.TestCase):
         self.assertEqual([m for m in req["measurements"] if "crossings" in m], [m for m in want["measurements"] if "crossings" in m])
         self.assertEqual(sum("crossings" in m for m in req["measurements"]), 97)
 
-    def arc_corner(self, name, word_fn, missing=()):
-        dk = mt.DECKS[name]()
+    def arc_corner(self, dk, word_fn, missing=()):
         vdd = 3.3
         values = {}
         for k, o in enumerate(dk.ops):
@@ -1037,7 +1047,7 @@ class GradeTest(unittest.TestCase):
     def test_precondition_miss_makes_the_trial_open(self):
         dk0 = mt.deck_arc_cen("r")
         idle = [t["pre"][0] for t in dk0.trials if t["kind"] == "setup" and t["mode"] == "read"]
-        dk, rep = self.arc_corner("arc_cen_r", lambda k, b: (mt.DATA_T >> b & 1) if k in idle else dk0.ops[k][6] >> b & 1)
+        dk, rep = self.arc_corner(dk0, lambda k, b: (mt.DATA_T >> b & 1) if k in idle else dk0.ops[k][6] >> b & 1)
         maps = mt.grade_arc(rep["corners"][0], dk)["maps"]
         self.assertTrue(all(v == "OPEN" for v in maps[("CEN", "read", "setup")].values()))
         self.assertEqual(mt.check_klt(rep), 2)
@@ -1052,7 +1062,7 @@ class GradeTest(unittest.TestCase):
                 return mt.BIT_OFFSETS[b] >= captured_after
             return dk0.ops[k][6] >> b & 1
 
-        dk, rep = self.arc_corner("arc_d", words)
+        dk, rep = self.arc_corner(dk0, words)
         maps = mt.grade_arc(rep["corners"][0], dk)["maps"]
         cells = maps[("D", "write", "hold")]
         self.assertEqual(cells[0.1], "FAIL")
@@ -1083,7 +1093,7 @@ class GradeTest(unittest.TestCase):
         FAILS (`ceiling`), where the ones-writing rule would read 32 passes."""
         dk0 = mt.deck_arc_d_zero()
         results = {t["result"] for t in dk0.trials}
-        dk, rep = self.arc_corner("arc_d_zero", lambda k, b: 1 if k in results else dk0.ops[k][6] >> b & 1)
+        dk, rep = self.arc_corner(dk0, lambda k, b: 1 if k in results else dk0.ops[k][6] >> b & 1)
         maps = mt.grade_arc(rep["corners"][0], dk)["maps"]
         for kind in ("setup", "hold"):
             cells = maps[("D", mt.WRITE_ZERO, kind)]
@@ -1098,14 +1108,14 @@ class GradeTest(unittest.TestCase):
         primes = {t["kind"]: t["pre"][0] for t in dk0.trials}
         ok = lambda k, b: dk0.ops[k][6] >> b & 1
         # bit 9 of the setup sweep's restored word reads 0
-        dk, rep = self.arc_corner("arc_d_zero", lambda k, b: 0 if (k, b) == (primes["setup"], 9) else ok(k, b))
+        dk, rep = self.arc_corner(dk0, lambda k, b: 0 if (k, b) == (primes["setup"], 9) else ok(k, b))
         g = mt.grade_arc(rep["corners"][0], dk)
         self.assertEqual(g["pre_bad"], 1)
         self.assertEqual(set(g["maps"][("D", mt.WRITE_ZERO, "setup")].values()), {"OPEN"})
         self.assertEqual(set(g["maps"][("D", mt.WRITE_ZERO, "hold")].values()), {"PASS"})
         with redirect_stdout(io.StringIO()):
             self.assertEqual(mt.check_klt(rep), 2)
-        dk, rep = self.arc_corner("arc_d_zero", ok, missing={(primes["hold"], 0)})
+        dk, rep = self.arc_corner(dk0, ok, missing={(primes["hold"], 0)})
         g = mt.grade_arc(rep["corners"][0], dk)
         self.assertEqual(set(g["maps"][("D", mt.WRITE_ZERO, "hold")].values()), {"OPEN"})
 
@@ -1209,7 +1219,7 @@ class GradeTest(unittest.TestCase):
     def test_unmeasured_bit_is_open_never_fail(self):
         dk0 = mt.deck_arc_wen()
         setup = next(t for t in dk0.trials if t["kind"] == "setup")
-        dk, rep = self.arc_corner("arc_wen", lambda k, b: dk0.ops[k][6] >> b & 1, missing={(setup["result"], 5)})
+        dk, rep = self.arc_corner(dk0, lambda k, b: dk0.ops[k][6] >> b & 1, missing={(setup["result"], 5)})
         cells = mt.grade_arc(rep["corners"][0], dk)["maps"][("WEN", "write", "setup")]
         self.assertEqual(cells[round(-1.6 + 0.5, 2)], "OPEN")
         self.assertEqual(mt.fold(cells, "setup")["kind"], "OPEN")
@@ -1243,7 +1253,7 @@ class GradeTest(unittest.TestCase):
         for name, kind in (("arc_d", "setup"), ("arc_wen", "setup")):
             dk0 = mt.DECKS[name]()
             t = next(t for t in dk0.trials if t["kind"] == kind)
-            dk, rep = self.arc_corner(name, lambda k, b: dk0.ops[k][6] >> b & 1 if dk0.ops[k][6] is not None else 0)
+            dk, rep = self.arc_corner(dk0, lambda k, b: dk0.ops[k][6] >> b & 1 if dk0.ops[k][6] is not None else 0)
             c = rep["corners"][0]
             for m in c["measurements"]:
                 if m["name"] == f"q7_op{t['result']}":
@@ -1280,14 +1290,14 @@ class GradeTest(unittest.TestCase):
             primes = {k for t in setup for k in t["pre"]}
             self.assertTrue(all(dk0.ops[k][6] == mt.DATA_P for k in primes))
             ok = lambda k, b: dk0.ops[k][6] >> b & 1
-            dk, rep = self.arc_corner(name, ok)
+            dk, rep = self.arc_corner(dk0, ok)
             self.assertEqual(mt.grade_arc(rep["corners"][0], dk)["pre_bad"], 0)
             # prime reads back the written word instead of its own: failed prime
-            dk, rep = self.arc_corner(name, lambda k, b: (mt.DATA_T >> b & 1) if k in primes else ok(k, b))
+            dk, rep = self.arc_corner(dk0, lambda k, b: (mt.DATA_T >> b & 1) if k in primes else ok(k, b))
             g = mt.grade_arc(rep["corners"][0], dk)
             self.assertTrue(g["pre_bad"] >= 1 and all(v == "OPEN" for v in g["maps"][key].values()), name)
             # prime unmeasured: also OPEN
-            dk, rep = self.arc_corner(name, ok, missing={(k, 0) for k in primes})
+            dk, rep = self.arc_corner(dk0, ok, missing={(k, 0) for k in primes})
             g = mt.grade_arc(rep["corners"][0], dk)
             self.assertTrue(all(v == "OPEN" for v in g["maps"][key].values()), name)
 
@@ -1307,7 +1317,7 @@ class GradeTest(unittest.TestCase):
             captured = off <= 0.0 if kind == "setup" else off >= 0.25  # the modeled flop
             return (mt.DATA_T if captured else mt.DATA_P) >> b & 1
 
-        return (*self.arc_corner("arc_a_r", words), trials)
+        return (*self.arc_corner(dk0, words), trials)
 
     def arc_d_zero_corner(self):
         """`arc_d_zero` under a modeled flop that captures, per bit, on the
@@ -1326,7 +1336,7 @@ class GradeTest(unittest.TestCase):
                 return 0 if off >= 0.4 else 1
             return dk0.ops[k][6] >> b & 1
 
-        return (*self.arc_corner("arc_d_zero", words), result)
+        return (*self.arc_corner(dk0, words), result)
 
     def test_repeated_q_name_in_a_whole_word_result_is_open_in_either_row_order(self):
         """#906: `grade_arc` reads its samples through the shared scalar
@@ -1455,7 +1465,7 @@ class GradeTest(unittest.TestCase):
         def deck_report(name, lost):
             dk = mt.DECKS[name]()
             words = lambda k, b: dk.ops[k][6] >> b & 1 if dk.ops[k][6] is not None else 0
-            _, rep = self.arc_corner(name, words)
+            _, rep = self.arc_corner(dk, words)
             for c, cid in zip(rep["corners"], ids):  # stub_report emits the corners in matrix order
                 if cid in lost:
                     c.update(status="error", measurements=[], diagnostics=[{"code": "lost_shard"}])
@@ -1544,7 +1554,7 @@ class GradeTest(unittest.TestCase):
         import corner_matrix as cm
 
         dk0 = mt.DECKS["arc_a_r"]()
-        dk, rep = self.arc_corner("arc_a_r", lambda k, b: dk0.ops[k][6] >> b & 1 if dk0.ops[k][6] is not None else 0)
+        dk, rep = self.arc_corner(dk0, lambda k, b: dk0.ops[k][6] >> b & 1 if dk0.ops[k][6] is not None else 0)
         cid = cm.corner_ids()[0]
         rep = self.with_duplicate(rep, 0, True)
         with redirect_stdout(io.StringIO()) as stdout:
