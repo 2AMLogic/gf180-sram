@@ -3244,6 +3244,10 @@ class CheckerTest(Scratch):
             self.in_block(D_BLOCK, D_HOLD_GROUP, D_HOLD_GROUP * 2),
             "D hold_rising timing repeats fall_constraint",
         )
+        one(
+            self.in_block(D_BLOCK, D_HOLD_GROUP, ""),
+            "D has no hold_rising timing carrying []",
+        )
         errors = self.errors_for(
             self.text.replace(self.block("    bus (WEN)", "    bus (Q)"), "")
         )

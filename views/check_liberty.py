@@ -71,7 +71,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import NamedTuple
@@ -913,8 +913,11 @@ def check_lib(
                 if key in found:
                     errors.append(f"{where}: {name} {kind} timing repeats {s.name}")
                 found[key] = {"values": vals, "index": index}
+    tables_by_check: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
+    for pin, kind, _when, table in found:
+        tables_by_check[pin, kind].add(table)
     for (pin, kind), want in REQUIRED_CHECKS.items():
-        got = {key[3] for key in found if key[:2] == (pin, kind)}
+        got = tables_by_check[pin, kind]
         if not got or not set(want) <= got:
             errors.append(
                 f"{where}: {pin} has no {kind} timing carrying {sorted(set(want) - got)}"
