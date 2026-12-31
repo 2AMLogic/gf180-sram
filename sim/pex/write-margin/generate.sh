@@ -54,26 +54,30 @@ trap 'if [ "$keep_scratch" -eq 1 ]; then echo "scratch kept for a store retry: $
 # one the store accepted is assigned to the caller's variable named by $4.
 run_leg() {
   local family="$1" leg="$2" claim="$3" id_var="$4" id
+  # The leg's artifact staging tree. The run writes its unit tree straight
+  # into $staged/out, so it is never copied; `klt sim` creates that directory.
+  local staged="$scratch/store-$family"
   echo "--- $leg leg ($family) ---"
   python3 sim/lib/deck_adapter.py build "$family" \
     --stage-dir "$scratch/$family" \
     --request-out "$scratch/$family/request.json"
 
+  mkdir -p "$staged"
   klt sim "$scratch/$family/request.json" \
     --backend batch --wait-for-capacity 600 \
-    -o "$scratch/out-$family" \
+    -o "$staged/out" \
     --report-out "$scratch/report-$family.json" --format json
 
   python3 sim/lib/deck_adapter.py reduce "$family" "$scratch/report-$family.json" \
     --request "$scratch/$family/request.json" \
-    --outdir "$scratch/out-$family" \
+    --outdir "$staged/out" \
     --json-out "$scratch/reduced-$family.json"
 
   python3 sim/lib/mint_corner_records.py "$family" "$scratch/reduced-$family.json" \
     --request "$scratch/$family/request.json" \
     --report "$scratch/report-$family.json" \
-    --unit-dir "$scratch/out-$family" \
-    --corner-logs-to "$scratch/store-$family" \
+    --unit-dir "$staged/out" \
+    --corner-logs-to "$staged" \
     --claim "$claim" | tee "$scratch/mint-$family.log"
   id="$(record_id "$scratch/mint-$family.log")"
 
@@ -83,21 +87,20 @@ run_leg() {
   # per-corner logs are minted straight into this staging tree
   # (--corner-logs-to): CI refuses a new corners/<id>/*.log as raw run
   # output. Staging and storing are one guarded group: any failure after the
-  # mint, a copy included, keeps scratch and disowns the record. The outdir
-  # carries inputs the repo already holds (the staged DUT, the composed deck
-  # the mint snapshots), hence --skip-committed.
+  # mint, a copy or a missing unit tree included, keeps scratch and disowns
+  # the record. The unit tree carries inputs the repo already holds (the
+  # staged DUT, the composed deck the mint snapshots), hence --skip-committed.
   {
-    mkdir -p "$scratch/store-$family/out" &&
-    cp "$scratch/$family/request.json" "$scratch/store-$family/request.json" &&
-    cp "$scratch/reduced-$family.json" "$scratch/store-$family/reduced.json" &&
-    cp "$scratch/report-$family.json" "$scratch/store-$family/klt-sim-report.json" &&
-    cp -R "$scratch/out-$family/." "$scratch/store-$family/out/" &&
-    python3 scripts/store_artifacts.py "$family" "$id" "$scratch/store-$family" --skip-committed \
+    [ -d "$staged/out" ] &&
+    cp "$scratch/$family/request.json" "$staged/request.json" &&
+    cp "$scratch/reduced-$family.json" "$staged/reduced.json" &&
+    cp "$scratch/report-$family.json" "$staged/klt-sim-report.json" &&
+    python3 scripts/store_artifacts.py "$family" "$id" "$staged" --skip-committed \
       --note "raw run outputs behind sim/pex/write-margin/records/$id.md ($leg leg of the by-hand PEX write-margin workflow, issue #95)"
   } || {
     echo "record $id was minted but its raw run outputs are NOT stored: do NOT commit it." >&2
-    echo "once the cause is fixed, store $scratch/store-$family as run '$id' with --skip-committed (manifests/README.md), then commit both." >&2
-    echo "if staging itself failed, re-stage first from request, reduced, report and out-$family under $scratch." >&2
+    echo "once the cause is fixed, store $staged as run '$id' with --skip-committed (manifests/README.md), then commit both." >&2
+    echo "if staging itself failed, re-stage request, reduced and report from $scratch first; the unit tree is $staged/out." >&2
     keep_scratch=1
     exit 10
   }
