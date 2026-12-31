@@ -731,7 +731,7 @@ class ClkPairTest(Scratch):
         # A second read would see the committed totals and hide the discrepancy.
         with read_opens(lambda p: p == record, (record, PAIR.read_bytes())) as reads:
             pairs = cl.pair_record(record)
-        self.assertIsNone(pairs.common_fails)
+        self.assertFalse(pairs.common_totals_match)
         self.assertEqual(reads, [record])
 
     def test_a_common_pair_row_from_another_variant_is_refused(self):
