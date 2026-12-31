@@ -52,18 +52,14 @@ REPO_ROOT = find_repo_root(Path(signoff.__file__))  # (#337: via the tested help
 # statistical-margin claim, see spec/sram.md's Characterization section.
 MC_FAMILIES = ("read-snm", "hold-snm", "write-margin")
 
-# Display labels for the worst-case table rows, keyed by
-# render_signoff_table.RECORD_CLAIMS family (#479): the (records dir,
-# Claim substring, metric key, unit) bindings and which rows take a
-# threshold verdict all come from that single owner, so this report and
-# sim/signoff-summary.md can never disagree about which record is "latest"
-# or which metric a row reads.
+WORST_CASE_SUFFIXES = {
+    "write-margin": " (WTV)",
+    "read-access": " (slowest)",
+    "write-access": " (slowest)",
+}
 WORST_CASE_ROWS = {
-    "read-snm": "Read SNM",
-    "hold-snm": "Hold SNM",
-    "write-margin": "Write margin (WTV)",
-    "read-access": "Read access time (slowest)",
-    "write-access": "Write access time (slowest)",
+    family: signoff.FAMILY_LABELS[family] + WORST_CASE_SUFFIXES.get(family, "")
+    for family in signoff.RECORD_CLAIMS
 }
 
 FIELD_RE = re.compile(r"^-\s+\*\*(.+?)\*\*:\s*(.*)$")
