@@ -131,31 +131,36 @@ SPICEINIT_TEXT = (
 # The five characterization families the retired `run_corner_sweep.sh`
 # launcher drove (sim/README.md "Cold-start invocation"), plus the two
 # by-hand pex write-margin legs the #230 cutover interrupted (#437). The
-# first three elements are the launcher's own invocation shape: experiment
-# dir, testbench, grading mode. The fourth is the repo-relative file(s)
+# first three elements are the experiment dir, testbench and grading mode
+# (kind, sweep filename, result label). The fourth is the repo-relative file(s)
 # staged into every unit dir when the testbench references @@REPO_ROOT@@ --
 # the DUT file(s) the deck's `.include`s must resolve against once the
 # token becomes `.`. The five ratified families stage the flat bitcell
 # netlist (the launcher's hard-coded behavior, kept as the default so their
 # requests stay byte-identical); each pex leg stages the DUT its own
 # testbench `.include`s, so the existing token rewrite resolves it.
+DIRECT_MODE = ("direct", None, None)
 FAMILIES = {
-    "read-snm": ("sim/read-snm", "tb_read_snm.spice", "snm:read_snm_sweep.txt:read_snm", (DUT_NETLIST,)),
-    "hold-snm": ("sim/hold-snm", "tb_hold_snm.spice", "snm:hold_snm_sweep.txt:hold_snm", (DUT_NETLIST,)),
-    "write-margin": ("sim/write-margin", "tb_write_margin.spice", "direct", (DUT_NETLIST,)),
-    "read-access": ("sim/access-time", "tb_read_access_time.spice", "direct", (DUT_NETLIST,)),
-    "write-access": ("sim/access-time", "tb_write_access_time.spice", "direct", (DUT_NETLIST,)),
+    "read-snm": (
+        "sim/read-snm", "tb_read_snm.spice", ("snm", "read_snm_sweep.txt", "read_snm"), (DUT_NETLIST,),
+    ),
+    "hold-snm": (
+        "sim/hold-snm", "tb_hold_snm.spice", ("snm", "hold_snm_sweep.txt", "hold_snm"), (DUT_NETLIST,),
+    ),
+    "write-margin": ("sim/write-margin", "tb_write_margin.spice", DIRECT_MODE, (DUT_NETLIST,)),
+    "read-access": ("sim/access-time", "tb_read_access_time.spice", DIRECT_MODE, (DUT_NETLIST,)),
+    "write-access": ("sim/access-time", "tb_write_access_time.spice", DIRECT_MODE, (DUT_NETLIST,)),
     # By-hand pex write-margin legs (issue #95, deck port #437): direct mode,
     # same ratified 27-corner matrix as the launcher ran them. The schematic
     # leg reuses the klt-pex-compatible .SUBCKT wrapper from the access-time
     # workflow; the extracted leg includes the --pdk-bound parasitic netlist
     # write-margin/dut/generate.sh produces.
     "pex-write-margin-schematic": (
-        "sim/pex/write-margin", "tb_write_margin_schematic.spice", "direct",
+        "sim/pex/write-margin", "tb_write_margin_schematic.spice", DIRECT_MODE,
         ("sim/pex/access-time/dut/bitcell_6t_subckt.spice",),
     ),
     "pex-write-margin-extracted": (
-        "sim/pex/write-margin", "tb_write_margin_extracted.spice", "direct",
+        "sim/pex/write-margin", "tb_write_margin_extracted.spice", DIRECT_MODE,
         ("sim/pex/write-margin/dut/extracted-netlist.spice",),
     ),
 }
@@ -216,14 +221,9 @@ def compose_deck(testbench_text):
     return testbench_text.replace(REPO_ROOT_TOKEN, ".")
 
 
-def parse_mode(mode):
-    """('direct', None, None) or ('snm', datafile, label)."""
-    if mode == "direct":
-        return "direct", None, None
-    if mode.startswith("snm:"):
-        _, datafile, label = mode.split(":", 2)
-        return "snm", datafile, label
-    raise ValueError(f"unsupported mode {mode!r}")
+def format_mode(kind, datafile, label):
+    """The mode string used in the family listing, requests and reductions."""
+    return kind if kind == "direct" else f"{kind}:{datafile}:{label}"
 
 
 def _sha256(data: bytes) -> str:
@@ -362,8 +362,7 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
     that file -- a control that must keep replaying the fixture of a record
     (#950) rather than follow a testbench that has since changed.
     """
-    exp_dir, tb_name, mode, staged_files = FAMILIES[family]
-    kind, datafile, _label = parse_mode(mode)
+    exp_dir, tb_name, (kind, datafile, label), staged_files = FAMILIES[family]
     tb_bytes, deck_bytes, staged = _load_testbench_and_staged(
         exp_dir, tb_name, staged_files, repo_root, deck_source
     )
@@ -388,7 +387,7 @@ def build_request(family, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corne
     digests = _deck_digests(tb_bytes, deck_bytes)
     meta = {
         "family": family,
-        "mode": mode,
+        "mode": format_mode(kind, datafile, label),
         "testbench": deck_source or f"{exp_dir}/testbench/{tb_name}",
         "testbench_sha256": digests["testbench_sha256"],
         "composed_deck_sha256": digests["composed_deck_sha256"],
@@ -606,8 +605,7 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
     itself a coverage error ("deck_sha256 not reported for: [...]"): a check
     that cannot run must never look like one that passed.
     """
-    _exp, _tb, mode, _staged = FAMILIES[family]
-    kind, datafile, label = parse_mode(mode)
+    kind, datafile, label = FAMILIES[family][2]
     if expected_ids is None:
         expected = corner_ids()
     else:
@@ -657,7 +655,7 @@ def reduce_report(family, report, *, outdir=None, expected_ids=None, expected_de
     ok = not coverage_errors and all(g["status"] == "recorded" for g in graded)
     return {
         "family": family,
-        "mode": mode,
+        "mode": format_mode(kind, datafile, label),
         "expected": expected,
         "expected_deck_sha256": expected_deck_sha256,
         "coverage_errors": coverage_errors,
@@ -689,21 +687,12 @@ def mc_mode(family):
     The MC pool stages the deterministic grid's own testbenches, so the mode
     is that family's mode -- the output filename its testbench writes and
     the result label -- with `snm` mapped to the two-instance `snm-pair`
-    and `direct` passed through. It is never declared a second time, and
-    never round-tripped through a string inside the adapter: the parsed
-    values pass straight to every caller, and only a request or a
-    reduction result carries the string (format_mc_mode).
+    and `direct` passed through.
     """
     if family not in MC_KEYS:
         raise KeyError(family)
-    kind, datafile, label = parse_mode(FAMILIES[family][2])
-    return ("direct", None, None) if kind == "direct" else ("snm-pair", datafile, label)
-
-
-def format_mc_mode(kind, datafile, label):
-    """The MC mode string a request or a reduction result records
-    (run_mc_campaign.py --mode): `direct` or `snm-pair:<datafile>:<label>`."""
-    return "direct" if kind == "direct" else f"snm-pair:{datafile}:{label}"
+    kind, datafile, label = FAMILIES[family][2]
+    return ("snm-pair" if kind == "snm" else kind, datafile, label)
 
 
 MC_UNIT_PREFIX = "mc"
@@ -818,7 +807,7 @@ def build_mc_request(family, stage_dir, corner_specs, *, n, n_control, n_nc, see
     request["x_gf180_sram_adapter"] = {
         "campaign": "monte-carlo",
         "family": family,
-        "mode": format_mc_mode(kind, datafile, label),
+        "mode": format_mode(kind, datafile, label),
         "key": key,
         "testbench": f"{exp_dir}/testbench/{tb_name}",
         "testbench_sha256": digests["testbench_sha256"],
@@ -974,7 +963,7 @@ def reduce_mc_report(family, request, report, *, outdir=None):
 
     ok = not coverage_errors and not infra
     return {
-        "family": family, "mode": format_mc_mode(kind, datafile, label), "key": key,
+        "family": family, "mode": format_mode(kind, datafile, label), "key": key,
         "expected_units": len(expected),
         "expected_deck_sha256": composed,
         "coverage_errors": coverage_errors, "infra_failures": infra,
@@ -1072,7 +1061,7 @@ def main(argv=None):
 
     if args.cmd == "families":
         for name, (d, tb, mode, staged) in sorted(FAMILIES.items()):
-            print(f"{name}\t{d}/testbench/{tb}\t{mode}\t{','.join(staged)}")
+            print(f"{name}\t{d}/testbench/{tb}\t{format_mode(*mode)}\t{','.join(staged)}")
         return 0
     if args.cmd == "spiceinit":
         # Byte-exact stdout (no print()'s trailing-newline doubling): a

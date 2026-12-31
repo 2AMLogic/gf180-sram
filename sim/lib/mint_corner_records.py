@@ -259,8 +259,7 @@ def mint_record(
     every Result row are the same either way; only where the logs land and
     that one link differ.
     """
-    _exp_dir_default, tb_name, mode, staged_files = da.FAMILIES[family]
-    kind, datafile, snm_label = da.parse_mode(mode)
+    _exp_dir_default, tb_name, (kind, datafile, snm_label), staged_files = da.FAMILIES[family]
     meta = request.get("x_gf180_sram_adapter") or {}
     if meta.get("campaign") == "monte-carlo":
         raise ValueError("request is a Monte Carlo deck request -- no corner record mints from it")
