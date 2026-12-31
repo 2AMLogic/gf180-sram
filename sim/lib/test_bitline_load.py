@@ -1449,6 +1449,14 @@ class TableTest(unittest.TestCase):
         self.assertTrue(rows[2].endswith(f"| DEBDFEFF FFFFFFFF x{len(every) - 1} |"), rows[2])
         self.assertIn("| FAIL (words_bad=", rows[2])
 
+    def test_shared_fail_verdict_lists_even_matching_words(self):
+        c = corner("tt", 3.3, 25)
+        verdict = {"status": "FAIL", "words_bad": 1, "unmeasured_bits": 0, "undefined_bits": 0}
+        with patch.object(bl, "grade_ops_words", return_value=verdict):
+            row = next(r for r in self.render({"corners": [c]}) if c["corner_id"] in r)
+        self.assertIn("| FAIL (", row)
+        self.assertTrue(row.endswith("| DEADBEEF 12345678 x2 FFFFBEEF 12345678 x2 FFFFBEEF |"), row)
+
     def render_path(self, rep):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "r.json"
