@@ -61,6 +61,8 @@ ARRAY_REF=design/netlist/sram_256x32_array.spice
 # The T1 release requirement every uvx call below selects. `|| true`: a missing
 # pin must not stop argument checks or the modes that only use host tools.
 T1_KLT_FROM="klayout-tools==$(cat "$ROOT/signoff/klt-version")" || true
+KLAYOUT_VERSION=0.30.12
+PINNED_KLT=(uvx --from "$T1_KLT_FROM" --with "klayout==$KLAYOUT_VERSION" klt)
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -251,9 +253,8 @@ run_macro_native() {
     exit 1
   }
   local top=sram_256x32
-  uv run --with klayout==0.30.12 python3 "$OUT/check_sramcore_scope.py" "$MACRO_GDS" "$top"
-  local klt_native=(uvx --from "$T1_KLT_FROM" --with klayout==0.30.12 klt)
-  "${klt_native[@]}" drc --engine klayout --deck-file "$deck" --min-klayout-version 0.30.12 \
+  uv run --with "klayout==$KLAYOUT_VERSION" python3 "$OUT/check_sramcore_scope.py" "$MACRO_GDS" "$top"
+  "${PINNED_KLT[@]}" drc --engine klayout --deck-file "$deck" --min-klayout-version "$KLAYOUT_VERSION" \
     --deck-var "topcell=$top" \
     --deck-var variant=gf180mcuD --deck-var metal_top=11K --deck-var metal_level=5LM \
     --deck-var mim_option=B --deck-var decks=all --deck-var run_mode=deep --deck-var threads=2 \
@@ -299,7 +300,7 @@ run_macro_erc() {
 # timing.total_seconds is 3,629 s for that stage alone on the generating host).
 #
 # Minted under the pinned released klt with the engine pinned on both sides
-# (`--with klayout==0.30.12`), the same two-sided pin layout/README.md
+# (`PINNED_KLT`), the same two-sided pin layout/README.md
 # "Reproduce this locally" documents for drc-macro.json -- never the bare host
 # `klt` the older blocks still call (signoff/README.md; converting them is out
 # of scope for #327). Committed through the same one guarded path as every
@@ -313,11 +314,10 @@ ARRAY64_GDS=layout/sram_64x128/sram_64x128_array.gds
 ARRAY64_REF=design/netlist/sram_64x128_array.spice
 run_array64() {
 hr "0a. 64 x 128 array (issue #327): DRC, extract, LVS"
-KLT64=(uvx --from "$T1_KLT_FROM" --with klayout==0.30.12 klt)
-"${KLT64[@]}" drc --deck gf180mcu --format json "$ARRAY64_GDS" > "$WORK/drc-array64-raw.json"
+"${PINNED_KLT[@]}" drc --deck gf180mcu --format json "$ARRAY64_GDS" > "$WORK/drc-array64-raw.json"
 commit_report "$WORK/drc-array64-raw.json" "$OUT/drc-array-64x128.json" \
   --print 'drc-array-64x128: {status} | violations: {violation_count}'
-"${KLT64[@]}" extract --deck gf180mcu --format json "$ARRAY64_GDS" -o "$WORK/array64.spice" > "$WORK/extract-array64-full.json"
+"${PINNED_KLT[@]}" extract --deck gf180mcu --format json "$ARRAY64_GDS" -o "$WORK/array64.spice" > "$WORK/extract-array64-full.json"
 commit_compact_extract "$WORK/extract-array64-full.json" "$OUT/extract-array-64x128.json" \
   'extract-array-64x128: ' --array64
 # `reference.netlist` must stay absolute for the run to work at all (klt lvs
@@ -328,7 +328,7 @@ commit_compact_extract "$WORK/extract-array64-full.json" "$OUT/extract-array-64x
 # so the _note states what the layout input actually binds to and the report
 # cannot be read as GDS-fresh evidence.
 pre_extracted_lvs_request "$WORK/array64.spice" sram_64x128_array "$ARRAY64_REF" flatten > "$WORK/lvs-array64-request.json"
-"${KLT64[@]}" lvs "$WORK/lvs-array64-request.json" --format json > "$WORK/lvs-array64-raw.json"
+"${PINNED_KLT[@]}" lvs "$WORK/lvs-array64-request.json" --format json > "$WORK/lvs-array64-raw.json"
 commit_report "$WORK/lvs-array64-raw.json" "$OUT/lvs-array-64x128.json" \
   --set '_note=layout input is the scratch extracted netlist array64.spice (klt extract of the committed GDS into a temp dir at generation time): environment.layout_sha256 and provenance.input.content_hash hash that scratch netlist, not the GDS, and environment.extracted_netlist is null -- nothing in this report binds it to layout/sram_64x128/sram_64x128_array.gds (issue #285). Regenerate via layout/reports/generate.sh --array64.' \
   --print 'lvs-array-64x128: {status} | mismatches: {mismatch_count} | errors: {error_count}'
