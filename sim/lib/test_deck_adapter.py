@@ -546,6 +546,24 @@ def test_coverage_check_indexed_diagnostics():
           by_id[ids[0]] is units[0] and by_id["mc.bogus"] is broken[-2] and len(by_id) == 5470, str(len(by_id)))
 
 
+def test_coverage_check_require_pass():
+    unit = {"id": "a"}
+    report = {"mode": "decks", "status": "error", "units": [unit]}
+    expected = ["a", "b"]
+    missing = "missing units: ['b']"
+
+    errors, _ = da._check_deck_coverage(report, expected, None, missing_label="units")
+    check("report status is opt-in", errors == [missing], str(errors))
+
+    errors, by_id = da._check_deck_coverage(report, expected, None, missing_label="units", require_pass=True)
+    check("report status follows missing units", errors == [missing, "klt deck report status 'error'"], str(errors))
+    check("failed report retains its units", by_id == {"a": unit}, str(by_id))
+
+    del report["status"]
+    errors, _ = da._check_deck_coverage(report, ["a"], None, missing_label="units", require_pass=True)
+    check("absent report status fails closed", errors == ["klt deck report status None"], str(errors))
+
+
 _OMIT = object()
 
 

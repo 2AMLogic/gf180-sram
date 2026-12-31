@@ -561,10 +561,10 @@ def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
         coverage.append("request has no x_gf180_sram_adapter.composed_deck_sha256")
     if not meta.get("spiceinit_sha256"):
         coverage.append("request has no x_gf180_sram_adapter.spiceinit_sha256")
-    deck_errors, by_id = da._check_deck_coverage(report, expected, composed, missing_label="units")
+    deck_errors, by_id = da._check_deck_coverage(
+        report, expected, composed, missing_label="units", require_pass=True
+    )
     coverage += deck_errors
-    if report.get("status") != "pass":
-        coverage.append(f"klt deck report status {report.get('status')!r}")
     base = Path(outdir)
     init_prefix, shard_prefixes = tc.worker_prefixes(report, request)
 

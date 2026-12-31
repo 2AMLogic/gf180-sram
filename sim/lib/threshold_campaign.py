@@ -486,10 +486,10 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
         if m["seed"] != expected_seed:
             coverage_errors.append(f"seed drift for {m['id']}")
     expected = [m["id"] for m in manifest]
-    deck_errors, by_id = da._check_deck_coverage(report, expected, composed, missing_label="units")
+    deck_errors, by_id = da._check_deck_coverage(
+        report, expected, composed, missing_label="units", require_pass=True
+    )
     coverage_errors += deck_errors
-    if report.get("status") != "pass":
-        coverage_errors.append(f"klt deck report status {report.get('status')!r}")
 
     init_prefix, shard_prefixes = worker_prefixes(report, request)
 
