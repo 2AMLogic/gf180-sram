@@ -111,8 +111,8 @@ def read_population(path, label, pair, tag, req, *, include_shas=None, overlay_t
                 continue
             # ngspice prints these .meas results to six significant digits.
             # A zero mismatch-off coefficient must read exactly zero.
-            if not all(values.get(mc.coefficient_probe(x)) is not None and
-                       math.isclose(values[mc.coefficient_probe(x)], float(x["relative_delta"]), rel_tol=5e-6)
+            if not all((measured := values.get(mc.coefficient_probe(x["instance"], x["parameter"]))) is not None
+                       and math.isclose(measured, float(x["relative_delta"]), rel_tol=5e-6)
                        for x in want["injected"]):
                 result["why"] = "measured observer coefficients differ from the replayed device draw or are missing"
                 continue

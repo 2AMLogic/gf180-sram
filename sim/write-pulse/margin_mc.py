@@ -51,8 +51,8 @@ def injections(cards):
             for name, model in cards for parameter, sigma in SIGMAS[model].items()]
 
 
-def coefficient_probe(injection):
-    return f"mc_inj_{injection['instance']}_{injection['parameter']}_delta"
+def coefficient_probe(instance, parameter):
+    return f"mc_inj_{instance}_{parameter}_delta"
 
 
 def wrapper(model, pdk_text):
@@ -93,9 +93,10 @@ def overlay(model_path: Path) -> str:
     cell = "\n".join(cell_lines).replace(wm.SPLIT, CELL)
     for name, model in cards:
         device = draw_instance(name)
-        cell, changed = re.subn(rf"^{name} (.+?) {model} ", rf"{device} \1 wm_{model} "
-                                 f"coeff_vth='mc_inj_{device}_vth_delta' "
-                                 f"coeff_k='mc_inj_{device}_k_delta' ", cell, flags=re.MULTILINE)
+        arguments = " ".join(f"coeff_{parameter}='{coefficient_probe(device, parameter)}'"
+                             for parameter in SIGMAS[model])
+        cell, changed = re.subn(rf"^{name} (.+?) {model} ", rf"{device} \1 wm_{model} {arguments} ",
+                                cell, flags=re.MULTILINE)
         if changed != 1:
             raise ValueError(f"ambiguous observer device {name}")
     lines.extend([cell,
@@ -105,7 +106,7 @@ def overlay(model_path: Path) -> str:
                   "Bs state vss V='(v(xcell.q)-v(xcell.qb))/v(vdd)'",
                   ".ends wm_trial", "Bmc_enabled mc_enabled 0 V='wmwrite'"])
     for injection in injections(cards):
-        probe = coefficient_probe(injection)
+        probe = coefficient_probe(injection["instance"], injection["parameter"])
         lines.append(f"B{probe} {probe} 0 V='{probe}'")
     for case in wm.CASES:
         key = case.key
@@ -146,7 +147,7 @@ def make_request(label, clock, pair, kind, count, seed, bench_dir, *, cards=None
                                 "spice": ".meas tran write_enabled FIND v(mc_enabled) AT=1n"})
     injected = injections(devices() if cards is None else cards)
     for item in injected:
-        probe = coefficient_probe(item)
+        probe = coefficient_probe(item["instance"], item["parameter"])
         req["measurements"].append({"name": probe, "unit": "1", "spice": f".meas tran {probe} FIND v({probe}) AT=1n"})
     req["monte_carlo"] = {"n": count, "seed": derive_seed(seed, label, kind, 0, side=clock),
                           "vary": "mismatch", "injected": injected, "injected_scale": int(kind != "ctrl")}
