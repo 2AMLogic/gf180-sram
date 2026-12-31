@@ -109,5 +109,32 @@ class PinCapGradeMatrixTest(unittest.TestCase):
             pincap.grade_matrix({"corners": [*self.rows, self.rows[0]]})
 
 
+class PinCapRecordTest(unittest.TestCase):
+    def test_comparison_follows_solo_pins_in_order_then_clk(self):
+        pins = ["D[3]", "A[1]"]
+        nominal = pincap.grade_corner(measured_corner(pincap.DATA_PINS))
+        empty = pincap.grade_corner(measured_corner(pincap.DATA_PINS, pin_ff=12))
+        solo = pincap.grade_corner(measured_corner(pins, pin_ff=9), pins)
+        wire = dict.fromkeys([*pincap.DATA_PINS, "CLK"], 0.0)
+        with patch.object(pincap, "SOLO_PINS", pins):
+            record = pincap.record_text("test", {"tt_25c_3.30v": nominal}, wire, empty, solo, [])
+
+        comparison = record.split("### Array content and simultaneous switching", 1)[1].partition("\n##")[0]
+        self.assertIn("`one bit toggling`: only `D[3]`, `A[1]` move.", comparison)
+        rows = [line for line in comparison.splitlines() if line.startswith("| `")]
+        expected = [
+            f"| `{pin}` | {window} | 10.000 | 12.000 | 9.000 |"
+            for pin in pins
+            for window in pincap.DATA_WINDOWS
+        ]
+        self.assertEqual(rows, expected + [
+            "| `CLK` | i0_r | 10.000 | 12.000 | 9.000 |",
+            "| `CLK` | i0_f | 10.000 | 12.000 | 9.000 |",
+            "| `CLK` | i1_r | 10.000 | 12.000 | -- |",
+            "| `CLK` | i1_f | 10.000 | 12.000 | -- |",
+        ])
+        self.assertIn("Largest difference: 20.000% without bitcells, 10.000% with one bit toggling.", comparison)
+
+
 if __name__ == "__main__":
     unittest.main()
