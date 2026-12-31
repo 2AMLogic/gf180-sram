@@ -160,7 +160,13 @@ def build(rows: int = ROWS, cols: int = COLS,
           top_name: str = TOP_CELL) -> kdb.Layout:
     layout = kdb.Layout()
     layout.dbu = 0.001  # 1 dbu = 1 nm
+    draw(layout, rows, cols, top_name)
+    return layout
 
+
+def draw(layout: kdb.Layout, rows: int, cols: int, top_name: str) -> kdb.Cell:
+    """Draw the array as cell ``top_name`` of ``layout`` (dbu 1 nm), with the
+    bitcell it instances, and return it."""
     # Draw the bitcell into *this* layout (KLayout's array-instance primitive
     # needs the instanced cell and the array's top cell in one `Layout`), with
     # labels suppressed: the array names its own per-row/per-column nets below,
@@ -256,7 +262,7 @@ def build(rows: int = ROWS, cols: int = COLS,
         )
         insert_text(bitcell.L_METAL1_LBL, f"WL{row}", 0.5 * WL_PAD_M1_W, cy)
 
-    return layout
+    return top
 
 
 def main() -> None:
