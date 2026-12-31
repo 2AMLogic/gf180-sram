@@ -14,7 +14,7 @@ pins --
 * one ``clkbuf_8`` from the ``clk`` port onto the net that clocks the macro's
   ``CLK`` and all 106 flops.
 
-The pin list is ``design/check_macro_pins.py``'s ``expected_signals()`` and each
+The port shapes come from ``design/check_macro_pins.py``'s ``SIGNAL_PORTS`` and each
 direction is the behavioural model's own port declaration
 (``verilog_port_directions()``), the two owners ``views/check_lef.py`` holds
 the LEF to -- nothing here is typed by hand, and a pin added to the macro
@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -54,45 +53,24 @@ CLOCK_PIN = "CLK"
 CLOCK_PORT = "clk"
 CLOCK_NET = "clk_i"
 
-_PIN = re.compile(r"(?P<bus>[A-Za-z_]\w*)(?:\[(?P<bit>\d+)\])?\Z")
 
-
-def signal_pins() -> list[tuple[str, str | None, str]]:
-    """``(bus, bit, direction)`` for each signal pin, in macro port order.
-    ``bit`` is ``None`` for a scalar; ``direction`` is ``INPUT``/``OUTPUT``."""
+def _ports_and_pins():
+    """Pair each ratified port and pin with its direction from the model."""
     directions = check_macro_pins.verilog_port_directions(MODEL)
+    ports = []
     pins = []
-    for name in check_macro_pins.expected_signals():
-        match = _PIN.match(name)
-        if not match:
-            raise SystemExit(f"unreadable macro pin name {name!r}")
-        direction = directions[name]
-        if direction not in ("INPUT", "OUTPUT"):
-            raise SystemExit(f"macro pin {name} is {direction}: the wrapper only knows inputs and outputs")
-        pins.append((match["bus"], match["bit"], direction))
-    return pins
-
-
-def _buses(pins) -> list[tuple[str, int | None, str]]:
-    """``(bus, msb, direction)`` per macro port, in first-seen order; ``msb``
-    is ``None`` for a scalar. Each bus must be the full descending
-    ``[msb:0]`` of one direction."""
-    seen: dict[str, list] = {}
-    for bus, bit, direction in pins:
-        seen.setdefault(bus, []).append((bit, direction))
-    out = []
-    for bus, members in seen.items():
-        directions = {direction for _, direction in members}
-        if len(directions) != 1:
-            raise SystemExit(f"macro port {bus} mixes directions {sorted(directions)}")
-        bits = [bit for bit, _ in members]
-        if bits == [None]:
-            out.append((bus, None, members[0][1]))
-            continue
-        if None in bits or [int(b) for b in bits] != list(range(len(bits) - 1, -1, -1)):
-            raise SystemExit(f"macro port {bus} is not one descending [N-1:0] bus: {bits}")
-        out.append((bus, len(bits) - 1, members[0][1]))
-    return out
+    for bus, msb in check_macro_pins.SIGNAL_PORTS:
+        port_directions = set()
+        for name, bit in check_macro_pins.port_pins(bus, msb):
+            direction = directions[name]
+            if direction not in ("INPUT", "OUTPUT"):
+                raise SystemExit(f"macro pin {name} is {direction}: the wrapper only knows inputs and outputs")
+            port_directions.add(direction)
+            pins.append((bus, bit, direction))
+        if len(port_directions) != 1:
+            raise SystemExit(f"macro port {bus} mixes directions {sorted(port_directions)}")
+        ports.append((bus, msb, port_directions.pop()))
+    return ports, pins
 
 
 def _span(msb: int | None) -> str:
@@ -100,11 +78,10 @@ def _span(msb: int | None) -> str:
 
 
 def render() -> str:
-    pins = signal_pins()
-    buses = _buses(pins)
-    if (CLOCK_PIN, None, "INPUT") not in buses:
+    macro_ports, pins = _ports_and_pins()
+    if (CLOCK_PIN, None, "INPUT") not in macro_ports:
         raise SystemExit(f"the macro has no scalar input {CLOCK_PIN}")
-    data = [entry for entry in buses if entry[0] != CLOCK_PIN]
+    data = [entry for entry in macro_ports if entry[0] != CLOCK_PIN]
 
     lines = [
         f"// {TOP} -- one {MACRO} macro with one {CELL_LIBRARY} cell on each of",
@@ -147,7 +124,7 @@ def render() -> str:
 
     lines += ["", f"    {MACRO} {INSTANCE} ("]
     connections = []
-    for bus, _, _ in buses:
+    for bus, _, _ in macro_ports:
         net = CLOCK_NET if bus == CLOCK_PIN else f"{bus.lower()}_m"
         connections.append(f"        .{bus}({net})")
     lines.append(",\n".join(connections))

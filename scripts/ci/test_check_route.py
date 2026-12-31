@@ -1123,6 +1123,25 @@ class Wrapper(unittest.TestCase):
     def test_the_committed_wrapper_is_what_the_generator_writes(self):
         self.assertEqual((ROUTE / "sram_256x32_wrap.v").read_text(), gen_wrapper.render())
 
+    def test_rejects_invalid_model_directions(self):
+        directions = check_macro_pins.verilog_port_directions(gen_wrapper.MODEL)
+        cases = (
+            ("D[13]", None, KeyError, r"D\[13\]"),
+            ("D[13]", "INOUT", SystemExit, r"macro pin D\[13\] is INOUT"),
+            ("D[13]", "OUTPUT", SystemExit, "macro port D mixes directions"),
+            ("CLK", "OUTPUT", SystemExit, "no scalar input CLK"),
+        )
+        for pin, direction, error, message in cases:
+            with self.subTest(pin=pin, direction=direction):
+                changed = directions.copy()
+                if direction is None:
+                    del changed[pin]
+                else:
+                    changed[pin] = direction
+                with mock.patch.object(check_macro_pins, "verilog_port_directions", return_value=changed):
+                    with self.assertRaisesRegex(error, message):
+                        gen_wrapper.render()
+
     def test_check_mode_fails_on_a_changed_wrapper(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "wrap.v"
