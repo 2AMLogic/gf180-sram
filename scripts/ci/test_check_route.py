@@ -69,10 +69,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from design import check_macro_pins  # noqa: E402
-from layout.common import load_module  # noqa: E402
-
-check_route = load_module("_check_route_test", "views/route/check_route.py")
-gen_wrapper = load_module("_gen_wrapper_test", "views/route/gen_wrapper.py")
+from views.route import check_route, gen_wrapper  # noqa: E402
 
 ROUTE = ROOT / "views" / "route"
 CHECK = ROUTE / "check_route.py"
@@ -1068,7 +1065,7 @@ class Requests(unittest.TestCase):
 HAS_KLAYOUT = importlib.util.find_spec("klayout") is not None
 
 if HAS_KLAYOUT:
-    lateral = load_module("_lateral_clearance_test", "views/route/lateral_clearance.py")
+    from views.route import lateral_clearance as lateral
 
 
 @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed (views/route/lateral_clearance.py imports it)")
