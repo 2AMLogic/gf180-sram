@@ -87,8 +87,8 @@ def _statements(text: str):
         raise LefError(f"unterminated statement '{' '.join(pending)}'")
 
 
-def _numbers(words: list[str], count: int, number: Callable[[str], _N]) -> list[_N]:
-    if len(words) != count:
+def _numbers(words: list[str], number: Callable[[str], _N], *, count: int | None = None) -> list[_N]:
+    if count is not None and len(words) != count:
         raise LefError(f"{' '.join(words)}: expected {count} numbers, got {len(words)}")
     try:
         return [number(w) for w in words]
@@ -164,11 +164,11 @@ def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool 
         elif kw == "RECT":
             if section is None or not section["layers"]:
                 raise LefError("RECT outside a LAYER of a PORT or OBS")
-            section["layers"][-1][1].append(("RECT", _numbers(words[1:], 4, number)))
+            section["layers"][-1][1].append(("RECT", _numbers(words[1:], number, count=4)))
         elif kw == "POLYGON":
             if section is None or not section["layers"] or len(words) < 7 or len(words) % 2 != 1:
                 raise LefError("POLYGON outside a LAYER of a PORT or OBS, or with an odd number of coordinates")
-            section["layers"][-1][1].append(("POLYGON", _numbers(words[1:], len(words) - 1, number)))
+            section["layers"][-1][1].append(("POLYGON", _numbers(words[1:], number)))
         elif kw in ("PATH", "VIA"):
             raise LefError(f"{kw}: not read, only RECT and POLYGON geometry is")
         elif kw in ANTENNA:
@@ -176,7 +176,7 @@ def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool 
                 raise LefError(f"{kw} outside a PIN, or inside its PORT")
             if len(words) not in (2, 4) or (len(words) == 4 and words[2].upper() != "LAYER"):
                 raise LefError(f"{' '.join(words)}: expected {kw} value [LAYER name]")
-            pin["antenna"].append((kw, _numbers([words[1]], 1, number)[0], words[3] if len(words) == 4 else None))
+            pin["antenna"].append((kw, _numbers([words[1]], number)[0], words[3] if len(words) == 4 else None))
         elif kw.startswith("ANTENNA"):
             raise LefError(f"{kw}: not read, only {' and '.join(ANTENNA)} are")
         elif kw in ("DIRECTION", "USE"):
@@ -188,7 +188,7 @@ def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool 
                 raise LefError("expected FOREIGN cell x y inside a MACRO")
             if macro["foreign"] is not None:
                 raise LefError("duplicate FOREIGN in MACRO")
-            macro["foreign"] = (words[1], *_numbers(words[2:], 2, number))
+            macro["foreign"] = (words[1], *_numbers(words[2:], number))
         elif kw == "CLASS":
             if macro is None or len(words) < 2:
                 raise LefError(f"{kw} outside a MACRO or without a value")
@@ -196,11 +196,11 @@ def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool 
         elif kw == "ORIGIN":
             if macro is None or section is not None:
                 raise LefError("ORIGIN outside a MACRO")
-            macro["origin"] = tuple(_numbers(words[1:], 2, number))
+            macro["origin"] = tuple(_numbers(words[1:], number, count=2))
         elif kw == "SIZE":
             if macro is None or len(words) != 4 or words[2].upper() != "BY":
                 raise LefError("SIZE outside a MACRO or not 'SIZE w BY h'")
-            width, height = _numbers([words[1], words[3]], 2, number)
+            width, height = _numbers([words[1], words[3]], number)
             macro["size"] = (width, height)
     if macro is not None or pin is not None or section is not None:
         raise LefError("unclosed block at the end of the file")
