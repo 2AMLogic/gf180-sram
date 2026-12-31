@@ -77,7 +77,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 import tempfile
 from pathlib import Path
@@ -153,7 +152,6 @@ OUTPUTS = (
     f"{BENCH}/requests/sa_polarity_inverted.json",
 )
 
-CHARGE_SIGN = ap.CHARGE_SIGN
 # The net feeding every latch's eqn pin in each leg: ngspice merges the latch
 # port into it, so it is the only place the gate can be read.
 GATE_NET = {"baseline": "wl_en_n", "inverted": "wl_en"}
@@ -359,12 +357,6 @@ def _diff(vals, a, b):
     return None if va is None or vb is None else va - vb
 
 
-def _signed_charge(raw):
-    """`-INTEG(i(vvdd))`, or None if it is not finite and positive."""
-    q = raw * CHARGE_SIGN + 0.0
-    return q if math.isfinite(q) and q > 0.0 else None
-
-
 def grade_leg(leg, report):
     """Grade one leg and return its findings and readbacks for display."""
     res = {"leg": leg, "status": "OPEN", "fail": [], "open": []}
@@ -425,9 +417,10 @@ def grade_leg(leg, report):
         raw = vals.get(name)
         if raw is None:
             continue
-        q = _signed_charge(raw)
-        if q is None:
-            res["fail"].append(f"{name}={raw * CHARGE_SIGN + 0.0:g} C non-physical")
+        q, physical = ap.supplied_charge(raw)
+        if not physical:
+            # `+ 0.0` prints a negative zero as `0`.
+            res["fail"].append(f"{name}={q + 0.0:g} C non-physical")
             continue
         res["energy"][name] = q * vdd
 

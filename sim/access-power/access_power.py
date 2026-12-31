@@ -91,7 +91,7 @@ def window(i):
 def charge_probes():
     """The two cycle-charge measurement cards, `q_write` then `q_read`: each
     a `.meas tran ... INTEG i(vvdd)` over one full clock cycle of its
-    operation, in C, raw (CHARGE_SIGN is applied by the graders). The one
+    operation, in C, raw (the graders convert with `supplied_charge`). The one
     owner of that definition for every bench integrating i(vvdd) --
     sim/sense-latch-precharge imports these cards rather than retyping them
     (#923) -- and a fresh list on every call, since each caller extends it in
@@ -107,6 +107,15 @@ def charge_probes():
             }
         )
     return meas
+
+
+def supplied_charge(raw):
+    """One decoded `INTEG i(vvdd)` sample -> `(q, physical)`: the supplied
+    charge `q` in C, and whether it is finite and positive. The one owner of
+    that rule for both energy graders; what a missing sample or a
+    non-physical charge does to a verdict stays with each grader."""
+    q = raw * CHARGE_SIGN
+    return q, math.isfinite(q) and q > 0.0
 
 
 def gen_klt():
@@ -163,8 +172,8 @@ def grade_corner(c, expected_word):
         if q is None:
             bad.append(f"{name}=unmeasured")
             continue
-        q *= CHARGE_SIGN
-        if not math.isfinite(q) or q <= 0.0:
+        q, physical = supplied_charge(q)
+        if not physical:
             bad.append(f"{name}={q:.4g}C non-physical")
         charges[name] = q
 
