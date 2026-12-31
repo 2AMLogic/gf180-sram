@@ -101,16 +101,16 @@ def coverage_contract_errors(envelope: Mapping[str, Any]) -> list[str]:
     return errors
 
 
-def cited_evidence_files(manifest: Mapping[str, Any]) -> list[str]:
-    """Every file-backed citation of a block manifest, list citations included."""
-    files = []
+def cited_evidence_files(manifest: Mapping[str, Any]) -> Iterator[str]:
+    """Yield file-backed citations in manifest order, including repeated paths."""
     for entry in (manifest.get("evidence") or {}).values():
         for citation in entry if isinstance(entry, list) else [entry]:
             if isinstance(citation, str):
-                files.append(citation)
-            elif isinstance(citation, Mapping) and isinstance(citation.get("file"), str):
-                files.append(citation["file"])
-    return files
+                yield citation
+            elif isinstance(citation, Mapping) and isinstance(
+                citation.get("file"), str
+            ):
+                yield citation["file"]
 
 
 def main(argv: list[str] | None = None) -> int:

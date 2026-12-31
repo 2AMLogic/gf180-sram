@@ -250,13 +250,15 @@ class Contract(unittest.TestCase):
             "evidence": {
                 "3": {"file": "a/drc.json"},
                 "4": "b/lvs.json",
-                "11": [{"file": "c/erc.json"}, {"command": ["klt", "x"]}],
+                "11": [{"file": "c/erc.json"}, {"command": ["klt", "x"]}, "a/drc.json"],
             }
         }
+        files = contract.cited_evidence_files(manifest)
+        self.assertIs(iter(files), files)
         self.assertEqual(
-            contract.cited_evidence_files(manifest), ["a/drc.json", "b/lvs.json", "c/erc.json"]
+            list(files), ["a/drc.json", "b/lvs.json", "c/erc.json", "a/drc.json"]
         )
-        self.assertEqual(contract.cited_evidence_files({}), [])
+        self.assertEqual(list(contract.cited_evidence_files({})), [])
 
 
 class FreshnessGate(unittest.TestCase):
