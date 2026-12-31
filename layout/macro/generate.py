@@ -210,13 +210,13 @@ def check_half_against_committed(layout: kdb.Layout, half: kdb.Cell) -> None:
     ref.read(ARRAY64_GDS)
     rtop = ref.cell("sram_64x128_array")
     win = kdb.Box(0, -10000, nm(PB + AW), nm(H_ARR) + 10000)
+    clip = kdb.Region(win)
     n = 0
-    for lp in sorted({(i.layer, i.datatype) for i in ref.layer_infos()}):
+    for lp, ri in sorted(((i.layer, i.datatype), li) for li, i in zip(ref.layer_indexes(), ref.layer_infos())):
         if lp[1] == 10:
             continue
-        ri = ref.find_layer(*lp)
         hi = layout.find_layer(*lp)
-        r = kdb.Region(rtop.begin_shapes_rec_touching(ri, win)) & kdb.Region(win)
+        r = kdb.Region(rtop.begin_shapes_rec_touching(ri, win)) & clip
         h = kdb.Region(half.begin_shapes_rec(hi)) if hi is not None else kdb.Region()
         if not (r ^ h).is_empty():
             raise SystemExit(f"half array differs from the committed 64x128 array on {lp}")
