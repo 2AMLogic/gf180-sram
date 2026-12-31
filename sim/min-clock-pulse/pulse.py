@@ -514,13 +514,14 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     out_req.mkdir(parents=True, exist_ok=True)
     written = []
     for high, low in grid_points():
-        tag = variant_tag(high, low) + LOADS[load]
         schedule = prepare_schedule(high, low)
-        body = out_tb / f"tb_min_clk_{tag}.klt.spice"
-        body.write_text(gen_klt(high, low, load, prepared_load=prepared_load, schedule=schedule))
-        req = out_req / f"min_clk_{tag}.json"
-        req.write_text(json.dumps(klt_request(high, low, load, schedule=schedule), indent=2) + "\n")
-        written += [body, req]
+        request = klt_request(high, low, load, schedule=schedule)
+        deck_path = out_tb / Path(request["netlist"]).name
+        stem = deck_path.name.removeprefix("tb_").removesuffix(".klt.spice")
+        request_path = out_req / f"{stem}.json"
+        deck_path.write_text(gen_klt(high, low, load, prepared_load=prepared_load, schedule=schedule))
+        request_path.write_text(json.dumps(request, indent=2) + "\n")
+        written.extend([deck_path, request_path])
     return written
 
 

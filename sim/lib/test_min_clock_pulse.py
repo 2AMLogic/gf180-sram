@@ -197,6 +197,20 @@ class OPSSharedWithSmokeTest(unittest.TestCase):
 class GenKltTest(unittest.TestCase):
     """gen-klt writes the whole 9-point grid, idempotently."""
 
+    def test_gen_all_uses_the_request_netlist_for_both_filenames(self):
+        def renamed_request(high, low, load, *, schedule):
+            return {"netlist": f"../testbench/tb_renamed_{pulse.variant_tag(high, low)}.klt.spice"}
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pulse, "klt_request", renamed_request):
+            root = Path(tmp).resolve()
+            written = pulse.gen_all(root / "testbench", root / "requests")
+            for pair, deck, req in zip(pulse.grid_points(), written[::2], written[1::2], strict=True):
+                stem = f"renamed_{pulse.variant_tag(*pair)}"
+                self.assertEqual(req, root / "requests" / f"{stem}.json")
+                netlist = json.loads(req.read_text())["netlist"]
+                self.assertEqual(deck, (req.parent / netlist).resolve())
+                self.assertTrue(deck.is_file())
+
     def test_gen_all_writes_grid_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             tb1, rq1 = Path(tmp) / "a" / "testbench", Path(tmp) / "a" / "requests"
