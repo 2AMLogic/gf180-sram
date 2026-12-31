@@ -126,9 +126,13 @@ def check(root: Path, baseline_path: Path) -> int:
         )
         return 1
     findings = scan(root, files)
-    finding_keys = {f.key() for f in findings}
-
-    new = [f for f in findings if f.key() not in baseline]
+    finding_keys: set[str] = set()
+    new: list[Finding] = []
+    for finding in findings:
+        key = finding.key()
+        finding_keys.add(key)
+        if key not in baseline:
+            new.append(finding)
     stale = sorted(baseline.keys() - finding_keys)
     grandfathered = sorted(baseline.keys() & finding_keys)
 
