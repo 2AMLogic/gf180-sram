@@ -725,17 +725,8 @@ class CheckLef(unittest.TestCase):
                 calls.append("get_info")
                 return super().get_info(li)
 
-        class Proxy:
-            Layout = CountingLayout
-
-            def __getattr__(self, name):
-                return getattr(kdb, name)
-
-        check_lef.kdb = Proxy()
-        try:
+        with patch.object(kdb, "Layout", CountingLayout):
             self.assertEqual(self.validate(), ([], PASS))
-        finally:
-            check_lef.kdb = kdb
         self.assertEqual(calls.count("layer_indexes"), 1, calls)
         self.assertEqual(calls.count("get_info"), len(GDS_BOXES) + len(GDS_LABELS), calls)
 
