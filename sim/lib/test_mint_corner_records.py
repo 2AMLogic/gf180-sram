@@ -18,10 +18,13 @@ snapshot from the validated source bytes (#682), and that
 """
 from __future__ import annotations
 
+import io
+import json
 import os
 import shutil
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -502,6 +505,55 @@ def test_pdk_identity_fail_closed():
             os.environ.pop("GF180_PDK_PATH", None)
         else:
             os.environ["GF180_PDK_PATH"] = saved_env
+
+
+def test_cli_default_identity_is_single():
+    """The CLI's default record ID, Netlist provenance sha and Timestamp come
+    from one clock read and one git lookup (#2188): a second or checkout
+    boundary mid-mint must not split them."""
+    shas, times = [], []
+
+    def sha_stub(*_a, **_k):
+        shas.append(("aaaaaaa", "bbbbbbb", "ccccccc")[len(shas)])
+        return shas[-1]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            times.append(datetime(2026, 11, 17, 18, 0, len(times), tzinfo=tz))
+            return times[-1]
+
+    saved = stub_pdk()
+    try:
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ud:
+            req = da.build_request(SCH_KEY, ud)
+            values = {c: 1.0 for c in req["x_gf180_sram_adapter"]["corners"]}
+            reduced = _graded(SCH_KEY, req, values)
+            exp = Path(td) / da.FAMILIES[SCH_KEY][0]
+            _seed_exp_dir(exp, SCH_KEY)
+            paths = {}
+            for name, obj in (("reduced", reduced), ("request", req),
+                              ("report", reduced["_stub_report"])):
+                paths[name] = Path(td) / f"{name}.json"
+                paths[name].write_text(json.dumps(obj))
+            out = io.StringIO()
+            with patch.object(mcr, "REPO_ROOT", Path(td)), \
+                    patch.object(mcr, "git_short_sha", sha_stub), \
+                    patch.object(mcr, "datetime", Clock), redirect_stdout(out):
+                mcr.main([SCH_KEY, str(paths["reduced"]), "--request", str(paths["request"]),
+                          "--report", str(paths["report"]),
+                          "--unit-dir", reduced["_stub_report_outdir"], "--claim", "test claim"])
+            rid = "20261117-180000-aaaaaaa"
+            check("one git lookup", len(shas) == 1, str(shas))
+            check("one clock read", len(times) == 1, str(times))
+            check("emitted record-id", f"record-id: {rid}\n" in out.getvalue(), out.getvalue())
+            md = exp / "records" / f"{rid}.md"
+            text = md.read_text() if md.is_file() else ""
+            for needle in (f"- **Record ID**: {rid}\n", "bitcell_6t_subckt.spice` at `aaaaaaa`)",
+                           "- **Timestamp / author**: 2026-11-17T18:00:00Z, agent-builder"):
+                check(f"record contains {needle.strip()[:60]}", needle in text, text[:1100])
+    finally:
+        restore_pdk(saved)
 
 
 def test_git_and_klt_identity_fail_closed():
