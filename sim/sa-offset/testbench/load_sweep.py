@@ -174,10 +174,15 @@ def evidence_specs(evidence):
     return specs
 
 
-def read_arm(stage, output, arm, specs):
+def read_arm(stage, output, arm, specs=None):
     request = json.loads((stage / arm / f"{arm}.json").read_text())
-    report = json.loads((output / arm / "report.json").read_text())
-    return reduce_arm(request, report, output / arm, arm, specs)
+    meta = request["x_gf180_sram_adapter"]
+    if specs is None:
+        specs = corner_specs(meta["corners"])
+    base = output / arm
+    report = json.loads((base / "report.json").read_text())
+    reading = reduce_arm(request, report, base, arm, specs)
+    return meta, specs, report, reading
 
 
 def reduce_arm(request, report, base, arm, specs):
@@ -326,11 +331,7 @@ def collect(stage, output, evidence):
     kept, rows, pdks, shared = {}, [], set(), set()
     arm_corners = {}
     for arm in ARMS:
-        request = json.loads((stage / arm / f"{arm}.json").read_text())
-        meta = request["x_gf180_sram_adapter"]
-        specs = corner_specs(meta["corners"])
-        report = json.loads((output / arm / "report.json").read_text())
-        reading = reduce_arm(request, report, output / arm, arm, specs)
+        meta, specs, report, reading = read_arm(stage, output, arm)
         arm_corners[arm] = tuple(specs)
         pdks.add(json.dumps(reading.pdk, sort_keys=True))
         shared.add(json.dumps(request_pins(meta), sort_keys=True))
@@ -453,11 +454,10 @@ def main():
         rows = collect(args.stage, args.output, args.evidence)
     else:
         specs = corner_specs((NOMINAL,) if args.nominal else ALL_CORNERS)
-        rows = [
-            row
-            for arm in ARMS
-            for row in read_arm(args.stage, args.output, arm, specs).samples
-        ]
+        rows = []
+        for arm in ARMS:
+            _, _, _, reading = read_arm(args.stage, args.output, arm, specs)
+            rows.extend(reading.samples)
     table = bounds_table(rows) if getattr(args, "bounds", False) else sample_table(rows)
     sys.stdout.write(table)
 
