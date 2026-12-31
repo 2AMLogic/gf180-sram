@@ -24,6 +24,16 @@ import sys
 from pathlib import Path
 
 DEFAULT = Path(__file__).parent / "netlist" / "sram_256x32.spice"
+# Ratified signal ports in order. An MSB denotes [msb:0], None a scalar.
+SIGNAL_PORTS = (
+    ("A", 7),
+    ("CEN", None),
+    ("GWEN", None),
+    ("CLK", None),
+    ("D", 31),
+    ("WEN", 31),
+    ("Q", 31),
+)
 # The macro's supply pins, in port order, with the LEF ``USE`` of each. The view
 # tools classify the macro's supplies from this.
 SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
@@ -31,12 +41,18 @@ SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
 TOP_EDGE_UM = 12.0
 
 
+def port_pins(port, msb):
+    """Yield each pin's full name and bit index (None for a scalar)."""
+    if msb is None:
+        yield port, None
+    else:
+        for bit in range(msb, -1, -1):
+            yield f"{port}[{bit}]", bit
+
+
 def expected_signals():
     """Return the signal pin names in macro port order."""
-    pins = [f"A[{i}]" for i in range(7, -1, -1)] + ["CEN", "GWEN", "CLK"]
-    for bus in ("D", "WEN", "Q"):
-        pins += [f"{bus}[{i}]" for i in range(31, -1, -1)]
-    return pins
+    return [name for port, msb in SIGNAL_PORTS for name, _ in port_pins(port, msb)]
 
 
 def expected():
