@@ -735,18 +735,19 @@ def route_with_bumps(build, label: str, max_bump: int):
 
 
 def emit_routes(ctx: Ctx) -> None:
+    """Draw the routes of a fully routed context (``route`` returned).
+
+    ``r.via1`` / ``r.via2`` then hold exactly the committed via coordinates. A
+    partial attempt can leave reservations in them, but ``reset_routes`` clears
+    both before each retry and ``route`` raises on exhaustion.
+    """
     r = ctx.router
     for net in sorted(r.routes):
         nodes, edges = r.routes[net]
-        via1_nodes = set()
-        via2_nodes = set()
-        for a, b in edges:
-            if a[0] != b[0]:
-                (via1_nodes if min(a[0], b[0]) == M1 else via2_nodes).add((a[1], a[2]))
         for (l, c, rr) in nodes:
             x, y = X(c), Y(rr)
             if l == M1:
-                half = HPAD if (c, rr) in via1_nodes else HWIRE
+                half = HPAD if (c, rr) in r.via1 else HWIRE
             else:
                 half = HWIRE
             ctx.box(METAL[l], x - half, y - half, x + half, y + half)
@@ -757,10 +758,9 @@ def emit_routes(ctx: Ctx) -> None:
             x0, x1 = sorted((X(c), X(c2)))
             y0, y1 = sorted((Y(rr), Y(r2)))
             ctx.box(METAL[l], x0 - HWIRE, y0 - HWIRE, x1 + HWIRE, y1 + HWIRE)
-        for (c, rr) in via1_nodes:
-            ctx.box(L_VIA1, X(c) - HVIA, Y(rr) - HVIA, X(c) + HVIA, Y(rr) + HVIA)
-        for (c, rr) in via2_nodes:
-            ctx.box(L_VIA2, X(c) - HVIA, Y(rr) - HVIA, X(c) + HVIA, Y(rr) + HVIA)
+    for layer, vias in ((L_VIA1, r.via1), (L_VIA2, r.via2)):
+        for (c, rr) in vias:
+            ctx.box(layer, X(c) - HVIA, Y(rr) - HVIA, X(c) + HVIA, Y(rr) + HVIA)
 
 
 def to_cell(layout: kdb.Layout, name: str, ctx: Ctx) -> kdb.Cell:
