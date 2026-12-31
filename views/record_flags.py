@@ -43,3 +43,10 @@ def add_record_arguments(
     is the calling command's own help text for every role."""
     for role in RECORD_ROLES:
         parser.add_argument(record_flag(role), type=Path, help=helps[role])
+
+
+def record_kwargs(args: argparse.Namespace) -> dict[str, Path | None]:
+    """The parsed record paths of `args` as keyword arguments, each named for
+    its role without the ``_record`` suffix (``timing`` for
+    ``timing_record``); ``None`` for a flag that was not given."""
+    return {role.removesuffix("_record"): getattr(args, role) for role in RECORD_ROLES}
