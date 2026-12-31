@@ -324,7 +324,8 @@ def mint_record(
     if not tb_path.is_file():
         raise FileNotFoundError(f"testbench not found under experiment dir: {tb_path}")
     tb_bytes = tb_path.read_bytes()
-    if tb_bytes != (Path(repo_root) / meta["testbench"]).read_bytes():
+    source_path = Path(repo_root) / meta["testbench"]
+    if source_path != tb_path and tb_bytes != source_path.read_bytes():
         raise ValueError(
             f"experiment dir's testbench differs from the request's source "
             f"({meta['testbench']}) -- the record must snapshot the run's own deck source"
