@@ -244,6 +244,19 @@ class ScheduleTest(unittest.TestCase):
 
 
 class GenKltTest(unittest.TestCase):
+    def test_gen_all_writes_the_deck_named_in_each_request(self):
+        def renamed_request(tag, load, **kwargs):
+            return {"netlist": f"../testbench/tb_renamed_{tag}.klt.spice"}
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pattern, "request", renamed_request):
+            out = Path(tmp).resolve()
+            written = pattern.gen_all(out / "testbench", out / "requests")
+            for tag, deck, req in zip(pattern.tags(), written[::2], written[1::2], strict=True):
+                netlist = json.loads(req.read_text())["netlist"]
+                self.assertEqual(Path(netlist).name, f"tb_renamed_{tag}.klt.spice")
+                self.assertEqual(deck, (req.parent / netlist).resolve())
+                self.assertEqual(deck.read_text(), pattern.body(tag))
+
     def test_gen_all_reproduces_the_committed_files_from_one_read_per_run(self):
         for load, count in (("20ff", 12), ("layout", 8)):
             with self.subTest(load=load), tempfile.TemporaryDirectory() as tmp:
