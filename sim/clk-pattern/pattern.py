@@ -390,11 +390,14 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     out_req.mkdir(parents=True, exist_ok=True)
     written = []
     for tag in tags(load):
-        stem = f"clkpat_{tag}{LOADS[load]}"
         tm = timing(tag)
-        (out_tb / f"tb_{stem}.klt.spice").write_text(body(tag, load, prepared_load=prepared_load, tm=tm))
-        (out_req / f"{stem}.json").write_text(json.dumps(request(tag, load, pairs=pairs, tm=tm), indent=2) + "\n")
-        written += [out_tb / f"tb_{stem}.klt.spice", out_req / f"{stem}.json"]
+        req = request(tag, load, pairs=pairs, tm=tm)
+        deck_path = out_tb / Path(req["netlist"]).name
+        stem = deck_path.name.removeprefix("tb_").removesuffix(".klt.spice")
+        request_path = out_req / f"{stem}.json"
+        deck_path.write_text(body(tag, load, prepared_load=prepared_load, tm=tm))
+        request_path.write_text(json.dumps(req, indent=2) + "\n")
+        written.extend([deck_path, request_path])
     return written
 
 
