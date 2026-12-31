@@ -95,6 +95,16 @@ def rel(p: Path) -> str:
     return str(p.relative_to(REPO_ROOT))
 
 
+def provenance_row(label: str, kind: str, path: Path, lines: list[str]) -> str:
+    """One row of the Provenance table, read from a selected record's path
+    and decoded lines."""
+    record_id, sha = record_id_and_sha(path)
+    return (
+        f"| {label} | {kind} | `{rel(path)}` | `{record_id}` | `{sha}` |"
+        f" {record_timestamp(lines)} |"
+    )
+
+
 def worst_case_rows(evidence: signoff.CornerEvidence) -> list[dict]:
     """One row per spec-row measurement: the worst value across all 27
     ratified corners, which corner produced it, its verdict, and the exact
@@ -165,7 +175,7 @@ def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, list[str]]:
     return record.path, signoff.decode_record(record.data).splitlines()
 
 
-def mc_summary(record: Path, lines: list[str]) -> dict:
+def mc_summary(lines: list[str]) -> dict:
     table = parse_md_table(lines, "## Per-corner result")
     data_rows = table[2:]  # skip header + separator
     # Columns: Corner | N | errored | mean | stddev | empirical yield lower
@@ -174,12 +184,7 @@ def mc_summary(record: Path, lines: list[str]) -> dict:
     sigmas = (float(r[7]) for r in data_rows if r[7] not in ("", "-"))
     detected = sum(1 for r in data_rows if r[9] == "detected")
 
-    record_id, sha = record_id_and_sha(record)
     return {
-        "record": record,
-        "record_id": record_id,
-        "sha": sha,
-        "timestamp": record_timestamp(lines),
         "n_corners": len(data_rows),
         "min_cpk": min(cpks, default=None),
         "min_sigma_to_spec": min(sigmas, default=None),
@@ -314,8 +319,8 @@ def main() -> int:
         slug: select_mc_record(slug, claim) for slug, claim, _ in MC_MEASUREMENTS
     }
     mc_stats = {
-        slug: mc_summary(record, record_lines)
-        for slug, (record, record_lines) in mc_sources.items()
+        slug: mc_summary(record_lines)
+        for slug, (_record, record_lines) in mc_sources.items()
     }
     # Each campaign against the 27-corner record for the same claim, from
     # the record lines and the corner values this report already holds.
@@ -412,18 +417,19 @@ def main() -> int:
     lines.append("|---|---|---|---|---|---|")
     for row in worst:
         record = row["record"]
-        record_id, sha = record_id_and_sha(record.path)
-        ts = record_timestamp(signoff.decode_record(record.data).splitlines())
         lines.append(
-            f"| {row['measurement']} | 27-corner PVT | `{rel(record.path)}` |"
-            f" `{record_id}` | `{sha}` | {ts} |"
+            provenance_row(
+                row["measurement"],
+                "27-corner PVT",
+                record.path,
+                signoff.decode_record(record.data).splitlines(),
+            )
         )
-    for slug, claim, label in MC_MEASUREMENTS:
-        stats = mc_stats[slug]
+    for slug, _claim, label in MC_MEASUREMENTS:
         lines.append(
-            f"| {label} | Monte Carlo / yield (9-corner subset) |"
-            f" `{rel(stats['record'])}` | `{stats['record_id']}` |"
-            f" `{stats['sha']}` | {stats['timestamp']} |"
+            provenance_row(
+                label, "Monte Carlo / yield (9-corner subset)", *mc_sources[slug]
+            )
         )
     lines.append("")
 
@@ -472,6 +478,7 @@ def main() -> int:
     lines.append("|---|---|---|---|---|---|---|")
     for slug, claim, label in MC_MEASUREMENTS:
         stats = mc_stats[slug]
+        record, _record_lines = mc_sources[slug]
         cpk = f"{stats['min_cpk']:.4f}" if stats["min_cpk"] is not None else "--"
         sigma = (
             f"{stats['min_sigma_to_spec']:.4f}"
@@ -484,7 +491,7 @@ def main() -> int:
         anchored = f"{sampled - len(anchor['differing'])}/{sampled}"
         lines.append(
             f"| {label} | {stats['n_corners']} | {cpk} | {sigma} | {nc} |"
-            f" {anchored} | `{rel(stats['record'])}` |"
+            f" {anchored} | `{rel(record)}` |"
         )
     lines.append("")
 
