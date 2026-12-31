@@ -52,7 +52,7 @@ def passing_samples(high: int, low: int, vdd=VDD) -> dict:
     start = {i: s for i, _, s, _ in wm.wp.write_windows(high, low)}
     samples = {f"q{b}_op{i}": vdd * (op[6] >> b & 1)
                for i, op in enumerate(wm.OPS) if op[6] is not None for b in range(32)}
-    for case in wm.cases():
+    for case in wm.CASES:
         samples.update(values(6, d=case.data, key=case.key, start=start[case.op], vdd=vdd))
     return samples
 
@@ -159,7 +159,7 @@ class Generated(unittest.TestCase):
     def test_low_line_minimum_is_measured_at_the_dut(self):
         windows = wm.timing(8.0, 4.0)["windows"]
         probes = {m["name"]: m["spice"] for m in wm.margin_measures(windows)}
-        for case in wm.cases():
+        for case in wm.CASES:
             low_line = "bl" if case.data == 0 else "blb"
             index = 4 * case.bit + case.col
             name = f"vmin{case.key}"
@@ -171,10 +171,10 @@ class Generated(unittest.TestCase):
     def test_only_wordline_crossings_allow_unreached(self):
         probes = wm.committed_request(wm.deck_name("h10_l06"))["measurements"]
         policies = {m["name"]: m["on_unreached"] for m in probes if "on_unreached" in m}
-        self.assertEqual(policies, {f"far{edge}{c.key}": "null" for c in wm.cases() for edge in ("rise", "fall")})
+        self.assertEqual(policies, {f"far{edge}{c.key}": "null" for c in wm.CASES for edge in ("rise", "fall")})
 
     def test_masked_write_samples_held_and_switching_dut_bits(self):
-        masked = [c for c in wm.cases() if c.op == 5]
+        masked = [c for c in wm.CASES if c.op == 5]
         self.assertEqual([(c.bit, c.previous, c.data) for c in masked], [(16, 1, 1), (17, 0, 1)])
         for c in masked:
             self.assertEqual(wm.OPS[5][5] >> c.bit & 1, 0)
@@ -227,7 +227,7 @@ class Generated(unittest.TestCase):
             for node in (t[1:3] if t[0][0] == "R" else t[1:-1]):
                 if node not in held:
                     self.assertEqual(owner.setdefault(node, m[1]), m[1], node)
-        self.assertEqual(len(trials), len(list(wm.cases())) * len(wm.FLOORS))
+        self.assertEqual(len(trials), len(wm.CASES) * len(wm.FLOORS))
 
     def test_row_carries_only_its_own_far_cell(self):
         lines = wm.fixture(wm.timing(6.0, 4.0)["windows"])
@@ -246,7 +246,7 @@ class Generated(unittest.TestCase):
             fields = line.split(maxsplit=1)
             if fields and fields[0][0] in "BRX":
                 components[fields[0]] = fields[1]
-        for case in wm.cases():
+        for case in wm.CASES:
             key, row, d = case.key, case.row, case.data
             index = 4 * case.bit + case.col
             bl = f"xdut.bl{index}"
@@ -762,7 +762,7 @@ class ReportRules(unittest.TestCase):
         report = local_report("h10_l06")
         redirected = wm.committed_request(report["netlist"]["path"])
         meas = {m["name"]: m for m in redirected["measurements"]}
-        key = next(wm.cases()).key
+        key = wm.CASES[0].key
         moved = meas[f"end{key}f1"]["spice"].replace(f"v(s{key}f1)", f"v(s{key}f0)")
         self.assertNotEqual(moved, meas[f"end{key}f1"]["spice"])
         meas[f"end{key}f1"]["spice"] = moved

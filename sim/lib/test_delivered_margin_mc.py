@@ -92,9 +92,9 @@ class Campaign(unittest.TestCase):
     def test_all_floor_replicas_share_the_physical_draw_and_keep_independent_resistors(self):
         overlay = (wm.TB_DIR / mc.OVERLAY).read_text()
         instances = [l.split() for l in overlay.splitlines() if l.startswith("Xmcc")]
-        self.assertEqual(len(instances), len(list(wm.cases())) * len(wm.FLOORS))
+        self.assertEqual(len(instances), len(wm.CASES) * len(wm.FLOORS))
         expected = []
-        for case in wm.cases():
+        for case in wm.CASES:
             for j in range(len(wm.FLOORS)):
                 key = case.key
                 trial = f"{key}f{j}"
