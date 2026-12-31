@@ -366,6 +366,10 @@ def tech_lef(explicit: str | None) -> Path:
 
 
 def tcl_script(work: Path, tech: Path, lef: Path) -> str:
+    # The constrained inputs: the ratified signal ports but the clock and output.
+    inputs = " ".join(
+        port for port, _ in check_macro_pins.SIGNAL_PORTS if port not in ("CLK", "Q")
+    )
     lines = [
         f"read_lef {{{tech}}}",
         f"read_lef {{{lef}}}",
@@ -374,8 +378,8 @@ def tcl_script(work: Path, tech: Path, lef: Path) -> str:
         "link_design tb_liberty_sta",
         'puts "LIBSTA: LINK-OK"',
         "create_clock -name clk -period 20 -waveform {0 10} [get_ports CLK]",
-        "foreach p {CEN GWEN A D WEN} { set_input_transition 0.08 [get_ports $p] }",
-        "foreach p {CEN GWEN A D WEN} { set_input_delay 0 -clock clk [get_ports $p] }",
+        f"foreach p {{{inputs}}} {{ set_input_transition 0.08 [get_ports $p] }}",
+        f"foreach p {{{inputs}}} {{ set_input_delay 0 -clock clk [get_ports $p] }}",
         "set_output_delay 0 -clock clk [get_ports Q]",
     ]
     for scene, analysis, checks in SCENES:

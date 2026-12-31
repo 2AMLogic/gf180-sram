@@ -682,6 +682,22 @@ class BenchFollowsTheRatifiedPorts(unittest.TestCase):
         )
 
 
+class ConstraintsFollowTheRatifiedPorts(unittest.TestCase):
+    """Both input constraints are rendered from ``SIGNAL_PORTS`` (issue #2197)."""
+
+    def test_an_edit_to_the_list_reaches_both_input_constraints(self):
+        ports = (("Z", 3), ("CLK", None), ("EN", None), ("Q", 1))
+        with patch.object(sta.check_macro_pins, "SIGNAL_PORTS", ports):
+            tcl = sta.tcl_script(Path("/w"), Path("/t"), Path("/m"))
+        self.assertEqual(
+            [line for line in tcl.splitlines() if line.startswith("foreach ")],
+            [
+                "foreach p {Z EN} { set_input_transition 0.08 [get_ports $p] }",
+                "foreach p {Z EN} { set_input_delay 0 -clock clk [get_ports $p] }",
+            ],
+        )
+
+
 class OneScriptForEveryCorner(unittest.TestCase):
     """``main`` writes one Tcl script, copies no Liberty view and hands each
     session its view's absolute path in the environment (issue #726)."""
