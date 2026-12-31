@@ -417,21 +417,6 @@ def words_read(words) -> dict:
     return {"sampled": sampled, "one_as_zero": one_as_zero, "zero_as_one": zero_as_one}
 
 
-def _unreached(corner) -> set:
-    """Names whose target the analysis never reached, as `klt sim` reports a
-    measurement carrying `on_unreached: "null"`: no value, status
-    `not_reached`. A name the report carries twice is not one of them: an
-    ambiguous probe is uncollected, never `never`."""
-    seen, twice, never = set(), set(), set()
-    for m in corner.get("measurements") or []:
-        if not isinstance(m, dict) or not isinstance(m.get("name"), str):
-            continue
-        (twice if m["name"] in seen else seen).add(m["name"])
-        if m.get("status") == "not_reached":
-            never.add(m["name"])
-    return never - twice
-
-
 def _classify(half: dict, low: str, to_qclk: float) -> str:
     """How a probed bit-read went, from its two half-VDD crossings (seconds
     after `s_en`, None where the cycle never reached them) and the `s_en` to
@@ -458,7 +443,7 @@ def _signed(nodes: dict, data: int) -> tuple:
     return (d if data else -d, nodes["mbl"], nodes["mblb"])
 
 
-def grade_path(corner, vals: dict) -> dict:
+def grade_path(corner, vals: dict, never: set) -> dict:
     """One corner's read path (#869): the controller crossings and, per read
     and bit, the latch input nodes at `q_clk`; on `LATCH_BITS` also the nodes
     at `s_en` and at the sample instant, each side's half-VDD crossing after
@@ -476,8 +461,13 @@ def grade_path(corner, vals: dict) -> dict:
     `end_counts` give `{stored bit: {class: bit-reads}}` over `LATCH_BITS`.
     `above_half` / `below_half` give `{stored bit: bit-reads}` over all 32 bits (the stored
     bit's side at `q_clk` against half of the corner's own VDD).
-    Everything here is recorded, not graded."""
-    never = _unreached(corner)
+    Everything here is recorded, not graded.
+
+    `vals` and `never` are this corner's scalar index and `not_reached` names,
+    both from one `measurement_values` pass. `never` holds the probes whose
+    target the analysis never reached, as `klt sim` reports a measurement
+    carrying `on_unreached: "null"`: no value, status `not_reached`. A finite
+    value takes precedence over that status."""
     vdd = corner["supply_v"]["vvdd"]
     missing = 0
     reads = {}
@@ -664,7 +654,8 @@ def grade_report(
             row["detail"] = f"uncollected: corner carried {len(got)} times"
         else:
             corner = got[0]
-            vals = measurement_values(corner)
+            never = set() if wants_path else None
+            vals = measurement_values(corner, not_reached=never)
             sampled = ops_words(corner, smoke.OPS, vals)
             v = grade_ops_words(sampled)
             row["words"] = v["status"]
@@ -675,7 +666,7 @@ def grade_report(
                 row["diff"] = grade_diff(vals)
             row["read"] = sampled
             if wants_path:
-                row["path"] = grade_path(corner, vals)
+                row["path"] = grade_path(corner, vals, never)
         rows.append(row)
     return rows
 

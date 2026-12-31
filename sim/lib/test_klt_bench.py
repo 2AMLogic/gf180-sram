@@ -118,6 +118,29 @@ class MeasurementValuesTest(unittest.TestCase):
                 )
 
 
+    def test_not_reached_names_are_collected_only_when_unique(self):
+        def row(name, status, value=None):
+            return {"name": name, "value": value, "status": status}
+
+        corner = {"measurements": [
+            row("once", "not_reached"),
+            row("timed", "not_reached", 1e-9),
+            row("bool", "not_reached", True),
+            row("errored", "error"),
+            row("status_first", "not_reached"), row("status_first", "error"),
+            row("status_last", "error"), row("status_last", "not_reached"),
+            *[row("identical", "not_reached")] * 2,
+            *[row("thrice", "not_reached")] * 3,
+            row(None, "not_reached"),
+            "malformed",
+        ]}
+        never = set()
+        vals = klt_bench.measurement_values(corner, not_reached=never)
+        self.assertEqual(never, {"once", "timed", "bool"})
+        self.assertEqual(vals, klt_bench.measurement_values(corner))
+        self.assertEqual(vals["timed"], 1e-9)
+
+
 class ReadWordTest(unittest.TestCase):
     """The defined-bit rule, at and around both boundaries."""
 
