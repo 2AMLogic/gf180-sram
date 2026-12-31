@@ -282,12 +282,12 @@ def main():
                 klt = shutil.which(args.klt)
                 if klt is None:
                     raise ValueError(f"cannot find klt yield executable {args.klt}")
-                js, txt = run_klt_yield(str(Path(klt).resolve()), "samples.json", payload)
+                json_report, text_report = run_klt_yield(str(Path(klt).resolve()), "samples.json", payload)
                 (ready / "yield-reports").mkdir()
-                (ready / "yield-reports/yield.json").write_text(js.stdout)
-                (ready / "yield-reports/yield.txt").write_text(txt.stdout)
+                (ready / "yield-reports/yield.json").write_text(json_report)
+                (ready / "yield-reports/yield.txt").write_text(text_report)
                 verdicts = {m["name"]: m["negative_control"]["degradation_detected"]
-                            for m in json.loads(js.stdout)["measurements"]}
+                            for m in json.loads(json_report)["measurements"]}
             for point in draws["points"]:
                 point["negative_control_detected"] = verdicts.get(point["yield_measurement"])
             (ready / "draws.json").write_text(json.dumps(draws, indent=2) + "\n")
