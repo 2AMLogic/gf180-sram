@@ -207,7 +207,8 @@ def check_campaign(plan, requests, nominal):
 def reduce_campaign(stage, reports, nominal_reports):
     plan = json.loads((stage / "campaign.json").read_text())
     plan.setdefault("selection", "unrecorded")  # Stages created before selection tracking.
-    nominal, nominal_hashes = wm.fold_with_hashes(nominal_reports, batch_only=True)
+    nominal_hashes = {}
+    nominal = wm.fold(nominal_reports, batch_only=True, report_hashes=nominal_hashes)
     check_campaign(plan, stage / "requests", nominal)
     cards = mc.devices()
     points, measurements = [], []
