@@ -647,28 +647,22 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
 
     if strip.strap:
         for kind in ("N", "P"):
+            side = "A" if kind == kind_a else "B"
             for ch in placed[kind]:
-                i = 0
-                while i < len(ch):
-                    j = i
-                    while j + 1 < len(ch) and ch[j + 1].dev.g == ch[i].dev.g:
-                        j += 1
-                    grp = ch[i:j + 1]
-                    side = "A" if kind == kind_a else "B"
-                    infos = [by_col[p.cg][side] for p in grp]
-                    pad = max(i_[3] for i_ in infos) if side == "A" else min(i_[3] for i_ in infos)
-                    for (p, yb, yt, _) in infos:
+                for net, run in itertools.groupby(ch, key=lambda p: p.dev.g):
+                    # popped: strapped gates are skipped by the column loop below
+                    grp = [by_col[p.cg].pop(side) for p in run]
+                    pads = [pad for *_, pad in grp]
+                    pad = max(pads) if side == "A" else min(pads)
+                    for p, yb, yt, _ in grp:
                         hg = hgate(p.dev)
                         if side == "A":
                             ctx.box(L_POLY2, X(p.cg) - hg, yb - POLY_EXT, X(p.cg) + hg, Y(pad) + HGATE)
                         else:
                             ctx.box(L_POLY2, X(p.cg) - hg, Y(pad) - HGATE, X(p.cg) + hg, yt + POLY_EXT)
-                    ctx.box(L_POLY2, X(grp[0].cg) - HGATE, Y(pad) - HGATE,
-                            X(grp[-1].cg) + HGATE, Y(pad) + HGATE)
-                    gate_pad(grp[len(grp) // 2].cg, pad, grp[0].dev.g)
-                    for p in grp:
-                        by_col[p.cg].pop(side, None)
-                    i = j + 1
+                    ctx.box(L_POLY2, X(grp[0][0].cg) - HGATE, Y(pad) - HGATE,
+                            X(grp[-1][0].cg) + HGATE, Y(pad) + HGATE)
+                    gate_pad(grp[len(grp) // 2][0].cg, pad, net)
     for col, sides in sorted(by_col.items()):
         a = sides.get("A")
         b = sides.get("B")
