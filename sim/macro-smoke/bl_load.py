@@ -632,7 +632,9 @@ def declares_path(rep: dict) -> bool:
     )
 
 
-def grade_report(rep: dict, subset: bool = False, *, include_path: bool = True) -> list:
+def grade_report(
+    rep: dict, subset: bool = False, *, include_diff: bool = True, include_path: bool = True
+) -> list:
     """Every ratified corner, in matrix order, as a row dict: `label`,
     `words` (PASS / FAIL / OPEN / the reason there is nothing to grade) and
     the `grade_diff()`, `words_read()` and `grade_path()` fields. The word and
@@ -641,8 +643,9 @@ def grade_report(rep: dict, subset: bool = False, *, include_path: bool = True) 
     `grade_ops_words` and `words_read` use those rows for the verdict and
     directional tally. With `subset`, only corners present in the report
     have rows. A corner outside the matrix has a row either way. `path`
-    is the read path only where the request declared its probes; with
-    `include_path=False` it is not graded and every `path` is None."""
+    is the read path only where the request declared its probes. With
+    `include_diff=False` or `include_path=False` that diagnostic is not
+    graded and every `diff` or `path` is None."""
     index = index_corners(rep.get("corners"))
     keys = matrix_keys()
     wants_path = include_path and declares_path(rep)
@@ -670,7 +673,8 @@ def grade_report(rep: dict, subset: bool = False, *, include_path: bool = True) 
             row["detail"] = (
                 f"words_bad={v['words_bad']} unmeasured_bits={v['unmeasured_bits']} undefined_bits={v['undefined_bits']}"
             )
-            row["diff"] = grade_diff(vals)
+            if include_diff:
+                row["diff"] = grade_diff(vals)
             row["read"] = words_read(sampled)
             if wants_path:
                 row["path"] = grade_path(corner, vals)
@@ -869,7 +873,7 @@ def path_table(report) -> str:
     the settled state. An uncollected corner or read path is written in its
     row."""
     with open(report) as f:
-        rows = grade_report(json.load(f))
+        rows = grade_report(json.load(f), include_diff=False)
     out = ["| " + " | ".join(PATH_TABLE_HEAD) + " |", "|" + "---|" * len(PATH_TABLE_HEAD)]
     for r in rows:
         words = r["words"] if r["words"] == "PASS" else f"{r['words']} ({r['detail']})"
