@@ -91,16 +91,12 @@ def record_timestamp(lines: list[str]) -> str:
     return "?"
 
 
-def rel(p: Path) -> str:
-    return str(p.relative_to(REPO_ROOT))
-
-
 def provenance_row(label: str, kind: str, path: Path, lines: list[str]) -> str:
-    """One row of the Provenance table, read from a selected record's path
-    and decoded lines."""
+    """One row of the Provenance table, read from a selected record's
+    repository-relative path and decoded lines."""
     record_id, sha = record_id_and_sha(path)
     return (
-        f"| {label} | {kind} | `{rel(path)}` | `{record_id}` | `{sha}` |"
+        f"| {label} | {kind} | `{path}` | `{record_id}` | `{sha}` |"
         f" {record_timestamp(lines)} |"
     )
 
@@ -162,7 +158,9 @@ def parse_md_table(lines: list[str], heading_prefix: str) -> list[list[str]]:
     return rows
 
 
-def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, list[str]]:
+def select_mc_record(
+    root: Path, slug: str, claim_substring: str
+) -> tuple[Path, list[str]]:
     """The campaign's latest record, chosen by the same claim selector the
     Provenance section names, with its lines decoded from the bytes that
     selection read (#729). Every Monte Carlo section of the report is
@@ -170,7 +168,7 @@ def select_mc_record(slug: str, claim_substring: str) -> tuple[Path, list[str]]:
     under sim/*/mc/records/ while the report is being built cannot leave
     the provenance table and the summary citing one campaign while the
     detail embeds another."""
-    records_dir = REPO_ROOT / "sim" / slug / "mc" / "records"
+    records_dir = root / "sim" / slug / "mc" / "records"
     record = signoff.latest_record_for_claim(records_dir, claim_substring)
     return record.path, signoff.decode_record(record.data).splitlines()
 
@@ -264,7 +262,8 @@ def mc_anchor_notes(label: str, anchor: dict, sweep_record_id: str) -> list[str]
 
 
 def embed_mc_record(record: Path, lines: list[str]) -> str:
-    """Embed the source MC record verbatim through its warnings section
+    """Embed the source MC record, cited by its repository-relative path,
+    verbatim through its warnings section
     (metadata + per-corner table + determinism control + negative control +
     klt-yield warnings), dropping the Links/Reproduce/verbatim-text-report
     tail that would otherwise duplicate the same numbers a third time."""
@@ -284,19 +283,19 @@ def embed_mc_record(record: Path, lines: list[str]) -> str:
     body = "\n".join(demoted).strip("\n")
 
     return (
-        f"Source: `{rel(record)}` (full record; raw per-sample logs,"
+        f"Source: `{record}` (full record; raw per-sample logs,"
         f" sample-set JSON, and the verbatim `klt yield` text report are"
         f" linked from that file, not reproduced here).\n\n{body}\n"
     )
 
 
-def render_signoff_embed(evidence: signoff.CornerEvidence) -> str:
+def render_signoff_embed(root: Path, evidence: signoff.CornerEvidence) -> str:
     """Render sim/lib/render_signoff_table.py's output fresh, in-process,
     and embed it verbatim (headers demoted by one level) -- the exact same
     generator sim/signoff-summary.md is regenerated from, fed the records
     and measured values the rest of this report cites (#669), so the two
     can never silently disagree about the 27-corner data."""
-    lines = signoff.render(REPO_ROOT, evidence).splitlines()
+    lines = signoff.render(root, evidence).splitlines()
     demoted = []
     for line in lines:
         if line.startswith("# "):
@@ -309,14 +308,12 @@ def render_signoff_embed(evidence: signoff.CornerEvidence) -> str:
 
 
 def main() -> int:
-    global REPO_ROOT
-    if len(sys.argv) > 1:
-        REPO_ROOT = Path(sys.argv[1]).resolve()
+    root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else REPO_ROOT
 
-    evidence = signoff.load_evidence(REPO_ROOT)
+    evidence = signoff.load_evidence(root)
     worst = worst_case_rows(evidence)
     mc_sources = {
-        slug: select_mc_record(slug, claim) for slug, claim, _ in MC_MEASUREMENTS
+        slug: select_mc_record(root, slug, claim) for slug, claim, _ in MC_MEASUREMENTS
     }
     mc_stats = {
         slug: mc_summary(record_lines)
@@ -421,14 +418,18 @@ def main() -> int:
             provenance_row(
                 row["measurement"],
                 "27-corner PVT",
-                record.path,
+                record.path.relative_to(root),
                 signoff.decode_record(record.data).splitlines(),
             )
         )
     for slug, _claim, label in MC_MEASUREMENTS:
+        record, record_lines = mc_sources[slug]
         lines.append(
             provenance_row(
-                label, "Monte Carlo / yield (9-corner subset)", *mc_sources[slug]
+                label,
+                "Monte Carlo / yield (9-corner subset)",
+                record.relative_to(root),
+                record_lines,
             )
         )
     lines.append("")
@@ -448,7 +449,7 @@ def main() -> int:
     for row in worst:
         lines.append(
             f"| {row['measurement']} | {row['value']} {row['unit']} |"
-            f" `{row['corner']}` | {row['verdict']} | `{rel(row['record'].path)}` |"
+            f" `{row['corner']}` | {row['verdict']} | `{row['record'].path.relative_to(root)}` |"
         )
     lines.append("")
 
@@ -491,7 +492,7 @@ def main() -> int:
         anchored = f"{sampled - len(anchor['differing'])}/{sampled}"
         lines.append(
             f"| {label} | {stats['n_corners']} | {cpk} | {sigma} | {nc} |"
-            f" {anchored} | `{rel(record)}` |"
+            f" {anchored} | `{record.relative_to(root)}` |"
         )
     lines.append("")
 
@@ -506,7 +507,7 @@ def main() -> int:
         lines.append(f"### {label} -- Monte Carlo / yield detail")
         lines.append("")
         record, record_lines = mc_sources[slug]
-        lines.append(embed_mc_record(record, record_lines))
+        lines.append(embed_mc_record(record.relative_to(root), record_lines))
 
     # --- Full 27-corner PVT detail ------------------------------------------
     lines.append("## Full 27-corner PVT results")
@@ -518,7 +519,7 @@ def main() -> int:
         " can never silently disagree."
     )
     lines.append("")
-    lines.append(render_signoff_embed(evidence))
+    lines.append(render_signoff_embed(root, evidence))
 
     sys.stdout.write("\n".join(lines).rstrip("\n") + "\n")
     return 0
