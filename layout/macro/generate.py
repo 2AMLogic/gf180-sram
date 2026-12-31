@@ -183,9 +183,7 @@ def strip_texts(layout: kdb.Layout, cell: kdb.Cell) -> None:
     for ci in todo:
         c = layout.cell(ci)
         for li in layout.layer_indexes():
-            sh = c.shapes(li)
-            for s in list(sh.each(kdb.Shapes.STexts)):
-                sh.erase(s)
+            c.shapes(li).clear(kdb.Shapes.STexts)
 
 
 def import_block(layout: kdb.Layout, name: str, path: str) -> tuple[kdb.Cell, Labels]:
