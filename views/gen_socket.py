@@ -158,6 +158,17 @@ def _serialize_base_pin(
     }
 
 
+def _assemble_descriptor(name: str, outline: dict, pins: list) -> dict:
+    """The fields every socket descriptor shares; sorts ``pins`` by name in place."""
+    pins.sort(key=lambda p: p["name"])
+    return {
+        "schema": "klt.socket/1",
+        "name": name,
+        "outline": outline,
+        "pins": pins,
+    }
+
+
 def build_descriptor(array_gen) -> dict:
     bitcell = array_gen.bitcell
 
@@ -182,14 +193,7 @@ def build_descriptor(array_gen) -> dict:
             _serialize_base_pin(name, layer_pair, text.x, text.y, direction, use, dbu)
         )
 
-    pins.sort(key=lambda p: p["name"])
-
-    return {
-        "schema": "klt.socket/1",
-        "name": array_gen.TOP_CELL,
-        "outline": outline,
-        "pins": pins,
-    }
+    return _assemble_descriptor(array_gen.TOP_CELL, outline, pins)
 
 
 def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
@@ -228,15 +232,9 @@ def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
         pins.append(pin)
     if labels:
         raise SystemExit(f"{gds_path}: label(s) in {MACRO_TOP} that are not macro pins: {sorted(labels)}")
-    pins.sort(key=lambda p: p["name"])
-
-    return {
-        "schema": "klt.socket/1",
-        "name": MACRO_TOP,
-        "outline": _serialize_outline(bbox, dbu),
-        "pins": pins,
-        "power_ports": {},
-    }
+    descriptor = _assemble_descriptor(MACRO_TOP, _serialize_outline(bbox, dbu), pins)
+    descriptor["power_ports"] = {}
+    return descriptor
 
 
 def write_descriptor(descriptor: dict, path: str) -> None:
