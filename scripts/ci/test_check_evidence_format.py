@@ -1324,6 +1324,22 @@ class RawRunOutputKindTest(unittest.TestCase):
                     "Monte Carlo raw log tree",
                 )
 
+    def test_monte_carlo_log_tree_matches_whole_components_only(self):
+        for path, kind in (
+            ("sim/write-margin/mc/raw-logs", "Monte Carlo raw log tree"),
+            # The log tree takes precedence over the basename rules.
+            ("sim/write-margin/mc/raw-logs/report.json", "Monte Carlo raw log tree"),
+            ("sim/write-margin/premc/raw-logs/summary.json", None),
+            ("sim/write-margin/mc/raw-logs-old/summary.json", None),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(cef.raw_run_output_kind(path), kind)
+
+    def test_batch_prefix_on_a_non_json_file_is_not_bookkeeping(self):
+        for name in ("batch-notes.md", "shard-map.txt", "batch-receipt.JSON"):
+            with self.subTest(name=name):
+                self.assertIsNone(cef.raw_run_output_kind(f"sim/macro-timing/{name}"))
+
     def test_records_requests_and_snapshots_are_not_raw_output(self):
         for path in (
             "sim/macro-smoke/records/20261222-033730-7051582.md",
