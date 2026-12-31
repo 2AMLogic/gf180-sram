@@ -228,7 +228,7 @@ def mint_record(
     report,
     unit_dir,
     exp_dir,
-    record_id,
+    record_id=None,
     claim=None,
     supersedes="",
     repo_root=REPO_ROOT,
@@ -242,8 +242,9 @@ def mint_record(
     minter resolves each unit's raw streams from its `units[]` declaration
     with the same rule as the grader (`deck_adapter.unit_stream_relpath`),
     never from a second hardcoded layout. `record_id` and `timestamp` are
-    parameters only so offline tests are deterministic; the CLI derives
-    both from the clock/git. `claim` defaults to the family's canonical
+    overrides so offline tests are deterministic; by default (the CLI) the
+    ID, the Netlist provenance sha and the Timestamp all come from one clock
+    read and one git lookup. `claim` defaults to the family's canonical
     FAMILY_CLAIMS string; families outside FAMILY_CLAIMS must pass one.
 
     `corner_logs_to` (issue #262) sends the per-corner logs -- raw run
@@ -314,6 +315,13 @@ def mint_record(
         )
     claim = claim or canonical
 
+    # One identity per record (#2188): a second clock read or HEAD lookup
+    # could differ from the one the ID was formatted from.
+    now = datetime.now(timezone.utc)
+    short_sha = git_short_sha(repo_root)
+    record_id = record_id or new_record_id(repo_root, now=now, git_sha=short_sha)
+    ts = timestamp or now.strftime("%Y-%m-%dT%H:%M:%SZ")
+
     exp = Path(exp_dir)
     tb_path = exp / "testbench" / tb_name
     if not tb_path.is_file():
@@ -376,9 +384,7 @@ def mint_record(
         log_bodies[cid] = "".join(streams)
 
     open_count = sum(1 for c in graded if c["status"] != "recorded")
-    short_sha = git_short_sha(repo_root)
     staged_clause = ", ".join(f"`{rel}`" for rel in staged_files)
-    ts = timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def rel(p: Path) -> str:
         # In production the experiment dir lives under the repo root, and the
@@ -493,7 +499,7 @@ def main(argv=None):
         args.family, reduced, request,
         report=report,
         unit_dir=args.unit_dir, exp_dir=exp_dir,
-        record_id=new_record_id(), claim=args.claim, supersedes=args.supersedes,
+        claim=args.claim, supersedes=args.supersedes,
         corner_logs_to=args.corner_logs_to,
     )
     print(f"record-id: {record_md.stem}")
