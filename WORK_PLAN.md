@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T22:46:52Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T00:01:40Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -41,50 +41,19 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#1763**: Share the synthetic manifest setup for artifact-store preflight probes (PR #1780)
-- **#1754**: Read file type and size together when indexing artifact candidates (PR #1782)
-- **#1795**: Index terminal occurrences directly in nets_by_pin (PR #1812)
-- **#1800**: Use one set of headings for pin-capacitance records (PR #1814)
-- **#1799**: Share one clock schedule across each delivered write-margin deck and request (PR #1815)
-- **#1797**: Derive clock-pattern widths from the declared variant tags (PR #1816)
-- **#1792**: Reuse the loaded macro layout during combined LEF verification (PR #1819)
-- **#1779**: Keep integer columns through periphery gate-pad placement (PR #1820)
-- **#1796**: Share the macro supply top-edge tolerance between GDS and LEF checks (PR #1825)
-- **#1801**: Construct far-cell timeouts directly in the shared deck builders (PR #1826)
-- **#1817**: Reuse one measurement list for the main, empty and solo KLT requests (PR #1828)
-- **#1824**: Select macro smoke reads directly in read_ops and retire is_read (PR #1829)
-- **#1821**: Remove the fixed indent argument from Liberty timing rendering (PR #1830)
-- **#1823**: Compare Liberty regenerations one file at a time (PR #1832)
-- **#1805**: Buffer wrapped LEF statements and split only the leading keyword (PR #1833)
-- **#1804**: Build the macro LVS leaf-call matcher once per rewrite (PR #1834)
-- **#1827**: Reuse the observer sample index for Monte Carlo readback (PR #1836)
+_None._
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#1836**: Reuse the observer float index for Monte Carlo readback
-- **#1834**: Compile the macro LVS leaf-call matcher once per rewrite
-- **#1833**: Buffer wrapped LEF statements and split only the leading keyword
-- **#1832**: Compare Liberty regenerations one file at a time
-- **#1830**: Remove the fixed indent argument from Liberty timing rendering
-- **#1826**: Construct far-cell deck requests with their timeout
+_None._
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#1829**: Select macro smoke reads directly in read_ops and retire is_read
-- **#1828**: Reuse one measurement list for the main, empty and solo KLT requests
-- **#1825**: refactor: share the supply strap tolerance across macro pin checks
-- **#1820**: Use grid columns directly for periphery gate pads
-- **#1819**: fix: reuse the measured GDS layout for macro LEF checks
-- **#1816**: Derive clock-pattern widths from the declared variant tags
-- **#1815**: refactor: share one clock schedule per write-margin variant
-- **#1814**: Use one set of headings for pin-capacitance records
-- **#1812**: Index route nets directly for each macro pin terminal
-- **#1782**: Index artifact candidates with one metadata lookup
-- **#1780**: Share the synthetic manifest setup for artifact-store preflight probes
+_None._
 
 ## Proposed
 
@@ -114,6 +83,19 @@ Issues carrying `loom:curated`.
 - **#1835**: Name emitted clock-pattern decks from the netlist field *(hermit)*
 - **#1837**: Fold graded_arc into the grade_deck dispatcher for setup and hold sweeps *(hermit)*
 - **#1838**: Drive periphery netlisting from the generator’s schematic list *(hermit)*
+- **#1841**: Reuse the source bounds when looking up macro pin X coordinates *(hermit)*
+- **#1842**: Retire sampling_points and check batch-only selection through write-margin staging *(hermit)* *(held)*
+- **#1843**: Build the periphery route sort key from one terminal traversal *(hermit)*
+- **#1844**: Resolve GDS layers once in the macro pin checker *(hermit)*
+- **#1845**: Remove string parsing from the deck adapter’s static family modes *(hermit)*
+- **#1846**: Use KLayout’s text-only clear in the macro generator *(hermit)*
+- **#1847**: Run macro supply ERC from the shared report generator *(hermit)*
+- **#1848**: Declare fixed OpenSTA absence checks with one constructor *(hermit)*
+- **#1849**: Share write-variant corner selection across pulse requests, margin requests and grading *(hermit)*
+- **#1850**: Roll up Q-word verdict counts in one pass *(hermit)*
+- **#1852**: Use one delivered LEF read for macro abstract verification *(hermit)*
+- **#1853**: Generate the mismatch overlay from one observer cell snapshot *(hermit)*
+- **#1854**: Derive metal fill keep-out neighbors from the layer stack *(hermit)*
 
 ## Epics
 
@@ -127,11 +109,11 @@ _None._
 | Very important | 1 |
 | Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 17 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 6 |
-| Approved PRs awaiting merge | 11 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 4 |
-| Architect / Hermit proposals | 17 |
+| Architect / Hermit proposals | 30 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
