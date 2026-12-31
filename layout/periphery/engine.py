@@ -381,7 +381,8 @@ class Router:
         for a, b in itertools.pairwise(path):
             if a[0] != b[0]:
                 (self.via1 if min(a[0], b[0]) == M1 else self.via2).add((a[1], a[2]))
-            edges.add((a, b) if a <= b else (b, a))
+            else:
+                edges.add((a, b) if a <= b else (b, a))
         for n in path:
             tree.add(n)
             self.owner[n] = net
@@ -763,10 +764,7 @@ def emit_routes(ctx: Ctx) -> None:
             else:
                 half = HWIRE
             ctx.box(METAL[l], x - half, y - half, x + half, y + half)
-        for a, b in edges:
-            if a[0] != b[0]:
-                continue
-            (l, c, rr), (_, c2, r2) = a, b
+        for (l, c, rr), (_, c2, r2) in edges:
             x0, x1 = sorted((X(c), X(c2)))
             y0, y1 = sorted((Y(rr), Y(r2)))
             ctx.box(METAL[l], x0 - HWIRE, y0 - HWIRE, x1 + HWIRE, y1 + HWIRE)
