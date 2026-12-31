@@ -92,9 +92,13 @@ from __future__ import annotations
 
 import os
 import sys
+from bisect import bisect_right
+from math import isnan
+from operator import itemgetter
 
 Point = tuple[float, float]
 Curve = list[Point]
+_POINT_X = itemgetter(0)
 
 
 def read_xy(path: str) -> Curve:
@@ -125,13 +129,12 @@ def interp(pts: Curve, x: float) -> float:
         return pts[0][1]
     if x >= xs_hi:
         return pts[-1][1]
-    lo, hi = 0, len(pts) - 1
-    while hi - lo > 1:
-        mid = (lo + hi) // 2
-        if pts[mid][0] <= x:
-            lo = mid
-        else:
-            hi = mid
+    if isnan(x):
+        # Preserve the first interval (a single point for a singleton curve).
+        lo, hi = 0, min(1, len(pts) - 1)
+    else:
+        hi = bisect_right(pts, x, 1, len(pts) - 1, key=_POINT_X)
+        lo = hi - 1
     x0, y0 = pts[lo]
     x1, y1 = pts[hi]
     if x1 == x0:
@@ -346,7 +349,7 @@ def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
     if any(len(p) < 5 for p in pts):
         raise InsufficientSweepPointsError(f"fewer than 5 data points in {' or '.join(filenames)}")
     for p in pts:
-        p.sort(key=lambda pt: pt[0])
+        p.sort(key=_POINT_X)
     return pts
 
 

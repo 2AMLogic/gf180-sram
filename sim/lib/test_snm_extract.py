@@ -44,6 +44,21 @@ def check(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def test_interp_repeated_coordinates() -> None:
+    pts = [(0.0, 8.0), (0.0, 7.0), (1.0, 5.0), (1.0, 4.0), (2.0, 2.0), (2.0, 1.0)]
+    for x, expected in [(-1.0, 8.0), (0.0, 8.0), (0.5, 6.0), (1.0, 4.0),
+                        (1.5, 3.0), (2.0, 1.0), (3.0, 1.0)]:
+        actual = snm_extract.interp(pts, x)
+        check(actual == expected, f"interp({x}) gave {actual}, expected {expected}")
+
+
+def test_interp_nan_uses_first_interval() -> None:
+    pts = [(0.0, 4.0), (0.0, 3.0), (1.0, 2.0), (2.0, 1.0)]
+    check(snm_extract.interp(pts, math.nan) == 4.0, "zero-width first interval should return its first y")
+    check(math.isnan(snm_extract.interp(pts[1:], math.nan)), "nonzero first interval should interpolate to NaN")
+    check(snm_extract.interp(pts[:1], math.nan) == 4.0, "singleton curve should return its only y")
+
+
 def test_symmetric_pair_has_positive_snm() -> None:
     """A high-gain symmetric pair is bistable, and both lobes are equal."""
     curve = vtc(VDD / 2, 0.15)
@@ -391,6 +406,8 @@ def test_prepare_sweeps_accepts_direntry() -> None:
 
 
 TESTS = [
+    test_interp_repeated_coordinates,
+    test_interp_nan_uses_first_interval,
     test_symmetric_pair_has_positive_snm,
     test_pair_mode_defaults_to_self_composition,
     test_asymmetry_reduces_the_margin,
