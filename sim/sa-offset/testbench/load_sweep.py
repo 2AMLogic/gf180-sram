@@ -206,8 +206,8 @@ def reduce_arm(request, report, base, arm, specs):
     samples = []
     for m in planned:
         unit = units[m["id"]]
-        log, outcome, error = unit.log, unit.outcome, unit.error
-        values = [float(v) for k, v in da.RESULT_RE.findall(log) if k == "sa_diff_v"]
+        outcome, error = unit.outcome, unit.error
+        values = [float(v) for k, v in unit.results if k == "sa_diff_v"]
         if len(values) != 1 or not math.isfinite(values[0]):
             raise ValueError(f"{arm} {m['id']}: missing or invalid sample differential")
         if outcome is None and error != (

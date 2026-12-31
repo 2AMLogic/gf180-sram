@@ -362,6 +362,9 @@ class LoadSweepTest(unittest.TestCase):
                     "outcome_from_log",
                     side_effect=sweep.tc.outcome_from_log,
                 ) as decisions,
+                mock.patch.object(
+                    sweep.da, "RESULT_RE", wraps=sweep.da.RESULT_RE
+                ) as numeric,
             ):
                 rows = sweep.collect(root / "stage", root / "out", kept)
             # Hash each executed include once, plus its portable form if it changed.
@@ -379,6 +382,11 @@ class LoadSweepTest(unittest.TestCase):
             )
             # One decision parse per unit: the sweep reuses the reducer's.
             self.assertEqual(decisions.call_count, len(streamed))
+            # One full-log numeric scan per unit: the decision and the
+            # differential are read from the same matches.
+            self.assertEqual(numeric.findall.call_count, len(streamed))
+            numeric.finditer.assert_not_called()
+            numeric.search.assert_not_called()
             # One include read per unit: what is hashed is what was verified.
             self.assertEqual(
                 included,

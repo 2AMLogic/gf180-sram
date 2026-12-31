@@ -267,13 +267,15 @@ def build_request(
     return request
 
 
-def outcome_from_log(log, key):
+def outcome_from_log(log, key, results=None):
     """`(outcome, error, infra_failure)` for one unit's captured text:
     True/False from `RESULT: <key> = 1|0`, else `None` and the reason. A
     RESULT-ERROR, a malformed value or any other key-less log is an error,
     never a tie-break. `infra_failure` is True only for a missing, repeated or
-    malformed decision; a RESULT-ERROR is an excluded draw, not one."""
-    results = da.RESULT_RE.findall(log)
+    malformed decision; a RESULT-ERROR is an excluded draw, not one.
+    `results` is `da.RESULT_RE.findall(log)` when the caller already holds it."""
+    if results is None:
+        results = da.RESULT_RE.findall(log)
     errors = da.RESULT_ERROR_RE.findall(log)
     if errors:
         return None, "; ".join(e.strip() for e in errors), False
@@ -444,6 +446,7 @@ class UnitEvidence(NamedTuple):
     """What `reduce_report` graded for one unit that passed the input checks."""
 
     log: str  # the very stdout+stderr text graded
+    results: list[tuple[str, str]]  # its numeric `RESULT:` (key, text) pairs, in order
     corner_inc_sha256: str
     canonical_corner_inc_sha256: str
     outcome: bool | None
@@ -518,10 +521,16 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
             else:
                 pdks.add(pdk)
                 log = da._read_log(stream_paths)
-                draw["outcome"], draw["error"], infra_failure = outcome_from_log(log, key)
+                results = da.RESULT_RE.findall(log)
+                draw["outcome"], draw["error"], infra_failure = outcome_from_log(log, key, results)
                 if evidence is not None:
                     evidence[m["id"]] = UnitEvidence(
-                        log, corner_inc.sha256, corner_inc.canonical_sha256, draw["outcome"], draw["error"]
+                        log,
+                        results,
+                        corner_inc.sha256,
+                        corner_inc.canonical_sha256,
+                        draw["outcome"],
+                        draw["error"],
                     )
                 if infra_failure:
                     infra.append({"id": m["id"], "reason": draw["error"]})
