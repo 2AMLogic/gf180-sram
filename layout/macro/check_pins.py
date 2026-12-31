@@ -43,21 +43,49 @@ def main() -> int:
     ly.read(path)
     top = ly.cell(TOP)
     bbox = top.dbbox()
-    labels = []                                # (name, (layer, dt), x, y, cell)
     layers = []                                # (index, (layer, dt))
     for li in ly.layer_indexes():
         info = ly.get_info(li)
         layers.append((li, (info.layer, info.datatype)))
+    metal = {lp: ly.find_layer(*lp) for lp in ((36, 0), (42, 0))}   # None if absent
+    want = expected()
+    wanted = set(want)
+    counts = Counter()                         # label name -> occurrences, every cell
+    stray = set()                              # cells other than the top holding labels
+    geometry = []                              # reported after the inventory, in scan order
+    xs = {}
     for c in ly.each_cell():
         for li, lp in layers:
             for s in c.shapes(li).each(kdb.Shapes.STexts):
                 text = s.text
-                labels.append((text.string, lp, text.x, text.y, c.name))
-    metal = {lp: ly.find_layer(*lp) for lp in ((36, 0), (42, 0))}   # None if absent
-    want = expected()
+                name = text.string
+                counts[name] += 1
+                if c.name != TOP:
+                    stray.add(c.name)
+                if name not in wanted:
+                    continue
+                ix, iy = text.x, text.y
+                x, y = ix * ly.dbu, iy * ly.dbu
+                supply = name in ("VDD", "VSS")
+                want_lbl, want_mtl = ((42, 10), (42, 0)) if supply else ((36, 10), (36, 0))
+                if lp != want_lbl:
+                    geometry.append(f"{name}: label on {lp[0]}/{lp[1]}, expected {want_lbl[0]}/{want_lbl[1]}")
+                probe = kdb.Box(ix - 2, iy - 2, ix + 2, iy + 2)
+                mi = metal[want_mtl]
+                near = kdb.Region(top.begin_shapes_rec_touching(mi, probe)) if mi is not None else kdb.Region()
+                if not (kdb.Region(probe) - near).is_empty():
+                    geometry.append(f"{name}: label at ({x:.3f}, {y:.3f}) is not over {want_mtl[0]}/{want_mtl[1]} metal")
+                if supply:
+                    if y < bbox.top - TOP_EDGE_UM:
+                        geometry.append(f"{name}: not on the top edge (y={y:.3f}, top={bbox.top:.3f})")
+                else:
+                    if y > bbox.bottom + EDGE_UM:
+                        geometry.append(f"{name}: not on the bottom edge (y={y:.3f}, bottom={bbox.bottom:.3f})")
+                    m = re.fullmatch(r"(D|WEN|Q)\[(\d+)\]", name)
+                    if m:
+                        xs.setdefault(m.group(1), {})[int(m.group(2))] = x
+
     errors = []
-    wanted = set(want)
-    counts = Counter(l[0] for l in labels)
     missing = [p for p in want if p not in counts]
     extra = sorted(n for n in counts if n not in wanted)
     dup = sorted(n for n, k in counts.items() if k > 1)
@@ -67,33 +95,9 @@ def main() -> int:
         errors.append(f"extra labels: {extra}")
     if dup:
         errors.append(f"duplicated labels: {dup}")
-    stray = sorted({l[4] for l in labels if l[4] != TOP})
     if stray:
-        errors.append(f"labels outside the top cell, in {stray}")
-
-    xs = {}
-    for name, lp, ix, iy, _ in labels:
-        if name not in wanted:
-            continue
-        x, y = ix * ly.dbu, iy * ly.dbu
-        supply = name in ("VDD", "VSS")
-        want_lbl, want_mtl = ((42, 10), (42, 0)) if supply else ((36, 10), (36, 0))
-        if lp != want_lbl:
-            errors.append(f"{name}: label on {lp[0]}/{lp[1]}, expected {want_lbl[0]}/{want_lbl[1]}")
-        probe = kdb.Box(ix - 2, iy - 2, ix + 2, iy + 2)
-        li = metal[want_mtl]
-        near = kdb.Region(top.begin_shapes_rec_touching(li, probe)) if li is not None else kdb.Region()
-        if not (kdb.Region(probe) - near).is_empty():
-            errors.append(f"{name}: label at ({x:.3f}, {y:.3f}) is not over {want_mtl[0]}/{want_mtl[1]} metal")
-        if supply:
-            if y < bbox.top - TOP_EDGE_UM:
-                errors.append(f"{name}: not on the top edge (y={y:.3f}, top={bbox.top:.3f})")
-        else:
-            if y > bbox.bottom + EDGE_UM:
-                errors.append(f"{name}: not on the bottom edge (y={y:.3f}, bottom={bbox.bottom:.3f})")
-            m = re.fullmatch(r"(D|WEN|Q)\[(\d+)\]", name)
-            if m:
-                xs.setdefault(m.group(1), {})[int(m.group(2))] = x
+        errors.append(f"labels outside the top cell, in {sorted(stray)}")
+    errors += geometry
     for bus, byi in xs.items():
         order = [byi[i] for i in sorted(byi)]
         if any(b <= a for a, b in zip(order, order[1:])):
