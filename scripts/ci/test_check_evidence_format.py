@@ -813,6 +813,35 @@ class FilesTableCoverageTest(unittest.TestCase):
         self.assertEqual(coverage.rows + coverage.rows_exempt, 10)
 
 
+class MarkdownLinkLookupTest(unittest.TestCase):
+    def test_resolves_only_after_direct_lookup_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "present.md").touch()
+            (root / "alias.md").symlink_to("present.md")
+            (root / "dangling.md").symlink_to("gone.md")
+            doc = cef.LoadedDoc(
+                "README.md",
+                "[direct](present.md) [alias](alias.md#section) "
+                "[normalized](missing/../present.md) [dangling](dangling.md)",
+                None,
+            )
+            errors = []
+            with mock.patch.object(cef, "REPO_ROOT", root), mock.patch.object(
+                Path, "resolve", autospec=True, side_effect=Path.resolve
+            ) as resolve:
+                cef.check_markdown_links([doc], errors)
+
+            self.assertEqual(resolve.call_args_list, [
+                mock.call(root / "missing/../present.md"),
+                mock.call(root / "dangling.md"),
+            ])
+            self.assertEqual(errors, [
+                "broken relative link in README.md: target 'dangling.md' "
+                f"does not resolve to an existing file ({root / 'gone.md'})"
+            ])
+
+
 class ScratchRepoFixture(unittest.TestCase):
     """A scratch tree standing in for the repo, with the gate patched onto it.
 

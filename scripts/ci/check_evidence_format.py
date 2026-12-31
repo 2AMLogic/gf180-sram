@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
@@ -419,7 +420,11 @@ def check_markdown_links(docs: Iterable[LoadedDoc], errors: list[str]) -> None:
             target_path = target.split("#", 1)[0]
             if not target_path:
                 continue
-            resolved = (full.parent / target_path).resolve()
+            candidate = full.parent / target_path
+            if os.path.exists(candidate):
+                continue
+            # A missing component before ".." can still resolve to an existing file.
+            resolved = candidate.resolve()
             if not resolved.exists():
                 errors.append(
                     f"broken relative link in {doc.path}: target {target!r} "
