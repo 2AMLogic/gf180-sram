@@ -446,8 +446,8 @@ def _signed(nodes: dict, data: int) -> tuple:
 def grade_path(corner, vals: dict, never: set) -> dict:
     """One corner's read path (#869): the controller crossings and, per read
     and bit, the latch input nodes at `q_clk`; on `LATCH_BITS` also the nodes
-    at `s_en` and at the sample instant, each side's half-VDD crossing after
-    `s_en` and the class the crossings give.
+    at `s_en` and at the sample instant, and each side's half-VDD crossing
+    after `s_en`.
 
     Returns `collected` (every probe of every read present, each control
     crossing inside its own cycle and in the committed order `wl_en` rise,
@@ -496,7 +496,6 @@ def grade_path(corner, vals: dict, never: set) -> dict:
                 "sen": None,
                 "half": None,
                 "end": None,
-                "cls": None,
             }
             bits[b] = row
             if row["at"][low] is None:
@@ -526,8 +525,7 @@ def grade_path(corner, vals: dict, never: set) -> dict:
             if bad or absent:
                 missing += bad + absent
                 continue
-            row["cls"] = _classify(half, low, t["t_qclk"] - t["t_sen"])
-            counts[data][row["cls"]] += 1
+            counts[data][_classify(half, low, t["t_qclk"] - t["t_sen"])] += 1
             end_counts[data][_settled(end, low, vdd)] += 1
             row["sen"] = _signed(sen, data)
     return {
