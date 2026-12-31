@@ -602,7 +602,8 @@ class DeriveTest(unittest.TestCase):
     def test_bit_lines_are_the_nets_with_one_access_device_per_row(self):
         lines, _, _ = derive.bitline_nets_and_devices(extraction())
         self.assertEqual(len(lines), 256)
-        self.assertEqual({len(v) for v in lines.values()}, {64})
+        # (source, drain): the fixture puts even lines on sources, odd on drains
+        self.assertEqual(set(lines.values()), {(64, 0), (0, 64)})
         self.assertNotIn(line(0).replace("bl", "mbl"), lines)
 
     def test_a_short_bit_line_is_refused(self):
