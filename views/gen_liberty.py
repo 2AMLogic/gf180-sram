@@ -491,13 +491,6 @@ def parse_summary(section: str) -> dict[str, dict]:
     return out
 
 
-def has_values(cell: str) -> bool:
-    """Whether a row's status cell (``words`` for a clkq deck, ``sweep`` for an
-    arc deck) carries a measurement rather than the grader's not-collected or
-    duplicate placeholders."""
-    return not cell.startswith(("not collected", "duplicate corner"))
-
-
 def check_collection_counts(
     summary: dict[str, dict],
     deck: str,
@@ -509,7 +502,13 @@ def check_collection_counts(
     """Check a deck's total and measured rows, and its pass count when supplied."""
     entry = summary.get(deck)
     total = len(rows)
-    measured = sum(has_values(row[1]) for row in rows.values())
+    # Column 1 is the words (clkq) or sweep (arc) cell; match by prefix, as the
+    # grader's placeholders carry suffixes. A measured row may still fail.
+    measured = sum(
+        1
+        for row in rows.values()
+        if not row[1].startswith(("not collected", "duplicate corner"))
+    )
     if (
         entry is None
         or entry["total"] != total
