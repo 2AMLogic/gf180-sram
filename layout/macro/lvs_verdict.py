@@ -30,11 +30,14 @@ only.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.check_artifact_manifests import sha256_of  # noqa: E402
 
 EXTRACTION_STARTED = re.compile(r"^klt extract: extract_layout started", re.MULTILINE)
 
@@ -82,7 +85,7 @@ def check(report: dict, progress: str, wanted: str, label: str, gds: str | None,
             raise Fail(f"{label}: `status: match` with {report['error_count']} error(s) ({detail})")
         want_count("nets", None)
         bound = report["environment"]["layout_sha256"]
-        if gds is None or bound != hashlib.sha256(Path(gds).read_bytes()).hexdigest():
+        if gds is None or bound != sha256_of(Path(gds)):
             raise Fail(f"{label}: the report binds layout sha256 {bound}, not {gds}")
         detail += (f", {anchors['pair_count']} net pairs derived in {anchors['rounds']} rounds"
                    f" (+{anchors['skipped_occupied_count']} pinned by name), "

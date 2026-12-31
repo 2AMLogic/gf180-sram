@@ -314,7 +314,7 @@ class TestVerdict(unittest.TestCase):
         return verdict.check(rep, progress, wanted, "label", **kw)
 
     def bound(self, rep: dict) -> dict:
-        rep["environment"]["layout_sha256"] = verdict.hashlib.sha256(
+        rep["environment"]["layout_sha256"] = hashlib.sha256(
             Path(GDS).read_bytes()).hexdigest()
         return rep
 
