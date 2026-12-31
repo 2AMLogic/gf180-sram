@@ -45,6 +45,7 @@ import os
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import cache
 
@@ -144,18 +145,23 @@ class Subckt:
     insts: list = field(default_factory=list)  # (name, nets, subckt)
 
 
-def _logical_lines(path: str):
-    out: list[str] = []
+def _logical_lines(path: str) -> Iterator[str]:
+    """Yield ``path``'s SPICE logical lines, holding only the pending one.
+    Blank and ``*`` lines are dropped without ending a ``+`` continuation."""
+    pending: str | None = None
     with open(path) as fh:
         for raw in fh:
             line = raw.rstrip("\n")
             if not line.strip() or line.lstrip().startswith("*"):
                 continue
-            if line.startswith("+") and out:
-                out[-1] += " " + line[1:].strip()
+            if line.startswith("+") and pending is not None:
+                pending += " " + line[1:].strip()
             else:
-                out.append(line.strip())
-    return out
+                if pending is not None:
+                    yield pending
+                pending = line.strip()
+    if pending is not None:
+        yield pending
 
 
 def parse_spice(path: str) -> dict[str, Subckt]:
