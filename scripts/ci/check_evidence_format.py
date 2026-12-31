@@ -34,6 +34,8 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -522,6 +524,13 @@ def resolve_files_tables(
     set is materialized into one here, once, so any iterable serves
     every token.
 
+    A table's glob tokens share one candidate list (issue #2041), built
+    on the first of them: on POSIX, when the table's directory is
+    literal, only the files under it (trailing slash included, so a
+    sibling such as ``run-a-old/`` is left out) can match. A directory
+    with glob syntax, or a platform whose fnmatch normalizes filenames,
+    keeps the full file list. The matcher still decides every candidate.
+
     ``sections`` is consumed once, so a one-shot iterable serves. A
     caller that also runs the ungated-table warning passes
     ``header_lines``, and each section's header-row line index is added
@@ -537,6 +546,8 @@ def resolve_files_tables(
         if header_lines is not None and section.header_line >= 0:
             header_lines.add(section.header_line)
         prefix = f"{base_dir.rstrip('/')}/{section.dir_name}"
+        narrows = os.path is posixpath and not has_glob_syntax(prefix)
+        candidates = None  # built by the table's first glob token
         for tokens, exempt in section.rows:
             if exempt:
                 rows_exempt += 1
@@ -544,11 +555,16 @@ def resolve_files_tables(
             rows += 1
             for token in tokens:
                 pattern = f"{prefix}/{PLACEHOLDER_RE.sub('*', token)}"
-                resolved = (
-                    any(glob_segment_match(pattern, p) for p in files)
-                    if has_glob_syntax(pattern)
-                    else pattern in files
-                )
+                if has_glob_syntax(pattern):
+                    if candidates is None:
+                        candidates = (
+                            [p for p in files if p.startswith(f"{prefix}/")]
+                            if narrows
+                            else files
+                        )
+                    resolved = any(glob_segment_match(pattern, p) for p in candidates)
+                else:
+                    resolved = pattern in files
                 if not resolved:
                     findings.append((token, pattern))
     return findings, FilesTableCoverage(table_count, rows, rows_exempt)

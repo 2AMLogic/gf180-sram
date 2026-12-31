@@ -22,6 +22,7 @@ import contextlib
 import hashlib
 import inspect
 import io
+import ntpath
 import shutil
 import sys
 import tempfile
@@ -272,6 +273,18 @@ class CountingList(list):
         return super().__iter__()
 
 
+class CountingSet(set):
+    """A set that counts how many times it is iterated."""
+
+    def __init__(self, items=()):
+        super().__init__(items)
+        self.iterations = 0
+
+    def __iter__(self):
+        self.iterations += 1
+        return super().__iter__()
+
+
 class LiteralLookupTest(unittest.TestCase):
     """A literal File-cell token resolves by membership in the tracked set
     (issue #743); only a pattern carrying glob syntax reaches the segment
@@ -433,6 +446,40 @@ class LiteralLookupTest(unittest.TestCase):
                 "sim/deck-parity/run-a/*/stdout.log",
             },
         )
+
+
+    def matched_paths(self):
+        """The candidate paths the segment matcher was handed."""
+        return {call.args[1] for call in self.matcher.call_args_list}
+
+    def test_sibling_directory_cannot_satisfy_a_glob(self):
+        files = {"sim/deck-parity/run-a-old/c01/corner.inc"}
+        self.assertEqual(
+            self.resolve("`<family>/corner.inc`", files=files),
+            [("<family>/corner.inc", "sim/deck-parity/run-a/*/corner.inc")],
+        )
+        self.assertEqual(self.matcher.call_count, 0)
+
+    def test_glob_tokens_share_one_list_of_the_table_directory(self):
+        outside = "sim/deck-parity/run-b/c01/corner.inc"
+        files = CountingSet(self.FILES | {outside})
+        self.assertEqual(
+            self.resolve("`c0[12]/corner.inc`, `<family>/corner.inc`", files=files), []
+        )
+        self.assertEqual(files.iterations, 1)
+        self.assertNotIn(outside, self.matched_paths())
+
+    def test_literal_and_exempt_rows_need_no_scan(self):
+        files = CountingSet(self.FILES)
+        self.resolve("`batch-set-envelope.json`", files=files)
+        self.resolve("`<family>/stdout.log`", "(none committed)", files=files)
+        self.assertEqual(files.iterations, 0)
+
+    def test_filename_normalizing_platform_matches_the_full_list(self):
+        outside = "sim/deck-parity/run-b/c01/corner.inc"
+        with mock.patch.object(cef.os, "path", ntpath):
+            self.resolve("`<family>/stdout.log`", files=self.FILES | {outside})
+        self.assertIn(outside, self.matched_paths())
 
 
 class RealReceiptsTest(unittest.TestCase):
