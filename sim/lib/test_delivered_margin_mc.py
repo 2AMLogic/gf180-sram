@@ -208,7 +208,7 @@ class Evidence(unittest.TestCase):
             builds.append(kwargs.get("as_decimal", False))
             return index(corner, **kwargs)
 
-        # Both bindings: the reducer and grader use wm's, ops_words uses klt_bench's.
+        # Count both the margin grader's indices and any built for Q readback.
         with patch.object(wm, "measurement_values", counted), patch.object(klt_bench, "measurement_values", counted):
             good, missing = self.read()["draws"]
         # One float index and one decimal index for the single credited draw.

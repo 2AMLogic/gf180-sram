@@ -52,7 +52,7 @@ from pathlib import Path
 
 import writepulse as wp
 from deck_adapter import SPICEINIT_TEXT
-from klt_bench import grade_ops_words, measurement_values, ops_words
+from klt_bench import grade_ops_corner, measurement_values
 from smoke import OPS
 
 HERE, TB_DIR, REQ_DIR = wp.HERE, wp.TB_DIR, wp.REQ_DIR
@@ -367,7 +367,7 @@ def grade(
     if windows is None:
         windows = timing(high, low)["windows"]
     res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in CASES}
-    readback = grade_ops_words(ops_words(corner, OPS, float_values))["status"]
+    readback = grade_ops_corner(corner, OPS, vals=float_values)["status"]
     states = [readback] + [c["status"] for c in res.values()]
     status = FAIL if FAIL in states else OPEN if any(s != PASS for s in states) else PASS
     why = "; ".join(f"op {k}: {c['why']}" for k, c in res.items() if c["why"])

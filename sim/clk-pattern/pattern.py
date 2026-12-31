@@ -58,11 +58,10 @@ the macro-smoke baseline (pinned by `sim/lib/test_clk_pattern.py`).
 `smoke.render_body()` writes the harness cards (#837), including the clock
 pulse for each scheduled rise.
 
-`check-klt` grades with the shared OPS walker (`klt_bench.ops_words`, rolled
-up by `grade_ops_words`, over the one probe index the widths are read from):
-a corner passes only if every sampled word matches and no bit is undefined; a
-corner `klt sim` did not measure is OPEN, never FAIL. On a pair variant the
-wordline pulse is graded too. A report repeating a corner_id is refused, as in
+`check-klt` calls `klt_bench.grade_ops_corner` with the same probe index it
+uses for the widths. A corner passes only if every sampled word matches and
+no bit is undefined. A corner `klt sim` did not measure is OPEN. Pair variants
+also grade the wordline pulse. A report repeating a corner_id is refused, as in
 `pulse.py` (#839). `fold-pairs` prints, per corner, the pair the load's
 min-clock-pulse record states and the verdict and `wl_en` widths of the
 variant that pair names.
@@ -84,11 +83,10 @@ from klt_bench import (  # noqa: E402
     base_request,
     corner_units,
     corners_block,
-    grade_ops_words,
+    grade_ops_corner,
     matrix_keys,
     measurement_values,
     ops_q_probes,
-    ops_words,
     print_variant_verdicts,
     refuse_repeated_corners,
     report_label,
@@ -424,7 +422,7 @@ def grade_corners(tag: str, load: str, rep: dict) -> dict:
     verdicts = {}
     for c in corners:
         vals = measurement_values(c)
-        v = grade_ops_words(ops_words(c, ops, vals))
+        v = grade_ops_corner(c, ops, vals=vals)
         v["klt_status"] = c.get("status", "?")
         # `wl_en` widths and `CLK`-to-`wl_en` delays in ns, None if unavailable
         v["wl"] = {k: None if x is None else x * 1e9 for k, x in vals.items() if k.startswith(("wlen_", "clk_to_wlen_"))}

@@ -65,10 +65,9 @@ That sum is a function of the rows on their own (#890). The grader held the
 rows for its `--words` lines and coverage counts, then called
 `grade_ops_corner` for the verdict printed beside them -- a second walk of
 every probe (6,048 bit reads per 27-corner report) for rows it already had.
-`grade_ops_words` is the four-field rollup by itself: `grade_ops_corner` is
-`ops_words` then that, the entry point for a grader with no use for the rows
-(`pulse.py`, `timing.py`), and a grader that holds them calls it directly, so
-what it prints and what it grades are one reading of the corner.
+`grade_ops_corner` streams the sampled rows into the four-field rollup,
+`grade_ops_words`. A grader that needs the rows for diagnostics gets the
+list from `ops_words` and passes it to the same rollup.
 
 The mask that exclusion is made with is handed out with the rows (#895). The
 layout-load grader (`bl_load.py`) tallied its sampled bits and its wrong bits
@@ -118,7 +117,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     pwl(bps, trise)                                 # one 0..1 stimulus's PWL(...) value
     level(v, vdd)                                   # one measured sample's rail level
     read_word(bit_values, vdd)                      # one 32-bit word + counts
-    grade_ops_corner(corner, ops)                   # one corner's OPS verdict
+    grade_ops_corner(corner, ops, vals=None)        # one corner's OPS verdict
     word_row(vals, i, expected, vdd)                # one sampled word's row
     ops_words(corner, ops)                          # that verdict's per-word rows
     grade_ops_words(words)                          # those rows, rolled up
@@ -362,6 +361,14 @@ def word_row(vals: dict, i: int, expected: int, vdd: float) -> dict:
     }
 
 
+def _iter_ops_words(corner, ops, vals):
+    vdd = float(corner["supply_v"]["vvdd"])
+    if vals is None:
+        vals = measurement_values(corner)
+    for i, expected in sampled_ops(ops):
+        yield word_row(vals, i, expected, vdd)
+
+
 def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
     """The per-word rows `grade_ops_corner` is the rollup of (#843): one per
     sampled OPS row (`ops[i][6]` not None), in OPS order, each read against
@@ -379,10 +386,7 @@ def ops_words(corner, ops, vals: dict | None = None) -> list[dict]:
     direction (bl_load.py) leaves the same bits out by the same mask. A
     corner with no measurements still yields a row per sampled OPS row, every
     bit unmeasured."""
-    vdd = float(corner["supply_v"]["vvdd"])
-    if vals is None:
-        vals = measurement_values(corner)
-    return [word_row(vals, i, expected, vdd) for i, expected in sampled_ops(ops)]
+    return list(_iter_ops_words(corner, ops, vals))
 
 
 def grade_ops_words(words) -> dict:
@@ -411,20 +415,19 @@ def grade_ops_words(words) -> dict:
     }
 
 
-def grade_ops_corner(corner, ops) -> dict:
+def grade_ops_corner(corner, ops, *, vals: dict | None = None) -> dict:
     """Grade one report corner against a bench's OPS table: the per-corner
     loop over the sampled Q words (#521). `ops` is smoke.py's row shape --
     `ops[i][6]` is the word Q must read after cycle i, or None for a cycle Q
     is not sampled in -- and the corner's probes are the `q{b}_op{i}`
     measurements `q_probes` emits, read against that corner's own VDD.
+    Pass `vals` to reuse the corner's existing `measurement_values` index.
 
     Returns `status`, `words_bad`, `unmeasured_bits` and `undefined_bits`.
     A word is bad if any measured bit is undefined or differs from the
     expected bit. The status is OPEN if any sampled bit is unmeasured, else
-    FAIL if any word is bad, else PASS. A corner with no measurements is
-    OPEN. `ops_words` over this corner once, rolled up by `grade_ops_words`;
-    the entry point for a grader that has no use for the rows themselves."""
-    return grade_ops_words(ops_words(corner, ops))
+    FAIL if any word is bad, else PASS."""
+    return grade_ops_words(_iter_ops_words(corner, ops, vals))
 
 
 # The decimals of the supply axis: the matrix's own resolution (`3.30`), so a

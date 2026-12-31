@@ -47,11 +47,10 @@ from klt_bench import (  # noqa: E402
     base_request,
     corner_key,
     corner_units,
-    grade_ops_words,
+    grade_ops_corner,
     matrix_keys,
     measurement_values,
     ops_q_probes,
-    ops_words,
     refuse_repeated_corners,
     report_label,
 )
@@ -297,7 +296,7 @@ def grade(corner: dict, high: float, low: float, *, windows: tuple | None = None
     klt_status = corner.get("status", "?")
     if klt_status == "pass":
         values = measurement_values(corner)
-        status = grade_ops_words(ops_words(corner, OPS, values))["status"]
+        status = grade_ops_corner(corner, OPS, vals=values)["status"]
     else:
         status = OPEN
         values = {}
