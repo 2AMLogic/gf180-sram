@@ -118,9 +118,13 @@ class Campaign(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = (Path(tmp) / n for n in ("a", "b"))
             for out in (a, b):
-                with patch.object(wp, "offered", wraps=wp.offered) as offered:
+                with (
+                    patch.object(wp, "offered", wraps=wp.offered) as offered,
+                    patch.object(wm, "split_cell", wraps=wm.split_cell) as split_cell,
+                ):
                     stems = mc.stage(out, [(LABEL, CLOCK), (LABEL, "high")], (3, 2, 1), SEED)
                     offered.assert_called_once_with()
+                    split_cell.assert_called_once_with()
                 expected = [mc.request_stem(LABEL, clock, kind) for clock in (CLOCK, "high") for kind in mc.KINDS]
                 self.assertEqual(stems, expected)
                 for name in stems:
@@ -397,11 +401,12 @@ class NominalEvidence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             stage = root / "stage"
-            mc.stage(stage, [(LABEL, CLOCK)], (2, 2, 2), SEED)
+            labels = (LABEL, "ss/3.300V/125C")
+            mc.stage(stage, [(label, "high") for label in labels], (2, 2, 2), SEED)
             manifest = stage / "campaign.json"
             plan = json.loads(manifest.read_text())
             path = root / "nominal.json"
-            path.write_text(json.dumps(nominal_report("h10_l06")))
+            path.write_text(json.dumps(nominal_report("h08_l10", labels)))
             with patch.object(check, "expected_samples", return_value=[{"sample_index": 0}, {"sample_index": 1}]):
                 manifest.write_text(json.dumps(plan | {"points": []}))
                 with self.assertRaisesRegex(ValueError, "no points"):
@@ -412,16 +417,24 @@ class NominalEvidence(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "extra.json"):
                     check.reduce_campaign(stage, root / "reports", [path])
                 extra.unlink()
-                with patch.object(wp, "offered", wraps=wp.offered) as offered:
+                with (
+                    patch.object(wp, "offered", wraps=wp.offered) as offered,
+                    patch.object(wm, "split_cell", wraps=wm.split_cell) as split_cell,
+                ):
                     draws, _ = check.reduce_campaign(stage, root / "reports", [path])
                     offered.assert_called_once_with()
+                    split_cell.assert_called_once_with()
                 self.assertEqual(draws["campaign"]["selection"], "explicit")
                 request = next((stage / "requests").glob("*.json"))
                 tampered = json.loads(request.read_text())
-                tampered["monte_carlo"]["seed"] += 1
-                request.write_text(json.dumps(tampered))
-                with self.assertRaisesRegex(ValueError, "staged request differs"):
-                    check.reduce_campaign(stage, root / "reports", [path])
+                spec = tampered["monte_carlo"]
+                for fields, key in ((spec, "seed"), (spec["injected"][0], "relative_sigma")):
+                    original = fields[key]
+                    fields[key] = original + 1
+                    request.write_text(json.dumps(tampered))
+                    with self.subTest(field=key), self.assertRaisesRegex(ValueError, "staged request differs"):
+                        check.reduce_campaign(stage, root / "reports", [path])
+                    fields[key] = original
                 request.unlink()
                 with self.assertRaisesRegex(ValueError, "missing"):
                     check.reduce_campaign(stage, root / "reports", [path])
