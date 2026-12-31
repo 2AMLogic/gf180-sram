@@ -185,7 +185,9 @@ class TestFailsClosed(unittest.TestCase):
     def test_zero_charge_is_fail(self):
         rep = full_report()
         rep["corners"][0] = corner("ff", 2.97, -40, q_read=0.0)
-        self.assertEqual(grade(rep)[0], 1)
+        code, lines = grade(rep)
+        self.assertEqual(code, 1)
+        self.assertIn("(q_read=-0C non-physical)", line_for(lines, "ff/2.970V/-40C"))
 
     def test_nonfinite_charge_is_fail(self):
         for name, raw, signed in (("q_read", "-inf", "inf"), ("q_write", "nan", "nan")):
