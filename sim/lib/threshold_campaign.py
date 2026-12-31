@@ -268,18 +268,19 @@ def build_request(
 
 
 def outcome_from_log(log, key):
-    """`(outcome, error)` for one unit's captured text: True/False from
-    `RESULT: <key> = 1|0`, else `None` and the reason. A RESULT-ERROR, a
-    malformed value or any other key-less log is an error, never a
-    tie-break."""
+    """`(outcome, error, infra_failure)` for one unit's captured text:
+    True/False from `RESULT: <key> = 1|0`, else `None` and the reason. A
+    RESULT-ERROR, a malformed value or any other key-less log is an error,
+    never a tie-break. `infra_failure` is True only for a missing, repeated or
+    malformed decision; a RESULT-ERROR is an excluded draw, not one."""
     results = da.RESULT_RE.findall(log)
     errors = da.RESULT_ERROR_RE.findall(log)
     if errors:
-        return None, "; ".join(e.strip() for e in errors)
+        return None, "; ".join(e.strip() for e in errors), False
     values = [v for k, v in results if k == key]
     if len(values) != 1 or values[0] not in ("0", "1", "0.0", "1.0"):
-        return None, f"expected one RESULT: {key} = 0|1 line, got {values or 'none'}"
-    return values[0] in ("1", "1.0"), None
+        return None, f"expected one RESULT: {key} = 0|1 line, got {values or 'none'}", True
+    return values[0] in ("1", "1.0"), None, False
 
 
 def _as_requested(data):
@@ -514,12 +515,12 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
             else:
                 pdks.add(pdk)
                 log = da._read_log(stream_paths)
-                draw["outcome"], draw["error"] = outcome_from_log(log, key)
+                draw["outcome"], draw["error"], infra_failure = outcome_from_log(log, key)
                 if evidence is not None:
                     evidence[m["id"]] = UnitEvidence(
                         log, corner_inc.sha256, corner_inc.canonical_sha256, draw["outcome"], draw["error"]
                     )
-                if draw["error"] and draw["error"].startswith("expected one RESULT"):
+                if infra_failure:
                     infra.append({"id": m["id"], "reason": draw["error"]})
         by_kind = levels_by_corner.setdefault(m["corner_id"], {})
         by_index = by_kind.setdefault(m["kind"], {})
