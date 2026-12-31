@@ -91,7 +91,6 @@ from klt_bench import (  # noqa: E402
     ops_q_probes,
     ops_words,
     print_variant_verdicts,
-    pwl,
     refuse_repeated_corners,
     report_label,
     sampled_ops,
@@ -105,7 +104,7 @@ from record_markdown import (  # noqa: E402
 from pulse import CLK_HIGH_GRID, CLK_LOW_GRID, DUT_INCLUDE  # noqa: E402
 from pulse import LOADS, PreparedLoad, load_banner_and_standin, parse_variant, variant_tag  # noqa: E402
 from pulse import parse_report as parse_variant_report  # noqa: E402
-from smoke import FIRST_EDGE, M32, OPS, TRISE, op_bits, render_body  # noqa: E402
+from smoke import FIRST_EDGE, M32, OPS, op_stimulus, render_body  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -328,7 +327,7 @@ def body(
         "* SETUP = min(6, low - 1), SAMPLE = min(high, 10) - 1 (ns).",
     ]
     changes = [0.0] + [r - s if r is not None else 0.0 for r, s in zip(tm["rises"][1:], tm["setups"][1:])]
-    stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(ops).items()}
+    stimulus = op_stimulus(ops, changes)
     pulses = ((rise, high) for rise, (high, _) in zip(tm["rises"], sched) if high is not None)
     return render_body(banner, stimulus, pulses, dut_include=DUT_INCLUDE, ops=ops, tail=TAIL, standin=standin)
 
