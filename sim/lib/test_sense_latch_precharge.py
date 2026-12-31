@@ -690,6 +690,12 @@ class TestGraderFailsClosed(unittest.TestCase):
         self.check(leg_report("baseline", **{"q_read": None}), leg_report("inverted"), 2,
                    "unmeasured: q_read")
 
+    def test_nominal_row_with_all_gates_unmeasured_still_reports_pair_deltas(self):
+        base = leg_report("baseline", eqn_idle_40n=None, eqn_idle_174n=None, eqn_sen_rdA7=None)
+        self.check(base, leg_report("inverted"), 2,
+                   "RESULT: baseline eqn_v idle_40n=unmeasured idle_174n=unmeasured sen_rdA7=unmeasured",
+                   "RESULT: pair d_sen_v inverted-baseline b0_rdA7=+0.0000")
+
     def test_nonfinite_gate_differential_and_crossing_are_unmeasured(self):
         base = leg_report("baseline", eqn_idle_40n="inf", bl_b0_sen_rdA7="-inf", t_sen_rd3C="nan")
         result = pol.grade_leg("baseline", base)
