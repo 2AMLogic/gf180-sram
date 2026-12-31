@@ -13,6 +13,187 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-31
 
+- **PR #2154**: Derive macro bus stubs from I/O slice placements
+- **PR #2159**: Carry reference layer indices through the macro half-array comparison
+- **PR #2169**: Unify Liberty deck grading and preserve omission order
+- **PR #2157**: Check required Liberty tables with one grouped lookup
+- **PR #2175**: refactor: check Monte Carlo IDs against the publication paths
+- **PR #2152**: Use one set of crossing probes for deck requests and voltage admission
+- **PR #2181**: Use the graded GDS path and checker filenames in route records
+- **PR #2155**: Read Monte Carlo campaign claims and labels from the shared family tables
+- **PR #2179**: Compare sense-amp arm identities directly before archiving
+- **PR #2170**: Grade pin-capacitance windows directly
+- **PR #2163**: Collect unreached crossing statuses in the scalar measurement reader
+- **PR #2158**: Drop the unpassed --repo-root option from farcell build, reduce and mint
+- **PR #2153**: sim: use ratified corner axes in threshold replay commands
+- **PR #2167**: Call the pinned grader directly in the signoff freshness check
+- **PR #2156**: Render signoff rows without staging their raw values
+- **PR #2150**: Return report text from the Monte Carlo yield runner
+- **PR #2114**: Use the shared readback verdict in the layout-load Markdown table
+- **PR #2103**: Reuse the corner matrix across macro timing reports
+- **PR #2117**: Derive macro timing glitch and ambiguity counts from their diagnostics
+- **PR #2118**: Build each drawn LEF region from its GDS layer indices
+- **PR #2108**: Look up quoted Liberty record corners directly
+- **PR #2106**: Tally layout-load smoke wrong bits only when printing the summary
+- **PR #2107**: Group consecutive gate straps directly in the periphery strip placer
+- **PR #2130**: Drop the unused per-read settled class from macro smoke grading
+- **PR #2115**: Pass captured sweep text to the shared CLK pulse parser
+- **PR #2119**: Share wordline DUT port insertion between the two generators
+- **PR #2138**: refactor: derive macro schematic ports from the ratified pin list
+- **PR #2112**: Keep LEF numeric count checks only for RECT and ORIGIN
+- **PR #2122**: Share sense-amp load sweep draw settings
+- **PR #2123**: Invoke the routed run-record writer directly from its test
+- **PR #2133**: Retain only status and minimum width in fold-pairs
+- **PR #2127**: refactor: use one source lookup for CLK-to-Q delays and slews
+- **PR #2104**: Keep only the three gate voltages in the sense-latch formatter payload
+- **PR #2121**: layout(macro): round fixed row-path risers once, outside the offset sweep
+- **PR #2113**: Record common CLK pair verdicts during Liberty row parsing
+- **PR #2109**: refactor(periphery): use the router grid width for strip placement
+- **PR #2111**: Validate artifact manifest names by path component
+- **PR #2101**: Split passing widths at the last failed grid point
+- **PR #2105**: Find unattested testbenches directly from tracked paths
+- **PR #2102**: Derive grade_deck dispatch from Deck.name
+- **PR #2059**: Limit receipt glob matching to the table's literal directory
+- **PR #2067**: Reuse write-pulse grading windows by clock pair
+- **PR #2073**: perf: parse each periphery netlist once per block build
+- **PR #2068**: Cache periphery A* distances by grid coordinate
+- **PR #2066**: Draw the generated array half directly in the macro layout
+- **PR #2056**: Use a scoped Layout patch in the LEF layer-enumeration test
+- **PR #2079**: Check LEF supply antenna statements before grouping signal values
+- **PR #2071**: Share the KLayout pin for native macro and array reports
+- **PR #2080**: Keep macro timing follow-ups pointed at the generated deck
+- **PR #2081**: Pair LEF polygon coordinates in one pass
+- **PR #2060**: refactor(layout): reuse block placement transforms for supply straps
+- **PR #2075**: Resolve Markdown link paths only after a failed direct lookup
+- **PR #2078**: Forward Liberty record overrides by name from the shared role list
+- **PR #2069**: perf: reuse verified corner include digests in sense-amp collection
+- **PR #2054**: Scrub layout report paths without copying the JSON tree
+- **PR #2063**: Read the observer circuit once for Monte Carlo replay and verification
+- **PR #2055**: Render routing flops from the validated macro ports
+- **PR #2061**: refactor: simplify path checks in the raw evidence classifier
+- **PR #2058**: Use matrix_key_ids directly in macro timing test fixtures
+- **PR #2057**: Choose Liberty pin capacitance before formatting the rise and fall values
+- **PR #2026**: Write PEX write-margin unit output straight to artifact staging
+- **PR #2029**: Share the live arm reader for sense-amp load sweeps
+- **PR #2036**: Return data rows from the characterization report table reader
+- **PR #2016**: Skip route snapshot hashes when the run record is disabled
+- **PR #2018**: Derive minimum-clock-pulse output names from the KLT request
+- **PR #2035**: Reuse SPICE include digests across Monte Carlo populations
+- **PR #2030**: perf(sim): use bisect for SNM interpolation
+- **PR #2032**: perf(sim): validate reducer stream paths once per unit
+- **PR #2037**: Merge and translate LEF verification regions in place
+- **PR #2031**: Reuse the signoff renderer in corner-record tests
+- **PR #2020**: Reuse layer handles when emitting periphery cells
+- **PR #2025**: Read Liberty bus widths from the ratified port declarations
+- **PR #2028**: Share the truncated Q series coverage check between macro delay and slew graders
+- **PR #2024**: Use the ordered matrix index to merge layout-load smoke corners
+- **PR #2015**: Use one staged path rule for artifact names in upload checks and summaries
+- **PR #2017**: Remove the unused --block option from the control layout generator
+- **PR #2019**: refactor: yield signoff evidence paths in manifest order
+- **PR #1992**: Prepare nominal write-margin inputs once per sweep
+- **PR #1996**: Read wrapper identity from the route summary in check_report
+- **PR #1982**: Keep Liberty pulse minima as integers through CLK pair selection
+- **PR #1994**: Render the routing wrapper from the ratified macro port shapes
+- **PR #1988**: Drive macro bottom-channel tracks from source coordinates
+- **PR #1998**: Read the corner-record testbench once when both paths match
+- **PR #1985**: Read signoff pins directly in the offline gate
+- **PR #1983**: Render the Monte Carlo transport note from the saved draw count
+- **PR #1989**: refactor: use the selected solo pins in capacitance comparisons
+- **PR #1980**: Read the pinned sense-latch netlist only when generating testbenches
+- **PR #1984**: Give setup and hold record columns one definition
+- **PR #1987**: Keep fill-area layer numbers numeric until report rendering
+- **PR #1981**: Share the byte comparison for regenerated socket and array LEF files
+- **Issue #2141** (closed): Locate D, WEN, and Q stubs from I/O slice transforms
+- **Issue #2126** (closed): Carry reference layer indices through the macro half-array comparison
+- **Issue #2125** (closed): Remove the reasons sentinel from Liberty deck grading
+- **Issue #2139** (closed): Check required Liberty timing tables from one grouped lookup
+- **Issue #2149** (closed): Reuse publication paths in the Monte Carlo mint collision check
+- **Issue #2144** (closed): Use one set of crossing probes for deck requests and voltage admission
+- **Issue #2145** (closed): Use the checker filenames and graded GDS in the route record writer
+- **Issue #2132** (closed): Read Monte Carlo campaign claims and labels from the shared family tables
+- **Issue #2136** (closed): Compare sense-amp arm identities directly before archiving
+- **Issue #2129** (closed): Iterate measurement windows directly in pincap.grade_corner
+- **Issue #2137** (closed): Collect unreached crossing statuses in the scalar measurement reader
+- **Issue #2135** (closed): Drop the unpassed --repo-root option from farcell build, reduce and mint
+- **Issue #2147** (closed): Use ratified corner axes in threshold replay commands
+- **Issue #2120** (closed): Call the pinned grader directly in the signoff freshness check
+- **Issue #2128** (closed): Render signoff rows without staging their raw values
+- **Issue #2142** (closed): Return report text from the Monte Carlo yield runner
+- **Issue #2094** (closed): Use the shared readback verdict in the layout-load Markdown table
+- **Issue #2093** (closed): Join macro timing reports directly to one corner matrix
+- **Issue #2089** (closed): Derive macro timing glitch and ambiguity counts from their diagnostics
+- **Issue #2095** (closed): Build each drawn LEF check region directly from its GDS layer indices
+- **Issue #2074** (closed): Look up quoted Liberty record corners directly
+- **Issue #2086** (closed): Tally layout-load smoke wrong bits only when printing the summary
+- **Issue #2070** (closed): Group consecutive gate straps directly in the periphery strip placer
+- **Issue #2096** (closed): Drop the unused per-read settled class from macro smoke grading
+- **Issue #2064** (closed): Pass the captured sweep text to the shared CLK pulse parser
+- **Issue #2065** (closed): Share wordline DUT port insertion between the two generators
+- **Issue #2088** (closed): Use the ratified pin list for macro schematic port declarations
+- **Issue #2062** (closed): Keep LEF numeric count checks only for RECT and ORIGIN
+- **Issue #2098** (closed): Use one draw configuration for sense-amp sweep staging and validation
+- **Issue #2072** (closed): Invoke the routed run-record writer directly from its test
+- **Issue #2090** (closed): Reduce fold-pairs reports to status and minimum wl_en
+- **Issue #2076** (closed): Use one source lookup for CLK-to-Q delays and slews
+- **Issue #2087** (closed): Keep only the three gate voltages in the sense-latch formatter payload
+- **Issue #2077** (closed): Hoist fixed row-path risers out of the offset sweep
+- **Issue #2084** (closed): Record common CLK pair verdicts during Liberty row parsing
+- **Issue #2099** (closed): Use the router grid width for periphery strip placement
+- **Issue #2085** (closed): Use path components to validate artifact manifest names
+- **Issue #2091** (closed): Split passing widths at the last failed grid point
+- **Issue #2100** (closed): Find unattested testbenches directly from tracked paths
+- **Issue #2083** (closed): Derive grade_deck dispatch from Deck.name
+- **Issue #2041** (closed): Limit receipt glob matching to the table’s literal directory
+- **Issue #2047** (closed): Reuse write-pulse grading windows by clock pair
+- **Issue #2048** (closed): Read each column and control SPICE netlist once per build
+- **Issue #2049** (closed): Reuse the A* distance bound across metal layers
+- **Issue #2053** (closed): Draw the generated array half directly in the macro layout
+- **Issue #2033** (closed): Use the scoped Layout patch in the LEF layer-enumeration test
+- **Issue #2045** (closed): Check LEF supply antenna statements before grouping signal values
+- **Issue #2040** (closed): Share the pinned KLayout engine across layout report stages
+- **Issue #2043** (closed): Keep macro timing recollection pointed at the generated deck
+- **Issue #2052** (closed): Pair LEF polygon coordinates in one pass
+- **Issue #2044** (closed): Reuse macro placement transforms when wiring supply straps
+- **Issue #2034** (closed): Resolve Markdown link paths only when direct lookup fails
+- **Issue #2038** (closed): Forward Liberty record overrides by name from the shared role list
+- **Issue #2051** (closed): Reuse corner include digests in sense-amp collection
+- **Issue #2023** (closed): Scrub layout report paths without copying the JSON tree
+- **Issue #2050** (closed): Read the observer circuit once for Monte Carlo replay and verification
+- **Issue #2039** (closed): Render routing flops from the validated macro ports
+- **Issue #2042** (closed): Simplify path checks in the raw evidence classifier
+- **Issue #2021** (closed): Use matrix_key_ids directly in macro timing test fixtures
+- **Issue #2022** (closed): Choose Liberty pin capacitance before formatting the rise and fall values
+- **Issue #2000** (closed): Write PEX write-margin unit output straight to artifact staging
+- **Issue #2001** (closed): Use one live arm reader for sense-amp load-sweep read and collect
+- **Issue #2007** (closed): Return data rows directly from the characterization report table reader
+- **Issue #1991** (closed): Skip snapshot hashing when the route run record is disabled
+- **Issue #2003** (closed): Derive minimum-clock-pulse output names from the KLT request
+- **Issue #2002** (closed): Reuse SPICE include digests across Monte Carlo populations
+- **Issue #2011** (closed): Use standard-library bisect for SNM interpolation
+- **Issue #2013** (closed): Reuse validated stream paths in threshold and far-cell reducers
+- **Issue #2009** (closed): Merge and translate LEF verification regions in place
+- **Issue #2012** (closed): Remove repeated render_signoff_table imports and path inserts from corner-record tests
+- **Issue #2005** (closed): Reuse layer handles when emitting periphery cells
+- **Issue #2010** (closed): Read Liberty bus widths from the ratified port declarations
+- **Issue #2008** (closed): Share the truncated Q series coverage check between macro delay and slew graders
+- **Issue #2014** (closed): Use the ordered matrix index to merge layout-load smoke corners
+- **Issue #2006** (closed): Use one staged path rule for artifact names in upload checks and summaries
+- **Issue #1990** (closed): Remove the uncalled --block selector from the control-block layout generator
+- **Issue #1997** (closed): Yield signoff evidence paths directly to the freshness check
+- **Issue #1842** (closed): Retire sampling_points and check batch-only selection through write-margin staging
+- **Issue #1978** (closed): Prepare the write-margin layout load and observer cell once per sweep
+- **Issue #1976** (closed): Read wrapper identity from the route summary in check_report
+- **Issue #1966** (closed): Keep Liberty pulse minima as integers through CLK pair selection
+- **Issue #1977** (closed): Render routing wrapper buses from the ratified port shapes
+- **Issue #1963** (closed): Drive macro bottom-channel tracks from the source-coordinate map
+- **Issue #1979** (closed): Read the corner-record testbench once when both paths match
+- **Issue #1973** (closed): Read signoff pin wrappers directly in the offline check
+- **Issue #1961** (closed): Render the Monte Carlo transport note from the saved draw list
+- **Issue #1974** (closed): Use the selected solo-control pins in capacitance comparison records
+- **Issue #1970** (closed): Read the pinned sense-latch netlist only when generating testbenches
+- **Issue #1969** (closed): Give setup and hold record columns one definition
+- **Issue #1975** (closed): Keep fill-area layer numbers numeric until report rendering
+- **Issue #1968** (closed): Share the byte comparison for regenerated socket and array LEF files
 - **Issue #1936** (closed): Store each clock-pulse variant’s verdicts once before folding
 - **PR #1952**: sim/min-clock-pulse: store each variant's verdicts once before folding
 - **Issue #1938** (closed): Reuse the antenna probe selection for individual pin checks
@@ -830,6 +1011,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **Issue #1128** (closed): Use one CLK sweep snapshot for widths and load attribution
 - **Issue #1127** (closed): Parse each delivered Liberty view once for timing and capacitance checks
 - **Issue #1126** (closed): Derive the idle clock-pattern schedule from its cycle table
+
 ### 2026-12-29
 
 - **PR #1124**: docs: Guide document maintenance update
@@ -1643,4 +1825,3 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **Issue #299** (closed): Dedupe FastRouter._search: ~50-line copy of the column A* router differing only in heuristic
 - **PR #273**: chore(pdk): default remaining scripts to ~/.ciel and add dated re-pin entries
 - **Issue #173** (closed): Re-pin open_pdks to f6eeac7 (ciel) — fleet retires volare c6d73a3
-
