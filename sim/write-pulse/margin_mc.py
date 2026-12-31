@@ -23,10 +23,12 @@ SIGMAS = {"nfet_03v3": {"vth": 0.007148, "k": 0.007008},
 KINDS = ("mm", "ctrl", "nc")
 
 
-def devices():
+def devices(lines=None):
     """Use the connectivity, dimensions, and instance names of the split-gate observer."""
+    if lines is None:
+        lines = wm.split_cell()
     cards = []
-    for line in wm.split_cell():
+    for line in lines:
         if line.startswith("X"):
             fields = line.split()
             name, model = fields[0], fields[5]
@@ -38,11 +40,15 @@ def devices():
     return cards
 
 
-def injections():
+def draw_instance(name):
+    return "xdraw" + name.lower().removeprefix("xm")
+
+
+def injections(cards):
     """Logical device names are distinct from every element of the nominal DUT."""
-    return [{"instance": "xdraw" + name.lower().removeprefix("xm"), "parameter": parameter,
+    return [{"instance": draw_instance(name), "parameter": parameter,
              "relative_sigma": sigma, "distribution": "gaussian"}
-            for name, model in devices() for parameter, sigma in SIGMAS[model].items()]
+            for name, model in cards for parameter, sigma in SIGMAS[model].items()]
 
 
 def coefficient_probe(injection):
@@ -82,9 +88,11 @@ def overlay(model_path: Path) -> str:
     for model in SIGMAS:
         lines.extend(["", wrapper(model, model_text)])
 
-    cell = "\n".join(wm.split_cell()).replace(wm.SPLIT, CELL)
-    for name, model in devices():
-        device = "xdraw" + name.lower().removeprefix("xm")
+    cell_lines = wm.split_cell()
+    cards = devices(cell_lines)
+    cell = "\n".join(cell_lines).replace(wm.SPLIT, CELL)
+    for name, model in cards:
+        device = draw_instance(name)
         cell, changed = re.subn(rf"^{name} (.+?) {model} ", rf"{device} \1 wm_{model} "
                                  f"coeff_vth='mc_inj_{device}_vth_delta' "
                                  f"coeff_k='mc_inj_{device}_k_delta' ", cell, flags=re.MULTILINE)
@@ -96,7 +104,7 @@ def overlay(model_path: Path) -> str:
                   f"Xcell bl blb wl wlb vdd vss {CELL}",
                   "Bs state vss V='(v(xcell.q)-v(xcell.qb))/v(vdd)'",
                   ".ends wm_trial", "Bmc_enabled mc_enabled 0 V='wmwrite'"])
-    for injection in injections():
+    for injection in injections(cards):
         probe = coefficient_probe(injection)
         lines.append(f"B{probe} {probe} 0 V='{probe}'")
     for case in wm.cases():
@@ -136,7 +144,7 @@ def make_request(label, clock, pair, kind, count, seed, bench_dir):
             measure["spice"] = measure["spice"].replace("FIND v(s", "FIND v(mcs")
     req["measurements"].append({"name": "write_enabled", "unit": "1",
                                 "spice": ".meas tran write_enabled FIND v(mc_enabled) AT=1n"})
-    injected = injections()
+    injected = injections(devices())
     for item in injected:
         probe = coefficient_probe(item)
         req["measurements"].append({"name": probe, "unit": "1", "spice": f".meas tran {probe} FIND v({probe}) AT=1n"})

@@ -632,7 +632,9 @@ class PinnedModel(unittest.TestCase):
         model = root / "gf180mcuD/libs.tech/ngspice/sm141064.spice"
         if not (shutil.which("ngspice") and model.is_file()):
             self.skipTest("single-point model check needs ngspice and the pinned gf180mcuD PDK")
-        overlay = mc.overlay(model)
+        with patch.object(wm, "split_cell", wraps=wm.split_cell) as split_cell:
+            overlay = mc.overlay(model)
+            split_cell.assert_called_once_with()
         self.assertEqual(overlay, (wm.TB_DIR / mc.OVERLAY).read_text())
         lines = ["* Fixed (nonrandom) instance parameter check", f".lib '{model.with_suffix('.ngspice')}' ss",
                  ".temp 125", ".param sw_stat_global=0 sw_stat_mismatch=0 mc_skew=3 res_mc_skew=3 cap_mc_skew=3 fnoicor=0"]
