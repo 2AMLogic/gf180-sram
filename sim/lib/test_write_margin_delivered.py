@@ -802,6 +802,15 @@ class ReportRules(unittest.TestCase):
         bodies = [wm.TB_DIR / r["netlist"]["path"] for r in reports]
         self.assertCountEqual(read, [wm.TB_DIR / wm.wp.DUT_COPY, wm.TB_DIR / wm.ROW_DUT, *bodies])
 
+    def test_fold_skips_full_report_digest_by_default(self):
+        raw = json.dumps(local_report("h06_l04")).encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            path.write_bytes(raw)
+            with mock.patch.object(wm.hashlib, "sha256", wraps=sha256) as digest:
+                wm.fold([path])
+            self.assertEqual(digest.call_args_list.count(mock.call(raw)), 0)
+
     def test_fold_checks_each_include_entry_of_a_late_report(self):
         reports = self.variant_reports()
         for name in (wm.wp.DUT_COPY, wm.ROW_DUT):

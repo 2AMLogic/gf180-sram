@@ -588,20 +588,16 @@ def verify_workers(
     return jobs
 
 
-def fold(reports, *, batch_only=False) -> dict:
-    """Grade every offered clock, including OPEN rows for missing corners."""
-    rows, _ = fold_with_hashes(reports, batch_only=batch_only)
-    return rows
+def fold(reports, *, batch_only=False, report_hashes: dict[str, str] | None = None) -> dict:
+    """Grade every offered clock, including OPEN rows for missing corners.
 
-
-def fold_with_hashes(reports, *, batch_only=False) -> tuple[dict, dict]:
-    """Return grades and the SHA-256 of the exact report bytes used for each deck."""
+    If supplied, fill report_hashes with the SHA-256 of the bytes graded for each deck.
+    """
     bounds = wp.offered()
     by_variant = wp.variants(bounds)
     decks = {deck_name(t): t for t in by_variant}
     by_tag: dict[str, dict] = {}
     include_shas: dict[str, str] = {}
-    hashes = {}
     for path in reports:
         raw = Path(path).read_bytes()
         rep = json.loads(raw, parse_float=Decimal)
@@ -610,8 +606,9 @@ def fold_with_hashes(reports, *, batch_only=False) -> tuple[dict, dict]:
         if tag is None or tag in by_tag:
             raise ValueError(f"{path}: not a write-margin variant, or repeated")
         verify(rep, deck, include_shas, batch_only=batch_only)
-        hashes[deck] = hashlib.sha256(raw).hexdigest()
         by_tag[tag] = wp.index_report(tag, rep["corners"], by_variant[tag][1])
+        if report_hashes is not None:
+            report_hashes[deck] = hashlib.sha256(raw).hexdigest()
     windows_by_pair = {}
     out = {}
     for label, clocks in bounds.items():
@@ -624,7 +621,7 @@ def fold_with_hashes(reports, *, batch_only=False) -> tuple[dict, dict]:
                     windows_by_pair[pair] = timing(*pair)["windows"]
                 row = grade(corner, *pair, windows=windows_by_pair[pair])
             out[label, src] = {"pair": pair, **row}
-    return out, hashes
+    return out
 
 
 def table(result: dict) -> list[str]:
