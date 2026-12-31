@@ -158,6 +158,13 @@ class TestStubReference(unittest.TestCase):
                                 ".ends gdsleaf\n"
                                 "* tail\n")
 
+    def test_leaf_name_and_ports_on_continuation_lines(self):
+        for directive in (".SUBCKT\n", "+\n+ .SUBCKT\n"):
+            with self.subTest(directive=directive):
+                source = directive + "+ LEAF A\n+ b\nXinside a b leaf\n.ends\nXafter a b leaf\n"
+                self.assertEqual(self.stub(source),
+                                 (".subckt gdsleaf a b\n.ends gdsleaf\nXafter a b gdsleaf\n", 1))
+
     def test_a_missing_leaf_fails(self):
         with self.assertRaisesRegex(SystemExit,
                                     "FAIL: replaced 0 .subckt leaf blocks, want exactly 1"):
@@ -167,6 +174,11 @@ class TestStubReference(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"FAIL: .subckt leaf has ports \['a', 'b', 'c'\], "
                                                 r"want \['a', 'b'\]"):
             self.stub(".SUBCKT leaf a b c\n.ends\n")
+
+    def test_continued_ports_in_the_wrong_order_are_reported_as_written(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self.stub(".subckt leaf B\n+ a\n.ends\n")
+        self.assertEqual(str(ctx.exception), "FAIL: .subckt leaf has ports ['B', 'a'], want ['a', 'b']")
 
     def test_the_committed_netlist_keeps_every_other_byte(self):
         original = Path(NETLIST).read_text()
