@@ -13,16 +13,61 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-31
 
+- **Issue #1831** (closed): Share the operation-to-PWL conversion across four macro benches
+- **PR #1861**: Share the operation-to-PWL conversion across four macro benches
+- **Issue #1843** (closed): Build the periphery route sort key from one terminal traversal
+- **PR #1871**: Build the periphery route sort key from one terminal traversal
+- **Issue #1847** (closed): Run macro supply ERC from the shared report generator
+- **PR #1865**: Run supply ERC at the end of the shared macro report sequence
+- **Issue #1854** (closed): Derive metal fill keep-out neighbors from the layer stack
+- **PR #1863**: Derive metal fill keep-out neighbors from the layer stack
+- **Issue #1838** (closed): Drive periphery netlisting from the generator’s schematic list
+- **PR #1864**: refactor: netlist periphery cells in generator order
+- **Issue #1848** (closed): Declare fixed OpenSTA absence checks with one constructor
+- **PR #1862**: Share the constructor for fixed OpenSTA absence checks
+- **Issue #1837** (closed): Fold graded_arc into the grade_deck dispatcher for setup and hold sweeps
+- **PR #1859**: Fold setup and hold sweep grading into grade_deck
 - **Issue #1844** (closed): Resolve GDS layers once in the macro pin checker
 - **PR #1857**: Resolve GDS layers once in the macro pin checker
 
 ### 2026-12-30
 
-- **PR #1851**: docs: Guide document maintenance update
-- **Issue #1811** (closed): Stop rereading the Liberty views for every mismatch population
-- **PR #1840**: Reuse each sampling point’s clock pair across mismatch populations
+- **Issue #1801** (closed): Construct far-cell timeouts directly in the shared deck builders
+- **PR #1826**: Construct far-cell deck requests with their timeout
+- **Issue #1823** (closed): Compare Liberty regenerations one file at a time
+- **PR #1832**: Compare Liberty regenerations one file at a time
+- **Issue #1821** (closed): Remove the fixed indent argument from Liberty timing rendering
+- **PR #1830**: Remove the fixed indent argument from Liberty timing rendering
+- **Issue #1804** (closed): Build the macro LVS leaf-call matcher once per rewrite
+- **PR #1834**: Compile the macro LVS leaf-call matcher once per rewrite
+- **Issue #1805** (closed): Buffer wrapped LEF statements and split only the leading keyword
+- **PR #1833**: Buffer wrapped LEF statements and split only the leading keyword
+- **Issue #1799** (closed): Share one clock schedule across each delivered write-margin deck and request
+- **PR #1815**: refactor: share one clock schedule per write-margin variant
+- **Issue #1763** (closed): Share the synthetic manifest setup for artifact-store preflight probes
+- **PR #1780**: Share the synthetic manifest setup for artifact-store preflight probes
 - **Issue #1827** (closed): Reuse the observer sample index for Monte Carlo readback
 - **PR #1836**: Reuse the observer float index for Monte Carlo readback
+- **Issue #1817** (closed): Reuse one measurement list for the main, empty and solo KLT requests
+- **PR #1828**: Reuse one measurement list for the main, empty and solo KLT requests
+- **Issue #1811** (closed): Stop rereading the Liberty views for every mismatch population
+- **PR #1840**: Reuse each sampling point’s clock pair across mismatch populations
+- **Issue #1824** (closed): Select macro smoke reads directly in read_ops and retire is_read
+- **PR #1829**: Select macro smoke reads directly in read_ops and retire is_read
+- **Issue #1792** (closed): Reuse the loaded macro layout during combined LEF verification
+- **PR #1819**: fix: reuse the measured GDS layout for macro LEF checks
+- **Issue #1754** (closed): Read file type and size together when indexing artifact candidates
+- **PR #1782**: Index artifact candidates with one metadata lookup
+- **Issue #1795** (closed): Index terminal occurrences directly in nets_by_pin
+- **PR #1812**: Index route nets directly for each macro pin terminal
+- **Issue #1797** (closed): Derive clock-pattern widths from the declared variant tags
+- **PR #1816**: Derive clock-pattern widths from the declared variant tags
+- **Issue #1796** (closed): Share the macro supply top-edge tolerance between GDS and LEF checks
+- **PR #1825**: refactor: share the supply strap tolerance across macro pin checks
+- **Issue #1779** (closed): Keep integer columns through periphery gate-pad placement
+- **PR #1820**: Use grid columns directly for periphery gate pads
+- **Issue #1800** (closed): Use one set of headings for pin-capacitance records
+- **PR #1814**: Use one set of headings for pin-capacitance records
 - **Issue #1791** (closed): Stop SNM bisection at floating-point convergence
 - **PR #1810**: perf(sim): stop SNM bisection at floating-point convergence
 - **Issue #1803** (closed): Reuse the binding corner in the signoff aggregate and write-margin footnote
@@ -121,6 +166,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1729**: Share GDS paths in the layout regeneration fixture
 - **Issue #1704** (closed): Reuse iter_cell_texts for the array socket’s two label layers
 - **PR #1728**: Reuse iter_cell_texts for the array socket's two label layers
+- **Issue #1058** (closed): Use the shared macro DUT in clock-pattern decks and remove the local copy
 - **Issue #1698** (closed): Use one DUT selection when rendering wordline-RC decks
 - **PR #1683**: Use the shared macro DUT in clock-pattern decks
 - **Issue #1645** (closed): Use one write-pulse schedule for the SPICE deck and request windows
@@ -154,6 +200,20 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1677**: Reuse each far-cell floor delta across the record summary and table
 - **Issue #1675** (closed): Return the pinned testbench path set directly from pinned_attestation_paths
 - **PR #1694**: refactor: return pinned testbench paths as a set
+- **Issue #1642** (closed): Use one slice count for macro band placement and pin numbering
+- **PR #1671**: Share the slice count between macro bands and pin stubs
+- **Issue #1643** (closed): Share Monte Carlo mismatch switches with threshold planning and logs
+- **PR #1681**: Share Monte Carlo mismatch switches with threshold planning and logs
+- **Issue #1652** (closed): Pass write-margin banner lines directly to the write-pulse renderer
+- **PR #1662**: Pass write-margin banner lines directly to the write-pulse renderer
+- **Issue #1637** (closed): Share the verdict and word diagnostics for Liberty timing rows
+- **PR #1674**: Share the verdict and word diagnostics for Liberty timing rows
+- **Issue #1624** (closed): Build the ratified corner list once when reducing a deck report
+- **PR #1685**: perf: build ratified corner IDs once per deck report
+- **Issue #1641** (closed): Build the macro timing test’s deck prefix directly and retire _DeckUpTo
+- **PR #1656**: Build the macro timing test's deck prefix directly and retire _DeckUpTo
+- **Issue #1665** (closed): Derive socket-check pin counts from the descriptors it checks
+- **PR #1676**: Derive socket-check pin counts from the descriptors it checks
 - **Issue #1659** (closed): Reuse the checked schematic port order in macro LVS requests
 - **PR #1669**: Reuse the checked schematic port order in macro LVS requests
 - **Issue #1633** (closed): Share clock variant report parsing and bit-line load attribution

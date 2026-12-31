@@ -2,6 +2,12 @@
 set -euo pipefail
 
 # Guide treats stdout as additional paths to stage.
+if git diff --cached --no-color --unified=0 -- WORK_LOG.md |
+    grep -E '^\+- \*\*PR #[0-9]+\*\*: docs: Guide document maintenance update$' >&2; then
+    echo 'Remove the Guide maintenance PR from the staged work log.' >&2
+    exit 1
+fi
+
 if git diff --cached --quiet -- WORK_PLAN.md; then
     exit 0
 fi
