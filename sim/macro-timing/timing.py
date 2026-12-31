@@ -910,10 +910,13 @@ def grade_arc(corner, dk) -> dict:
             k = t["result"]
             cells[t["off"]] = word_status(k) if pre_ok else OPEN
             continue
+        if not pre_ok:
+            cells.update(dict.fromkeys(t["bit_offs"], OPEN))
+            continue
         expected_level = "high" if t["reads"] else "low"
         for b, off in enumerate(t["bit_offs"]):
             v = vals.get(f"q{b}_op{t['result']}")
-            if v is None or not pre_ok:
+            if v is None:
                 cells[off] = OPEN
             else:
                 cells[off] = PASS if level(v, vdd) == expected_level else FAIL
