@@ -63,21 +63,25 @@ class LefError(ValueError):
 
 
 def _statements(text: str):
-    """Split LEF text into statements, each a list of words. A block keyword
+    """Split LEF text into statements, each its complete text, left for the
+    reader to split into words if it reads it. A block keyword
     (``MACRO n``, ``PIN n``, ``PORT``, ``OBS``, ``END [n]``) is a statement on
     its own; any other statement runs to its ``;`` across line breaks. ``#``
-    starts a comment."""
+    starts a comment. A ``;`` with nothing before it is refused."""
     pending: list[str] = []
     for raw in text.splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         if not pending and line.split(None, 1)[0].upper() in _BLOCKS:
-            yield line.split()
+            yield line
             continue
         pending.append(line)
         if line.endswith(";"):
-            yield " ".join(pending)[:-1].split()
+            statement = " ".join(pending)[:-1]
+            if not statement:
+                raise LefError("empty statement: ';' terminates nothing")
+            yield statement
             pending = []
     if pending:
         raise LefError(f"unterminated statement '{' '.join(pending)}'")
@@ -113,11 +117,12 @@ def parse_lef(text: str, *, number: Callable[[str], _N] = float, skip_obs: bool 
     macros: list[dict] = []
     macro = pin = section = None
     skipping = False
-    for words in _statements(text):
-        kw = words[0].upper()
+    for statement in _statements(text):
         if skipping:
-            skipping = not (kw == "END" and len(words) == 1)
+            skipping = statement.strip().upper() != "END"
             continue
+        words = statement.split()
+        kw = words[0].upper()
         if kw == "MACRO":
             if macro is not None or len(words) != 2:
                 raise LefError(f"MACRO {' '.join(words[1:])}: inside another MACRO or without one name")
