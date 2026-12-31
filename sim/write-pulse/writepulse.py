@@ -229,6 +229,11 @@ def deck_name(tag: str) -> str:
     return f"tb_wrpulse_{tag}.klt.spice"
 
 
+def variant_keys(labels: list[str]) -> list:
+    """The matrix keys whose report label is in `labels`, in matrix order."""
+    return [key for key in matrix_keys() if report_label(*key) in labels]
+
+
 def request(tag: str, pair: tuple[float, float], corner_labels: list[str], *, tm: dict | None = None) -> dict:
     high, low = pair
     if tm is None:
@@ -239,9 +244,7 @@ def request(tag: str, pair: tuple[float, float], corner_labels: list[str], *, tm
         f"../testbench/{deck_name(tag)}",
         f"0.02n {tm['end']:g}n",
         meas,
-        corners=corner_units(
-            key for key in matrix_keys() if report_label(*key) in corner_labels
-        ),
+        corners=corner_units(variant_keys(corner_labels)),
     )
 
 
@@ -354,7 +357,7 @@ def index_report(tag: str, corners, expected: list[str]) -> dict:
     Refuses a row whose `corner_id` disagrees with those axes, a corner the
     variant does not offer, and a corner carried twice."""
     refuse_repeated_corners(tag, corners)
-    wanted = {key for key in matrix_keys() if report_label(*key) in expected}
+    wanted = set(variant_keys(expected))
     out = {}
     for c in corners:
         key = corner_key(c)
