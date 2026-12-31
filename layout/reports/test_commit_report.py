@@ -285,7 +285,7 @@ class CommitTest(unittest.TestCase):
 
     def test_dropped_fields_are_never_visited_by_the_rewrite(self):
         """Issue #651: `--drop` runs BEFORE the rewrite, so the bulk arrays are
-        removed rather than walked, copied and then thrown away. The committed
+        removed rather than walked and then thrown away. The committed
         bytes cannot tell the two orders apart, so this watches what the
         rewrite is handed: exactly the retained document's strings."""
         script = common.load_module(

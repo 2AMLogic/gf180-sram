@@ -60,7 +60,7 @@ query reads the committed JSON directly, e.g.
 
 The stages run in this order: `--drop`, the rewrite, `--set`, `--set-format`.
 `--drop` removes a top-level field BEFORE the rewrite (the ~18 MB
-`devices[]`/`nets[]` arrays), so a dropped field is never walked and copied
+`devices[]`/`nets[]` arrays), so a dropped field is never walked
 only to be discarded: the rewrite scrubs every field the committed report
 retains, and only those (issue #651). `--set` overrides a top-level field
 AFTER the rewrite (for the cases where the honest value is prose, not a path:
@@ -133,12 +133,19 @@ def _rewrite_string(value: str, prefixes: list[str]) -> str:
 
 
 def _rewrite(node: Any, prefixes: list[str]) -> Any:
+    """Scrub every string value under `node`, updating containers in place.
+
+    The writer owns the freshly decoded document, so no second tree is built
+    (issue #2023). Strings are immutable, hence the returned value.
+    """
     if isinstance(node, str):
         return _rewrite_string(node, prefixes)
     if isinstance(node, dict):
-        return {k: _rewrite(v, prefixes) for k, v in node.items()}
-    if isinstance(node, list):
-        return [_rewrite(v, prefixes) for v in node]
+        for key, value in node.items():
+            node[key] = _rewrite(value, prefixes)
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            node[index] = _rewrite(value, prefixes)
     return node
 
 
@@ -214,7 +221,7 @@ def _do_commit(args: argparse.Namespace) -> int:
         data = json.load(handle)
 
     # --drop goes first, so a dropped field (the ~18 MB `devices[]`/`nets[]`
-    # arrays) is never walked and copied by the rewrite only to be discarded
+    # arrays) is never walked by the rewrite only to be discarded
     # (issue #651): the rewrite scrubs what the committed report retains.
     for field in args.drop:
         data.pop(field, None)
