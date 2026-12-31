@@ -484,7 +484,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     # ================= supply =================================================================
     TRUNK = {"L": {"VDD": round(SX - 3.0, 3), "VSS": round(SX - 1.8, 3)},
              "R": {"VSS": round(SR + 23.4, 3), "VDD": round(SR + 24.6, 3)}}
-    taps_y = {(s, n): [] for s in "LR" for n in ("VDD", "VSS")}
+    lowest_tap_y = {}  # (side, net) -> lowest tap drawn; sets the trunk's lower end
 
     @cache
     def merged_source_region(cell, lp) -> kdb.Region:
@@ -520,7 +520,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
                 else:
                     m.box(L_M1, xt - 0.19, yc - 0.2, XRC + 0.2, yc + 0.2)
                 m.via(L_V1, xt, yc)
-                taps_y[(side, net)].append(yc)
+                lowest_tap_y[side, net] = min(yc, lowest_tap_y.get((side, net), yc))
 
     # -- strip / control / column decoder straps -> trunks (Metal3 bar, Via2) ------------------
     def strap_bar(net, side, x_strap, ylo, yhi):
@@ -534,7 +534,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
                 m.box(L_M3, *rect)
                 m.box(L_V2, *v2)
                 m.via(L_V2, xt, y)
-                taps_y[(side, net)].append(y)
+                lowest_tap_y[side, net] = min(y, lowest_tap_y[side, net])
                 return
             y += TRK
         raise SystemExit(f"no clear spot for a {net} strap bar at x={x_strap:.3f}")
@@ -589,7 +589,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     for side in "LR":
         for net in ("VDD", "VSS"):
             xt = TRUNK[side][net]
-            lo = min(taps_y[(side, net)]) - 0.3
+            lo = lowest_tap_y[side, net] - 0.3
             sy0, sy1 = strap_y[net]
             yc = 0.5 * (sy0 + sy1)
             m.box(L_M2, xt - 0.3, lo, xt + 0.3, yc + 0.7)
