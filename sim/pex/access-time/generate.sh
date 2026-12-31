@@ -135,7 +135,7 @@ for name in "${BENCHES[@]}"; do
   layout_rel="$(relpath "$LAYOUT" "$TESTBENCH_DIR")"
   request_rel="$(relpath "$request" "$TESTBENCH_DIR")"
   out_netlist_rel="$(relpath "$artifacts/extracted-netlist.spice" "$TESTBENCH_DIR")"
-  set +e
+  status=0
   # -o: redirect klt extract's own written netlist into this run's staging
   # tree -- klt pex's default (`<layout>` with its extension replaced by
   # `.spice`) would otherwise write next to the layout GDS under
@@ -154,9 +154,7 @@ for name in "${BENCHES[@]}"; do
     --pdk "$PDK" --pdk-root "$PDK_ROOT" \
     -o "$out_netlist_rel" \
     --outdir "$artifacts" \
-    --format json) >"$report"
-  status=$?
-  set -e
+    --format json) >"$report" || status=$?
   # Exit 0 (all delta rows pass) and 3 (a delta row failed its declared
   # limits, none declared here -- so not expected in practice) both mean
   # the run completed; only 1 (failed to run at all) is a hard error. See
