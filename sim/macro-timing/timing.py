@@ -1014,16 +1014,6 @@ def duplicate_note(n: int) -> str:
     return f"{DUPLICATE}, {n} rows"
 
 
-def matrix_rows(rep) -> list[tuple[str, list]]:
-    """Every ratified corner id in matrix order with the report's rows under
-    it, joined through the shared corner index (`klt_bench.index_corners`):
-    none where the run did not collect the corner -- an unmeasured row, never
-    a missing one -- exactly one where it did, and more than one where the
-    report carries the corner repeatedly, of which no copy may be graded."""
-    index = index_corners(rep["corners"])
-    return [(cid, index.get(key, [])) for key, cid in matrix_key_ids().items()]
-
-
 DUPLICATE_KEY = "duplicate_rows"  # marks the stand-in for a corner a report carries repeatedly
 
 
@@ -1065,6 +1055,7 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     name and a decoded report is dropped once its corners are selected.
     """
     decks: dict[str, tuple[Deck, str | None, list[str], dict]] = {}
+    ids_by_key = matrix_key_ids()
     for path in paths:
         name, rep = deck_of(path)
         report_identity = (rep.get("environment") or {}).get("netlist_identity")
@@ -1077,7 +1068,9 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
                 f"({report_identity} vs {first_identity}): they measured different circuits and cannot merge"
             )
         srcs.append(str(path))
-        for cid, rows in matrix_rows(rep):
+        index = index_corners(rep["corners"])
+        for key, cid in ids_by_key.items():
+            rows = index.get(key)
             if not rows:
                 continue
             c = duplicate_corner(len(rows)) if len(rows) > 1 else rows[0]
