@@ -238,7 +238,6 @@ class Macro:
         self.ly.dbu = 0.001
         self.top = self.ly.create_cell(TOP_CELL)
         self._shapes_by_layer: dict[tuple[int, int], kdb.Shapes] = {}
-        self.pins: list[tuple[str, tuple[int, int], float, float]] = []
 
     def shapes(self, lp: tuple[int, int]) -> kdb.Shapes:
         if lp not in self._shapes_by_layer:
@@ -397,7 +396,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
             else:
                 x = round(XRC + (j - SLICES_PER_HALF) * SLICE_W + fx, 3)
             m.box(L_M2, x - HW, Y_B, x + HW, Y_IO + 1.0)
-            m.pins.append((f"{bus}[{j}]", L_M2_LBL, x, Y_B + 0.65))
+            m.text(L_M2_LBL, f"{bus}[{j}]", x, Y_B + 0.65)
 
     # ---- choose the control block's x offset so top-channel risers keep apart ----------
     cd_in = {n: pin_of("col_decode", n) for n in ("aq0", "aqb0", "aq1", "aqb1", "wl_en")}
@@ -452,7 +451,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     for n, pname in ext.items():
         x = round(XC + ctrl_bot[n], 3)
         m.box(L_M2, x - HW, Y_B, x + HW, YA + 0.3)
-        m.pins.append((pname, L_M2_LBL, x, Y_B + 0.65))
+        m.text(L_M2_LBL, pname, x, Y_B + 0.65)
 
     # ---- band control nets: bottom-channel tracks and the left/right risers -------------------
     src = {n: (round(XCD1 - pin_of("col_decode", n), 3), Y_CD_BOT) for n in CD_BAND_NETS}
@@ -604,10 +603,7 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     for net in ("VDD", "VSS"):
         sy0, sy1 = strap_y[net]
         m.box(L_M3, 0.0, sy0, X_END, sy1)
-        m.pins.append((net, L_M3_LBL, round(0.5 * X_END, 3), round(0.5 * (sy0 + sy1), 3)))
-
-    for name, lp, x, y in m.pins:
-        m.text(lp, name, x, y)
+        m.text(L_M3_LBL, net, round(0.5 * X_END, 3), round(0.5 * (sy0 + sy1), 3))
 
 
 def main() -> None:
