@@ -102,54 +102,8 @@ hr "3. the lateral clearance between the macro and its neighbours, on the same G
 uv run --with klayout python3 "$D/lateral_clearance.py" "$RUN/$TOP.gds" > "$WORK/lateral.json"
 
 hr "4. the run record"
-python3 - "$D" "$TOP" "$RUN" "$KLT_RELEASE" "$WORK/lateral.json" \
-  "$(elapsed "$t0" "$t1")" "$(elapsed "$t2" "$t3")" <<'EOF'
-import hashlib
-import json
-import sys
-from pathlib import Path
-
-# The checker's own list, so the record cannot lack an entry step 5
-# requires. run.sh has cd'd to the repository root, which is where
-# python3 - resolves in-tree modules.
-from scripts.check_artifact_manifests import sha256_of
-from views.route.check_route import RECORD_FILES, REPORT
-
-d, top, run, klt_release, lateral, route_s, drc_s = sys.argv[1:]
-
-report_bytes = Path(d, "reports", f"{top}.place-and-route.json").read_bytes()
-report = json.loads(report_bytes)
-report_sha256 = hashlib.sha256(report_bytes).hexdigest()
-record = {
-    "issue": 855,
-    "klt_release": klt_release,
-    "klt_version": report["provenance"]["klt_version"],
-    "openroad_version": report["engine_version"],
-    "pdk": report["provenance"]["pdk"]["name"],
-    "pdk_version": report["provenance"]["pdk"]["version"],
-    "threads": report["environment"]["threads"],
-    "wall_time_s": {
-        "place_and_route": float(route_s),
-        "drc": float(drc_s),
-    },
-    "inputs": {path: sha256_of(Path(path)) for path in RECORD_FILES["inputs"]},
-    "outputs": {
-        path: report_sha256 if path == REPORT else sha256_of(Path(path))
-        for path in RECORD_FILES["outputs"]
-    },
-    # Measured by lateral_clearance.py on the merged GDS the DRC report
-    # grades: how far the neighbours' N-well reaches past the macro's outline
-    # and how far the macro's own N-well and diffusion stay inside it.
-    "lateral_clearance": json.load(open(lateral)),
-    # Not committed: the merged stream the DRC report grades.
-    "merged_gds_sha256": {"place_and_route": sha256_of(Path(f"{run}/{top}.gds"))},
-}
-path = f"{d}/reports/{top}.run.json"
-with open(path, "w", encoding="utf-8") as handle:
-    json.dump(record, handle, indent=2)
-    handle.write("\n")
-print(f"wrote {path}")
-EOF
+python3 -m views.route.write_run_record "$D" "$TOP" "$RUN" "$KLT_RELEASE" "$WORK/lateral.json" \
+  "$(elapsed "$t0" "$t1")" "$(elapsed "$t2" "$t3")"
 
 hr "5. views/route/check_route.py on what was just written"
 python3 "$D/check_route.py"
