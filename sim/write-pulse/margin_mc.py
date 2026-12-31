@@ -213,7 +213,7 @@ def stage(out, points, counts, seed, *, nominal_reports=None):
                 "testbench_from_requests": bench_dir}
         (ready / "campaign.json").write_text(json.dumps(plan, indent=2) + "\n")
         ready.rename(out)
-    return list(requests)
+    return len(requests)
 
 
 def main():
@@ -234,9 +234,9 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "stage":
-            stems = stage(args.out, args.point, (args.samples, args.controls, args.negative), args.seed,
+            count = stage(args.out, args.point, (args.samples, args.controls, args.negative), args.seed,
                           nominal_reports=args.nominal)
-            print(f"Staged {len(stems)} requests in {args.out}")
+            print(f"Staged {count} requests in {args.out}")
         else:
             (wm.TB_DIR / OVERLAY).write_text(overlay(args.model))
             for tag in wp.variants(wp.offered()):

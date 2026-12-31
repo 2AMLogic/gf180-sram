@@ -123,14 +123,16 @@ class Campaign(unittest.TestCase):
                     patch.object(wp, "offered", wraps=wp.offered) as offered,
                     patch.object(wm, "split_cell", wraps=wm.split_cell) as split_cell,
                 ):
-                    stems = mc.stage(out, [(LABEL, CLOCK), (LABEL, "high")], (3, 2, 1), SEED)
+                    count = mc.stage(out, [(LABEL, CLOCK), (LABEL, "high")], (3, 2, 1), SEED)
                     offered.assert_called_once_with()
                     split_cell.assert_called_once_with()
                 expected = [mc.request_stem(LABEL, clock, kind) for clock in (CLOCK, "high") for kind in mc.KINDS]
-                self.assertEqual(stems, expected)
-                for name in stems:
-                    req = json.loads((out / "requests" / f"{name}.json").read_text())
-                    deck = (out / "requests" / req["netlist"]).resolve()
+                self.assertEqual(count, len(expected))
+                requests = out / "requests"
+                self.assertCountEqual((path.stem for path in requests.glob("*.json")), expected)
+                for name in expected:
+                    req = json.loads((requests / f"{name}.json").read_text())
+                    deck = (requests / req["netlist"]).resolve()
                     self.assertEqual(deck.parent, wm.TB_DIR)
                     self.assertIn("sha256:" + sha256(deck.read_bytes()).hexdigest(), pinned.values())
             for f in a.rglob("*"):
