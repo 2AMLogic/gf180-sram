@@ -105,6 +105,31 @@ class GenTest(unittest.TestCase):
         committed.update({p.name: p.read_bytes() for p in mt.REQ_DIR.glob("*.json")})
         self.assertEqual(first, committed, "run: python3 sim/macro-timing/timing.py gen-klt")
 
+    def test_generated_deck_and_followup_use_the_request_netlist_name(self):
+        klt_request = mt.klt_request
+
+        def renamed_request(dk, **kwargs):
+            request = klt_request(dk, **kwargs)
+            request["netlist"] = "../testbench/renamed.spice"
+            return request
+
+        dk = mt.deck_clkq(20)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            out = root / "campaign" / "recollection" / "retry"
+            out.mkdir(parents=True)
+            with patch.multiple(
+                mt, TB_DIR=root / "testbench", REQ_DIR=root / "requests", klt_request=renamed_request
+            ):
+                body, request_path = mt.gen_all([dk.name])
+                followup = mt.followup_request(dk, mt.corner_ids()[:1], out)
+
+            request = json.loads(request_path.read_text())
+            self.assertEqual((request_path.parent / request["netlist"]).resolve(strict=True), body)
+            self.assertEqual(body.read_text(), mt.gen_klt(dk))
+            self.assertFalse(Path(followup["netlist"]).is_absolute())
+            self.assertEqual((out / followup["netlist"]).resolve(strict=True), body)
+
     def test_dut_include_and_reduced_array_are_the_macro_smoke_bench(self):
         body = mt.gen_klt(mt.deck_clkq(20))
         self.assertIn(mt.DUT_INCLUDE, body.splitlines())
