@@ -377,9 +377,11 @@ def grade_ops_words(words) -> dict:
     each count a sum over the rows. The status is OPEN if any sampled bit is
     unmeasured, else FAIL if any word is bad, else PASS; no rows at all
     (an OPS table with nothing sampled) sum to PASS with nothing counted."""
-    bad = sum(w["bad"] for w in words)
-    missing = sum(w["unmeasured_bits"] for w in words)
-    und_total = sum(w["undefined_bits"] for w in words)
+    bad = missing = und_total = 0
+    for w in words:
+        bad += w["bad"]
+        missing += w["unmeasured_bits"]
+        und_total += w["undefined_bits"]
     return {
         "status": "OPEN" if missing else "FAIL" if bad else "PASS",
         "words_bad": bad,
