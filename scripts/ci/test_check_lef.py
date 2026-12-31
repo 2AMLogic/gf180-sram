@@ -917,6 +917,16 @@ class LefSyntax(unittest.TestCase):
         with self.assertRaisesRegex(lef_syntax.LefError, "unclosed block at the end of the file"):
             lef_syntax.parse_lef(mutated(("  END\nEND tiny\n", "END tiny\n")), skip_obs=True)
 
+    def test_a_skipped_obstruction_statement_is_still_read_to_its_terminator(self):
+        # a lone END inside a wrapped statement is part of it, not the OBS's END
+        text = mutated(("POLYGON 3.0000 5.0000", "POLYGON  # END\n  END\n  3.0000 5.0000"))
+        macro, = lef_syntax.parse_lef(text, skip_obs=True)
+        self.assertEqual(macro, lef_syntax.parse_lef(LEF, skip_obs=True)[0])
+        text = "MACRO tiny\n  OBS\n    RECT 1.0 2.0  # first corner\n      3.0 4.0\n"
+        with self.assertRaises(lef_syntax.LefError) as caught:
+            lef_syntax.parse_lef(text, skip_obs=True)
+        self.assertEqual(str(caught.exception), "unterminated statement 'RECT 1.0 2.0 3.0 4.0'")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
