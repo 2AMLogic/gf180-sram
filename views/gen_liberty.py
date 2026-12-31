@@ -797,7 +797,7 @@ def parse_pairs(path: Path) -> dict[str, dict]:
         raise RecordError(f"{where}: header is {rows[0]}, expected {PAIR_HEAD}")
     corner_of = _corner_ids()
     out: dict[str, dict] = {}
-    common_fails = set()
+    common_fail_count = 0
     for row in rows[1:]:
         m = _PULSE_CORNER.match(row[0])
         stated = re.match(r"^(\d+) / (\d+) ns$", row[1])
@@ -810,9 +810,10 @@ def parse_pairs(path: Path) -> dict[str, dict]:
             raise RecordError(
                 f"{where}: a {COMMON_PAIR} row is not from {COMMON_VARIANT}: {row}"
             )
-        out[cid] = {"stated": pair, "passed": passed}
-        if pair == COMMON_PAIR and not passed:
-            common_fails.add(cid)
+        common_passed = pair != COMMON_PAIR or passed
+        out[cid] = {"stated": pair, "passed": passed, "common_passed": common_passed}
+        if not common_passed:
+            common_fail_count += 1
     missing = [c for c in corner_of.values() if c not in out]
     if missing:
         raise RecordError(f"{where}: no pair row for {', '.join(missing)}")
@@ -822,13 +823,11 @@ def parse_pairs(path: Path) -> dict[str, dict]:
         if line.startswith(f"| {COMMON_VARIANT} |")
     ]
     n = len(out)
-    want = [str(n), str(n - len(common_fails)), str(len(common_fails)), "0"]
+    want = [str(n), str(n - common_fail_count), str(common_fail_count), "0"]
     if len(totals) != 1 or totals[0][2:6] != want:
         raise RecordError(
             f"{where}: the {COMMON_VARIANT} row does not show which corners pass {COMMON_PAIR}"
         )
-    for cid, entry in out.items():
-        entry["common_passed"] = cid not in common_fails
     return out
 
 
