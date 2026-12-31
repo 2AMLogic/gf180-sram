@@ -280,6 +280,28 @@ class LoadSweepTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "log row"):
                         list(sweep.replay(kept))
 
+    def test_read_checks_the_selected_grid_and_emits_its_samples(self):
+        cli = [sys.executable, str(BENCH / "load_sweep.py")]
+        for evidence, matching_flags, wrong_flags in (
+            (EVIDENCE, ["--nominal"], []),
+            (NINE, [], ["--nominal"]),
+        ):
+            with self.subTest(evidence=evidence.name), TemporaryDirectory() as scratch:
+                root = Path(scratch)
+                stage, output = root / "stage", root / "out"
+                fabricate_run(evidence, stage, output)
+                read = [*cli, "read", stage, output]
+                self.assertEqual(
+                    subprocess.check_output([*read, *matching_flags]),
+                    (evidence / "samples.tsv").read_bytes(),
+                )
+                rejected = subprocess.run([*read, *wrong_flags], capture_output=True)
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn(
+                    b"request differs from the planned mismatch-off grid",
+                    rejected.stderr,
+                )
+
     def test_collect_keeps_what_replay_needs(self):
         with TemporaryDirectory() as scratch:
             root = Path(scratch)
