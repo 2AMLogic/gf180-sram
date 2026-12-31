@@ -1206,20 +1206,13 @@ def coverage_lines(names) -> list[str]:
     return COVERAGE_HEAD + [row for decks, row in COVERAGE_ROWS if any(d in names for d in decks)] + [""]
 
 
-def envelope_lines(graded) -> list[str]:
+def envelope_lines(arc_decks) -> list[str]:
     """Per arc sweep, the range over the corners of the bracket's bounds, from
     the same folded rows the per-corner tables print. A corner whose sweep is
     not a plain bracket is counted in `other`, never folded into the range."""
     rows = ["| Deck | Arc | Sweep | corners bracketed | closed end (ns) range | open end (ns) range | other (sentinel / OPEN / noted) |", "|---|---|---|---|---|---|---|"]
-    for name, dk, corner_rows, _ in graded:
-        if name.startswith("clkq"):
-            continue
-        keys = []
-        for t in dk.trials:
-            k = (t["sig"], t["mode"], t["kind"])
-            if k not in keys:
-                keys.append(k)
-        for key in keys:
+    for name, sweeps, corner_rows, _ in arc_decks:
+        for key in sweeps:
             closed, opened, other, n = [], [], 0, 0
             for g in corner_rows.values():
                 if g is None or g["status"] != PASS:
@@ -1328,12 +1321,16 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     out.append("Several reports of one deck (a campaign and the follow-up that re-collected what it lost) grade as one table: each corner is read from the first report that has values for it. Not collected: no report has values for the corner; the diagnostic is the latest attempt's.\n")
     out += source_lines(decks, graded)
     out.append("")
+    arc_decks = []
     for name, dk, rows, errs in graded:
         if is_slew(name):
             out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
             out += slew_table(dk, rows, errs)
             continue
         if not name.startswith("clkq"):
+            # The deck declares the sweeps even when no corner was collected.
+            sweeps = list(dict.fromkeys((t["sig"], t["mode"], t["kind"]) for t in dk.trials))
+            arc_decks.append((name, sweeps, rows, errs))
             continue
         out.append(f"#### `{name}` -- Q load {dk.qload} fF per bit\n")
         out.append("| " + " | ".join(CLKQ_HEAD) + " |")
@@ -1355,34 +1352,28 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     out += coverage_lines(decks)
     out.append("#### Measured envelope over the corners (derived from the graded rows below)\n")
     out.append("Closed end: `-pass` for setup (`T_su <=`), `pass` for hold (`T_h <=`); open end: the first failing grid point, same sign. Only complete corners (every trial measured) with a clean bracket are ranged.\n")
-    out += envelope_lines(graded)
+    out += envelope_lines(arc_decks)
     out.append("")
-    for name, dk, rows, errs in graded:
-        if name.startswith("clkq"):
-            continue
-        keys = []
-        for t in dk.trials:
-            k = (t["sig"], t["mode"])
-            if k not in keys:
-                keys.append(k)
+    for name, sweeps, rows, errs in arc_decks:
+        arcs = list(dict.fromkeys(key[:2] for key in sweeps))
         out.append(f"#### `{name}`\n")
         out.append("`T_su` / `T_h` in ns against the `CLK` rising 50 % crossing; a bracket's closed end is the measured pass bound for the exercised pattern only (see the exercised-patterns section), a bracket note in square brackets is a non-monotonic or unmeasured offset, a sentinel is an explicit non-result. Sweep: `complete` when every trial was measured.\n")
-        head = "| Corner | sweep | " + " | ".join(c for k in keys for c in arc_columns(*k)) + " |"
+        head = "| Corner | sweep | " + " | ".join(c for arc in arcs for c in arc_columns(*arc)) + " |"
         out.append(head)
-        out.append("|---|---|" + "---|---|" * len(keys))
+        out.append("|---|---|" + "---|---|" * len(arcs))
         for cid in rows:
             if rows[cid] is None:
                 row = decks[name][3].get(cid, (None, {}))[1]  # {}: no report carries the corner
                 text = DUPLICATE if DUPLICATE_KEY in row else "not collected"
-                out.append(f"| `{cid}` | {errs[cid]} | " + " | ".join([text] * (2 * len(keys))) + " |")
+                out.append(f"| `{cid}` | {errs[cid]} | " + " | ".join([text] * (2 * len(arcs))) + " |")
                 continue
             g = rows[cid]
             st = g["status"]
             how = "complete" if st == PASS else f"{st.lower()} (precondition misses {g['pre_bad']})"
             cells = []
-            for k in keys:
+            for sig, mode in arcs:
                 for kind in ("setup", "hold"):
-                    cells.append(bracket_text(g["folded"].get((k[0], k[1], kind)) or fold({}, kind), kind))
+                    cells.append(bracket_text(g["folded"].get((sig, mode, kind)) or fold({}, kind), kind))
             out.append(f"| `{cid}` | {how} | " + " | ".join(cells) + " |")
         out.append("")
         out.append(f"Raw pass/fail maps of `{name}` (`offset:status`, P pass, F fail, O open/unmeasured):\n")

@@ -1500,6 +1500,23 @@ class GradeTest(unittest.TestCase):
         self.assertTrue(any(l.startswith(f"| `{ids[1]}` | complete") for l in fwd["arc_a_r"]))
         self.assertTrue(any(l.startswith(f"| `{ids[0]}` | complete") for l in fwd["arc_cen_r"]))
 
+    def test_record_uses_declared_sweep_order_without_collected_corners(self):
+        dk = mt.Deck("arc_mixed")
+        for mode, kind, off in (
+            ("write", "hold", 0), ("read", "setup", 0), ("write", "setup", 0), ("write", "hold", 0.75),
+        ):
+            dk.trial("CEN", mode, kind, cycle=0, result=0, off=off)
+        with patch.dict(mt.DECKS, {dk.name: lambda: dk}):
+            lines = self.record_text(stub_report(dk, [])).splitlines()
+
+        envelope = [line for line in lines if line.startswith("| `arc_mixed` | CEN")]
+        self.assertEqual(envelope, [
+            "| `arc_mixed` | CEN (write) | hold | 0 of 0 complete | n/a | n/a | 0 |",
+            "| `arc_mixed` | CEN (read) | setup | 0 of 0 complete | n/a | n/a | 0 |",
+            "| `arc_mixed` | CEN (write) | setup | 0 of 0 complete | n/a | n/a | 0 |",
+        ])
+        self.assertIn("| Corner | sweep | CEN (write): T_su | CEN (write): T_h | CEN (read): T_su | CEN (read): T_h |", lines)
+
     def test_record_tables_name_every_corner_and_sweep(self):
         dk, rep = self.clkq_corner()
         with tempfile.TemporaryDirectory() as td:
