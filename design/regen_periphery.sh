@@ -14,11 +14,14 @@ cd "$(dirname "$0")/.."
 export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}" PDK="${PDK:-gf180mcuD}"
 
 python3 design/generate_array.py --rows 64 --cols 128 --out design/sram_64x128_array.sch
-python3 design/generate_periphery.py --outdir design
+block_list="$(mktemp)"
+trap 'rm -f -- "$block_list"' EXIT
+python3 design/generate_periphery.py --outdir design --block-list "$block_list"
 
-BLOCKS=(sram_64x128_array inv inv_x4 inv_x8 inv_x16 inv_dly nand2 nand3 and2 and3 and4
-        rowdrv nor3 tg_s tg_mux dff sa_latch wdrv precharge_slice io_slice
-        row_path col_decode sram_ctrl sram_256x32)
+BLOCKS=(sram_64x128_array)
+while IFS= read -r block; do
+  BLOCKS+=("$block")
+done < "$block_list"
 extra=()
 [[ "${1:-}" == "--check" ]] && extra=(--check)
 for b in "${BLOCKS[@]}"; do
