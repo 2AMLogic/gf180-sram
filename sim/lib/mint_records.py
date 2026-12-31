@@ -458,25 +458,22 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     samples_dir = mc_dir / "samples"
     reports_dir = mc_dir / "yield-reports"
     records_dir = mc_dir / "records"
+    samples_path = samples_dir / f"{rid}.json"
+    json_report_path = reports_dir / f"{rid}.json"
+    text_report_path = reports_dir / f"{rid}.txt"
+    record_path = records_dir / f"{rid}.md"
 
     # One collision decision, before any artifact is written (#528). Any
     # existing artifact for this ID -- including a partial set left by an
     # earlier failed run -- means the ID is occupied: campaign evidence is
     # append-only and a re-run takes a fresh ID (sim/README.md).
-    occupied = [p for p in (samples_dir / f"{rid}.json",
-                            reports_dir / f"{rid}.json",
-                            reports_dir / f"{rid}.txt",
-                            records_dir / f"{rid}.md",
-                            logs_dir) if p.exists()]
-    if occupied:
-        _id_occupied(rid, occupied[0])
+    for path in (samples_path, json_report_path, text_report_path, record_path, logs_dir):
+        if path.exists():
+            _id_occupied(rid, path)
 
     sample_doc = build_sample_doc(family, request, reduced, rid, nc_description, klt_ver, sha, pdk, key=key)
-    samples_path = samples_dir / f"{rid}.json"
     samples_text = json.dumps(sample_doc, indent=2) + "\n"
     json_report, text_report = run_klt_yield(klt_bin_resolved, samples_path.name, samples_text)
-    json_report_path = reports_dir / f"{rid}.json"
-    text_report_path = reports_dir / f"{rid}.txt"
 
     # Per-draw raw logs: sample index, the seed(s) that produced it, and its
     # value -- or the reason it produced none (the pool's collect() format).
@@ -578,7 +575,6 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         path.write_text(log_text, encoding="utf-8")
     summary_path = logs_dir / "summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    record_path = records_dir / f"{rid}.md"
     record_path.write_text(record_text, encoding="utf-8")
 
     print(f"wrote {samples_path}")

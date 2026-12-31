@@ -549,21 +549,38 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
         check("reused ID leaves every byte of the first mint intact",
               snapshot() == before)
 
-        # Incomplete set from an earlier run (no record, no log dir) occupies the ID.
-        partial = repo / "sim" / family / "mc" / "samples" / "20270101-000002-abc0001.json"
-        partial.write_text("{}\n")
-        refused = False
-        try:
-            with contextlib.redirect_stderr(io.StringIO()):
-                mint("20270101-000002-abc0001")
-        except SystemExit:
-            refused = True
-        check("partial artifact set occupies the ID", refused)
-        check("partial artifact untouched", partial.read_text() == "{}\n")
+        # Each artifact alone occupies its ID, even an empty raw-log directory.
+        mc = repo / "sim" / family / "mc"
+        cases = (
+            ("samples", ".json"),
+            ("yield-reports", ".json"),
+            ("yield-reports", ".txt"),
+            ("records", ".md"),
+            ("raw-logs", ""),
+        )
+        for second, (directory, suffix) in enumerate(cases, start=2):
+            rid = f"20270101-0000{second:02d}-abc0001"
+            partial = mc / directory / f"{rid}{suffix}"
+            if suffix:
+                partial.write_bytes(b"existing evidence\n")
+            else:
+                partial.mkdir()
+            before = snapshot()
+            with patch.object(mint_records, "run_klt_yield", wraps=mint_records.run_klt_yield) as probe:
+                try:
+                    mint(rid)
+                except SystemExit as exc:
+                    check(f"collision names {partial.name} in {directory}",
+                          f"record already exists: {partial} --" in str(exc), str(exc))
+                else:
+                    check(f"collision in {directory} refuses {rid}", False)
+                probe.assert_not_called()
+            check(f"collision preserves {directory}/{partial.name}",
+                  partial.exists() and snapshot() == before)
 
-        mint("20270101-000003-abc0001")
+        mint("20270101-000007-abc0001")
         check("fresh ID still succeeds",
-              (repo / "sim" / family / "mc" / "records" / "20270101-000003-abc0001.md").exists())
+              (mc / "records" / "20270101-000007-abc0001.md").exists())
     finally:
         mint_records.pdk_identity = saved
 
