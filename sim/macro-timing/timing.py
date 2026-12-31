@@ -717,16 +717,22 @@ def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], fl
     return windows, tstop, crossings
 
 
-def _window_hits(series, t0, t1, tstop) -> list[tuple[float, str]]:
-    """The crossings of `series` that belong to one read window: after the
-    read's own CLK rise `t0` and before the next one `t1`, both exclusive,
-    and no later than the transient stop `tstop`, which is inclusive where it
-    precedes the next rise. In series order. The one timestamp rule of both
-    edge graders, so the CLK-to-Q delay and the Q transition of a read are
-    timed on the same crossings. A window's `window_end` bounds a series'
-    coverage, not its selection: read through `window_end` alone, a crossing
-    at the next CLK rise would be the read's."""
-    return [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
+def _window_hits(series, complete, t0, t1, window_end, tstop) -> tuple[list[tuple[float, str]], bool]:
+    """The crossings of `series` that belong to one read window, and whether
+    the series covers that window. The one timestamp and coverage rule of
+    both edge graders, so the CLK-to-Q delay and the Q transition of a read
+    are timed on the same crossings.
+
+    A hit is after the read's own CLK rise `t0` and before the next one `t1`,
+    both exclusive, and no later than the transient stop `tstop`, which is
+    inclusive where it precedes the next rise. Hits are in series order. A
+    window is covered by a `complete` series, or by a prefix whose last
+    timestamp reaches `window_end`. `window_end` bounds coverage, not
+    selection: read through `window_end` alone, a crossing at the next CLK
+    rise would be the read's. Coverage reads the full series, so that
+    crossing can establish it while belonging to neither read."""
+    hits = [(t, e) for t, e in series if t0 < t < t1 and t <= tstop]
+    return hits, complete or (bool(series) and series[-1][0] >= window_end)
 
 
 def _finalize_edges(out: dict, proven: int) -> dict:
@@ -788,11 +794,11 @@ def grade_clkq(corner, dk) -> dict:
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b, (series, complete) in enumerate(q_mid):
-            hits = _window_hits(series, t0, t1, tstop)
+            hits, covered = _window_hits(series, complete, t0, t1, window_end, tstop)
             if any(e != direction for _, e in hits):
                 out["glitch"] += 1
                 out["glitches"].append((k, b, [(e, round((t - t0) / _NS, 3)) for t, e in hits]))
-            elif not complete and (not series or series[-1][0] < window_end):
+            elif not covered:
                 continue
             elif not hits:
                 out["missing"] += 1
@@ -849,13 +855,7 @@ def grade_slew(corner, dk) -> dict:
     for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b in range(32):
-            per_level = [
-                (
-                    _window_hits(series, t0, t1, tstop),
-                    complete or (bool(series) and series[-1][0] >= window_end),
-                )
-                for series, complete in q_levels[b]
-            ]
+            per_level = [_window_hits(series, complete, t0, t1, window_end, tstop) for series, complete in q_levels[b]]
             if any(e != direction for hits, _covered in per_level for _, e in hits) or any(len(hits) > 1 for hits, _covered in per_level):
                 ambiguous(k, b, t0, per_level)
                 continue
