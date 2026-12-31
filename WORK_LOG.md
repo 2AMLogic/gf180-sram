@@ -13,6 +13,18 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-31
 
+- **Issue #2116** (closed): Render Monte Carlo control agreement and notes from one comparison
+- **PR #2168**: Render Monte Carlo control agreement and notes from one comparison
+- **Issue #2110** (closed): Import route test modules by their normal Python names
+- **PR #2171**: Import route test modules by their normal Python names
+- **Issue #2140** (closed): Build the write benches’ shared Q readback request once
+- **PR #2165**: Build the write benches' shared Q readback request once
+- **Issue #2134** (closed): Generate the OpenSTA bench from the ratified signal ports
+- **PR #2161**: Generate the OpenSTA bench from the ratified signal ports
+- **Issue #2148** (closed): Drop the test-only numeric key from layout-load smoke verdict rows
+- **PR #2151**: Drop the test-only numeric key from layout-load smoke verdict rows
+- **Issue #2124** (closed): Draw macro supply shapes from the rectangles that passed clearance
+- **PR #2164**: Draw macro supply shapes from the rectangles that passed clearance
 - **PR #2154**: Derive macro bus stubs from I/O slice placements
 - **PR #2159**: Carry reference layer indices through the macro half-array comparison
 - **PR #2169**: Unify Liberty deck grading and preserve omission order
