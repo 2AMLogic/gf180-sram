@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import deck_adapter as da  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
+from corner_matrix import corner_axes  # noqa: E402
 from mint_corner_records import git_short_sha, klt_version, new_record_id  # noqa: E402
 
 REPO_ROOT = da.REPO_ROOT
@@ -66,12 +67,6 @@ def run_yield_threshold(stem, yield_dir, klt="klt"):
     (yield_dir / f"{stem}.json").write_text(json_run.stdout)
     (yield_dir / f"{stem}.txt").write_text(text_run.stdout)
     return json.loads(json_run.stdout), text_run.stdout
-
-
-def corner_spec(cid):
-    """`ff_-40c_2.97v` -> `ff:-40:2.97`, the `--corner` text that names it."""
-    process, temp, vdd = cid.split("_")
-    return f"{process}:{temp.rstrip('c')}:{vdd.rstrip('v')}"
 
 
 def fmt(x, nd=6):
@@ -237,16 +232,18 @@ def reproduce_commands(family, cids, levels, meta, klt_ver):
     """The campaign's commands: one batch-set member per process corner (a
     single request of the whole matrix does not fit the fleet's job ceiling
     at the sizes this campaign runs), reduced per member, merged, minted."""
+    axes = corner_axes()
     members = {}
     for cid in cids:
-        members.setdefault(cid.split("_")[0], []).append(cid)
+        process, temp, vdd = axes[cid]
+        members.setdefault(process, []).append(f"{process}:{temp}:{vdd}")
     level_args = " ".join("--level " + lv["text"] for lv in levels)
     lines = []
     for name, group in members.items():
         resubmit = " --resubmit-member" if len(group) == 1 else ""
         lines.append(
             f"python3 sim/lib/threshold_campaign.py build {family}{resubmit} \\\n"
-            f"  {' '.join('--corner ' + corner_spec(c) for c in group)} \\\n"
+            f"  {' '.join('--corner ' + spec for spec in group)} \\\n"
             f"  {level_args} \\\n"
             f"  --seed {meta['base_seed']} --n {meta['n_mismatch']} --n-control {meta['n_determinism_control']} "
             f"--n-nc {meta['n_negative_control']} --nc-mismatch-scale {meta['nc_mismatch_scale']:g} \\\n"
