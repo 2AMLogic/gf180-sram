@@ -1028,8 +1028,8 @@ DUPLICATE_KEY = "duplicate_rows"  # marks the stand-in for a corner a report car
 
 def duplicate_corner(n: int) -> dict:
     """The record `merged` picks for a corner one report carries `n` times: no
-    copy may be graded, so it holds no values and `ran` is false for it."""
-    return {DUPLICATE_KEY: n, "status": "error", "measurements": [], "diagnostics": []}
+    copy may be graded, so it holds only the count and `ran` is false for it."""
+    return {DUPLICATE_KEY: n}
 
 
 def not_collected(corner) -> str:
