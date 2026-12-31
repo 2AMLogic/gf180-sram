@@ -421,16 +421,13 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
                 pts[n]["col_decode"] = round(xcd1 - cd_in[n], 3)
         return pts, xc, xcd1
 
-    best = None
-    for step in range(0, 800):
-        dx = step * 0.005
-        pts, _, _ = top_xs(dx)
+    best = None  # (gap, riser map, ctrl origin x, decoder origin x)
+    for offset_nm in range(0, 4000, 5):
+        pts, xc, xcd1 = top_xs(offset_nm / 1000)
         gap = riser_gap(pts)
         if best is None or gap > best[0] + 1e-9:
-            best = (gap, dx)
-    gap, dx_c = best
-    dx_c = snap(dx_c)
-    pts, XC, XCD1 = top_xs(dx_c)
+            best = (gap, pts, xc, xcd1)
+    gap, pts, XC, XCD1 = best
     assert gap >= 0.55, f"top-channel risers only {gap:.3f} um apart"
     print(f"control block at x={XC:.3f}; top-channel riser gap {gap:.3f} um")
     ctrl_trans = kdb.Trans(kdb.Trans.R0, nm(XC), nm(YA))
