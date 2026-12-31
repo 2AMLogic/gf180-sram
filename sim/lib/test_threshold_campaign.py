@@ -590,6 +590,29 @@ def test_report_bound_to_request():
         res = tc.reduce_report("sa-offset", req, rep, outdir=out)
         check("no corner.inc => OPEN", res["overall"] == "OPEN")
 
+        ids = [u["id"] for u in req["x_gf180_sram_adapter"]["units"]]
+        for uid in ids[1:6]:
+            (out / uid / "corner.inc").unlink()
+        res = tc.reduce_report("sa-offset", req, rep, outdir=out)
+        draws = [
+            d["error"]
+            for c in res["corners"]
+            for k in c["kinds"].values()
+            for level in k["levels"]
+            for d in level["samples"]
+            if d["error"]
+        ]
+        check("six unbound => every draw keeps its error", len(draws) == 6, str(draws))
+        summary = [e for e in res["coverage_errors"] if e.startswith("executed inputs do not match")]
+        check(
+            "six unbound => full count, first five in manifest order",
+            len(summary) == 1
+            and " for 6 units: " in summary[0]
+            and [uid for uid in ids if f"{uid} (" in summary[0]] == ids[:5]
+            and sorted(ids[:5], key=lambda uid: summary[0].index(f"{uid} (")) == ids[:5],
+            str(summary),
+        )
+
 
 def test_redacted_outdir():
     """klt redacts a run directory outside the checkout to `{"path": null,
