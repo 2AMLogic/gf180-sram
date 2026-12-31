@@ -396,6 +396,9 @@ class Router:
             targets = set().union(*remaining)
             path = self._search(net, tree, targets)
             if path is None:
+                # release the partial route; terminals stay owned
+                for n in tree.difference(*terms):
+                    del self.owner[n]
                 return False
             self._commit(net, path, tree, edges)
             hit = path[-1]
@@ -432,10 +435,6 @@ class Router:
             for net in order:
                 if not self.route_net(net):
                     failed.append(net)
-                    # a failed net leaves partial ownership: drop it
-                    for n, o in list(self.owner.items()):
-                        if o == net and not any(n in t for t in self.terms[net]):
-                            del self.owner[n]
             if not failed:
                 return []
             order = failed + [n for n in order if n not in failed]
