@@ -41,6 +41,8 @@ as another. These tests make the guarantee mechanical:
   - no 27-corner record is reopened after its selection: a timestamp that
     changes on disk after that selection never reaches the provenance
     table;
+  - an explicit checkout root applies to its own run only: a later
+    default run in the same process reads the default root;
   - under every wrapper the report is byte-identical to the committed
     `measurements/characterization-report.md`.
 
@@ -52,6 +54,7 @@ import contextlib
 import io
 import re
 import sys
+import tempfile
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -161,7 +164,11 @@ def latest_citations() -> dict[str, dict[str, str]]:
     record the shared claim selector picks right now."""
     return {
         label: {
-            section: generate_report.rel(SELECT_LATEST(records_dir, claim).path)
+            section: str(
+                SELECT_LATEST(records_dir, claim).path.relative_to(
+                    generate_report.REPO_ROOT
+                )
+            )
             for section in SECTIONS
         }
         for (records_dir, claim), label in zip(MC_LOOKUPS, LABELS)
@@ -173,7 +180,11 @@ def latest_corner_citations() -> dict[str, dict[str, str]]:
     family, the record the shared claim selector picks right now."""
     return {
         family: {
-            section: generate_report.rel(SELECT_LATEST(records_dir, claim).path)
+            section: str(
+                SELECT_LATEST(records_dir, claim).path.relative_to(
+                    generate_report.REPO_ROOT
+                )
+            )
             for section in CORNER_SECTIONS
         }
         for family, (records_dir, claim) in zip(RECORD_CLAIMS, CORNER_LOOKUPS)
@@ -181,16 +192,17 @@ def latest_corner_citations() -> dict[str, dict[str, str]]:
 
 
 class Report(unittest.TestCase):
-    def render(self, selector: Selector = SELECT_CLAIMS) -> str:
+    def render(self, selector: Selector = SELECT_CLAIMS, *args: str) -> str:
         """main()'s stdout with render_signoff_table's claim selector
         replaced by `selector`, called with the records dir and the Claim
-        substrings the generator passes it."""
+        substrings the generator passes it. `args` are the command-line
+        arguments."""
         out = io.StringIO()
         with (
             mock.patch.object(
                 generate_report.signoff, "latest_records_for_claims", selector
             ),
-            mock.patch.object(sys, "argv", ["generate_report.py"]),
+            mock.patch.object(sys, "argv", ["generate_report.py", *args]),
             contextlib.redirect_stdout(out),
         ):
             status = generate_report.main()
@@ -220,6 +232,19 @@ class Report(unittest.TestCase):
             return latest
 
         return selector
+
+
+class ExplicitRootLastsOneRun(Report):
+    def test_a_default_run_after_an_explicit_root_reads_the_default_root(self):
+        committed = COMMITTED_REPORT.read_text()
+        self.assertEqual(self.render(), committed)
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "sim").symlink_to(
+                generate_report.REPO_ROOT / "sim", target_is_directory=True
+            )
+            self.assertEqual(self.render(SELECT_CLAIMS, root), committed)
+        # The explicit root is gone: a run that remembered it finds no evidence.
+        self.assertEqual(self.render(), committed)
 
 
 class OneSelectionPerClaim(Report):
@@ -378,7 +403,8 @@ class IntroductionAgreesWithTheRecordsOnPdkVariant(Report):
                 (line for line in text.splitlines() if PDK_BULLET.match(line.lstrip())),
                 "",
             )
-            variants[generate_report.rel(record.path)] = set(PDK_VARIANT.findall(pdk))
+            cited = str(record.path.relative_to(generate_report.REPO_ROOT))
+            variants[cited] = set(PDK_VARIANT.findall(pdk))
         return variants
 
     def test_each_selected_record_names_one_variant_in_its_pdk_field(self):
