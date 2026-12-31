@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import shutil
@@ -14,14 +15,18 @@ import margin_mc as mc
 from margin_mc import wm, wp
 
 
-def expected_samples(request):
-    """Replay klt's draw generator for this single-PVT, mismatch-only request."""
+def expected_samples(request, overlay_text=None):
+    """Replay klt's draw generator for this single-PVT, mismatch-only request.
+
+    `overlay_text` is the observer include a caller has already read; without it the file is read here."""
     from klayout_tools import sim_injected
     from klayout_tools.sim_monte_carlo import derive_mc_seed
 
     spec = request["monte_carlo"]
     declarations, scale = sim_injected.validate(spec)
-    resolved = sim_injected.resolve(declarations, [(wm.TB_DIR / mc.OVERLAY).read_text()])
+    if overlay_text is None:
+        overlay_text = (wm.TB_DIR / mc.OVERLAY).read_text()
+    resolved = sim_injected.resolve(declarations, [overlay_text])
     proc = derive_mc_seed(spec["seed"], "process", 0, "fixed")
     for index in range(spec["n"]):
         mismatch = derive_mc_seed(spec["seed"], "mismatch", 0, index)
@@ -57,9 +62,11 @@ def population_record(draws, report_sha256):
     return {"report_sha256": report_sha256, "draws": draws, "counts": counts}
 
 
-def read_population(path, label, pair, tag, req, *, include_shas=None):
-    """Grade one returned population. `include_shas` is verify_netlist()'s per-invocation cache."""
-    expected = list(expected_samples(req))
+def read_population(path, label, pair, tag, req, *, include_shas=None, overlay_text=None):
+    """Grade one returned population. `include_shas` is verify_netlist()'s per-invocation cache.
+
+    `overlay_text`, when given, must come from the same read as that cache's observer digest."""
+    expected = list(expected_samples(req, overlay_text))
     draws = [{**{k: v for k, v in sample.items() if k != "injected"},
               "status": wm.OPEN, "why": "not collected"} for sample in expected]
     if not path.exists():
@@ -214,6 +221,7 @@ def reduce_campaign(stage, reports, nominal_reports):
     cards = mc.devices()
     points, measurements = [], []
     include_shas = {}  # One digest per include across every population of this reduction.
+    overlay_text = None
     for label, clock in plan["points"]:
         row = nominal[label, clock]
         pair = row["pair"]
@@ -225,8 +233,13 @@ def reduce_campaign(stage, reports, nominal_reports):
             stem = mc.request_stem(label, clock, kind)
             if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
                 raise ValueError(f"{stem}: staged request differs from the campaign")
+            if overlay_text is None:
+                # One read supplies both the seed replay and the closure digest.
+                raw = (wm.TB_DIR / mc.OVERLAY).read_bytes()
+                include_shas[mc.OVERLAY] = hashlib.sha256(raw).hexdigest()
+                overlay_text = io.TextIOWrapper(io.BytesIO(raw)).read()  # Decodes as read_text() does.
             populations[kind] = read_population(reports / stem / "report.json", label, pair, tag, req,
-                                                include_shas=include_shas)
+                                                include_shas=include_shas, overlay_text=overlay_text)
 
         mm, nc = populations["mm"], populations["nc"]
         anchored = controls_match_nominal(populations["ctrl"]["draws"], anchor)
