@@ -323,6 +323,22 @@ def test_cli_short_sweep_is_a_result_error() -> None:
               f"pair stderr: {err!r}")
 
 
+def test_cli_nan_sweep_coordinate_is_a_result_error() -> None:
+    """A NaN input voltage is refused: the axis cannot be ordered, and the
+    rows below otherwise grade as a positive margin."""
+    label = "read_snm"
+    rows = [(0.0, 2.8), (0.4, 2.8), (0.8, 2.4), (1.2, 2.4), (1.6, 0.0),
+            (math.nan, 0.0), (2.4, 0.0), (2.8, 0.0)]
+    with tempfile.TemporaryDirectory() as td:
+        good = write_sweep(Path(td) / "good.txt", vtc(VDD / 2, 0.15))
+        bad = write_sweep(Path(td) / "nan.txt", rows)
+        expected = f"RESULT-ERROR: {label} -- NaN input voltage in {bad}\n"
+        for args in ([str(bad), label], ["--pair", str(good), str(bad), label]):
+            code, exc, out, err = _cli(args)
+            check(code == 1 and exc is None and out == "", f"{args}: code={code} exc={exc!r} out={out!r}")
+            check(err == expected, f"{args} stderr: {err!r}")
+
+
 def test_cli_missing_file_escapes_as_oserror() -> None:
     """An unreadable sweep is not a RESULT-ERROR on the CLI: it escapes
     `main()` as the OSError itself (a traceback, exit status 1), in
@@ -422,6 +438,7 @@ TESTS = [
     test_cli_grades_unsorted_single_and_paired_sweeps,
     test_cli_pair_reports_a_signed_monostable_margin,
     test_cli_short_sweep_is_a_result_error,
+    test_cli_nan_sweep_coordinate_is_a_result_error,
     test_cli_missing_file_escapes_as_oserror,
     test_cli_usage_errors_exit_2,
 ]

@@ -329,6 +329,10 @@ class InsufficientSweepPointsError(ValueError):
     """A sweep has fewer than five data points."""
 
 
+class NaNSweepCoordinateError(ValueError):
+    """A sweep has a NaN input voltage, so it cannot be ordered."""
+
+
 def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
     """Read, validate and sort the sweep file(s) behind one measurement.
 
@@ -336,19 +340,24 @@ def prepare_sweeps(paths: list[str | os.PathLike[str]]) -> list[Curve]:
     single-file and `--pair` modes and the deck adapter's reducer
     (sim/lib/deck_adapter.py) -- so sweep acceptance cannot drift between
     them: every file is read with `read_xy`, a curve with fewer than five
-    points is refused, and each accepted curve is sorted ascending by
+    points is refused, as is a curve with a NaN input voltage (NaN has
+    no order, so sorting and interpolation would be meaningless), and each
+    accepted curve is sorted ascending by
     input voltage (`wrdata` writes the sweeps monotone in Vin, but
     acceptance never relies on it). Returns the curves in `paths` order.
 
-    Raises InsufficientSweepPointsError for a too-short curve, carrying
-    the diagnostic each caller reports as a RESULT-ERROR. Read errors
+    Raises InsufficientSweepPointsError for a too-short curve and
+    NaNSweepCoordinateError for a NaN input voltage, each carrying the
+    diagnostic each caller reports as a RESULT-ERROR. Read errors
     propagate to the caller, including OSError and UnicodeDecodeError.
     """
     filenames = [os.fspath(path) for path in paths]
     pts = [read_xy(path) for path in filenames]
     if any(len(p) < 5 for p in pts):
         raise InsufficientSweepPointsError(f"fewer than 5 data points in {' or '.join(filenames)}")
-    for p in pts:
+    for path, p in zip(filenames, pts):
+        if any(isnan(x) for x, _ in p):
+            raise NaNSweepCoordinateError(f"NaN input voltage in {path}")
         p.sort(key=_POINT_X)
     return pts
 
@@ -370,12 +379,12 @@ def extract(paths: list[str | os.PathLike[str]], label: str) -> tuple[int, str]:
     """Grade one measurement from a single sweep or an ordered L/R pair.
 
     Returns (exit status, newline-terminated lines): status 0 with the RESULT
-    lines, or 1 with a RESULT-ERROR line (a too-short sweep or an ungradable
-    curve). Nothing is printed. Read errors propagate to the caller.
+    lines, or 1 with a RESULT-ERROR line (a too-short sweep, a NaN input
+    voltage or an ungradable curve). Nothing is printed. Read errors propagate to the caller.
     """
     try:
         pts = prepare_sweeps(paths)
-    except InsufficientSweepPointsError as exc:
+    except (InsufficientSweepPointsError, NaNSweepCoordinateError) as exc:
         return 1, f"RESULT-ERROR: {label} -- {exc}\n"
     return _run(pts[0], pts[1] if len(pts) > 1 else None, label)
 
