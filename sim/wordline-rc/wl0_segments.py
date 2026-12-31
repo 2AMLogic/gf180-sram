@@ -1,4 +1,4 @@
-"""Resistor cards and end-node ports of the extracted WL0 chain."""
+"""Pin header, resistor cards and end-node ports of the extracted WL0 chain."""
 
 import re
 from collections import Counter
@@ -7,7 +7,17 @@ from collections import Counter
 _SEGMENT = re.compile(
     r"^(?P<prefix>RWL0_seg\d+ (?P<node1>\S+) (?P<node2>\S+) )(?P<resistance>\S+)$", re.M
 )
+_SUBCKT = re.compile(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", re.M | re.I)
 _PORT_LINE = re.compile(r"^(\+ .*\bVDD VSS WL0)$", re.M)
+
+
+def subckt_header(text: str) -> tuple[str, list[str]]:
+    """Name and ordered pins of the first subckt, `+` continuation lines
+    included. Raises ValueError when there is none."""
+    m = _SUBCKT.search(text)
+    if not m:
+        raise ValueError("no .subckt in the extracted row")
+    return m.group(1), m.group(2).replace("\n+", " ").split()
 
 
 def add_ports(text: str, pad: str, far: str) -> tuple[str, int]:
