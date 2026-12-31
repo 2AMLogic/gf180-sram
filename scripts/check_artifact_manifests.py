@@ -29,7 +29,6 @@ import argparse
 import errno
 import hashlib
 import json
-import posixpath
 import re
 import stat
 import subprocess
@@ -52,10 +51,8 @@ STORAGE_RE = re.compile(r"s3://|arn:aws:")
 
 
 def canonical_name(name) -> bool:
-    return (isinstance(name, str) and name != "" and not name.startswith("/")
-            and "\\" not in name and "\0" not in name
-            and posixpath.normpath(name) == name
-            and not {"", ".", ".."} & set(name.split("/")))
+    return (isinstance(name, str) and "\\" not in name and "\0" not in name
+            and all(part not in {"", ".", ".."} for part in name.split("/")))
 
 
 def entry_problems(entry) -> list[str]:
