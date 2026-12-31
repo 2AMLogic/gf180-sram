@@ -161,10 +161,14 @@ def riser_gap(pts: dict[str, dict[str, float]]) -> float:
 Labels = dict[tuple[int, int], dict[str, list[tuple[float, float]]]]
 
 
-def source_labels(src: kdb.Layout, top: kdb.Cell) -> Labels:
+def source_labels(src: kdb.Layout, top: kdb.Cell, block: str) -> Labels:
+    """Index ``block``'s label points. Of the row path's Metal3 labels only the first
+    ``wl0`` point is kept: assembly reads nothing else there."""
     out: Labels = {}
     for layer_pair, text in iter_cell_texts(src, top):
         names = out.setdefault(layer_pair, {})
+        if block == "row_path" and layer_pair == L_M3_LBL and (text.string != "wl0" or "wl0" in names):
+            continue
         names.setdefault(text.string, []).append((text.x * src.dbu, text.y * src.dbu))
     return out
 
@@ -187,7 +191,7 @@ def import_block(layout: kdb.Layout, name: str, path: str) -> tuple[kdb.Cell, La
     src = kdb.Layout()
     src.read(path)
     top = src.top_cells()[0]
-    labels = source_labels(src, top)
+    labels = source_labels(src, top, name)
     dst = layout.create_cell(name)
     dst.copy_tree(top)
     strip_texts(layout, dst)
