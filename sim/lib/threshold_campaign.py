@@ -746,9 +746,10 @@ def main(argv=None):
         Path(args.json_out).write_text(json.dumps(result, indent=2) + "\n")
     for c in result["corners"]:
         for kind, body in sorted(c["kinds"].items()):
-            ok = sum(1 for lv in body["levels"] for d in lv["samples"] if d["outcome"] is not None)
-            err = sum(1 for lv in body["levels"] for d in lv["samples"] if d["outcome"] is None)
-            print(f"{c['corner_id']} {kind}: {ok} decided, {err} errored")
+            levels = body["levels"]
+            total = sum(len(level["samples"]) for level in levels)
+            decided = sum(1 for level in levels for draw in level["samples"] if draw["outcome"] is not None)
+            print(f"{c['corner_id']} {kind}: {decided} decided, {total - decided} errored")
     return da.report_mc_outcome(result, footer=True)
 
 

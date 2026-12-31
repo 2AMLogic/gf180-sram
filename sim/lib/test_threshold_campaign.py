@@ -625,7 +625,8 @@ def test_redacted_outdir():
     with tempfile.TemporaryDirectory() as td:
         req = _build(td)
         out = Path(td) / "out"
-        rep = _stub(req, out)
+        first = req["x_gf180_sram_adapter"]["units"][0]["id"]
+        rep = _stub(req, out, errors=(first,))
         redacted = dict(rep, outdir={"path": None, "scope": "external"})
         request, report = Path(td) / "request.json", Path(td) / "report.json"
         request.write_text(json.dumps(req))
@@ -644,6 +645,19 @@ def test_redacted_outdir():
 
         rc, so, se = _cli("reduce", request, report, "--outdir", out)
         check("--outdir with redacted report => recorded", rc == 0 and "overall: recorded" in so, so + se)
+        check(
+            "reduce CLI counts decided and errored draws by corner and kind",
+            so.splitlines() == [
+                "tt_25c_3.30v ctrl: 6 decided, 0 errored",
+                "tt_25c_3.30v mm: 8 decided, 1 errored",
+                "tt_25c_3.30v nc: 6 decided, 0 errored",
+                "ss_125c_2.97v ctrl: 6 decided, 0 errored",
+                "ss_125c_2.97v mm: 9 decided, 0 errored",
+                "ss_125c_2.97v nc: 6 decided, 0 errored",
+                "overall: recorded",
+            ],
+            so,
+        )
 
         report.write_text(json.dumps(rep))
         rc, so, se = _cli("reduce", request, report)
