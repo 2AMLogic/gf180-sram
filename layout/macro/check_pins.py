@@ -44,12 +44,16 @@ def main() -> int:
     top = ly.cell(TOP)
     bbox = top.dbbox()
     labels = []                                # (name, (layer, dt), x, y, cell)
+    layers = []                                # (index, (layer, dt))
+    for li in ly.layer_indexes():
+        info = ly.get_info(li)
+        layers.append((li, (info.layer, info.datatype)))
     for c in ly.each_cell():
-        for li in ly.layer_indexes():
-            info = ly.get_info(li)
+        for li, lp in layers:
             for s in c.shapes(li).each(kdb.Shapes.STexts):
-                labels.append((s.text.string, (info.layer, info.datatype),
-                               s.text.x, s.text.y, c.name))
+                text = s.text
+                labels.append((text.string, lp, text.x, text.y, c.name))
+    metal = {lp: ly.find_layer(*lp) for lp in ((36, 0), (42, 0))}   # None if absent
     want = expected()
     errors = []
     wanted = set(want)
@@ -77,7 +81,7 @@ def main() -> int:
         if lp != want_lbl:
             errors.append(f"{name}: label on {lp[0]}/{lp[1]}, expected {want_lbl[0]}/{want_lbl[1]}")
         probe = kdb.Box(ix - 2, iy - 2, ix + 2, iy + 2)
-        li = ly.find_layer(*want_mtl)
+        li = metal[want_mtl]
         near = kdb.Region(top.begin_shapes_rec_touching(li, probe)) if li is not None else kdb.Region()
         if not (kdb.Region(probe) - near).is_empty():
             errors.append(f"{name}: label at ({x:.3f}, {y:.3f}) is not over {want_mtl[0]}/{want_mtl[1]} metal")
