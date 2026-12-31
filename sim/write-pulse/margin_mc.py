@@ -107,7 +107,7 @@ def overlay(model_path: Path) -> str:
     for injection in injections(cards):
         probe = coefficient_probe(injection)
         lines.append(f"B{probe} {probe} 0 V='{probe}'")
-    for case in wm.cases():
+    for case in wm.CASES:
         key = case.key
         # A disabled write leaves the independent 1..3 ns preset operational.
         for tap in ("wlc", "wlcb"):

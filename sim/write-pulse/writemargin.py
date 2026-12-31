@@ -109,9 +109,9 @@ class WriteCase:
         return key if self.previous is None else f"{key}from{self.previous}"
 
 
-def cases():
+def _select_cases() -> tuple[WriteCase, ...]:
     """One enabled DUT bit slice per (previous value, new value) in each write."""
-    history = {}
+    history, cases = {}, []
     for i, row in wp.WRITES:
         _, _, _, addr, data, wen, _ = OPS[i]
         selected = {}
@@ -124,7 +124,12 @@ def cases():
             transition = (previous, value)
             if transition not in selected:
                 selected[transition] = WriteCase(i, row, addr & 3, value, bit, previous)
-        yield from sorted(selected.values(), key=lambda case: (case.data, case.bit))
+        cases += sorted(selected.values(), key=lambda case: (case.data, case.bit))
+    return tuple(cases)
+
+
+# The stimulus is fixed, so the decks, requests and graders share one selection.
+CASES = _select_cases()
 
 
 def low_high(d: int, bit: int, col: int) -> tuple[str, str]:
@@ -165,7 +170,7 @@ def fixture(windows: dict[int, tuple[float, float]]) -> list[str]:
             f"Xmb{row} {vdd_ports} 0 mmidb{row} mpad{row} mfarb{row} wl_row_64",
             f"Bd50_far{row} d50_far{row} 0 V='v(mfar{row}) - 0.5*v(VDD)'",
         ]
-    for case in cases():
+    for case in CASES:
         start, end = windows[case.op]
         key, row = case.key, case.row
         lo, hi = low_high(case.data, case.bit, case.col)
@@ -213,7 +218,7 @@ def margin_measures(windows: dict[int, tuple[float, float]]) -> list[dict]:
     def add(name: str, unit: str, text: str, **policy: str) -> None:
         out.append({"name": name, "unit": unit, "spice": f".meas tran {name} {text}", **policy})
 
-    for case in cases():
+    for case in CASES:
         start, end = windows[case.op]
         key, row = case.key, case.row
         lo, _ = low_high(case.data, case.bit, case.col)
@@ -343,8 +348,7 @@ def grade(
     if vdd is not None and abs(Fraction(vdd) - Fraction(supply)) > MILLIVOLT:
         why = f"measured VDD {vdd} V does not match the corner supply {supply} V"
         return {"status": OPEN, "why": why, "cases": {}, "klt_status": klt_status}
-    write_cases = list(cases())
-    crossings = (f"far{edge}{case.key}" for case in write_cases for edge in ("rise", "fall"))
+    crossings = (f"far{edge}{case.key}" for case in CASES for edge in ("rise", "fall"))
     missing = {name for name in crossings if values.get(name) is None}
     if missing:
         if corner.get("engine_exit_code") != 0 or corner.get("engine_killed_by_signal") is not None:
@@ -362,7 +366,7 @@ def grade(
                     "cases": {}, "klt_status": klt_status}
     if windows is None:
         windows = timing(high, low)["windows"]
-    res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in write_cases}
+    res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in CASES}
     readback = grade_ops_words(ops_words(corner, OPS, float_values))["status"]
     states = [readback] + [c["status"] for c in res.values()]
     status = FAIL if FAIL in states else OPEN if any(s != PASS for s in states) else PASS
