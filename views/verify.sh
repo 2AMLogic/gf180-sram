@@ -80,6 +80,19 @@ sys.exit(1 if problems else 0)
 EOF
 }
 
+# Byte comparison of a regenerated file with its committed copy. On a mismatch,
+# show the first 60 lines of the diff and return 1: the diff is diagnostic only,
+# so its status (SIGPIPE when head stops reading early) must not replace ours.
+compare_bytes() { # fresh committed pass-message fail-message
+  if cmp -s "$1" "$2"; then
+    echo "PASS: $3"
+  else
+    echo "FAIL: $4"
+    diff "$1" "$2" | head -60 || true
+    return 1
+  fi
+}
+
 # klt socket-check + klt lef-abstract of one committed view, each re-run and
 # the LEF compared byte for byte. The descriptor itself was regenerated in
 # step 1. The full macro's LEF is compared in step 4, which adds the antenna
@@ -119,13 +132,9 @@ print(f"PASS: klt socket-check status=pass (outline + all {pins} pins)")
     return 0
   fi
 
-  if diff -q "$WORK/$name.regen.lef" "$lef" >/dev/null; then
-    echo "PASS: regenerated LEF is byte-identical to the committed $lef"
-  else
-    echo "FAIL: regenerated LEF differs from the committed $lef"
-    diff "$WORK/$name.regen.lef" "$lef" | head -60
-    exit 1
-  fi
+  compare_bytes "$WORK/$name.regen.lef" "$lef" \
+    "regenerated LEF is byte-identical to the committed $lef" \
+    "regenerated LEF differs from the committed $lef"
 }
 
 hr "1. regenerate the socket descriptors in scratch (determinism: must match the checkout)"
@@ -135,13 +144,9 @@ $PY views/gen_socket.py \
   --macro-out "$WORK/$MACRO.socket.json"
 for name in "$ARRAY" "$MACRO"; do
   socket="views/$name.socket.json"
-  if cmp -s "$WORK/$name.socket.json" "$socket"; then
-    echo "PASS: regenerated $socket is byte-identical to the committed descriptor"
-  else
-    echo "FAIL: regenerated $socket differs from the committed descriptor"
-    diff "$WORK/$name.socket.json" "$socket" | head -60
-    exit 1
-  fi
+  compare_bytes "$WORK/$name.socket.json" "$socket" \
+    "regenerated $socket is byte-identical to the committed descriptor" \
+    "regenerated $socket differs from the committed descriptor"
 done
 
 check_view 2 "$ARRAY" layout/sram_256x32/sram_256x32_array.gds

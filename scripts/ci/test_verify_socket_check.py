@@ -32,6 +32,11 @@ noexec:
   (the script neither compares nor annotates it itself). The log records the
   GDS used by each tool.
 
+The drift cases have a stub write a file that differs from the committed one
+on many more lines than the script shows, so ``head`` closes the pipe while
+``diff`` is still writing. The script must print its FAIL line and 60 lines of
+diff, exit 1 and start no later stage.
+
 A passing run reaches step 4 (where the stub exits 99) from a plain scratch
 directory or one whose name holds an apostrophe. A failing or malformed
 socket report must stop the script before LEF abstraction. PATH contains
@@ -77,6 +82,9 @@ CHECKED_BOTH_VIEWS = [
 
 STUBS = f"""\
 record() {{ printf '%s\\n' "$*" >> "$VERIFY_STUB_LOG"; }}
+drift() {{ # output file: overwrite it if its name is the one under test
+  if [[ "${{1##*/}}" == "${{DRIFT_FILE:-}}" ]]; then printf 'drift %s\\n' {{1..20000}} > "$1"; fi
+}}
 uv() {{
   local script='' out='' macro_out='' abstract='' gds='' controls=no
   while [ $# -gt 0 ]; do
@@ -94,6 +102,8 @@ uv() {{
     views/gen_socket.py)
       cp "views/${{out##*/}}" "$out"
       cp "views/${{macro_out##*/}}" "$macro_out"
+      drift "$out"
+      drift "$macro_out"
       record "{GEN_SOCKET}" ;;
     views/check_lef.py)
       [[ $(< "$abstract") == 'bare macro abstract' ]]
@@ -123,6 +133,7 @@ uvx() {{
         echo 'bare macro abstract' > "$out"
       else
         cp "views/$name.lef" "$out"
+        drift "$out"
       fi
       cat "views/reports/$name.lef-abstract.json" ;;
     *) return 1 ;;
@@ -153,10 +164,13 @@ class SocketCheckVerdict(unittest.TestCase):
         self.log = self.tmp / "stub.log"
         self.bin = verifier_bin(self.tmp / "bin")
 
-    def run_verifier(self, report: str, scratch: str) -> subprocess.CompletedProcess:
+    def run_verifier(
+        self, report: str, scratch: str, drift: str = ""
+    ) -> subprocess.CompletedProcess:
         """Run views/verify.sh with the stubs installed, report as the
         socket-check fixture and the script's scratch directory created under
-        self.tmp/scratch; return the completed bash process."""
+        self.tmp/scratch; return the completed bash process. drift names a
+        regenerated file the stubs overwrite."""
         self.report.write_text(report)
         self.log.write_text("")
         (self.tmp / scratch).mkdir()
@@ -173,6 +187,7 @@ class SocketCheckVerdict(unittest.TestCase):
                 "TMPDIR": str(self.tmp / scratch),
                 "SOCKET_CHECK_REPORT": str(self.report),
                 "VERIFY_STUB_LOG": str(self.log),
+                "DRIFT_FILE": drift,
             },
         )
 
@@ -217,6 +232,32 @@ class SocketCheckVerdict(unittest.TestCase):
         self.assertEqual((proc.returncode, self.calls()), (1, STOPPED_AT_VERDICT), proc.stdout)
         self.assertEqual(self.verdicts(proc), [], proc.stdout)
         self.assertIn("JSONDecodeError", proc.stderr)
+
+    def assert_drift_fails(self, drift: str, message: str, calls: list[str]) -> None:
+        """A broadly differing regenerated file stops the script at its FAIL
+        line, followed by the first 60 lines of the diff."""
+        proc = self.run_verifier(json.dumps(PASSING), drift, drift=drift)
+        self.assertEqual((proc.returncode, proc.stderr, self.calls()),
+                         (1, "", calls), proc.stdout)
+        lines = proc.stdout.splitlines()
+        self.assertIn(f"FAIL: {message}", lines)
+        self.assertEqual(len(lines[lines.index(f"FAIL: {message}") + 1:]), 60, proc.stdout)
+
+    def test_broad_descriptor_drift_exits_1_with_a_capped_diff(self):
+        for name in (ARRAY, MACRO):
+            with self.subTest(name=name):
+                self.assert_drift_fails(
+                    f"{name}.socket.json",
+                    f"regenerated views/{name}.socket.json differs from the committed descriptor",
+                    [GEN_SOCKET],
+                )
+
+    def test_broad_array_lef_drift_exits_1_with_a_capped_diff(self):
+        self.assert_drift_fails(
+            f"{ARRAY}.regen.lef",
+            f"regenerated LEF differs from the committed views/{ARRAY}.lef",
+            CHECKED_BOTH_VIEWS[:3],
+        )
 
 
 if __name__ == "__main__":
