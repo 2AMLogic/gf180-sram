@@ -1588,6 +1588,17 @@ class GradeTest(unittest.TestCase):
         self.assertNotIn("of 27 complete", text)
         self.assertEqual(text.count(" of 26 complete |"), len({(t["sig"], t["mode"], t["kind"]) for t in dk0.trials}))
 
+    def test_merged_marks_a_triplicate_with_its_row_count_alone(self):
+        cid = mt.corner_ids()[0]
+        _, rep = self.clkq_corner()
+        rep["corners"][0:1] = [copy.deepcopy(rep["corners"][0]) for _ in range(3)]
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "r.json"
+            p.write_text(json.dumps(rep))
+            picked = mt.merged([p])["clkq_c20"][3]
+        self.assertEqual(picked[cid], (0, {mt.DUPLICATE_KEY: 3}))
+        self.assertIn(cid, mt.uncollected(picked))
+
     def test_checker_and_record_use_the_collected_corners_deck_grade(self):
         cid = mt.corner_ids()[0]
         for name in ("clkq_c20", "clkq_slew_c20", "arc_d"):
