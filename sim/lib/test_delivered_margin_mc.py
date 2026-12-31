@@ -77,7 +77,8 @@ def response(tag, request, seeds, *, missing=(), failures=()):
         values = {m["name"]: m["value"] for m in template["measurements"]}
         values["write_enabled"] = enabled
         for injection in seed["injected"]:
-            values[mc.coefficient_probe(injection)] = float(f"{injection['relative_delta']:.6g}")
+            probe = mc.coefficient_probe(injection["instance"], injection["parameter"])
+            values[probe] = float(f"{injection['relative_delta']:.6g}")
         if index in failures:
             values["end1d0f0"] = values["pre1d0f0"]
         rows.append(template | {"corner_id": f"{LABEL}/params:wmwrite={enabled}/mc{index}",
