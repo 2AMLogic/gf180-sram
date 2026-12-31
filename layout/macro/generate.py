@@ -328,9 +328,7 @@ def near_region(m: Macro, lp, x0, y0, x1, y1, pad) -> kdb.Region:
     if li is None:
         return kdb.Region()
     box = kdb.Box(nm(min(x0, x1) - pad), nm(min(y0, y1) - pad), nm(max(x0, x1) + pad), nm(max(y0, y1) + pad))
-    r = kdb.Region(m.top.begin_shapes_rec_touching(li, box))
-    r.merge()
-    return r
+    return kdb.Region(m.top.begin_shapes_rec_touching(li, box))
 
 
 def clear(m: Macro, lp, rect, anchors=(), spacing=0.30) -> bool:
@@ -342,6 +340,7 @@ def clear(m: Macro, lp, rect, anchors=(), spacing=0.30) -> bool:
         pts = kdb.Region()
         for (ax, ay) in anchors:
             pts.insert(kdb.Box(nm(ax) - 2, nm(ay) - 2, nm(ax) + 2, nm(ay) + 2))
+        near.merge()  # the exemption covers whole connected polygons, not single shapes
         near = near - near.interacting(pts)
     new = kdb.Region(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1))).sized(nm(spacing) - 1)
     return (new & near).is_empty()
