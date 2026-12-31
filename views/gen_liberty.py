@@ -773,7 +773,7 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
                     f"{where}: {axis} width {text!r} misstates the grid floor"
                 )
             entry[axis] = {
-                "ns": f"{Decimal(width):.2f}",
+                "minimum_ns": width,
                 "record": text,
                 "map": map_text,
                 "grid_floor": at_floor,
@@ -844,7 +844,7 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
     minima (`stated_pair`); :data:`COMMON_PAIR` (`common_pair`); the shortest
     point of the two sweeps, one phase held at :data:`HELD_NS`, that both the
     selected `pulse` row and the `layout`-load row pass (`sweep_point`)."""
-    high, low = (int(Decimal(pulse[a]["ns"])) for a in ("high", "low"))
+    high, low = (pulse[a]["minimum_ns"] for a in ("high", "low"))
     row = pairs[cid]
     failed = set() if row["passed"] else {row["stated"]}
     if not row["common_passed"]:
