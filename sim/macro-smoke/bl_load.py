@@ -113,7 +113,7 @@ sys.path.insert(0, str(HERE))
 from klt_bench import (  # noqa: E402
     grade_ops_words,
     index_corners,
-    matrix_keys,
+    matrix_key_ids,
     measurement_values,
     ops_words,
     report_label,
@@ -647,10 +647,10 @@ def grade_report(
     `include_diff=False` or `include_path=False` that diagnostic is not
     graded and every `diff` or `path` is None."""
     index = index_corners(rep.get("corners"))
-    keys = matrix_keys()
+    keys = matrix_key_ids()
     wants_path = include_path and declares_path(rep)
     rows = []
-    for key in keys + [k for k in index if k not in keys]:
+    for key in keys | index:
         got = index.get(key, [])
         row = {"key": key, "label": report_label(*key), "diff": None, "read": None, "path": None, "detail": ""}
         if key not in keys:

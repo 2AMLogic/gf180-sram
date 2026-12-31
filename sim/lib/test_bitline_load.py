@@ -1034,6 +1034,18 @@ class GradeTest(unittest.TestCase):
         self.assertIn("corner outside the ratified matrix", line_for(lines, "tt/3.000V/25C"))
         self.assertEqual(lines[-1], "RESULT: smoke = OPEN over 28 corners")
 
+    def test_shuffled_duplicates_merge_to_one_row_per_key_off_grid_last(self):
+        ratified = full_report()["corners"]
+        high, low = corner("tt", 3.3, 25.75), corner("tt", 3.0, 25)
+        rep = {"corners": [high, ratified[5], low, ratified[2], high, ratified[5], low]}
+        off = [klt_bench.corner_key(c) for c in (high, low)]
+        for subset, keys in (
+            (False, klt_bench.matrix_keys()),
+            (True, [klt_bench.matrix_keys()[i] for i in (2, 5)]),
+        ):
+            with self.subTest(subset=subset):
+                self.assertEqual([r["key"] for r in bl.grade_report(rep, subset=subset)], keys + off)
+
     def test_missing_probe_leaves_the_words_graded_and_the_differential_uncollected(self):
         rep = full_report()
         set_meas(rep["corners"][5], "dbl9_op7", None)
@@ -1349,7 +1361,7 @@ class CommittedReportsTest(unittest.TestCase):
 class SingleReconstructionTest(unittest.TestCase):
     """Each admitted corner has one scalar index and one reconstruction per sampled word."""
 
-    MATRIX = [bl.report_label(*key) for key in bl.matrix_keys()]
+    MATRIX = [bl.report_label(*key) for key in klt_bench.matrix_keys()]
 
     def assert_grading_calls(self, report, expected_corners, grader=bl.check_klt, **flags):
         with tempfile.TemporaryDirectory() as d:
