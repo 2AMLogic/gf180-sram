@@ -215,6 +215,16 @@ def base_request(
     }
 
 
+def write_deck_and_request(out_tb: Path, out_req: Path, request: dict, body: str) -> tuple[Path, Path]:
+    """Write a clock-sweep deck and its JSON request using the request's netlist basename."""
+    deck_path = out_tb / Path(request["netlist"]).name
+    stem = deck_path.name.removeprefix("tb_").removesuffix(".klt.spice")
+    request_path = out_req / f"{stem}.json"
+    deck_path.write_text(body)
+    request_path.write_text(json.dumps(request, indent=2) + "\n")
+    return deck_path, request_path
+
+
 def q_probes(samples):
     """The `.meas tran ... FIND v(Q[b]) AT=` emitter: 32 measurements (one per
     Q bit) per sample. `samples` is an iterable of (name_suffix, at_ns); each

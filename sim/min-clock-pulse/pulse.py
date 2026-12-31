@@ -100,6 +100,7 @@ from klt_bench import (  # noqa: E402
     ops_q_probes,
     print_variant_verdicts,
     refuse_repeated_corners,
+    write_deck_and_request,
 )
 
 # The stimulus data and helpers shared with the 10/10 ns baseline are
@@ -516,12 +517,8 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR, load: str = "20ff") 
     for high, low in grid_points():
         schedule = prepare_schedule(high, low)
         request = klt_request(high, low, load, schedule=schedule)
-        deck_path = out_tb / Path(request["netlist"]).name
-        stem = deck_path.name.removeprefix("tb_").removesuffix(".klt.spice")
-        request_path = out_req / f"{stem}.json"
-        deck_path.write_text(gen_klt(high, low, load, prepared_load=prepared_load, schedule=schedule))
-        request_path.write_text(json.dumps(request, indent=2) + "\n")
-        written.extend([deck_path, request_path])
+        deck = gen_klt(high, low, load, prepared_load=prepared_load, schedule=schedule)
+        written.extend(write_deck_and_request(out_tb, out_req, request, deck))
     return written
 
 
