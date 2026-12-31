@@ -494,7 +494,8 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
     init_prefix, shard_prefixes = worker_prefixes(report, request)
 
     infra = []
-    unbound = []
+    unbound_count = 0
+    unbound_examples = []  # the first five in manifest order, for the diagnostic
     pdks = set()
     levels_by_corner = {}
     for m in manifest:
@@ -511,7 +512,9 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
             errors, pdk, corner_inc = check_unit_inputs(run_dir, meta, m, shard_prefixes.get(m["id"], init_prefix))
             if errors:
                 draw["error"] = "; ".join(errors)
-                unbound.append(f"{m['id']} ({draw['error']})")
+                unbound_count += 1
+                if len(unbound_examples) < 5:
+                    unbound_examples.append(f"{m['id']} ({draw['error']})")
             else:
                 pdks.add(pdk)
                 log = da._read_log(stream_paths)
@@ -529,9 +532,9 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
             by_index[index] = {"level_index": index, "stimulus": m["stimulus"], "samples": []}
         by_index[index]["samples"].append(draw)
 
-    if unbound:
+    if unbound_count:
         coverage_errors.append(
-            f"executed inputs do not match the request or campaign requirements for {len(unbound)} units: {'; '.join(unbound[:5])}"
+            f"executed inputs do not match the request or campaign requirements for {unbound_count} units: {'; '.join(unbound_examples)}"
         )
 
     corners = []
