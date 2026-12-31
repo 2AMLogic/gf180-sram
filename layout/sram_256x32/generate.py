@@ -222,11 +222,22 @@ def build(rows: int = ROWS, cols: int = COLS,
             )
         insert_text(L_METAL3_LBL, name, x_off + 0.5 * array_w, cy)
 
+    # -- Port labels: one per physical net, on the net's own drawn shape --
+    for col in range(cols):
+        x0 = x_off + col * bitcell.W_CELL
+        y = 0.5 * bitcell.H_CELL
+        insert_text(bitcell.L_METAL1_LBL, f"BL{col}", x0 + bitcell.X_BL_C, y)
+        insert_text(bitcell.L_METAL1_LBL, f"BLB{col}", x0 + bitcell.X_BLB_C, y)
+
     # -- Wordline landing pads: one Poly2 pad + contact + Metal1 pad per row --
     #
     # The Poly2 pad abuts (does not overlap) the row's own wordline stripe at
     # x = x_off, the same edge-to-edge contract every other connection in this
     # array already relies on — bitline stripes join cell-to-cell the same way.
+    #
+    # WL<row> is labelled on its Metal1 landing pad, not on the Poly2 stripe:
+    # Poly2 is not a routing-type layer, so a Poly2-labelled wordline has no
+    # pin geometry any abstract or router can use (issue #121).
     wl_y = 0.5 * (bitcell.Y_WL_BOT + bitcell.Y_WL_TOP)
     for row in range(rows):
         cy = row * bitcell.H_CELL + wl_y
@@ -243,19 +254,7 @@ def build(rows: int = ROWS, cols: int = COLS,
             bitcell.L_METAL1,
             0.0, cy - 0.5 * WL_PAD_M1_H, WL_PAD_M1_W, cy + 0.5 * WL_PAD_M1_H,
         )
-
-    # -- Port labels: one per physical net, on the net's own drawn shape --
-    for col in range(cols):
-        x0 = x_off + col * bitcell.W_CELL
-        y = 0.5 * bitcell.H_CELL
-        insert_text(bitcell.L_METAL1_LBL, f"BL{col}", x0 + bitcell.X_BL_C, y)
-        insert_text(bitcell.L_METAL1_LBL, f"BLB{col}", x0 + bitcell.X_BLB_C, y)
-    # WL<row> is labelled on its Metal1 landing pad, not on the Poly2 stripe:
-    # Poly2 is not a routing-type layer, so a Poly2-labelled wordline has no
-    # pin geometry any abstract or router can use (issue #121).
-    for row in range(rows):
-        insert_text(bitcell.L_METAL1_LBL, f"WL{row}",
-                    0.5 * WL_PAD_M1_W, row * bitcell.H_CELL + wl_y)
+        insert_text(bitcell.L_METAL1_LBL, f"WL{row}", 0.5 * WL_PAD_M1_W, cy)
 
     return layout
 
