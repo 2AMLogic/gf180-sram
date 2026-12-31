@@ -610,6 +610,16 @@ class CreditedRows(unittest.TestCase):
 
 
 class ReportRules(unittest.TestCase):
+    def test_window_edges_in_standalone_and_folded_grades(self):
+        start, end = wm.timing(6, 4)["windows"][1]
+        for fall, expected in ((end - 1, wm.PASS), (end, wm.OPEN)):
+            with self.subTest(fall=fall):
+                report, label, _ = pass_report(farrise1d0=start / 1e9, farfall1d0=fall / 1e9)
+                standalone = wm.grade(report["corners"][0], 6, 4)
+                folded = fold_report(report)[label, "liberty"]
+                self.assertEqual(standalone["cases"]["1d0"]["status"], expected)
+                self.assertEqual(folded["cases"], standalone["cases"])
+
     def test_each_masked_write_slice_can_limit_or_fail_the_row(self):
         start = {i: s for i, _, s, _ in wm.wp.write_windows(8, 4)}
         samples = passing_samples(8, 4)

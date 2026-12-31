@@ -21,6 +21,7 @@ import check_margin_mc as check
 import klt_bench
 import margin_mc as mc
 from test_write_margin_delivered import (
+    fold_report,
     init_record,
     local_report,
     lose,
@@ -212,6 +213,13 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "producing batch job"):
             self.read()
 
+    def test_population_builds_windows_once_for_its_clock(self):
+        self.report = response(self.tag, self.request, self.seeds, failures=(1,))
+        with patch.object(wm, "timing", wraps=wm.timing) as timing:
+            population = self.read()
+        timing.assert_called_once_with(10, 6)
+        self.assertEqual([draw["status"] for draw in population["draws"]], [wm.PASS, wm.FAIL])
+
     def test_refuses_stale_deck_seed_device_draw_and_duplicate_index(self):
         saved = deepcopy(self.report)
         self.report["environment"]["netlist_closure"][1]["sha256"] = "stale"
@@ -322,6 +330,14 @@ class Evidence(unittest.TestCase):
 
 
 class NominalEvidence(unittest.TestCase):
+    def test_fold_builds_windows_once_per_clock_pair(self):
+        variants = wp.variants(wp.offered())
+        reports = [nominal_report(tag, labels=None) for tag in variants]
+        with patch.object(wm, "timing", wraps=wm.timing) as timing:
+            rows = fold_report(*reports)
+        self.assertCountEqual([call.args for call in timing.call_args_list], [pair for pair, _ in variants.values()])
+        self.assertEqual(wm.counts(rows), {wm.PASS: 54, wm.FAIL: 0, wm.OPEN: 0})
+
     def test_retained_nominal_uses_its_own_jobs_netlist_verification(self):
         report = resumed_report(sharded=True)
         env = report["environment"]
