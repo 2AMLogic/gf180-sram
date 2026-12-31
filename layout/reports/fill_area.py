@@ -84,10 +84,14 @@ LAYERS = (
     Layer("Metal5", (81, 0), (81, 4), ("M5.4", "MT.3"), "fill_metal.rb"),
 )
 
-# fill_metal.rb's ``previous_metals`` and ``subsequent_metals`` maps. It gives
-# Metal5 an empty layer as the metal above.
-BELOW = {"Metal1": (30, 0), "Metal2": (34, 0), "Metal3": (36, 0), "Metal4": (42, 0), "Metal5": (46, 0)}
-ABOVE = {"Metal1": (36, 0), "Metal2": (42, 0), "Metal3": (46, 0), "Metal4": (81, 0), "Metal5": None}
+# fill_metal.rb's ``previous_metals`` and ``subsequent_metals`` maps, read from
+# the Poly2-through-Metal5 order of LAYERS (all of it after COMP): Poly2 is below
+# Metal1, and Metal5 has an empty layer as the metal above.
+STACK = tuple(layer.drawn for layer in LAYERS[1:])
+NEIGHBORS = {
+    metal.name: {"below": below, "above": above}
+    for metal, below, above in zip(LAYERS[2:], STACK, STACK[2:] + (None,))
+}
 
 # fill_comp.rb and fill_poly2.rb build ``COMP_20um_spacing`` from COMP with
 # ``um10``: sized by 10 um in x, then y, then sized back, corner-cutting
@@ -286,10 +290,8 @@ def measure(gds: str, top_name: str = TOP) -> dict:
         """The region one keep-out term clears, and how to name it."""
         if term.layer == "same":
             source = spec.drawn
-        elif term.layer == "below":
-            source = BELOW[spec.name]
-        elif term.layer == "above":
-            source = ABOVE[spec.name]
+        elif term.layer in ("below", "above"):
+            source = NEIGHBORS[spec.name][term.layer]
         else:
             source = term.layer
         if source is None:
