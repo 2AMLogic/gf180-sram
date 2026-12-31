@@ -42,6 +42,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402
+import mint_corner_records as mcr  # noqa: E402
 import mint_records  # noqa: E402
 from checks import check, report  # noqa: E402
 
@@ -219,8 +220,7 @@ def test_mc_default_record_id(tmp: Path) -> None:
     rid = "20270101-000000-aaaaaaa"
     # Count lookups from both the writer and the shared ID helper.
     with (
-        patch.object(mint_records, "git_short_sha", side_effect=["aaaaaaa", "bbbbbbb"]) as git_sha,
-        patch.object(mint_records.mcr, "git_short_sha", git_sha),
+        patch.object(mcr, "git_short_sha", side_effect=["aaaaaaa", "bbbbbbb"]) as git_sha,
         patch.object(mint_records, "pdk_identity", return_value=STUB_PDK),
     ):
         record = mint_records.mint_mc("read-snm", request, reduced, supersedes="",
