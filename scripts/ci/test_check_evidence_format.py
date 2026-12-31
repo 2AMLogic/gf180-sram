@@ -23,6 +23,7 @@ import hashlib
 import inspect
 import io
 import ntpath
+import posixpath
 import shutil
 import sys
 import tempfile
@@ -452,6 +453,7 @@ class LiteralLookupTest(unittest.TestCase):
         """The candidate paths the segment matcher was handed."""
         return {call.args[1] for call in self.matcher.call_args_list}
 
+    @mock.patch.object(cef.os, "path", posixpath)
     def test_sibling_directory_cannot_satisfy_a_glob(self):
         files = {"sim/deck-parity/run-a-old/c01/corner.inc"}
         self.assertEqual(
@@ -460,6 +462,7 @@ class LiteralLookupTest(unittest.TestCase):
         )
         self.assertEqual(self.matcher.call_count, 0)
 
+    @mock.patch.object(cef.os, "path", posixpath)
     def test_glob_tokens_share_one_list_of_the_table_directory(self):
         outside = "sim/deck-parity/run-b/c01/corner.inc"
         files = CountingSet(self.FILES | {outside})
