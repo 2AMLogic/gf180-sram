@@ -125,9 +125,6 @@ RESULT_KEYS = (
     *IDEAL_KEYS,
 )
 
-SUBCKT_RE = re.compile(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", re.M | re.I)
-
-
 # --------------------------------------------------------------------------
 # Inputs: operating widths, the 15 ohm/sq row, the far-cell testbench
 # --------------------------------------------------------------------------
@@ -170,10 +167,7 @@ def operating_widths(repo_root: Path = REPO_ROOT) -> dict[str, str]:
 def dut_pins_and_far(text: str):
     """`(subckt pins, pad node, far node)` of an extracted wl_row_64 netlist,
     ported or not: the ported copies carry the two end nodes as extra pins."""
-    m = SUBCKT_RE.search(text)
-    if not m:
-        raise ValueError("no .subckt in the extracted row")
-    pins = m.group(2).replace("\n+", " ").split()
+    _name, pins = wl0_segments.subckt_header(text)
     if "WL0" not in pins or "VDD" not in pins or "VSS" not in pins:
         raise ValueError(f"no VDD / VSS / WL0 pin: {pins[-5:]}")
     ends = wl0_segments.end_nodes(text)

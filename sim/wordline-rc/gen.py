@@ -32,7 +32,6 @@ PDK-characterized bound and not a corner (spec/wordline-rc-decision.md).
 """
 import json
 import os
-import re
 import sys
 
 import wl0_segments
@@ -59,9 +58,8 @@ def write(rel: str, text: str) -> None:
 def prepare(dut: str) -> list[str]:
     """Write the x1/x1p5 ported copies and return the original subcircuit pins."""
     base = read(f"{dut}.extracted.spice")
-    m = re.search(r"^\.subckt (\S+)((?:[ \t]+\S+|\n\+[^\n]*)*)", base, re.M | re.I)
-    pins = m.group(2).replace("\n+", " ").split()
-    assert pins[-3:] == ["VDD", "VSS", "WL0"] and m.group(1) == dut, (m.group(1), pins[-3:])
+    name, pins = wl0_segments.subckt_header(base)
+    assert pins[-3:] == ["VDD", "VSS", "WL0"] and name == dut, (name, pins[-3:])
     ends = wl0_segments.end_nodes(base)
     assert len(ends) == 2 and "WL0__t0" in ends, ends
     far = next(n for n in ends if n != "WL0__t0")
