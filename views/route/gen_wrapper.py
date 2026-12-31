@@ -14,7 +14,7 @@ pins --
 * one ``clkbuf_8`` from the ``clk`` port onto the net that clocks the macro's
   ``CLK`` and all 106 flops.
 
-The pin list is ``design/check_macro_pins.py``'s ``expected()`` and each
+The pin list is ``design/check_macro_pins.py``'s ``expected_signals()`` and each
 direction is the behavioural model's own port declaration
 (``verilog_port_directions()``), the two owners ``views/check_lef.py`` holds
 the LEF to -- nothing here is typed by hand, and a pin added to the macro
@@ -58,13 +58,11 @@ _PIN = re.compile(r"(?P<bus>[A-Za-z_]\w*)(?:\[(?P<bit>\d+)\])?\Z")
 
 
 def signal_pins() -> list[tuple[str, str | None, str]]:
-    """``(bus, bit, direction)`` for each signal pin, in ``expected()`` order.
+    """``(bus, bit, direction)`` for each signal pin, in macro port order.
     ``bit`` is ``None`` for a scalar; ``direction`` is ``INPUT``/``OUTPUT``."""
     directions = check_macro_pins.verilog_port_directions(MODEL)
     pins = []
-    for name in check_macro_pins.expected():
-        if name in check_macro_pins.SUPPLY_USE:
-            continue
+    for name in check_macro_pins.expected_signals():
         match = _PIN.match(name)
         if not match:
             raise SystemExit(f"unreadable macro pin name {name!r}")

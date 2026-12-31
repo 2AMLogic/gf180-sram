@@ -79,7 +79,7 @@ CHECK = ROUTE / "check_route.py"
 DEF = ROUTE / "sram_256x32_wrap.def"
 LEF = ROOT / "views" / "sram_256x32.lef"
 REPORTS = ROUTE / "reports"
-SIGNALS = [name for name in check_macro_pins.expected() if name not in ("VDD", "VSS")]
+SIGNALS = check_macro_pins.expected_signals()
 
 # One N-well marker from the run of record before issue #867 (die frame,
 # 1/2000 um, as klt drc writes it): an end cap's N-well landing on the

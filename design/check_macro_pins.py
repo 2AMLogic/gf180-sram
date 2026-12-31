@@ -31,11 +31,16 @@ SUPPLY_USE = {"VDD": "POWER", "VSS": "GROUND"}
 TOP_EDGE_UM = 12.0
 
 
-def expected():
+def expected_signals():
+    """Return the signal pin names in macro port order."""
     pins = [f"A[{i}]" for i in range(7, -1, -1)] + ["CEN", "GWEN", "CLK"]
     for bus in ("D", "WEN", "Q"):
         pins += [f"{bus}[{i}]" for i in range(31, -1, -1)]
-    return pins + list(SUPPLY_USE)
+    return pins
+
+
+def expected():
+    return expected_signals() + list(SUPPLY_USE)
 
 
 def ports(netlist):

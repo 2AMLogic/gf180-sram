@@ -72,6 +72,18 @@ def spice_ports_of(source: str) -> list[str]:
         os.unlink(path)
 
 
+class ExpectedSignals(unittest.TestCase):
+    def test_signals_follow_the_committed_netlist_order(self):
+        signals = cmp_.expected_signals()
+        self.assertEqual(len(set(signals)), 107)
+        self.assertEqual(signals + ["VDD", "VSS"], cmp_.ports(NETLIST))
+
+    def test_each_call_returns_a_fresh_list(self):
+        signals = cmp_.expected_signals()
+        signals.clear()
+        self.assertEqual(len(cmp_.expected_signals()), 107)
+
+
 class SpicePins(unittest.TestCase):
     def test_committed_netlist_still_matches(self):
         self.assertEqual(cmp_.ports(NETLIST), cmp_.expected())
