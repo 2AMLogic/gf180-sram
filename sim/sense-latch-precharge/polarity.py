@@ -127,7 +127,6 @@ CROSSINGS = tuple(f"{name}_{READS[0][1]}" for name, _ in TIMING) + (f"sen_{READS
 # `inverted` wiring), so both legs include the snapshot to stay the comparison
 # the records describe.
 RECORDED_DUT = "sim/macro-smoke/netlist-snapshots/20261221-234509-c85f461-dut.spice"
-RECORDED_DUT_TEXT = (REPO_ROOT / RECORDED_DUT).read_text()
 INVERTED_DUT_NAME = "sram_256x32.noarray.eqn_wl_en.spice"
 BASELINE_INCLUDE = f".include '../../{RECORDED_DUT.removeprefix('sim/')}'"
 INVERTED_INCLUDE = f".include './{INVERTED_DUT_NAME}'"
@@ -248,10 +247,13 @@ def measurements(leg, *, include_q=True):
 def inverted_dut(text=None):
     """The committed array-stripped macro netlist with the 32 `XXio<n>`
     instances' `wl_en_n` argument replaced by `wl_en`, under this bench's
-    header. Every other byte is the committed file's. Fails loudly, generating
-    nothing, if the committed file lacks the shape the substitution relies on:
-    exactly 32 `XXio` lines, each naming `wl_en_n` exactly once."""
-    lines = (RECORDED_DUT_TEXT if text is None else text).splitlines()
+    header. Every other byte is the committed file's. `text` defaults to
+    `RECORDED_DUT`, read here so only generation needs the file. Fails loudly,
+    generating nothing, if the committed file lacks the shape the substitution
+    relies on: exactly 32 `XXio` lines, each naming `wl_en_n` exactly once."""
+    if text is None:
+        text = (REPO_ROOT / RECORDED_DUT).read_text()
+    lines = text.splitlines()
     io = [i for i, ln in enumerate(lines) if ln.startswith("XXio")]
     if len(io) != 32:
         raise SystemExit(

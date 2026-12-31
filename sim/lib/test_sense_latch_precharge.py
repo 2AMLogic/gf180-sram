@@ -26,6 +26,7 @@ Run: python3 sim/lib/test_sense_latch_precharge.py   (or via `npm run test`)
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import json
 import sys
@@ -287,6 +288,42 @@ class TestGenerated(unittest.TestCase):
         self.assertEqual(set(on_disk), set(pol.OUTPUTS))
         fresh = pol.generated()
         self.assertEqual(fresh, on_disk)
+
+
+class TestPinnedDutReadOnlyForGeneration(unittest.TestCase):
+    """Import, help and report replay consume no netlist bytes; generation does."""
+
+    def test_snapshot_read_blocked_from_a_fresh_import(self):
+        pinned = REPO_ROOT / pol.RECORDED_DUT
+        real_open = io.open
+        attempts = []
+
+        def blocked_open(file, *args, **kwargs):
+            if isinstance(file, (str, Path)) and Path(file) == pinned:
+                attempts.append(file)
+                raise PermissionError(f"blocked: {file}")
+            return real_open(file, *args, **kwargs)
+
+        spec = importlib.util.spec_from_file_location("polarity_fresh", pol.__file__)
+        fresh = importlib.util.module_from_spec(spec)
+        # Both names: pathlib opens through `io.open`, bare `open` is builtins'.
+        with patch("io.open", blocked_open), patch("builtins.open", blocked_open):
+            spec.loader.exec_module(fresh)
+            with self.assertRaises(SystemExit) as helped, contextlib.redirect_stdout(io.StringIO()):
+                fresh.main(["--help"])
+            self.assertEqual(helped.exception.code, 0)
+
+            for run, expected in (("20261221-191732-0606f37", 2), ("20261221-204412-771e5be", 0)):
+                reports = [
+                    str(BENCH / "corners" / run / leg / "klt-sim-report.json") for leg in fresh.LEGS
+                ]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(fresh.main(["check-klt", *reports]), expected, run)
+            self.assertEqual(attempts, [])
+
+            with self.assertRaises(PermissionError):
+                fresh.generated()
+        self.assertEqual(len(attempts), 1)
 
 
 # --- grader -----------------------------------------------------------------
