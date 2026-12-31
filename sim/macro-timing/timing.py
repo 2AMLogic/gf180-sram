@@ -95,11 +95,14 @@ from klt_bench import (  # noqa: E402
     word_row,
 )
 from record_markdown import (  # noqa: E402
+    ARC_TITLE,
     CLKQ_HEAD,
     EXERCISED_SECTION,
     PULSE_REUSE_HEAD,
     PULSE_REUSE_SECTION,
     SLEW_HEAD,
+    WRITE_ZERO,
+    arc_columns,
 )
 from record_markdown import PULSE_RECORD as PULSE_RECORD_REL  # noqa: E402
 from record_markdown import ROOT as REPO_ROOT, RecordError, pulse_result_rows  # noqa: E402
@@ -366,9 +369,6 @@ def deck_arc_d() -> Deck:
         k = _read(dk, "verify T", T_ADDR, DATA_T)
         dk.trial("D", "write", kind, c, k, bit_offs=BIT_OFFSETS)
     return dk
-
-
-WRITE_ZERO = "write-zero"  # the mode of `arc_d_zero`'s sweeps: D in write mode, the edge captures 0
 
 
 def deck_arc_d_zero() -> Deck:
@@ -1151,19 +1151,6 @@ def check_klt(reports) -> int:
 
 # --- record --------------------------------------------------------------------
 
-ARC_TITLE = {
-    ("A", "read"): "A (read, GWEN=1)",
-    ("A", "write"): "A (write, GWEN=0)",
-    ("CEN", "read"): "CEN (read)",
-    ("CEN", "write"): "CEN (write)",
-    ("GWEN", "read"): "GWEN (read)",
-    ("GWEN", "write"): "GWEN (write)",
-    ("D", "write"): "D (write)",
-    ("WEN", "write"): "WEN (write, per-bit)",
-    ("D", WRITE_ZERO): "D (write, capturing 0)",
-}
-
-
 def _mm(xs):
     return f"{min(xs):.3f}..{max(xs):.3f}" if xs else "n/a"
 
@@ -1377,7 +1364,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
                 keys.append(k)
         out.append(f"#### `{name}`\n")
         out.append("`T_su` / `T_h` in ns against the `CLK` rising 50 % crossing; a bracket's closed end is the measured pass bound for the exercised pattern only (see the exercised-patterns section), a bracket note in square brackets is a non-monotonic or unmeasured offset, a sentinel is an explicit non-result. Sweep: `complete` when every trial was measured.\n")
-        head = "| Corner | sweep | " + " | ".join(f"{ARC_TITLE[k]}: T_su | {ARC_TITLE[k]}: T_h" for k in keys) + " |"
+        head = "| Corner | sweep | " + " | ".join(c for k in keys for c in arc_columns(*k)) + " |"
         out.append(head)
         out.append("|---|---|" + "---|---|" * len(keys))
         for cid in rows:

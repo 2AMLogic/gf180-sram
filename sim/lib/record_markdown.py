@@ -51,6 +51,10 @@ a table under any other, so a column renamed on one side cannot leave the
 other silently reading the old shape. ``views/check_liberty.py`` keeps its
 own copies of the two table headers for the reason above.
 
+:data:`ARC_TITLE` names each setup / hold arc by its (signal, mode) pair and
+:func:`arc_columns` builds that arc's two column headings from it, for the
+same two files (#1969). Which arc a deck measures stays with the reader.
+
 :data:`CAP_LOW_SECTION`, :data:`CAP_CLK_SECTION`, :data:`CAP_WIRE_SECTION`,
 :data:`CAP_SPREAD_SECTION`, the table headers :data:`CAP_LOW_HEAD`,
 :data:`CAP_CLK_HEAD` and :data:`CAP_WIRE_HEAD`, and the data pin order
@@ -157,6 +161,24 @@ PULSE_REUSE_HEAD = [
 ]
 PULSE_REUSE_SECTION = "External `CLK` high / low width (reused from `sim/min-clock-pulse`, 2 ns grid, 4 ns floor)"
 EXERCISED_SECTION = "Exercised patterns (what each setup / hold bracket covers)"
+WRITE_ZERO = "write-zero"  # the mode of `arc_d_zero`'s sweeps: D in write mode, the edge captures 0
+ARC_TITLE = {
+    ("A", "read"): "A (read, GWEN=1)",
+    ("A", "write"): "A (write, GWEN=0)",
+    ("CEN", "read"): "CEN (read)",
+    ("CEN", "write"): "CEN (write)",
+    ("GWEN", "read"): "GWEN (read)",
+    ("GWEN", "write"): "GWEN (write)",
+    ("D", "write"): "D (write)",
+    ("WEN", "write"): "WEN (write, per-bit)",
+    ("D", WRITE_ZERO): "D (write, capturing 0)",
+}
+
+
+def arc_columns(sig: str, mode: str) -> list[str]:
+    """The setup and hold column headings of the (`sig`, `mode`) arc."""
+    title = ARC_TITLE[sig, mode]
+    return [f"{title}: T_su", f"{title}: T_h"]
 
 
 CAP_PINS = ("A", "CEN", "GWEN", "D", "WEN")  # the data pins, the record's column order
