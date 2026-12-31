@@ -811,9 +811,10 @@ class CommittedRoute(unittest.TestCase):
         regenerated = committed[:cell.start(1)] + moved + committed[cell.end(1):]
         self.assertNotEqual(regenerated, committed)
         liberty.write_bytes(regenerated)
-        self.assertNotEqual(hashlib.sha256(liberty.read_bytes()).hexdigest(), recorded)
+        digest = hashlib.sha256(liberty.read_bytes()).hexdigest()
+        self.assertNotEqual(digest, recorded)
         self.assertEqual(liberty_errors(), [
-            (f"record: {check_route.LIBERTY} is sha256 {hashlib.sha256(liberty.read_bytes()).hexdigest()}, the run recorded {recorded} -- "
+            (f"record: {check_route.LIBERTY} is sha256 {digest}, the run recorded {recorded} -- "
              "the route is stale, re-run views/route/run.sh"),
         ])
 
