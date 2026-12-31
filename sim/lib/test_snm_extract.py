@@ -194,6 +194,33 @@ def test_steep_symmetric_curve_has_equal_lobes() -> None:
         check(abs(lo - hi) < 1e-3, f"k={k}: lobes should match, got {lo} vs {hi}")
 
 
+def snm_extract_with_crossings(pts, crossings):
+    """`snm()` with the lobe boundaries forced to `crossings`."""
+    original = snm_extract.find_crossings
+    snm_extract.find_crossings = lambda *_: crossings
+    try:
+        return snm_extract.snm(pts)
+    finally:
+        snm_extract.find_crossings = original
+
+
+def test_shared_midpoint_sample_counts_toward_both_lobes() -> None:
+    """The lobe intervals are closed, so a sample at x_mid belongs to both.
+
+    A real metastable crossing has a near-zero gap, so the crossings are
+    substituted here to put x_mid on the sample that supplies the maximum.
+    """
+    pts = vtc(VDD / 2, 0.15)
+    peak = snm_extract.snm(pts)[0]
+    at_peak = [
+        x for x, _ in pts
+        if x < VDD / 2 and snm_extract_with_crossings(pts, [0.0, x, x])[1] == peak
+    ]
+    check(bool(at_peak), "no sample reproduces the low-lobe maximum")
+    lo, hi = snm_extract_with_crossings(pts, [at_peak[0], at_peak[0], at_peak[0]])
+    check(lo == peak and hi == peak, f"shared sample: got ({lo}, {hi}), want {peak} in both")
+
+
 def test_read_xy_skips_comments_and_short_rows() -> None:
     """`wrdata` output is parsed leniently but never silently reordered."""
     with tempfile.TemporaryDirectory() as td:
@@ -371,6 +398,7 @@ TESTS = [
     test_signed_margin_is_continuous_through_the_bifurcation,
     test_steep_vtc_matches_brute_force_square,
     test_steep_symmetric_curve_has_equal_lobes,
+    test_shared_midpoint_sample_counts_toward_both_lobes,
     test_read_xy_skips_comments_and_short_rows,
     test_prepare_sweeps_sorts_and_gates_every_curve,
     test_prepare_sweeps_accepts_direntry,

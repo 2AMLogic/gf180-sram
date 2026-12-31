@@ -286,37 +286,39 @@ def snm(pts1: Curve, pts2: Curve | None = None) -> tuple[float, float]:
     midpoint = (x_lo + x_hi) / 2
     x_mid = min(crossings[1:-1], key=lambda c: abs(c - midpoint))
 
-    def max_gap(x_start: float, x_end: float) -> float:
-        # Seevinck et al. 1987's construction, in the frame rotated 45 degrees
-        # about the origin: u = (x - y)/sqrt2, v = (x + y)/sqrt2. The mirror
-        # image of curve 2 about y=x is (y, x), i.e. u -> -u. For each sample
-        # of curve 1 at (x, f1(x)), find the point (f2(t), t) of that mirror
-        # image at the same u -- (f2(t) - t) = (x - f1(x)), solved by
-        # bisection on the monotone-falling f2(t) - t, never a sorted inverse
-        # table. The two curves' gap along v at equal u is the *diagonal* of
-        # the inscribed square, so its side is that gap divided by sqrt2:
-        #   side = |(x + f1(x)) - (f2(t) + t)| / 2.
-        # A constant-x (vertical) cross-section is NOT the side: it over-reads
-        # wherever the curve is steep (see issue #213).
-        best = 0.0
-        for x, y in pts1:
-            if x_start <= x <= x_end:
-                d = x - y
-                lo, hi = pts2[0][0], pts2[-1][0]
-                for _ in range(80):
-                    t = (lo + hi) / 2
-                    if t == lo or t == hi:
-                        break
-                    if interp(pts2, t) - t > d:
-                        lo = t
-                    else:
-                        hi = t
-                t = (lo + hi) / 2
-                best = max(best, abs((x + y) - (interp(pts2, t) + t)) / 2)
-        return best
-
-    lo_gap = max_gap(x_lo, x_mid)
-    hi_gap = max_gap(x_mid, x_hi)
+    # One traversal of curve 1 serves both lobes. The lobe intervals are
+    # closed and share x_mid, so a sample there counts toward each maximum.
+    # Seevinck et al. 1987's construction, in the frame rotated 45 degrees
+    # about the origin: u = (x - y)/sqrt2, v = (x + y)/sqrt2. The mirror
+    # image of curve 2 about y=x is (y, x), i.e. u -> -u. For each sample
+    # of curve 1 at (x, f1(x)), find the point (f2(t), t) of that mirror
+    # image at the same u -- (f2(t) - t) = (x - f1(x)), solved by
+    # bisection on the monotone-falling f2(t) - t, never a sorted inverse
+    # table. The two curves' gap along v at equal u is the *diagonal* of
+    # the inscribed square, so its side is that gap divided by sqrt2:
+    #   side = |(x + f1(x)) - (f2(t) + t)| / 2.
+    # A constant-x (vertical) cross-section is NOT the side: it over-reads
+    # wherever the curve is steep (see issue #213).
+    lo_gap = hi_gap = 0.0
+    for x, y in pts1:
+        if not x_lo <= x <= x_hi:
+            continue
+        d = x - y
+        lo, hi = pts2[0][0], pts2[-1][0]
+        for _ in range(80):
+            t = (lo + hi) / 2
+            if t == lo or t == hi:
+                break
+            if interp(pts2, t) - t > d:
+                lo = t
+            else:
+                hi = t
+        t = (lo + hi) / 2
+        gap = abs((x + y) - (interp(pts2, t) + t)) / 2
+        if x <= x_mid:
+            lo_gap = max(lo_gap, gap)
+        if x >= x_mid:
+            hi_gap = max(hi_gap, gap)
     return lo_gap, hi_gap
 
 
