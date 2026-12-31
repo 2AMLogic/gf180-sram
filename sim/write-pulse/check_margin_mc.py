@@ -80,6 +80,7 @@ def read_population(path, label, pair, tag, req):
     unit, = req["corners"]["units"]
     enabled = unit["params"]["wmwrite"]
     ids = {f"{label}/params:wmwrite={enabled}/mc{i}": i for i in range(len(expected))}
+    windows = wm.timing(*pair)["windows"]
     seen = set()
     for corner in report["corners"]:
         cid = corner.get("corner_id")
@@ -109,7 +110,7 @@ def read_population(path, label, pair, tag, req):
                        for x in want["injected"]):
                 result["why"] = "measured observer coefficients differ from the replayed device draw or are missing"
                 continue
-        result.update(summarize(wm.grade(corner, *pair, float_values=values)))
+        result.update(summarize(wm.grade(corner, *pair, float_values=values, windows=windows)))
     return population_record(draws, hashlib.sha256(raw).hexdigest())
 
 

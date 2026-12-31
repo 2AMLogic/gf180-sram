@@ -328,11 +328,15 @@ def unrun_reason(corner: dict) -> str | None:
     return None
 
 
-def grade(corner: dict, high: float, low: float, *, float_values: dict | None = None) -> dict:
+def grade(
+    corner: dict, high: float, low: float, *, float_values: dict | None = None,
+    windows: dict[int, tuple[float, float]] | None = None,
+) -> dict:
     """Grade a corner/clock row on its readback and every sampled transition.
 
     The readback reuses `float_values`, this corner's `measurement_values`
-    index, when the caller already holds it.
+    index, when the caller already holds it. Rows sharing a clock pair can
+    reuse the write windows from `timing(high, low)`.
     """
     klt_status = corner.get("status", "?")
     reason = unrun_reason(corner)
@@ -365,7 +369,8 @@ def grade(corner: dict, high: float, low: float, *, float_values: dict | None = 
         if unreached != missing or len(probes) != len(missing):
             return {"status": OPEN, "why": "unexplained missing wordline crossing",
                     "cases": {}, "klt_status": klt_status}
-    windows = timing(high, low)["windows"]
+    if windows is None:
+        windows = timing(high, low)["windows"]
     res = {case.key: grade_case(values, case.key, case.data, *windows[case.op]) for case in write_cases}
     readback = grade_ops_words(ops_words(corner, OPS, float_values))["status"]
     states = [readback] + [c["status"] for c in res.values()]
@@ -607,11 +612,17 @@ def fold_with_hashes(reports, *, batch_only=False) -> tuple[dict, dict]:
         verify(rep, deck, include_shas, batch_only=batch_only)
         hashes[deck] = hashlib.sha256(raw).hexdigest()
         by_tag[tag] = wp.index_report(tag, rep["corners"], by_variant[tag][1])
+    windows_by_pair = {}
     out = {}
     for label, clocks in bounds.items():
         for src, pair in clocks:
             corner = by_tag.get(wp.variant_tag(*pair), {}).get(label)
-            row = {"status": OPEN, "why": "not collected", "cases": {}} if corner is None else grade(corner, *pair)
+            if corner is None:
+                row = {"status": OPEN, "why": "not collected", "cases": {}}
+            else:
+                if pair not in windows_by_pair:
+                    windows_by_pair[pair] = timing(*pair)["windows"]
+                row = grade(corner, *pair, windows=windows_by_pair[pair])
             out[label, src] = {"pair": pair, **row}
     return out, hashes
 
