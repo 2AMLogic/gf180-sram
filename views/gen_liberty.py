@@ -299,82 +299,82 @@ SLEW_PAIRINGS = (
 CONSTRAINT_ARCS = (
     (
         "A",
-        "setup_rising",
+        "setup",
         "!CEN & GWEN",
         (
-            ("rise_constraint", "arc_a_r", "setup"),
-            ("fall_constraint", "arc_a_r", "setup"),
+            ("rise_constraint", "arc_a_r"),
+            ("fall_constraint", "arc_a_r"),
         ),
     ),
     (
         "A",
-        "hold_rising",
+        "hold",
         "!CEN & GWEN",
         (
-            ("rise_constraint", "arc_a_r", "hold"),
-            ("fall_constraint", "arc_a_r", "hold"),
+            ("rise_constraint", "arc_a_r"),
+            ("fall_constraint", "arc_a_r"),
         ),
     ),
     (
         "A",
-        "setup_rising",
+        "setup",
         "!CEN & !GWEN",
         (
-            ("rise_constraint", "arc_a_w", "setup"),
-            ("fall_constraint", "arc_a_w", "setup"),
+            ("rise_constraint", "arc_a_w"),
+            ("fall_constraint", "arc_a_w"),
         ),
     ),
     (
         "A",
-        "hold_rising",
+        "hold",
         "!CEN & !GWEN",
         (
-            ("rise_constraint", "arc_a_w", "hold"),
-            ("fall_constraint", "arc_a_w", "hold"),
+            ("rise_constraint", "arc_a_w"),
+            ("fall_constraint", "arc_a_w"),
         ),
     ),
-    ("CEN", "setup_rising", "GWEN", (("fall_constraint", "arc_cen_r", "setup"),)),
-    ("CEN", "hold_rising", "GWEN", (("rise_constraint", "arc_cen_r", "hold"),)),
-    ("CEN", "setup_rising", "!GWEN", (("fall_constraint", "arc_cen_w", "setup"),)),
-    ("CEN", "hold_rising", "!GWEN", (("rise_constraint", "arc_cen_w", "hold"),)),
+    ("CEN", "setup", "GWEN", (("fall_constraint", "arc_cen_r"),)),
+    ("CEN", "hold", "GWEN", (("rise_constraint", "arc_cen_r"),)),
+    ("CEN", "setup", "!GWEN", (("fall_constraint", "arc_cen_w"),)),
+    ("CEN", "hold", "!GWEN", (("rise_constraint", "arc_cen_w"),)),
     (
         "GWEN",
-        "setup_rising",
+        "setup",
         "!CEN",
         (
-            ("rise_constraint", "arc_gwen_r", "setup"),
-            ("fall_constraint", "arc_gwen_w", "setup"),
+            ("rise_constraint", "arc_gwen_r"),
+            ("fall_constraint", "arc_gwen_w"),
         ),
     ),
     (
         "GWEN",
-        "hold_rising",
+        "hold",
         "!CEN",
         (
-            ("fall_constraint", "arc_gwen_r", "hold"),
-            ("rise_constraint", "arc_gwen_w", "hold"),
+            ("fall_constraint", "arc_gwen_r"),
+            ("rise_constraint", "arc_gwen_w"),
         ),
     ),
     (
         "D",
-        "setup_rising",
+        "setup",
         "!CEN & !GWEN",
         (
-            ("rise_constraint", "arc_d", "setup"),
-            ("fall_constraint", D_ZERO_DECK, "setup"),
+            ("rise_constraint", "arc_d"),
+            ("fall_constraint", D_ZERO_DECK),
         ),
     ),
     (
         "D",
-        "hold_rising",
+        "hold",
         "!CEN & !GWEN",
         (
-            ("fall_constraint", "arc_d", "hold"),
-            ("rise_constraint", D_ZERO_DECK, "hold"),
+            ("fall_constraint", "arc_d"),
+            ("rise_constraint", D_ZERO_DECK),
         ),
     ),
-    ("WEN", "setup_rising", "!CEN & !GWEN", (("fall_constraint", "arc_wen", "setup"),)),
-    ("WEN", "hold_rising", "!CEN & !GWEN", (("rise_constraint", "arc_wen", "hold"),)),
+    ("WEN", "setup", "!CEN & !GWEN", (("fall_constraint", "arc_wen"),)),
+    ("WEN", "hold", "!CEN & !GWEN", (("rise_constraint", "arc_wen"),)),
 )
 SIGNAL_PINS = ("A", "CEN", "GWEN", "CLK", "D", "WEN", "Q")
 CLKQ_WHEN = "!CEN & GWEN"
@@ -1256,14 +1256,14 @@ def corner_tables(entry: dict) -> list[dict]:
             trace["values"] = [entry[d][edge]["ns"] for d in decks]
             trace["record"] = [entry[d][edge]["record"] for d in decks]
             out.append(trace)
-    for pin, timing_type, when, arcs in CONSTRAINT_ARCS:
-        for table, deck, kind in arcs:
+    for pin, kind, when, arcs in CONSTRAINT_ARCS:
+        for table, deck in arcs:
             if deck == D_ZERO_DECK and deck not in entry:
                 continue  # listed by `unmeasured_tables`, never back-filled
             out.append(
                 {
                     "pin": pin,
-                    "timing_type": timing_type,
+                    "timing_type": f"{kind}_rising",
                     "when": when,
                     "table": table,
                     "template": "scalar",
@@ -1306,7 +1306,7 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
     return [
         {
             "pin": pin,
-            "timing_type": timing_type,
+            "timing_type": f"{kind}_rising",
             "when": when,
             "table": table,
             "record_file": "d_zero_record",
@@ -1314,8 +1314,8 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
             "sweep": kind,
             "reason": reason,
         }
-        for pin, timing_type, when, arcs in CONSTRAINT_ARCS
-        for table, deck, kind in arcs
+        for pin, kind, when, arcs in CONSTRAINT_ARCS
+        for table, deck in arcs
         if deck == D_ZERO_DECK
     ]
 
