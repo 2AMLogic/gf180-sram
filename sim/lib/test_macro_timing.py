@@ -1112,7 +1112,7 @@ class GradeTest(unittest.TestCase):
         self.assertIn("\n### Result\n\n" + rendered.rstrip("\n") + "\n\n### Collection note\n", committed)
         rep = json.loads(report.read_text())
         dk = mt.deck_arc_d_zero()
-        grades = [mt.graded_arc(c, dk) for c in rep["corners"]]
+        grades = [mt.grade_deck("arc_d_zero", c, dk) for c in rep["corners"]]
         self.assertEqual([(g["status"], g["pre_bad"]) for g in grades], [(mt.PASS, 0)] * 27)
         snapshot = (REPO / f"sim/macro-timing/netlist-snapshots/{rid}.arc_d_zero.spice").read_bytes()
         self.assertEqual(rep["environment"]["netlist_sha256"], hashlib.sha256(snapshot).hexdigest())

@@ -1229,12 +1229,6 @@ def coverage_lines(names) -> list[str]:
     return COVERAGE_HEAD + [row for decks, row in COVERAGE_ROWS if any(d in names for d in decks)] + [""]
 
 
-def graded_arc(corner, dk) -> dict:
-    """Prepare the sweep status and folded brackets for the checker and record."""
-    g = grade_arc(corner, dk)
-    return dict(g, status=sweep_status(g), folded={key: fold(cells, key[2]) for key, cells in g["maps"].items()})
-
-
 def envelope_lines(graded) -> list[str]:
     """Per arc sweep, the range over the corners of the bracket's bounds, from
     the same folded rows the per-corner tables print. A corner whose sweep is
@@ -1298,7 +1292,10 @@ def grade_deck(name: str, corner, dk: Deck) -> dict:
     sweeps with their folded brackets."""
     if is_slew(name):
         return grade_slew(corner, dk)
-    return grade_clkq(corner, dk) if name.startswith("clkq") else graded_arc(corner, dk)
+    if name.startswith("clkq"):
+        return grade_clkq(corner, dk)
+    g = grade_arc(corner, dk)
+    return dict(g, status=sweep_status(g), folded={key: fold(cells, key[2]) for key, cells in g["maps"].items()})
 
 
 def _words(g: dict) -> str:
@@ -1333,10 +1330,10 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
     """The result tables of the graded reports, in record order (the 27-corner
     matrix order). The source of every corner, one CLK-to-Q table per load,
     one transition table per transition deck, one setup/hold table per arc
-    deck, then every sweep's raw pass/fail map so nothing is smoothed. An arc
-    corner's sweep status and folded brackets are derived once with its grade
-    (`graded_arc`): the envelope and the per-corner table read those, the
-    raw-map table the grade's own maps.
+    deck, then every sweep's raw pass/fail map so nothing is smoothed.
+    `grade_deck` derives the sweep status and folded brackets once per arc
+    corner. The envelope and per-corner tables use those fields, and the
+    raw-map table uses the same grade's maps.
     `pulse_widths=False` leaves out the reused `CLK` width table, for a
     record that adds arcs to an earlier one and does not restate it."""
     cids = corner_ids()
