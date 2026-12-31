@@ -277,6 +277,43 @@ def build() -> kdb.Layout:
     half = import_half(ly)
     check_half_against_committed(ly, half)
 
+    _assemble_macro(m, cells, lab, half)
+    return m.ly
+
+
+def near_region(m: Macro, lp, x0, y0, x1, y1, pad) -> kdb.Region:
+    li = m.ly.find_layer(*lp)
+    if li is None:
+        return kdb.Region()
+    box = kdb.Box(nm(min(x0, x1) - pad), nm(min(y0, y1) - pad), nm(max(x0, x1) + pad), nm(max(y0, y1) + pad))
+    return kdb.Region(m.top.begin_shapes_rec_touching(li, box))
+
+
+def clear(m: Macro, lp, rect, anchors=(), spacing=0.30) -> bool:
+    """True when a new ``rect`` on ``lp`` keeps ``spacing`` to everything already placed,
+    except the polygons touching an anchor point (the net it is meant to join)."""
+    x0, y0, x1, y1 = rect
+    near = near_region(m, lp, x0, y0, x1, y1, spacing + 0.1)
+    if anchors:
+        pts = kdb.Region()
+        for (ax, ay) in anchors:
+            pts.insert(kdb.Box(nm(ax) - 2, nm(ay) - 2, nm(ax) + 2, nm(ay) + 2))
+        near.merge()  # the exemption covers whole connected polygons, not single shapes
+        near = near - near.interacting(pts)
+    new = kdb.Region(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1))).sized(nm(spacing) - 1)
+    return (new & near).is_empty()
+
+
+def covered(m: Macro, lp, rect) -> bool:
+    """True when ``rect`` lies wholly inside shapes of ``lp`` already placed."""
+    x0, y0, x1, y1 = rect
+    near = near_region(m, lp, x0, y0, x1, y1, 0.2)
+    new = kdb.Region(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1)))
+    return (new - near).is_empty()
+
+
+def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels], half: kdb.Cell) -> None:
+    """Place the imported blocks and wire them, all in one coordinate frame."""
     # -- source geometry read back from the committed blocks ---------------------
     bb = {n: cells[n].dbbox() for n in cells}
     io_h, pre_h = bb["io_slice"].height(), bb["precharge_slice"].height()
@@ -316,49 +353,6 @@ def build() -> kdb.Layout:
     YA = round(Y_CTRL_TOP - ctrl_h, 3)            # ctrl origin y = its bottom edge
     Y_B = round(YA - BOT_CH, 3)                   # macro bottom edge
 
-    wire_macro(m, cells, lab, bb, dict(
-        XLP=XLP, SX=SX, SR=SR, XRA=XRA, XRC=XRC, X_END=X_END, XLB=XLB, Y_IO=Y_IO, Y_PRE=Y_PRE,
-        Y_PRE_TOP=Y_PRE_TOP, SY=SY, Y_STRIP_BOT=Y_STRIP_BOT, Y_CTRL_TOP=Y_CTRL_TOP, YA=YA,
-        Y_B=Y_B, ctrl_w=ctrl_w, cd_w=cd_w, cd_h=cd_h, wl_y=wl_y))
-    return m.ly
-
-
-def near_region(m: Macro, lp, x0, y0, x1, y1, pad) -> kdb.Region:
-    li = m.ly.find_layer(*lp)
-    if li is None:
-        return kdb.Region()
-    box = kdb.Box(nm(min(x0, x1) - pad), nm(min(y0, y1) - pad), nm(max(x0, x1) + pad), nm(max(y0, y1) + pad))
-    return kdb.Region(m.top.begin_shapes_rec_touching(li, box))
-
-
-def clear(m: Macro, lp, rect, anchors=(), spacing=0.30) -> bool:
-    """True when a new ``rect`` on ``lp`` keeps ``spacing`` to everything already placed,
-    except the polygons touching an anchor point (the net it is meant to join)."""
-    x0, y0, x1, y1 = rect
-    near = near_region(m, lp, x0, y0, x1, y1, spacing + 0.1)
-    if anchors:
-        pts = kdb.Region()
-        for (ax, ay) in anchors:
-            pts.insert(kdb.Box(nm(ax) - 2, nm(ay) - 2, nm(ax) + 2, nm(ay) + 2))
-        near.merge()  # the exemption covers whole connected polygons, not single shapes
-        near = near - near.interacting(pts)
-    new = kdb.Region(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1))).sized(nm(spacing) - 1)
-    return (new & near).is_empty()
-
-
-def covered(m: Macro, lp, rect) -> bool:
-    """True when ``rect`` lies wholly inside shapes of ``lp`` already placed."""
-    x0, y0, x1, y1 = rect
-    near = near_region(m, lp, x0, y0, x1, y1, 0.2)
-    new = kdb.Region(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1)))
-    return (new - near).is_empty()
-
-
-def wire_macro(m: Macro, cells, lab, bb, g: dict) -> None:
-    XLP, SX, SR, XRA, XRC, X_END, XLB = (g[k] for k in ("XLP", "SX", "SR", "XRA", "XRC", "X_END", "XLB"))
-    Y_IO, Y_PRE, Y_PRE_TOP, SY = g["Y_IO"], g["Y_PRE"], g["Y_PRE_TOP"], g["SY"]
-    Y_STRIP_BOT, Y_CTRL_TOP, YA, Y_B = g["Y_STRIP_BOT"], g["Y_CTRL_TOP"], g["YA"], g["Y_B"]
-    ctrl_w, cd_w, cd_h, wl_y = g["ctrl_w"], g["cd_w"], g["cd_h"], g["wl_y"]
     AL_END = round(XLB + AW, 3)               # left cells end (= left band end)
 
     def pin_of(block, name, edge=None) -> float:
