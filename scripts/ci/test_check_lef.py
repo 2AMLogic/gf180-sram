@@ -512,6 +512,11 @@ class CheckLef(unittest.TestCase):
                               "Metal2: PIN + OBS differ from the drawn metal on GDS layer 36: "
                               "3 um^2 of metal in neither PIN nor OBS, 0 um^2 of PIN/OBS over no metal")
 
+    def test_metal2_pins_and_obstruction_on_different_datatypes_match(self):
+        *stubs, wire = GDS_BOXES[(36, 0)]
+        boxes = {**GDS_BOXES, (36, 0): stubs, (36, 1): [wire]}
+        self.assertEqual(self.validate(boxes=boxes), ([], PASS))
+
     def test_metal_on_another_datatype_of_a_routing_layer_is_drawn(self):
         boxes = dict(GDS_BOXES)
         boxes[(34, 16)] = [(8000, 1000, 9000, 2000)]
