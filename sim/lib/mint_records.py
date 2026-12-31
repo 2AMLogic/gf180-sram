@@ -109,14 +109,12 @@ def _fmt(value) -> str:
     return str(value)
 
 
-def build_sample_doc(family: str, request: dict, reduced: dict, rid: str,
+def build_sample_doc(family: str, meta: dict, measurements: list, rid: str,
                      nc_description: str, klt_ver: str, sha: str, pdk: dict,
-                     key: str | None = None) -> dict:
+                     key: str) -> dict:
     """The `klt yield` sample-set document, rebuilt from `mc-reduce`'s
     measurements -- the same shape the retired pool's main() wrote."""
-    meta = request["x_gf180_sram_adapter"]
     tb_rel = meta["testbench"]  # already sim/-relative (FAMILIES carries the prefix)
-    key = key or reduced.get("key") or deck_adapter.MC_KEYS[family]
     provenance = {
         "record_id": rid,
         "claim": MC_CLAIMS[family],
@@ -154,7 +152,7 @@ def build_sample_doc(family: str, request: dict, reduced: dict, rid: str,
             "spec/environment-pin-decision.md)"
         ),
     }
-    return {"measurements": reduced["measurements"], "provenance": provenance}
+    return {"measurements": measurements, "provenance": provenance}
 
 
 def run_klt_yield(klt: str, samples_name: str, samples_text: str) -> tuple[str, str]:
@@ -471,7 +469,8 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         if path.exists():
             _id_occupied(rid, path)
 
-    sample_doc = build_sample_doc(family, request, reduced, rid, nc_description, klt_ver, sha, pdk, key=key)
+    sample_doc = build_sample_doc(family, meta, reduced["measurements"], rid,
+                                  nc_description, klt_ver, sha, pdk, key=key)
     samples_text = json.dumps(sample_doc, indent=2) + "\n"
     json_report, text_report = run_klt_yield(klt_bin_resolved, samples_path.name, samples_text)
 
