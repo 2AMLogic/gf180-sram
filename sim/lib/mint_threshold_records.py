@@ -149,15 +149,14 @@ def control_verdict(nom_fit, nc_fit):
 
 
 def control_text(verdict, ratio):
-    """The record's verdict cell: `detected (sigma x3.00)`, `detected (mean, sigma
-    x1.00)`, `not detected (sigma x1.00)` or `no fit`."""
+    """Format the control verdict for the record, e.g. `detected (sigma x3.00)`
+    or `detected (sigma x1.00, mean shift)`."""
     if verdict == "no fit":
         return "no fit"
     if verdict == "not detected":
         return verdict if ratio is None else f"{verdict} (sigma x{ratio:.2f})"
-    decision, kind = verdict.split(" (")
-    kind = kind.rstrip(")")
-    return f"{decision} (sigma x{ratio:.2f}{'' if kind == 'sigma' else ', mean shift'})"
+    suffix = ", mean shift" if verdict == "detected (mean)" else ""
+    return f"detected (sigma x{ratio:.2f}{suffix})"
 
 
 def determinism(result_corner):
@@ -387,22 +386,24 @@ def mint(
             },
         }
         corners_out.append(entry)
+        nc_status = nc_fit.get("status") if nc_fit else "not collected"
+        if collected or nc_status == "ok":
+            control_cell = control_text(verdict, ratio)
         if not collected:
             rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - | - | - |")
         else:
             rows.append(
                 f"| `{cid}` | {mm_n} | {mm_err} | {fit_columns(mm_fit)} "
                 f"| {mm_fit.get('status')} | {fmt(mm_p, 3)} "
-                f"| {control_text(verdict, ratio)} |"
+                f"| {control_cell} |"
             )
         det_rows.append(
             f"| `{cid}` | {n_levels} levels | {unanimous}/{n_levels} | `{pattern}` | "
             f"{'PINNED' if det_ok else 'NOT DETERMINISTIC'} |"
         )
-        nc_status = nc_fit.get("status") if nc_fit else "not collected"
         if nc_status == "ok":
             nc_rows.append(
-                f"| `{cid}` | {nc_n} | {nc_err} | {fit_columns(nc_fit)} | {control_text(verdict, ratio)} |"
+                f"| `{cid}` | {nc_n} | {nc_err} | {fit_columns(nc_fit)} | {control_cell} |"
             )
         else:
             nc_rows.append(
