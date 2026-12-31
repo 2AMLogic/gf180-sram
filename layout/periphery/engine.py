@@ -25,7 +25,7 @@ process. It lives here once now, unchanged in behaviour:
 
 What each generator passes in instead of mutating globals: the grid width
 ``ncols`` (``Router`` / ``Ctx`` take it explicitly; ``layout_strip`` reads it
-from the ``Ctx``). The column defaults (``SLICE_W``, ``NCOLS``, ``X0``)
+from ``ctx.router``). The column defaults (``SLICE_W``, ``NCOLS``, ``X0``)
 remain module constants here because ``X0`` -- the x of grid column 0 --
 is shared by every generator's grid, whatever its width.
 
@@ -450,7 +450,6 @@ class Ctx:
     def __init__(self, row_lo: int, row_hi: int, ncols: int):
         self.shapes: dict[tuple, list] = defaultdict(list)
         self.labels: list = []
-        self.ncols = ncols
         self.router = Router(row_lo, row_hi, ncols)
         self.rails: dict[int, str] = {}
         self.rows: list = []  # (kind, side, ymin, ymax, rail_y) COMP extents of device rows
@@ -575,7 +574,7 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
             cols = set(range(ch[0].cl, ch[-1].cr + 1))
             assert not (cols & used), f"{strip.name}: overlapping {k} chains"
             used |= cols
-            assert ch[-1].cr < ctx.ncols, f"{strip.name}: chain runs past column {ctx.ncols - 1}"
+            assert ch[-1].cr < ctx.router.ncols, f"{strip.name}: chain runs past column {ctx.router.ncols - 1}"
     # widest device of each row (None: empty row); relpad is monotone in width
     wa, wb = (
         max((p.dev.w for ch in placed[k] for p in ch), default=None)
