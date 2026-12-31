@@ -187,21 +187,27 @@ def stub_reference(text: str) -> tuple[str, int]:
         nonlocal calls, replaced, inside
         if not statement:
             return
-        tokens = " ".join(line.strip().lstrip("+") for line in statement).split()
+        head = ""
+        for line in statement:
+            fields = line.strip().lstrip("+").split(maxsplit=1)
+            if fields:
+                head = fields[0].lower()
+                break
         if inside:
-            if tokens and tokens[0].lower() == ".ends":
+            if head == ".ends":
                 inside = False
             return
-        if tokens and tokens[0].lower() == ".subckt" and len(tokens) > 1 \
-                and tokens[1].lower() == LEAF_SUBCKT.lower():
-            if tuple(t.lower() for t in tokens[2:]) != tuple(p.lower() for p in LEAF_PORTS):
-                fail(f".subckt {LEAF_SUBCKT} has ports {tokens[2:]}, want {list(LEAF_PORTS)}")
-            out.append(f".subckt {LEAF_CELL} {' '.join(LEAF_PORTS)}\n"
-                       f".ends {LEAF_CELL}\n")
-            replaced += 1
-            inside = True
-            return
-        if tokens and tokens[0][0] in "xX":
+        if head == ".subckt":
+            tokens = " ".join(line.strip().lstrip("+") for line in statement).split()
+            if len(tokens) > 1 and tokens[1].lower() == LEAF_SUBCKT.lower():
+                if tuple(t.lower() for t in tokens[2:]) != tuple(p.lower() for p in LEAF_PORTS):
+                    fail(f".subckt {LEAF_SUBCKT} has ports {tokens[2:]}, want {list(LEAF_PORTS)}")
+                out.append(f".subckt {LEAF_CELL} {' '.join(LEAF_PORTS)}\n"
+                           f".ends {LEAF_CELL}\n")
+                replaced += 1
+                inside = True
+                return
+        elif head.startswith("x"):
             last = statement[-1]
             tail = leaf_suffix.search(last)
             if tail:
