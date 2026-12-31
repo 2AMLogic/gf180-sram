@@ -237,6 +237,11 @@ def committed_copies(digests: dict[Path, tuple[str, int]], repo: Path) -> dict[P
     return copies
 
 
+def _artifact_name(prefix: str, staged: Path, f: Path) -> str:
+    """The name a staged file is stored and listed under."""
+    return f"{prefix}/{f.relative_to(staged).as_posix()}"
+
+
 def put_files(klt: str, digests: dict[Path, tuple[str, int]], staged: Path, prefix: str,
               tmp_manifest: Path, repo: Path) -> dict:
     """Store every file in chunks of PUT_CHUNK through one merged manifest in
@@ -249,7 +254,7 @@ def put_files(klt: str, digests: dict[Path, tuple[str, int]], staged: Path, pref
     for f, (sha, size) in digests.items():
         if size == 0:
             continue
-        expected[f"{prefix}/{f.relative_to(staged).as_posix()}"] = (sha, size)
+        expected[_artifact_name(prefix, staged, f)] = (sha, size)
         stored.append(f)
     if not expected:
         raise NotStored("nothing to store: every staged file is empty")
@@ -346,17 +351,17 @@ def store(klt: str, bench: str, run_id: str, staged: Path, repo: Path, notes=(),
     files = stage_files(staged)
     prefix = f"{bench}/{run_id}"
 
-    def logical(f: Path) -> str:
-        return f"{prefix}/{f.relative_to(staged).as_posix()}"
-
     # Each staged file is hashed here once; every later step uses this result.
     digests = {f: sha256_file(f) for f in files}
-    empty = [logical(f) for f, (_, size) in digests.items() if size == 0]
+    empty = [_artifact_name(prefix, staged, f)
+             for f, (_, size) in digests.items() if size == 0]
     copies = committed_copies(digests, repo)
     if copies and not skip_committed:
-        problems = [committed_message(logical(f), path) for f, path in copies.items()]
+        problems = [committed_message(_artifact_name(prefix, staged, f), path)
+                    for f, path in copies.items()]
         raise NotStored("; ".join(problems[:5]) + " (--skip-committed leaves such files out)")
-    skipped = [(logical(f), *reversed(digests[f]), path) for f, path in copies.items()]
+    skipped = [(_artifact_name(prefix, staged, f), *reversed(digests[f]), path)
+               for f, path in copies.items()]
     to_put = {f: digest for f, digest in digests.items() if f not in copies}
     with tempfile.TemporaryDirectory(prefix="artifact-manifest-") as tmp:
         tmp_manifest = Path(tmp) / "m.manifest.json"
