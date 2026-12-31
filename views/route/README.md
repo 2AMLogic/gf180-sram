@@ -206,10 +206,9 @@ and the run record, and fails unless:
   the committed files. The Liberty view is one of the inputs: a record
   without its hash fails, and so does a view changed after the run. When an
   alternate DEF, LEF or report path is passed on the command line, its hash
-  must match the corresponding record entry as well. The required artifacts
-  are `RECORD_FILES` in `check_route.py`, and `run.sh` hashes those same
-  tuples when it writes the record (issue #918): the writer cannot leave out
-  an entry the checker requires.
+  must match the corresponding record entry as well. `write_run_record.py`
+  hashes the artifacts listed in the checker's `RECORD_FILES` tuples, so
+  both use the same required entries in the same order (issue #918).
 
 The last one is a staleness gate. The run record pins
 
@@ -249,9 +248,10 @@ record without the Liberty view's hash among them, and a committed view
 changed after the run. The request must link the view measured at its own
 corner. The record's N-well margin must equal the generator's `SIDE_MARGIN`,
 and the measured N-well-to-N-well clearance must be at least NW.2a's 0.6 um.
-The record's writer in `run.sh`, run as `run.sh` runs it on the committed
-report with a stand-in for the merged GDS and into a scratch directory, writes
-the committed record byte for byte but for that digest.
+The test invokes `python3 -m views.route.write_run_record` from the repository
+root, just as `run.sh` does. With the committed report and a stand-in for the
+merged GDS, the scratch record matches the committed record byte for byte
+except for the stand-in's digest.
 
 ## Routing inside the macro outline
 

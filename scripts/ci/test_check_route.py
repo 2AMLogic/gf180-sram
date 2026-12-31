@@ -35,7 +35,7 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
   alternate artifacts whose hashes disagree with the record each fail; a
   Liberty view changed after the run makes the route stale; the record's
   measured lateral clearance is the generator's side margin;
-* the record's writer in `run.sh` hashes the checker's own `RECORD_FILES`
+* `write_run_record.py` hashes the checker's own `RECORD_FILES`
   (issue #918): run as `run.sh` runs it, on the committed report with a
   stand-in for the uncommitted merged GDS and into a scratch directory, it
   writes the committed record byte for byte but for that digest;
@@ -963,7 +963,7 @@ class CommittedRoute(unittest.TestCase):
         stale.write_bytes(DEF.read_bytes())
         self.assertEqual(def_errors(), [])
 
-    # -- the writer of the record in run.sh ----------------------------------
+    # -- the run record writer -----------------------------------------------
 
     def test_the_writer_hashes_the_checkers_list_and_reproduces_the_committed_record(self):
         # run.sh writes the record before the checker grades it, so it hashes
@@ -972,8 +972,6 @@ class CommittedRoute(unittest.TestCase):
         # report, a stand-in for the merged GDS, which is not committed, and a
         # scratch views/route so the run of record is never rewritten -- it
         # writes the committed record byte for byte but for that one digest.
-        blocks = re.findall(r"<<'EOF'\n(.*?)\nEOF\n", (ROUTE / "run.sh").read_text(), re.S)
-        self.assertEqual(len(blocks), 1, "views/route/run.sh no longer pipes its record writer to python3 -")
         run = self.dir / "place-and-route"
         run.mkdir()
         gds = run / "sram_256x32_wrap.gds"
@@ -990,11 +988,11 @@ class CommittedRoute(unittest.TestCase):
 
         def write_record():
             result = subprocess.run(
-                [sys.executable, "-", str(d), "sram_256x32_wrap", str(run), self.record["klt_release"], str(lateral),
-                 str(wall["place_and_route"]), str(wall["drc"])],
-                cwd=ROOT, input=blocks[0], text=True, capture_output=True, check=False)
+                [sys.executable, "-m", "views.route.write_run_record", str(d), "sram_256x32_wrap",
+                 str(run), self.record["klt_release"], str(lateral), str(wall["place_and_route"]), str(wall["drc"])],
+                cwd=ROOT, text=True, capture_output=True, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn(f"wrote {written}", result.stdout)
+            self.assertEqual(result.stdout, f"wrote {written}\n")
 
         write_record()
         committed = (REPORTS / "sram_256x32_wrap.run.json").read_bytes()
