@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T17:56:46Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T21:23:29Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -41,7 +41,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#2230**: Reuse the winning riser map after the control-block offset search
 
 ## PRs Awaiting Review
 
@@ -53,7 +53,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-_None._
+- **#2244**: Reuse the winning riser map after the control-block offset search — closes #2230
 
 ## Proposed
 
@@ -94,24 +94,22 @@ Issues carrying `loom:curated`.
 - **#2082**: Use one capacitance entry per pin in the Liberty renderer *(hermit)* *(held)*
 - **#2097**: Draw the macro array half without temporary pin labels *(hermit)* *(held)*
 - **#2146**: Retire the silent skip for missing derived evidence inputs *(hermit)* *(held)*
-- **#2160**: Carry threshold draw infrastructure status out of the log parser *(hermit)*
-- **#2172**: Capture the access-time PEX exit status at the command *(hermit)*
-- **#2173**: Consume delivered-write Monte Carlo draw IDs from the existing index *(hermit)*
-- **#2174**: Reuse the shared file digest for T1 signoff pins *(hermit)*
-- **#2176**: Drop the unused KLT status field from delivered write-margin results *(hermit)*
-- **#2177**: Assemble the shared socket fields and sort pins once in gen_socket.py *(hermit)*
-- **#2178**: Use one deck report status check in the threshold and far-cell reducers *(hermit)*
-- **#2182**: Use row verdicts directly in the Liberty CLK pair checker *(hermit)*
-- **#2183**: Resolve the Monte Carlo measurement key once when minting records *(hermit)*
-- **#2184**: Use one Poly2 gate-extension rule in periphery placement *(hermit)*
-- **#2185**: Derive worst-case measurement names from the signoff labels *(hermit)*
-- **#2186**: Use one patch point for the Monte Carlo minter’s Git lookup *(hermit)*
-- **#2188**: Use one timestamp and commit for PEX corner evidence *(hermit)*
-- **#2189**: Declare the setup or hold sweep once per Liberty constraint group *(hermit)*
-- **#2190**: Use the published manifest path for artifact summary filenames and links *(hermit)*
-- **#2191**: Handle SNM grading errors in extract without a private forwarding step *(hermit)*
-- **#2192**: Read extracted wordline DUT pin headers in one place *(hermit)*
-- **#2193**: Parse route-check DEF entries without retaining a section of tokens *(hermit)*
+- **#2176**: Drop the unused KLT status field from delivered write-margin results *(hermit)* *(held)*
+- **#2224**: Reuse the SPICE body digest across write-margin populations *(hermit)* *(held)*
+- **#2248**: Stream Q-word rows in verdict-only simulation graders *(hermit)*
+- **#2250**: Count smoke latch crossing classes without storing them per bit-read *(hermit)*
+- **#2251**: Share the open_pdks revision lookup across write-margin verification and MC overlay generation *(hermit)*
+- **#2252**: Require a shared observer read for delivered-write population grading *(hermit)*
+- **#2253**: Accumulate pin-check diagnostics during the GDS text scan *(hermit)*
+- **#2254**: Count threshold reduction outcomes in one pass *(hermit)*
+- **#2255**: Remove the per-expansion move list from the periphery router *(hermit)*
+- **#2256**: Share coefficient names between observer wiring and Monte Carlo probes *(hermit)*
+- **#2257**: Avoid copying CLK and Q crossing series before window selection *(hermit)*
+- **#2258**: Precompute eligible Via1 heights for the precharge seam *(hermit)*
+- **#2259**: Declare each Liberty constraint mode and its source decks once *(hermit)*
+- **#2260**: Select write-margin table minima without three temporary lists per row *(hermit)*
+- **#2261**: Keep only replay result lines in sense-amp unit evidence *(hermit)*
+- **#2262**: Bound static obstacle scans by the grid footprints *(hermit)*
 
 ## Epics
 
@@ -125,11 +123,11 @@ _None._
 | Very important | 1 |
 | Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 0 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 0 |
+| Approved PRs awaiting merge | 1 |
 | Curated | 4 |
-| Architect / Hermit proposals | 46 |
+| Architect / Hermit proposals | 44 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
