@@ -52,14 +52,13 @@ from klt_bench import (  # noqa: E402
     measurement_values,
     ops_q_probes,
     ops_words,
-    pwl,
     refuse_repeated_corners,
     report_label,
 )
 from liberty_corner import liberty_corner  # noqa: E402
 from record_markdown import PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
 from pulse import PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
-from smoke import DUT_INCLUDE, FIRST_EDGE, OPS, TRISE, op_bits, render_body  # noqa: E402
+from smoke import DUT_INCLUDE, FIRST_EDGE, OPS, op_stimulus, render_body  # noqa: E402
 
 TB_DIR = HERE / "testbench"
 REQ_DIR = HERE / "requests"
@@ -192,7 +191,7 @@ def body(
         f"* Variant {tag}: uniform CLK high {high:g} ns / low {low:g} ns.",
     ]
     changes = [0.0] + [r - tm["setup"] for r in tm["rises"][1:]]
-    stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
+    stimulus = op_stimulus(OPS, changes)
     pulses = ((rise, high) for rise in tm["rises"])
     return render_body(
         banner, stimulus, pulses, dut_include=DUT_INCLUDE, ops=OPS, tail=tail(),

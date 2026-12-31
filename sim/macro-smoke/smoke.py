@@ -143,6 +143,13 @@ def op_bits(ops):
     return bits
 
 
+def op_stimulus(ops, changes):
+    """{signal: 0..1 `PWL(...)` value} of an OPS-shaped table, the `stimulus`
+    of render_body(): op_bits()' level of cycle i from time changes[i] (ns),
+    ramping over TRISE through the shared `klt_bench.pwl`."""
+    return {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(ops).items()}
+
+
 def render_body(banner, stimulus, pulses, *, dut_include=DUT_INCLUDE, ops=None, standin=standin_20ff, q_load_ff=20, tail=()):
     """The macro bench's klt sim circuit BODY (no corner.inc, .tran, .meas or
     .end), shared by the macro bench generators (#837).
@@ -195,10 +202,10 @@ def gen_klt(banner=BANNER, dut_include=DUT_INCLUDE, standin=standin_20ff):
     with this bench's OPS stimulus on its fixed 10/10 ns clock. The defaults
     of `banner` and `dut_include` are this deck's own, and a caller reusing
     the circuit under its own heading supplies both. `standin` is
-    reduced_array()'s bit-line stand-in, 20 fF by default. Each input is the
-    shared `klt_bench.pwl` over op_bits()' levels, changing at edge(i)-SETUP."""
+    reduced_array()'s bit-line stand-in, 20 fF by default. The inputs are
+    op_stimulus() of OPS, changing at edge(i)-SETUP."""
     changes = [0.0] + [edge(i) - SETUP for i in range(1, len(OPS))]
-    stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
+    stimulus = op_stimulus(OPS, changes)
     pulses = ((edge(i), CLK_HIGH) for i in range(len(OPS)))
     return render_body(banner, stimulus, pulses, dut_include=dut_include, standin=standin)
 

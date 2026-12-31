@@ -254,7 +254,7 @@ class GenKltTest(unittest.TestCase):
                 with self.subTest(pair=pair, load=load):
                     body = pulse.gen_klt(*pair, load)
                     clock = next(line for line in body.splitlines() if line.startswith("V1CLK "))
-                    self.assertIn(f" {second_rise:g}n 0 {second_rise + pulse.TRISE:g}n 1 ", clock)
+                    self.assertIn(f" {second_rise:g}n 0 {second_rise + smoke.TRISE:g}n 1 ", clock)
                     self.assertIn(f"V1CEN CEN_s 0 PWL(0 1 {cen_change:g}n 1 ", body)
                     req = pulse.klt_request(*pair, load)
                     self.assertEqual(

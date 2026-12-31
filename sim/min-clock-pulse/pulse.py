@@ -42,11 +42,11 @@ artifact:
 
 Everything else is `sim/macro-smoke/smoke.py`'s own unchanged stimulus,
 imported rather than copied (the `sim/access-power/access_power.py` pattern,
-#394): its `OPS` table, `FIRST_EDGE`/`TRISE` constants and
+#394): its `OPS` table, `FIRST_EDGE` constant and
 the circuit body itself, `render_body()` (#837) -- same reduced two-row
 array, same 20 fF bit-line stand-in, same 7 sampled words, so results stay
-comparable with the 10/10 ns baseline. The PWL loop itself is the shared
-`klt_bench.pwl` (#1042); this bench times its breakpoints from the derived
+comparable with the 10/10 ns baseline. The inputs are built by smoke.py's
+`op_stimulus()`; this bench times its change points from the derived
 constants, and `gen_klt()` hands the body its banner, clock and stimulus.
 At (10, 10) the derived constants reproduce smoke.py's exactly (PERIOD 20,
 SAMPLE 9, SETUP 6), and the generated body is line-for-line its
@@ -98,7 +98,6 @@ from klt_bench import (  # noqa: E402
     grade_ops_corner,
     ops_q_probes,
     print_variant_verdicts,
-    pwl,
     refuse_repeated_corners,
 )
 
@@ -111,8 +110,7 @@ from klt_bench import (  # noqa: E402
 from smoke import (  # noqa: E402  (path-injected import, as access_power.py does)
     FIRST_EDGE,
     OPS,
-    TRISE,
-    op_bits,
+    op_stimulus,
     render_body,
     standin_20ff,
 )
@@ -239,7 +237,7 @@ def gen_klt(
         *load_lines,
     ]
     changes = [0.0] + [rise - setup for rise in rises[1:]]
-    stimulus = {s: pwl(list(zip(changes, vals)), TRISE) for s, vals in op_bits(OPS).items()}
+    stimulus = op_stimulus(OPS, changes)
     pulses = ((rise, clk_high) for rise in rises)
     return render_body(
         banner, stimulus, pulses,
