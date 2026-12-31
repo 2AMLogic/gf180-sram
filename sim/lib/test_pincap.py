@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "sim" / "pin-cap"))
 import pincap  # noqa: E402
 from corner_matrix import corner_ids  # noqa: E402
 from design import check_macro_pins  # noqa: E402
+from klt_bench import matrix_keys  # noqa: E402
 
 
 def measured_corner(data_pins, process="tt", vdd=3.3, temp=25, pin_ff=10.0):
@@ -92,7 +93,7 @@ class PinCapGradeMatrixTest(unittest.TestCase):
     def setUp(self):
         self.rows = [
             measured_corner(pincap.DATA_PINS, *key, pin_ff=pin_ff)
-            for pin_ff, key in enumerate(pincap.matrix_keys(), start=1)
+            for pin_ff, key in enumerate(matrix_keys(), start=1)
         ]
 
     def test_shuffled_rows_keep_their_corner_ids_and_ratified_order(self):

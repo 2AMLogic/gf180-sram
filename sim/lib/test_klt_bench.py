@@ -700,6 +700,12 @@ class CornerIndexTest(unittest.TestCase):
         keys = klt_bench.matrix_keys()
         self.assertEqual(keys, [(p, float(v), int(t)) for p, t, v in cm.corners()])
         self.assertEqual(len(keys), len(cm.corner_ids()))
+        key_ids = klt_bench.matrix_key_ids()
+        self.assertEqual(
+            list(key_ids.items()),
+            [((p, float(v), int(t)), cm.corner_id(p, t, v)) for p, t, v in cm.corners()],
+        )
+        self.assertEqual(list(key_ids.values()), cm.corner_ids())
 
     def test_index_groups_every_copy_under_one_key(self):
         a, b = axis_corner("tt", 3.3, 25), axis_corner("tt", 3.3, 25)
