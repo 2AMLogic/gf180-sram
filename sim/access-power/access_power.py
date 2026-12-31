@@ -177,10 +177,9 @@ def grade_corner(c, expected_word):
         return "OPEN", f"undefined_q_bits={undefined}"
     if word != expected_word:
         return "OPEN", f"read_word=0x{word:08X} expected=0x{expected_word:08X}"
-    if any("unmeasured" in b for b in bad):
-        return "OPEN", " ".join(bad)
     if bad:
-        return "FAIL", " ".join(bad)
+        status = "OPEN" if any(name not in charges for name in CHARGE_NAMES) else "FAIL"
+        return status, " ".join(bad)
 
     parts = []
     for name, _, op in CHARGE_CYCLES:
