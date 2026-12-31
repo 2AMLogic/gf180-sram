@@ -262,28 +262,24 @@ class RecordingSet(set):
         return super().__contains__(item)
 
 
-class CountingList(list):
+class IterationCounter:
+    """A mixin that counts how many times a collection is iterated."""
+
+    def __init__(self, items=()):
+        super().__init__(items)
+        self.iterations = 0
+
+    def __iter__(self):
+        self.iterations += 1
+        return super().__iter__()
+
+
+class CountingList(IterationCounter, list):
     """A list that counts how many times it is iterated."""
 
-    def __init__(self, items=()):
-        super().__init__(items)
-        self.iterations = 0
 
-    def __iter__(self):
-        self.iterations += 1
-        return super().__iter__()
-
-
-class CountingSet(set):
+class CountingSet(IterationCounter, set):
     """A set that counts how many times it is iterated."""
-
-    def __init__(self, items=()):
-        super().__init__(items)
-        self.iterations = 0
-
-    def __iter__(self):
-        self.iterations += 1
-        return super().__iter__()
 
 
 class LiteralLookupTest(unittest.TestCase):
