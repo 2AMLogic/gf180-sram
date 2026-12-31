@@ -431,23 +431,24 @@ def index_rows(
     rows: list[list[str]], head: list[str], label: str
 ) -> dict[str, list[str]]:
     """{corner id: cells} of a per-corner table with header `head`; a corner
-    twice, a corner that is not ratified, or a missing corner is an error. The
-    ratified ids are built once per table and reused for every row's
-    membership check and for the missing-row report, in matrix order (#603)."""
+    twice, a corner that is not ratified, or a missing corner is an error. Each
+    corner cell must be exactly one ratified id in single backticks, looked up
+    in a map built once per table; the missing-row report is in matrix order
+    (#603)."""
     if rows[0] != head:
         raise RecordError(f"{label}: header is {rows[0]}, expected {head}")
-    ratified = corner_ids()
+    ratified = {f"`{c}`": c for c in corner_ids()}
     out: dict[str, list[str]] = {}
     for row in rows[1:]:
-        m = re.fullmatch(r"`([\w.-]+)`", row[0])
-        if not m or m.group(1) not in ratified:
+        cid = ratified.get(row[0])
+        if cid is None:
             raise RecordError(
                 f"{label}: corner cell is not a ratified corner id: {row[0]!r}"
             )
-        if m.group(1) in out:
-            raise RecordError(f"{label}: corner {m.group(1)} appears twice")
-        out[m.group(1)] = row
-    missing = [c for c in ratified if c not in out]
+        if cid in out:
+            raise RecordError(f"{label}: corner {cid} appears twice")
+        out[cid] = row
+    missing = [c for c in ratified.values() if c not in out]
     if missing:
         raise RecordError(f"{label}: no row for {', '.join(missing)}")
     return out
