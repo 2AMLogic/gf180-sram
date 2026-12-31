@@ -13,6 +13,59 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-31
 
+- **Issue #1885** (closed): Index only requested crossings in macro timing graders
+- **PR #1913**: Index only requested crossings in macro timing graders
+- **Issue #1880** (closed): Size the first wordline driver without drawing a scratch strip
+- **PR #1899**: Size the first wordline driver without drawing a scratch strip
+- **Issue #1888** (closed): Load each campaign’s six observer MOSFETs from the DUT once
+- **PR #1912**: Read observer MOSFETs once per write-margin campaign
+- **Issue #1892** (closed): Build the periphery router’s initial heap in one pass
+- **PR #1914**: perf: build the periphery router's initial heap in one pass
+- **Issue #1873** (closed): Read only the leading token for ordinary macro LVS statements
+- **PR #1906**: perf: limit full macro LVS tokenization to subcircuit declarations
+- **Issue #1891** (closed): Reuse the periphery router’s via sets when emitting metal and cuts
+- **PR #1908**: Reuse the periphery router's via sets when emitting metal and cuts
+- **Issue #1886** (closed): Omit the flat connectivity arrays before writing the bit-line PEX handoff
+- **PR #1909**: Omit the flat connectivity arrays before writing the bit-line PEX handoff
+- **Issue #1879** (closed): Skip unused bit-line differential grading in the smoke read-path table
+- **PR #1902**: Skip unused bit-line differential grading in the smoke read-path table
+- **Issue #1887** (closed): Reuse observation windows in delivered write-margin grading
+- **PR #1903**: perf: share write-margin grading windows by clock pair
+- **Issue #1890** (closed): Classify new provenance leaks while collecting finding keys
+- **PR #1896**: Classify new provenance leaks while collecting finding keys
+- **Issue #1884** (closed): Release failed periphery routes from their partial tree
+- **PR #1901**: Release failed periphery routes from their partial tree
+- **Issue #1882** (closed): Emit each array wordline label with its landing pad
+- **PR #1900**: Emit each array wordline label with its landing pad
+- **Issue #1889** (closed): Remove the redundant GDS bounding-box clip from LEF validation
+- **PR #1905**: Remove the redundant GDS bounding-box clip from LEF validation
+- **Issue #1866** (closed): Reuse the streaming file digest in macro LVS and fill-area checks
+- **PR #1895**: Hash the GDS with the streaming reader in macro LVS and fill-area checks
+- **Issue #1868** (closed): Measure macro and neighbour geometry together in each clearance window
+- **PR #1893**: Measure macro and neighbour geometry together in each clearance window
+- **Issue #1877** (closed): Merge local macro geometry only for anchor exclusion
+- **PR #1894**: Merge local macro geometry only for anchor exclusion
+- **Issue #1881** (closed): Reuse the fixture digest in the stale Liberty route test
+- **PR #1897**: Reuse the fixture digest in the stale Liberty route test
+- **Issue #1855** (closed): Index write-bench netlist closure entries by basename once
+- **PR #1875**: perf: index write-bench netlist closure entries once
+- **Issue #1835** (closed): Name emitted clock-pattern decks from the netlist field
+- **PR #1876**: Name generated clock-pattern decks from their request netlists
+- **Issue #1853** (closed): Generate the mismatch overlay from one observer cell snapshot
+- **PR #1870**: Generate the mismatch overlay from one observer cell snapshot
+- **Issue #1850** (closed): Roll up Q-word verdict counts in one pass
+- **PR #1869**: Roll up Q-word verdict counts in one pass
+- **Issue #1849** (closed): Share write-variant corner selection across pulse requests, margin requests and grading
+- **PR #1860**: refactor(write-pulse): share write-variant corner selection
+- **Issue #1846** (closed): Use KLayout’s text-only clear in the macro generator
+- **PR #1878**: Clear macro subtree labels with KLayout’s text mask
+- **Issue #1852** (closed): Use one delivered LEF read for macro abstract verification
+- **PR #1874**: Compare and validate a single read of the delivered macro LEF
+- **Issue #1841** (closed): Reuse the source bounds when looking up macro pin X coordinates
+- **PR #1858**: Reuse the source bounds when looking up macro pin X coordinates
+- **Issue #1845** (closed): Remove string parsing from the deck adapter’s static family modes
+- **PR #1867**: refactor: store deck family modes as structured fields
+
 - **Issue #1831** (closed): Share the operation-to-PWL conversion across four macro benches
 - **PR #1861**: Share the operation-to-PWL conversion across four macro benches
 - **Issue #1843** (closed): Build the periphery route sort key from one terminal traversal

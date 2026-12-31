@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T01:00:00Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T03:28:38Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -41,15 +41,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#1835**: Name emitted clock-pattern decks from the netlist field
-- **#1841**: Reuse the source bounds when looking up macro pin X coordinates
-- **#1845**: Remove string parsing from the deck adapter’s static family modes
-- **#1846**: Use KLayout’s text-only clear in the macro generator
-- **#1849**: Share write-variant corner selection across pulse requests, margin requests and grading
-- **#1850**: Roll up Q-word verdict counts in one pass
-- **#1852**: Use one delivered LEF read for macro abstract verification
-- **#1853**: Generate the mismatch overlay from one observer cell snapshot
-- **#1855**: Index write-bench netlist closure entries by basename once
+- **#1883**: Declare Liberty characterization record flags once
 
 ## PRs Awaiting Review
 
@@ -61,15 +53,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#1858**: Reuse the source bounds when looking up macro pin X coordinates — closes #1841
-- **#1860**: refactor(write-pulse): share write-variant corner selection — closes #1849
-- **#1867**: refactor: store deck family modes as structured fields — closes #1845
-- **#1869**: Roll up Q-word verdict counts in one pass — closes #1850
-- **#1870**: Generate the mismatch overlay from one observer cell snapshot — closes #1853
-- **#1874**: Compare and validate a single read of the delivered macro LEF — closes #1852
-- **#1875**: perf: index write-bench netlist closure entries once — closes #1855
-- **#1876**: Name generated clock-pattern decks from their request netlists — closes #1835
-- **#1878**: Clear macro subtree labels with KLayout’s text mask — closes #1846
+- **#1898**: Declare Liberty characterization record flags once — closes #1883
 
 ## Proposed
 
@@ -79,7 +63,6 @@ Issues carrying `loom:curated`.
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(curated)* *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(curated)* *(held)*
 - **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners *(curated)*
-- **#1835**: Name emitted clock-pattern decks from the netlist field *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -98,13 +81,18 @@ Issues carrying `loom:curated`.
 - **#1755**: Drop the test-only stimulus cycle from macro timing trial descriptors *(hermit)* *(held)*
 - **#1842**: Retire sampling_points and check batch-only selection through write-margin staging *(hermit)* *(held)*
 - **#1856**: Anchor the column seam to the emitted I/O band *(hermit)* *(held)*
-- **#1866**: Reuse the streaming file digest in macro LVS and fill-area checks *(hermit)*
-- **#1868**: Measure macro and neighbour geometry together in each clearance window *(hermit)*
-- **#1873**: Read only the leading token for ordinary macro LVS statements *(hermit)*
-- **#1877**: Merge local macro geometry only for anchor exclusion *(hermit)*
-- **#1879**: Skip unused bit-line differential grading in the smoke read-path table *(hermit)*
-- **#1880**: Size the first wordline driver without drawing a scratch strip *(hermit)*
-- **#1881**: Reuse the fixture digest in the stale Liberty route test *(hermit)*
+- **#1883**: Declare Liberty characterization record flags once *(hermit)*
+- **#1904**: Index only negative-control samples when accounting for Monte Carlo failures *(hermit)*
+- **#1907**: Skip tokenizing discarded LEF obstruction statements *(hermit)*
+- **#1910**: Tally junction geometry without storing every access terminal *(hermit)*
+- **#1911**: Drop the full report copy when archiving sense-amp load sweeps *(hermit)*
+- **#1915**: Keep macro placement and wiring in one coordinate frame *(hermit)*
+- **#1916**: Parse each validated Liberty pin capacitance once *(hermit)*
+- **#1917**: Skip the fill-area polygon union when the dummy layer is empty *(hermit)*
+- **#1918**: Render characterization provenance rows from the selected records *(hermit)*
+- **#1919**: Stop the macro LEF regeneration diff after 60 lines *(hermit)*
+- **#1920**: Store only planar wire edges in periphery routes *(hermit)*
+- **#1921**: Format Liberty group paths only for repeated attributes *(hermit)*
 
 ## Epics
 
@@ -118,11 +106,11 @@ _None._
 | Very important | 1 |
 | Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 9 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 9 |
-| Curated | 5 |
-| Architect / Hermit proposals | 22 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 4 |
+| Architect / Hermit proposals | 27 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
