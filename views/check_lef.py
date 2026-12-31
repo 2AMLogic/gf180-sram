@@ -314,7 +314,9 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
 
     shift = kdb.Trans(-bb.left, -bb.bottom)
     for layer, number in ROUTING.items():
-        drawn = drawn_by_number[number].merged().transformed(shift)
+        drawn = drawn_by_number[number]
+        drawn.merge()
+        drawn.transform(shift)
         abstract = abstracts[layer]
         if drawn.is_empty() and abstract.is_empty():
             continue
