@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T23:47:33Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T00:01:40Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -41,8 +41,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#1801**: Construct far-cell timeouts directly in the shared deck builders (PR #1826)
-- **#1823**: Compare Liberty regenerations one file at a time (PR #1832)
+_None._
 
 ## PRs Awaiting Review
 
@@ -54,8 +53,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#1832**: Compare Liberty regenerations one file at a time
-- **#1826**: Construct far-cell deck requests with their timeout
+_None._
 
 ## Proposed
 
@@ -85,24 +83,6 @@ Issues carrying `loom:curated`.
 - **#1835**: Name emitted clock-pattern decks from the netlist field *(hermit)*
 - **#1837**: Fold graded_arc into the grade_deck dispatcher for setup and hold sweeps *(hermit)*
 - **#1838**: Drive periphery netlisting from the generator’s schematic list *(hermit)*
-
-- **#1166**: Stop re-minting the uncited array layout envelope in signoff/regenerate.sh *(hermit)* *(held)*
-- **#1191**: Use validate directly in LEF tests and retire the diagnostics-only check wrapper *(hermit)* *(held)*
-- **#1257**: Use the minted record text in tests and retire the path-based parse_record wrapper *(hermit)* *(held)*
-- **#1304**: Retire the test-only sha256_of re-export in artifact storage *(hermit)* *(held)*
-- **#1387**: Retire the unused --allow-prefix pass-through in commit_report.py *(hermit)* *(held)*
-- **#1388**: Drop unused DEF net USE metadata from the route checker *(hermit)* *(held)*
-- **#1398**: Retire the test-only write-pulse labels() helper while keeping the matrix order check *(hermit)* *(held)*
-- **#1430**: Run native column DRC through the pinned deck *(hermit)* *(held)*
-- **#1644**: Derive the host DRC scratch filename from its report basename *(hermit)* *(held)*
-- **#1654**: Import array and bitcell generators by qualified name *(hermit)* *(held)*
-- **#1664**: Remove the empty-sweep fallback from macro timing records *(hermit)* *(held)*
-- **#1691**: Should the Liberty generator still expose liberty_corner after #690? *(hermit)* *(held)*
-- **#1755**: Drop the test-only stimulus cycle from macro timing trial descriptors *(hermit)* *(held)*
-- **#1831**: Share the operation-to-PWL conversion across four macro benches *(hermit)*
-- **#1835**: Name emitted clock-pattern decks from the netlist field *(hermit)*
-- **#1837**: Fold graded_arc into the grade_deck dispatcher for setup and hold sweeps *(hermit)*
-- **#1838**: Drive periphery netlisting from the generator’s schematic list *(hermit)*
 - **#1841**: Reuse the source bounds when looking up macro pin X coordinates *(hermit)*
 - **#1842**: Retire sampling_points and check batch-only selection through write-margin staging *(hermit)* *(held)*
 - **#1843**: Build the periphery route sort key from one terminal traversal *(hermit)*
@@ -112,6 +92,14 @@ Issues carrying `loom:curated`.
 - **#1847**: Run macro supply ERC from the shared report generator *(hermit)*
 - **#1848**: Declare fixed OpenSTA absence checks with one constructor *(hermit)*
 - **#1849**: Share write-variant corner selection across pulse requests, margin requests and grading *(hermit)*
+- **#1850**: Roll up Q-word verdict counts in one pass *(hermit)*
+- **#1852**: Use one delivered LEF read for macro abstract verification *(hermit)*
+- **#1853**: Generate the mismatch overlay from one observer cell snapshot *(hermit)*
+- **#1854**: Derive metal fill keep-out neighbors from the layer stack *(hermit)*
+
+## Epics
+
+_None._
 
 ## Backlog Balance
 
@@ -121,11 +109,11 @@ Issues carrying `loom:curated`.
 | Very important | 1 |
 | Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 2 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 2 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 4 |
-| Architect / Hermit proposals | 28 |
+| Architect / Hermit proposals | 30 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
