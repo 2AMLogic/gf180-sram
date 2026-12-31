@@ -151,6 +151,7 @@ from layout.periphery.engine import (  # noqa: E402
     X0,
     Y,
     Ctx,
+    Dev,
     Strip,
     add_bottom_pin,
     add_strap,
@@ -255,8 +256,7 @@ def _middle_rows(jrb: int, jrt: int, count: int) -> range:
     return range(start, start + count)
 
 
-def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
-    devmap = load_devices("precharge_slice")
+def build_precharge(devmap: dict[str, Dev], chan_bump: int = 0) -> tuple[Ctx, float]:
     names = []
     for k in range(4):
         names += [f"MPB{k}", f"MPE{k}", f"MPN{k}"]
@@ -278,9 +278,7 @@ def build_precharge(chan_bump: int = 0) -> tuple[Ctx, float]:
     return ctx, height
 
 
-def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
-    devmap = load_devices("io_slice")
-
+def build_io(devmap: dict[str, Dev], chan_bump: int = 0) -> tuple[Ctx, float]:
     def sa_chains():
         return {
             "N": [
@@ -343,7 +341,8 @@ def build_io(chan_bump: int = 0) -> tuple[Ctx, float]:
 
 def build_cell(layout: kdb.Layout, kind: str) -> tuple[kdb.Cell, float]:
     builder = build_precharge if kind == "precharge_slice" else build_io
-    ctx, height, bump = route_with_bumps(builder, kind, MAX_BUMP)
+    devmap = load_devices(kind)
+    ctx, height, bump = route_with_bumps(lambda bump: builder(devmap, bump), kind, MAX_BUMP)
     emit_routes(ctx)
     cell = to_cell(layout, kind, ctx)
     bb = cell.dbbox()

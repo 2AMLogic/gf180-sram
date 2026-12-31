@@ -103,14 +103,14 @@ def antenna_errors(pins: list[dict], areas: dict[str, dict]) -> list[str]:
         n = p["name"]
         if n not in areas:
             continue
+        if check_macro_pins.SUPPLY_USE.get(n, "SIGNAL") != "SIGNAL":
+            errors += [f"{n}: carries {kw}, a supply pin carries no antenna statement"
+                       for kw in dict.fromkeys(kw for kw, _value, _layer in p["antenna"])]
+            continue
         written: dict[str, list] = {}
         for kw, value, layer in p["antenna"]:
             written.setdefault(kw, []).append((value, layer))
-        supply = check_macro_pins.SUPPLY_USE.get(n, "SIGNAL") != "SIGNAL"
         for kw, entries in written.items():
-            if supply:
-                errors.append(f"{n}: carries {kw}, a supply pin carries no antenna statement")
-                continue
             if len(entries) != 1 or entries[0][1] is not None:
                 errors.append(f"{n}: {kw} is written {len(entries)} time(s), LAYER {entries[0][1]}: expected it once, without a layer")
                 continue
@@ -121,8 +121,6 @@ def antenna_errors(pins: list[dict], areas: dict[str, dict]) -> list[str]:
                               f"{'gate' if kw == GATE else 'diffusion'} on the pin's net")
             elif abs(value - area) > ANTENNA_TOLERANCE_UM2:
                 errors.append(f"{n}: {kw} {value:.4f}, the GDS measures {area:.4f} um^2")
-        if supply:
-            continue
         for kw, area in ((GATE, areas[n]["gate"]), (DIFF, areas[n]["diff"])):
             if area > 0 and kw not in written:
                 errors.append(f"{n}: no {kw}, the GDS measures {area:.4f} um^2 on the pin's net")
@@ -306,9 +304,10 @@ def validate(lef_path, gds_path, *, top: str, names, directions: dict,
                 if kind == "RECT":
                     abstract.insert(dbu_box(values))
                 else:
+                    coordinates = iter(values)
                     abstract.insert(kdb.SimplePolygon(
                         [kdb.Point(round(x / dbu), round(y / dbu))
-                         for x, y in zip(values[0::2], values[1::2])]))
+                         for x, y in zip(coordinates, coordinates)]))
     if unmapped:
         errors.append(f"LEF layer(s) no GDS layer is mapped to: {sorted(unmapped)}")
 

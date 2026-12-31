@@ -91,7 +91,7 @@ from liberty_corner import (  # noqa: E402
     corner_parts,
     corner_table,
 )
-from record_flags import add_record_arguments, record_flag  # noqa: E402
+from record_flags import add_record_arguments, record_flag, record_kwargs  # noqa: E402
 
 MACRO = "sram_256x32"
 LIB_SUBDIR = "liberty"
@@ -1621,9 +1621,7 @@ def main(argv=None) -> int:
     )
     a = ap.parse_args(argv)
     delivered = DeliveredFiles()
-    selection = select_records(
-        a.out_dir, delivered, a.timing_record, a.pulse_record, a.slew_record, a.d_zero_record, a.cap_record, a.pair_record
-    )
+    selection = select_records(a.out_dir, delivered, **record_kwargs(a))
     errors, summary = validate_selected(a.out_dir, delivered, selection)
     if a.fresh:
         errors += check_fresh_selected(a.out_dir, delivered, selection)

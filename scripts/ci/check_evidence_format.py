@@ -81,14 +81,12 @@ RAW_RUN_OUTPUT_NAMES = {
     "result-lines.txt": "unit tree",
     "set-manifest.json": "batch bookkeeping",
 }
-RAW_RUN_OUTPUT_PREFIXES = {
-    "batch-": "batch bookkeeping",  # batch-receipt*.json, batch-set*.json, ...
-    "shard-map": "batch bookkeeping",
-}
+# JSON batch bookkeeping: batch-receipt*.json, batch-set*.json, shard-map*.json.
+RAW_RUN_OUTPUT_PREFIXES = ("batch-", "shard-map")
 # The deck-mode engine's own sweep data file (`wrdata`) inside a unit.
 RAW_RUN_OUTPUT_SUFFIX = "_sweep.txt"
 # The retired Monte Carlo pool's per-sample log tree (logs and its summary).
-MC_RAW_LOGS_DIRS = ("mc", "raw-logs")
+MC_RAW_LOGS_SEGMENT = "/mc/raw-logs/"
 RAW_BASELINE = "scripts/ci/raw-run-output-baseline.txt"
 # A baseline line, in sha256sum's form: the pinned content hash of the
 # grandfathered file, two spaces, its repo-relative path. The hash is what
@@ -239,19 +237,15 @@ def raw_run_output_kind(path: str) -> str | None:
     new one -- the grandfathering that lets the committed logs stand is the
     baseline, not a glob.
     """
-    parts = path.split("/")
-    if not parts or parts[0] not in EVIDENCE_DIRS:
+    if path.partition("/")[0] not in EVIDENCE_DIRS:
         return None
-    raw_logs = list(MC_RAW_LOGS_DIRS)
-    if any(parts[i : i + 2] == raw_logs for i in range(len(parts))):
+    if MC_RAW_LOGS_SEGMENT in f"/{path}/":
         return "Monte Carlo raw log tree"
-    name = parts[-1]
+    name = path.rpartition("/")[2]
     if name in RAW_RUN_OUTPUT_NAMES:
         return RAW_RUN_OUTPUT_NAMES[name]
-    if name.endswith(".json"):
-        for prefix, kind in RAW_RUN_OUTPUT_PREFIXES.items():
-            if name.startswith(prefix):
-                return kind
+    if name.endswith(".json") and name.startswith(RAW_RUN_OUTPUT_PREFIXES):
+        return "batch bookkeeping"
     if name.endswith(RAW_RUN_OUTPUT_SUFFIX):
         return "unit tree"
     if Path(name).suffix in RAW_ARTIFACT_EXTENSIONS:
@@ -421,7 +415,11 @@ def check_markdown_links(docs: Iterable[LoadedDoc], errors: list[str]) -> None:
             target_path = target.split("#", 1)[0]
             if not target_path:
                 continue
-            resolved = (full.parent / target_path).resolve()
+            candidate = full.parent / target_path
+            if os.path.exists(candidate):
+                continue
+            # A missing component before ".." can still resolve to an existing file.
+            resolved = candidate.resolve()
             if not resolved.exists():
                 errors.append(
                     f"broken relative link in {doc.path}: target {target!r} "

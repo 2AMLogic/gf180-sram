@@ -105,6 +105,31 @@ class GenTest(unittest.TestCase):
         committed.update({p.name: p.read_bytes() for p in mt.REQ_DIR.glob("*.json")})
         self.assertEqual(first, committed, "run: python3 sim/macro-timing/timing.py gen-klt")
 
+    def test_generated_deck_and_followup_use_the_request_netlist_name(self):
+        klt_request = mt.klt_request
+
+        def renamed_request(dk, **kwargs):
+            request = klt_request(dk, **kwargs)
+            request["netlist"] = "../testbench/renamed.spice"
+            return request
+
+        dk = mt.deck_clkq(20)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            out = root / "campaign" / "recollection" / "retry"
+            out.mkdir(parents=True)
+            with patch.multiple(
+                mt, TB_DIR=root / "testbench", REQ_DIR=root / "requests", klt_request=renamed_request
+            ):
+                body, request_path = mt.gen_all([dk.name])
+                followup = mt.followup_request(dk, mt.corner_ids()[:1], out)
+
+            request = json.loads(request_path.read_text())
+            self.assertEqual((request_path.parent / request["netlist"]).resolve(strict=True), body)
+            self.assertEqual(body.read_text(), mt.gen_klt(dk))
+            self.assertFalse(Path(followup["netlist"]).is_absolute())
+            self.assertEqual((out / followup["netlist"]).resolve(strict=True), body)
+
     def test_dut_include_and_reduced_array_are_the_macro_smoke_bench(self):
         body = mt.gen_klt(mt.deck_clkq(20))
         self.assertIn(mt.DUT_INCLUDE, body.splitlines())
@@ -953,7 +978,7 @@ class GradeTest(unittest.TestCase):
 
         ids = cm.corner_ids()
         dk, rep = self.slew_corner()
-        by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        by_key = klt_bench.matrix_key_ids()
         i = next(i for i, c in enumerate(rep["corners"]) if by_key[klt_bench.corner_key(c)] == ids[5])
         rep["corners"][i] = lost(rep["corners"][i])
         with redirect_stdout(io.StringIO()) as stdout:
@@ -965,7 +990,7 @@ class GradeTest(unittest.TestCase):
     def test_slew_followup_keeps_every_level_of_the_series(self):
         ids = mt.corner_ids()
         dk, rep = self.slew_corner()
-        by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        by_key = klt_bench.matrix_key_ids()
         for i, c in enumerate(rep["corners"]):
             if by_key[klt_bench.corner_key(c)] in ids[:2]:
                 rep["corners"][i] = lost(c)
@@ -1601,7 +1626,7 @@ class GradeTest(unittest.TestCase):
         ids = cm.corner_ids()
         dk, rep = deck_stub("arc_d")
         k = next(t for t in dk.trials if t["kind"] == "setup")["result"]
-        ids_by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        ids_by_key = klt_bench.matrix_key_ids()
         by_id = {ids_by_key[klt_bench.corner_key(c)]: c for c in rep["corners"]}
 
         def setup_sample(corner, status_of):
@@ -1716,7 +1741,7 @@ def deck_stub(name, lost_ids=(), code="lost_shard", keep=()):
     }
     rep = stub_report(dk, [stub_corner("x", 3.3, values)])
     corners = []
-    ids_by_key = dict(zip(klt_bench.matrix_keys(), mt.corner_ids()))
+    ids_by_key = klt_bench.matrix_key_ids()
     for c in rep["corners"]:
         cid = ids_by_key[klt_bench.corner_key(c)]
         if keep and cid not in keep:

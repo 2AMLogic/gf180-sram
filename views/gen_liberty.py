@@ -175,7 +175,7 @@ from liberty_corner import (  # noqa: E402
     corner_table,
     liberty_corner as liberty_corner,  # re-export (#690)
 )
-from record_flags import add_record_arguments  # noqa: E402
+from record_flags import add_record_arguments, record_kwargs  # noqa: E402
 from record_markdown import (  # noqa: E402
     CAP_CLK_HEAD,
     CAP_CLK_SECTION,
@@ -1084,7 +1084,8 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
         for pin in SIGNAL_PINS:
             if pin not in load:
                 continue
-            rise, fall = (f"{(v + wire[pin]) / 1000:.6f}" for v in load[pin])
+            rise_pf, fall_pf = ((v + wire[pin]) / 1000 for v in load[pin])
+            rise, fall = f"{rise_pf:.6f}", f"{fall_pf:.6f}"
             entries.append(
                 {
                     "pin": pin,
@@ -1094,7 +1095,7 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
                     "wire_ff": str(wire[pin]),
                     "rise_capacitance": rise,
                     "fall_capacitance": fall,
-                    "capacitance": max(rise, fall, key=Decimal),
+                    "capacitance": rise if rise_pf >= fall_pf else fall,
                 }
             )
         out[cid] = entries
@@ -1813,14 +1814,9 @@ def main(argv=None) -> int:
     try:
         _written, summary = generate_views(
             a.out_dir,
-            a.timing_record,
-            a.pulse_record,
-            a.slew_record,
-            a.interface_decision,
-            a.lef,
-            a.d_zero_record,
-            a.cap_record,
-            a.pair_record,
+            interface_path=a.interface_decision,
+            lef_path=a.lef,
+            **record_kwargs(a),
         )
     except (RecordError, OSError, KeyError, ValueError) as exc:
         print(f"FAIL: {type(exc).__name__}: {exc}")

@@ -284,8 +284,9 @@ def pulse_widths_ns(values: dict, suffix: str, start_ns: float, end_ns: float) -
     return [None if c is None else float((Decimal(str(c[1])) - Decimal(str(c[0]))) * 10**9) for c in found]
 
 
-def grade(corner: dict, high: float, low: float) -> dict:
-    """One corner's verdict and the shortest complete width per probe (ns)."""
+def grade(corner: dict, high: float, low: float, *, windows: tuple | None = None) -> dict:
+    """One corner's verdict and the shortest complete width per probe (ns).
+    `windows`, when given, is `write_windows(high, low)` already built."""
     klt_status = corner.get("status", "?")
     if klt_status == "pass":
         values = measurement_values(corner)
@@ -294,7 +295,8 @@ def grade(corner: dict, high: float, low: float) -> dict:
         status = OPEN
         values = {}
 
-    windows = list(write_windows(high, low))
+    if windows is None:
+        windows = tuple(write_windows(high, low))
     mins = {}
     for kind in ("drv", "wl"):
         per_write = [
@@ -388,10 +390,17 @@ def fold(reports) -> dict:
         verify_netlist(rep, deck, include_shas)
         by_tag[tag] = index_report(tag, rep["corners"], by_variant[tag][1])
     out = {}
+    # Keyed by the numeric pair: variant tags truncate the times to integers.
+    windows: dict[tuple[float, float], tuple] = {}
     for label, clocks in bounds.items():
         for src, pair in clocks:
             corner = by_tag.get(variant_tag(*pair), {}).get(label)
-            out[label, src] = None if corner is None else {"pair": pair, **grade(corner, *pair)}
+            if corner is None:
+                out[label, src] = None
+                continue
+            if pair not in windows:
+                windows[pair] = tuple(write_windows(*pair))
+            out[label, src] = {"pair": pair, **grade(corner, *pair, windows=windows[pair])}
     return out
 
 

@@ -863,6 +863,35 @@ class FilesTableCoverageTest(unittest.TestCase):
         self.assertEqual(coverage.rows + coverage.rows_exempt, 10)
 
 
+class MarkdownLinkLookupTest(unittest.TestCase):
+    def test_resolves_only_after_direct_lookup_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "present.md").touch()
+            (root / "alias.md").symlink_to("present.md")
+            (root / "dangling.md").symlink_to("gone.md")
+            doc = cef.LoadedDoc(
+                "README.md",
+                "[direct](present.md) [alias](alias.md#section) "
+                "[normalized](missing/../present.md) [dangling](dangling.md)",
+                None,
+            )
+            errors = []
+            with mock.patch.object(cef, "REPO_ROOT", root), mock.patch.object(
+                Path, "resolve", autospec=True, side_effect=Path.resolve
+            ) as resolve:
+                cef.check_markdown_links([doc], errors)
+
+            self.assertEqual(resolve.call_args_list, [
+                mock.call(root / "missing/../present.md"),
+                mock.call(root / "dangling.md"),
+            ])
+            self.assertEqual(errors, [
+                "broken relative link in README.md: target 'dangling.md' "
+                f"does not resolve to an existing file ({root / 'gone.md'})"
+            ])
+
+
 class ScratchRepoFixture(unittest.TestCase):
     """A scratch tree standing in for the repo, with the gate patched onto it.
 
@@ -1373,6 +1402,22 @@ class RawRunOutputKindTest(unittest.TestCase):
                     cef.raw_run_output_kind(f"sim/write-margin/mc/raw-logs/20261222-153210-bd8afa6f/{name}"),
                     "Monte Carlo raw log tree",
                 )
+
+    def test_monte_carlo_log_tree_matches_whole_components_only(self):
+        for path, kind in (
+            ("sim/write-margin/mc/raw-logs", "Monte Carlo raw log tree"),
+            # The log tree takes precedence over the basename rules.
+            ("sim/write-margin/mc/raw-logs/report.json", "Monte Carlo raw log tree"),
+            ("sim/write-margin/premc/raw-logs/summary.json", None),
+            ("sim/write-margin/mc/raw-logs-old/summary.json", None),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(cef.raw_run_output_kind(path), kind)
+
+    def test_batch_prefix_on_a_non_json_file_is_not_bookkeeping(self):
+        for name in ("batch-notes.md", "shard-map.txt", "batch-receipt.JSON"):
+            with self.subTest(name=name):
+                self.assertIsNone(cef.raw_run_output_kind(f"sim/macro-timing/{name}"))
 
     def test_records_requests_and_snapshots_are_not_raw_output(self):
         for path in (
