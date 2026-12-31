@@ -22,9 +22,9 @@ No PDK, no ngspice, no klt, no batch fleet -- synthetic `klt sim` and
   uncollected, and each probed bit-read is classified on time / late / never
   / wrong from the crossings alone, never from the sampled word.
 * since #895 one reading per corner: `grade_report` takes the shared
-  `ops_words` rows once, rolls them up with `grade_ops_words` and counts the
-  wrong bits by direction off those same rows, so each sampled word is
-  rebuilt once and a bit without a value is left out of the tally by the
+  `ops_words` rows once and rolls them up with `grade_ops_words`; `check_klt`
+  counts the wrong bits by direction off those same rows, so each sampled word
+  is rebuilt once and a bit without a value is left out of the tally by the
   verdict's own mask. The three committed reports of record
   20261221-175221-518770e are regraded here too, and a report of that
   earlier request prints no read path.
@@ -903,9 +903,9 @@ class GradeTest(unittest.TestCase):
         self.assertIn("OPEN (words_bad=0 unmeasured_bits=1 undefined_bits=0)", lines[0])
         self.assertIn("sampled bits = 223: a 1 read as 0 in 0, a 0 read as 1 in 0", lines[2])
         row, = bl.grade_report(rep, subset=True)
-        self.assertIn("op3 (1 unmeasured, 0 undefined)", bl._word_summary(row["read"]["words"]))
+        self.assertIn("op3 (1 unmeasured, 0 undefined)", bl._word_summary(row["read"]))
         # the verdict's own mask names the bit the tally leaves out
-        self.assertEqual((row["read"]["words"][0]["unknown_bits"], row["read"]["words"][0]["unmeasured_bits"]), (1 << 0, 1))
+        self.assertEqual((row["read"][0]["unknown_bits"], row["read"][0]["unmeasured_bits"]), (1 << 0, 1))
 
     def test_only_the_requested_q_probe_name_supplies_a_bit(self):
         for alias in ("q00_op3", "q0_op03", None):
@@ -923,7 +923,7 @@ class GradeTest(unittest.TestCase):
         self.assertIn("FAIL (words_bad=1 unmeasured_bits=0 undefined_bits=0)", lines[0])
         self.assertIn("sampled bits = 224: a 1 read as 0 in 1, a 0 read as 1 in 0", lines[2])
         row, = bl.grade_report(rep, subset=True)
-        self.assertEqual((row["read"]["words"][0]["got"], row["read"]["words"][0]["unknown_bits"]), (0xDEADBEEE, 0))
+        self.assertEqual((row["read"][0]["got"], row["read"][0]["unknown_bits"]), (0xDEADBEEE, 0))
 
     def test_duplicate_q_probe_is_unmeasured_in_either_order(self):
         for first, second in ((0.0, 3.3), (3.3, 0.0), (3.3, 3.3), (None, 3.3), (3.3, None)):
@@ -988,7 +988,7 @@ class GradeTest(unittest.TestCase):
         c = corner("ss", 2.97, -40, words={3: 0xFFFFFFFF, 4: 0x12345670})
         rows = klt_bench.ops_words(c, smoke.OPS)
         got = bl.words_read(rows)
-        self.assertIs(got["words"], rows)
+        self.assertEqual(set(got), {"sampled", "one_as_zero", "zero_as_one"})
         first = rows[0]
         self.assertEqual(
             (first["op"], first["expected"], first["got"], first["undefined_bits"], first["unmeasured_bits"], first["unknown_bits"]),
@@ -1454,6 +1454,23 @@ class TableTest(unittest.TestCase):
             path = Path(d) / "r.json"
             path.write_text(json.dumps(rep))
             return bl.path_table(str(path)).splitlines()
+
+    def test_only_the_summary_tallies_and_once_over_the_campaign(self):
+        rep = full_report()
+        with mock.patch.object(bl, "words_read", wraps=bl.words_read) as tally:
+            self.render(rep)
+            self.render_path(rep)
+        tally.assert_not_called()
+        passed = []
+
+        def count(words):
+            passed.extend(words)
+            return {"sampled": 0, "one_as_zero": 0, "zero_as_one": 0}
+
+        with mock.patch.object(bl, "words_read", side_effect=count) as tally:
+            grade(rep)
+        tally.assert_called_once()
+        self.assertEqual(len(passed), 27 * sum(o[6] is not None for o in smoke.OPS))
 
     def test_path_table_27_rows_in_matrix_order(self):
         rows = self.render_path(full_report())
