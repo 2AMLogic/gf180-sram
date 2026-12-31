@@ -176,9 +176,12 @@ def measure(layout: kdb.Layout, *, top: str = TOP, include_metal: bool = True) -
         regions: dict[str, kdb.Region] = {}  # this net's probed layers
         for name, (aggregate, pin_probes) in probes.items():
             shapes = regions[name] = l2n.shapes_of_net(net, layers[name], True)
-            if shapes.is_empty() or shapes.interacting(aggregate).is_empty():
+            if shapes.is_empty():
                 continue
-            hits += [pin for pin, probe in pin_probes if not shapes.interacting(probe).is_empty()]
+            candidates = shapes.interacting(aggregate)
+            if candidates.is_empty():
+                continue
+            hits += [pin for pin, probe in pin_probes if not candidates.interacting(probe).is_empty()]
         if not hits:
             continue
         device = {name: um2(l2n.shapes_of_net(net, layers[name], True).area())

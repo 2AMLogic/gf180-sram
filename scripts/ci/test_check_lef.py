@@ -773,6 +773,18 @@ class Antenna(unittest.TestCase):
                 self.assertAlmostEqual(metal["area"], area)
                 self.assertAlmostEqual(metal["side"], side)
 
+    def test_metal_measurement_includes_unprobed_polygons_on_the_same_layer(self):
+        # Metal1 joins two Metal2 squares through Via1. Only the first square
+        # touches the pin probe, at its corner.
+        boxes = {
+            (34, 0): [(0, 0, 3000, 1000)],
+            (35, 0): [(400, 400, 600, 600), (2400, 400, 2600, 600)],
+            (36, 0): [(0, 0, 1000, 1000), (2000, 0, 3000, 1000)],
+        }
+        write_gds(self.gds, boxes=boxes, labels={(36, 10): [("PIN", -1, -1)]})
+        areas = antenna.measure(antenna._read(self.gds), top=TOP)
+        self.assertEqual(areas["PIN"]["metal"]["Metal2"], {"area": 2.0, "side": 4.32})
+
     def test_a_layout_with_no_poly2_measures_no_gate(self):
         boxes = {key: rects for key, rects in ANTENNA_BOXES.items() if key != (30, 0)}
         write_gds(self.gds, boxes=boxes)
