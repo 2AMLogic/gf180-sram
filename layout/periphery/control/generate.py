@@ -236,10 +236,8 @@ def build_cell(layout: kdb.Layout, block: str):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out-dir", default=HERE)
-    ap.add_argument("--block", choices=sorted(BLOCKS), action="append",
-                    help="draw only this block (default: both)")
     args = ap.parse_args()
-    for block in args.block or sorted(BLOCKS):
+    for block in sorted(BLOCKS):
         layout = kdb.Layout()
         layout.dbu = 0.001
         cell, bump = build_cell(layout, block)
