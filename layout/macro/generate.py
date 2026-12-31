@@ -312,6 +312,16 @@ def covered(m: Macro, lp, rect) -> bool:
     return (new - near).is_empty()
 
 
+def seam_via_heights(ylo: float, yhi: float) -> tuple[float, ...]:
+    """Via1 heights to try, in order, for a seam bridge onto the rail spanning ``ylo``..``yhi``.
+
+    A rail wider than 0.5 um keeps only the candidates at least 0.1 um inside both edges.
+    """
+    mid = 0.5 * (ylo + yhi)
+    rounded = (round(mid + d, 3) for d in (0, 0.2, -0.2, 0.4, -0.4))
+    return tuple(yv for yv in rounded if ylo + 0.1 <= yv <= yhi - 0.1 or not (yhi - ylo) > 0.5)
+
+
 def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels], half: kdb.Cell) -> None:
     """Place the imported blocks and wire them, all in one coordinate frame."""
     # -- source geometry read back from the committed blocks ---------------------
@@ -555,16 +565,15 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
 
     # -- array <-> precharge band seam (top): Metal2 bridge from the array's stripe to the rail --
     stripe = {"VDD": bitcell.X_VDD_M2_C, "VSS": bitcell.X_VSS_M2_C}
+    # Eligible heights depend only on the rail's bounds, which both halves share.
+    heights = {net: seam_via_heights(*bounds) for net, bounds in rail["precharge_slice"].items()}
     for side in "LR":
         for net in ("VDD", "VSS"):
-            ylo, yhi = rail["precharge_slice"][net]
             done = False
             for c in range(HALF_COLS):
                 fx = PB + c * W_CELL + stripe[net]
                 cx = round(XLP - fx, 3) if side == "L" else round(XRA + fx, 3)
-                for yv in [round(0.5 * (ylo + yhi) + d, 3) for d in (0, 0.2, -0.2, 0.4, -0.4)]:
-                    if not (ylo + 0.1 <= yv <= yhi - 0.1) and (yhi - ylo) > 0.5:
-                        continue
+                for yv in heights[net]:
                     m1_enclosure = (cx - HV - 0.06, yv - HV - 0.06, cx + HV + 0.06, yv + HV + 0.06)
                     if not covered(m, L_M1, m1_enclosure):
                         continue
