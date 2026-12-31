@@ -63,6 +63,8 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #1931**: Render characterization provenance rows from the selected records
 - **Issue #1921** (closed): Format Liberty group paths only for repeated attributes
 - **PR #1926**: Format Liberty group paths only for repeated attributes
+- **Issue #1883** (closed): Declare Liberty characterization record flags once
+- **PR #1898**: Declare Liberty characterization record flags once
 - **Issue #1885** (closed): Index only requested crossings in macro timing graders
 - **PR #1913**: Index only requested crossings in macro timing graders
 - **Issue #1880** (closed): Size the first wordline driver without drawing a scratch strip
