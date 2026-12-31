@@ -215,8 +215,6 @@ def test_mint_recorded():
             check("snapshot is sha-pinned to the request",
                   da._sha256(snap) == req["x_gf180_sram_adapter"]["composed_deck_sha256"])
             # parseable by the shared record parser (render_signoff_table)
-            sys.path.insert(0, str(REPO / "sim" / "lib"))
-            import render_signoff_table as signoff
             parsed = signoff.parse_record(md)
             check("parse_record sees 27 corners", len(parsed) == 27, str(len(parsed)))
             check("parse_record value",
@@ -280,9 +278,7 @@ def test_mint_corner_logs_to_store():
             template = diff[0][1].split("names `")[1].split("`")[0]
             named = {template.replace("<corner-id>", name[:-len(".log")]) for name in logs_a}
             check("record names the keys the store writes", named == keys, f"{sorted(named)[:2]} vs {sorted(keys)[:2]}")
-            sys.path.insert(0, str(REPO / "sim" / "lib"))
             sys.path.insert(0, str(REPO / "scripts" / "ci"))
-            import render_signoff_table as signoff
             import check_evidence_format as cef
             check("rollup parses the stored record the same",
                   signoff.parse_record(md_a) == signoff.parse_record(md_b))
@@ -747,8 +743,6 @@ def test_mint_open_and_append_only():
             check("supersedes recorded",
                   "- **Supersedes**: 20260822-093435-fc6ce30 (testbench changed)" in text)
             # parse_record treats the open corner as OPEN
-            sys.path.insert(0, str(REPO / "sim" / "lib"))
-            import render_signoff_table as signoff
             parsed = signoff.parse_record(md)
             check("parse_record OPEN", parsed["tt_25c_3.30v"] == "OPEN", str(parsed.get("tt_25c_3.30v")))
             # append-only: same id again refuses, and the first artifacts survive
