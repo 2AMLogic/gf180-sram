@@ -61,6 +61,7 @@ import math
 import os
 import sys
 from collections import Counter
+from itertools import islice
 from pathlib import Path
 
 import klayout.db as kdb
@@ -159,14 +160,15 @@ def control_errors(pins: list[dict], areas: dict[str, dict]) -> tuple[int, list[
 
 
 def abstract_diff(expected: bytes, committed: bytes) -> list[str]:
-    """Return a unified diff if the regenerated and committed LEF bytes differ."""
+    """Return up to 60 unified diff lines if the regenerated and committed LEF bytes differ."""
     if expected == committed:
         return []
     # repr() a line that differs only in its ending, which would not show
     old, new = (b.decode("utf-8", "replace").splitlines() for b in (expected, committed))
     if old == new:
         old, new = ([repr(l) for l in b.splitlines(keepends=True)] for b in (expected, committed))
-    return list(difflib.unified_diff(old, new, "regenerated", "committed", lineterm=""))
+    diff = difflib.unified_diff(old, new, "regenerated", "committed", lineterm="")
+    return list(islice(diff, 60))
 
 
 def validate(lef_path, gds_path, *, top: str, names, directions: dict,
@@ -381,7 +383,7 @@ def main() -> int:
             return 1
         if diff:
             print(f"FAIL: regenerated LEF differs from the committed {name}")
-            print("\n".join(diff[:60]))
+            print("\n".join(diff))
             return 1
         print(f"PASS: regenerated LEF is byte-identical to the committed {name}")
     directions = check_macro_pins.verilog_port_directions(os.path.join(ROOT, MODEL))
