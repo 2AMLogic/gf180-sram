@@ -135,13 +135,9 @@ BOT_CH = 16.0                                 # control bottom channel
 # needed to meet NW.2b's 1.4 um.
 SIDE_MARGIN = 3.6
 
-# Band control nets by source block, concatenated in bottom-channel track order
+# Bottom-channel track order: column decoder outputs first, then control outputs.
 CD_BAND_NETS = ["csel0", "csel1", "csel2", "csel3", "cseln0", "cseln1", "cseln2", "cseln3"]
 CTRL_BAND_NETS = ["clk_buf", "wl_en", "s_en", "q_clk", "wpn"]
-BAND_NETS = CD_BAND_NETS + CTRL_BAND_NETS
-# macro net -> io_slice bus label; precharge buses carry csel only
-IO_BUS = {n: n for n in BAND_NETS}
-IO_BUS["clk_buf"] = "clk"
 
 
 def snap(v: float) -> float:
@@ -456,16 +452,15 @@ def _assemble_macro(m: Macro, cells: dict[str, kdb.Cell], lab: dict[str, Labels]
     # ---- band control nets: bottom-channel tracks and the left/right risers -------------------
     src = {n: (round(XCD1 - pin_of("col_decode", n), 3), Y_CD_BOT) for n in CD_BAND_NETS}
     src.update({n: (round(XC + ctrl_bot[n], 3), YA) for n in CTRL_BAND_NETS})
-    for i, n in enumerate(BAND_NETS):
+    for i, (n, (sx, sy)) in enumerate(src.items()):
         yt = round(YA - 2.0 - TRK * i, 3)
         x_l = round(XLP + 1.5 + TRK * i, 3)
         x_r = round(SR + 13.5 + TRK * i, 3)
-        sx, sy = src[n]
         assert x_l < sx < x_r
         m.wire(L_M3, x_l, yt, x_r, yt)
         m.box(L_M2, sx - HW, yt - HW, sx + HW, sy + 0.3)
         m.via(L_V2, sx, yt)
-        io_y = Y_IO + bus_y_io[IO_BUS[n]]
+        io_y = Y_IO + bus_y_io["clk" if n == "clk_buf" else n]
         taps = [io_y]
         if n in bus_y_pre:
             taps.append(Y_PRE + bus_y_pre[n])
