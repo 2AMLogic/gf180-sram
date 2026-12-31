@@ -243,6 +243,13 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "repeated"):
             self.read()
 
+    def test_unrun_draw_consumes_its_corner_id(self):
+        corner, = self.report["corners"]
+        lose(corner, "batch_job_timeout", "no worker result")
+        self.report["corners"].append(corner)
+        with self.assertRaisesRegex(ValueError, f"unexpected or repeated corner {corner['corner_id']}"):
+            self.read()
+
     def test_wrong_enable_is_open_and_measured_write_failure_is_preserved(self):
         corner = self.report["corners"][0]
         ms = {m["name"]: m for m in corner["measurements"]}

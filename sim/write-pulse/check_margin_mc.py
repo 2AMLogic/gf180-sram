@@ -87,15 +87,13 @@ def read_population(path, label, pair, tag, req, *, include_shas=None, overlay_t
 
     unit, = req["corners"]["units"]
     enabled = unit["params"]["wmwrite"]
-    ids = {f"{label}/params:wmwrite={enabled}/mc{i}": i for i in range(len(expected))}
+    remaining = {f"{label}/params:wmwrite={enabled}/mc{i}": i for i in range(len(expected))}
     windows = wm.timing(*pair)["windows"]
-    seen = set()
     for corner in report["corners"]:
         cid = corner.get("corner_id")
-        if cid not in ids or cid in seen:
+        index = remaining.pop(cid, None)
+        if index is None:
             raise ValueError(f"{path}: unexpected or repeated corner {cid}")
-        seen.add(cid)
-        index = ids[cid]
         result = draws[index]
         if reason := wm.unrun_reason(corner):
             result["why"] = reason
