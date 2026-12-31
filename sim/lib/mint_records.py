@@ -70,6 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # it rather than keeping a second copy.
 import deck_adapter  # noqa: E402 (path-injected sibling import)
 import mint_corner_records as mcr  # noqa: E402
+from corner_matrix import corner_axes  # noqa: E402
 from mint_corner_records import (  # noqa: E402
     git_short_sha,
     klt_version,
@@ -200,9 +201,9 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
             raise SystemExit("klt yield JSON contains an unnamed measurement")
         by_name[m["name"]] = m
     # The Reproduce block's --corner flags carry each corner's axis values,
-    # taken from the one ratified source (corner_matrix, via the single
-    # corner minter's grid) -- never re-parsed from the corner id here.
-    axes = mcr._corner_axes()
+    # taken from the one ratified source (corner_matrix) -- never re-parsed
+    # from the corner id here.
+    axes = corner_axes()
 
     rows = []
     for corner in summary["corners"]:

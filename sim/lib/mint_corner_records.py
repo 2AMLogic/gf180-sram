@@ -103,7 +103,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import deck_adapter as da  # noqa: E402
-from corner_matrix import PROCESSES, TEMPS, VDDS, corner_id, corners  # noqa: E402
+from corner_matrix import PROCESSES, TEMPS, VDDS, corner_axes  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 # The signoff reader's selector table (#479): its per-family Claim
 # *fragment* is the text latest_record_for_claim() matches a record's Claim
@@ -207,11 +207,6 @@ def pdk_identity() -> dict[str, str]:
     }
 
 
-def _corner_axes():
-    """{corner_id: (process, temp, vdd)} from the one ratified source."""
-    return {corner_id(*c): c for c in corners()}
-
-
 def _result_row(entry) -> str:
     """The record's per-corner Result row body, launcher-shaped: the raw
     `RESULT:` lines joined by `;` -- the launcher grep'd whole lines and
@@ -277,7 +272,7 @@ def mint_record(
     if reduced.get("expected_deck_sha256") != meta.get("composed_deck_sha256"):
         raise ValueError("reduced grading does not pin this request's composed deck sha256")
     expected = reduced.get("expected") or []
-    axes = _corner_axes()
+    axes = corner_axes()
     grid = list(axes)
     if expected != grid:
         raise ValueError(
