@@ -9,8 +9,8 @@ place-and-route`` against the committed ``views/sram_256x32.lef``
 
 * the DEF places exactly the LEF's ``MACRO`` as the instance, north-oriented,
   inside the die;
-* **every signal pin sits on a routed net**: each of the 107 signal pins of
-  ``design/check_macro_pins.py``'s ``expected()`` is on exactly one net, that
+* **every signal pin sits on a routed net**: each of the 107 pins in
+  ``design/check_macro_pins.py``'s ``expected_signals()`` is on exactly one net, that
   net has another terminal and routed wiring, and a routed point or via on
   the pin's own layer lies on the pin's ``PORT`` rectangle as placed;
 * **both supply straps have a grid landing**: VDD has USE POWER and VSS has
@@ -675,7 +675,7 @@ def main() -> int:
         artifacts[rel] = (path, hashlib.sha256(data).hexdigest())
         return data.decode("utf-8")
 
-    signal_pins = [name for name in check_macro_pins.expected() if name not in check_macro_pins.SUPPLY_USE]
+    signal_pins = check_macro_pins.expected_signals()
     try:
         macro = read_lef_pins(read_artifact(LEF, args.lef))
         design = parse_def(read_artifact(DEF, args.def_path))
