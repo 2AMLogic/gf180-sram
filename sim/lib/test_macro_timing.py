@@ -1674,10 +1674,11 @@ class GradeTest(unittest.TestCase):
         grid point beside it): the row it would have filled is not collected."""
         for axes, temp, cid in self.FRACTIONAL:
             with self.subTest(temp=temp):
-                _, rep = self.clkq_corner()
+                dk, rep = self.clkq_corner()
                 off = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == axes)
                 off["temperature_c"] = temp
-                self.assertEqual(dict(mt.matrix_rows(rep))[cid], [])
+                _, _, _, picked = mt.merged([rep])[dk.name]
+                self.assertNotIn(cid, picked)
                 with redirect_stdout(io.StringIO()) as stdout:
                     self.assertEqual(mt.check_klt(rep), 2)
                 out = stdout.getvalue()
@@ -1691,11 +1692,12 @@ class GradeTest(unittest.TestCase):
         for axes, temp, cid in self.FRACTIONAL:
             for first in (False, True):
                 with self.subTest(temp=temp, off_grid_first=first):
-                    _, rep = self.clkq_corner()
+                    dk, rep = self.clkq_corner()
                     on = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == axes)
                     neighbour = dict(copy.deepcopy(on), temperature_c=temp, measurements=[])
                     rep["corners"].insert(0 if first else len(rep["corners"]), neighbour)
-                    self.assertEqual(dict(mt.matrix_rows(rep))[cid], [on])
+                    _, _, _, picked = mt.merged([rep])[dk.name]
+                    self.assertEqual(picked[cid], (0, on))
                     with redirect_stdout(io.StringIO()) as stdout:
                         self.assertEqual(mt.check_klt(rep), 0)
                     lines = stdout.getvalue().splitlines()
@@ -1887,9 +1889,10 @@ class FollowupTest(unittest.TestCase):
 
         mt.Deck.__init__ = counting
         try:
-            with tempfile.TemporaryDirectory() as td:
+            with tempfile.TemporaryDirectory() as td, patch.object(mt, "matrix_key_ids", wraps=mt.matrix_key_ids) as matrix:
                 paths = write_reps([campaign, follow, other], td)
                 decks = mt.merged(paths)
+                matrix.assert_called_once_with()
         finally:
             mt.Deck.__init__ = orig
         self.assertEqual(built, ["arc_d", "clkq_c20"])  # one Deck per deck name, however many reports name it
