@@ -650,6 +650,20 @@ class GraderTest(unittest.TestCase):
         code, out = self.run_cmd("fold-pairs", [fixture("phase", {"tt/3.300V/25C": "P"})])
         self.assertEqual(code, 1)
 
+    def test_fold_pairs_displays_only_the_shortest_available_width(self):
+        rep = fixture("h04_l04", {"ff/3.300V/-40C": "P", "ff/3.630V/-40C": "E"})
+        measured, unmeasured = rep["corners"]
+        measured["measurements"].append({"name": "wlen_extra", "value": 2.25e-9})
+        unmeasured["measurements"].extend([
+            {"name": "wlen_op1", "value": None},
+            {"name": "clk_to_wlen_op1", "value": 1.5e-9},
+        ])
+        code, out = self.run_cmd("fold-pairs", [rep])
+        self.assertEqual(code, 2)
+        lines = out.splitlines()
+        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS wlen_min=2.250ns", lines)
+        self.assertIn("PAIR: ff/3.630V/-40C stated=(4,4) variant=h04_l04 OPEN", lines)
+
     def test_unrun_stated_pair_is_missing_when_folded_and_refused_before_generation(self):
         corner = "ff/2.970V/-40C"
         text = MIN_PULSE_RECORD.read_text()
