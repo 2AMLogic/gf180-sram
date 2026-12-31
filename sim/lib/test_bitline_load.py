@@ -1319,16 +1319,18 @@ class SingleReconstructionTest(unittest.TestCase):
         self.assertCountEqual([call.args[0]["corner_id"] for call in index.call_args_list], expected_corners)
         self.assertEqual(decode.call_count, len(expected_corners) * len(SAMPLED))
 
-    def test_only_the_read_path_consumers_grade_it(self):
+    def test_only_its_consumers_grade_each_diagnostic(self):
         rep = full_report()
-        for grader, declared, graded in ((bl.table, 0, 0), (bl.check_klt, 1, len(self.MATRIX)), (bl.path_table, 1, len(self.MATRIX))):
+        n = len(self.MATRIX)
+        for grader, diffs, declared, graded in ((bl.table, n, 0, 0), (bl.check_klt, n, 1, n), (bl.path_table, 0, 1, n)):
             with (
                 self.subTest(grader=grader.__name__),
+                patch.object(bl, "grade_diff", wraps=bl.grade_diff) as diff,
                 patch.object(bl, "declares_path", wraps=bl.declares_path) as declares,
                 patch.object(bl, "grade_path", wraps=bl.grade_path) as path,
             ):
                 self.assert_grading_calls(rep, self.MATRIX, grader=grader)
-                self.assertEqual((declares.call_count, path.call_count), (declared, graded))
+                self.assertEqual((diff.call_count, declares.call_count, path.call_count), (diffs, declared, graded))
 
     def test_each_sampled_word_is_rebuilt_once_whatever_the_corner(self):
         rep = full_report()
