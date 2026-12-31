@@ -49,6 +49,7 @@ import argparse
 import json
 import re
 import sys
+from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple
 
@@ -287,6 +288,19 @@ def _as_requested(data):
     return re.sub(rb"'/[^'\n]*/(?=gf180mcu[A-D]/libs\.tech/)", rb"'$PDK_ROOT/", data)
 
 
+class CornerInclude:
+    """Executed bytes and the digests used for verification and collection."""
+
+    def __init__(self, data: bytes):
+        self.data = data
+        self.sha256 = da._sha256(data)
+
+    @cached_property
+    def canonical_sha256(self) -> str:
+        canonical = _as_requested(self.data)
+        return self.sha256 if canonical == self.data else da._sha256(canonical)
+
+
 def _worker_init_prefix(environment, requested_threads):
     """Bytes klt prepended to the staged init, or None for an inconsistent launch record."""
     init = environment.get("ngspice_init")
@@ -350,13 +364,12 @@ def worker_prefixes(report, request):
 
 
 def staged_input_errors(run_dir, meta, corner_inc_sha256, init_prefix):
-    """`(errors, corner.inc bytes)` for one unit's run directory.
+    """`(errors, matched CornerInclude or None)` for one unit's run directory.
 
     Its `corner.inc`, `.spiceinit` and staged inputs must hash to what the
     request pinned: `corner.inc` to `corner_inc_sha256` (as staged, or with
     the executing host's `$PDK_ROOT` expansion undone) and `.spiceinit` to the
     request's digest once the worker's `init_prefix` is taken off the front.
-    The bytes are empty unless `corner.inc` matched.
     """
     pinned = [
         ("corner.inc", corner_inc_sha256),
@@ -364,7 +377,7 @@ def staged_input_errors(run_dir, meta, corner_inc_sha256, init_prefix):
     ]
     pinned += [(s["path"], s["sha256"]) for s in meta.get("staged_inputs", [])]
     errors = []
-    corner_bytes = b""
+    corner_inc = None
     for name, want in pinned:
         path = run_dir / name
         if not path.is_file():
@@ -376,24 +389,28 @@ def staged_input_errors(run_dir, meta, corner_inc_sha256, init_prefix):
                 errors.append(f"{name} differs from the worker launch configuration")
                 continue
             data = data[len(init_prefix) :]
-        if da._sha256(data) != want and not (name == "corner.inc" and da._sha256(_as_requested(data)) == want):
-            errors.append(f"{name} differs from the request")
-        elif name == "corner.inc":
-            corner_bytes = data
-    return errors, corner_bytes
+        if name == "corner.inc":
+            include = CornerInclude(data)
+            if include.sha256 == want or include.canonical_sha256 == want:
+                corner_inc = include
+                continue
+        elif da._sha256(data) == want:
+            continue
+        errors.append(f"{name} differs from the request")
+    return errors, corner_inc
 
 
 def check_unit_inputs(run_dir, meta, m, init_prefix):
-    """`(errors, PDK identity, corner.inc bytes)` from the verified corner.inc.
+    """`(errors, PDK identity, CornerInclude)` from the verified corner.inc.
 
     The deck is identical across units and the unit ids do not encode the seed
     or the stimulus, so neither binds a report to a request. The unit's run
     directory does: its `corner.inc` (which carries both) and staged inputs
     must hash to what the request pinned.
     """
-    errors, corner_bytes = staged_input_errors(run_dir, meta, m.get("corner_inc_sha256"), init_prefix)
+    errors, corner_inc = staged_input_errors(run_dir, meta, m.get("corner_inc_sha256"), init_prefix)
     if not errors:
-        lines = corner_bytes.decode("utf-8").splitlines()
+        lines = corner_inc.data.decode("utf-8").splitlines()
         param = f".param {meta.get('stimulus_param')}={m['stimulus_text']}"
         if param not in lines or float(m["stimulus_text"]) != m["stimulus"]:
             errors.append("corner.inc does not carry the request's stimulus")
@@ -404,8 +421,8 @@ def check_unit_inputs(run_dir, meta, m, init_prefix):
         except ValueError as exc:
             errors.append(str(exc))
         else:
-            return errors, pdk, corner_bytes
-    return errors, None, b""
+            return errors, pdk, corner_inc
+    return errors, None, None
 
 
 def unit_failure_reasons(unit):
@@ -426,7 +443,8 @@ class UnitEvidence(NamedTuple):
     """What `reduce_report` graded for one unit that passed the input checks."""
 
     log: str  # the very stdout+stderr text graded
-    corner_inc: bytes  # the very corner.inc bytes verified
+    corner_inc_sha256: str
+    canonical_corner_inc_sha256: str
     outcome: bool | None
     error: str | None
 
@@ -498,7 +516,9 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
                 log = da._read_log(stream_paths)
                 draw["outcome"], draw["error"] = outcome_from_log(log, key)
                 if evidence is not None:
-                    evidence[m["id"]] = UnitEvidence(log, corner_inc, draw["outcome"], draw["error"])
+                    evidence[m["id"]] = UnitEvidence(
+                        log, corner_inc.sha256, corner_inc.canonical_sha256, draw["outcome"], draw["error"]
+                    )
                 if draw["error"] and draw["error"].startswith("expected one RESULT"):
                     infra.append({"id": m["id"], "reason": draw["error"]})
         by_kind = levels_by_corner.setdefault(m["corner_id"], {})
