@@ -704,11 +704,8 @@ def route(ctx: Ctx, label: str) -> None:
     nets = [n for n, ts in r.terms.items() if len(ts) >= 2 and n not in ("VDD", "VSS")]
 
     def bbox_key(n):
-        pts = [(c, rr) for t in r.terms[n] for (_, c, rr) in t]
-        cs = [p[0] for p in pts]
-        rs = [p[1] for p in pts]
-        has_bus = any(l == M3 for t in r.terms[n] for (l, _, _) in t)
-        return (1 if has_bus else 0, (max(cs) - min(cs)) + (max(rs) - min(rs)), n)
+        layers, cs, rs = zip(*itertools.chain.from_iterable(r.terms[n]))
+        return (1 if M3 in layers else 0, (max(cs) - min(cs)) + (max(rs) - min(rs)), n)
 
     nets.sort(key=bbox_key)
     failed = r.route_all(nets)
