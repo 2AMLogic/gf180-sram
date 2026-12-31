@@ -44,6 +44,21 @@ def check(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def test_interp_repeated_coordinates() -> None:
+    pts = [(0.0, 8.0), (0.0, 7.0), (1.0, 5.0), (1.0, 4.0), (2.0, 2.0), (2.0, 1.0)]
+    for x, expected in [(-1.0, 8.0), (0.0, 8.0), (0.5, 6.0), (1.0, 4.0),
+                        (1.5, 3.0), (2.0, 1.0), (3.0, 1.0)]:
+        actual = snm_extract.interp(pts, x)
+        check(actual == expected, f"interp({x}) gave {actual}, expected {expected}")
+
+
+def test_interp_nan_uses_first_interval() -> None:
+    pts = [(0.0, 4.0), (0.0, 3.0), (1.0, 2.0), (2.0, 1.0)]
+    check(snm_extract.interp(pts, math.nan) == 4.0, "zero-width first interval should return its first y")
+    check(math.isnan(snm_extract.interp(pts[1:], math.nan)), "nonzero first interval should interpolate to NaN")
+    check(snm_extract.interp(pts[:1], math.nan) == 4.0, "singleton curve should return its only y")
+
+
 def test_symmetric_pair_has_positive_snm() -> None:
     """A high-gain symmetric pair is bistable, and both lobes are equal."""
     curve = vtc(VDD / 2, 0.15)
@@ -308,6 +323,22 @@ def test_cli_short_sweep_is_a_result_error() -> None:
               f"pair stderr: {err!r}")
 
 
+def test_cli_nan_sweep_coordinate_is_a_result_error() -> None:
+    """A NaN input voltage is refused: the axis cannot be ordered, and the
+    rows below otherwise grade as a positive margin."""
+    label = "read_snm"
+    rows = [(0.0, 2.8), (0.4, 2.8), (0.8, 2.4), (1.2, 2.4), (1.6, 0.0),
+            (math.nan, 0.0), (2.4, 0.0), (2.8, 0.0)]
+    with tempfile.TemporaryDirectory() as td:
+        good = write_sweep(Path(td) / "good.txt", vtc(VDD / 2, 0.15))
+        bad = write_sweep(Path(td) / "nan.txt", rows)
+        expected = f"RESULT-ERROR: {label} -- NaN input voltage in {bad}\n"
+        for args in ([str(bad), label], ["--pair", str(good), str(bad), label]):
+            code, exc, out, err = _cli(args)
+            check(code == 1 and exc is None and out == "", f"{args}: code={code} exc={exc!r} out={out!r}")
+            check(err == expected, f"{args} stderr: {err!r}")
+
+
 def test_cli_missing_file_escapes_as_oserror() -> None:
     """An unreadable sweep is not a RESULT-ERROR on the CLI: it escapes
     `main()` as the OSError itself (a traceback, exit status 1), in
@@ -391,6 +422,8 @@ def test_prepare_sweeps_accepts_direntry() -> None:
 
 
 TESTS = [
+    test_interp_repeated_coordinates,
+    test_interp_nan_uses_first_interval,
     test_symmetric_pair_has_positive_snm,
     test_pair_mode_defaults_to_self_composition,
     test_asymmetry_reduces_the_margin,
@@ -405,6 +438,7 @@ TESTS = [
     test_cli_grades_unsorted_single_and_paired_sweeps,
     test_cli_pair_reports_a_signed_monostable_margin,
     test_cli_short_sweep_is_a_result_error,
+    test_cli_nan_sweep_coordinate_is_a_result_error,
     test_cli_missing_file_escapes_as_oserror,
     test_cli_usage_errors_exit_2,
 ]
