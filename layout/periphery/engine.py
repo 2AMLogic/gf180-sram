@@ -775,14 +775,21 @@ def emit_routes(ctx: Ctx) -> None:
 
 def to_cell(layout: kdb.Layout, name: str, ctx: Ctx) -> kdb.Cell:
     cell = layout.create_cell(name)
+    handles: dict[tuple[int, int], kdb.Shapes] = {}
+
+    def shapes(lp: tuple[int, int]) -> kdb.Shapes:
+        if lp not in handles:
+            handles[lp] = cell.shapes(register_layer(layout, lp, _LAYER_NAMES))
+        return handles[lp]
+
     for lp in sorted(ctx.shapes):
         reg = kdb.Region()
         for (x0, y0, x1, y1) in ctx.shapes[lp]:
             reg.insert(kdb.Box(nm(x0), nm(y0), nm(x1), nm(y1)))
         reg.merge()
-        cell.shapes(register_layer(layout, lp, _LAYER_NAMES)).insert(reg)
+        shapes(lp).insert(reg)
     for lp, text, x, y in ctx.labels:
-        cell.shapes(register_layer(layout, lp, _LAYER_NAMES)).insert(kdb.Text(text, kdb.Trans(nm(x), nm(y))))
+        shapes(lp).insert(kdb.Text(text, kdb.Trans(nm(x), nm(y))))
     return cell
 
 
