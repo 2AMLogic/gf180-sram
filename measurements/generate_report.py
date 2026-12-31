@@ -138,22 +138,22 @@ def worst_case_rows(evidence: signoff.CornerEvidence) -> list[dict]:
 
 
 def parse_md_table(lines: list[str], heading_prefix: str) -> list[list[str]]:
-    """Extract the first Markdown table's rows (including header + separator)
-    that appears after a line starting with `heading_prefix`."""
-    start = None
-    for i, line in enumerate(lines):
-        if line.strip().startswith(heading_prefix):
-            start = i
+    """Return data rows from the first Markdown table after the matching heading."""
+    record = map(str.strip, lines)
+    for line in record:
+        if line.startswith(heading_prefix):
             break
-    if start is None:
+    else:
         raise SystemExit(f"heading starting with {heading_prefix!r} not found")
+
     rows: list[list[str]] = []
-    in_table = False
-    for line in lines[start:]:
-        if line.strip().startswith("|"):
-            in_table = True
-            rows.append([c.strip() for c in line.strip().strip("|").split("|")])
-        elif in_table:
+    table_lines = 0
+    for line in record:
+        if line.startswith("|"):
+            table_lines += 1
+            if table_lines > 2:  # Skip the header and separator.
+                rows.append([cell.strip() for cell in line.strip("|").split("|")])
+        elif table_lines:
             break
     return rows
 
@@ -174,8 +174,7 @@ def select_mc_record(
 
 
 def mc_summary(lines: list[str]) -> dict:
-    table = parse_md_table(lines, "## Per-corner result")
-    data_rows = table[2:]  # skip header + separator
+    data_rows = parse_md_table(lines, "## Per-corner result")
     # Columns: Corner | N | errored | mean | stddev | empirical yield lower
     # bound | Cpk | sigma-to-spec | sample-size verdict | negative control
     cpks = (float(r[6]) for r in data_rows if r[6] not in ("", "-"))
@@ -207,7 +206,7 @@ def mc_anchor(lines: list[str], sweep: dict[str, float | None]) -> dict:
       left open, differs;
     * whether the sweep's limiting corner is one it sampled. The minimum
       Cpk is a minimum over the sampled corners only."""
-    rows = parse_md_table(lines, "## Determinism control")[2:]
+    rows = parse_md_table(lines, "## Determinism control")
     corners = [row[0].strip("`") for row in rows]
     differing = [
         corner
