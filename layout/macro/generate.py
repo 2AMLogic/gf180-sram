@@ -318,7 +318,7 @@ def build() -> kdb.Layout:
     YA = round(Y_CTRL_TOP - ctrl_h, 3)            # ctrl origin y = its bottom edge
     Y_B = round(YA - BOT_CH, 3)                   # macro bottom edge
 
-    wire_macro(m, cells, lab, dict(
+    wire_macro(m, cells, lab, bb, dict(
         XLP=XLP, SX=SX, SR=SR, XRA=XRA, XRC=XRC, X_END=X_END, XLB=XLB, Y_IO=Y_IO, Y_PRE=Y_PRE,
         Y_PRE_TOP=Y_PRE_TOP, SY=SY, Y_STRIP_BOT=Y_STRIP_BOT, Y_CTRL_TOP=Y_CTRL_TOP, YA=YA,
         Y_B=Y_B, ctrl_w=ctrl_w, cd_w=cd_w, cd_h=cd_h, wl_y=wl_y))
@@ -357,20 +357,20 @@ def covered(m: Macro, lp, rect) -> bool:
     return (new - near).is_empty()
 
 
-def wire_macro(m: Macro, cells, lab, g: dict) -> None:
+def wire_macro(m: Macro, cells, lab, bb, g: dict) -> None:
     XLP, SX, SR, XRA, XRC, X_END, XLB = (g[k] for k in ("XLP", "SX", "SR", "XRA", "XRC", "X_END", "XLB"))
     Y_IO, Y_PRE, Y_PRE_TOP, SY = g["Y_IO"], g["Y_PRE"], g["Y_PRE_TOP"], g["SY"]
     Y_STRIP_BOT, Y_CTRL_TOP, YA, Y_B = g["Y_STRIP_BOT"], g["Y_CTRL_TOP"], g["YA"], g["Y_B"]
     ctrl_w, cd_w, cd_h, wl_y = g["ctrl_w"], g["cd_w"], g["cd_h"], g["wl_y"]
     AL_END = round(XLB + AW, 3)               # left cells end (= left band end)
 
-    def pin_of(block, name, edge=None):
+    def pin_of(block, name, edge=None) -> float:
         hits = label_pts(lab[block], L_M2_LBL, name)
         if edge is not None:
-            top = cells[block].dbbox().top
+            top = bb[block].top
             hits = [(x, y) for x, y in hits if (y > top - 2.0) == (edge == "top")]
         assert len(hits) == 1, (block, name, edge, hits)
-        return hits[0]
+        return hits[0][0]
 
     # ---- wordline joins: strip pin (Metal3) -> Metal3 bar -> Via2 -> Metal2 -> Via1 -> pad ----
     for k in range(ROWS):
@@ -393,7 +393,7 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
             m.via(L_V1, xc, yk)
 
     # ---- pin lists of the blocks, in world coordinates ---------------------------
-    io_stub = {n: pin_of("io_slice", n)[0] for n in ("d_in", "wen_in", "q_out")}
+    io_stub = {n: pin_of("io_slice", n) for n in ("d_in", "wen_in", "q_out")}
     bus_y_io, bus_y_pre = ({n: pts[-1][1] for n, pts in lab[block].get(L_M3_LBL, {}).items()}
                            for block in ("io_slice", "precharge_slice"))
 
@@ -409,10 +409,10 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
             m.pins.append((f"{bus}[{j}]", L_M2_LBL, x, Y_B + 0.65))
 
     # ---- choose the control block's x offset so top-channel risers keep apart ----------
-    cd_in = {n: pin_of("col_decode", n)[0] for n in ("aq0", "aqb0", "aq1", "aqb1", "wl_en")}
-    ctrl_top_x = {n: pin_of("sram_ctrl", n, edge="top")[0] for n in
+    cd_in = {n: pin_of("col_decode", n) for n in ("aq0", "aqb0", "aq1", "aqb1", "wl_en")}
+    ctrl_top_x = {n: pin_of("sram_ctrl", n, edge="top") for n in
                   [f"aq{i}" for i in range(8)] + [f"aqb{i}" for i in range(8)] + ["wl_en"]}
-    strip_x = {n: pin_of("row_path", n)[0] for n in
+    strip_x = {n: pin_of("row_path", n) for n in
                [f"aq{i}" for i in range(2, 8)] + [f"aqb{i}" for i in range(2, 8)] + ["wl_en"]}
 
     def top_xs(dx):
@@ -457,14 +457,14 @@ def wire_macro(m: Macro, cells, lab, g: dict) -> None:
     # ---- control block pins (bottom): external, and band outputs --------------------------
     ext = {f"A{i}": f"A[{i}]" for i in range(8)}
     ext.update({"CEN": "CEN", "GWEN": "GWEN", "CLK": "CLK"})
-    ctrl_bot = {n: pin_of("sram_ctrl", n, edge="bottom")[0] for n in [*ext, *CTRL_BAND_NETS]}
+    ctrl_bot = {n: pin_of("sram_ctrl", n, edge="bottom") for n in [*ext, *CTRL_BAND_NETS]}
     for n, pname in ext.items():
         x = round(XC + ctrl_bot[n], 3)
         m.box(L_M2, x - HW, Y_B, x + HW, YA + 0.3)
         m.pins.append((pname, L_M2_LBL, x, Y_B + 0.65))
 
     # ---- band control nets: bottom-channel tracks and the left/right risers -------------------
-    src = {n: (round(XCD1 - pin_of("col_decode", n)[0], 3), Y_CD_BOT) for n in CD_BAND_NETS}
+    src = {n: (round(XCD1 - pin_of("col_decode", n), 3), Y_CD_BOT) for n in CD_BAND_NETS}
     src.update({n: (round(XC + ctrl_bot[n], 3), YA) for n in CTRL_BAND_NETS})
     for i, n in enumerate(BAND_NETS):
         yt = round(YA - 2.0 - TRK * i, 3)
