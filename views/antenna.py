@@ -173,9 +173,12 @@ def measure(layout: kdb.Layout, *, top: str = TOP, include_metal: bool = True) -
     pins: dict[str, dict] = {}
     for net in circuit.each_net():
         hits = []
-        regions: dict[str, kdb.Region] = {}  # this net's probed layers
+        # this net's probed layers, kept only for the metal measurement
+        regions: dict[str, kdb.Region] | None = {} if include_metal else None
         for name, (aggregate, pin_probes) in probes.items():
-            shapes = regions[name] = l2n.shapes_of_net(net, layers[name], True)
+            shapes = l2n.shapes_of_net(net, layers[name], True)
+            if regions is not None:
+                regions[name] = shapes
             if shapes.is_empty():
                 continue
             candidates = shapes.interacting(aggregate)
@@ -188,7 +191,7 @@ def measure(layout: kdb.Layout, *, top: str = TOP, include_metal: bool = True) -
                   for name in ("gate", "n_diode", "p_diode", "nwell")}
         areas: dict = {"gate": device["gate"],
                        "diff": device["n_diode"] + device["p_diode"] + device["nwell"]}
-        if include_metal:
+        if regions is not None:
             metal = {}
             for name in METAL:
                 shapes = regions[name] if name in regions else l2n.shapes_of_net(net, layers[name], True)
