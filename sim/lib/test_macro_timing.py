@@ -953,7 +953,7 @@ class GradeTest(unittest.TestCase):
 
         ids = cm.corner_ids()
         dk, rep = self.slew_corner()
-        by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        by_key = klt_bench.matrix_key_ids()
         i = next(i for i, c in enumerate(rep["corners"]) if by_key[klt_bench.corner_key(c)] == ids[5])
         rep["corners"][i] = lost(rep["corners"][i])
         with redirect_stdout(io.StringIO()) as stdout:
@@ -965,7 +965,7 @@ class GradeTest(unittest.TestCase):
     def test_slew_followup_keeps_every_level_of_the_series(self):
         ids = mt.corner_ids()
         dk, rep = self.slew_corner()
-        by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        by_key = klt_bench.matrix_key_ids()
         for i, c in enumerate(rep["corners"]):
             if by_key[klt_bench.corner_key(c)] in ids[:2]:
                 rep["corners"][i] = lost(c)
@@ -1601,7 +1601,7 @@ class GradeTest(unittest.TestCase):
         ids = cm.corner_ids()
         dk, rep = deck_stub("arc_d")
         k = next(t for t in dk.trials if t["kind"] == "setup")["result"]
-        ids_by_key = dict(zip(klt_bench.matrix_keys(), ids))
+        ids_by_key = klt_bench.matrix_key_ids()
         by_id = {ids_by_key[klt_bench.corner_key(c)]: c for c in rep["corners"]}
 
         def setup_sample(corner, status_of):
@@ -1716,7 +1716,7 @@ def deck_stub(name, lost_ids=(), code="lost_shard", keep=()):
     }
     rep = stub_report(dk, [stub_corner("x", 3.3, values)])
     corners = []
-    ids_by_key = dict(zip(klt_bench.matrix_keys(), mt.corner_ids()))
+    ids_by_key = klt_bench.matrix_key_ids()
     for c in rep["corners"]:
         cid = ids_by_key[klt_bench.corner_key(c)]
         if keep and cid not in keep:
