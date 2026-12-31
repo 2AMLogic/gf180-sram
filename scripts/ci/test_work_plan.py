@@ -1,4 +1,4 @@
-"""Check the generated work plan's counts and proposal annotations."""
+"""Check the generated work plan's counts, PR queue order and proposal annotations."""
 
 import re
 import sys
@@ -44,6 +44,13 @@ class WorkPlanTest(unittest.TestCase):
                 self.assertEqual("_None._" in section.splitlines(), not issues)
                 counts = re.findall(rf"^\| {re.escape(bucket)} \| (\d+) \|$", balance, re.M)
                 self.assertEqual(counts, [str(len(issues))], f"{bucket} count differs from list")
+
+    def test_pr_queues_match_renderer_order(self) -> None:
+        for heading in ("PRs Awaiting Review", "Approved (Awaiting Merge)"):
+            with self.subTest(heading=heading):
+                rows = re.findall(r"^- \*\*#(\d+)\*\*:", self.section(heading), re.M)
+                numbers = [int(n) for n in rows]
+                self.assertEqual(numbers, sorted(numbers))
 
     def test_proposals_identify_their_source(self) -> None:
         for heading, sources in (
