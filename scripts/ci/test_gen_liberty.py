@@ -4023,6 +4023,28 @@ class CheckerTest(Scratch):
         with self.assertRaisesRegex(cl.LibertyError, "not a number list: '1, x'"):
             cl.numbers("1, x")
 
+    def test_parser_end_of_file_after_a_token(self):
+        # Looking past the last token is an IndexError; taking past it is a
+        # LibertyError. Both reach the checks through ParsedView.
+        for cut in (
+            "library (",
+            "library (l",
+            "library (l) { cap (",
+            "library (l) { cap (1",
+            "library (l) { cap (1,",
+            "library (l) { cap (1, pf)",
+        ):
+            with self.subTest(cut):
+                with self.assertRaisesRegex(IndexError, "^list index out of range$"):
+                    cl.parse_liberty(cut, "t")
+        for cut, message in (
+            ("library (l)", "t: unexpected end of file"),
+            ("library (l) { cap (1, pf);", "t: unexpected end of file inside 'library'"),
+        ):
+            with self.subTest(cut):
+                with self.assertRaisesRegex(cl.LibertyError, f"^{message}$"):
+                    cl.parse_liberty(cut, "t")
+
     @unittest.skipUnless(FOUNDRY_LIBS.is_dir(), "the gf180mcu PDK is not installed")
     def test_parser_reads_the_foundry_sram_liberty(self):
         libs = sorted(FOUNDRY_LIBS.glob("*.lib"))

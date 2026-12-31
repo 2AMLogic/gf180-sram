@@ -242,26 +242,29 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     libraries do after a table's values) and named groups with one argument.
     A quoted string with an escaped line feed is a token, but no name or
     value."""
-    tokens = [
-        (m.group(), m.start(), m.lastgroup)
-        for m in _TOKEN.finditer(text)
-        if m.lastgroup != "skip"
-    ]
-    if not tokens:
+    matches = (m for m in _TOKEN.finditer(text) if m.lastgroup != "skip")
+
+    def read() -> list:
+        """The next token as ``[text, offset, kind]``; empty at end of file,
+        so that looking into it there raises ``IndexError``."""
+        m = next(matches, None)
+        return [] if m is None else [m.group(), m.start(), m.lastgroup]
+
+    current = read()
+    if not current:
         raise LibertyError(f"{label}: no Liberty statements")
-    index = 0
 
     def line(pos: int) -> str:
         return f"{label} line {text.count(chr(10), 0, pos) + 1}"
 
     def take(expected: str | None = None) -> tuple[str, int, str]:
-        nonlocal index
-        if index >= len(tokens):
+        nonlocal current
+        if not current:
             raise LibertyError(f"{label}: unexpected end of file")
-        tok, pos, kind = tokens[index]
+        tok, pos, kind = current
         if expected is not None and tok != expected:
             raise LibertyError(f"{line(pos)}: expected {expected!r}, found {tok!r}")
-        index += 1
+        current = read()
         return tok, pos, kind
 
     def word() -> tuple[str, int]:
@@ -277,9 +280,9 @@ def parse_liberty(text: str, label: str) -> list[Group]:
 
     def args() -> list[str]:
         out = []
-        while tokens[index][0] != ")":
+        while current[0] != ")":
             out.append(unquote(word()[0]))
-            if tokens[index][0] != ",":
+            if current[0] != ",":
                 break
             take(",")
         return out
@@ -296,11 +299,10 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     def body(g: Group) -> Group:
         """The statements of a group: ``name : value ;``, ``name (args) ;`` or
         a subgroup, until the closing brace."""
-        nonlocal index
         while True:
-            if index >= len(tokens):
+            if not current:
                 raise LibertyError(f"{label}: unexpected end of file inside {g.name!r}")
-            if tokens[index][0] == "}":
+            if current[0] == "}":
                 take()
                 return g
             (name, pos), tok = word(), take()[0]
@@ -311,13 +313,13 @@ def parse_liberty(text: str, label: str) -> list[Group]:
             elif tok == "(":
                 vals = args()
                 take(")")
-                if tokens[index][0] == "{":
+                if current[0] == "{":
                     take("{")
                     g.groups.append(
                         body(Group(unquote(name), one_arg(name, pos, vals)))
                     )
                     continue
-                if tokens[index][0] == ";":
+                if current[0] == ";":
                     take()
                 g.calls.append((unquote(name), vals))
             else:
@@ -326,7 +328,6 @@ def parse_liberty(text: str, label: str) -> list[Group]:
                 )
 
     def group() -> Group:
-        nonlocal index
         name, pos = word()
         tok = take()[0]
         arg = None
@@ -341,7 +342,7 @@ def parse_liberty(text: str, label: str) -> list[Group]:
         return body(Group(unquote(name), arg))
 
     out = []
-    while index < len(tokens):
+    while current:
         out.append(group())
     return out
 
