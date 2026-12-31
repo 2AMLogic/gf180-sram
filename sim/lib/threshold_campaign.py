@@ -445,7 +445,7 @@ def unit_failure_reasons(unit):
 class UnitEvidence(NamedTuple):
     """What `reduce_report` graded for one unit that passed the input checks."""
 
-    log: str  # the very stdout+stderr text graded
+    result_lines: list[str]  # its `RESULT:` and `RESULT-ERROR:` lines, verbatim, in order
     results: list[tuple[str, str]]  # its numeric `RESULT:` (key, text) pairs, in order
     corner_inc_sha256: str
     canonical_corner_inc_sha256: str
@@ -525,7 +525,11 @@ def reduce_report(family, request, report, *, outdir=None, evidence=None):
                 draw["outcome"], draw["error"], infra_failure = outcome_from_log(log, key, results)
                 if evidence is not None:
                     evidence[m["id"]] = UnitEvidence(
-                        log,
+                        [
+                            line
+                            for line in log.splitlines()
+                            if da.RESULT_RE.match(line) or da.RESULT_ERROR_RE.match(line)
+                        ],
                         results,
                         corner_inc.sha256,
                         corner_inc.canonical_sha256,

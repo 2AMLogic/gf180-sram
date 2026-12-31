@@ -323,7 +323,13 @@ class LoadSweepTest(unittest.TestCase):
             def changes_on_repeat(paths):
                 repeat = paths in streamed
                 streamed.append(paths)
-                return "" if repeat else read_log(paths)
+                if repeat:
+                    return ""
+                # Simulator chatter around every line, none of it a result line.
+                chatter = "Note: solver chatter\n  quoted RESULT: x = 1\n"
+                return chatter + "".join(
+                    line + chatter for line in read_log(paths).splitlines(keepends=True)
+                )
 
             read_bytes = Path.read_bytes
             included = []
