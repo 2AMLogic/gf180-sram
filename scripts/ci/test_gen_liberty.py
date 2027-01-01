@@ -100,6 +100,10 @@ rule that must catch it:
   directly in ``liberty/`` and the coverage report -- so a backup kept
   elsewhere under the out-dir never fails it, while an extra file in
   ``liberty/`` still does (#736);
+* the freshness check holds its two regenerations to each other, path by
+  path: a second run that writes other bytes at one path, or one file more
+  -- an empty file, which is not an absent one -- fails as not deterministic
+  although every delivered file is what the first run wrote (#2640);
 * each CLI builds its summary from the coverage report it wrote or validated:
   the generator never reads the text back and the checker reads it once, so a
   report replaced in between is never what the counts come from (#670);
@@ -325,8 +329,9 @@ def generator_args(
     given. `Scratch.gen`, `Scratch.assert_fails` and the checker tests'
     baseline pass them to `main` in process, through `cli`: the generator is
     imported already, and an interpreter of its own per mutated record would
-    only import it again (#2407). The tests that run the script itself, and
-    every `--fresh` regeneration, still start one."""
+    only import it again (#2407). The tests that run the script itself still
+    start one, and so does every `--fresh` regeneration but those the
+    freshness test answers with the two runs of its clean check (#2640)."""
     return (
         [
             "--out-dir",
@@ -424,19 +429,30 @@ def coverage_parses(report: dict) -> Iterator[list[dict]]:
 
 
 @contextmanager
-def regenerations() -> Iterator[list[tuple[dict[str, str], dict[str, bytes]]]]:
+def regenerations(
+    *replayed: dict[str, bytes],
+) -> Iterator[list[tuple[dict[str, str], dict[str, bytes]]]]:
     """While the block runs, one entry per generator subprocess the checker
     ran: the record each flag gave it, and the bytes it wrote by their path
-    under its scratch out-dir."""
+    under its scratch out-dir. Given `replayed`, the outputs of earlier runs,
+    no generator starts: each launch in turn finds the next of them written
+    under its scratch out-dir instead, and a launch past the last fails."""
     runs: list[tuple[dict[str, str], dict[str, bytes]]] = []
     run = subprocess.run
 
     def ran(cmd, *args, **kwargs):
-        proc = run(cmd, *args, **kwargs)
-        if cmd[1] == str(cl.GENERATOR):
-            flags = dict(zip(cmd[2::2], cmd[3::2], strict=True))
-            scratch = Path(flags.pop("--out-dir"))
-            runs.append((flags, files_under(scratch)))
+        if cmd[1] != str(cl.GENERATOR):
+            return run(cmd, *args, **kwargs)
+        flags = dict(zip(cmd[2::2], cmd[3::2], strict=True))
+        scratch = Path(flags.pop("--out-dir"))
+        if not replayed:
+            proc = run(cmd, *args, **kwargs)
+        else:
+            for name, written in replayed[len(runs)].items():
+                (scratch / name).parent.mkdir(parents=True, exist_ok=True)
+                (scratch / name).write_bytes(written)
+            proc = subprocess.CompletedProcess(cmd, 0, "", "")
+        runs.append((flags, files_under(scratch)))
         return proc
 
     with mock.patch.object(subprocess, "run", ran):
@@ -1299,16 +1315,48 @@ class GeneratorTest(Scratch):
             self.assertIn("A cross-check, not their source", header)
 
     def test_output_is_deterministic_and_fresh(self):
+        """The freshness check passes on the generator's own output and
+        names each thing that differs: two runs that disagree, a delivered
+        view edited, a report missing, a file in `liberty/` no longer
+        generated -- and never a backup elsewhere under the out-dir.
+
+        The generator starts twice per distinct record selection: the clean
+        check's two runs, and the two of each missing-report call. Every
+        other check selects the clean check's six records, so its two
+        launches are answered with those two runs' bytes, written into its
+        own scratch directories under the same six flags, and it compares
+        them with its own read of the delivered files. Two runs that
+        disagree are that pair with the second changed -- 1 ps in one view,
+        or one empty file more -- and the delivered files left as the first
+        wrote them, so the one diagnostic is the disagreement (#2640)."""
         out = self.gen()
-        self.assertEqual(fresh(out, TIMING, PULSE), [])
-        lib = out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib"
+        with regenerations() as real:
+            self.assertEqual(fresh(out, TIMING, PULSE), [])
+        (flags, first), (flags_again, second) = real
+
+        def replayed(again: dict[str, bytes] = second) -> list[str]:
+            with regenerations(first, again) as runs:
+                errors = fresh(out, TIMING, PULSE)
+            self.assertEqual(runs, [(flags, first), (flags_again, again)])
+            return errors
+
+        name = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
+        lib = out / name
         clean = lib.read_bytes()
         self.assertEqual(clean.count(TT_CELL_RISE.encode()), 1)
-        lib.write_bytes(
-            clean.replace(TT_CELL_RISE.encode(), TT_CELL_RISE_EDITED.encode())
-        )
+        edited = clean.replace(TT_CELL_RISE.encode(), TT_CELL_RISE_EDITED.encode())
+        for differs, again in (
+            ("bytes", {**second, name: edited}),
+            ("inventory", {**second, f"{gl.LIB_SUBDIR}/empty.lib": b""}),
+        ):
+            with self.subTest(second_run=differs):
+                self.assertEqual(
+                    replayed(again),
+                    ["the generator is not deterministic: two runs differ"],
+                )
+        lib.write_bytes(edited)
         self.assertEqual(
-            fresh(out, TIMING, PULSE),
+            replayed(),
             ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
         )
         lib.write_bytes(clean)
@@ -1343,10 +1391,10 @@ class GeneratorTest(Scratch):
                 stale = out / backup
                 stale.parent.mkdir(parents=True, exist_ok=True)
                 stale.write_text("stale\n")
-                self.assertEqual(fresh(out, TIMING, PULSE), [])
+                self.assertEqual(replayed(), [])
         (out / gl.LIB_SUBDIR / "old.lib").write_text("stale\n")
         self.assertEqual(
-            fresh(out, TIMING, PULSE),
+            replayed(),
             ["liberty/old.lib is under " + str(out) + " but no longer generated"],
         )
 
