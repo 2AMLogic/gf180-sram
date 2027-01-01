@@ -857,6 +857,13 @@ class ReportLabelTest(unittest.TestCase):
         self.assertEqual([klt_bench.report_label(*key) for key in klt_bench.matrix_keys()], REPORT_LABELS)
         self.assertEqual(klt_bench.report_label("tt", 3.3, 25), klt_bench.report_label("tt", "3.30", "25"))
 
+    def test_label_keys_pair_each_label_with_its_key_in_matrix_order(self):
+        """The correspondence a label-selecting bench builds once (#2424)."""
+        pairs = klt_bench.matrix_label_keys()
+        self.assertEqual(list(pairs.items()), list(zip(REPORT_LABELS, klt_bench.matrix_keys(), strict=True)))
+        # Each bench keeps its own map, so one cannot alter another's.
+        self.assertIsNot(klt_bench.matrix_label_keys(), pairs)
+
     def test_supply_is_spelled_to_the_millivolt_even_off_grid(self):
         self.assertEqual(klt_bench.report_label("tt", 3.301, 25), "tt/3.301V/25C")
         self.assertEqual(klt_bench.report_label("tt", 3.3, 25.0), "tt/3.300V/25C")

@@ -118,6 +118,12 @@ def without_tail(text: str) -> list[str]:
 class StatedPairTest(unittest.TestCase):
     LOADS = ("20ff", "layout")
 
+    def test_label_map_is_the_shared_correspondence_held_per_bench(self):
+        shared = list(klt_bench.matrix_label_keys().items())
+        self.assertEqual(list(pattern.CORNER_KEY_BY_LABEL.items()), shared)
+        self.assertEqual(list(writepulse.CORNER_KEY_BY_LABEL.items()), shared)
+        self.assertIsNot(pattern.CORNER_KEY_BY_LABEL, writepulse.CORNER_KEY_BY_LABEL)
+
     def test_matches_the_committed_record_row_by_row(self):
         for load in self.LOADS:
             record = REPO / pattern.PULSE_RECORDS[load]

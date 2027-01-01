@@ -103,6 +103,36 @@ class Clocks(unittest.TestCase):
             self.assertIn(card, netlist)
 
 
+class Selection(unittest.TestCase):
+    """`variant_keys` selects from the label map built on import (#2424)."""
+
+    def test_map_is_the_shared_label_correspondence(self):
+        self.assertEqual(list(wp.CORNER_KEY_BY_LABEL.items()), list(klt_bench.matrix_label_keys().items()))
+
+    def test_selection_is_in_matrix_order_without_unknown_or_repeated_labels(self):
+        keys, labels = klt_bench.matrix_keys(), wp.labels()
+        self.assertEqual(wp.variant_keys(labels), keys)
+        self.assertEqual(wp.variant_keys(labels[::-1]), keys)
+        # Off-grid labels name no matrix key, so they select nothing.
+        picked = [labels[20], "tt/3.301V/25C", labels[3], "tt/3.300V/25.75C", labels[20], "other"]
+        self.assertEqual(wp.variant_keys(picked), [keys[3], keys[20]])
+        self.assertEqual(wp.variant_keys([]), [])
+
+    def test_each_selection_is_a_new_list(self):
+        labels = wp.labels()
+        wp.variant_keys(labels).clear()
+        self.assertEqual(wp.variant_keys(labels), klt_bench.matrix_keys())
+
+    def test_selecting_formats_no_label(self):
+        keys, labels = klt_bench.matrix_keys(), wp.labels()
+        with mock.patch.object(wp, "report_label", wraps=wp.report_label) as spell, \
+                mock.patch.object(klt_bench, "report_label", wraps=klt_bench.report_label) as shared, \
+                mock.patch.object(klt_bench, "matrix_key_ids", wraps=klt_bench.matrix_key_ids) as matrix:
+            self.assertEqual(wp.variant_keys(labels[5:8]), keys[5:8])
+        for rebuilt in (spell, shared, matrix):
+            rebuilt.assert_not_called()
+
+
 class Generated(unittest.TestCase):
     def test_committed_decks_and_requests_regenerate(self):
         with tempfile.TemporaryDirectory() as d:
