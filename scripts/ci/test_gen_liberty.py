@@ -215,15 +215,39 @@ FIRST_PULSE = ROOT / "sim/min-clock-pulse/records/20261115-010427-185a422.md"
 FIRST_D_ZERO = ROOT / "sim/macro-timing/records/20261221-162319-8bb55827.md"
 
 
-def deck_cells(record: Path, deck: str, cid: str) -> list[str]:
-    """The cells of `cid`'s row in `deck`'s per-corner table of a committed
-    record, split from the record's own text -- through neither the
-    generator's reader nor the checker's, so an expectation built from them
+def deck_line(record: Path, deck: str, cid: str) -> str:
+    """`cid`'s row in `deck`'s per-corner table of a record, as the record
+    writes the line -- found in the record's own text, through neither the
+    generator's reader nor the checker's, so an expectation built from it
     stays an independent reading that follows a refresh of the records (#939)
-    instead of pinning one collection's numbers."""
-    text = record.read_text()
-    table = text[text.index(f"#### `{deck}`") :]
-    row = next(line for line in table.splitlines() if line.startswith(f"| `{cid}` |"))
+    instead of pinning one collection's numbers.
+
+    The table is the one under the deck's own heading, and ends at the next
+    heading or at the raw pass/fail maps that follow an arc table, whose rows
+    begin with the same corner ids. The deck must have one heading and the
+    corner one row there: a missing row is refused, never answered from the
+    next load's table or from a raw map, and so is a repeated one, which has
+    no one line to read or to edit (#2559)."""
+    headings, inside, rows = 0, False, []
+    for line in record.read_text().splitlines():
+        if line.startswith(f"#### `{deck}`"):
+            headings, inside = headings + 1, True
+        elif re.match(r"#+ |Raw pass/fail maps of ", line):
+            inside = False
+        elif inside and line.startswith(f"| `{cid}` |"):
+            rows.append(line)
+    if headings != 1 or len(rows) != 1:
+        raise AssertionError(
+            f"{record.name}: `{deck}` has {headings} heading(s) and {len(rows)} "
+            f"per-corner row(s) for {cid} where one of each was expected"
+        )
+    return rows[0]
+
+
+def deck_cells(record: Path, deck: str, cid: str) -> list[str]:
+    """The cells of `cid`'s row in `deck`'s per-corner table of a record:
+    `deck_line`'s line, split."""
+    row = deck_line(record, deck, cid)
     return [cell.strip() for cell in row.strip().strip("|").split("|")]
 
 
@@ -506,7 +530,7 @@ class Scratch(unittest.TestCase):
         and the summary agreeing or, given `sweep`, still measured with that
         status where `complete` stood: either way the row is not a clean
         PASS, so the corner ships without the deck's two tables."""
-        row = d_zero_row(cid)
+        row = deck_line(D_ZERO, "arc_d_zero", cid)
         if sweep is not None:
             return self.rewritten(
                 D_ZERO, [(row, row.replace("| complete |", f"| {sweep} |"))], ARC_D_ZERO
@@ -673,15 +697,6 @@ D_HOLD_GROUP = (
 )
 
 
-def d_zero_row(cid: str) -> str:
-    """`cid`'s row of the committed `arc_d_zero` per-corner table."""
-    text = D_ZERO.read_text()
-    table = text[text.index(ARC_D_ZERO[0]) : text.index(ARC_D_ZERO[1])]
-    return next(
-        line for line in table.splitlines() if line.startswith(f"| `{cid}` |")
-    )
-
-
 def row_text(cells: list[str]) -> str:
     """One table row of a record, as the records write it from `cells`."""
     return "| " + " | ".join(cells) + " |"
@@ -782,6 +797,79 @@ class SummaryRowsTest(Scratch):
         twice = self.rewritten(SLEW, [(row + "\n", row + "\n" + again + "\n")])
         with self.assertRaisesRegex(AssertionError, "two summary rows name `clkq_slew_c20`"):
             summary_rows(twice)
+
+
+class DeckLineTest(Scratch):
+    """`deck_line`, the one lookup the fixtures take a per-corner row from,
+    and `deck_cells`, its cells (#2559)."""
+
+    def test_the_line_is_the_one_row_of_its_deck_s_table_and_a_missing_or_repeated_row_is_refused(self):
+        """The lines of the ratified corners are, in matrix order, the whole
+        body of the first table under their deck's heading, for every deck
+        the fixtures read, and each rejoins from its cells, so a fixture may
+        edit either form. A row taken out of the first of a record's tables,
+        or standing there twice (verbatim, or with another last cell), is
+        refused by record, deck and corner, while the text below the table
+        still has a row for that corner: the next load's, or the deck's raw
+        maps, which a search to the end of the record answered from. So
+        `q_values` states no delay for a load whose row is gone, and a deck
+        the record has no table of, or two of, is refused too."""
+        for record, decks in (
+            (TIMING, gl.TIMING_DECKS),
+            (SLEW, gl.SLEW_DECKS),
+            (FIRST_SLEW, gl.SLEW_DECKS),
+            (D_ZERO, (gl.D_ZERO_DECK,)),
+        ):
+            for deck in decks:
+                with self.subTest(record=record.name, deck=deck):
+                    lines = [deck_line(record, deck, cid) for cid in gl.corner_ids()]
+                    under = record.read_text().split(f"#### `{deck}`", 1)[1]
+                    body = under.split("\n|---", 1)[1].split("\n\n", 1)[0]
+                    self.assertEqual(lines, body.splitlines()[1:])
+                    self.assertEqual(
+                        lines,
+                        [row_text(deck_cells(record, deck, cid)) for cid in gl.corner_ids()],
+                    )
+        for record, deck, end in (
+            (TIMING, "clkq_c20", "#### `clkq_c100`"),
+            (SLEW, "clkq_slew_c20", "#### `clkq_slew_c100`"),
+            (TIMING, "arc_d", "Raw pass/fail maps of `arc_d`"),
+            (D_ZERO, "arc_d_zero", ARC_D_ZERO[1]),
+        ):
+            row = deck_line(record, deck, TT)
+            other = row_text([*deck_cells(record, deck, TT)[:-1], "n/a"])
+            for fault, instead, count in (
+                ("removed", "", 0),
+                ("twice", row + "\n" + row + "\n", 2),
+                ("twice, with another last cell", row + "\n" + other + "\n", 2),
+            ):
+                with self.subTest(record=record.name, deck=deck, fault=fault):
+                    bad = self.rewritten(
+                        record, [(row + "\n", instead)], (f"#### `{deck}`", end)
+                    )
+                    self.assertIn(f"\n| `{TT}` | ", bad.read_text().split(end, 1)[1])
+                    refused = re.escape(
+                        f"{bad.name}: `{deck}` has 1 heading(s) and {count} "
+                        f"per-corner row(s) for {TT} where one of each was expected"
+                    )
+                    for read in (deck_line, deck_cells):
+                        with self.assertRaisesRegex(AssertionError, refused):
+                            read(bad, deck, TT)
+                    self.assertEqual(deck_line(bad, deck, SLOW), deck_line(record, deck, SLOW))
+        without = self.rewritten(TIMING, [(deck_line(TIMING, "clkq_c20", TT) + "\n", "")])
+        with self.assertRaisesRegex(
+            AssertionError, re.escape("`clkq_c20` has 1 heading(s) and 0 per-corner row(s)")
+        ):
+            q_values(without, gl.CLKQ_LOAD_PF, TT, RISE)
+        with self.assertRaisesRegex(
+            AssertionError, re.escape(f"{SLEW.name}: `clkq_c20` has 0 heading(s) and 0 per-corner row(s)")
+        ):
+            deck_line(SLEW, "clkq_c20", TT)
+        twice = self.rewritten(SLEW, [("#### `clkq_slew_c100`", "#### `clkq_slew_c20`")])
+        with self.assertRaisesRegex(
+            AssertionError, re.escape(f"{twice.name}: `clkq_slew_c20` has 2 heading(s) and 2 per-corner row(s)")
+        ):
+            deck_line(twice, "clkq_slew_c20", TT)
 
 
 class WenCellsTest(Scratch):
@@ -1538,8 +1626,7 @@ class GeneratorTest(Scratch):
         """Collection can pass even when the grader finds bad edges. Keep the
         collection summary intact and require coverage of the actual grade."""
         cid = "ff_-40c_2.97v"
-        row = cl.record_tables(SLEW.read_text())["clkq_slew_c20"]["rows"][cid]
-        text = "| " + " | ".join(row) + " |"
+        text = deck_line(SLEW, "clkq_slew_c20", cid)
         clean = "| 160/160 | 0 | 0 | 0 | PASS |"
         self.assertTrue(text.endswith(clean), text)
         decks = ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`")
@@ -1562,8 +1649,7 @@ class GeneratorTest(Scratch):
     def test_short_paired_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
         cid = "ss_25c_3.30v"
         deck = "clkq_slew_c20"
-        row = cl.record_tables(SLEW.read_text())[deck]["rows"][cid]
-        text = "| " + " | ".join(row) + " |"
+        text = deck_line(SLEW, deck, cid)
         for count in ("159/159", "0/0"):
             with self.subTest(count=count):
                 mutated = self.rewritten(SLEW, [(text, text.replace("160/160", count))])
@@ -1580,14 +1666,14 @@ class GeneratorTest(Scratch):
     def test_malformed_transition_spans_omit_the_corner(self):
         cid = "tt_25c_3.30v"
         for deck in gl.SLEW_DECKS:
-            row = cl.record_tables(SLEW.read_text())[deck]["rows"][cid]
-            text = "| " + " | ".join(row) + " |"
+            row = deck_cells(SLEW, deck, cid)
+            text = row_text(row)
             for column in (2, 3):
                 for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
                     with self.subTest(deck=deck, column=column, malformed=malformed):
                         cells = row.copy()
                         cells[column] = malformed
-                        mutated = self.rewritten(SLEW, [(text, "| " + " | ".join(cells) + " |")])
+                        mutated = self.rewritten(SLEW, [(text, row_text(cells))])
                         out = self.gen(slew=mutated)
                         report = coverage(out)
                         self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
@@ -1749,7 +1835,7 @@ class GeneratorTest(Scratch):
         # campaign's incomplete 20 fF delay table. Neither is authoritative
         # for those decks when the other record is selected.
         cid = "ff_-40c_2.97v"
-        row = "| " + " | ".join(cl.record_tables(SLEW.read_text())["clkq_slew_c20"]["rows"][cid]) + " |"
+        row = deck_line(SLEW, "clkq_slew_c20", cid)
         bad_slew = self.rewritten(mixed, [(row, row.replace("160/160", "159/160"))])
         old_timing = FIRST_TIMING.read_text()
         old_delay = old_timing[
@@ -2126,7 +2212,7 @@ class GeneratorTest(Scratch):
                 # a clean PASS, the same views are a bracket left out.
                 self.assertIn(
                     f"{cid}: arc_d_zero is listed as unmeasured although its row is a clean PASS: "
-                    f"{[c.strip() for c in d_zero_row(cid).strip('|').split('|')][1:]}",
+                    f"{deck_cells(D_ZERO, 'arc_d_zero', cid)[1:]}",
                     diagnostics(out, TIMING, PULSE, D_ZERO),
                 )
 
@@ -2232,7 +2318,7 @@ class GeneratorTest(Scratch):
                     for word in (
                         (
                             f"{cid}: arc_d_zero is listed as unmeasured although its row is a clean PASS: "
-                            f"{[c.strip() for c in d_zero_row(cid).strip('|').split('|')][1:]}"
+                            f"{deck_cells(D_ZERO, 'arc_d_zero', cid)[1:]}"
                         ),
                         "is not a cell of its own row",
                         f"{gl.LIB_SUBDIR}/sram_256x32__ss_025C_3v30.lib differs from a fresh regeneration",
@@ -2247,7 +2333,8 @@ class GeneratorTest(Scratch):
         summary that miscounts its table, a missing or duplicated corner, a
         renamed column and a missing table each fail the run, writing nothing
         (issue #840)."""
-        cid, row = "tt_25c_3.30v", d_zero_row("tt_25c_3.30v")
+        cid = "tt_25c_3.30v"
+        row = deck_line(D_ZERO, "arc_d_zero", cid)
         cases = {
             "another DUT revision": (
                 [(f"`design/netlist/sram_256x32.spice` at `{DUT_REV}`", "`design/netlist/sram_256x32.spice` at `0badc0de`")],
