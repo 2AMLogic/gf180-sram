@@ -89,6 +89,19 @@ def response(tag, request, seeds, *, missing=(), failures=()):
     return report
 
 
+def seed_replay(samples, replayed=None):
+    """A `check.seed_replay` for these samples: new seed rows on each call and one row's complete record.
+
+    `replayed` collects the sample index of every row whose device draw is requested."""
+    def replay(request, overlay_text=None):
+        def sample(row):
+            if replayed is not None:
+                replayed.append(row["sample_index"])
+            return samples[row["sample_index"]]
+        return [{k: v for k, v in seeds.items() if k != "injected"} for seeds in samples], sample
+    return replay
+
+
 class Campaign(unittest.TestCase):
     def test_all_floor_replicas_share_the_physical_draw_and_keep_independent_resistors(self):
         overlay = (wm.TB_DIR / mc.OVERLAY).read_text()
@@ -220,15 +233,22 @@ class Campaign(unittest.TestCase):
 
 class Evidence(unittest.TestCase):
     def setUp(self):
-        self.tag, self.request = mc.make_request(LABEL, CLOCK, (10, 6), "mm", 2, SEED, "../testbench")
-        self.seeds = [{"sample_index": i, "seed": 432 + i, "process_seed": 1, "mismatch_seed": 32 + i,
-                       "injected": [{"instance": "xdrawpl", "parameter": "k", "draw": i, "relative_delta": 0.0}]} for i in range(2)]
+        self.request_draws(2)
         self.report = response(self.tag, self.request, self.seeds, missing=(1,))
 
-    def read(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(check, "expected_samples", return_value=self.seeds):
+    def request_draws(self, count):
+        self.tag, self.request = mc.make_request(LABEL, CLOCK, (10, 6), "mm", count, SEED, "../testbench")
+        self.seeds = [{"sample_index": i, "seed": 432 + i, "process_seed": 1, "mismatch_seed": 32 + i,
+                       "injected": [{"instance": "xdrawpl", "parameter": "k", "draw": i, "relative_delta": 0.0}]}
+                      for i in range(count)]
+        self.replayed = []
+
+    def read(self, *, returned=True):
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(check, "seed_replay", seed_replay(self.seeds, self.replayed)):
             path = Path(tmp) / "report.json"
-            path.write_text(json.dumps(self.report))
+            if returned:
+                path.write_text(json.dumps(self.report))
             include_shas = {}
             overlay_text = check.read_overlay(include_shas)
             return check.read_population(path, LABEL, (10, 6), self.tag, self.request,
@@ -283,6 +303,39 @@ class Evidence(unittest.TestCase):
         self.report["corners"].append(corner)
         with self.assertRaisesRegex(ValueError, f"unexpected or repeated corner {corner['corner_id']}"):
             self.read()
+
+    def test_device_draws_are_replayed_only_for_rows_that_ran(self):
+        self.request_draws(4)
+        seeds = [{k: v for k, v in sample.items() if k != "injected"} for sample in self.seeds]
+        population = self.read(returned=False)
+        self.assertEqual(self.replayed, [])
+        self.assertIsNone(population["report_sha256"])
+        self.assertEqual(population["draws"], [seed | {"status": wm.OPEN, "why": "not collected"} for seed in seeds])
+
+        self.report = response(self.tag, self.request, self.seeds, missing=(1,))
+        ran, unrun, failed = self.report["corners"]
+        lose(unrun, "batch_job_timeout", "no worker result")
+        # The same diagnostic on a row that kept its measurements is a failed run, not an unrun one.
+        failed.update(status="error", engine_exit_code=None, diagnostics=unrun["diagnostics"])
+        draws = self.read()["draws"]
+        self.assertEqual(self.replayed, [0, 3])
+        self.assertEqual([{k: draw[k] for k in seeds[0]} for draw in draws], seeds)
+        self.assertEqual([(draw["status"], draw["why"], draw.get("job_id")) for draw in draws],
+                         [(wm.PASS, "", "producer"), (wm.OPEN, "not collected", None),
+                          (wm.OPEN, "batch_job_timeout: no worker result", None),
+                          (wm.OPEN, "klt status error", "producer")])
+
+        # Rows are consumed in report order, and the first differing replay rejects the report.
+        self.report["corners"].reverse()
+        self.replayed.clear()
+        self.assertEqual(self.read()["draws"], draws)
+        self.assertEqual(self.replayed, [3, 0])
+        for corner in (ran, unrun, failed):
+            corner["monte_carlo"] = corner["monte_carlo"] | {"seed": 0}
+        self.replayed.clear()
+        with self.assertRaisesRegex(ValueError, f"device draw differs for {re.escape(failed['corner_id'])}$"):
+            self.read()
+        self.assertEqual(self.replayed, [3])
 
     def test_wrong_enable_is_open_and_measured_write_failure_is_preserved(self):
         corner = self.report["corners"][0]
@@ -357,7 +410,7 @@ class Evidence(unittest.TestCase):
                 for row, vmin in zip(ctrl["corners"], minima, strict=True):
                     next(m for m in row["measurements"] if m["name"] == "vmin1d0")["value"] = vmin
                 ctrl_path.write_text(json.dumps(ctrl))
-                with self.subTest(minima=minima), patch.object(check, "expected_samples", return_value=self.seeds):
+                with self.subTest(minima=minima), patch.object(check, "seed_replay", seed_replay(self.seeds)):
                     draws, samples = check.reduce_campaign(stage, root / "reports", [nominal])
                     point, = draws["points"]
                     self.assertEqual(point["controls_match_nominal"], anchored)
@@ -418,7 +471,7 @@ class Evidence(unittest.TestCase):
 
             def replay(request, overlay_text=None):
                 replayed.append(overlay_text)
-                return self.seeds
+                return seed_replay(self.seeds)(request, overlay_text)
 
             def uncounted_fold(*args, **kwargs):
                 # The nominal grading keeps its own digests; count the population reads alone.
@@ -426,7 +479,7 @@ class Evidence(unittest.TestCase):
                 reads.clear()
                 return result
 
-            with patch.object(check, "expected_samples", replay), patch.object(wm, "fold", uncounted_fold), \
+            with patch.object(check, "seed_replay", replay), patch.object(wm, "fold", uncounted_fold), \
                     patch.object(Path, "read_bytes", observed), patch.object(Path, "read_text", counted_text):
                 for _ in range(2):  # A fresh reduction rereads the includes.
                     replayed.clear()
@@ -530,7 +583,7 @@ class NominalEvidence(unittest.TestCase):
             subprocess.run(cmd, check=True, capture_output=True)
             # Changing the serialized reports is fine while the same points are limiting.
             paths[0].write_bytes(paths[0].read_bytes() + b"\n")
-            with patch.object(check, "expected_samples", return_value=[{"sample_index": 0}, {"sample_index": 1}]):
+            with patch.object(check, "seed_replay", seed_replay([{"sample_index": 0}, {"sample_index": 1}])):
                 draws, _ = check.reduce_campaign(stage, root / "reports", paths)
                 label = "ff/3.630V/-40C"
                 self.assertNotIn(label, {p["corner"] for p in draws["points"]})
@@ -554,7 +607,7 @@ class NominalEvidence(unittest.TestCase):
             plan = json.loads(manifest.read_text())
             path = root / "nominal.json"
             path.write_text(json.dumps(nominal_report("h08_l10", labels)))
-            with patch.object(check, "expected_samples", return_value=[{"sample_index": 0}, {"sample_index": 1}]):
+            with patch.object(check, "seed_replay", seed_replay([{"sample_index": 0}, {"sample_index": 1}])):
                 manifest.write_text(json.dumps(plan | {"points": []}))
                 with self.assertRaisesRegex(ValueError, "no points"):
                     check.reduce_campaign(stage, root / "reports", [path])
@@ -603,9 +656,9 @@ class NominalEvidence(unittest.TestCase):
             def pending_draws(request, overlay_text=None):
                 if replacement.exists():
                     replacement.replace(path)
-                return [{"sample_index": i} for i in range(request["monte_carlo"]["n"])]
+                return seed_replay([{"sample_index": i} for i in range(request["monte_carlo"]["n"])])(request)
 
-            with patch.object(check, "expected_samples", side_effect=pending_draws):
+            with patch.object(check, "seed_replay", side_effect=pending_draws):
                 draws, _ = check.reduce_campaign(stage, root / "reports", [path])
             self.assertEqual(draws["points"][0]["nominal"]["status"], wm.PASS)
             self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.FAIL)
@@ -627,6 +680,26 @@ class NominalEvidence(unittest.TestCase):
             lose(corner, "batch_job_timeout", "no worker result")
             path.write_text(json.dumps(report))
             self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.OPEN)
+
+
+class SeedReplay(unittest.TestCase):
+    def test_klt_draws_devices_for_one_seed_row_at_a_time(self):
+        try:
+            from klayout_tools import sim_injected
+            from klayout_tools.sim_monte_carlo import derive_mc_seed  # noqa: F401
+        except ImportError:
+            self.skipTest("seed replay needs the collection klt")
+        _, request = mc.make_request(LABEL, CLOCK, (10, 6), "mm", 3, SEED, "../testbench")
+        with patch.object(sim_injected, "draw", wraps=sim_injected.draw) as draw:
+            rows, sample = check.seed_replay(request)
+            draw.assert_not_called()
+            self.assertEqual([tuple(row) for row in rows], [check.SEED_FIELDS] * 3)
+            # The reducer's row already carries its verdict when the replay is compared.
+            second = sample(rows[1] | {"status": wm.OPEN, "why": "not collected"})
+            self.assertEqual([call.args[1] for call in draw.call_args_list], [rows[1]["mismatch_seed"]])
+        self.assertEqual(second, rows[1] | {"injected": second["injected"]})
+        self.assertEqual(len(second["injected"]), 12)
+        self.assertEqual(list(check.expected_samples(request)), [sample(row) for row in rows])
 
 
 class YieldPipeline(unittest.TestCase):
