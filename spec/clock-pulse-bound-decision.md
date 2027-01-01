@@ -12,11 +12,9 @@ measured under device mismatch, so it stays OPEN (section 3).
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
-names what is not shown. Additive: a References entry in `spec/sram.md`, an
-entry in `spec/README.md`, dated addenda in `spec/macro-interface-decision.md`,
-a pointer from the "Current figures" of
-`spec/area-clock-pulse-power-decision.md`, and the new bench's decks in the
-testbench attestation.
+names what is not shown. The specification, its index and the two related
+decision records point here. The testbench attestation includes the new
+bench's decks.
 
 ## Question
 
@@ -565,26 +563,21 @@ would need runs that sweep both phases together until each corner fails.
   (`sim/sa-offset/mc/records/20261221-195243-52c52c32.md`), and no Monte Carlo
   run varies the `CLK` width.
 
-## Relation to the stale statements
+## Relation to other decision records
 
 - `spec/area-clock-pulse-power-decision.md` points here for the minimum clock
   pulse. The row stays *recorded, no pass threshold*: this record states what
   was swept, it does not turn the row into a Signoff criterion.
-- `spec/macro-interface-decision.md` says the Liberty view "cannot state
-  [setup/hold] until a real sense path is simulated", written when the
-  netlist had no sense path. The sense path exists, `sim/macro-timing` has
-  measured the arcs on it (#559, #840, re-collected on the current netlist by
-  #939), and the 27 Liberty views carry them. What that sentence still
-  forbids stands: no minimum cycle time or clock-to-`Q` target is ratified,
-  and none is ratified here.
+- The [macro interface](macro-interface-decision.md#what-has-been-measured)
+  points here for the `CLK` widths and setup/hold bounds. Neither record
+  ratifies a minimum cycle time or clock-to-`Q` target.
 
 ## What this record changes
 
 - `spec/sram.md` gains a References entry for this record.
 - `spec/README.md` gains an entry.
-- `spec/macro-interface-decision.md` gains dated addenda pointing here, and
-  `spec/area-clock-pulse-power-decision.md` points here from its "Current
-  figures". Their original text is unchanged.
+- `spec/area-clock-pulse-power-decision.md` and
+  `spec/macro-interface-decision.md` point here.
 - A new bench, `sim/clk-pattern/`, its generated decks attested in
   `sim/testbenches.signoff.json`, and the stored single-corner probes of its
   decks (sections 2 to 5).
@@ -750,4 +743,4 @@ itself.
 - `views/liberty/sram_256x32__<corner>.lib` — the arcs and the
   `min_pulse_width` tables.
 - `spec/area-clock-pulse-power-decision.md`, `spec/macro-interface-decision.md`
-  — the records whose dated statements this one supersedes in reading.
+  — the recording requirement and the pin interface.

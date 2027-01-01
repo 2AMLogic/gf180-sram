@@ -97,6 +97,7 @@ from record_markdown import (  # noqa: E402
     PULSE_RECORD,
     PULSE_RECORD_LAYOUT,
     RecordError,
+    pulse_corner_rows,
     pulse_result_rows,
 )
 from pulse import CLK_HIGH_GRID, CLK_LOW_GRID, DUT_INCLUDE  # noqa: E402
@@ -196,15 +197,15 @@ def recorded_pairs(load: str) -> RecordedPairs:
     the record states no width on an axis (its `OPEN` / `>= <max grid>`
     sentinels), which is never presented as a minimum.
 
-    Each ratified corner must appear once, and every width must be a minimum
-    or one of those two sentinels. Otherwise raise `RecordError`."""
+    Each ratified corner must appear once (`record_markdown.pulse_corner_rows`,
+    the check the write bench reads the same table by, #2590), and every width
+    must be a minimum or one of those two sentinels. Otherwise raise
+    `RecordError`."""
     rel = PULSE_RECORDS[load]
     pairs: RecordedPairs = {}
-    for label, high, _hmap, low, _lmap in pulse_result_rows((ROOT / rel).read_text(), rel):
-        where = f"{rel}: {label}"
-        label = label.strip("`")
-        if label not in CORNER_KEY_BY_LABEL or label in pairs:
-            raise RecordError(f"{where}: not a ratified corner, or listed twice")
+    rows = pulse_result_rows((ROOT / rel).read_text(), rel)
+    for label, (corner_cell, high, _hmap, low, _lmap) in pulse_corner_rows(rows, rel, CORNER_KEY_BY_LABEL):
+        where = f"{rel}: {corner_cell}"
         widths = []
         for axis, cell, grid in (("high", high, CLK_HIGH_GRID), ("low", low, CLK_LOW_GRID)):
             m = PULSE_MIN.fullmatch(cell)
@@ -213,9 +214,6 @@ def recorded_pairs(load: str) -> RecordedPairs:
             elif cell not in (OPEN, f">= {max(grid):g} ns"):
                 raise RecordError(f"{where}: cannot read the {axis} width: {cell!r}")
         pairs[label] = (widths[0], widths[1]) if len(widths) == 2 else None
-    missing = sorted(CORNER_KEY_BY_LABEL.keys() - pairs.keys())
-    if missing:
-        raise RecordError(f"{rel}: no row for {', '.join(missing)}")
     return pairs
 
 

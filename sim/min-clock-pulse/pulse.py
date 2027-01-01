@@ -5,11 +5,7 @@
     pulse.py check-klt <klt-sim-report.json>          # grade ONE variant's report
     pulse.py grade-set <report.json> [...]            # fold variants -> per-corner minimum
 
-`spec/area-clock-pulse-power-decision.md` records "Minimum clock pulse" as
-"shortest `CLK` high/low width at which the macro still completes a correct
-read/write, per corner", status *not yet measured*. The only demonstrated
-operating point is `CLK` 10 ns high / 10 ns low (`sim/macro-smoke/records/
-20261018-082302-37ba562.md`), which is one passing point, not a minimum.
+Results, and how the Liberty views use them: `README.md` beside this file.
 
 `klt sim`'s corner axes are PVT only, so the swept axis lives outside the
 request: one generated body + request per grid point, the `sim/wordline-rc/`
@@ -18,12 +14,6 @@ resolution, deliberate):
 
     high: clk_high in {4, 6, 8, 10, 12, 14} ns at clk_low = 10 ns
     low:  clk_low  in {4, 6, 8, 10}         ns at clk_high = 10 ns
-
-The grid brackets ABOVE 10 ns on purpose: the internal control chain at
-`ss_125c_2.97v` already consumes 7.78 ns (write) / 8.68 ns (read) of the high
-phase (`sim/macro-smoke/records/20261018-082301-37ba562.md`), so a grid
-stopping at 10 ns would report "no passing width" at the slow corners without
-having bracketed them.
 
 The macro-smoke timing constants are NOT parameterised on pulse width, and
 three of them couple the stimulus schedule to `CLK_HIGH` in ways that would
