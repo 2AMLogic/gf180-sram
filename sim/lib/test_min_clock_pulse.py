@@ -20,7 +20,10 @@ refused by both entry points whatever the row order (DuplicateCornerRowTest),
 and the nine COMMITTED reports of the recorded sweep -- real evidence, read
 offline, not stubs -- still fold to the 27 minimum rows their record states
 (CommittedSweepReplayTest), each report file read exactly once per grade-set
-run (#1049).
+run (#1049). The record's rows are the ones its readers take, the first table
+under `Result` (`record_markdown.pulse_result_rows`, #2412): a row under any
+other heading is not compared, so it can neither stand in for a missing
+`Result` row nor vouch for a changed one.
 
 Run: python3 sim/lib/test_min_clock_pulse.py   (or via `npm run test`)
 """
@@ -46,6 +49,7 @@ import corner_matrix as cm  # noqa: E402
 import klt_bench  # noqa: E402
 import pulse  # noqa: E402
 import smoke  # noqa: E402
+from record_markdown import PULSE_HEAD, PULSE_RECORD, PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
 REPO = find_repo_root(Path(__file__))
@@ -773,40 +777,105 @@ class CommittedSweepReplayTest(unittest.TestCase):
     """The committed sweep still grades to its record (#839): rejecting a
     repeated corner_id must not reject, or move, the recorded evidence. The
     same grade-set run reads each of the nine report files exactly once
-    (#1049)."""
+    (#1049).
+
+    The record's side is its `Result` table as
+    `record_markdown.pulse_result_rows` returns it (#2412), the rows the
+    timing renderer and the Liberty generator read. Scanning the whole record
+    for lines of the table's shape counted a row under any heading: a record
+    whose `Result` table had lost a corner, or stated a shorter width than the
+    reports support, replayed clean while the row it should have held sat
+    elsewhere in the file. The sweep is graded once per class and every case
+    compares against that one run."""
 
     RECORD_ID = "20261115-010427-185a422"
     REPORT_NAME = "klt-sim-report.json"  # the two-phase collection's merged per-variant report
 
-    def test_committed_reports_replay_the_recorded_minimum_rows(self):
-        reports = sorted((REPO / "sim/min-clock-pulse/corners" / self.RECORD_ID).glob(f"*/{self.REPORT_NAME}"))
-        self.assertEqual(len(reports), 9)
+    @classmethod
+    def setUpClass(cls):
+        cls.reports = sorted((REPO / "sim/min-clock-pulse/corners" / cls.RECORD_ID).glob(f"*/{cls.REPORT_NAME}"))
         with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read:
-            code, out, err = captured(pulse.grade_set, reports)
-        self.assertEqual((code, err), (0, ""))
-        # nine `Path.read_text` calls, one per report, and nothing else read
-        # (#1049); the spy ends with the grading, so the record read below is
-        # outside the count
-        self.assertEqual(sorted(call.args[0] for call in read.call_args_list), reports)
-        replayed = {}
-        for line in out.splitlines():
+            cls.code, cls.out, cls.err = captured(pulse.grade_set, cls.reports)
+        # the spy ends with the grading, so the record read below is outside the count
+        cls.read_paths = sorted(call.args[0] for call in read.call_args_list)
+        cls.record = (REPO / "sim/min-clock-pulse/records" / f"{cls.RECORD_ID}.md").read_text()
+        # grade-set's MIN lines by corner, parsed on their own. Each label and
+        # map is wrapped in the backticks the record writes it in, so a record
+        # cell without them does not compare equal.
+        cls.replayed = {}
+        for line in cls.out.splitlines():
             if m := re.fullmatch(r"MIN: (\S+) high=(.+?) low=(.+?)\s+\[high (.+?) \| low (.+?)\]", line):
-                replayed[m.group(1)] = m.groups()[1:]
-        # the record's result table: corner | min high | high map | min low | low map
-        # (its "(grid floor)" annotation is the record's own, not grade-set's)
-        row = re.compile(
-            r"\| `([^`]+)` \| (.+?)(?: \(grid floor\))? \| `([^`]+)`"
-            r" \| (.+?)(?: \(grid floor\))? \| `([^`]+)` \|"
-        )
-        record = (REPO / "sim/min-clock-pulse/records" / f"{self.RECORD_ID}.md").read_text()
-        recorded = {}
-        for line in record.splitlines():
-            if m := row.fullmatch(line):
-                cid, high, high_map, low, low_map = m.groups()
-                recorded[cid] = (high, low, high_map, low_map)
+                cid, high, low, high_map, low_map = m.groups()
+                cls.replayed[f"`{cid}`"] = (high, low, f"`{high_map}`", f"`{low_map}`")
+
+    def recorded(self, record: str) -> dict:
+        """`record`'s `Result` rows by corner cell, each (min high, min low,
+        high map, low map). Only a width's trailing "(grid floor)" is removed:
+        the annotation is the record's own, not grade-set's. A corner stated
+        twice in the table fails here instead of collapsing to its last row."""
+        rows = pulse_result_rows(record, self.RECORD_ID)
+        floor = " (grid floor)"
+        out = {
+            cid: (high.removesuffix(floor), low.removesuffix(floor), high_map, low_map)
+            for cid, high, high_map, low, low_map in rows
+        }
+        self.assertEqual(len(out), len(rows), "the Result table states a corner twice")
+        return out
+
+    def result_row(self, label: str) -> str:
+        """The committed record's one line stating corner `label`."""
+        lines = [line for line in self.record.splitlines() if line.startswith(f"| `{label}` |")]
+        self.assertEqual(len(lines), 1, label)
+        return lines[0]
+
+    @staticmethod
+    def appendix(row: str) -> str:
+        """A closing section holding `row` in a table under the `Result`
+        table's own header."""
+        head = f"| {' | '.join(PULSE_HEAD)} |"
+        return f"\n### Appendix\n\n{head}\n|{'---|' * len(PULSE_HEAD)}\n{row}\n"
+
+    def test_committed_reports_replay_the_recorded_minimum_rows(self):
+        self.assertEqual(len(self.reports), 9)
+        self.assertEqual((self.code, self.err), (0, ""))
+        # nine `Path.read_text` calls, one per report, and nothing else read (#1049)
+        self.assertEqual(self.read_paths, self.reports)
+        recorded = self.recorded(self.record)
         self.assertEqual(len(recorded), 27)
-        self.assertEqual(replayed, recorded)
-        self.assertIn("RESULT: grade-set over 27 corners x 9 variants", out)
+        self.assertEqual(self.replayed, recorded)
+        self.assertIn("RESULT: grade-set over 27 corners x 9 variants", self.out)
+
+    def test_a_row_moved_to_an_appendix_is_missing_from_the_replay(self):
+        """One corner's row moved, unchanged, out of `Result`: the record
+        still holds 27 valid rows and the replay compares 26."""
+        cell = "`ff/3.300V/-40C`"
+        row = self.result_row(cell.strip("`"))
+        moved = self.record.replace(row + "\n", "") + self.appendix(row)
+        self.assertEqual(moved.count(row), 1)
+        recorded = self.recorded(moved)
+        self.assertEqual(len(recorded), 26)
+        self.assertEqual(recorded, {c: stated for c, stated in self.replayed.items() if c != cell})
+
+    def test_a_changed_row_is_not_vouched_for_by_its_original_in_an_appendix(self):
+        """A `Result` row restated to a shorter high width than the reports
+        support, its original kept under another heading: the replay compares
+        the changed row, the one the record's readers take."""
+        cell = "`ff/2.970V/-40C`"
+        row = self.result_row(cell.strip("`"))
+        supported, shorter = "| 6 ns | `4:F 6:P ", "| 4 ns (grid floor) | `4:P 6:P "
+        self.assertEqual(row.count(supported), 1)
+        changed = self.record.replace(row, row.replace(supported, shorter)) + self.appendix(row)
+        self.assertEqual(changed.count(row), 1)
+        recorded = self.recorded(changed)
+        self.assertEqual(len(recorded), 27)
+        self.assertEqual([c for c in recorded if recorded[c] != self.replayed[c]], [cell])
+        self.assertEqual(self.replayed[cell], ("6 ns", "4 ns", "`4:F 6:P 8:P 10:P 12:P 14:P`", "`4:P 6:P 8:P 10:P`"))
+        self.assertEqual(recorded[cell], ("4 ns", "4 ns", "`4:P 6:P 8:P 10:P 12:P 14:P`", "`4:P 6:P 8:P 10:P`"))
+
+    def test_a_corner_stated_twice_in_the_result_table_is_refused(self):
+        row = self.result_row("ff/2.970V/-40C")
+        with self.assertRaisesRegex(AssertionError, "the Result table states a corner twice"):
+            self.recorded(self.record.replace(row, f"{row}\n{row}"))
 
 
 class CommittedRefreshReplayTest(CommittedSweepReplayTest):
@@ -847,8 +916,6 @@ class LayoutLoadRecordTest(unittest.TestCase):
     and the part of the load that is not modelled."""
 
     def record(self) -> Path:
-        from record_markdown import PULSE_RECORD_LAYOUT
-
         path = REPO / PULSE_RECORD_LAYOUT
         self.assertTrue(path.is_file(), path)
         return path
@@ -863,8 +930,6 @@ class LayoutLoadRecordTest(unittest.TestCase):
                 self.assertEqual(snapshot.read_bytes(), deck.read_bytes(), "the snapshot is the deck as run")
 
     def test_result_table_reads_and_matches_the_stand_in_record(self):
-        from record_markdown import PULSE_RECORD, pulse_result_rows
-
         layout = pulse_result_rows(self.record().read_text(), "layout")
         standin = pulse_result_rows((REPO / PULSE_RECORD).read_text(), "stand-in")
         self.assertEqual(len(layout), 27)
