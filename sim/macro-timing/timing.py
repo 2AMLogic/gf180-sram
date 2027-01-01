@@ -1038,10 +1038,15 @@ def duplicate_note(n: int) -> str:
 DUPLICATE_KEY = "duplicate_rows"  # marks the stand-in for a corner a report carries repeatedly
 
 
-def duplicate_corner(n: int) -> dict:
-    """The record `merged` picks for a corner one report carries `n` times: no
-    copy may be graded, so it holds only the count and `ran` is false for it."""
-    return {DUPLICATE_KEY: n}
+def _selected_corner(rows: list[dict]) -> dict:
+    """Keep a measured row for grading. For an uncollected corner, retain only
+    the duplicate count or diagnostics so all-null measurements can be freed."""
+    if len(rows) > 1:
+        return {DUPLICATE_KEY: len(rows)}
+    row = rows[0]
+    if ran(row):
+        return row
+    return {key: row[key] for key in ("diagnostics", DUPLICATE_KEY) if key in row}
 
 
 def not_collected(corner) -> str:
@@ -1066,8 +1071,8 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     re-collected what the fleet lost -- grade as one table: a corner is read
     from the first report that has values for it, so a re-collected corner
     never duplicates its campaign row and a corner only the campaign carries
-    keeps its verdict. A corner no report has values for keeps the record of
-    the last report that carries one (the latest attempt's diagnostic).
+    keeps its verdict. A corner no report has values for keeps only the
+    diagnostic from the last report that carries it.
 
     Reports of one deck must declare the same netlist identity; a mismatch
     raises `ValueError` before any corner is selected, so `followup`,
@@ -1094,11 +1099,10 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
             rows = index.get(key)
             if not rows:
                 continue
-            c = duplicate_corner(len(rows)) if len(rows) > 1 else rows[0]
             prev = picked.get(cid)
             # Keep the latest attempt until a report supplies a value.
             if prev is None or not ran(prev[1]):
-                picked[cid] = (len(srcs) - 1, c)
+                picked[cid] = (len(srcs) - 1, _selected_corner(rows))
     return decks
 
 
