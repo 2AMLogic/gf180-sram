@@ -59,18 +59,24 @@ def expected():
     return expected_signals() + list(SUPPLY_USE)
 
 
+def ports_from_lines(lines, netlist):
+    """Read the macro's ports in declaration order, naming netlist on failure."""
+    lines = iter(lines)
+    for line in lines:
+        line = line.rstrip("\r\n")
+        if re.match(r"\.subckt\s+sram_256x32\s", line, re.I):
+            tokens = line.split()[2:]
+            for cont in lines:
+                if not cont.startswith("+"):
+                    break
+                tokens += cont[1:].split()
+            return tokens
+    raise SystemExit("no live .subckt sram_256x32 in " + str(netlist))
+
+
 def ports(netlist):
     with open(netlist, encoding="utf-8") as handle:
-        for line in handle:
-            line = line.rstrip("\r\n")
-            if re.match(r"\.subckt\s+sram_256x32\s", line, re.I):
-                tokens = line.split()[2:]
-                for cont in handle:
-                    if not cont.startswith("+"):
-                        break
-                    tokens += cont[1:].split()
-                return tokens
-    raise SystemExit("no live .subckt sram_256x32 in " + str(netlist))
+        return ports_from_lines(handle, netlist)
 
 
 # ANSI header with scalar ports or one literal packed range per declaration.

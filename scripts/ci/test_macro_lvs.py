@@ -236,13 +236,15 @@ class TestEmittedRequests(unittest.TestCase):
     def test_a_duplicate_replacing_a_port_is_refused_before_any_request(self):
         ports = macro_pins.expected()
         ports[ports.index("CEN")] = "CLK"                    # same length, one name twice
+        stub = ".subckt sram_256x32 " + " ".join(ports) + "\n"
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.object(sys, "argv", ["lvs_inputs.py", tmp]), \
-                    mock.patch.object(inputs, "subckt_ports", return_value=ports), \
+                    mock.patch.object(inputs, "stub_reference", return_value=(stub, 0)), \
                     redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), \
                     self.assertRaises(SystemExit) as ctx:
                 inputs.main()
             self.assertIn("109 ports differ from the macro's 109 labels", str(ctx.exception))
+            self.assertEqual(Path(tmp, inputs.STUB_SPICE).read_text(), stub)
             self.assertFalse(Path(tmp, inputs.REQUEST).exists())
 
 
