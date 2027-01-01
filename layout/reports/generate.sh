@@ -409,6 +409,19 @@ if [ "${1:-}" = "--native" ]; then
 fi
 }
 
+# --- the host LVS report step the bitcell and the array share (issue #2315) -
+#   run_host_lvs <scratch-tag> <top> <reference-repo-relpath> [flatten]
+# runs the host `klt lvs` over the already-extracted $WORK/<scratch-tag>.spice,
+# then commits $OUT/lvs-<scratch-tag>.json. The optional argument goes to
+# pre_extracted_lvs_request. Extraction stays with the caller.
+run_host_lvs() {
+  local tag="$1" top="$2" ref="$3" flatten="${4:-}"
+  pre_extracted_lvs_request "$WORK/$tag.spice" "$top" "$ref" "$flatten" > "$WORK/lvs-$tag-request.json"
+  klt lvs "$WORK/lvs-$tag-request.json" --format json > "$WORK/lvs-$tag-raw.json"
+  commit_report "$WORK/lvs-$tag-raw.json" "$OUT/lvs-$tag.json" \
+    --print 'status: {status} | mismatches: {mismatch_count}'
+}
+
 # --- 1-5. bitcell + array core, then ERC (issues #23, #124, #159) -----------
 run_erc() {
 hr "5. ERC: array supply + tie read vs erc-supply-spec.json (klt erc, T1 item 11)"
@@ -447,10 +460,7 @@ run_host_drc "$ARRAY_GDS" array drc-array status
 hr "3. Extract + LVS: bitcell vs $BITCELL_REF"
 klt extract --deck gf180mcu --format json "$BITCELL_GDS" -o "$WORK/bitcell.spice" > "$WORK/extract-bitcell-raw.json"
 commit_report "$WORK/extract-bitcell-raw.json" "$OUT/extract-bitcell.json"
-pre_extracted_lvs_request "$WORK/bitcell.spice" sram_bitcell_6t "$BITCELL_REF" > "$WORK/lvs-bitcell-request.json"
-klt lvs "$WORK/lvs-bitcell-request.json" --format json > "$WORK/lvs-bitcell-raw.json"
-commit_report "$WORK/lvs-bitcell-raw.json" "$OUT/lvs-bitcell.json" \
-  --print 'status: {status} | mismatches: {mismatch_count}'
+run_host_lvs bitcell sram_bitcell_6t "$BITCELL_REF"
 
 hr "4. Extract + LVS: full array vs $ARRAY_REF (flatten_reference -- klayout-tools#1085)"
 klt extract --deck gf180mcu --format json "$ARRAY_GDS" -o "$WORK/array.spice" > "$WORK/extract-array-full.json"
@@ -469,10 +479,7 @@ commit_compact_extract "$WORK/extract-array-full.json" "$OUT/extract-array.json"
 # path) -- the same "strip what shouldn't be committed" treatment this
 # script's own extract-array.json step already applies to the bulk
 # devices[]/nets[] arrays below.
-pre_extracted_lvs_request "$WORK/array.spice" sram_256x32_array "$ARRAY_REF" flatten > "$WORK/lvs-array-request.json"
-klt lvs "$WORK/lvs-array-request.json" --format json > "$WORK/lvs-array-raw.json"
-commit_report "$WORK/lvs-array-raw.json" "$OUT/lvs-array.json" \
-  --print 'status: {status} | mismatches: {mismatch_count}'
+run_host_lvs array sram_256x32_array "$ARRAY_REF" flatten
 
 run_erc
 
