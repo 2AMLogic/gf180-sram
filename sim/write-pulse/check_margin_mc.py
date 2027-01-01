@@ -294,7 +294,9 @@ def main():
                             for m in json.loads(json_report)["measurements"]}
             for point in draws["points"]:
                 point["negative_control_detected"] = verdicts.get(point["yield_measurement"])
-            (ready / "draws.json").write_text(json.dumps(draws, indent=2) + "\n")
+            with (ready / "draws.json").open("w") as handle:
+                json.dump(draws, handle, indent=2)
+                handle.write("\n")
             ready.rename(args.out)
     except (ValueError, OSError, KeyError, ImportError) as exc:
         ap.exit(1, f"{exc}\n")
