@@ -193,6 +193,26 @@ def absent_check(label: str, command: str) -> Check:
     return Check(label, [command], ABSENT, None)
 
 
+def cen_scene(*, read: bool) -> tuple[str, str, list[Check]]:
+    """Select the same GWEN mode in Tcl and both CEN coverage keys."""
+    mode, gwen, when = ("read", 1, "GWEN") if read else ("write", 0, "!GWEN")
+    analysis = f"set_case_analysis {gwen} GWEN"
+    checks = [
+        timing_check(f"CEN setup fall in {mode} mode", "CEN", "fall", "setup", when),
+        timing_check(f"CEN hold rise in {mode} mode", "CEN", "rise", "hold", when),
+    ]
+    if read:
+        # cen-read runs first and leaves CEN free for cen-write.
+        analysis = f"unset_case_analysis CEN; {analysis}"
+        checks.append(
+            absent_check(
+                "a rising CEN has no setup check",
+                constraint_report("setup", "CEN", "rise"),
+            )
+        )
+    return f"cen-{mode}", analysis, checks
+
+
 SCENES = [
     (
         "read",
@@ -280,28 +300,8 @@ SCENES = [
             ),
         ],
     ),
-    (
-        "cen-read",
-        "unset_case_analysis CEN; set_case_analysis 1 GWEN",
-        [
-            timing_check("CEN setup fall in read mode", "CEN", "fall", "setup", "GWEN"),
-            timing_check("CEN hold rise in read mode", "CEN", "rise", "hold", "GWEN"),
-            absent_check(
-                "a rising CEN has no setup check",
-                constraint_report("setup", "CEN", "rise"),
-            ),
-        ],
-    ),
-    (
-        "cen-write",
-        "set_case_analysis 0 GWEN",
-        [
-            timing_check(
-                "CEN setup fall in write mode", "CEN", "fall", "setup", "!GWEN"
-            ),
-            timing_check("CEN hold rise in write mode", "CEN", "rise", "hold", "!GWEN"),
-        ],
-    ),
+    cen_scene(read=True),
+    cen_scene(read=False),
 ]
 PATTERNS = {
     ARRIVAL: re.compile(r"^\s+([-\d.]+)\s+data arrival time", re.M),
