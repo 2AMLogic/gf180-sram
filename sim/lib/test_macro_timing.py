@@ -2187,10 +2187,25 @@ class FollowupTest(unittest.TestCase):
         # the re-collected corner is one row, never one per report
         self.assertEqual(sum(l.startswith(f"| `{ids[0]}` | complete |") for l in text.splitlines()), 1)
 
+    def test_merge_keeps_a_measured_zero_even_on_a_failed_row(self):
+        cid = mt.corner_ids()[0]
+        _, campaign = deck_stub("arc_wen", keep={cid})
+        _, follow = deck_stub("arc_wen", keep={cid})
+        row = campaign["corners"][0]
+        row.update(status="fail", measurements=[{"name": "q0_op4", "value": None}, {"name": "q1_op4", "value": 0}])
+        source, picked = mt.merged([campaign, follow])["arc_wen"][3][cid]
+        self.assertEqual(source, 0)
+        self.assertIs(picked, row)
+
     def test_a_still_uncollected_corner_keeps_the_latest_attempts_diagnostic(self):
         ids = mt.corner_ids()
         _, campaign = deck_stub("arc_wen", lost_ids={ids[0]}, code="lost_shard")
         _, follow = deck_stub("arc_wen", lost_ids={ids[0]}, code="batch_no_capacity", keep={ids[0]})
+        follow["corners"][0]["measurements"] = [{"name": "q0_op4", "value": None}]
+        original = copy.deepcopy(follow)
+        picked = mt.merged([campaign, follow])["arc_wen"][3]
+        self.assertEqual(picked[ids[0]], (1, {"diagnostics": [{"code": "batch_no_capacity"}]}))
+        self.assertEqual(follow, original)
         with tempfile.TemporaryDirectory() as td:
             text = mt.record_markdown(write_reps([campaign, follow], td))
         self.assertIn(f"| `{ids[0]}` | not collected (batch_no_capacity) |", text)
