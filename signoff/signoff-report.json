@@ -936,18 +936,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:f6c12e76a69a33df5b3af9b43a60e7de984286d58ede8a0b8d5d7036b86cf6a5",
+        "content_hash": "sha256:60ede0dfadd736a79a8dfe1406776dd0a987b14c7553ba4b1dd4c691d348b9ca",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": null,
-          "content_hash": "sha256:f6c12e76a69a33df5b3af9b43a60e7de984286d58ede8a0b8d5d7036b86cf6a5",
+          "content_hash": "sha256:60ede0dfadd736a79a8dfe1406776dd0a987b14c7553ba4b1dd4c691d348b9ca",
           "input_verified": true,
           "members": [
             {
               "path": "README.md",
-              "content_hash": "sha256:cd59fcfcc977a8d1a83eaafd430fc543e5452503e2c9bfac46f182777c21ac90",
+              "content_hash": "sha256:568774613dc4f09a38c996bf75ba0afc24730d62bbdde82d274afad2460f3428",
               "status": "verified"
             },
             {
