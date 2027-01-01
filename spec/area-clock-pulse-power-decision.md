@@ -7,6 +7,31 @@ policy — the operator's PR approval is the ratification act; see
 **Amends**: `spec/sram.md` § "Characterization" (additive — a new "Recorded
 quantities" subsection; no existing row changes)
 
+## Current figures
+
+Update this table when a figure changes. Last checked 2027-01-01. The sections
+after it are the original decision. Its table gives the status on 2026-10-29,
+so "not yet measured" there describes that date.
+
+| Quantity | Figure | Source |
+|---|---|---|
+| Bitcell area | 24.08 µm² (4.46 × 5.40 µm) | `layout/bitcell/sram_bitcell_6t.gds` at `c9faa825` |
+| Macro area | 0.4138 mm² (676.53 × 611.625 µm), periphery included | `layout/macro/sram_256x32.gds` at `70515821`, and `SIZE` in `views/sram_256x32.lef` |
+| Area per bit | 50.5 µm² | The macro area divided by 8,192 bits |
+| Minimum clock pulse | `CLK` high 4, 6 or 8 ns and low 4 or 6 ns, depending on the corner. Each holds with the other phase at 10 ns. Applied together at the layout-derived bit-line load, a corner's two minima fail at 9 of 27 corners | [`clock-pulse-bound-decision.md`](clock-pulse-bound-decision.md) gives the widths per corner and the pairs that pass together |
+| Energy per access | Write 166.1 to 288.7 pJ and read 159.1 to 282.7 pJ over the 27 corners. At `tt/3.300V/25C`, 214.2 and 212.9 pJ | [`20261222-033529-7051582`](../sim/access-power/records/20261222-033529-7051582.md) |
+| Leakage | **Not yet measured for the macro.** One bitcell draws 1.62 nA from `VDD` at the worst corner (`ff/3.630V/125C`) and 0.13 nA at `tt/3.300V/125C` | [`20261106-181600-e891f1c`](../sim/bitcell-leakage/records/20261106-181600-e891f1c.md) |
+
+**Energy** is simulated on the schematic with a reduced array and 20 fF on each
+bit line, for one data pattern. It includes charging 20 fF on each `Q` pin. It
+is not a power figure for the delivered macro.
+
+**Leakage** leaves out the periphery and the current a cell draws from its bit
+lines. At -40 °C, and at 25 °C for `tt` and `ss`, the result is the simulator's
+numerical floor (about 10 pA), not device leakage.
+
+The Liberty views carry neither energy nor leakage.
+
 ## Question
 
 `spec/sram.md` ratifies read SNM, hold SNM, write margin and access time across
@@ -95,25 +120,3 @@ itself.
   (`views/sram_256x32_array.lef` last changed at `2408c71`; `layout/bitcell/sram_bitcell_6t.gds` last changed at `c9faa82`, 2026-08-22; both unchanged through `68654da`, where the figures were read).
 - `spec/periphery-architecture.md` — the periphery absent from the LEF core.
 - `ratification/market-key/comps/sram.md` — foundry comparison rows.
-
-## Addendum 2026-12-24 — the minimum clock pulse is measured (issue #1006)
-
-The table above carries the minimum clock pulse as "not yet measured", as of
-its own date (`68654da`). `sim/min-clock-pulse` has measured it since, on the
-current netlist in `records/20261222-123251-f385d44c.md`, and
-`spec/clock-pulse-bound-decision.md` states which `CLK` widths that sweep
-showed, at its 20 fF bit-line stand-in only; none is a bound at the
-layout-derived load. The dated table is left as written. The row's form
-does not change: still recorded, no pass threshold, no Signoff criterion.
-
-## Addendum 2026-12-26 — the minimum clock pulse at the layout-derived load (issue #1010)
-
-The addendum above is superseded in reading on one point: the sweep has since
-been run at the layout-derived bit-line load too
-(`sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`), and no row of its table
-moved against the stand-in's. `spec/clock-pulse-bound-decision.md` now offers
-each phase's minimum as a bound alone, the other phase at 10 ns, at that load;
-the two applied together fail at 9 of 27 corners there
-(`sim/clk-pattern/records/20261226-022308-4771ff4c.md`) and are not a bound at those
-corners. Both addenda are left as written. The row's form still does not
-change: recorded, no pass threshold, no Signoff criterion.

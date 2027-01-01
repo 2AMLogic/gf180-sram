@@ -358,8 +358,8 @@ the `row_path` strip, `sram_ctrl`, `col_decode`, and the `precharge_slice` /
 
 This is the drawn bounding box of the assembled macro, nothing more: it is not a
 sign-off area number, and no floorplan, utilisation or routability claim follows
-from it. (`spec/area-clock-pulse-power-decision.md`'s "Macro area" row is left at
-`not yet measured` — that row needs a decision record, which this does not touch.)
+from it. `spec/area-clock-pulse-power-decision.md` records it with no pass
+threshold.
 
 **Side margins (issue #867).** Everything drawn sits `SIDE_MARGIN` = 3.6 um
 inside the left and right edges of that box; only the `VDD` / `VSS` straps

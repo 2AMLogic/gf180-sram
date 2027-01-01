@@ -842,10 +842,8 @@ Liberty; the same applies here. Read directly from the PDK's shipped
 Macro-level area comparison is not meaningful for the array core, for the
 same reason `layout/README.md` "Area" already gives for the bitcell/array:
 the foundry macro is periphery-dominated and the core has no periphery. The
-full macro's own area is now on record in its LEF (`SIZE`, 0.4138 mm²);
-`spec/area-clock-pulse-power-decision.md`'s "Macro area" row still reads
-"not yet measured" because it is a dated record -- updating it is a `spec/`
-change, not this directory's.
+full macro's own area is in its LEF (`SIZE`, 0.4138 mm²) and in
+`spec/area-clock-pulse-power-decision.md`.
 
 ## Reproducibility and hygiene
 

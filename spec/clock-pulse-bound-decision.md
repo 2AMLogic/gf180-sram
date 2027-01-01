@@ -13,8 +13,10 @@ measured under device mismatch, so it stays OPEN (section 3).
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
 names what is not shown. Additive: a References entry in `spec/sram.md`, an
-entry in `spec/README.md`, a dated addendum in each of the two records whose
-statements went stale, and the new bench's decks in the testbench attestation.
+entry in `spec/README.md`, dated addenda in `spec/macro-interface-decision.md`,
+a pointer from the "Current figures" of
+`spec/area-clock-pulse-power-decision.md`, and the new bench's decks in the
+testbench attestation.
 
 ## Question
 
@@ -565,14 +567,9 @@ would need runs that sweep both phases together until each corner fails.
 
 ## Relation to the stale statements
 
-- `spec/area-clock-pulse-power-decision.md` carries the minimum clock pulse
-  as "not yet measured", dated `68654da` (2026-10-29). That was true as of
-  its own date; `sim/min-clock-pulse` has measured it since, on the current
-  netlist in `records/20261222-123251-f385d44c.md` and at the layout-derived
-  load in `records/20261226-022307-4771ff4c.md`. Its dated table is left as written
-  and its addenda point here. The row stays *recorded, no pass threshold*:
-  this record states what was swept, it does not turn the row into a Signoff
-  criterion.
+- `spec/area-clock-pulse-power-decision.md` points here for the minimum clock
+  pulse. The row stays *recorded, no pass threshold*: this record states what
+  was swept, it does not turn the row into a Signoff criterion.
 - `spec/macro-interface-decision.md` says the Liberty view "cannot state
   [setup/hold] until a real sense path is simulated", written when the
   netlist had no sense path. The sense path exists, `sim/macro-timing` has
@@ -585,9 +582,9 @@ would need runs that sweep both phases together until each corner fails.
 
 - `spec/sram.md` gains a References entry for this record.
 - `spec/README.md` gains an entry.
-- `spec/area-clock-pulse-power-decision.md` and
-  `spec/macro-interface-decision.md` each gain a dated addendum pointing
-  here; their original text is unchanged.
+- `spec/macro-interface-decision.md` gains dated addenda pointing here, and
+  `spec/area-clock-pulse-power-decision.md` points here from its "Current
+  figures". Their original text is unchanged.
 - A new bench, `sim/clk-pattern/`, its generated decks attested in
   `sim/testbenches.signoff.json`, and the stored single-corner probes of its
   decks (sections 2 to 5).
