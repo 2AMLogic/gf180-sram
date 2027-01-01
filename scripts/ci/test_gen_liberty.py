@@ -72,6 +72,12 @@ rule that must catch it:
 * the checker reads the pulse record's ``Result`` table, the section the
   generator reads, and only under the pulse header: the same intact table
   under another heading supplies no citation (#731);
+* the checker reads a view's ``CLK`` pair at that view's own corner (#2626):
+  the two tables must cite one pulse row whose process, temperature and
+  supply are the corner's, so a pair graded FAIL there is refused although
+  the row of a corner where it passed holds the same cells, whichever table
+  cites it, and no shipped width may cite another corner's row; a supply a
+  record spells its own way is still read under that spelling;
 * the generator and the timing renderer take the pulse record's rows from
   one reader, ``sim/lib/record_markdown.py``: the table under another
   heading supplies none to either (#772), and the record's table headers and
@@ -995,6 +1001,192 @@ class ClkPairTest(Scratch):
             [stated + "12.00 ns high / 8.00 ns low, which no record shows passing together"],
         )
         self.assertIn("grades FAIL", checked("tt_25c_2.97v", "6.00", "4.00")[0])
+
+    def test_a_failing_pair_is_not_accepted_on_another_corner_s_row(self):
+        """The pair is read at the view's own corner (#2626). `tt_25c_2.97v`
+        fails 6 / 4 ns and `tt_25c_3.30v` passes it, and the two pulse rows
+        hold the same cells, so a citation moved to the 3.30 V row still
+        traces: the trace passes every case here and the pair check alone
+        refuses it, with the rise table moved, the fall table, or both. The
+        same holds end to end, on views that state the failing pair."""
+        out = self.gen()
+        report = coverage(out)
+        records = parsed_records()
+        pulse, pairs = records[1], cl.pair_record(PAIR)
+        cid, own, other = "tt_25c_2.97v", "tt/2.970V/25C", "tt/3.300V/25C"
+        self.assertEqual(pulse["Result"]["rows"][own][1:], pulse["Result"]["rows"][other][1:])
+        self.assertEqual(
+            [pairs.rows[own], pairs.rows[other]], [((6, 4), "FAIL"), ((6, 4), "PASS")]
+        )
+
+        def stating_6_4(report: dict, *moved: str) -> dict:
+            """`cid`'s entry in `report`, stating 6 / 4 ns with the `moved`
+            tables citing the 3.30 V row."""
+            entry = next(s for s in report["shipped"] if s["corner_id"] == cid)
+            for t in entry["tables"]:
+                if t["pin"] == "CLK":
+                    self.assertEqual(t["record_corner"], [own])
+                    t["values"] = ["6.00" if t["table"] == "rise_constraint" else "4.00"]
+                    t["pair"] = {"basis": "stated_pair", "high": "6.00", "low": "4.00"}
+                    if t["table"] in moved:
+                        t["record_corner"] = [other]
+            return entry
+
+        cases = {
+            (): f"{cid}: states the CLK pair 6.00 ns high / 4.00 ns low, which the pair record grades FAIL",
+            **{
+                moved: (
+                    f"{cid}: the CLK widths must both cite this corner's own pulse row, "
+                    f"but cite {high!r} (high) and {low!r} (low)"
+                )
+                for moved, high, low in (
+                    (("rise_constraint",), other, own),
+                    (("fall_constraint",), own, other),
+                    (("rise_constraint", "fall_constraint"), other, other),
+                )
+            },
+        }
+        lib = out / next(s["file"] for s in report["shipped"] if s["corner_id"] == cid)
+        text = lib.read_text()
+        stated = [
+            f'{table} (scalar) {{\n          values ("{width}");'
+            for table, width in (("rise_constraint", "8.00"), ("fall_constraint", "6.00"))
+        ]
+        clk = text.index("    pin (CLK)")
+        for table in stated:
+            self.assertEqual(text.count(table, clk), 1, table)
+        lib.write_text(
+            text[:clk]
+            + text[clk:]
+            .replace(stated[0], stated[0].replace("8.00", "6.00"))
+            .replace(stated[1], stated[1].replace("6.00", "4.00"))
+        )
+        self.assertEqual(view_pair(lib.read_text()), (6, 4))
+        for moved, refused in cases.items():
+            with self.subTest(moved=moved):
+                edited = copy.deepcopy(report)
+                entry = stating_6_4(edited, *moved)
+                self.assertEqual(cl.check_traced(entry, *records), [])
+                self.assertEqual(cl.check_pair(entry, pulse, pairs), [refused])
+                (out / gl.COVERAGE_REPORT).write_text(json.dumps(edited, indent=2) + "\n")
+                self.assertEqual(validate(out), ([refused], None))
+
+    def test_no_shipped_width_may_cite_another_corner(self):
+        """With the shipped widths kept and only the cited corner changed,
+        every one of the 27 x 26 x 3 substitutions -- each other corner's
+        row, cited by the rise table, the fall table or both -- is refused,
+        although the pulse record holds every row cited and many hold the
+        very cells the entry quotes, which the trace therefore passes
+        (#2626). An entry citing its own row in both tables is not."""
+        report = coverage(self.gen())
+        records = parsed_records()
+        pulse, pairs = records[1], cl.pair_record(PAIR)
+        label = {
+            s["corner_id"]: t["record_corner"][0]
+            for s in report["shipped"]
+            for t in s["tables"]
+            if t["pin"] == "CLK"
+        }
+        self.assertEqual(len(set(label.values())), 27)
+        substitutions, traced = 0, 0
+        for entry in report["shipped"]:
+            cid = entry["corner_id"]
+            own = label[cid]
+            clk = {t["table"]: t for t in entry["tables"] if t["pin"] == "CLK"}
+            self.assertEqual(cl.check_pair(entry, pulse, pairs), [])
+            for other in label.values():
+                if other == own:
+                    continue
+                for high, low in ((other, own), (own, other), (other, other)):
+                    cited = {
+                        "corner_id": cid,
+                        "tables": [
+                            {**clk["rise_constraint"], "record_corner": [high]},
+                            {**clk["fall_constraint"], "record_corner": [low]},
+                        ],
+                    }
+                    substitutions += 1
+                    traced += not cl.check_traced(cited, *records)
+                    self.assertEqual(
+                        cl.check_pair(cited, pulse, pairs),
+                        [
+                            f"{cid}: the CLK widths must both cite this corner's own pulse row, "
+                            f"but cite {high!r} (high) and {low!r} (low)"
+                        ],
+                    )
+        self.assertEqual(substitutions, 27 * 26 * 3)
+        # The trace cannot be what refuses them: it passes most.
+        self.assertGreater(traced, substitutions // 2)
+
+    def test_a_citation_names_its_corner_by_axes_and_is_read_by_its_own_label(self):
+        """A row label names a corner by its process and temperature as the
+        corner id writes them and by its supply as a number, so a record may
+        spell a supply its own way (`02.970V`): the generator joins such a
+        row to the matrix by millivolts (#585) and cites it as spelled, and
+        the checker looks both rows up under that spelling, passing when the
+        pulse and the pair record agree on it. A pair record that lacks the
+        row as cited, and a pulse record that does, keep their own
+        diagnostics (#2626)."""
+        cid, own, respelled = "tt_25c_2.97v", "tt/2.970V/25C", "tt/02.970V/25C"
+        for label, cited in (
+            (own, True),
+            (respelled, True),
+            ("tt/2.97V/25C", True),
+            ("tt/2.9701V/25C", False),
+            ("tt/3.300V/25C", False),
+            ("ss/2.970V/25C", False),
+            ("tt/2.970V/125C", False),
+            ("tt/2.970V/-25C", False),
+            ("tt/2.970V/025C", False),
+            ("tt/2.970V/25C ", False),
+            ("tt/2.9.70V/25C", False),
+            (cid, False),
+            ("zz/9.999V/0C", False),
+            ("", False),
+            (None, False),
+            (7, False),
+        ):
+            with self.subTest(label=label):
+                self.assertIs(cl.cites_corner(label, cid), cited)
+        self.assertTrue(cl.cites_corner("ff/3.630V/-40C", "ff_-40c_3.63v"))
+        for bad in ("zz", "tt_25c", "tt_25c_2.9.7v", None, 7):
+            with self.subTest(corner_id=bad):
+                self.assertFalse(cl.cites_corner(own, bad))
+
+        row = f"| `{own}` |"
+        pulse_as, pair_as = (
+            self.rewritten(record, [(row, f"| `{respelled}` |")]) for record in (PULSE, PAIR)
+        )
+        out = self.tmp / "respelled"
+        rc, said = cli(gl, "--out-dir", out, "--pulse-record", pulse_as, "--pair-record", pair_as)
+        self.assertEqual(rc, 0, said)
+        entry = next(s for s in coverage(out)["shipped"] if s["corner_id"] == cid)
+        self.assertEqual(
+            [t["record_corner"] for t in entry["tables"] if t["pin"] == "CLK"],
+            [[respelled], [respelled]],
+        )
+        self.assertEqual(view_pair((out / entry["file"]).read_text()), (8, 6))
+        errors, passed = validate(out)
+        self.assertEqual(errors, [])
+        self.assertIn("PASS: 27 Liberty views", passed)
+        # The committed pair record has the corner's row under its own label.
+        self.assertEqual(
+            validate(out, pair=PAIR),
+            ([f"{cid}: the CLK pair record has no row {respelled!r}"], None),
+        )
+        # The committed pulse record does too: the trace reports both
+        # citations, and the pair check adds nothing to them.
+        self.assertEqual(
+            validate(out, None, PULSE),
+            (
+                [
+                    f"{cid}: CLK {table} cites the pulse row {respelled!r}, "
+                    "which the pulse record does not have"
+                    for table in ("rise_constraint", "fall_constraint")
+                ],
+                None,
+            ),
+        )
 
     def test_a_pair_that_newly_fails_is_no_longer_written(self):
         """A superseding record that fails a corner's minima moves that view
