@@ -135,9 +135,13 @@ wordline crossing. The pulse width is then unknown, but an independently
 measured wrong word or failed baseline write still yields FAIL. A KLT error
 or an unexplained missing crossing leaves the corner OPEN.
 
-The KLT client and the worker build must both emit
-`model_library_closure`. Commit `f3c51ea0` does; release `v0.10.16` does not,
-and its reports are rejected.
+**Before submitting the nominal grid**, check that the fleet's `sim` image
+runs a PyPI release of klt **0.10.17 or later**. Verify that a batch report
+for this fixture passes the section and closure checks above. The worker
+must capture `model_library_closure` and the client must preserve it on the
+producing job. The outer `environment.model_library_closure` can be null.
+For a single variant, inspect the rows that `check-klt` prints. Missing
+variants leave rows OPEN (exit 2 unless a measured row fails).
 
 ```bash
 python3 sim/write-pulse/writemargin.py gen-klt
@@ -156,45 +160,44 @@ and 1.188 V from a fixture with a shared high-side resistor and an added
 far-cell load. `check-klt` rejects its reports against the current decks.
 Offline tests: `sim/lib/test_write_margin_delivered.py`.
 
-**What a fleet run returns today** (2027-01-01, probe store
-`manifests/artifacts/write-pulse-20270101-041613-226b5583-probe.summary.md`).
-`wrmargin_h04_l04` was submitted to the batch fleet from a crew worker with
-the submit profile and artifact broker. Job
-`klt-sim-4bed46ce2de2aa006552deb095cd` solved both of its corners (`status:
-pass`, engine exit 0, 322 s per unit), and `check-klt` still refused the
-report:
+**[Batch probe, 2027-01-01](../../manifests/artifacts/write-pulse-20270101-041613-226b5583-probe.summary.md).**
+Both corners of `wrmargin_h04_l04` solved (`status: pass`, engine exit 0,
+322 s per unit). The other seven variants did not run. `check-klt`
+refused the report at the section comparison.
 
 ```
 ERROR: tb_wrmargin_h04_l04.klt.spice: ff/3.300V/-40C: missing or mismatched
        process_sections, request selects ['ff']
 ```
 
-The fleet worker runs **klt 0.10.9**
-(`environment.remote.runner_klt_version`). That build emits neither
-`corners[].process_sections` / `corners[].process_section_lib_sha256` nor the
-runner model-library closure
-(`runner_model_library_closure_status: "unreported"`), and does not confirm
-that `options.ngspice_init` was applied; the client reports both omissions as
-the `batch_process_sections_unconfirmed` and `batch_ngspice_init_unverified`
-diagnostics. The checks that need those fields arrived with `76fb3dd6`
-(2026-12-30), after the superseded collection, so no fleet report has yet
-satisfied them. The newest published klayout-tools release is 0.10.15 and the
-batch image installs a release, so a pin bump alone does not fix it either.
-The remaining seven variants were cancelled unrun rather than spend shared
-Spot budget on reports the grader cannot accept. Tracked as
-`2AMLogic/2am#10621` (fleet image) and `2AMLogic/klayout-tools#12409` (no way
-to require the evidence before dispatch, and no release carries it). Until one
-of those closes, neither the nominal collection nor the mismatch campaign
-below can produce a gradeable row, and a local grid is not an alternative:
-host policy keeps multi-corner runs on the fleet.
+The worker reported `environment.remote.runner_klt_version` **0.10.9**.
+Both corners lacked `process_sections` and `process_section_lib_sha256`
+(`batch_process_sections_unconfirmed`). The job also reported
+`runner_model_library_closure_status: "unreported"`. These checks arrived
+with `76fb3dd6` (2026-12-30), after the historical run. The separate
+`batch_ngspice_init_unverified` warning concerns simulator acknowledgement.
+It can appear even when the worker records the pinned lines and matching
+digest required by the grader.
+
+The [`sim` image pin](https://github.com/2AMLogic/2am/blob/c4f72f1df03dc387db14d9a5a0f50998cd5ac88b/infra/aws/batch-image-pins.env#L39)
+was already **0.10.15**. Rebuilding at that pin would supply
+[both section fields](https://github.com/2AMLogic/klayout-tools/blob/v0.10.15/src/klayout_tools/sim_netlist_identity.py#L74-L88).
+Neither 0.10.15 nor tag `v0.10.16` reports the included model files.
+The [closure implementation](https://github.com/2AMLogic/klayout-tools/blob/v0.10.17/src/klayout_tools/sim_model_closure.py)
+first appeared in tag `v0.10.17`, which had yet to reach PyPI at probe time.
+
+Host policy keeps the grid on the fleet. Follow the
+[image rollout](https://github.com/2AMLogic/klayout-tools/issues/12319) and
+[worker evidence verification](https://github.com/2AMLogic/2am/issues/10621).
+The [proposed pre-dispatch check](https://github.com/2AMLogic/klayout-tools/issues/12406)
+would reject older workers before launch. Each producing job still has to
+report the expected `sm141064.spice` hash in `runner_model_library_closure`.
 
 ## Device mismatch under the delivered drive
 
 **Collection status.** All 54 corrected nominal margin rows are OPEN. The
-delivered-drive mismatch campaign has no collected draws, and has never been
-submitted: its default plan and its controls are generated from verified
-nominal reports, which the fleet cannot yet return (see "What a fleet run
-returns today" above). The earlier
+mismatch campaign has yet to be submitted because its default plan and
+controls require verified nominal reports. The earlier
 [54-row pulse record](records/20261230-050300-e6bbf31a.md) establishes
 readback and driver-input overlap at the two offered clocks.
 

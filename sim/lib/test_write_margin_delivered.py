@@ -101,8 +101,8 @@ def local_report(tag: str) -> dict:
     return {"netlist": {"path": deck}, "environment": env, "corners": corners}
 
 
-def batch_report(sharded: bool):
-    report = local_report("h06_l04")
+def batch_report(sharded: bool, *, tag="h06_l04"):
+    report = local_report(tag)
     env = report["environment"]
     env["backend"] = {"resolved": "batch"}
     groups = env.pop("model_library_closure")
@@ -671,6 +671,27 @@ class ReportRules(unittest.TestCase):
                 fold_report(report)
         env["model_library_closure"] = groups[:-1]
         with self.assertRaisesRegex(ValueError, "model_library_closure"):
+            fold_report(report)
+
+    def test_passing_batch_needs_both_corner_sections_and_runner_closure(self):
+        report, (job,) = batch_report(sharded=False, tag="h04_l04")
+        for corner in report["corners"]:
+            samples = passing_samples(4, 4, corner["supply_v"]["vvdd"])
+            corner.update(status="pass", engine_exit_code=0,
+                          measurements=[{"name": k, "value": v} for k, v in samples.items()])
+        # The batch client's outer closure can be null even with a complete job.
+        report["environment"]["model_library_closure"] = None
+        report["diagnostics"] = [{"code": "batch_ngspice_init_unverified", "severity": "warning"}]
+        result = fold_report(report)
+        for corner in report["corners"]:
+            self.assertEqual(result[corner["corner_id"], "liberty"]["status"], wm.PASS)
+
+        job["runner_model_library_closure"] = None
+        with self.assertRaisesRegex(ValueError, "runner_model_library_closure"):
+            fold_report(report)
+        for corner in report["corners"]:
+            del corner["process_sections"], corner["process_section_lib_sha256"]
+        with self.assertRaisesRegex(ValueError, "missing or mismatched process_sections"):
             fold_report(report)
 
     def test_batch_model_hashes_come_from_each_executing_worker(self):
