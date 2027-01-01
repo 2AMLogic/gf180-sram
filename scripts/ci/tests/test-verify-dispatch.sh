@@ -13,7 +13,7 @@
 # on stderr and exits 2 without invoking a tool.
 #
 # uv, uvx, python3, git and klt are replaced by stubs on PATH that append
-# "<tool> <argv>" to a call log. Two modes, as in test-generate-dispatch.sh:
+# "<tool> <argv>" to a call log. Two modes:
 #   fail-fast (exit 1) — the script runs under `set -e`, so the first
 #     stubbed call proves stage 1 was entered and stops the run before
 #     anything is written;
