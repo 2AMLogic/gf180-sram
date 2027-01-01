@@ -32,6 +32,11 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   bracket, the last crossing, the largest transition, the smallest width
   that passed -- must give the number in the file, and the row must be a
   clean PASS by this checker's own reading of it;
+* two ``CLK`` widths not recorded passing together, or graded FAIL, at the
+  view's own corner (issues #1104, #2626): both ``min_pulse_width`` tables
+  must cite one pulse row, that corner's own by its process, temperature and
+  supply, and the pair is read from the pulse and pair rows under that label
+  and no other corner's;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * a shipped corner that does not account for the two ``arc_d_zero`` tables
@@ -594,16 +599,51 @@ def pair_record(path: Path) -> Pairs:
     return Pairs(rows, totals == [(len(rows), len(rows) - failures, failures, 0)])
 
 
+_ROW_LABEL = re.compile(r"(?P<process>\w+)/(?P<vdd>\d+(?:\.\d+)?)V/(?P<temp>-?\d+)C")
+
+
+def cites_corner(label: object, cid: object) -> bool:
+    """Whether `label`, the first cell of a pulse or pair row
+    (``tt/2.970V/25C``), names the ``sim/`` corner `cid` (``tt_25c_2.97v``):
+    the process and the temperature as the id writes them, and the supply by
+    its number, since a record writes it to the millivolt and the id does
+    not. A label that is no ``<process>/<volts>V/<temp>C``, and a `cid` that
+    is no corner id, name no corner."""
+    m = _ROW_LABEL.fullmatch(label) if isinstance(label, str) else None
+    if m is None:
+        return False
+    try:
+        process, temp, vdd = corner_parts(cid)
+        same_supply = Decimal(m["vdd"]) == Decimal(vdd)
+    except (TypeError, CornerNameError, InvalidOperation):
+        return False
+    return same_supply and (m["process"], m["temp"]) == (process, temp)
+
+
 def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
     """The two ``CLK`` widths of one shipped corner were recorded passing
-    together and were not graded FAIL (issue #1104)."""
+    together and were not graded FAIL (issue #1104) at that corner (#2626).
+    The corner is the entry's own and is chosen nowhere else: both tables
+    must cite one row, and that row must name `corner_id`'s process,
+    temperature and supply. The label they cite is then the one the pulse row
+    and the pair row are read under, so a record that spells the corner its
+    own way (``tt/02.970V/25C``) is still read by its own spelling. Two
+    tables that cite two rows, or one row of another corner, are refused
+    here: each citation can trace to a row the pulse record does hold, so
+    :func:`check_traced` alone would pass them."""
     cid = entry["corner_id"]
     clk = {t["table"]: t for t in entry["tables"] if t["timing_type"] == "min_pulse_width"}
     if sorted(clk) != ["fall_constraint", "rise_constraint"]:
         return [f"{cid}: does not carry both CLK widths"]
     high, low = (Decimal(clk[t]["values"][0]) for t in ("rise_constraint", "fall_constraint"))
-    labels = {clk[t]["record_corner"][0] for t in clk}
-    label = labels.pop() if len(labels) == 1 else None
+    label, low_label = (
+        clk[t]["record_corner"][0] for t in ("rise_constraint", "fall_constraint")
+    )
+    if label != low_label or not cites_corner(label, cid):
+        return [
+            f"{cid}: the CLK widths must both cite this corner's own pulse row, "
+            f"but cite {label!r} (high) and {low_label!r} (low)"
+        ]
     row = pulse_row(pulse, label)
     if row is None:
         return []  # `check_traced` reports the missing pulse row
