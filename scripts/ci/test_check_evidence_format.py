@@ -837,13 +837,14 @@ class FilesTableCoverageTest(unittest.TestCase):
         # A non-receipt collects no header positions but still resolves its
         # rows; a receipt that gates nothing has an empty set, not None.
         table = "| File | What |\n|---|---|\n| `gone.log` | x |\n"
-        docs = [
-            cef.LoadedDoc("sim/x/README.md", f"## Files in `run/`\n\n{table}", None),
-            cef.LoadedDoc("sim/deck-parity/r.md", f"## Other\n\n{table}", None),
-        ]
         errors: list[str] = []
         warnings: list[str] = []
-        cef.check_receipt_files_tables(docs, set(), errors, warnings)
+        cef.check_receipt_files_tables(
+            "sim/x/README.md", f"## Files in `run/`\n\n{table}", set(), errors, warnings
+        )
+        cef.check_receipt_files_tables(
+            "sim/deck-parity/r.md", f"## Other\n\n{table}", set(), errors, warnings
+        )
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("sim/x/README.md", errors[0])
         self.assertEqual(len(warnings), 1, warnings)
@@ -856,9 +857,7 @@ class FilesTableCoverageTest(unittest.TestCase):
                       for p in (REPO / "sim" / "deck-parity").glob("*.md"))
         errors: list[str] = []
         warnings: list[str] = []
-        cef.check_receipt_files_tables(
-            cef.load_link_check_docs(tracked), tracked, errors, warnings
-        )
+        cef.check_markdown_docs(tracked, errors, warnings)
         self.assertEqual(warnings, [])
 
     def test_live_coverage_is_nonzero_and_consistent(self):
@@ -882,17 +881,15 @@ class MarkdownLinkLookupTest(unittest.TestCase):
             (root / "present.md").touch()
             (root / "alias.md").symlink_to("present.md")
             (root / "dangling.md").symlink_to("gone.md")
-            doc = cef.LoadedDoc(
-                "README.md",
+            text = (
                 "[direct](present.md) [alias](alias.md#section) "
-                "[normalized](missing/../present.md) [dangling](dangling.md)",
-                None,
+                "[normalized](missing/../present.md) [dangling](dangling.md)"
             )
             errors = []
             with mock.patch.object(cef, "REPO_ROOT", root), mock.patch.object(
                 Path, "resolve", autospec=True, side_effect=Path.resolve
             ) as resolve:
-                cef.check_markdown_links([doc], errors)
+                cef.check_markdown_links("README.md", text, errors)
 
             self.assertEqual(resolve.call_args_list, [
                 mock.call(root / "missing/../present.md"),
@@ -1065,21 +1062,26 @@ class SingleReadTest(ScratchRepoFixture):
         self.assertEqual(self.stderr.getvalue().splitlines(), expected)
         self.assertEqual(self.stdout.getvalue(), "")
 
-    def test_loader_hands_every_pass_the_same_text(self):
-        docs = cef.load_link_check_docs(set(self.tracked))
-        self.assertEqual(
-            [doc.path for doc in docs], sorted(cef.link_check_docs(set(self.tracked)))
-        )
-        by_path = {doc.path: doc for doc in docs}
-        self.assertEqual(by_path[self.RECEIPT].text, self.RECEIPT_TEXT)
-        self.assertIsNone(by_path[self.RECEIPT].read_error)
-        self.assertIsNone(by_path[self.UNREADABLE].text)
-        self.assertTrue(
-            by_path[self.UNREADABLE].read_error.startswith(
-                f"could not read {self.UNREADABLE}: "
-            ),
-            by_path[self.UNREADABLE].read_error,
-        )
+    def test_both_checks_use_the_same_text_before_the_next_read(self):
+        tracked = set(self.tracked)
+        checked = []
+        check_tables = cef.check_receipt_files_tables
+
+        def record_tables(doc, text, *args):
+            self.assertEqual(self.reads[-1], (self.tmp / doc).as_posix())
+            linked_doc, linked_text, _ = links.call_args.args
+            self.assertEqual(linked_doc, doc)
+            self.assertIs(linked_text, text)
+            self.assertEqual(text, self.texts[doc])
+            checked.append(doc)
+            return check_tables(doc, text, *args)
+
+        with mock.patch.object(
+            cef, "check_markdown_links", wraps=cef.check_markdown_links
+        ) as links, mock.patch.object(cef, "check_receipt_files_tables", record_tables):
+            cef.check_markdown_docs(tracked, [], [])
+        readable = cef.link_check_docs(tracked) - {self.UNREADABLE}
+        self.assertEqual(checked, sorted(readable))
 
 
 class SingleWalkTest(ScratchRepoFixture):

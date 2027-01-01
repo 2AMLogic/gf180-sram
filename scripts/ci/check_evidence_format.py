@@ -361,70 +361,30 @@ def link_check_docs(tracked: set[str]) -> set[str]:
     return doc_paths
 
 
-class LoadedDoc(NamedTuple):
-    """One document of the Markdown scope, read a single time (issue #672).
-
-    Exactly one of the two payload fields is set: ``text`` when the read
-    succeeded, ``read_error`` (the diagnostic) when it failed.
-    """
-
-    path: str  # repo-relative, as tracked
-    text: str | None
-    read_error: str | None
-
-
-def load_link_check_docs(tracked: set[str]) -> list[LoadedDoc]:
-    """Enumerate the Markdown scope once and read each document once.
-
-    Every check over these docs -- the link check, the "Files in"
-    inventory resolution and the ungated-table warning -- runs on the
-    texts returned here (issue #672), so one invocation validates links
-    and tables of the same revision of a receipt even when it is edited
-    during a local run, and a read failure is reported exactly once (by
-    :func:`check_markdown_links`; the receipt walk skips a document that
-    has no text). Sorted by path, the order the diagnostics come in.
-    """
-    docs: list[LoadedDoc] = []
-    for doc in sorted(link_check_docs(tracked)):
-        try:
-            text = (REPO_ROOT / doc).read_text(encoding="utf-8")
-        except OSError as exc:
-            docs.append(LoadedDoc(doc, None, f"could not read {doc}: {exc}"))
-        else:
-            docs.append(LoadedDoc(doc, text, None))
-    return docs
-
-
-def check_markdown_links(docs: Iterable[LoadedDoc], errors: list[str]) -> None:
-    """Report broken relative links -- and, as the one owner of the read
-    error, every document :func:`load_link_check_docs` could not read."""
-    for doc in docs:
-        if doc.read_error is not None:
-            errors.append(doc.read_error)
+def check_markdown_links(doc: str, text: str, errors: list[str]) -> None:
+    """Report broken relative links in one document."""
+    full = REPO_ROOT / doc
+    for match in LINK_RE.finditer(text):
+        target = match.group(1).strip()
+        if not target:
             continue
-
-        full = REPO_ROOT / doc.path
-        for match in LINK_RE.finditer(doc.text):
-            target = match.group(1).strip()
-            if not target:
-                continue
-            # Skip external links, mail links, and pure same-file anchors.
-            if target.startswith(("http://", "https://", "mailto:", "#")):
-                continue
-            # Strip an in-file anchor off a relative link, e.g. foo.md#bar.
-            target_path = target.split("#", 1)[0]
-            if not target_path:
-                continue
-            candidate = full.parent / target_path
-            if os.path.exists(candidate):
-                continue
-            # A missing component before ".." can still resolve to an existing file.
-            resolved = candidate.resolve()
-            if not resolved.exists():
-                errors.append(
-                    f"broken relative link in {doc.path}: target {target!r} "
-                    f"does not resolve to an existing file ({resolved})"
-                )
+        # Skip external links, mail links, and pure same-file anchors.
+        if target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        # Strip an in-file anchor off a relative link, e.g. foo.md#bar.
+        target_path = target.split("#", 1)[0]
+        if not target_path:
+            continue
+        candidate = full.parent / target_path
+        if os.path.exists(candidate):
+            continue
+        # A missing component before ".." can still resolve to an existing file.
+        resolved = candidate.resolve()
+        if not resolved.exists():
+            errors.append(
+                f"broken relative link in {doc}: target {target!r} "
+                f"does not resolve to an existing file ({resolved})"
+            )
 
 
 class FilesTableSection(NamedTuple):
@@ -579,46 +539,52 @@ def files_table_error(doc: str, token: str, pattern: str) -> str:
 
 
 def check_receipt_files_tables(
-    docs: Iterable[LoadedDoc],
+    doc: str,
+    text: str,
     tracked: set[str],
     errors: list[str],
     warnings: list[str],
 ) -> FilesTableCoverage:
-    """Walk every doc's "Files in" sections once (issue #702).
+    """Resolve one document's rows and use its consumed headers for warnings."""
+    gated_headers: set[int] | None = set() if is_receipt_doc(doc) else None
+    findings, coverage = resolve_files_tables(
+        walk_files_table_sections(text),
+        Path(doc).parent.as_posix(),
+        tracked,
+        header_lines=gated_headers,
+    )
+    for token, pattern in findings:
+        errors.append(files_table_error(doc, token, pattern))
+    if gated_headers is not None:
+        for heading, reason in ungated_receipt_headings(text, gated_headers):
+            warnings.append(ungated_files_table_warning(doc, heading, reason))
+    return coverage
 
-    Per document, one :func:`walk_files_table_sections` walk feeds both
-    table checks: its rows resolve against the tracked files (errors;
-    issue #356) and, for a receipt doc, its consumed header positions go
-    to the ungated-table scan (warnings; issue #372), which therefore
-    never re-walks the receipt. Returns the coverage the walk counted
-    (issue #372). Warnings land in their own list, so this loop's order
-    of diagnostics is the two separate loops' order: ``errors`` after the
-    link check's, ``warnings`` by document.
-    """
+
+def check_markdown_docs(
+    tracked: set[str], errors: list[str], warnings: list[str]
+) -> FilesTableCoverage:
+    """Run both checks on one document's text before reading the next."""
     tables = rows = rows_exempt = 0
-    for doc in docs:
-        if doc.text is None:
-            # Unreadable: already reported by check_markdown_links.
+    inventory_errors: list[str] = []
+    for doc in sorted(link_check_docs(tracked)):
+        try:
+            text = (REPO_ROOT / doc).read_text(encoding="utf-8")
+        except OSError as exc:
+            errors.append(f"could not read {doc}: {exc}")
             continue
-        base_dir = Path(doc.path).parent.as_posix()
-        gated_headers: set[int] | None = (
-            set() if is_receipt_doc(doc.path) else None
+
+        check_markdown_links(doc, text, errors)
+        coverage = check_receipt_files_tables(
+            doc, text, tracked, inventory_errors, warnings
         )
-        findings, coverage = resolve_files_tables(
-            walk_files_table_sections(doc.text),
-            base_dir,
-            tracked,
-            header_lines=gated_headers,
-        )
+        del text
         tables += coverage.tables
         rows += coverage.rows
         rows_exempt += coverage.rows_exempt
-        for token, pattern in findings:
-            errors.append(files_table_error(doc.path, token, pattern))
-        if gated_headers is not None:
-            for heading, reason in ungated_receipt_headings(doc.text, gated_headers):
-                warning = ungated_files_table_warning(doc.path, heading, reason)
-                warnings.append(warning)
+
+    # Report all link and read errors before the receipt inventory errors.
+    errors.extend(inventory_errors)
     return FilesTableCoverage(tables, rows, rows_exempt)
 
 
@@ -866,9 +832,7 @@ def main() -> int:
     # tests patch REPO_ROOT, and a default would bind the real one at import.
     baseline = read_raw_baseline(REPO_ROOT)
     check_raw_run_outputs(tracked, baseline, errors, root=REPO_ROOT)
-    docs = load_link_check_docs(tracked)
-    check_markdown_links(docs, errors)
-    coverage = check_receipt_files_tables(docs, tracked, errors, warnings)
+    coverage = check_markdown_docs(tracked, errors, warnings)
     check_testbench_attestation(tracked, errors)
     for spec in DERIVED_FILES:
         check_derived_fresh(tracked, errors, spec)
