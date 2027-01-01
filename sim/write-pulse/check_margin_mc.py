@@ -69,10 +69,28 @@ def population_record(draws, report_sha256):
     return {"report_sha256": report_sha256, "draws": draws, "counts": counts}
 
 
-def read_population(path, label, pair, tag, req, *, include_shas, overlay_text):
-    """Grade one returned population. `include_shas` is verify_netlist()'s per-invocation cache.
+def find_report(reports, stem):
+    """A `klt sim --batch-set` member's report, or the one collected `repo-script` output that holds the stem."""
+    direct = reports / stem / "report.json"
+    if direct.exists():
+        return direct
+    found = [path for path in reports.rglob(f"{stem}/report.json") if "files" in path.relative_to(reports).parts]
+    if len(found) > 1:
+        raise ValueError(f"{stem}: collected more than once: {', '.join(map(str, sorted(found)))}")
+    return found[0] if found else direct
 
-    `overlay_text` comes from the same read as that cache's observer digest."""
+
+def join_blocks(parts):
+    """One population from its independently seeded blocks. Block and sample index identify a draw."""
+    draws = [{"block": block, **draw} for block, part in enumerate(parts.values()) for draw in part["draws"]]
+    return population_record(draws, {stem: part["report_sha256"] for stem, part in parts.items()})
+
+
+def read_population(path, label, pair, tag, req, *, include_shas, overlay_text, digests=None):
+    """Grade one returned request. `include_shas` is verify_netlist()'s per-invocation cache.
+
+    `overlay_text` comes from the same read as that cache's observer digest.
+    `digests` is repo_script_job()'s cache of collected output digests."""
     expected = list(expected_samples(req, overlay_text))
     draws = [{**{k: v for k, v in sample.items() if k != "injected"},
               "status": wm.OPEN, "why": "not collected"} for sample in expected]
@@ -86,7 +104,7 @@ def read_population(path, label, pair, tag, req, *, include_shas, overlay_text):
         raise ValueError(f"{path}: expected {deck}")
     wp.verify_netlist(report, deck, include_shas, extra_includes=(wm.deck_name(tag), mc.OVERLAY, wm.ROW_DUT))
     env = report["environment"]
-    jobs = wm.verify_request(report, deck, req, batch_only=True)
+    jobs = wm.verify_request(report, deck, req, batch_only=True, producer=wm.repo_script_job(path, digests))
     spec = req["monte_carlo"]
     for key in ("seed", "n", "vary", "injected_scale"):
         if (env.get("monte_carlo") or {}).get(key) != spec[key]:
@@ -210,7 +228,10 @@ def check_campaign(plan, requests, nominal):
     elif selection not in ("explicit", "unrecorded"):
         raise ValueError(f"unknown campaign selection {selection!r}")
 
-    expected = {f"{mc.request_stem(label, clock, kind)}.json" for label, clock in points for kind in mc.KINDS}
+    block = plan.get("block")
+    expected = {f"{mc.request_stem(label, clock, kind, None if block is None else index)}.json"
+                for label, clock in points for kind in mc.KINDS
+                for index in range(len(mc.blocks(plan["counts"][kind], block)))}
     staged = {path.name for path in requests.glob("*.json")}
     if staged != expected:
         raise ValueError(f"staged requests differ from campaign: missing {sorted(expected - staged)}, "
@@ -226,22 +247,27 @@ def reduce_campaign(stage, reports, nominal_reports):
     cards = mc.devices()
     points, measurements = [], []
     include_shas = {}  # One digest per include across every population of this reduction.
+    digests = {}  # One digest per collected job output.
     overlay_text = None
+    block = plan.get("block")
     for label, clock in plan["points"]:
         row = nominal[label, clock]
         pair = row["pair"]
         anchor = summarize(row, nominal=True)
         populations = {}
+        tag = wp.variant_tag(*pair)
         for kind in mc.KINDS:
-            tag, req = mc.make_request(label, clock, pair, kind, plan["counts"][kind], plan["seed"],
-                                       plan["testbench_from_requests"], cards=cards)
-            stem = mc.request_stem(label, clock, kind)
-            if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
-                raise ValueError(f"{stem}: staged request differs from the campaign")
-            if overlay_text is None:
-                overlay_text = read_overlay(include_shas)
-            populations[kind] = read_population(reports / stem / "report.json", label, pair, tag, req,
-                                                include_shas=include_shas, overlay_text=overlay_text)
+            staged = mc.population_requests(label, clock, pair, kind, plan["counts"][kind], plan["seed"],
+                                            plan["testbench_from_requests"], block, cards=cards)
+            parts = {}
+            for stem, req in staged.items():
+                if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
+                    raise ValueError(f"{stem}: staged request differs from the campaign")
+                if overlay_text is None:
+                    overlay_text = read_overlay(include_shas)
+                parts[stem] = read_population(find_report(reports, stem), label, pair, tag, req,
+                                              include_shas=include_shas, overlay_text=overlay_text, digests=digests)
+            populations[kind] = join_blocks(parts) if block is not None else parts[stem]
 
         mm, nc = populations["mm"], populations["nc"]
         anchored = controls_match_nominal(populations["ctrl"]["draws"], anchor)
@@ -262,7 +288,7 @@ def reduce_campaign(stage, reports, nominal_reports):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("stage", type=Path)
-    ap.add_argument("reports", type=Path, help="batch-set output directory")
+    ap.add_argument("reports", type=Path, help="batch-set output directory, or collected repo-script groups")
     ap.add_argument("--nominal", nargs="+", type=Path, required=True, help="corrected nominal fleet reports")
     ap.add_argument("--out", type=Path, required=True, help="new output directory")
     ap.add_argument("--klt", default="klt", help="klt executable with the yield extra")

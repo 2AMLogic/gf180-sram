@@ -188,8 +188,11 @@ def population_requests(label, clock, pair, kind, count, seed, bench_dir, block,
             for index, size in enumerate(blocks(count, block))}
 
 
+JOB_BLOCKS = 2  # A job solves its blocks one after another: two rounds of the slowest clock fit the job limit.
+
+
 def shards(plan):
-    """One `fleet_mc.sh` argument list per fleet job. A job solves at most one block size of draws at one point."""
+    """One `fleet_mc.sh` argument list per fleet job: at most JOB_BLOCKS blocks and one block size of draws."""
     block = plan.get("block")
     if block is None:
         raise ValueError("stage with --block to split the populations across fleet jobs")
@@ -201,7 +204,7 @@ def shards(plan):
         bins = []  # first fit, largest first: the short last blocks and the controls share a job
         for size, name in sorted(parts, key=lambda part: -part[0]):
             for held in bins:
-                if held[0] + size <= block:
+                if held[0] + size <= block and len(held[1]) < JOB_BLOCKS:
                     held[0] += size
                     held[1].append(name)
                     break
