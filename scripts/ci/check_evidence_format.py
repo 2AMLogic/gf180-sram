@@ -95,25 +95,10 @@ RAW_BASELINE = "scripts/ci/raw-run-output-baseline.txt"
 RAW_BASELINE_LINE_RE = re.compile(r"^([0-9a-f]{64})  (\S.*)$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
-# Markdown/doc files to link-check. Kept to design-relevant docs (not the
-# Loom-managed .loom/ or .claude/ trees, which are out of this issue's scope).
-LINK_CHECK_GLOBS = [
-    "README.md",
-    "CLAUDE.md",
-    "AGENTS.md",
-    "WORK_PLAN.md",
-    "WORK_LOG.md",
-    "spec/**/*.md",
-    "design/**/*.md",
-    "sim/**/*.md",
-    "layout/**/*.md",
-    "views/**/*.md",
-    "measurements/**/*.md",
-    # The signoff README only (not the vendored upstream tiers doc inside
-    # signoff/, whose external cross-references are klayout-tools' to keep
-    # current, not this repo's CI to police).
-    "signoff/README.md",
-]
+# Markdown that Loom installs and rewrites on a resync: its three directories,
+# and the one document it ships outside them (.loom/install-metadata.json lists
+# it). A link in these is Loom's to keep current, not this repo's CI to police.
+LOOM_MANAGED = (".agents/", ".claude/", ".loom/", ".github/CONFIGURATION.md")
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 
@@ -354,11 +339,8 @@ def check_raw_run_outputs(
 
 
 def link_check_docs(tracked: set[str]) -> set[str]:
-    """Docs the markdown-link and receipt-table checks scan."""
-    doc_paths: set[str] = set()
-    for pattern in LINK_CHECK_GLOBS:
-        doc_paths.update(fnmatch.filter(tracked, pattern))
-    return doc_paths
+    """Docs the markdown-link and receipt-table checks scan: all of this repo's own."""
+    return {p for p in tracked if p.endswith(".md") and not p.startswith(LOOM_MANAGED)}
 
 
 def check_markdown_links(doc: str, text: str, errors: list[str]) -> None:

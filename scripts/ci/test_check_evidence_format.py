@@ -118,7 +118,7 @@ class ParseFilesTablesTest(unittest.TestCase):
 
     def test_non_receipt_heading_ignored(self):
         # .loom/README.md's "## Files in This Directory" must not parse
-        # (defense in depth; it is also outside LINK_CHECK_GLOBS).
+        # (defense in depth; it is also under LOOM_MANAGED).
         text = (
             "## Files in This Directory\n\n"
             "| File | What |\n|---|---|\n| `nope.json` | x |\n"
@@ -874,6 +874,26 @@ class FilesTableCoverageTest(unittest.TestCase):
         self.assertEqual(coverage.rows + coverage.rows_exempt, 10)
 
 
+class LinkCheckDocsTest(unittest.TestCase):
+    def test_every_document_loom_does_not_manage_is_checked(self):
+        own = {
+            "ROADMAP.md",
+            "spec/sram.md",
+            "sim/README.md",
+            "sim/pex/README.md",
+            "manifests/artifacts/run.summary.md",
+            ".github/PULL_REQUEST_TEMPLATE.md",
+        }
+        loom = {
+            ".agents/skills/loom-accelerate/SKILL.md",
+            ".claude/skills/repo/SKILL.md",
+            ".loom/README.md",
+            ".github/CONFIGURATION.md",
+        }
+        other = {"package.json", "sim/README.md.bak", ".loom/config.json"}
+        self.assertEqual(cef.link_check_docs(own | loom | other), own)
+
+
 class MarkdownLinkLookupTest(unittest.TestCase):
     def test_resolves_only_after_direct_lookup_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1164,10 +1184,12 @@ class SingleWalkTest(ScratchRepoFixture):
 
     def test_each_document_is_walked_once(self):
         self.run_gate(self.RECEIPT_TEXT)
-        # The Markdown scope: the root README, the signoff README (the one
-        # deliverable README a glob reaches) and the receipt.
+        # The Markdown scope: every document the fixture writes.
         scope = cef.link_check_docs(set(self.tracked))
-        self.assertEqual(scope, {"README.md", "signoff/README.md", self.RECEIPT})
+        self.assertEqual(
+            scope,
+            {"README.md", self.RECEIPT, *(f"{d}/README.md" for d in cef.DELIVERABLE_DIRS)},
+        )
         self.assertEqual(
             Counter(self.walks), Counter({self.texts[p]: 1 for p in scope})
         )
