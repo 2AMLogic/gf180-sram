@@ -132,7 +132,7 @@ class GenTest(unittest.TestCase):
                 mt, TB_DIR=root / "testbench", REQ_DIR=root / "requests", klt_request=renamed_request
             ):
                 body, request_path = mt.gen_all([dk.name])
-                followup = mt.followup_request(dk, mt.corner_ids()[:1], out)
+                followup = mt.followup_request(dk, klt_bench.matrix_keys()[:1], out)
 
             request = json.loads(request_path.read_text())
             self.assertEqual((request_path.parent / request["netlist"]).resolve(strict=True), body)
@@ -517,32 +517,64 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(g["arcs"], g["arcs_expected"] - 1)
         self.assertEqual(g["missing"], 1)
 
-    def test_clkq_incomplete_crossing_series_are_open(self):
+    def assert_incomplete_series_are_open(self, corner_of, grade, names, flaw, counts):
+        """Each series in `names` leaves its corner OPEN when it is absent,
+        truncated or one edge short of its times, at both loads. One report
+        per load gives every such case a corner of its own and leaves the
+        other corners clean. The report's exit code cannot say which corner
+        earned it, so each case is graded directly and matched to the
+        checker's line for its own corner, and each clean corner to its own
+        PASS. `flaw` names the grade's count of proven failures beside
+        `missing`, and `counts` is the line's text for a corner's `timed` and
+        `unmeasured` edges."""
+        cases = [(name, defect) for name in names for defect in ("absent", "truncated", "unpaired")]
+        ids_by_key = klt_bench.matrix_key_ids()
         for load_ff in (20, 100):
-            for name in ("clk_x", "q3_x"):
-                for defect in ("absent", "truncated", "unpaired"):
-                    with self.subTest(load_ff=load_ff, name=name, defect=defect):
-                        dk, rep = self.clkq_corner(load_ff=load_ff)
-                        corner = rep["corners"][0]
-                        corner["measurements"] = list(corner["measurements"])
-                        measurement = next(m for m in corner["measurements"] if m["name"] == name)
-                        if defect == "absent":
-                            corner["measurements"].remove(measurement)
-                        elif defect == "truncated":
-                            measurement["crossings"]["truncated"] = True
-                        else:
-                            measurement["crossings"]["edges"].pop()
-                        g = mt.grade_clkq(corner, dk)
-                        self.assertEqual(g["status"], "OPEN")
-                        self.assertEqual(g["missing"], 0)
-                        self.assertLess(g["arcs"], g["arcs_expected"])
-                        with redirect_stdout(io.StringIO()) as stdout:
-                            self.assertEqual(mt.check_klt(rep), 2)
-                        unmeasured = g["arcs_expected"] if name == "clk_x" else mt.CLKQ_READS
-                        if defect == "truncated":
-                            unmeasured = 32 if name == "clk_x" else 1
-                        self.assertEqual(g["unmeasured"], unmeasured)
-                        self.assertIn(f"glitch=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
+            dk, rep = corner_of(load_ff=load_ff)
+            for corner, (name, defect) in zip(rep["corners"], cases):
+                measurement = next(m for m in corner["measurements"] if m["name"] == name)
+                if defect == "absent":
+                    corner["measurements"].remove(measurement)
+                elif defect == "truncated":
+                    measurement["crossings"]["truncated"] = True
+                else:
+                    measurement["crossings"]["edges"].pop()
+            with redirect_stdout(io.StringIO()) as stdout:
+                code = mt.check_klt(rep)
+            with self.subTest(load_ff=load_ff):
+                self.assertEqual(code, 2)
+            lines = stdout.getvalue().splitlines()
+            for i, corner in enumerate(rep["corners"]):
+                cid = ids_by_key[klt_bench.corner_key(corner)]
+                own = [line for line in lines if line.startswith(f"RESULT: {cid} {dk.name} ")]
+                if i >= len(cases):
+                    with self.subTest(load_ff=load_ff, corner=cid):
+                        self.assertEqual(len(own), 1, own)
+                        self.assertTrue(own[0].startswith(f"RESULT: {cid} {dk.name} PASS ("), own)
+                    continue
+                name, defect = cases[i]
+                with self.subTest(load_ff=load_ff, name=name, defect=defect):
+                    # CLK bounds every edge and a Q series its own bit's five;
+                    # a truncated series still covers all but the final read.
+                    whole, final = (160, 32) if name == "clk_x" else (5, 1)
+                    unmeasured = final if defect == "truncated" else whole
+                    g = grade(corner, dk)
+                    self.assertEqual(g["status"], "OPEN")
+                    self.assertEqual((g[flaw], g["missing"]), (0, 0))
+                    self.assertLess(g["arcs"], g["arcs_expected"])
+                    self.assertEqual(g["unmeasured"], unmeasured)
+                    line = f"RESULT: {cid} {dk.name} OPEN ({counts.format(timed=160 - unmeasured, unmeasured=unmeasured)}"
+                    self.assertEqual(len(own), 1, own)
+                    self.assertTrue(own[0].startswith(line), (own, line))
+
+    def test_clkq_incomplete_crossing_series_are_open(self):
+        self.assert_incomplete_series_are_open(
+            self.clkq_corner,
+            mt.grade_clkq,
+            ("clk_x", "q3_x"),
+            "glitch",
+            "arcs={timed}/160 multi_crossing=0 glitch=0 missing=0 unmeasured={unmeasured} words_bad=0",
+        )
 
     def test_clkq_late_glitches_fail_even_with_incomplete_evidence(self):
         for load_ff in (20, 100):
@@ -682,12 +714,9 @@ class GradeTest(unittest.TestCase):
                     self.assertEqual((g["status"], g["arcs"], g["glitch"], g["missing"]), ("OPEN", timed, 0, 0))
                     self.assertEqual(g["unmeasured"], g["arcs_expected"] - timed)
                     self.assertIn(f"invalid crossing levels: {name} level", g["note"])
-                    with tempfile.TemporaryDirectory() as td:
-                        report = Path(td) / "report.json"
-                        report.write_text(json.dumps(rep))
-                        with redirect_stdout(io.StringIO()) as stdout:
-                            self.assertEqual(mt.check_klt(report), 2)
-                        rows = mt.record_markdown([report])
+                    with redirect_stdout(io.StringIO()) as stdout:
+                        self.assertEqual(mt.check_klt(rep), 2)
+                    rows = mt.record_markdown([rep])
                     self.assertIn(
                         f"RESULT: {cid} clkq_c{load_ff} OPEN (arcs={timed}/160 multi_crossing=0 glitch=0 missing=0"
                         f" unmeasured={160 - timed} words_bad=0",
@@ -797,12 +826,9 @@ class GradeTest(unittest.TestCase):
                         del series["level"]
                     else:
                         series["level"] = fraction * corner["supply_v"]["vvdd"]
-                    with tempfile.TemporaryDirectory() as td:
-                        report = Path(td) / "report.json"
-                        report.write_text(json.dumps(rep))
-                        with redirect_stdout(io.StringIO()) as stdout:
-                            self.assertEqual(mt.check_klt(report), 2)
-                        rows = mt.record_markdown([report])
+                    with redirect_stdout(io.StringIO()) as stdout:
+                        self.assertEqual(mt.check_klt(rep), 2)
+                    rows = mt.record_markdown([rep])
                     paired = 0 if name == "clk_x" else 155
                     self.assertIn(f"RESULT: {cid} {dk.name} OPEN (paired={paired}/160", stdout.getvalue())
                     self.assertIn(f"invalid crossing levels: {name} level", stdout.getvalue())
@@ -904,31 +930,13 @@ class GradeTest(unittest.TestCase):
                     self.assertIn("90%rise@", stdout.getvalue())
 
     def test_slew_incomplete_crossing_series_are_open(self):
-        for load_ff in (20, 100):
-            for name in ("clk_x", "q3_x10", "q3_x", "q3_x90"):
-                for defect in ("absent", "truncated", "unpaired"):
-                    with self.subTest(load_ff=load_ff, name=name, defect=defect):
-                        dk, rep = self.slew_corner(load_ff=load_ff)
-                        corner = rep["corners"][0]
-                        corner["measurements"] = list(corner["measurements"])
-                        measurement = next(m for m in corner["measurements"] if m["name"] == name)
-                        if defect == "absent":
-                            corner["measurements"].remove(measurement)
-                        elif defect == "truncated":
-                            measurement["crossings"]["truncated"] = True
-                        else:
-                            measurement["crossings"]["edges"].pop()
-                        g = mt.grade_slew(corner, dk)
-                        self.assertEqual(g["status"], "OPEN")
-                        self.assertEqual((g["ambiguous"], g["missing"]), (0, 0))
-                        self.assertLess(g["arcs"], g["arcs_expected"])
-                        with redirect_stdout(io.StringIO()) as stdout:
-                            self.assertEqual(mt.check_klt(rep), 2)
-                        unmeasured = 160 if name == "clk_x" else 5
-                        if defect == "truncated":
-                            unmeasured = 32 if name == "clk_x" else 1
-                        self.assertEqual(g["unmeasured"], unmeasured)
-                        self.assertIn(f"paired={160 - unmeasured}/160 ambiguous=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
+        self.assert_incomplete_series_are_open(
+            self.slew_corner,
+            mt.grade_slew,
+            ("clk_x", "q3_x10", "q3_x", "q3_x90"),
+            "ambiguous",
+            "paired={timed}/160 ambiguous=0 missing=0 unmeasured={unmeasured} words_bad=0",
+        )
 
     def test_slew_final_read_ends_at_the_request_stop(self):
         """#1086: the transition grader reads its crossings through the delay
@@ -1088,7 +1096,7 @@ class GradeTest(unittest.TestCase):
                     _, rep = corner_of(dk=deck, first_timed=first)
                     rep["corners"][0] = lost(rep["corners"][0])
                     with patch.dict(mt.DECKS, {deck.name: lambda: deck}):
-                        rows = [line for line in self.record_text(rep).splitlines() if line.startswith("| `") and line.endswith(" |")]
+                        rows = [line for line in mt.record_markdown([rep]).splitlines() if line.startswith("| `") and line.endswith(" |")]
                     cid = mt.corner_ids()[0]
                     (open_row,) = [line for line in rows if line.startswith(f"| `{cid}` | not collected (lost_shard) | ")]
                     self.assertIn(" | 0/160 | ", open_row)
@@ -1105,10 +1113,7 @@ class GradeTest(unittest.TestCase):
 
     def test_slew_record_holds_the_transition_tables_and_nothing_of_the_arcs(self):
         dk, rep = self.slew_corner()
-        with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "r.json"
-            p.write_text(json.dumps(rep))
-            text = mt.record_markdown([p])
+        text = mt.record_markdown([rep])
         self.assertIn(f"#### `{dk.name}` -- Q load 20 fF per bit", text)
         self.assertIn("| " + " | ".join(mt.SLEW_HEAD) + " |", text)
         self.assertIn("| `tt_25c_3.30v` | PASS (bad=0, undefined=0, unmeasured=0) | 0.500..0.500 | 0.800..0.800 | 4.000..4.000 | 4.500..4.500 | 160/160 | 0 | 0 | 0 | PASS |", text)
@@ -1124,7 +1129,7 @@ class GradeTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as stdout:
             self.assertEqual(mt.check_klt(rep), 2)
         self.assertIn(f"RESULT: {cid} clkq_slew_c20 OPEN (duplicate corner in report, 2 rows)", stdout.getvalue())
-        text = self.record_text(rep)
+        text = mt.record_markdown([rep])
         why = f"| `{cid}` | duplicate corner in report, 2 rows |"
         rows = [ln for ln in text.splitlines() if ln.startswith(why)]
         self.assertEqual(rows, [f"{why} n/a | n/a | n/a | n/a | 0/160 | 0 | n/a | n/a | OPEN |"])
@@ -1140,7 +1145,7 @@ class GradeTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as stdout:
             self.assertEqual(mt.check_klt(rep), 2)
         self.assertIn(f"RESULT: {ids[5]} clkq_slew_c20 OPEN (not collected (lost_shard))", stdout.getvalue())
-        text = self.record_text(rep)
+        text = mt.record_markdown([rep])
         self.assertIn(f"| `{ids[5]}` | not collected (lost_shard) | n/a | n/a | n/a | n/a | 0/160 | 0 | n/a | n/a | OPEN |", text)
 
     def test_slew_followup_keeps_every_level_of_the_series(self):
@@ -1150,9 +1155,8 @@ class GradeTest(unittest.TestCase):
         for i, c in enumerate(rep["corners"]):
             if by_key[klt_bench.corner_key(c)] in ids[:2]:
                 rep["corners"][i] = lost(c)
-        with tempfile.TemporaryDirectory() as td:
-            _, _, _, picked = mt.merged(write_reps([rep], td))[dk.name]
-            req = mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR)
+        missing = mt.merged([rep], missing_only=True)[dk.name][3]
+        req = mt.followup_request(dk, missing, mt.FOLLOWUP_DIR)
         self.assertEqual(len(req["corners"]["units"]), 2)
         want = mt.klt_request(dk)
         self.assertEqual([m for m in req["measurements"] if "crossings" in m], [m for m in want["measurements"] if "crossings" in m])
@@ -1269,9 +1273,7 @@ class GradeTest(unittest.TestCase):
         row and no other family's, titles its table by the captured level,
         and leaves the reused CLK width table out when asked to."""
         _, rep = deck_stub("arc_d_zero")
-        with tempfile.TemporaryDirectory() as td:
-            paths = write_reps([rep], td)
-            text, bare = mt.record_markdown(paths), mt.record_markdown(paths, pulse_widths=False)
+        text, bare = mt.record_markdown([rep]), mt.record_markdown([rep], pulse_widths=False)
         self.assertIn("| Corner | sweep | D (write, capturing 0): T_su | D (write, capturing 0): T_h |", text)
         self.assertIn("| `arc_d_zero` | D (write, capturing 0) | setup | 0 of 27 complete | n/a | n/a | 27 |", text)
         rows = [l for l in text.splitlines() if l.startswith("| `") and "Exercised" not in l and "grid offset" in l]
@@ -1315,8 +1317,8 @@ class GradeTest(unittest.TestCase):
     REFRESH_SLEW = "20261222-143706-d6f81402"
     REFRESH_D_ZERO = "20261222-123920-f385d44c"
 
-    def refresh_report(self, deck: str, rid: str) -> tuple[dict, str]:
-        """The committed fleet report of `deck` in campaign `self.REFRESH`,
+    def refresh_report(self, deck: str, rid: str) -> Path:
+        """Path to the committed fleet report of `deck` in campaign `self.REFRESH`,
         checked to have run the body frozen as record `rid`'s netlist snapshot
         over the committed DUT copy, and to grade PASS at all 27 corners."""
         camp = REPO / f"sim/macro-timing/corners/{self.REFRESH}"
@@ -1329,8 +1331,8 @@ class GradeTest(unittest.TestCase):
         dut = (REPO / "sim/macro-smoke/testbench/sram_256x32.noarray.spice").read_bytes()
         self.assertEqual(closure["sram_256x32.noarray.spice"], hashlib.sha256(dut).hexdigest())
         self.assertEqual(closure[f"tb_macro_timing_{deck}.klt.spice"], rep["environment"]["netlist_sha256"])
-        self.assertEqual(mt.check_klt([str(report)]), 0, deck)
-        return rep, str(report)
+        self.assertEqual(mt.check_klt(rep), 0, deck)
+        return report
 
     def test_committed_refresh_records_are_their_reports_own_rendering(self):
         """The #939 re-collection on the committed netlist (#869's `wl_en`-gated
@@ -1342,19 +1344,19 @@ class GradeTest(unittest.TestCase):
         frozen as its netlist snapshot over the committed DUT copy; and every
         corner of every deck grades PASS."""
         decks = [d for d in mt.DECKS if not (d.startswith("clkq_slew") or d == "arc_d_zero")]
-        reports = [self.refresh_report(d, self.REFRESH)[1] for d in decks]
+        reports = [self.refresh_report(d, self.REFRESH) for d in decks]
         rendered = mt.record_markdown(reports).replace(f"{REPO}/", "")
         self.assertNotIn(str(REPO), rendered)
         committed = (REPO / f"sim/macro-timing/records/{self.REFRESH}.md").read_text()
         self.assertIn("\n### Result\n\n" + rendered.rstrip("\n") + "\n\n### Collection note\n", committed)
         self.assertTrue(all(line in committed for line in mt.pulse_width_table()))
         self.assertNotIn("| not collected |", rendered)
-        slews = [self.refresh_report(d, self.REFRESH_SLEW)[1] for d in ("clkq_slew_c20", "clkq_slew_c100")]
+        slews = [self.refresh_report(d, self.REFRESH_SLEW) for d in ("clkq_slew_c20", "clkq_slew_c100")]
         rendered_slew = mt.record_markdown(slews).replace(f"{REPO}/", "")
         self.assertNotIn("External `CLK`", rendered_slew)
         committed = (REPO / f"sim/macro-timing/records/{self.REFRESH_SLEW}.md").read_text()
         self.assertIn("\n### Result\n\n" + rendered_slew.rstrip("\n") + "\n\n### Collection note\n", committed)
-        _, report = self.refresh_report("arc_d_zero", self.REFRESH_D_ZERO)
+        report = self.refresh_report("arc_d_zero", self.REFRESH_D_ZERO)
         bare = mt.record_markdown([report], pulse_widths=False).replace(f"{REPO}/", "")
         self.assertNotIn(str(REPO), bare)
         self.assertNotIn("External `CLK`", bare)
@@ -1620,13 +1622,7 @@ class GradeTest(unittest.TestCase):
         b = deck_report("arc_cen_r", {ids[1]})
 
         def rows(order):
-            with tempfile.TemporaryDirectory() as td:
-                paths = []
-                for i, rep in enumerate(order):
-                    p = Path(td) / f"r{i}.json"
-                    p.write_text(json.dumps(rep))
-                    paths.append(p)
-                text = mt.record_markdown(paths)
+            text = mt.record_markdown(order)
             out = {}
             cur = None
             for line in text.splitlines():
@@ -1652,7 +1648,7 @@ class GradeTest(unittest.TestCase):
         ):
             dk.trial("CEN", mode, kind, cycle=0, result=0, off=off)
         with patch.dict(mt.DECKS, {dk.name: lambda: dk}):
-            lines = self.record_text(stub_report(dk)).splitlines()
+            lines = mt.record_markdown([stub_report(dk)]).splitlines()
 
         envelope = [line for line in lines if line.startswith("| `arc_mixed` | CEN")]
         self.assertEqual(envelope, [
@@ -1664,10 +1660,7 @@ class GradeTest(unittest.TestCase):
 
     def test_record_tables_name_every_corner_and_sweep(self):
         dk, rep = self.clkq_corner()
-        with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "r.json"
-            p.write_text(json.dumps(rep))
-            text = mt.record_markdown([p])
+        text = mt.record_markdown([rep])
         self.assertIn("CLK-to-Q rise (ns)", text)
         self.assertIn("`tt_25c_3.30v`", text)
         self.assertIn("| 4.000..4.000 | 4.500..4.500 | 160/160 | 0 | 0 | 0 |", text)
@@ -1680,13 +1673,6 @@ class GradeTest(unittest.TestCase):
         empty["measurements"] = []
         rep["corners"][i : i + 1] = [empty, full] if complete_last else [full, empty]
         return rep
-
-    def record_text(self, rep) -> str:
-        with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "r.json"
-            p.write_text(json.dumps(rep))
-            # The Sources table names the report file; a temp path is not content.
-            return re.sub(r"`[^`]*/r\.json`", "`r.json`", mt.record_markdown([p]))
 
     def test_clkq_duplicate_corner_is_open_whichever_copy_is_last(self):
         """#582: a corner the report carries twice is ambiguous. Neither copy
@@ -1705,7 +1691,7 @@ class GradeTest(unittest.TestCase):
                     self.assertEqual(mt.check_klt(rep), 2)
                 lines = [ln for ln in stdout.getvalue().splitlines() if ln.startswith(f"RESULT: {cid} ")]
                 self.assertEqual(lines, [f"RESULT: {cid} clkq_c20 OPEN (duplicate corner in report, 2 rows)"])
-                texts.append(self.record_text(rep))
+                texts.append(mt.record_markdown([rep]))
         self.assertEqual(texts[0], texts[1])
         why = f"| `{cid}` | duplicate corner in report, 2 rows |"
         rows = [ln for ln in texts[0].splitlines() if ln.startswith(why)]
@@ -1723,7 +1709,7 @@ class GradeTest(unittest.TestCase):
             self.assertEqual(mt.check_klt(rep), 2)
         lines = [ln for ln in stdout.getvalue().splitlines() if ln.startswith(f"RESULT: {cid} ")]
         self.assertEqual(lines, [f"RESULT: {cid} arc_a_r OPEN (duplicate corner in report, 2 rows)"])
-        text = self.record_text(rep)
+        text = mt.record_markdown([rep])
         why = f"| `{cid}` | duplicate corner in report, 2 rows |"
         rows = [ln for ln in text.splitlines() if ln.startswith(why)]
         self.assertEqual(len(rows), 1)
@@ -1737,12 +1723,9 @@ class GradeTest(unittest.TestCase):
         cid = mt.corner_ids()[0]
         _, rep = self.clkq_corner()
         rep["corners"][0:1] = [copy.deepcopy(rep["corners"][0]) for _ in range(3)]
-        with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "r.json"
-            p.write_text(json.dumps(rep))
-            picked = mt.merged([p])["clkq_c20"][3]
+        picked = mt.merged([rep])["clkq_c20"][3]
         self.assertEqual(picked[cid], (0, {mt.DUPLICATE_KEY: 3}))
-        self.assertIn(cid, mt.uncollected(picked))
+        self.assertIn(cid, mt.merged([rep], missing_only=True)["clkq_c20"][3].values())
 
     def test_checker_and_record_use_the_collected_corners_deck_grade(self):
         cid = mt.corner_ids()[0]
@@ -1761,7 +1744,7 @@ class GradeTest(unittest.TestCase):
                         exit_code = mt.check_klt(rep)
                     grader.assert_called_once()
                     grader.reset_mock()
-                    record = self.record_text(rep)
+                    record = mt.record_markdown([rep])
                     grader.assert_called_once()
 
                 self.assertEqual(exit_code, 2 if status == mt.OPEN else 1)
@@ -1792,8 +1775,7 @@ class GradeTest(unittest.TestCase):
 
         mt.fold, mt.sweep_status = counted("fold", fold), counted("sweep_status", sweep_status)
         try:
-            with tempfile.TemporaryDirectory() as td:
-                mt.record_markdown(write_reps([arc, clkq], td))
+            mt.record_markdown([arc, clkq])
         finally:
             mt.fold, mt.sweep_status = fold, sweep_status
         sweeps = len({(t["sig"], t["mode"], t["kind"]) for t in mt.DECKS["arc_a_r"]().trials})
@@ -1839,8 +1821,7 @@ class GradeTest(unittest.TestCase):
         setup_sample(plain, lambda b: "PASS" if b < 20 else "FAIL")
         setup_sample(noted, lambda b: "PASS" if b < 20 or b == 31 else "FAIL")
         setup_sample(unmeasured, lambda b: "OPEN" if b == 0 else "PASS")
-        with tempfile.TemporaryDirectory() as td:
-            text = mt.record_markdown(write_reps([rep], td))
+        text = mt.record_markdown([rep])
         lines = text.splitlines()
         self.assertIn("| `arc_d` | D (write) | setup | 1 of 26 complete | -0.30 .. -0.30 | -0.40 .. -0.40 | 25 |", lines)
         self.assertIn("| `arc_d` | D (write) | hold | 0 of 26 complete | n/a | n/a | 26 |", lines)
@@ -1962,8 +1943,8 @@ class FollowupTest(unittest.TestCase):
     def test_followup_request_holds_only_the_uncollected_corners(self):
         dk, rep = deck_stub("arc_d", lost_ids={"ss_25c_3.30v", "tt_25c_2.97v", "tt_125c_2.97v"})
         with tempfile.TemporaryDirectory() as td:
-            _, _, _, picked = mt.merged(write_reps([rep], td))["arc_d"]
-            req = mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR)
+            missing = mt.merged(write_reps([rep], td), missing_only=True)["arc_d"][3]
+            req = mt.followup_request(dk, missing, mt.FOLLOWUP_DIR)
         tt = {"name": "tt", "sections": ["typical"]}
         ss = {"name": "ss", "sections": ["ss"]}
         self.assertEqual(
@@ -1979,7 +1960,7 @@ class FollowupTest(unittest.TestCase):
         strip = lambda r: {k: v for k, v in r.items() if k not in ("corners", "netlist")}
         self.assertEqual(strip(req), strip(mt.klt_request(dk)))
         self.assertEqual(req["netlist"], "../../testbench/tb_macro_timing_arc_d.klt.spice")
-        self.assertEqual(mt.uncollected(picked), ["tt_25c_2.97v", "tt_125c_2.97v", "ss_25c_3.30v"])
+        self.assertEqual(list(missing.values()), ["tt_25c_2.97v", "tt_125c_2.97v", "ss_25c_3.30v"])
 
     def test_followup_recollects_a_corner_measured_at_a_fractional_temperature(self):
         """#841: a report whose -40 C row was measured at -40.5 C has no values
@@ -1989,10 +1970,10 @@ class FollowupTest(unittest.TestCase):
         off = next(c for c in rep["corners"] if (c["process"], c["temperature_c"], c["supply_v"]["vvdd"]) == ("ff", -40, 2.97))
         off["temperature_c"] = -40.5
         with tempfile.TemporaryDirectory() as td:
-            picked = mt.merged(write_reps([rep], td))["arc_d"][3]
-        self.assertEqual(mt.uncollected(picked), ["ff_-40c_2.97v"])
+            missing = mt.merged(write_reps([rep], td), missing_only=True)["arc_d"][3]
+        self.assertEqual(list(missing.values()), ["ff_-40c_2.97v"])
         self.assertEqual(
-            mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR)["corners"],
+            mt.followup_request(dk, missing, mt.FOLLOWUP_DIR)["corners"],
             {"units": [{"process": {"name": "ff", "sections": ["ff"]}, "supply_v": {"vvdd": 2.97}, "temperature_c": -40}]},
         )
 
@@ -2000,9 +1981,9 @@ class FollowupTest(unittest.TestCase):
         # a measured failure is a result: kept, never re-run
         dk, rep = deck_stub("arc_d")
         with tempfile.TemporaryDirectory() as td:
-            picked = mt.merged(write_reps([rep], td))["arc_d"][3]
-        self.assertEqual(mt.uncollected(picked), [])
-        self.assertIsNone(mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR))
+            missing = mt.merged(write_reps([rep], td), missing_only=True)["arc_d"][3]
+        self.assertEqual(missing, {})
+        self.assertIsNone(mt.followup_request(dk, missing, mt.FOLLOWUP_DIR))
 
     def test_write_followups_merges_reports_and_removes_a_stale_request(self):
         ids = mt.corner_ids()
@@ -2071,6 +2052,56 @@ class FollowupTest(unittest.TestCase):
             follow["environment"]["netlist_identity"] = "sha256:21a3466e"
             self.assertEqual(len(mt.merged(write_reps([campaign, follow], td))["arc_d"][2]), 2)
 
+    def test_in_memory_reports_are_named_by_deck_and_place(self):
+        """A report passed as a dictionary has no path, so its source is its
+        deck and its one-based place among that deck's reports: two of one
+        deck stay apart, a report read from a file keeps its exact path beside
+        them, and a source never holds the report's own contents."""
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_d", lost_ids={ids[0]})
+        _, follow = deck_stub("arc_d", keep={ids[0]})
+        _, other = deck_stub("clkq_c20")
+        decks = mt.merged([campaign, other, follow])
+        self.assertEqual(decks["arc_d"][2], ["in-memory arc_d report 1", "in-memory arc_d report 2"])
+        self.assertEqual(decks["clkq_c20"][2], ["in-memory clkq_c20 report 1"])
+        self.assertEqual(decks["arc_d"][3][ids[0]][0], 1)  # the follow-up's index into those sources
+        with tempfile.TemporaryDirectory() as td:
+            (path,) = write_reps([campaign], td)
+            self.assertEqual(mt.merged([path, follow])["arc_d"][2], [str(path), "in-memory arc_d report 2"])
+            self.assertEqual(mt.merged([follow, path])["arc_d"][2], ["in-memory arc_d report 1", str(path)])
+            text = mt.record_markdown([path, follow])
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(mt.write_followups([path, follow], Path(td) / "o"), [])
+        sources = [line for line in text.splitlines() if line.startswith("| `arc_d` | `")]
+        self.assertEqual(len(sources), 2)
+        self.assertTrue(sources[0].startswith(f"| `arc_d` | `{path}` | {len(ids) - 1}: "), sources[0])
+        self.assertEqual(sources[1], f"| `arc_d` | `in-memory arc_d report 2` | 1: `{ids[0]}` | -- |")
+        self.assertEqual(out.getvalue(), f"arc_d: every corner collected in {path}, in-memory arc_d report 2\n")
+
+    def test_identity_mismatch_names_an_in_memory_report_by_its_label(self):
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_d", lost_ids={ids[0]})
+        _, follow = deck_stub("arc_d", keep={ids[0]})
+        campaign["environment"] = {"netlist_identity": "sha256:21a3466e"}
+        follow["environment"] = {"netlist_identity": "sha256:c92fa3ef"}
+        why = (
+            " are both `arc_d` reports but declare different netlist identities ({} vs {}):"
+            " they measured different circuits and cannot merge"
+        )
+        later, earlier = why.format("sha256:c92fa3ef", "sha256:21a3466e"), why.format("sha256:21a3466e", "sha256:c92fa3ef")
+        with tempfile.TemporaryDirectory() as td:
+            (path,) = write_reps([campaign], td)
+            for reports, message in (
+                ([campaign, follow], "in-memory arc_d report 2 and in-memory arc_d report 1" + later),
+                ([path, follow], f"in-memory arc_d report 2 and {path}" + later),
+                ([follow, path], f"{path} and in-memory arc_d report 1" + earlier),
+            ):
+                with self.subTest(message=message):
+                    with self.assertRaises(ValueError) as refused:
+                        mt.merged(reports)
+                    self.assertEqual(str(refused.exception), message)
+
     def test_merging_builds_each_deck_once_and_keeps_only_the_selected_rows(self):
         ids = mt.corner_ids()
         _, campaign = deck_stub("arc_d", lost_ids={ids[0]})
@@ -2131,6 +2162,48 @@ class FollowupTest(unittest.TestCase):
         self.assertEqual(len(rows), 3)
         self.assertIs(picked[cid][1], rows[0]())
 
+    def test_followup_keeps_no_report_row_past_its_own_decode(self):
+        """A follow-up needs only which corners are missing, so not even a
+        measured row (which `record` keeps to grade) outlives its report."""
+
+        class TrackedDict(dict):
+            pass
+
+        ids = mt.corner_ids()
+        _, campaign = deck_stub("arc_d", lost_ids={ids[0], ids[1]})
+        _, follow = deck_stub("arc_d", keep={ids[0]})
+        loads = json.loads
+        decoded = []
+
+        def decode(text):
+            gc.collect()
+            self.assertEqual([ref() for ref in decoded], [None] * len(decoded))
+            report = loads(text, object_hook=TrackedDict)
+            decoded.extend(weakref.ref(d) for d in [report, *report["corners"]])
+            return report
+
+        with tempfile.TemporaryDirectory() as td, patch.object(mt.json, "loads", decode), redirect_stdout(io.StringIO()):
+            (request,) = mt.write_followups(write_reps([campaign, follow, campaign], td), Path(td) / "o")
+            units = loads(request.read_text())["corners"]["units"]
+        gc.collect()
+        self.assertEqual(len(decoded), 3 + 27 + 1 + 27)  # three reports and every row of each
+        self.assertEqual([ref() for ref in decoded], [None] * len(decoded))
+        self.assertEqual(units, klt_bench.corner_units(klt_bench.matrix_keys()[1:2])["units"])  # only ids[1] is still open
+
+    def test_followup_reads_every_report_once_nothing_is_missing(self):
+        """The first report settles every corner. The later one is still
+        listed as a source and still has to be the same circuit."""
+        _, complete = deck_stub("arc_d")
+        _, later = deck_stub("arc_d", keep={mt.corner_ids()[0]})
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "o"
+            with redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(mt.write_followups([complete, later], out), [])
+            self.assertEqual(log.getvalue(), "arc_d: every corner collected in in-memory arc_d report 1, in-memory arc_d report 2\n")
+            later["environment"] = {"netlist_identity": "sha256:c92fa3ef"}
+            with self.assertRaisesRegex(ValueError, "different netlist identities"):
+                mt.write_followups([complete, later], out)
+
     def test_committed_followup_requests_are_the_campaigns_open_pairs(self):
         base = REPO / "sim/macro-timing/corners/20261207-002231-6b85c777"
         committed = {p.stem: json.loads(p.read_text()) for p in (mt.FOLLOWUP_DIR).glob("*.json")}
@@ -2139,13 +2212,11 @@ class FollowupTest(unittest.TestCase):
         # and arc_d_zero (#840) are later collections of their own
         later = {"clkq_c100", "arc_d_zero", "clkq_slew_c20", "clkq_slew_c100"}
         self.assertEqual({p.parent.name for p in paths}, set(mt.DECKS) - later)
-        decks = {name: (dk, picked) for name, (dk, _, _, picked) in mt.merged(paths).items()}
-        self.assertEqual(set(committed), {n for n, (_, picked) in decks.items() if mt.uncollected(picked)})
-        for name, (dk, picked) in decks.items():
-            if name in committed:
-                self.assertEqual(mt.followup_request(dk, mt.uncollected(picked), mt.FOLLOWUP_DIR), committed[name], name)
-            else:
-                self.assertEqual(mt.uncollected(picked), [], name)
+        decks = mt.merged(paths, missing_only=True)
+        self.assertEqual(set(committed), {name for name, (_, _, _, missing) in decks.items() if missing})
+        for name, (dk, _, _, missing) in decks.items():
+            # no request at all for a deck with nothing missing
+            self.assertEqual(mt.followup_request(dk, missing, mt.FOLLOWUP_DIR), committed.get(name), name)
 
     def test_check_klt_merges_a_campaign_and_its_followup(self):
         ids = mt.corner_ids()
@@ -2187,10 +2258,28 @@ class FollowupTest(unittest.TestCase):
         # the re-collected corner is one row, never one per report
         self.assertEqual(sum(l.startswith(f"| `{ids[0]}` | complete |") for l in text.splitlines()), 1)
 
+    def test_merge_keeps_a_measured_zero_even_on_a_failed_row(self):
+        cid = mt.corner_ids()[0]
+        _, campaign = deck_stub("arc_wen", keep={cid})
+        _, follow = deck_stub("arc_wen", keep={cid})
+        row = campaign["corners"][0]
+        row.update(status="fail", measurements=[{"name": "q0_op4", "value": None}, {"name": "q1_op4", "value": 0}])
+        source, picked = mt.merged([campaign, follow])["arc_wen"][3][cid]
+        self.assertEqual(source, 0)
+        self.assertIs(picked, row)
+        # ...and is never retried: the failed row alone takes its corner off the follow-up
+        missing = mt.merged([campaign], missing_only=True)["arc_wen"][3]
+        self.assertEqual(list(missing.values()), mt.corner_ids()[1:])
+
     def test_a_still_uncollected_corner_keeps_the_latest_attempts_diagnostic(self):
         ids = mt.corner_ids()
         _, campaign = deck_stub("arc_wen", lost_ids={ids[0]}, code="lost_shard")
         _, follow = deck_stub("arc_wen", lost_ids={ids[0]}, code="batch_no_capacity", keep={ids[0]})
+        follow["corners"][0]["measurements"] = [{"name": "q0_op4", "value": None}]
+        original = copy.deepcopy(follow)
+        picked = mt.merged([campaign, follow])["arc_wen"][3]
+        self.assertEqual(picked[ids[0]], (1, {"diagnostics": [{"code": "batch_no_capacity"}]}))
+        self.assertEqual(follow, original)
         with tempfile.TemporaryDirectory() as td:
             text = mt.record_markdown(write_reps([campaign, follow], td))
         self.assertIn(f"| `{ids[0]}` | not collected (batch_no_capacity) |", text)

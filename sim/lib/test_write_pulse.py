@@ -10,6 +10,7 @@ Run: python3 sim/lib/test_write_pulse.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 import shutil
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from pathlib import Path
 from unittest import mock
@@ -29,6 +31,7 @@ from corner_matrix import corner_ids  # noqa: E402
 import klt_bench  # noqa: E402
 import writepulse as wp  # noqa: E402
 import bl_load  # noqa: E402
+from record_markdown import RecordError  # noqa: E402
 
 
 def corner(high=6, low=4, drv_ns=3.0, label="tt/3.300V/-40C"):
@@ -71,15 +74,21 @@ def klt_report(tag, corners):
     }
 
 
-def check_reports(*reports):
+@contextmanager
+def check_args(*reports):
+    """The `check-klt` arguments for one temporary JSON file per report."""
     with tempfile.TemporaryDirectory() as d:
-        paths = []
+        args = ["check-klt"]
         for i, report in enumerate(reports):
             path = Path(d) / f"{i}.json"
             path.write_text(json.dumps(report))
-            paths.append(path)
-        return subprocess.run([sys.executable, wp.__file__, "check-klt", *paths],
-                              capture_output=True, text=True)
+            args.append(str(path))
+        yield args
+
+
+def check_reports(*reports):
+    with check_args(*reports) as args:
+        return subprocess.run([sys.executable, wp.__file__, *args], capture_output=True, text=True)
 
 
 class Clocks(unittest.TestCase):
@@ -101,6 +110,59 @@ class Clocks(unittest.TestCase):
         netlist = (LIB.parents[1] / "design/netlist/row_path.spice").read_text()
         for card in ("XXrow41 ph5 pl1 wl41 ", "XXrow15 ph1 pl7 wl15 "):
             self.assertIn(card, netlist)
+
+
+class RecordedHighMinimum(unittest.TestCase):
+    """The `high` clock is the minimum the sweep record states, read from the
+    whole cell by the rule the clock-pattern and Liberty generators read it by
+    (`record_markdown.PULSE_MIN`, #2455). Each record here is a temporary copy
+    of the committed one with one cell of one row replaced."""
+
+    LABEL = "ss/2.970V/25C"
+    ROW = "| `ss/2.970V/25C` | 8 ns | `4:F 6:F 8:P 10:P 12:P 14:P` | 4 ns (grid floor) | `4:P 6:P 8:P 10:P` |"
+
+    @contextmanager
+    def record_with(self, cell, replacement):
+        text = (wp.ROOT / wp.PULSE_RECORD_LAYOUT).read_text()
+        row = self.ROW.replace(f"| {cell} |", f"| {replacement} |")
+        self.assertEqual(text.count(self.ROW), 1)
+        self.assertNotEqual(row, self.ROW)
+        with tempfile.TemporaryDirectory() as d:
+            record = Path(d) / "widths.md"
+            record.write_text(text.replace(self.ROW, row))
+            with mock.patch.object(wp, "PULSE_RECORD_LAYOUT", str(record)):
+                yield record
+
+    def refusal(self, record, cell):
+        return f"{record}: `{self.LABEL}`: cannot read the high width: {cell!r}"
+
+    def test_committed_row_offers_its_stated_high(self):
+        self.assertEqual(wp.offered()[self.LABEL], [("liberty", (8.0, 4.0)), ("high", (8.0, 10.0))])
+        # The sweep's floor marker follows the width it marks.
+        self.assertEqual(wp.high_minimums()["ff/3.300V/-40C"], 4.0)
+
+    def test_cell_that_states_no_minimum_is_refused(self):
+        """`6 ns (OPEN)` used to read as 6 ns, a width the row's own map
+        records as failing, and a bare `OPEN` raised AttributeError."""
+        for cell in ("6 ns (OPEN)", "OPEN", ">= 14 ns", "8 ns (grid floor) (OPEN)", "8.5 ns", ""):
+            with self.subTest(cell=cell), self.record_with("8 ns", cell) as record:
+                for read in (wp.high_minimums, wp.offered):
+                    with self.assertRaises(RecordError) as refused:
+                        read()
+                    self.assertEqual(str(refused.exception), self.refusal(record, cell))
+
+    def test_grader_refuses_the_record(self):
+        with self.record_with("8 ns", "6 ns (OPEN)") as record, redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(wp.check_klt([]), 1)
+        self.assertEqual(err.getvalue(), f"ERROR: {self.refusal(record, '6 ns (OPEN)')}\n")
+
+    def test_low_cell_is_not_read(self):
+        """The `high` clock runs with CLK low at 10 ns, so a low axis that
+        states no minimum does not withdraw it."""
+        committed = wp.offered()
+        for low in ("OPEN", ">= 10 ns"):
+            with self.subTest(low=low), self.record_with("4 ns (grid floor)", low):
+                self.assertEqual(wp.offered(), committed)
 
 
 class Selection(unittest.TestCase):
@@ -392,10 +454,13 @@ class Grade(unittest.TestCase):
         self.assertIsNone(inconclusive["drv50"])
 
     def assert_refused(self, reports, message):
-        run = check_reports(*reports.values())
-        self.assertEqual(run.returncode, 1, run.stdout)
-        self.assertIn(message, run.stderr)
-        self.assertEqual(run.stdout, "")
+        """`main` reads the report files in this process and refuses them."""
+        out, err = io.StringIO(), io.StringIO()
+        with check_args(*reports.values()) as args, redirect_stdout(out), redirect_stderr(err):
+            code = wp.main(args)
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn(message, err.getvalue())
+        self.assertEqual(out.getvalue(), "")
 
     def test_cli_refuses_replaced_circuit_with_matching_source_hashes(self):
         for key, value in (
@@ -435,13 +500,10 @@ class Grade(unittest.TestCase):
         self.assert_refused(reports, "tt/3.300V/85C is not a corner of this variant")
 
     def test_inconclusive_corner_in_full_cli_report_set(self):
-        reports = []
-        for tag, ((high, low), labels) in wp.variants(wp.offered()).items():
-            corners = [corner(high, low, label=label) for label in labels]
-            if (high, low) == (10, 6):
-                next(row for row in corners if row["corner_id"] == "ss/2.970V/125C")["status"] = "inconclusive"
-            reports.append(klt_report(tag, corners))
-        run = check_reports(*reports)
+        reports = self.full_report_set()
+        slow = next(row for row in reports["h10_l06"]["corners"] if row["corner_id"] == "ss/2.970V/125C")
+        slow["status"] = "inconclusive"
+        run = check_reports(*reports.values())
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertRegex(run.stdout, r"ss/2\.970V/125C liberty clk=10/6 OPEN .*klt_status=inconclusive")
         self.assertEqual(run.stdout.splitlines()[-1], "RESULT: PASS=53 FAIL=0 OPEN=1 MISSING=0")

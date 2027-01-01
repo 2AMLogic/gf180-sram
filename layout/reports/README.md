@@ -52,7 +52,7 @@ committed file is what a fresh run writes. It supports the fill decision in
 [`spec/density-fill-decision.md`](../../spec/density-fill-decision.md); see
 "Fill area inside the macro footprint" below.
 
-## Results (DRC/LVS/extract rows as of `db3fa5c`, 2026-08-21; `erc-array-supply.json` added 2026-09-21, issue #124, re-minted verbatim under klt 0.8.0 in issue #635; column-path rows added 2026-10-18, issue #205; `drc-macro.json` added 2026-11-14, issue #326, re-minted 2026-12-22, issue #869; 64 x 128 trio added 2026-11-15, issue #327; macro LVS pair added 2026-12-06, issue #247, `lvs-macro.json` re-minted over the committed GDS with klt's native anchors 2026-12-15, issue #665; `drc-native-macro.json` added 2026-12-21, issue #849; `erc-macro-supply.json` added 2026-12-22, issue #946; `fill-area-macro.json` added 2026-12-22, issue #861)
+## Results
 
 | Report | Command | Result |
 |---|---|---|
@@ -61,7 +61,7 @@ committed file is what a fresh run writes. It supports the fill decision in
 | `extract-bitcell.json` | `klt extract --deck gf180mcu layout/bitcell/sram_bitcell_6t.gds` | 6 devices (4 nfet + 2 pfet), 7 nets |
 | `lvs-bitcell.json` | `klt lvs` vs. `design/netlist/bitcell_6t.spice` | `status: match`, 0 mismatches, 6/6 devices, 7/7 nets |
 | `extract-array.json` | `klt extract --deck gf180mcu layout/sram_256x32/sram_256x32_array.gds` | 49,152 devices (32,768 nfet + 16,384 pfet), 16,706 nets, 322 pins -- `devices[]`/`nets[]` omitted from the committed file (~18 MB unabridged; every other field, including counts and provenance, is kept in full) |
-| `lvs-array.json` | `klt lvs` vs. `design/netlist/sram_256x32_array.spice` (`options.flatten_reference: true`, see below) | `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins matched -- the sole `mismatches[]` entry is a `severity: warning` `topology.flattened` disclosure, not a defect (see "Known gap: array-level LVS" below) |
+| `lvs-array.json` | `klt lvs` vs. `design/netlist/sram_256x32_array.spice` (`options.flatten_reference: true`, see below) | `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins matched -- the sole `mismatches[]` entry is a `severity: warning` `topology.flattened` disclosure, not a defect (see "Array-level LVS" below) |
 | `drc-foundry-bitcell.json` | `klt drc --deck gf180mcu` vs. the foundry's own `gf180mcu_fd_ip_sram__sram64x8m8wm1.gds` | `status: violations`, 2010 violations, all `comp.enclosing.contact.1` -- **expected**, see `sram-rule-survey.md` (issue #8) |
 | `erc-array-supply.json` | `klt erc layout/sram_256x32/sram_256x32_array.gds layout/sram_256x32/erc-supply-spec.json --findings-only --omit-antenna-tables --format json` (pinned klt 0.8.0; `generate.sh --erc`) | `erc_status: clean`, `erc_finding_count: 0` -- declared supplies VDD/VSS each resolve to exactly one electrical island (`matched_islands: 1`), both declared ties (`nwell_tie`, `substrate_tie`) are checked, none skipped, valid machine-readable `{id, reason}` coverage records throughout (no placeholder strings); `status: not_checked` is the antenna half's rollup, not the supply verdict; unabridged ~30 MB full run pinned in [`erc-array-full.manifest.json`](erc-array-full.manifest.json) and historical klt-0.6.0 baseline archived under [`pre-issue-635/`](pre-issue-635/README.md) (see "Item 11" below) |
 | `drc-column-precharge-slice.json`, `drc-column-io-slice.json`, `drc-column-band.json` | `klt drc --deck gf180mcu` on `layout/periphery/column/{precharge_slice,io_slice,column_band}.gds` (issue #205) | `status: clean`, 0 violations each |
@@ -97,23 +97,19 @@ for the same purpose.
 
 ## Item 3 (DRC clean): what this does and does not cover
 
-`klt drc --deck gf180mcu` is `klt`'s own curated Region-primitive deck (the
-`--engine curated` default) -- **not** a PDK-native KLayout `.lydrc`/`.drc`
-deck. `klt drc --engine klayout` (the PDK-native engine, issue #565 upstream)
-remains unavailable in the environment this issue ran in: there is no
-standalone `klayout` binary on `PATH`, and `--pdk gf180mcuD` resolves no
-native deck script for this PDK variant without an explicit `--deck-file`
-(same command layout/README.md flagged before this issue; still true today,
-verified by re-running it here). Issue #23's own acceptance criterion for
-item 3 asks specifically for the `klt drc --deck gf180mcu` report, which is
-what these files are -- but a caller reading "DRC clean" here should read it
-as "clean against `klt`'s curated deck," not "signed off against the
-foundry's own DRC-DSL rule deck." `drc-bitcell.json`'s and
-`drc-array.json`'s own `coverage.rules_skipped`/`deck_scope` fields enumerate
-exactly which rule families the curated deck does not model (implant
-spacing, density, antenna, latch-up, the DRM's `SramCore`-marker rules --
-see `layout/README.md` "What this does and does not prove" for the same
-list in prose).
+"DRC clean" in the `drc-*.json` reports here, the `drc-native-*.json` ones
+apart, means clean against `klt`'s own curated deck
+(`klt drc --deck gf180mcu`, the `--engine curated` default), not against the
+foundry's DRC deck. Each of those reports states what its run checked in its
+`coverage` block: `deck_scope` and `rules_skipped` in every report, and in the
+newer ones `unmodeled_rules`, which names the rules the curated deck does not
+model (744 in `drc-macro.json`, the DRM's `SramCore`-marker rules among them;
+`layout/README.md` "What this does and does not prove"). The runs against the
+PDK's own deck (`klt drc --engine klayout`) are the `drc-native-*.json`
+reports: the two column slices, their abutted composite and the assembled
+macro (next section). The bitcell and the 256 x 32 array were run against it
+by hand, with no committed report
+([`sram-rule-survey.md`](sram-rule-survey.md), "B.4").
 
 ## The macro against the PDK's native DRC deck (issue #849)
 
@@ -313,12 +309,16 @@ command above and commit the result. With the pinned PDK installed, the same
 test also asserts every spacing the script assumes against the fill scripts'
 own values.
 
-## Item 4 (LVS clean): bitcell only, by design
+## Item 4 (LVS clean): the macro, with the bitcell compared on its own
 
-`lvs-bitcell.json` is a full, clean LVS: 6/6 devices, 7/7 nets, 0
-mismatches, directly against the schematic-derived reference netlist, with no
-rewrite of the reference (see `layout/README.md` "Known tool gaps" #1 for
-the bulk-net history).
+T1 item 4 cites [`lvs-macro.json`](lvs-macro.json) (since #946): the committed
+macro GDS against `design/netlist/sram_256x32.spice`, `status: match`. That
+compare keeps the bitcell as a black box, so
+[`lvs-bitcell.json`](lvs-bitcell.json) covers the inside of the cell: 6/6
+devices, 7/7 nets, 0 mismatches, with no rewrite of the reference (see
+`layout/README.md` "Known tool gaps" #1 for the bulk-net history). "The macro
+LVS pair" below says what each rests on. `lvs-array.json` and
+`lvs-array-64x128.json` also match, but no T1 item cites them.
 
 ## The 64 x 128 array trio (issue #327): what the LVS input binds to
 
@@ -338,12 +338,12 @@ writes into its temp dir, not the committed GDS:
 scratch netlist, `environment.extracted_netlist` is `null`, and the report's
 own `_note` says so -- nothing in `lvs-array-64x128.json` binds it to
 `layout/sram_64x128/sram_64x128_array.gds`. That is the same structural gap
-issue #285 records against `lvs-array.json`, reproduced here by construction
-(making the LVS input bind a committed file is #285's deliverable, not this
-report's). Read the trio as: DRC and extraction pin the committed GDS; the
-LVS proves the *extract of it* matches `design/netlist/sram_64x128_array.spice`
-topology under the disclosed `flatten_reference` option -- not GDS-fresh LVS
-evidence beyond that.
+issue #285 recorded against `lvs-array.json`, reproduced here by construction;
+#285 is closed as superseded by the macro LVS (see "Array-level LVS" below).
+Read the trio as: DRC and extraction pin the committed GDS; the LVS proves the
+*extract of it* matches `design/netlist/sram_64x128_array.spice` topology under
+the disclosed `flatten_reference` option -- not GDS-fresh LVS evidence beyond
+that.
 
 ## Item 11 (power delivery, structural): the macro supply read, and the array read before it
 
@@ -393,156 +393,43 @@ repeated here.
 
 ### The array supply read (`erc-array-supply.json`, cited until #946)
 
-`erc-array-supply.json` is the machine-readable artifact item 11 graded for
-this block until #946: a `klt erc` supply-spec run
-against the full array GDS, produced by `generate.sh` step 5 from the
-committed spec `layout/sram_256x32/erc-supply-spec.json` (whose inline
-`_comment` block justifies every stackup entry, via layer, label layer, and
-deliberate omission from three verified sources: the block's own GDS, the
-PDK's own `gf180mcu.lyp` at the pinned open_pdks revision, and klt's
-curated gf180mcu deck layer table).
+`erc-array-supply.json` is the `klt erc` supply read of the 256 x 32 array
+core, which item 11 cited until #946. No signoff item cites it now.
+`generate.sh --erc` mints it at the `signoff/klt-version` pin from
+`layout/sram_256x32/erc-supply-spec.json`, whose `_comment` explains each
+layer, via and tie.
 
-This block is ratified `analog` (`spec/block-kind-decision.md`), so item
-11's *Analog* column applies: the `klt erc` supply evidence, plus item 4's
-own LVS report having actually carried the supply nets in its compare.
-Both halves of the array reading are committed here:
+- **Result:** `erc_status: clean`, `erc_finding_count: 0`. `VDD` and `VSS` each
+  resolve to one island, which the two `Metal3` straps provide: without them
+  the array would have 32 per-column islands. `erc.missing_tie` is checked for
+  `nwell_tie` and `substrate_tie`, with no findings. `lvs-array.json` pairs both
+  supplies in `net_correspondence`.
+- **Antenna is not graded:** that is why `status` reads `not_checked`. The run
+  passes no `--pdk`, because the pinned klt 0.8.0 has no gf180mcu antenna
+  limits. klt 0.10.1 has them.
+- **Limits:** `nets[].roles` is not declared, so a severed supply piece with no
+  label is not seen. `substrate_tie` rests on `well_boxes` the spec asserts
+  (gf180mcu draws no p-well), and `well_assertion_coverage` gives
+  `uncovered_tap_fraction: 0.418803` for it. All of that uncovered Comp lies
+  inside `Nwell`, which `nwell_tie` covers.
+- **The checks can fail on this layout:** declaring a net that has no label
+  (`VDX`, issue #124) fires `erc.unconnected_net`. Changing `ties[0].net` from
+  `VDD` to `VSS` (issue #159, klt 0.6.0) gives exit 3 and 256
+  `erc.missing_tie` findings on `nwell_tie`, one per row, and no others.
+  `substrate_tie` has no negative control on the array. The macro's
+  `substrate_rows` and `substrate_periphery` ties do (`signoff/README.md` row 11).
 
-- the ERC report itself: `erc_finding_count: 0` -- zero
-  `erc.unconnected_net` and zero `erc.supply_short` name VDD or VSS,
-  which is exactly "each declared supply resolves to one electrical
-  island" (the rule fires on **zero** matches, and on **more than one**, a
-  split rail -- so zero findings is a positive one-island verdict, not an
-  absence; the two `Metal3` straps are the array feature that makes each
-  supply one island, and a run without them would show 32 per-column
-  islands).
-- `lvs-array.json`: `net_correspondence` pairs layout `VDD` -> reference
-  `VDD` and layout `VSS` -> reference `VSS`, both `pin: true` -- a SPICE
-  reference carries the supplies by construction, which is item 11's own
-  stated satisfaction for the analog column.
+Two related files are kept: the klt 0.6.0 report this one replaced, in
+[`pre-issue-635/`](pre-issue-635/README.md), and the full 30 MB report with every
+per-gate row, in the fleet artifact store under
+[`erc-array-full.manifest.json`](erc-array-full.manifest.json). On a host
+admitted to the artifact broker (`$KLT_ARTIFACT_BROKER`), fetch and verify it with:
 
-What the other report fields do and do not mean:
-
-- `status: "not_checked"` is **not** a supply verdict and **not** a fail:
-  klt's status rollup (#2109/#2115) reports the antenna half, and klt has
-  no transcribed gf180mcu antenna-limit table, so every antenna level
-  reads `unchecked` and the rollup refuses to read `clean`. Item 11's pass
-  conditions are the ERC finding rules, not the overall status -- and an
-  antenna or floating-gate finding, were one to appear, is a real defect
-  that does not block item 11 (klayout-tools#1994).
-- `erc.missing_tie` IS computed by this run (issue #159). The spec declares
-  two `ties[]` (derivation in the spec's `_comment`, from
-  `layout/bitcell/generate.py` `X_TIE`/`Y_NTIE_*`/`Y_PTIE_*` and the GDS):
-  `nwell_tie` (Nwell 21/0, tap = Comp 22/0 AND Nplus 32/0, net VDD) and
-  `substrate_tie` (gf180mcu draws no p-well, so `well_layer: null` +
-  one `well_boxes` entry per row, tap = Comp 22/0 AND Pplus 31/0, net VSS;
-  klayout-tools#2255). The earlier omission (false `erc.supply_short`,
-  klayout-tools#2169) is fixed upstream (#2186) and in the released klt
-  0.6.0. In the committed report `erc_coverage` (scope `connectivity`) has
-  `checked: 16644` (16,640 `erc.floating_gate` + `erc.missing_tie` for each
-  tie + `erc.net_connectivity` for VDD and VSS), `skipped: []`,
-  `inapplicable: []`, `layers_in_stream_without_declaration: []`, and
-  `checked_by_well_assertion: ["erc.missing_tie:[\"substrate_tie\"]"]` (the
-  substrate tie: its well region is the spec's assertion, which `klt erc`
-  accepts only if non-degenerate and falsifiable; disclosed, not hidden).
-  `erc_coverage.well_assertion_coverage` reports for `substrate_tie`
-  (`tap_layer: "22/0"`): `drawn_tap_area_um2: 32971.1616`,
-  `uncovered_tap_area_um2: 13808.4352` (`uncovered_tap_fraction: 0.418803`),
-  `extent_uncovered_fraction: 0.366855`; `drawn_tap_area_um2` measures all
-  drawn `Comp 22/0` before `Pplus 31/0` narrowing, and 100% of that
-  `13808.4352 um^2` uncovered area lies inside `Nwell 21/0` (covered
-  separately by `nwell_tie`), with `0.0 um^2` of substrate `Comp` outside
-  `substrate_tie`'s `well_boxes`.
-- **Verbatim tool output without placeholder collapse (issue #635).**
-  `generate.sh --erc` (step 5) mints `erc-array-supply.json` directly with the
-  pinned `klayout-tools==0.8.0` using `--findings-only --omit-antenna-tables`:
-  `schema_version: 2`, `findings_only: true`, `antenna_tables_omitted: true`,
-  `gates: []` (`gate_count: 16640`), valid machine-readable antenna `coverage`
-  records (`skipped: [{"id": "antenna:[]", "reason": "findings_only"}]`,
-  `inapplicable: [{"id": "antenna:[\"gate_reference_level\"]", "reason": "gate_reference_level"}]`),
-  and full `erc_coverage`, `nets`, `erc_findings`, `erc_finding_count`,
-  `ties_disclosure` and `provenance`. No post-hoc Python edits touch the
-  coverage arrays, and `scripts/ci/coverage_contract.py` validates every
-  versioned coverage block both at mint time and in CI (`check-signoff-freshness.sh`).
-  While the manifest cited this report, both the pinned `klt signoff` 0.8.0
-  and direct `klt signoff` 0.10.0 graded item 11 `met` (`11/11`,
-  `input_verified: true`). The superseded klt-0.6.0
-  abridgement and its `_note` are preserved verbatim under
-  [`pre-issue-635/erc-array-supply.json`](pre-issue-635/erc-array-supply.json)
-  (see [`pre-issue-635/README.md`](pre-issue-635/README.md)).
-- **Complete unabridged full ERC report in the fleet artifact store.** The
-  full non-`--findings-only` step-5 output (`klt erc` 0.8.0 without
-  `--findings-only`, retaining all 16,640 `gates[]` rows and all 49,920
-  per-(gate, level) `coverage.skipped` (`missing_antenna_pdk`) and 16,640
-  `coverage.inapplicable` (`gate_reference_level`) work records) is
-  30,339,633 bytes (28.93 MiB), exceeding the 8 MiB tracked-tree cap
-  (`scripts/ci/check-repo-hygiene.sh`). It is stored via `klt artifact` and
-  pinned by [`erc-array-full.manifest.json`](erc-array-full.manifest.json)
-  (`sha256:43d929886dfa854ed202f1a2acb527e6a2bdbeb4138c04d6fffbad43fa452199`).
-  On a host admitted to the fleet artifact broker (`$KLT_ARTIFACT_BROKER`),
-  verify its digest and retrieve the verified bytes with:
-
-  ```sh
-  uvx --from "klayout-tools==$(cat signoff/klt-version)" klt artifact verify \
-      layout/reports/erc-array-full.manifest.json
-  uvx --from "klayout-tools==$(cat signoff/klt-version)" klt artifact get \
-      layout/reports/erc-array-full.manifest.json#layout/reports/erc-array-full.json \
-      -o /tmp/erc-array-full.json
-  ```
-
-  `klt artifact get` streams to a temporary file and moves it into place only
-  after recomputing the manifest SHA-256 and byte size. Under `klt 0.10.0`,
-  the stored URI can also be graded directly with
-  `klt signoff --manifest <manifest> --artifact-manifest layout/reports/erc-array-full.manifest.json`.
-  Until #946 `signoff/block-manifest.json` cited the committed
-  `erc-array-supply.json` beside `lvs-array.json`, not this stored artifact,
-  so offline CI (`check-signoff-freshness.sh`, 0.8.0) and direct root
-  `klt signoff` (0.10.0) both ran without broker access. Since #946 its item
-  11 cites `erc-macro-supply.json` beside `lvs-macro.json`, committed files
-  too.
-- **Remaining supply gaps (disclosed, not hidden):** `nets[].roles` is not
-  declared in `erc-supply-spec.json`, so `power_delivery.supply_unlabelled_islands`
-  is `{}` (severed unlabelled rail segments are not measured); `substrate_tie`
-  relies on caller-asserted `well_boxes` with no recorded negative control on
-  `substrate_tie`; antenna limits are ungraded (`status: not_checked`);
-  `lvs-array.json` still binds a scratch extracted netlist rather than the
-  committed GDS (tracked separately in #285); and this report reads the
-  256 x 32 array core only -- the assembled macro's supply ERC is
-  `erc-macro-supply.json`, above.
-- The supply check demonstrably computes on this layout: declaring a net
-  with no label anywhere in the GDS (negative control, `VDX`, issue #124)
-  fires `erc.unconnected_net` on the same spec/run shape.
-- Negative control for the tie check (issue #159). Tool: released
-  `klayout-tools==0.6.0` (git tag `v0.6.0`, commit `c622e8ad`, klayout
-  0.30.12) via `uvx`. Changed field: `ties[0].net` of the committed spec,
-  `"VDD"` -> `"VSS"` (the N-well tap is then declared to be tied to the
-  wrong supply); nothing else differs (spec saved temporarily as
-  `spec-wrongnet.json`, content hash `sha256:b39bfb63...`; the committed
-  spec is untouched). Command (run from the repo root, ~26 min on 0.6.0;
-  ~15 s on 0.8.0+):
-
-  ```sh
-  uvx --from "klayout-tools==0.8.0" klt erc \
-      layout/sram_256x32/sram_256x32_array.gds spec-wrongnet.json --format json
-  ```
-
-  Result: exit code 3, `erc_status: violations`, `erc_finding_count: 256`,
-  every finding `{"rule": "erc.missing_tie", "layer": "nwell_tie", "net":
-  "VSS", "description": "well/tub tap is not connected to declared net
-  'VSS'"}` -- one per row (first finding bbox `left 430, bottom 1039960,
-  right 143150, top 1041940` in nm); no other rule fires, and `erc_coverage`
-  still lists both ties as checked. So the tie check computes and can
-  fail on this layout. (The positive run's exit code is 4: the antenna half
-  reads `not_checked` by design; `generate.sh` tolerates exactly that.)
-  Only the N-well tie has a recorded negative control; no control has yet
-  been run on `substrate_tie` (the asserted-well tie).
-- `provenance.input.content_hash` matches the committed GDS
-  (`sha256:c566b015...`, the same hash `drc-array.json` and
-  `extract-array.json` grade), and `provenance.spec.content_hash`
-  (`sha256:f4ff7786...`) pins the committed spec. The live report was minted
-  with the pinned released `klayout-tools==0.8.0` (`klayout 0.30.14`); the
-  archived historical baseline under `pre-issue-635/` was minted with
-  `klayout-tools==0.6.0` (`klayout 0.30.12`).
-
+```sh
+uvx --from "klayout-tools==$(cat signoff/klt-version)" klt artifact get \
+    layout/reports/erc-array-full.manifest.json#layout/reports/erc-array-full.json \
+    -o /tmp/erc-array-full.json
+```
 
 ## The macro LVS pair (issue #247): what it compares, and what it rests on
 
@@ -733,75 +620,22 @@ entry point reads `klt-version`.
 Not claimed: timing, parasitics, wordline RC, power, or anything physical
 about the block-to-block wiring beyond its connectivity.
 
-Before issue #247 this section was "Known gap: macro-level LVS (no
-`lvs-macro.json`)": no macro report existed and no macro connectivity claim
-was made in either direction. Issue #665 replaced the caller-generated pairs
-with klt's native anchors; the operator's decision reversing the earlier
-choice is recorded on that issue.
+Issue #665 replaced the caller-generated pairs with klt's native anchors; the
+operator's decision reversing the earlier choice is recorded on that issue.
 
-## Known gap: array-level LVS (`lvs-array.json`)
+## Array-level LVS (`lvs-array.json`)
 
-`klt extract` is **flat-only** (`layout/README.md` "Known tool gaps" #2,
-filed as
-[klayout-tools#1085](https://github.com/2AMLogic/klayout-tools/issues/1085)):
-extracting the hierarchical 256x32 array GDS (one bitcell cell + one
-`CellInstArray`) flattens to 49,152 top-level devices, while the
-hierarchical reference netlist (`design/netlist/sram_256x32_array.spice`,
-one `.subckt bitcell_6t` + 8,192 calls) stays hierarchical. Until the
-compare side learned to handle that asymmetry, `klt lvs` could not pair
-the two circuit tops at all -- an earlier revision of this section quoted
-a `"status": "mismatch"` result whose `circuit could not be matched to a
-counterpart` topology mismatches were described as the expected outcome.
+The 256 x 32 array core matches its netlist: 49,152/49,152 devices,
+16,706/16,706 nets and all 322 pins. The extracted side is flat, so the request
+sets `options.flatten_reference: true` to flatten the reference as well
+(klayout-tools#1085, adopted in #112). The only `mismatches[]` entry is the
+`severity: warning` `topology.flattened` note that discloses this.
 
-That compare-side failure is resolved. `klt lvs` grew a
-`flatten_reference` option (klayout-tools#1085, **closed 2026-08-17**
-upstream), and #112 adopted it here: `generate.sh` regenerates this report
-with `options.flatten_reference: true`, which flattens the *reference*'s
-hierarchy in-process -- collapsing every subcircuit-call instance in place
--- so the already-flat extracted layout side gets a directly comparable
-counterpart. The committed report now reads:
-
-```json
-"status": "match",
-"mismatch_count": 1,
-"mismatches": [
-  {
-    "category": "topology.flattened",
-    "severity": "warning",
-    "description": "options.flatten_reference flattened the reference netlist before comparing: 2 circuit(s) were collapsed into 1 top-level circuit(s), substituting every subcircuit-call instance in place -- this compare verified topology only after removing the original hierarchy boundaries on this side (see docs/cli/lvs.md, \"topology.flattened\")",
-    "side": "reference"
-  }
-],
-"counts": {
-  "nets": { "layout": 16706, "reference": 16706, "matched": 16706 },
-  "devices": { "layout": 49152, "reference": 49152, "matched": 49152 },
-  "pins": { "layout": 322, "reference": 0, "matched": 322 }
-}
-```
-
-with `options.flatten_reference: true` echoed in the report's `options`
-block, and 49,152/49,152 devices, 16,706/16,706 nets, and 322/322 pins
-matched. The single `mismatches[]` entry is the expected
-`severity: warning` `topology.flattened` **disclosure of the flatten
-itself**, not a defect -- `mismatch_count` counts every `mismatches[]`
-entry, warnings included, which is why a matched compare still carries a
-`1`.
-
-The *known gap* that remains is extraction-side: `klt extract` still only
-ever produces a flat layout-side netlist, and the hierarchy reconciliation
-happens inside `klt lvs`'s compare, not in extraction. That limitation is
-still real and is what makes the reference-side flatten necessary at all,
-but it no longer blocks a passing array-level compare: array-level LVS
-is achievable today via `options.flatten_reference`, exactly as
-`layout/README.md` "Known tool gaps" #2 states for these same reports
-(its structural array-connectivity narrative now backs a *passing*
-`klt lvs` run instead of standing in for the missing one). A flat compare
-does not finish at macro scale, though: the macro keeps its bitcell
-hierarchical instead -- see "The macro LVS pair" above.
-
-Not resolved here: item 4's LVS provenance/freshness for the array report
-(the `stale_evidence` grading reason, issue #128) is a separate, still-open
-gap and stays tracked there.
+The layout input is a scratch extracted netlist, so nothing in the report binds
+it to the committed array GDS. #285 asked for that binding. The operator closed
+it on 2026-12-24 as superseded by the macro LVS (#946): this report is dated
+evidence that no T1 item cites. The same flat compare does not finish at macro
+scale; "The macro LVS pair" above describes the route used there.
 
 ## Provenance hygiene: one scrub path
 
@@ -890,8 +724,9 @@ three known leaks exist rather than hiding them in a narrowed glob. Anything
 not in that file fails the build; a baseline entry that no longer matches a
 real finding *also* fails it, so the list cannot rot into a blanket exemption.
 Whether to re-mint the three is an operator call, not a cleanup -- and when it
-is made, the fix is to re-run `generate.sh` (the first two) and delete the
-corresponding baseline lines.
+is made, the fix is to re-run `generate.sh` for the two `extract-*` reports
+(it does not produce the foundry one) and delete the corresponding baseline
+lines.
 
 Two more absolute paths survive in committed reports that `scan` does not
 flag, because they name no user: `lvs-array.json`'s `layout` and
@@ -957,7 +792,7 @@ bounds what an unabridged report could ever be.
 ## References
 
 - `layout/README.md` -- the layout this directory verifies, its scope, and
-  the same known-gap list this file's "Known gap" section cites.
+  the "Known tool gaps" list this file cites.
 - `design/README.md` -- the schematic/netlist sources these reports compare
   against.
 - Issue #23 -- the acceptance criteria this directory satisfies (items 3, 4;
