@@ -10,12 +10,11 @@
 Schematic capture is [xschem](http://xschem.sourceforge.net/); netlisting is
 xschem's own batch netlister (invoked below); simulation is
 [ngspice](http://ngspice.sourceforge.net/), per `CLAUDE.md`'s stated flow.
-This directory holds T1 checklist item 1 (issue #21): the 6T bitcell and the
-`spec/sram.md`-ratified 256 x 32 bitcell-array *core* — storage cells plus
-their wordline/bitline/power ports only. Address decode, column mux, sense
-amp and write driver (the rest of a full 1RW macro's pin list: `A`, `CEN`,
-`CLK`, `D`, `Q`, `GWEN`, `WEN`) were out of that issue's scope; they are
-issue #203's, see "Periphery and macro top (issue #203)" below.
+This directory holds the 6T bitcell, the bitcell arrays and the periphery, up
+to the macro top `sram_256x32`. T1 checklist item 1 pins the bitcell and the
+256 x 32 array core (storage cells plus their wordline, bitline and power
+ports). The periphery and the macro top came later: see "Periphery and macro
+top (issue #203)" below.
 
 ```
 design/
@@ -46,10 +45,10 @@ no gf180mcu SRAM generator to draw from directly — see
 `spec/bitcell-decision.md`).
 
 Devices are gf180mcu's 3.3V core devices (`nfet_03v3` / `pfet_03v3`),
-matching `spec/sram.md`'s single 3.3V supply target. Sizing (first-cut, not
-yet SNM/write-margin optimized — that characterization is
-`spec/sram.md`'s "Characterization" section, tracked by a downstream issue,
-not this one):
+matching `spec/sram.md`'s single 3.3V supply target. The sizing is a first
+cut, not yet SNM/write-margin optimized. As drawn, it has positive read SNM,
+hold SNM and write margin at all 27 corners
+([`sim/signoff-summary.md`](../sim/signoff-summary.md)):
 
 | Device | Role | W | L |
 |---|---|---|---|
@@ -73,17 +72,6 @@ There is therefore no real sizing to cite or reproduce from that source;
 this repo's sizing above is an independent first cut, consistent with
 `spec/bitcell-decision.md`'s own instruction to use the foundry IP as a
 topology reference, "not reimplement its exact topology verbatim."
-
-**Ad hoc functional check** (not committed evidence — `sim/` testbenches and
-formal PVT-corner SNM/write-margin measurement are a separate, downstream
-issue; this was a same-session sanity check on the netlist below, not a
-recorded result): `bitcell_6t.spice` was simulated standalone in ngspice
-(typical corner, 27 C, VDD=3.3V) confirming (1) the cell holds a stored `1`
-through a read access (`WL` pulsed, `BL`/`BLB` precharged to VDD — `Q`
-stayed at 3.30V, `QB` returned to ~0V after the pulse) and (2) a
-differential write pulse (`WL` asserted, `BL`=0V/`BLB`=VDD) flips it (`Q`:
-3.30V -> ~0V, `QB`: ~0V -> 3.30V). This is a working bistable cell, not yet
-a characterized one.
 
 ## The array: `sram_256x32_array.sch`
 
@@ -120,20 +108,18 @@ instance gets five such stubs:
 - `VDD`, `VSS` — global rails, shared by all 8,192 cells
 
 Top-level ports: 256 `WL<n>` inputs, 32 `BL<n>`/`BLB<n>` inout pairs, `VDD`,
-`VSS` — the raw per-row/per-column array pins. This is the storage-array
-*core* only; it does not yet expose `spec/sram.md`'s full 1RW macro pin list
-(`A`, `CEN`, `CLK`, `D`, `Q`, `GWEN`, `WEN`) — that requires the periphery
-(row decoder driving `WL<n>` from `A`, column mux + sense amp + write driver
-multiplexing `BL<n>`/`BLB<n>` to `D`/`Q`), which is not drawn here, matching
-`layout/README.md`'s equivalent scoping note for the parallel GDS array.
+`VSS` — the raw per-row/per-column array pins. The macro's own pins (`A`,
+`CEN`, `CLK`, `D`, `Q`, `GWEN`, `WEN`) are on the macro top below, which
+instantiates the 64 x 128 array instead of this one.
 
 ## Periphery and macro top (issue #203)
 
 Implements the blocks of [`spec/periphery-architecture.md`](../spec/periphery-architecture.md)
 (#202) as schematics and netlists, plus a macro top whose boundary is exactly
-the #198 pins. **Schematic level only**: no layout, no extraction, no
-characterisation. Every transistor size below is a first-cut smoke-sim value
-chosen by this issue (the record sizes nothing); none is optimised.
+the #198 pins. The macro layout matches these netlists in LVS
+([`layout/reports/lvs-macro.json`](../layout/reports/lvs-macro.json)). Every
+transistor size below is a first-cut smoke-sim value chosen by this issue (the
+record sizes nothing); none is optimised.
 
 ```
 design/
@@ -155,8 +141,8 @@ x 128 columns "via `generate_array.py --rows 64 --cols 128`". It is written to
 (`layout/reports/generate.sh`, `layout/reports/lvs-array.json`) and the `views/`
 abstract, and overwriting it would make that evidence describe a design that is
 no longer there. The 256 x 32 files are untouched. Same bitcell, 8,192
-instances, `WL0..WL63`, `BL0..BL127`, `BLB0..BLB127`. Retiring the 256 x 32
-files is #204/#206's call when the layout moves to 4:1.
+instances, `WL0..WL63`, `BL0..BL127`, `BLB0..BLB127`. The macro layout uses the
+4:1 array. The 256 x 32 pair is kept (#247; `layout/README.md`, "Scope").
 
 ### Hierarchy and what each block is
 
@@ -198,10 +184,14 @@ first), `s_en = wl_en & delay(wl_en) & read` (read only), `q_clk = s_en &
 delay(s_en)` (strobes the `Q` flops), `wpn = ~(wl_en & write)`. The delay chain
 is a plain inverter chain: the record's "replica/delay path" is the *delay*
 variant, **not** a replica bit line, so `s_en` does not track the real
-bit-line differential across PVT or array loading. Whether that is enough is
-open and belongs with the corner sweep and #204's extracted loads. The `CLK`
-high time must exceed the chain delay (about 5 ns nominal); no minimum clock
-width is ratified or claimed.
+bit-line differential across PVT or array loading. At the layout-derived
+bit-line load the reads are still correct at all 27 corners, for nominal
+devices (next paragraph). If `CLK` falls before the chain ends, the pulse ends
+early. The smallest `CLK` high width shown to work is 4 to 8 ns depending on the
+corner, on a 2 ns grid and with `CLK` low at 10 ns. It is a recorded value with
+no pass threshold:
+[`spec/clock-pulse-bound-decision.md`](../spec/clock-pulse-bound-decision.md)
+gives the values and their limits.
 
 **Array loading, measured (issues #851 and #869): the read failed at the
 layout-derived bit-line load until the latch pull-ups were moved to `wl_en`.**
@@ -245,21 +235,19 @@ alternative clause of row 12 (a `sim/write-margin/` re-run against a fixed
 result with capacitor stand-ins for the loads; no wire RC, no layout
 parasitics, no cycle time or clock-to-`Q` is claimed.
 
-### What the smoke simulation does and does not show
+### Where the macro is characterised
 
-`sim/macro-smoke/` (records `20261018-072247-f452949`, from the since-removed local `run.sh` flavor; the 27-corner
-batch sweep of the same checks is `20261018-082302-37ba562`, 27/27 pass): ten
-cycles at `tt_25c_3.30v`, one local corner. Write 0xDEADBEEF to 0xA7 and 0x12345678 to
-0x3C, read both back, per-bit-masked write (low half masked) to 0xA7 reads back
-0xFFFFBEEF, a `CEN`=1 cycle with `GWEN`=0 and fresh data does not write and `Q`
-holds. All pass. Limits, in the record and repeated here because they are
-easy to lose: the array is **reduced** to the two addressed rows with a 20 fF
-bit-line stand-in (the full 8,192-cell transient did not finish in 10 minutes
-on a shared host); no wire RC (the wordline RC gate is #204's); no sense-amp
-offset claim (needs Monte Carlo per `spec/statistical-treatment-decision.md`;
-none is made); no timing. PVT: the functional pass holds at all 27 corners, but
-that is a pass/fail on the written words, not a margin. The existing `sim/` array-level evidence on
-the 256 x 32 array is not rewritten.
+None of these simulates the full extracted macro. They run the schematic
+netlists above with a reduced array or a single block, and some add bit-line or
+wordline loads taken from the layout. Each page states its own limits.
+
+| Question | Evidence |
+|---|---|
+| Does it write, mask and read back correctly? | [`sim/macro-smoke/`](../sim/macro-smoke/README.md): 27 of 27 corners at the layout-derived bit-line load. This is a pass/fail on the sampled words, not a margin |
+| How short can `CLK` be? | [`sim/min-clock-pulse/`](../sim/min-clock-pulse/README.md), [`sim/clk-pattern/`](../sim/clk-pattern/README.md) |
+| Clock-to-`Q`, setup and hold | [`sim/macro-timing/`](../sim/macro-timing/README.md), measured with a 20 fF bit-line stand-in |
+| Does the far cell of a row still get written? | [`sim/wordline-rc/`](../sim/wordline-rc/README.md), [`sim/write-pulse/`](../sim/write-pulse/README.md) |
+| Sense-amp offset under mismatch | [`sim/sa-offset/`](../sim/sa-offset/README.md): recorded for the latch wiring before #869. The offset with the current wiring has not been recorded |
 
 ### Netlisting
 
@@ -345,8 +333,6 @@ but are not hand-maintained: CI's `array-schematics` job runs
   differ only in where they wrap long lines (re-netlisting `bitcell_6t.sch`
   with 3.4.4 gives the same devices on re-wrapped lines), so the older
   committed netlists were left as they are
-- `ngspice` ngspice-47 (used for the ad hoc functional check above; not
-  required to regenerate the netlists themselves)
 - Python 3.14 (`generate_array.py`; stdlib only, no third-party
   dependencies)
 - PDK: `gf180mcuD`, `open_pdks` commit
@@ -367,10 +353,5 @@ but are not hand-maintained: CI's `array-schematics` job runs
 - `spec/pdk-variant-decision.md` — pins `gf180mcuD` as the PDK variant cited
   above, and shows why none of this design's netlists needed to be
   regenerated as a result.
-- `layout/README.md` — the parallel GDS-side array-tiling generator (issue
-  #22, PR #36) was originally built against an explicitly-labeled
-  placeholder bitcell because this issue had not yet landed. PR #55
-  (`ce56f59`) replaced that placeholder with a real, device-level 6T
-  bitcell layout derived from `bitcell_6t.sch`'s sizing, tiled into the
-  256 x 32 array; see `layout/README.md`'s "Status (2026-08-16)" section
-  for DRC/LVS results.
+- `layout/README.md` — the layout of the bitcell, the arrays, the periphery and
+  the macro, with their DRC and LVS results.
