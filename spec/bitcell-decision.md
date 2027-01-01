@@ -270,6 +270,7 @@ The PDK revision cited in the PDK listing and references above (`c6d73a35f524070
 `~/.volare`) is left as written; it is a true statement about the tree it was
 read from. The repo pin is now `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`
 (ciel 2.6.1, `~/.ciel`), defined once in `sim/lib/pdk_pin.txt` and enforced by
-`sim/lib/pdk_env.sh`; see the addendum in `spec/pdk-variant-decision.md`.
+`sim/lib/pdk_env.sh`; see `spec/pdk-variant-decision.md`.
 Anything here read from `~/.volare` should be re-read from `~/.ciel`
-when next relied on. Re-qualification of the records is tracked on #272.
+when next relied on. The signoff corner sweeps and Monte Carlo campaigns were
+re-run at the new pin on 2026-11-17 (#272).
