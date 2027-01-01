@@ -41,7 +41,9 @@ below reads that module alone, with no klayout: floats by default, the
 written text as ``Decimal`` on request, and the OBS left out for a reader
 that grades only the pins. It splits the text into lines a batch at a time
 (issue #2350): the lines are ``str.splitlines()``'s wherever a batch ends,
-and a read that skips the OBS holds a few batches, not the file's lines.
+and a read that skips the OBS holds a few batches, not the file's lines. A
+statement complete on one line -- every one of both delivered LEFs -- is
+yielded from the line, not buffered and joined (issue #2458).
 
 Each failing case changes one thing and leaves the rest consistent, so the
 one error reported is the rule's own.
@@ -1125,6 +1127,34 @@ class LefSyntax(unittest.TestCase):
                 peak, macros = peak_allocation(lef_syntax.parse_lef, text, number=Decimal, skip_obs=True)
                 self.assertEqual(macros, lef_syntax.parse_lef(LEF, number=Decimal, skip_obs=True))
                 self.assertLess(peak, 8 * size)
+
+    def test_a_statement_on_one_line_never_goes_through_the_buffer(self):
+        # what klt lef-abstract emits: every statement of both delivered LEFs
+        # ends on its own line, so none is buffered to be joined back alone
+        # (#2458). Each statement is one line of its file: that premise is
+        # checked first, so a LEF rewritten with wrapped statements fails as
+        # that, and only a one-line statement joined again fails as a join.
+        joins = []
+        code = lef_syntax._statements.__code__
+
+        def profile(frame, event, arg):
+            if event == "c_call" and frame.f_code is code and getattr(arg, "__name__", None) == "join":
+                joins.append(len(frame.f_locals["pending"]))
+
+        for name in ("sram_256x32.lef", "sram_256x32_array.lef"):
+            with open(os.path.join(ROOT, "views", name), encoding="utf-8") as f:
+                text = f.read()
+            lines = {raw.split("#", 1)[0].strip() for raw in text.splitlines()}
+            joins.clear()
+            sys.setprofile(profile)
+            try:
+                statements = list(lef_syntax._statements(text))
+            finally:
+                sys.setprofile(None)
+            with self.subTest(lef=name):
+                self.assertGreater(len(statements), 1000)
+                self.assertEqual([s for s in statements if s not in lines and s + ";" not in lines], [])
+                self.assertEqual(joins, [])
 
 
 if __name__ == "__main__":
