@@ -1,0 +1,476 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "7e12bc80b2102e67d28e0839b3da05650e05d3f3dda50d79972452b2bf4f5427",
+      "size": 6065,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/7e/7e12bc80b2102e67d28e0839b3da05650e05d3f3dda50d79972452b2bf4f5427",
+      "name": "write-pulse/20270101-060539-30e244e5/check-klt.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "sha256": "75a8d983e69660d40f16347c1eb7039db6b33c90e01d0743677f856247f11474",
+      "size": 660,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/75/75a8d983e69660d40f16347c1eb7039db6b33c90e01d0743677f856247f11474",
+      "name": "write-pulse/20270101-060539-30e244e5/h10_l06/group.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "c0859de0aca0fd9bf7254b5378880a5b6db9d888f5470a316eee34579fc20291",
+      "size": 389321,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/c0/c0859de0aca0fd9bf7254b5378880a5b6db9d888f5470a316eee34579fc20291",
+      "name": "write-pulse/20270101-060539-30e244e5/h10_l06/s00/files/fleet-out/wrmargin_h10_l06/klt/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "c0859de0aca0fd9bf7254b5378880a5b6db9d888f5470a316eee34579fc20291",
+      "size": 389321,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/c0/c0859de0aca0fd9bf7254b5378880a5b6db9d888f5470a316eee34579fc20291",
+      "name": "write-pulse/20270101-060539-30e244e5/h10_l06/s00/files/fleet-out/wrmargin_h10_l06/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "eb6adcfc0638cde8de56a8c40c506b18c9a7db3e332a9ecfbff0ffcbaf2f8f7e",
+      "size": 1290,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/eb/eb6adcfc0638cde8de56a8c40c506b18c9a7db3e332a9ecfbff0ffcbaf2f8f7e",
+      "name": "write-pulse/20270101-060539-30e244e5/h10_l06/s00/harness.log"
+    },
+    {
+      "sha256": "ca5b8fcdbca7f8601f09ea59a4efd019aa4e55ce7bdb04f7d247179c853a58f0",
+      "size": 1095,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/ca/ca5b8fcdbca7f8601f09ea59a4efd019aa4e55ce7bdb04f7d247179c853a58f0",
+      "name": "write-pulse/20270101-060539-30e244e5/h10_l06/s00/run.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "950ba1df2ae9ecc07e2825cde4cd4eb3c187622175d344088060f07ff882901c",
+      "size": 541,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/95/950ba1df2ae9ecc07e2825cde4cd4eb3c187622175d344088060f07ff882901c",
+      "name": "write-pulse/20270101-060539-30e244e5/h10_l06/s00/status.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "11ee0e00c80aca8937d46c4dfce028c6290072b0577ad1b227c91c7723a188fb",
+      "size": 2364,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/11/11ee0e00c80aca8937d46c4dfce028c6290072b0577ad1b227c91c7723a188fb",
+      "name": "write-pulse/20270101-060539-30e244e5/main/group.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "1edf462964d6baea5f4642597163b83a3874f957e81b09273bb9134f7e490bff",
+      "size": 3888778,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/1e/1edf462964d6baea5f4642597163b83a3874f957e81b09273bb9134f7e490bff",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s00/files/fleet-out/wrmargin_h06_l10/klt/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "1edf462964d6baea5f4642597163b83a3874f957e81b09273bb9134f7e490bff",
+      "size": 3888778,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/1e/1edf462964d6baea5f4642597163b83a3874f957e81b09273bb9134f7e490bff",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s00/files/fleet-out/wrmargin_h06_l10/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "b4cdee8180afcfb7f47ec2fb9b0b16fe0c05eccc427aba4d67d986b9b1ccf31a",
+      "size": 1290,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/b4/b4cdee8180afcfb7f47ec2fb9b0b16fe0c05eccc427aba4d67d986b9b1ccf31a",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s00/harness.log"
+    },
+    {
+      "sha256": "1e4a9a723a4972c506d252d7ce0eb9484d4d1eb4dae77b097cff7d5a4ca95f87",
+      "size": 1096,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/1e/1e4a9a723a4972c506d252d7ce0eb9484d4d1eb4dae77b097cff7d5a4ca95f87",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s00/run.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "43594df98eb84a6ce43746d4c211fd3379329773e0ba4ccd29aaca32dfc67532",
+      "size": 542,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/43/43594df98eb84a6ce43746d4c211fd3379329773e0ba4ccd29aaca32dfc67532",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s00/status.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "9e42dc66a6af7498a2a3180c354a6d1d5f70b21c0d2c5be25e767257c8a6481f",
+      "size": 2786724,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/9e/9e42dc66a6af7498a2a3180c354a6d1d5f70b21c0d2c5be25e767257c8a6481f",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s01/files/fleet-out/wrmargin_h06_l04/klt/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "9e42dc66a6af7498a2a3180c354a6d1d5f70b21c0d2c5be25e767257c8a6481f",
+      "size": 2786724,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/9e/9e42dc66a6af7498a2a3180c354a6d1d5f70b21c0d2c5be25e767257c8a6481f",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s01/files/fleet-out/wrmargin_h06_l04/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "823b07b720ebcd8eb32759e1e9953010f873ef982d2018df5229958ecced026c",
+      "size": 1290,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/82/823b07b720ebcd8eb32759e1e9953010f873ef982d2018df5229958ecced026c",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s01/harness.log"
+    },
+    {
+      "sha256": "000a874154a2beabf7a515df6b34c3087c488378dc2664f631169afef0853013",
+      "size": 1095,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/00/000a874154a2beabf7a515df6b34c3087c488378dc2664f631169afef0853013",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s01/run.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "57b24df847b02b2dc238d1ca68032fbbe71e620061366fc955324140270c3e2d",
+      "size": 542,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/57/57b24df847b02b2dc238d1ca68032fbbe71e620061366fc955324140270c3e2d",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s01/status.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "7e78f13c03dc3ac832431b05d301e36d50dce16c3728aebd58f27e8aa7784c99",
+      "size": 1681186,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/7e/7e78f13c03dc3ac832431b05d301e36d50dce16c3728aebd58f27e8aa7784c99",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s02/files/fleet-out/wrmargin_h08_l06/klt/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "7e78f13c03dc3ac832431b05d301e36d50dce16c3728aebd58f27e8aa7784c99",
+      "size": 1681186,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/7e/7e78f13c03dc3ac832431b05d301e36d50dce16c3728aebd58f27e8aa7784c99",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s02/files/fleet-out/wrmargin_h08_l06/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "d9b2b84a6d2cb116d57202dadefb62d0fbacc7373229441dcb9bed125cc0c8ef",
+      "size": 1123932,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/d9/d9b2b84a6d2cb116d57202dadefb62d0fbacc7373229441dcb9bed125cc0c8ef",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s02/files/fleet-out/wrmargin_h08_l10/klt/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "d9b2b84a6d2cb116d57202dadefb62d0fbacc7373229441dcb9bed125cc0c8ef",
+      "size": 1123932,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/d9/d9b2b84a6d2cb116d57202dadefb62d0fbacc7373229441dcb9bed125cc0c8ef",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s02/files/fleet-out/wrmargin_h08_l10/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "5879d9dd550d61318362ceb88734c3d19740c1f698061c7bf7148169d5ef8adf",
+      "size": 1323,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/58/5879d9dd550d61318362ceb88734c3d19740c1f698061c7bf7148169d5ef8adf",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s02/harness.log"
+    },
+    {
+      "sha256": "4480f9d9767ccecf3ba0c6076cc655c89ac786d75b7bd562b215b64f522dbdf2",
+      "size": 1096,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/44/4480f9d9767ccecf3ba0c6076cc655c89ac786d75b7bd562b215b64f522dbdf2",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s02/run.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "4763a29428b477341157bf02eda4f9ccb1ecd17a5643af1b463fd2019077d58f",
+      "size": 542,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/47/4763a29428b477341157bf02eda4f9ccb1ecd17a5643af1b463fd2019077d58f",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s02/status.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "bfd2b9ae7ba29211678f411ab4e287fc5e8cf32df1d35de57c712b8cfb75be87",
+      "size": 573750,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/bf/bfd2b9ae7ba29211678f411ab4e287fc5e8cf32df1d35de57c712b8cfb75be87",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/files/fleet-out/wrmargin_h04_l04/klt/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "bfd2b9ae7ba29211678f411ab4e287fc5e8cf32df1d35de57c712b8cfb75be87",
+      "size": 573750,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/bf/bfd2b9ae7ba29211678f411ab4e287fc5e8cf32df1d35de57c712b8cfb75be87",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/files/fleet-out/wrmargin_h04_l04/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "d651b3e3debf6da6572c83fa415fedd03e645bd88ee0c7d8a382a9c7ec319525",
+      "size": 570531,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/d6/d651b3e3debf6da6572c83fa415fedd03e645bd88ee0c7d8a382a9c7ec319525",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/files/fleet-out/wrmargin_h04_l10/klt/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "d651b3e3debf6da6572c83fa415fedd03e645bd88ee0c7d8a382a9c7ec319525",
+      "size": 570531,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/d6/d651b3e3debf6da6572c83fa415fedd03e645bd88ee0c7d8a382a9c7ec319525",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/files/fleet-out/wrmargin_h04_l10/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "83f2da36a97157c277b40058fd0f1e15a1091ea5b530eba3be886c1e76d585bc",
+      "size": 571747,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/83/83f2da36a97157c277b40058fd0f1e15a1091ea5b530eba3be886c1e76d585bc",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/files/fleet-out/wrmargin_h08_l04/klt/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "83f2da36a97157c277b40058fd0f1e15a1091ea5b530eba3be886c1e76d585bc",
+      "size": 571747,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/83/83f2da36a97157c277b40058fd0f1e15a1091ea5b530eba3be886c1e76d585bc",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/files/fleet-out/wrmargin_h08_l04/report.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "66b487a23f1e058f0130d120559d812f07a429ca9d85db310b905e6357b4fc8b",
+      "size": 1356,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/66/66b487a23f1e058f0130d120559d812f07a429ca9d85db310b905e6357b4fc8b",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/harness.log"
+    },
+    {
+      "sha256": "f638d18d610fbda5ae1f2ff783631eff55359a5905ec20046073e5dcd674de43",
+      "size": 1096,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/f6/f638d18d610fbda5ae1f2ff783631eff55359a5905ec20046073e5dcd674de43",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/run.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "e22ff2beed6ae60fddc4c76bc85d43538fc60289686b1d055724c6d5ce59029c",
+      "size": 542,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.19.dev28+ge492ab71b5db",
+        "loom.repo": "2AMLogic/gf180-sram",
+        "commit": "30e244e579122d4f9debda85fb54d08cd308b381"
+      },
+      "uri": "artifact:evidence/2AMLogic__gf180-sram/e2/e22ff2beed6ae60fddc4c76bc85d43538fc60289686b1d055724c6d5ce59029c",
+      "name": "write-pulse/20270101-060539-30e244e5/main/s03/status.json",
+      "media_type": "application/json"
+    }
+  ]
+}

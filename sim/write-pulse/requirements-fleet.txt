@@ -1,0 +1,3 @@
+# klt for fleet_nominal.sh, installed in that job's own venv. Tag v0.10.17, the
+# first that reports the model files behind a corner (model_library_closure).
+klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@b37cfc81f05a7577295bb6e6c07c97884b33c9d0

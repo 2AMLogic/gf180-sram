@@ -322,7 +322,9 @@ def measurement_values(
 
     By default only finite values are available. Names in `allow_nonfinite`
     also retain infinities and NaNs for callers that grade them as failures.
-    With `as_decimal`, retain the reported decimals for exact threshold checks.
+    With `as_decimal`, retain the reported decimals for exact threshold checks:
+    a value the JSON decoder already produced as a `Decimal` is kept as is, and
+    any other number is converted through its text.
     A dictionary passed as `not_reached` maps each unique name reported with
     that status to True if its row has an explicit null value, False otherwise.
     """
@@ -343,7 +345,12 @@ def measurement_values(
             vals[name] = None
             continue
         try:
-            value = Decimal(str(raw)) if as_decimal else float(raw)
+            if not as_decimal:
+                value = float(raw)
+            elif type(raw) is Decimal:
+                value = raw
+            else:
+                value = Decimal(str(raw))
             vals[name] = value if math.isfinite(value) or name in allow_nonfinite else None
         except (TypeError, ValueError, ArithmeticError):
             vals[name] = None
