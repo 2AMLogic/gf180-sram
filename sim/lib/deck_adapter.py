@@ -86,24 +86,14 @@ MODEL_REL = f"{PDK_VARIANT}/libs.tech/ngspice/sm141064.ngspice"
 DESIGN_INC_REL = f"{PDK_VARIANT}/libs.tech/ngspice/design.ngspice"
 DECK_TIMEOUT_S = 300
 
-# The pinned ngspice environment, staged as a run-directory `.spiceinit`
-# (issue #338). ngspice reads `.spiceinit` from its current working
-# directory, and every execution path in this repo runs the engine with cwd
-# set to a per-unit scratch directory, so staging this file there makes the
-# environment a property of the repo rather than of whichever host runs the
-# deck. A run-directory `.spiceinit` *replaces* `$HOME/.spiceinit` (verified
-# 2026-11-14, #338) rather than merging with it, so the file carries every
-# line a run needs -- not just the compatibility mode.
+# Both deck builders stage SPICEINIT_TEXT in each unit's working directory
+# and record its SHA-256 in the request. A run-directory `.spiceinit`
+# replaces `$HOME/.spiceinit`, so it carries every setting the deck needs
+# (#338). The `spiceinit` verb prints the same bytes for hand-run probes.
 #
-# Do NOT replace this with `options.ngspice_init`: on the deck-list path
-# (`klayout_tools.sim_decks`) that option is silently dropped (the worker
-# request's option allowlist is timeout_s/max_workers/ngspice_binary), so a
-# request setting it would record a pinned mode that was never in force.
-# Upstream gap: 2AMLogic/klayout-tools#5738. The single source of truth for
-# these lines is SPICEINIT_TEXT below: the `spiceinit` verb prints it and
-# both deck builders stage the same bytes into every unit, and
-# sim/lib/test_deck_adapter.py asserts the printed CLI output and the staged
-# per-unit `.spiceinit` match the constant byte-for-byte.
+# Leave `options.ngspice_init` unset here. Since 0.10.0 klt applies the
+# option in deck mode and rejects a request that also stages `.spiceinit`
+# (2AMLogic/klayout-tools#5738).
 SPICEINIT_NAME = ".spiceinit"
 SPICEINIT_TEXT = (
     "* Pinned ngspice environment -- staged into every run directory by\n"
@@ -291,14 +281,11 @@ def _stage_unit(stage, uid, tb_name, deck_bytes, corner_inc_text, staged, datafi
                 timeout_s=DECK_TIMEOUT_S):
     """Stage one unit dir under `stage` and return its deck-list entry.
 
-    The per-unit half both deck builders share: the deck bytes, the
-    generated `corner.inc`, the pinned run-directory `.spiceinit` (#338,
-    transported as a staged deck input because the deck path silently
-    drops `options.ngspice_init`), and the loader's staged DUT inputs (none
-    when nothing is staged) at their repo-relative paths, written from the
-    request's byte snapshot so every unit carries the same bytes (#691),
-    wrapped as the `{id, deck, timeout_s, inputs[, outputs]}` entry, with a
-    declared output colliding with the staged `.spiceinit` refused.
+    Each unit gets the deck, generated `corner.inc` and pinned `.spiceinit`
+    (#338) in its working directory. Both builders copy any DUT inputs to
+    their repo-relative paths from the same request snapshot (#691).
+    Declare `.spiceinit` as a deck input and reject any output that would
+    overwrite it.
     """
     unit = stage / "units" / uid
     unit.mkdir(parents=True, exist_ok=True)

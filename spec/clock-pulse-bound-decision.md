@@ -12,9 +12,9 @@ measured under device mismatch, so it stays OPEN (section 3).
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
-names what is not shown. Additive: a References entry in `spec/sram.md`, an
-entry in `spec/README.md`, a dated addendum in each of the two records whose
-statements went stale, and the new bench's decks in the testbench attestation.
+names what is not shown. The specification, its index and the two related
+decision records point here. The testbench attestation includes the new
+bench's decks.
 
 ## Question
 
@@ -47,8 +47,8 @@ off:**
   signoff-usable for these four: a timing tool checks nothing there, so a
   clean report says nothing about them (section 6).
 - **No minimum period.** No view states `min_period`: the records do not
-  support one. A 20 ns clock is demonstrated at all 27 corners, which is not
-  a minimum ("Clock period").
+  support one. The shortest clock shown at all 27 corners is 10 ns high and
+  6 ns low (16 ns), which is not a minimum ("Clock period").
 - **Only the stated `CLK` pair is shown, not every wider clock.** Each view's
   two `min_pulse_width` values are one pair recorded passing with both phases
   applied ("Amendment 2026-12-29"). The attribute implies that every wider
@@ -242,7 +242,7 @@ positive at every corner and sets no larger minimum.
    failures at the independent minima applied together (section 2) are
    different clocks, and they stand.
 2. **Device mismatch: partly measured, with no failed write.**
-   [`20270101-135340-601d59b4`](../sim/write-pulse/records/20270101-135340-601d59b4.md)
+   [`20270101-174517-86b6af17`](../sim/write-pulse/records/20270101-174517-86b6af17.md)
    reduces the whole campaign so far. The campaign samples per-instance
    mismatch on the six transistors of the far test cell under those delivered
    waveforms. One draw is used for all six write cases and all 21 floors. The
@@ -254,10 +254,10 @@ positive at every corner and sets no larger minimum.
    |---|---|---|---|---|---|---|---|---|
    | `ss/2.970V/25C` | 8 / 4 ns (Liberty) | 200 of 200 | 0 | 1.114 V | 1.188 V | 0.9817 | 4 of 4 | 100 of 100 |
    | `ss/2.970V/25C` | 8 / 10 ns | 200 of 200 | 0 | 1.262 V | 1.337 V | 0.9817 | 4 of 4 | 100 of 100 |
-   | `ss/2.970V/125C` | 10 / 6 ns (Liberty) | 168 of 200 | 0 | 1.262 V | 1.337 V | 0.9783 | 4 of 4 | 48 of 48 measured, 100 planned |
-   | `ss/2.970V/125C` | 8 / 10 ns | 184 of 200 | 0 | 1.262 V | 1.337 V | 0.9802 | 4 of 4 | 100 of 100 |
-   | `tt/3.300V/25C` | 6 / 4 ns (Liberty) | 40 of 200 | 0 | 1.485 V | 1.568 V | 0.9119 | 4 of 4 | 16 of 16 measured, 100 planned |
-   | `tt/3.300V/25C` | 6 / 10 ns | 24 of 200 | 0 | 1.485 V | 1.568 V | 0.8575 | 4 of 4 | 16 of 16 measured, 100 planned |
+   | `ss/2.970V/125C` | 10 / 6 ns (Liberty) | 200 of 200 | 0 | 1.262 V | 1.337 V | 0.9817 | 4 of 4 | 100 of 100 |
+   | `ss/2.970V/125C` | 8 / 10 ns | 200 of 200 | 0 | 1.262 V | 1.337 V | 0.9817 | 4 of 4 | 100 of 100 |
+   | `tt/3.300V/25C` | 6 / 4 ns (Liberty) | 200 of 200 | 0 | 1.485 V | 1.568 V | 0.9817 | 4 of 4 | 48 of 48 measured, 100 planned |
+   | `tt/3.300V/25C` | 6 / 10 ns | 184 of 200 | 0 | 1.485 V | 1.568 V | 0.9802 | 4 of 4 | 68 of 68 measured, 100 planned |
 
    Every draw not yet measured is OPEN. The lower bound is Clopper-Pearson over
    the measured draws. Wherever draws are measured, `klt yield` detects the
@@ -479,29 +479,44 @@ covers"):
 ## Clock period
 
 *Added 2026-12-29 (issue #1027). It reads existing records and adds no
-simulation.*
+simulation. Revised 2027-01-01 (issue #2588) to name the 16 ns clock. It named
+10 / 10 ns (20 ns) before.*
 
-**Demonstrated: 10 ns high and 10 ns low (a 20 ns period), passing at all 27
-corners** at the layout-derived bit-line load
-(`sim/macro-smoke/records/20261222-033529-7051582.md`). This is a period that
-was run, **not the minimum period**. The record reports the seven expected
-words and states no clock; the clock is the stimulus: `V1CLK` in
-`sim/macro-smoke/testbench/tb_macro_write_read_blload.klt.spice`, and
-`PERIOD = 20.0`, `CLK_HIGH = 10.0` in `sim/macro-smoke/smoke.py`. The record
-itself claims no pulse width, cycle time or access time.
+**Shortest clock shown at all 27 corners: 10 ns high and 6 ns low (a 16 ns
+period)**, at the layout-derived bit-line load. It is the `h10_l06` run of
+`sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`. This is a clock
+that was run, **not the minimum period**.
 
-Conditions of that run:
+| `CLK` high / low, run at all 27 corners | Period | Corners that pass |
+|---|---|---|
+| 4 / 10 ns | 14 ns | 2: `ff/3.300V/-40C`, `ff/3.630V/-40C` (section 1) |
+| 8 / 6 ns | 14 ns | 26; fails at `ss/2.970V/125C` (section 2) |
+| 10 / 4 ns | 14 ns | 26; fails at `ss/2.970V/125C` |
+| 6 / 10 ns | 16 ns | 22; fails at the five corners whose high minimum is 8 ns (section 1) |
+| **10 / 6 ns** | **16 ns** | **27** |
+| 8 / 10 ns, 10 / 8 ns | 18 ns | 27 each |
+| 10 / 10 ns | 20 ns | 27; also `sim/macro-smoke/records/20261222-033529-7051582.md` |
 
-- schematic netlist, at all 27 corners, with nominal devices;
+The period alone does not decide whether a clock works: 10 / 6 ns and 6 / 10 ns
+have the same period, and only the first passes everywhere.
+
+Conditions of the 10 / 6 ns run:
+
+- schematic netlist with nominal devices;
 - reduced array (rows 0, 15 and 41 populated), with the layout-derived lumped
   load on each bit line and **no bit-line series resistance**;
 - one data pattern sequence, written to and read from two addresses (`0xA7`,
   `0x3C`);
-- `Q` sampled 9 ns after the edge (`SAMPLE`), inputs changing 6 ns before the
-  edge (`SETUP`), 0.1 ns ramps.
+- `Q` sampled 9 ns after the edge, inputs changing 5 ns before the edge, 0.1 ns
+  ramps.
 
-**Shortest passing period among the clocks run.** Each row is one uniform
-clock that passed with both phases applied, at the same load:
+Two things are shown at other clocks only. The Liberty delays and setup/hold
+were simulated at 10 / 10 ns (section 6). Far-cell write headroom was measured
+at each corner's own two clocks (section 3), which include 10 / 6 ns only at
+`ss/2.970V/125C` and 10 / 10 ns nowhere.
+
+**Shortest passing period at each corner, among the clocks run.** Each row is
+one uniform clock that passed with both phases applied, at the same load:
 
 | `CLK` high / low | Period | Corners | Where it passed |
 |---|---|---|---|
@@ -563,31 +578,21 @@ would need runs that sweep both phases together until each corner fails.
   (`sim/sa-offset/mc/records/20261221-195243-52c52c32.md`), and no Monte Carlo
   run varies the `CLK` width.
 
-## Relation to the stale statements
+## Relation to other decision records
 
-- `spec/area-clock-pulse-power-decision.md` carries the minimum clock pulse
-  as "not yet measured", dated `68654da` (2026-10-29). That was true as of
-  its own date; `sim/min-clock-pulse` has measured it since, on the current
-  netlist in `records/20261222-123251-f385d44c.md` and at the layout-derived
-  load in `records/20261226-022307-4771ff4c.md`. Its dated table is left as written
-  and its addenda point here. The row stays *recorded, no pass threshold*:
-  this record states what was swept, it does not turn the row into a Signoff
-  criterion.
-- `spec/macro-interface-decision.md` says the Liberty view "cannot state
-  [setup/hold] until a real sense path is simulated", written when the
-  netlist had no sense path. The sense path exists, `sim/macro-timing` has
-  measured the arcs on it (#559, #840, re-collected on the current netlist by
-  #939), and the 27 Liberty views carry them. What that sentence still
-  forbids stands: no minimum cycle time or clock-to-`Q` target is ratified,
-  and none is ratified here.
+- `spec/area-clock-pulse-power-decision.md` points here for the minimum clock
+  pulse. The row stays *recorded, no pass threshold*: this record states what
+  was swept, it does not turn the row into a Signoff criterion.
+- The [macro interface](macro-interface-decision.md#what-has-been-measured)
+  points here for the `CLK` widths and setup/hold bounds. Neither record
+  ratifies a minimum cycle time or clock-to-`Q` target.
 
 ## What this record changes
 
 - `spec/sram.md` gains a References entry for this record.
 - `spec/README.md` gains an entry.
 - `spec/area-clock-pulse-power-decision.md` and
-  `spec/macro-interface-decision.md` each gain a dated addendum pointing
-  here; their original text is unchanged.
+  `spec/macro-interface-decision.md` point here.
 - A new bench, `sim/clk-pattern/`, its generated decks attested in
   `sim/testbenches.signoff.json`, and the stored single-corner probes of its
   decks (sections 2 to 5).
@@ -604,6 +609,22 @@ would need runs that sweep both phases together until each corner fails.
   changed later, by issue #1104: "Amendment 2026-12-29".)
 - Any committed `sim/` record. Nothing measured before is re-read, relaxed or
   removed.
+
+## Amendment 2027-01-01, device mismatch, fourth collection (issue #1006)
+
+`sim/write-pulse/records/20270101-174517-86b6af17.md` reduces the whole mismatch campaign. It
+keeps every draw of the three earlier collections unchanged. Both
+`ss/2.970V/125C` populations are now complete: 200 of 200 draws are written at
+the 10 / 6 ns Liberty pair and 200 of 200 at 8 / 10 ns, with at least
+1.262 V, and all 100 disabled-write controls of each fail to write. At
+`tt/3.300V/25C` the sample grows to 200 of 200 at the 6 / 4 ns Liberty pair and
+184 of 200 at 6 / 10 ns. Every measured draw there is written, with at least
+1.485 V. Its disabled-write controls are measured for 48 of 100 draws at
+6 / 4 ns and 68 of 100 at 6 / 10 ns, and all of those fail to write. The draws
+and controls not yet measured at `tt/3.300V/25C` stay OPEN, so criterion 3 is not
+closed. The fleet's shared vCPU budget and instance cap again admitted few
+launches; the record lists what did not run. No ratified row, Liberty value
+or earlier record changes.
 
 ## Amendment 2027-01-01, device mismatch, third collection (issue #1006)
 
@@ -744,7 +765,7 @@ itself.
   `sim/write-pulse/records/20270101-060539-30e244e5.md`,
   `sim/write-pulse/README.md` — the delivered write pulse, and far-cell write
   headroom under it for nominal devices (#1006).
-- `sim/write-pulse/records/20270101-135340-601d59b4.md` — far-cell write
+- `sim/write-pulse/records/20270101-174517-86b6af17.md` — far-cell write
   headroom under device mismatch, over the draws measured so far (#1006).
 - `sim/macro-timing/records/20261222-123250-f385d44c.md`,
   `sim/macro-timing/records/20261222-123920-f385d44c.md`,
@@ -753,4 +774,4 @@ itself.
 - `views/liberty/sram_256x32__<corner>.lib` — the arcs and the
   `min_pulse_width` tables.
 - `spec/area-clock-pulse-power-decision.md`, `spec/macro-interface-decision.md`
-  — the records whose dated statements this one supersedes in reading.
+  — the recording requirement and the pin interface.

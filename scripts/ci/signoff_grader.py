@@ -13,7 +13,12 @@ grading arguments, and the rendered exit codes live in exactly one place:
   2. only then is `klt signoff --manifest <repo-relative path> --format json`
      run from the repo root, with the checklist bundled in the wheel;
   3. exit codes 0 (tier T1) and 3 (rendered, >=1 unmet item) are rendered
-     reports; anything else is a failed grade.
+     reports; anything else is a failed grade;
+  4. a rendered report is refused if a `met` item cites a report whose input
+     has changed since the report was made (`input_verified: false`). The
+     pinned release only notes that on the DRC, LVS, ERC and PEX citations,
+     so without this a changed layout could be re-pinned and graded `met` on
+     reports of the old one (issue #2601).
 
 Callers keep their own report handling: regeneration writes the report,
 the freshness check compares it byte-for-byte with the committed one.
@@ -37,7 +42,8 @@ RENDERABLE_EXIT_CODES = {0, 3}  # 0 = tier T1; 3 = rendered, >=1 unmet item
 
 
 class GraderError(Exception):
-    """The grader is not the pinned release, or did not render a report."""
+    """The grader is not the pinned release, did not render a report, or
+    graded an item `met` on a report made from a different input."""
 
 
 def pinned_version(root: Path = REPO_ROOT) -> str:
@@ -73,6 +79,28 @@ def assert_release(klt: str, version: str) -> None:
         )
 
 
+def stale_inputs(report: str) -> list[str]:
+    """`item <id>: <cited file>` per `met` citation whose input has changed.
+
+    `input_verified` is the grader's own re-hash of the input a cited report
+    names: `true` matched, `false` read it and found another hash, `null`
+    compared nothing (the report names no input where the grader looks). Only
+    `false` is stale. A report this cannot read is refused, not passed.
+    """
+    try:
+        return [
+            f"item {item['id']}: {part['file']}"
+            for item in json.loads(report)["items"]
+            if item["status"] == "met"
+            for part in item["citation"].get("parts") or [item["citation"]]
+            if part.get("input_verified") is False
+        ]
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        raise GraderError(
+            f"klt signoff did not write a readable tier report: {err!r}"
+        ) from err
+
+
 def grade(klt: str, root: Path = REPO_ROOT) -> str:
     """Verify `klt`, grade the manifest from the repo root, return raw stdout."""
     assert_release(klt, pinned_version(root))
@@ -92,6 +120,13 @@ def grade(klt: str, root: Path = REPO_ROOT) -> str:
         raise GraderError(
             f"klt signoff exited {run.returncode} — not a rendered tier "
             f"report: {detail}"
+        )
+    stale = stale_inputs(run.stdout)
+    if stale:
+        raise GraderError(
+            "cited reports were made from a different input than the committed "
+            f"one; regenerate them first: {'; '.join(stale)} "
+            '(signoff/README.md "Updating the verdict")'
         )
     return run.stdout
 

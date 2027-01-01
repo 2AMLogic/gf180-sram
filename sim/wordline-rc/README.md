@@ -2,8 +2,8 @@
 
 `spec/periphery-architecture.md` adopted the 4:1, 64 x 128 array **conditionally**: #204 must
 extract the far-end wordline delay at `ss_125c_2.97v` and compare it with the 2 ns write-pulse
-floor and the read path. This directory is that measurement. The verdict and the options it
-opens are in `spec/wordline-rc-decision.md`; the numbers are in `records/`.
+floor and the read path. This directory is that measurement. The decision it led to and the
+options not taken are in `spec/wordline-rc-decision.md`; the numbers are in `records/`.
 
 ## What is simulated
 
@@ -31,8 +31,8 @@ x two resistance cases:
 
 | Topology | What it is |
 |---|---|
-| `row128` | the ratified 4:1 row, 128 cells, fed from the left landing pad |
-| `centre` | 4:1 with a centre decoder: one `rowdrv` feeding two 64-cell halves from their pad ends |
+| `row128` | the 4:1 row as first proposed, 128 cells, fed from the left landing pad |
+| `centre` | the ratified row, 4:1 with a centre decoder: one `rowdrv` feeding two 64-cell halves from their pad ends |
 | `row64` | 2:1: a 64-cell row fed from the left |
 
 `x1` uses the extractor's Poly2 resistance as reported; `x1p5` multiplies every `WL0` segment by 1.5.

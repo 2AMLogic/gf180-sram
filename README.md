@@ -50,17 +50,13 @@ chip-level fill run does not stay out of its footprint unless you make it.
 that obliges, the fill area available inside the footprint per layer, and
 what is and is not known about fill's effect on the macro.
 
-**For an integrator: the demonstrated clock is 10 ns high and 10 ns low (a
-20 ns period), passing at all 27 corners** at the layout-derived bit-line load
-([record](sim/macro-smoke/records/20261222-033529-7051582.md); the clock is
-set by its [testbench](sim/macro-smoke/testbench/tb_macro_write_read_blload.klt.spice)
-and [`smoke.py`](sim/macro-smoke/smoke.py)). It is not the minimum period;
-none has been established, and the Liberty views state no `min_period`. That
-run is a schematic netlist with a reduced array (rows 0, 15 and 41 populated),
-one data pattern sequence at two addresses, nominal devices, no bit-line
-series resistance, `Q` sampled 9 ns after the edge, inputs changing 6 ns before
-it, and 0.1 ns ramps. See the
-[decision record](spec/clock-pulse-bound-decision.md#clock-period).
+**For an integrator: the shortest clock shown at all 27 corners is 10 ns high
+and 6 ns low (a 16 ns period)**, at the layout-derived bit-line load. It is not
+the minimum period; none has been established, and the Liberty views state no
+`min_period`. The run is a schematic-level simulation of a reduced array with
+nominal devices. The
+[decision record](spec/clock-pulse-bound-decision.md#clock-period) gives its
+conditions and the shorter clocks that passed at some corners.
 
 **For an integrator: the Liberty delays may be too short.** `CLK`-to-`Q`, `Q`
 transition, setup and hold were simulated with 20 fF on each bit line in place

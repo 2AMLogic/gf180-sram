@@ -840,10 +840,14 @@ def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
     transitions must be the ones the arc table assumes, every ratified corner
     must have exactly one row, and the record must state the DUT and reduced
     array of `provenance` (the #559 record's) -- a bracket measured on
-    another circuit is refused, not written beside the others. A row that is
-    measured but not a clean PASS (an open or incomplete sweep, a sentinel
-    bracket) is a corner without the two tables, never a refused record:
-    the views it ships with predate this deck."""
+    another circuit is refused, not written beside the others. The deck's
+    table is the one under its bare heading, read by `deck_tables` like the
+    other sources' decks: a second section naming the deck fails the run in
+    either order (#2589), since the independent check keeps the last table
+    of a deck and would otherwise read another one than this does. A row
+    that is measured but not a clean PASS (an open or incomplete sweep, a
+    sentinel bracket) is a corner without the two tables, never a refused
+    record: the views it ships with predate this deck."""
     text = record.read_text()
     sections = read_sections(text, record.name)
     for name in (SUMMARY_SECTION, CONDITIONS_SECTION, EXERCISED_SECTION):
@@ -860,8 +864,7 @@ def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
     heading = f"`{D_ZERO_DECK}`"
     if heading not in sections:
         raise RecordError(f"{record.name}: no {heading} section")
-    label = f"{record.name}: {D_ZERO_DECK}"
-    rows = index_rows(table_rows(sections[heading], label), ARC_HEADS[D_ZERO_DECK], label)
+    rows = deck_tables(sections, record.name, (D_ZERO_DECK,))[D_ZERO_DECK]
     check_collection_counts(
         summary, D_ZERO_DECK, rows, label=f"{record.name}: {SUMMARY_SECTION}"
     )

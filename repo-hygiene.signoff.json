@@ -6,11 +6,11 @@
   "summary": "Repo-hygiene attestation: the pinned set is the root README.md (what the block is, a spec table, and an index of how to reproduce each result class), the Apache-2.0 LICENSE, and .github/workflows/ci.yml (harness and evidence-format jobs on every pull request, push to main, and merge-queue group, plus the signoff re-grade, the provenance-hygiene host-path-leak guard, the generated-array-schematics drift check, and the repo-hygiene tracked-tree gate). The pins prove these files are the ones attested; they do not run CI.",
   "provenance": {
     "input": {
-      "content_hash": "sha256:b786e92a52563ca6228217791e36cc0924fa347032013dc4f91302c5ba6b7538",
+      "content_hash": "sha256:1b18f029ea1c1085d3112a3ede2d565aec7f549cd7254f1938c6d42b6fcbcf9c",
       "paths": [
         {
           "path": "README.md",
-          "content_hash": "sha256:93836ff29e1b768a1ddfa669130dad398fbcd72a6c6e536070be01867fdc242b"
+          "content_hash": "sha256:55a8076b3f147d6d22351e418793641f53b51eba15aadaf5acb39df05efbe092"
         },
         {
           "path": "LICENSE",

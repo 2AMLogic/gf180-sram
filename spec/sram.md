@@ -241,9 +241,10 @@ to make a failing corner disappear.
   (the other at 10 ns); the two minimums applied together fail at 9 of 27
   corners at the layout-derived load. The decision record lists the passing
   pairs. The timing views are not signoff-usable for the four unconstrained
-  `CEN` / `WEN` polarities. A 10 ns high / 10 ns low clock (20 ns period) is
-  demonstrated at all 27 corners (#1027); it is not a minimum, the records
-  support no minimum period, and the views state no `min_period`. The minimum clock pulse row stays recorded with no pass threshold;
+  `CEN` / `WEN` polarities. The shortest clock shown at all 27 corners is 10 ns
+  high / 6 ns low (16 ns period); it is not a minimum, the records support no
+  minimum period, and the views state no `min_period`. The minimum clock pulse
+  row stays recorded with no pass threshold;
   changes no corner, axis, or Signoff threshold.
 - `README.md`, "Target specification (DRAFT...)" section — the pre-existing
   draft table this record ratifies and supersedes.
@@ -260,6 +261,7 @@ The PDK revision cited in the PDK-reference list above (`c6d73a35f524070e85faff4
 `~/.volare`) is left as written; it is a true statement about the tree it was
 read from. The repo pin is now `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`
 (ciel 2.6.1, `~/.ciel`), defined once in `sim/lib/pdk_pin.txt` and enforced by
-`sim/lib/pdk_env.sh`; see the addendum in `spec/pdk-variant-decision.md`.
+`sim/lib/pdk_env.sh`; see `spec/pdk-variant-decision.md`.
 Anything here read from `~/.volare` should be re-read from `~/.ciel`
-when next relied on. Re-qualification of the records is tracked on #272.
+when next relied on. The signoff corner sweeps and Monte Carlo campaigns were
+re-run at the new pin on 2026-11-17 (#272).

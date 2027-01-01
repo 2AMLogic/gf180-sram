@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "write-pulse"))
 import check_margin_mc as check
 import klt_bench
 import margin_mc as mc
+from record_markdown import RecordError
 from run_mc_campaign import derive_seed
 from test_write_margin_delivered import (
     fold_report,
@@ -36,6 +37,7 @@ from test_write_margin_delivered import (
     passing_samples,
     resumed_report,
 )
+from test_write_pulse import CORNER_ROW_FAULTS, SWEEP_LABEL, SWEEP_ROW_6NS, sweep_record
 
 wm, wp = mc.wm, mc.wp
 LABEL, CLOCK, SEED = "ss/2.970V/125C", "liberty", 20261230
@@ -255,6 +257,36 @@ class Campaign(unittest.TestCase):
                 with self.subTest(clock=clock), self.assertRaisesRegex(ValueError, reason):
                     mc.stage(out, [(LABEL, CLOCK), (LABEL, clock)], (3, 2, 1), SEED)
                 self.assertFalse(out.exists())
+
+    def test_sweep_table_not_stating_each_corner_once_stages_nothing(self):
+        """Both selections take each point's clock from `wp.offered()`. A
+        second `ss/2.970V/25C` row stating 6 ns after the committed 8 ns one
+        used to stage that corner's `high` requests on the 6 ns deck, a width
+        the corner's own map records as failing, and the same rows in the
+        other order staged the 8 ns deck (#2590)."""
+        def staged_decks(stage):
+            return {Path(json.loads(p.read_text())["netlist"]).name for p in (stage / "requests").glob("*.json")}
+
+        point = [(SWEEP_LABEL, "high")]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "stage"
+            # One valid row decides the deck: the committed 8 ns, or 6 ns alone.
+            self.assertEqual(mc.stage(out, point, (3, 2, 1), SEED, block=2), 4)
+            self.assertEqual(staged_decks(out), {mc.deck_name("h08_l10")})
+            with sweep_record(SWEEP_ROW_6NS):
+                mc.stage(Path(tmp) / "six", point, (3, 2, 1), SEED, block=2)
+            self.assertEqual(staged_decks(Path(tmp) / "six"), {mc.deck_name("h06_l10")})
+        for name, (rows, reason) in CORNER_ROW_FAULTS.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp, sweep_record(*rows) as record:
+                out = Path(tmp) / "stage"
+                refusal = re.escape(f"{record}: {reason}")
+                with self.assertRaisesRegex(RecordError, refusal):
+                    mc.stage(out, point, (3, 2, 1), SEED, block=2)
+                with self.assertRaisesRegex(RecordError, refusal):
+                    mc.stage(out, None, (3, 2, 1), SEED, nominal_reports=[])
+                with self.assertRaisesRegex(RecordError, refusal):
+                    wm.fold([], batch_only=True)
+                self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_selection_ties_and_reducer_follow_the_published_millivolt_floor(self):
         from fractions import Fraction

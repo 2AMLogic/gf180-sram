@@ -42,11 +42,8 @@
 # klayout-tools#9145 (abstract_cell_pins), #9146 (derived anchors), #9179 (tear
 # tolerance, without which the cut reaches no verdict) and #9194 (pin.open);
 # issue #835 qualified it on this request and this cut. It is not the shared T1
-# pin in signoff/klt-version, which stays where it is. layout/macro/klt-revision
-# keeps the development commit the report was minted from before that release
-# (issue #665), for reproducing that evidence (layout/reports/README.md, "The
-# report before issue #835"). Also needs python3, and uv with the klayout
-# module for lvs_inputs.py. Under a minute a compare.
+# pin in signoff/klt-version, which stays where it is. Also needs python3, and
+# uv with the klayout module for lvs_inputs.py. Under a minute a compare.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

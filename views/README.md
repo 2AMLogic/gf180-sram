@@ -120,13 +120,12 @@ names (0.10.1):
 * **`sram_256x32.lef` -- the full 1RW macro (issue #199), the consumer's
   view.** Generated from the committed macro GDS
   `layout/macro/sram_256x32.gds` and `sram_256x32.socket.json`, it exposes
-  the ratified 109-pin interface of `spec/macro-interface-decision.md`
+  the 109-pin interface of `spec/macro-interface-decision.md`
   (`A[7:0] CEN GWEN CLK D[31:0] WEN[31:0] Q[31:0] VDD VSS`). The LEF macro,
-  the GDS top cell and the behavioural model are all named `sram_256x32`;
-  a consumer that instantiates the block under another name maps that name
-  to this master. The name is decided by the 2026-12-21 addendum to
-  `spec/macro-interface-decision.md` (#847), which also fixes the Liberty
-  `cell (...)`. See "The full-macro abstract" below.
+  GDS top cell, behavioural model and Liberty `cell (...)` share the
+  [macro cell name](../spec/macro-interface-decision.md#macro-cell-name)
+  `sram_256x32` (#847). Consumers using another name map it to this master.
+  See "The full-macro abstract" below.
 * **`sram_256x32_array.lef` -- the storage-array core only, kept and
   labelled core-only.** Generated from
   `layout/sram_256x32/sram_256x32_array.gds`, it exposes the array's raw
@@ -534,8 +533,11 @@ capture zeros, and a read tells a missed write from a captured one). It was
 measured on the same DUT revision, reduced array,
 `Q` load, input slew and 32-point offset grid as `arc_d`; the generator
 refuses a record that states another DUT revision or reduced array, a
-different exercised transition, a summary that miscounts its table, or a
-missing or duplicated corner. This deck is **not** a condition for shipping
+different exercised transition, a summary that miscounts its table, a
+missing or duplicated corner, or a second section naming the deck beside
+its own, whichever of the two comes first (#2589: the independent check
+keeps the last table under a deck's name, so the two readers would
+otherwise take different tables). This deck is **not** a condition for shipping
 a corner: the views predate it. A shipped corner whose `arc_d_zero` row is a
 clean PASS carries the deck's two tables; any other shipped corner carries
 neither, and its coverage entry lists both under `unmeasured` with the cells
@@ -696,19 +698,13 @@ generator refuses a record whose stated bit spread exceeds 1 %.
 `check_liberty.py` fails a view whose input pin lacks a value or differs from
 the record.
 
-**Clock period** (issue #1027). **Demonstrated: 10 ns high and 10 ns low (a
-20 ns period), passing at all 27 corners** at the layout-derived bit-line load
-(`sim/macro-smoke/records/20261222-033529-7051582.md`; the clock is `V1CLK`
-in `sim/macro-smoke/testbench/tb_macro_write_read_blload.klt.spice` and
-`PERIOD` / `CLK_HIGH` in `sim/macro-smoke/smoke.py`). It is **not the minimum
-period**. Conditions: schematic netlist, reduced array (rows 0, 15 and 41
-populated), one data pattern sequence at two addresses, nominal devices, no
-bit-line series resistance, `Q` sampled 9 ns after the edge, inputs changing
-6 ns before the edge, 0.1 ns ramps. **No view states `min_period`**: the
-records support no minimum at any corner, because shorter combinations of the
-two phases were not all run
-([`../spec/clock-pulse-bound-decision.md`](../spec/clock-pulse-bound-decision.md#clock-period),
-which also lists the shorter clocks that passed per corner).
+**Clock period** (issue #1027). **No view states `min_period`**: the records
+support no minimum at any corner, because shorter combinations of the two
+phases were not all run. The shortest clock shown at all 27 corners is 10 ns
+high and 6 ns low (16 ns); it is **not the minimum period**. The
+[decision record](../spec/clock-pulse-bound-decision.md#clock-period) gives the
+conditions of that run and the shorter clocks that passed per corner. The view
+headers name 10 / 10 ns (20 ns), which also passes at all 27.
 
 **What a view does not state.** Nothing that was not measured or not
 supported: `max_capacitance`; `min_period`
@@ -842,10 +838,8 @@ Liberty; the same applies here. Read directly from the PDK's shipped
 Macro-level area comparison is not meaningful for the array core, for the
 same reason `layout/README.md` "Area" already gives for the bitcell/array:
 the foundry macro is periphery-dominated and the core has no periphery. The
-full macro's own area is now on record in its LEF (`SIZE`, 0.4138 mm²);
-`spec/area-clock-pulse-power-decision.md`'s "Macro area" row still reads
-"not yet measured" because it is a dated record -- updating it is a `spec/`
-change, not this directory's.
+full macro's own area is in its LEF (`SIZE`, 0.4138 mm²) and in
+`spec/area-clock-pulse-power-decision.md`.
 
 ## Reproducibility and hygiene
 
