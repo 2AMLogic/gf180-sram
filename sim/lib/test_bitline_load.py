@@ -1150,11 +1150,12 @@ class GradePathTest(unittest.TestCase):
         self.assertEqual(p["below_half"], {0: 52, 1: 108})
 
     def test_the_low_going_side_follows_the_stored_bit(self):
-        p = grade_read_path(corner("tt", 3.3, 25))
+        c = corner("tt", 3.3, 25)
+        p = grade_read_path(c)
         op3, op4 = p["reads"][3]["bits"], p["reads"][4]["bits"]
         self.assertEqual((op3[0]["low"], op3[4]["low"], op4[0]["low"], op4[4]["low"]), ("mblb", "mbl", "mbl", "mblb"))
-        self.assertLess(op3[0]["at"]["mblb"], 0.5 * 3.3)
-        self.assertGreater(op3[0]["at"]["mbl"], 0.5 * 3.3)
+        self.assertLess(op3[0]["low_at_qclk"], 0.5 * 3.3)
+        self.assertGreater(bl.measurement_values(c)["high0_qclk_op3"], 0.5 * 3.3)
         # a bit outside LATCH_BITS has no half-VDD crossing probe
         self.assertIsNone(op3[5]["half"])
         self.assertAlmostEqual(op3[4]["half"]["mbl"], T_HALF)

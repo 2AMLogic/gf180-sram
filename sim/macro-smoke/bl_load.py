@@ -454,9 +454,9 @@ def grade_path(corner, vals: dict, never: dict[str, bool]) -> dict:
     `s_en` rise, `q_clk` rise, `wl_en` fall), `missing` (probes without a
     value; a crossing the cycle never reached is a value), `reads` as
     `{op index: {"t": {crossing: seconds after the CLK edge}, "bits": {bit:
-    row}}}` -- a row's `at` holds the stored bit's side at `q_clk` for every
-    bit and the other side on `LATCH_BITS`, where `end` holds both nodes at
-    the sample instant. For a collected bit-read on those slices, `sen` holds
+    row}}}` -- a row's `low_at_qclk` is the stored bit's side at `q_clk`, for
+    every bit; on `LATCH_BITS` the other side there must also have a value,
+    and `end` holds both nodes at the sample instant. For a collected bit-read on those slices, `sen` holds
     (differential signed towards the data, mbl, mblb) at `s_en`. `counts` /
     `end_counts` give `{stored bit: {class: bit-reads}}` over `LATCH_BITS`.
     `above_half` / `below_half` give `{stored bit: bit-reads}` over all 32 bits (the stored
@@ -486,24 +486,23 @@ def grade_path(corner, vals: dict, never: dict[str, bool]) -> dict:
             continue
         reads[i] = {"t": {k: v - lo for k, v in t.items()}, "bits": {}}
         bits = reads[i]["bits"]
-        for b, data, low, other in _latch_sides(o[6]):
+        for b, data, low, _ in _latch_sides(o[6]):
             row = {
                 "data": data,
                 "low": low,
-                "at": {low: vals.get(f"low{b}_qclk_op{i}")},
+                "low_at_qclk": vals.get(f"low{b}_qclk_op{i}"),
                 "sen": None,
                 "half": None,
                 "end": None,
             }
             bits[b] = row
-            if row["at"][low] is None:
+            if row["low_at_qclk"] is None:
                 missing += 1
                 continue
-            (above if row["at"][low] >= vdd / 2 else below)[data] += 1
+            (above if row["low_at_qclk"] >= vdd / 2 else below)[data] += 1
             if b not in LATCH_BITS:
                 continue
-            row["at"][other] = vals.get(f"high{b}_qclk_op{i}")
-            if row["at"][other] is None:
+            if vals.get(f"high{b}_qclk_op{i}") is None:
                 missing += 1
                 continue
             sen = {s: vals.get(f"{s}{b}_sen_op{i}") for s in SIDES}
@@ -826,7 +825,7 @@ def path_cells(r) -> list:
     for op, read in path["reads"].items():
         for bit, row in read["bits"].items():
             data = row["data"]
-            low_at[data].append(row["at"][row["low"]])
+            low_at[data].append(row["low_at_qclk"])
             if row["sen"] is not None:
                 at_sen[data].append((op, bit, row["sen"]))
     sen = []
