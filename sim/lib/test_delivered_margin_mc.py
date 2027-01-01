@@ -72,11 +72,11 @@ def response(pair, request, seeds, *, missing=(), failures=()):
     """Batch draws on the requested clock, with the given missing and failed indices."""
     report = nominal_report(pair)
     env = report["environment"]
-    tag = wp.variant_tag(*pair)
-    deck = mc.deck_name(tag)
+    deck = mc.deck_name(wp.variant_tag(*pair))
     report["netlist"] = {"path": deck}
-    closure = [deck, mc.OVERLAY, wm.deck_name(tag), wp.DUT_COPY, wm.ROW_DUT]
-    env["netlist_closure"] = [{"path": n, "sha256": sha256((wm.TB_DIR / n).read_bytes()).hexdigest()} for n in closure]
+    # The nominal report has just hashed its deck, the macro netlist and the row; the two Monte Carlo files go first.
+    env["netlist_closure"][:0] = [{"path": n, "sha256": sha256((wm.TB_DIR / n).read_bytes()).hexdigest()}
+                                  for n in (deck, mc.OVERLAY)]
     env["netlist_sha256"] = env["netlist_closure"][0]["sha256"]
     env["request_identity"] = wm.request_identity(request)
     env["monte_carlo"] = {k: request["monte_carlo"][k] for k in ("seed", "n", "injected_scale", "vary")}
