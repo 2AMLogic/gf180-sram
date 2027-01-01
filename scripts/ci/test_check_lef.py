@@ -472,6 +472,43 @@ class CheckLef(unittest.TestCase):
         self.assert_one_error(self.check(labels=labels),
                               "A[0]: GDS label on GDS layer 30, which is not Metal2 (36)")
 
+    def _add_child(self, labels: list, transforms: list) -> None:
+        """Instance a cell holding ``labels`` (``(layer, string, x, y)``)
+        in the written GDS's top cell, once per transform."""
+        ly = kdb.Layout()
+        ly.read(self.gds)
+        child = ly.create_cell("child")
+        for layer, string, x, y in labels:
+            child.shapes(ly.layer(layer, 10)).insert(kdb.Text(string, kdb.Trans(x, y)))
+        for trans in transforms:
+            ly.cell(TOP).insert(kdb.CellInstArray(child.cell_index(), trans))
+        ly.write(self.gds)
+
+    def test_a_unique_label_in_a_child_cell_is_read_where_it_is_placed(self):
+        labels = dict(GDS_LABELS)
+        labels[(36, 10)] = [("Q[0]", 5500, -4000)]
+        write_gds(self.gds, labels=labels)
+        # rotated by 90 degrees, (100, 200) lands on (2500, -4000)
+        self._add_child([(36, "A[0]", 100, 200)], [kdb.Trans(1, False, 2700, -4100)])
+        self.assertEqual(self.check(), [])
+
+    def test_labels_count_across_cells_and_layers_for_every_declared_pin(self):
+        extra = ("  PIN X\n    DIRECTION INPUT ;\n    USE SIGNAL ;\n    PORT\n      LAYER Metal2 ;\n"
+                 "        RECT 14.0000 6.0000 18.0000 6.5000 ;\n    END\n  END X\n  OBS\n")
+        self._write_fixture(mutated(("  OBS\n", extra)), {})
+        # an internal label and the unexpected pin's in every instance, and a
+        # second A[0] on another layer, one level down
+        self._add_child([(36, "internal", 0, 0), (36, "X", 0, 0)],
+                        [kdb.Trans(2000 + 100 * i, 0) for i in range(64)])
+        self._add_child([(34, "A[0]", 2500, -4000)], [kdb.Trans()])
+        errors = check_lef.check(self.lef, self.gds, top=TOP, names=NAMES, directions=DIRECTIONS)
+        self.assertEqual(errors, [
+            "unexpected pins: ['X']",
+            "A[0]: 2 GDS label(s) named like the pin, expected one",
+            "X: DIRECTION INPUT, the model declares None",
+            "X: 64 GDS label(s) named like the pin, expected one",
+        ])
+
     # -- PIN + OBS cover exactly the drawn routing metal ---------------------
 
     def test_drawn_metal_in_neither_pin_nor_obs_fails(self):
