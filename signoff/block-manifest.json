@@ -4,7 +4,7 @@
   "evidence": {
     "1": {
       "file": "design/design.signoff.json",
-      "content_hash": "sha256:b6982bbb5c54a74e04f2ac4bd0a115981317316a51cceb54688cb1d915d4d12c"
+      "content_hash": "sha256:c28b6e1ee27124eef8e50ce11e6feca2308c9e7ac3b89ccb799c23e4eb13c65c"
     },
     "2": {
       "file": "layout/macro/layout.signoff.json",
