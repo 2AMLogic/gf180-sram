@@ -214,7 +214,7 @@ class ControlFlow(Scratch):
         for name, call in zip(BENCHES, self.pex_calls()):
             stem = f"{name}.request"
             artifacts = f"{RUN_DIR}/store/klt-pex-artifacts/{name}"
-            self.assertEqual(call["cwd"], str(testbench))
+            self.assertEqual(call["cwd"], str(testbench.resolve()))  # getcwd() is physical
             self.assertEqual(call["argv"], [
                 "pex",
                 os.path.relpath(self.tree / "layout/bitcell/sram_bitcell_6t.gds", testbench),
@@ -231,7 +231,7 @@ class ControlFlow(Scratch):
         self.assertEqual(store["argv"][1:5], [
             "pex-access-time", RUN_ID, str(self.tree / RUN_DIR / "store"), "--skip-committed"])
         self.assertEqual(store["argv"][5], "--note")
-        self.assertNotIn(str(self.tree), store["argv"][6], "no host path in the note")
+        self.assert_no_scratch_path(store["argv"][6], "no host path in the note")
         self.assertIn("sim/pex/access-time/reports/*.pex.json", store["argv"][6])
         self.assertEqual(store["staged"], sorted(
             [f"klt-pex-artifacts/{name}/{leg.format(name=name)}" for name in BENCHES for leg in LEG_FILES]

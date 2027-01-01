@@ -265,7 +265,8 @@ def test_mint():
             "corners below 0.01 are examined below.",
         ):
             check(f"record has {needle!r}", needle in record)
-        check("record has no absolute scratch path", str(td) not in record)
+        # TMPDIR may be a symlink, so a leak could use either name of td.
+        check("record has no absolute scratch path", not any(p in record for p in (str(td), str(Path(td).resolve()))))
         check("record has no {GOF_FLAG placeholder", "{GOF_FLAG" not in record)
         log = (mc / "raw-logs/20261221-000000-abc1234/tt_25c_3.30v.log").read_text()
         first = request["x_gf180_sram_adapter"]["units"][0]
