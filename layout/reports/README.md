@@ -388,8 +388,7 @@ the pinned released klt in `signoff/klt-version`, `--findings-only
 
 What each tie proves, what the asserted boxes leave uncovered and the
 negative controls run on scratch copies of the GDS are read out in
-`signoff/README.md` row 11 and `layout/README.md` "The macro"; they are not
-repeated here.
+`layout/README.md` "The macro"; they are not repeated here.
 
 ### The array supply read (`erc-array-supply.json`, cited until #946)
 
@@ -417,7 +416,8 @@ layer, via and tie.
   `VDD` to `VSS` (issue #159, klt 0.6.0) gives exit 3 and 256
   `erc.missing_tie` findings on `nwell_tie`, one per row, and no others.
   `substrate_tie` has no negative control on the array. The macro's
-  `substrate_rows` and `substrate_periphery` ties do (`signoff/README.md` row 11).
+  `substrate_rows` and `substrate_periphery` ties do (`layout/README.md` "The
+  macro").
 
 Two related files are kept: the klt 0.6.0 report this one replaced, in
 [`pre-issue-635/`](pre-issue-635/README.md), and the full 30 MB report with every
