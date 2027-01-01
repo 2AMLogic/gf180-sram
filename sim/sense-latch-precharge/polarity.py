@@ -80,6 +80,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 for _rel in ("sense-latch-precharge", "macro-smoke", "access-power", "lib"):
@@ -352,9 +353,14 @@ def _dv(d):
     return "unmeasured" if d is None else f"{d:+.4f}"
 
 
-def _diff(vals, a, b):
-    va, vb = vals.get(a), vals.get(b)
-    return None if va is None or vb is None else va - vb
+class SenseSample(NamedTuple):
+    bl: float | None
+    blb: float | None
+    diff: float | None
+
+
+def _diff(a, b):
+    return None if a is None or b is None else a - b
 
 
 def grade_leg(leg, report):
@@ -408,7 +414,7 @@ def grade_leg(leg, report):
     if missing_bits:
         res["open"].append(f"unmeasured_q_bits={len(missing_bits)}: {_some(missing_bits)}")
     res["sample"] = {
-        f"b{b}_{tag}": _diff(vals, f"bl_b{b}_sample_{tag}", f"blb_b{b}_sample_{tag}")
+        f"b{b}_{tag}": _diff(vals.get(f"bl_b{b}_sample_{tag}"), vals.get(f"blb_b{b}_sample_{tag}"))
         for b in DIFF_BITS
     }
 
@@ -441,19 +447,13 @@ def grade_leg(leg, report):
 
     # A sense-enable sample belongs to a read only if that read's own `s_en`
     # crossing was recorded inside its cycle; otherwise it is withheld.
-    res["sen"] = {
-        f"{pin}_b{b}_{short}": vals.get(f"{pin}_b{b}_sen_{short}")
-        if f"sen_{short}" in res["time"]
-        else None
-        for _, short in READS
-        for b in DIFF_BITS
-        for pin in ("bl", "blb")
-    }
-    res["diff"] = {
-        f"b{b}_{short}": _diff(res["sen"], f"bl_b{b}_{short}", f"blb_b{b}_{short}")
-        for _, short in READS
-        for b in DIFF_BITS
-    }
+    res["sen"] = {}
+    for _, short in READS:
+        read_vals = vals if f"sen_{short}" in res["time"] else {}
+        for b in DIFF_BITS:
+            bl = read_vals.get(f"bl_b{b}_sen_{short}")
+            blb = read_vals.get(f"blb_b{b}_sen_{short}")
+            res["sen"][f"b{b}_{short}"] = SenseSample(bl, blb, _diff(bl, blb))
 
     # The sense-triggered gate probe uses the same A7 crossing as its latch
     # inputs. Withhold it before both the polarity check and the display.
@@ -498,18 +498,18 @@ def leg_lines(res):
         + f" ({GATE_READING[leg]})"
     )
     cells = []
-    for _, short in READS:
-        i = ap.op_index(READ_LABEL[short])
+    for label, short in READS:
+        i = ap.op_index(label)
         for b in DIFF_BITS:
-            d = res["diff"][f"b{b}_{short}"]
+            key = f"b{b}_{short}"
+            bl, blb, d = res["sen"][key]
             data = (smoke.OPS[i][6] >> b) & 1
             if d is None:
                 sign_ok = "unmeasured"
             else:
                 sign_ok = "no_sign" if d == 0 else str(int((d > 0) == bool(data)))
             cells.append(
-                f"b{b}_{short}={_dv(d)} (bl={_v(res['sen'][f'bl_b{b}_{short}'])} "
-                f"blb={_v(res['sen'][f'blb_b{b}_{short}'])} data={data} sign_ok={sign_ok})"
+                f"{key}={_dv(d)} (bl={_v(bl)} blb={_v(blb)} data={data} sign_ok={sign_ok})"
             )
     out.append(f"RESULT: {leg} d_sen_v bl-blb " + " ".join(cells))
     out.append(
@@ -539,13 +539,8 @@ def pair_lines(base, inv):
     out = [
         "RESULT: pair d_sen_v inverted-baseline "
         + " ".join(
-            f"{k}="
-            + (
-                "unmeasured"
-                if base["diff"][k] is None or inv["diff"][k] is None
-                else f"{inv['diff'][k] - base['diff'][k]:+.4f}"
-            )
-            for k in base["diff"]
+            f"{key}={_dv(_diff(inv['sen'][key].diff, sample.diff))}"
+            for key, sample in base["sen"].items()
         )
     ]
     parts = []
