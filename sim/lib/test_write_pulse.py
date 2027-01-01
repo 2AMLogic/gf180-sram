@@ -31,7 +31,7 @@ from corner_matrix import corner_ids  # noqa: E402
 import klt_bench  # noqa: E402
 import writepulse as wp  # noqa: E402
 import bl_load  # noqa: E402
-from record_markdown import RecordError  # noqa: E402
+from record_markdown import RecordError, pulse_corner_rows  # noqa: E402
 
 
 def corner(high=6, low=4, drv_ns=3.0, label="tt/3.300V/-40C"):
@@ -91,6 +91,40 @@ def check_reports(*reports):
         return subprocess.run([sys.executable, wp.__file__, *args], capture_output=True, text=True)
 
 
+SWEEP_LABEL = "ss/2.970V/25C"
+# That corner's row of the committed layout-load sweep record.
+SWEEP_ROW = "| `ss/2.970V/25C` | 8 ns | `4:F 6:F 8:P 10:P 12:P 14:P` | 4 ns (grid floor) | `4:P 6:P 8:P 10:P` |"
+# The widths and maps of the committed row above it (`ss/3.630V/-40C`) under
+# this corner's label: every cell is valid, and the 6 ns high is a width this
+# corner's own map records as failing.
+SWEEP_ROW_6NS = "| `ss/2.970V/25C` | 6 ns | `4:F 6:P 8:P 10:P 12:P 14:P` | 4 ns (grid floor) | `4:P 6:P 8:P 10:P` |"
+# name -> (the rows standing where SWEEP_ROW stood, the refusal after the
+# record's name): tables that do not state each ratified corner once (#2590).
+CORNER_ROW_FAULTS = {
+    "8 ns then 6 ns": ((SWEEP_ROW, SWEEP_ROW_6NS), "`ss/2.970V/25C`: listed twice"),
+    "6 ns then 8 ns": ((SWEEP_ROW_6NS, SWEEP_ROW), "`ss/2.970V/25C`: listed twice"),
+    "identical duplicate": ((SWEEP_ROW, SWEEP_ROW), "`ss/2.970V/25C`: listed twice"),
+    "extra corner": ((SWEEP_ROW, SWEEP_ROW.replace("`ss/", "`sf/")), "`sf/2.970V/25C`: not a ratified corner"),
+    "missing row": ((), "no row for ss/2.970V/25C"),
+}
+
+
+@contextmanager
+def sweep_record(*rows):
+    """Point the write bench at a temporary copy of the committed layout-load
+    sweep record in which `rows` stand where SWEEP_ROW stood, and yield the
+    copy's path."""
+    text = (wp.ROOT / wp.PULSE_RECORD_LAYOUT).read_text()
+    line = SWEEP_ROW + "\n"
+    if text.count(line) != 1:
+        raise AssertionError(f"{wp.PULSE_RECORD_LAYOUT}: expected SWEEP_ROW once")
+    with tempfile.TemporaryDirectory() as d:
+        record = Path(d) / "widths.md"
+        record.write_text(text.replace(line, "".join(row + "\n" for row in rows)))
+        with mock.patch.object(wp, "PULSE_RECORD_LAYOUT", str(record)):
+            yield record
+
+
 class Clocks(unittest.TestCase):
     def test_two_clocks_at_every_corner(self):
         offered = wp.offered()
@@ -118,20 +152,15 @@ class RecordedHighMinimum(unittest.TestCase):
     (`record_markdown.PULSE_MIN`, #2455). Each record here is a temporary copy
     of the committed one with one cell of one row replaced."""
 
-    LABEL = "ss/2.970V/25C"
-    ROW = "| `ss/2.970V/25C` | 8 ns | `4:F 6:F 8:P 10:P 12:P 14:P` | 4 ns (grid floor) | `4:P 6:P 8:P 10:P` |"
+    LABEL = SWEEP_LABEL
+    ROW = SWEEP_ROW
 
     @contextmanager
     def record_with(self, cell, replacement):
-        text = (wp.ROOT / wp.PULSE_RECORD_LAYOUT).read_text()
         row = self.ROW.replace(f"| {cell} |", f"| {replacement} |")
-        self.assertEqual(text.count(self.ROW), 1)
         self.assertNotEqual(row, self.ROW)
-        with tempfile.TemporaryDirectory() as d:
-            record = Path(d) / "widths.md"
-            record.write_text(text.replace(self.ROW, row))
-            with mock.patch.object(wp, "PULSE_RECORD_LAYOUT", str(record)):
-                yield record
+        with sweep_record(row) as record:
+            yield record
 
     def refusal(self, record, cell):
         return f"{record}: `{self.LABEL}`: cannot read the high width: {cell!r}"
@@ -163,6 +192,135 @@ class RecordedHighMinimum(unittest.TestCase):
         for low in ("OPEN", ">= 10 ns"):
             with self.subTest(low=low), self.record_with("4 ns (grid floor)", low):
                 self.assertEqual(wp.offered(), committed)
+
+
+class RecordedCornerRows(unittest.TestCase):
+    """The `high` clock of a corner is read from that corner's one row
+    (`record_markdown.pulse_corner_rows`, the check the clock-pattern bench
+    reads the same table by, #2590). The write bench used to keep the last row
+    it met for a label, so a second `ss/2.970V/25C` row stating 6 ns after the
+    committed 8 ns one moved that corner's `high` clock to 6 ns high / 10 ns
+    low, and the same two rows in the other order left it at 8 ns. Each record
+    here is a temporary copy of the committed one."""
+
+    def test_the_second_row_is_the_row_above_under_this_corners_label(self):
+        text = (wp.ROOT / wp.PULSE_RECORD_LAYOUT).read_text()
+        above = SWEEP_ROW_6NS.replace(SWEEP_LABEL, "ss/3.630V/-40C")
+        self.assertIn(f"{above}\n{SWEEP_ROW}\n", text)
+        self.assertEqual(SWEEP_ROW_6NS.count(SWEEP_LABEL), 1)
+
+    def test_either_row_alone_is_read_as_written(self):
+        """Both rows are valid on their own, so what is refused below is the
+        table, not a cell."""
+        for row, high in ((SWEEP_ROW, 8.0), (SWEEP_ROW_6NS, 6.0)):
+            with self.subTest(high=high), sweep_record(row):
+                self.assertEqual(wp.high_minimums()[SWEEP_LABEL], high)
+                self.assertEqual(wp.offered()[SWEEP_LABEL][1], ("high", (high, 10.0)))
+                self.assertEqual(len(wp.high_minimums()), 27)
+
+    def test_a_table_not_stating_each_corner_once_is_refused(self):
+        for name, (rows, reason) in CORNER_ROW_FAULTS.items():
+            with self.subTest(name), sweep_record(*rows) as record:
+                for read in (wp.high_minimums, wp.offered):
+                    with self.assertRaises(RecordError) as refused:
+                        read()
+                    self.assertEqual(str(refused.exception), f"{record}: {reason}")
+
+    def test_grader_refuses_the_table(self):
+        """Exit 1 with the corner named and no verdict printed, for a report
+        the committed record grades. A corner without a row used to leave the
+        grader through an uncaught KeyError."""
+        with check_args(klt_report("h06_l04", [corner()])) as args:
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(wp.main(args), 2)
+            self.assertIn("RESULT: PASS=1 FAIL=0 OPEN=0 MISSING=53", out.getvalue())
+            for name, (rows, reason) in CORNER_ROW_FAULTS.items():
+                with self.subTest(name), sweep_record(*rows) as record:
+                    out, err = io.StringIO(), io.StringIO()
+                    with redirect_stdout(out), redirect_stderr(err):
+                        self.assertEqual(wp.main(args), 1)
+                    self.assertEqual(err.getvalue(), f"ERROR: {record}: {reason}\n")
+                    self.assertEqual(out.getvalue(), "")
+
+    def test_generation_writes_no_deck_or_request_from_a_refused_table(self):
+        """Only the DUT copy, which no record decides, is written first."""
+        for name, (rows, reason) in CORNER_ROW_FAULTS.items():
+            with self.subTest(name), sweep_record(*rows) as record:
+                bench = record.parent / "bench"
+                with self.assertRaisesRegex(RecordError, re.escape(f"{record}: {reason}")):
+                    wp.gen_all(bench / "testbench", bench / "requests")
+                written = [p for p in bench.rglob("*") if p.is_file()]
+                self.assertEqual(written, [bench / "testbench" / wp.DUT_COPY])
+
+    def test_rows_are_joined_by_label_whatever_their_order(self):
+        """The committed table read bottom to top offers the same clocks."""
+        text = (wp.ROOT / wp.PULSE_RECORD_LAYOUT).read_text()
+        lines = text.splitlines(keepends=True)
+        first = next(i for i, line in enumerate(lines) if line.startswith("| Corner | min CLK high")) + 2
+        table = slice(first, first + 27)
+        self.assertTrue(all(line.startswith("| `") for line in lines[table]))
+        self.assertFalse(lines[first + 27].startswith("|"))
+        committed_highs, committed = wp.high_minimums(), wp.offered()
+        lines[table] = lines[table][::-1]
+        with tempfile.TemporaryDirectory() as d:
+            record = Path(d) / "widths.md"
+            record.write_text("".join(lines))
+            with mock.patch.object(wp, "PULSE_RECORD_LAYOUT", str(record)):
+                highs = wp.high_minimums()
+                self.assertEqual(list(highs), list(committed_highs)[::-1])
+                self.assertEqual(highs, committed_highs)
+                self.assertEqual(list(wp.offered().items()), list(committed.items()))
+
+
+class CornerRows(unittest.TestCase):
+    """`record_markdown.pulse_corner_rows` on its own: the join both benches
+    read the sweep's `Result` rows through (#2590)."""
+
+    CORNERS = ("tt/3.300V/25C", "ss/2.970V/25C", "ff/3.630V/-40C")
+
+    def rows(self, *labels):
+        return [[label, "6 ns", "", "4 ns", ""] for label in labels]
+
+    def test_each_row_is_returned_as_written_under_its_label(self):
+        """In the record's order, with or without the record's backticks."""
+        rows = self.rows("`ss/2.970V/25C`", "ff/3.630V/-40C", "`tt/3.300V/25C`")
+        joined = pulse_corner_rows(rows, "record.md", self.CORNERS)
+        self.assertEqual([corner for corner, _ in joined], ["ss/2.970V/25C", "ff/3.630V/-40C", "tt/3.300V/25C"])
+        for (_, row), written in zip(joined, rows, strict=True):
+            self.assertIs(row, written)
+        self.assertEqual(rows[0][0], "`ss/2.970V/25C`")
+
+    def test_refusals_quote_the_corner_cell_as_written(self):
+        first, second, third = (f"`{c}`" for c in self.CORNERS)
+        for name, labels, error in (
+            ("repeated", (first, second, third, second), "record.md: `ss/2.970V/25C`: listed twice"),
+            ("repeated, spelled without backticks", (first, second, "ss/2.970V/25C", third),
+             "record.md: ss/2.970V/25C: listed twice"),
+            ("repeated in place of another", (first, second, second), "record.md: `ss/2.970V/25C`: listed twice"),
+            ("unknown", (first, second, third, "`sf/2.970V/25C`"), "record.md: `sf/2.970V/25C`: not a ratified corner"),
+            ("unknown in place of another", (first, "`tt/3.301V/25C`", third),
+             "record.md: `tt/3.301V/25C`: not a ratified corner"),
+            ("empty cell", (first, second, third, ""), "record.md: : not a ratified corner"),
+            ("missing", (second,), "record.md: no row for ff/3.630V/-40C, tt/3.300V/25C"),
+            ("no rows", (), "record.md: no row for ff/3.630V/-40C, ss/2.970V/25C, tt/3.300V/25C"),
+        ):
+            with self.subTest(name), self.assertRaises(RecordError) as refused:
+                pulse_corner_rows(self.rows(*labels), "record.md", self.CORNERS)
+            self.assertEqual(str(refused.exception), error, name)
+
+    def test_the_benchs_corners_are_read_not_consumed(self):
+        """A bench passes the label map it selects corners with (#2424)."""
+        for corners in (dict.fromkeys(self.CORNERS), list(self.CORNERS), iter(self.CORNERS)):
+            with self.subTest(type(corners).__name__):
+                joined = pulse_corner_rows(self.rows(*self.CORNERS), "record.md", corners)
+                self.assertEqual([corner for corner, _ in joined], list(self.CORNERS))
+        before = list(wp.CORNER_KEY_BY_LABEL.items())
+        wp.high_minimums()
+        with sweep_record(), self.assertRaises(RecordError):
+            wp.high_minimums()
+        self.assertEqual(list(wp.CORNER_KEY_BY_LABEL.items()), before)
+        self.assertEqual(wp.variant_keys(wp.labels()), klt_bench.matrix_keys())
 
 
 class Selection(unittest.TestCase):

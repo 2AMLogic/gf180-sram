@@ -16,7 +16,8 @@ The `open_pdks` revision is a separate pin, held in `sim/lib/pdk_pin.txt`.
 
 The program's GF180 blocks reach silicon through wafer.space, whose shuttle uses
 the D metal stack. Tiny Tapeout's GF180 runs go through wafer.space too. The
-ruling covers every `gf180-*` block (`gf180-tmds-tx#9`, DR-0006).
+ruling covers every `gf180-*` block (`gf180-tmds-tx#9`, committed there as
+[DR-0010](https://github.com/2AMLogic/gf180-tmds-tx/blob/main/spec/decisions/0010-pdk-variant.md)).
 
 Before this decision the repo cited `gf180mcuC`. Nobody had chosen it: the
 bitcell survey (`spec/bitcell-decision.md`) happened to read that variant, and
@@ -53,6 +54,9 @@ Magic's Metal5 width, spacing, area and resistance values differed there.
   - Write-margin and `sim/access-time/` records from before 2026-12-22 were
     taken with
     [the bitcell's VSS net floating](../sim/README.md#bitcell-vss-tie-2026-12-22-issue-950).
+    So was the
+    [far-cell write-margin record](../sim/wordline-rc/records/20261222-102543-e0cb0aa8.md)
+    taken that day.
 
 ## PDK revision
 
