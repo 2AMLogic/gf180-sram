@@ -346,7 +346,8 @@ def grade(
     # error still leaves the solve or its measurements inconclusive.
     if klt_status != "pass":
         return {"status": OPEN, "why": f"klt status {klt_status}", "cases": {}, "klt_status": klt_status}
-    values = measurement_values(corner, as_decimal=True)
+    not_reached = {}
+    values = measurement_values(corner, as_decimal=True, not_reached=not_reached)
     # the corner label and readback use supply_v; the margin uses the measured rail
     vdd, supply = values.get("vdd_v"), Decimal(str(corner["supply_v"]["vvdd"]))
     if vdd is not None and abs(Fraction(vdd) - Fraction(supply)) > MILLIVOLT:
@@ -357,15 +358,7 @@ def grade(
     if missing:
         if corner.get("engine_exit_code") != 0 or corner.get("engine_killed_by_signal") is not None:
             return {"status": OPEN, "why": "transient did not complete successfully", "cases": {}, "klt_status": klt_status}
-        probes = [
-            m for m in corner.get("measurements") or []
-            if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"] in missing
-        ]
-        unreached = {
-            m["name"] for m in probes
-            if m.get("status") == "not_reached" and "value" in m and m["value"] is None
-        }
-        if unreached != missing or len(probes) != len(missing):
+        if not all(not_reached.get(name) for name in missing):
             return {"status": OPEN, "why": "unexplained missing wordline crossing",
                     "cases": {}, "klt_status": klt_status}
     if windows is None:

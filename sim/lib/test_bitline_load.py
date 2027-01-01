@@ -178,7 +178,7 @@ def grade(report, subset=False):
 
 
 def grade_read_path(corner):
-    never = set()
+    never = {}
     vals = bl.measurement_values(corner, not_reached=never)
     return bl.grade_path(corner, vals, never)
 
@@ -1196,6 +1196,14 @@ class GradePathTest(unittest.TestCase):
         code, lines = grade({"corners": [c]}, subset=True)
         self.assertEqual(code, 1)  # the words are all ones: FAIL; the read path is recorded, not graded
         self.assertIn("readpath ", lines[1])
+
+    def test_not_reached_status_accounts_for_a_half_crossing_without_a_value_key(self):
+        c = corner("tt", 3.3, 25)
+        expected = grade_read_path(c)
+        probe = next(m for m in c["measurements"] if m["name"] == "thalfmblb4_op3")
+        self.assertEqual(probe["status"], "not_reached")
+        del probe["value"]
+        self.assertEqual(grade_read_path(c), expected)
 
     def test_a_low_side_crossing_after_q_clk_is_late(self):
         c = corner("tt", 3.3, 25)

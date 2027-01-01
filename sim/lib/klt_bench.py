@@ -311,15 +311,16 @@ def read_word(bit_values, vdd: float) -> tuple:
     return word, undefined, unknown_bits.bit_count()
 
 
-def measurement_values(corner, *, allow_nonfinite=(), as_decimal=False, not_reached: set | None = None) -> dict:
+def measurement_values(
+    corner, *, allow_nonfinite=(), as_decimal=False, not_reached: dict[str, bool] | None = None,
+) -> dict:
     """Index scalar samples by exact name. Duplicate names and malformed values are unmeasured.
 
     By default only finite values are available. Names in `allow_nonfinite`
     also retain infinities and NaNs for callers that grade them as failures.
     With `as_decimal`, retain the reported decimals for exact threshold checks.
-    A set passed as `not_reached` also collects, in the same pass, the names
-    reported with status `not_reached`. A name the report carries twice is not
-    collected, whatever either status says.
+    A dictionary passed as `not_reached` maps each unique name reported with
+    that status to True if its row has an explicit null value, False otherwise.
     """
     vals = {}
     for m in corner.get("measurements") or []:
@@ -330,10 +331,10 @@ def measurement_values(corner, *, allow_nonfinite=(), as_decimal=False, not_reac
         if name in vals:
             vals[name] = None
             if not_reached is not None:
-                not_reached.discard(name)
+                not_reached.pop(name, None)
             continue
         if not_reached is not None and m.get("status") == "not_reached":
-            not_reached.add(name)
+            not_reached[name] = raw is None and "value" in m
         if isinstance(raw, bool):
             vals[name] = None
             continue
