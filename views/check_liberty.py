@@ -32,6 +32,11 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   bracket, the last crossing, the largest transition, the smallest width
   that passed -- must give the number in the file, and the row must be a
   clean PASS by this checker's own reading of it;
+* two ``CLK`` widths not recorded passing together, or graded FAIL, at the
+  view's own corner (issues #1104, #2626): both ``min_pulse_width`` tables
+  must cite one pulse row, that corner's own by its process, temperature and
+  supply, and the pair is read from the pulse and pair rows under that label
+  and no other corner's;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * a shipped corner that does not account for the two ``arc_d_zero`` tables
@@ -192,6 +197,11 @@ D_ZERO_TABLES = {
     ("D", "setup_rising", "!CEN & !GWEN", "fall_constraint"): "setup",
     ("D", "hold_rising", "!CEN & !GWEN", "rise_constraint"): "hold",
 }
+# The sweep a scalar constraint is written from and that sweep's bracket in
+# its deck's four-cell row (corner, sweep status, `T_su`, `T_h`), by the
+# timing type the table was matched to the file on (#2636). The citation's
+# own `sweep` must agree with it; it never chooses the cell.
+ARC_CELLS = {"setup_rising": ("setup", 2), "hold_rising": ("hold", 3)}
 
 
 class LibertyError(ValueError):
@@ -594,16 +604,51 @@ def pair_record(path: Path) -> Pairs:
     return Pairs(rows, totals == [(len(rows), len(rows) - failures, failures, 0)])
 
 
+_ROW_LABEL = re.compile(r"(?P<process>\w+)/(?P<vdd>\d+(?:\.\d+)?)V/(?P<temp>-?\d+)C")
+
+
+def cites_corner(label: object, cid: object) -> bool:
+    """Whether `label`, the first cell of a pulse or pair row
+    (``tt/2.970V/25C``), names the ``sim/`` corner `cid` (``tt_25c_2.97v``):
+    the process and the temperature as the id writes them, and the supply by
+    its number, since a record writes it to the millivolt and the id does
+    not. A label that is no ``<process>/<volts>V/<temp>C``, and a `cid` that
+    is no corner id, name no corner."""
+    m = _ROW_LABEL.fullmatch(label) if isinstance(label, str) else None
+    if m is None:
+        return False
+    try:
+        process, temp, vdd = corner_parts(cid)
+        same_supply = Decimal(m["vdd"]) == Decimal(vdd)
+    except (TypeError, CornerNameError, InvalidOperation):
+        return False
+    return same_supply and (m["process"], m["temp"]) == (process, temp)
+
+
 def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
     """The two ``CLK`` widths of one shipped corner were recorded passing
-    together and were not graded FAIL (issue #1104)."""
+    together and were not graded FAIL (issue #1104) at that corner (#2626).
+    The corner is the entry's own and is chosen nowhere else: both tables
+    must cite one row, and that row must name `corner_id`'s process,
+    temperature and supply. The label they cite is then the one the pulse row
+    and the pair row are read under, so a record that spells the corner its
+    own way (``tt/02.970V/25C``) is still read by its own spelling. Two
+    tables that cite two rows, or one row of another corner, are refused
+    here: each citation can trace to a row the pulse record does hold, so
+    :func:`check_traced` alone would pass them."""
     cid = entry["corner_id"]
     clk = {t["table"]: t for t in entry["tables"] if t["timing_type"] == "min_pulse_width"}
     if sorted(clk) != ["fall_constraint", "rise_constraint"]:
         return [f"{cid}: does not carry both CLK widths"]
     high, low = (Decimal(clk[t]["values"][0]) for t in ("rise_constraint", "fall_constraint"))
-    labels = {clk[t]["record_corner"][0] for t in clk}
-    label = labels.pop() if len(labels) == 1 else None
+    label, low_label = (
+        clk[t]["record_corner"][0] for t in ("rise_constraint", "fall_constraint")
+    )
+    if label != low_label or not cites_corner(label, cid):
+        return [
+            f"{cid}: the CLK widths must both cite this corner's own pulse row, "
+            f"but cite {label!r} (high) and {low_label!r} (low)"
+        ]
     row = pulse_row(pulse, label)
     if row is None:
         return []  # `check_traced` reports the missing pulse row
@@ -969,18 +1014,23 @@ def pulse_axis(row: list[str], axis: str) -> tuple[str, str]:
 
 def pulse_axis_is_clean(width_cell: str, map_text: str) -> bool:
     """Whether a pulse row's axis states a width its own pass/fail map bears
-    out: every swept width below it failed, it and every width above passed,
-    and the grid-floor marker is there exactly when the width is the smallest
-    swept one."""
+    out: the smallest width the map records passing is the stated one, no
+    recorded failure lies at or above it, and the grid-floor marker is there
+    exactly when the map records no failure. Every recorded verdict is read
+    on its own (#2639): a map recording both a PASS and a FAIL at one width
+    is not clean whichever comes last."""
     m = _WIDTH.fullmatch(width_cell)
     if not m or not _PULSE_MAP.fullmatch(map_text):
         return False
-    verdicts = {int(w): s for w, s in (point.split(":") for point in map_text.split())}
     width = int(m.group(1))
+    points = [point.split(":") for point in map_text.split()]
+    passed = [int(w) for w, s in points if s == "P"]
+    failed = [int(w) for w, s in points if s == "F"]
     return (
-        width in verdicts
-        and all((s == "P") == (w >= width) for w, s in verdicts.items())
-        and (m.group(2) is not None) == (width == min(verdicts))
+        bool(passed)
+        and min(passed) == width
+        and all(w < width for w in failed)
+        and (m.group(2) is not None) == (not failed)
     )
 
 
@@ -996,7 +1046,9 @@ def check_traced(
     row is a clean PASS (a CLK-to-Q, transition or setup/hold row) or a
     self-consistent pulse axis by this checker's own reading. A table cites
     the record its deck is in: an `arc_d_zero` table the `d_zero` record and
-    no other table that one."""
+    no other table that one. A setup or hold table names its own sweep and
+    cites that sweep's cell of the row (:data:`ARC_CELLS`), so a setup
+    bracket cannot stand in a hold table or a hold bracket in a setup one."""
     cid, errors = entry["corner_id"], []
     deck_records = {"timing_record": timing, "slew_record": slew, "d_zero_record": d_zero}
     for t in entry["tables"]:
@@ -1032,6 +1084,19 @@ def check_traced(
                     f"got {t['deck']} at {t.get('index_2')}"
                 )
                 continue
+        elif record_file in deck_records:
+            sweep, column = ARC_CELLS.get(t["timing_type"], (None, None))
+            if sweep is None:
+                errors.append(
+                    f"{cid}: {t['pin']} {t['table']} cites {record_file} for {t['timing_type']}, "
+                    "which is neither a setup nor a hold check"
+                )
+                continue
+            if t.get("sweep") != [sweep]:
+                errors.append(
+                    f"{cid}: {t['pin']} {t['table']} requires the {sweep} sweep for {t['timing_type']}, "
+                    f"got {t.get('sweep')}"
+                )
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
@@ -1085,20 +1150,18 @@ def check_traced(
                             f"but the {head[clkq_column]} column of {deck} contains {row[clkq_column]!r}"
                         )
                         continue
-                elif row.count(record) != 1:
+                elif len(row) != 4 or record != row[column]:
+                    # The row's clean-PASS verdict below already holds both
+                    # brackets to their markers and bounds.
                     errors.append(
-                        f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
+                        f"{cid}: {t['pin']} {t['table']} is a {sweep} arc written from {record!r}"
+                        if record in row
+                        else f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
                     )
                     continue
                 if not deck_record.is_clean(deck, cid):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a row that is not a clean PASS: {row[1:]}"
-                    )
-                if t["pin"] != "Q" and not clean_bracket(
-                    "su" if t.get("sweep", ["?"])[i] == "setup" else "h", record
-                ):
-                    errors.append(
-                        f"{cid}: {t['pin']} {t['table']} is a {t.get('sweep', ['?'])[i]} arc written from {record!r}"
                     )
             else:
                 errors.append(

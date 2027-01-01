@@ -601,7 +601,10 @@ its `CLK` tables' `pair.basis`:
 `min_pulse_width` implies that every wider clock passes. **That is not shown**:
 only the clocks actually run are measured. `--pair-record` selects another
 pair record, and `check_liberty.py` refuses a view stating a pair the selected
-record grades `FAIL`, or one no record shows passing.
+record grades `FAIL`, or one no record shows passing. It reads the pair at the
+view's own corner (#2626): the two `CLK` tables must cite one pulse row, and
+that row must name the corner's process, temperature and supply, so a pair
+that failed there is not accepted on the row of a corner where it passed.
 
 **Table shape: what was measured, stated.** One input slew (the bench's
 0.1 ns linear ramp, 0 to 100 % of VDD, 0.08 ns at the library's 10-90 %
@@ -742,7 +745,11 @@ which this guide links to rather than repeats.
    criteria list. It then holds every table to the coverage report, every
    coverage entry to the corner's own row of the record it cites, and the
    number in the file to the conservative end of that cell, re-read
-   independently. The coverage report itself must be the ratified matrix,
+   independently. A setup table is held to the row's `T_su` cell and a hold
+   table to its `T_h` cell: the table's own timing type picks the cell and
+   the sweep the entry must name, so a citation that calls itself the other
+   sweep cannot put a setup bracket in a hold table (#2636). The coverage
+   report itself must be the ratified matrix,
    each corner once, shipped with a file or omitted for cells its own row
    carries, and every shipped corner must account for the two `arc_d_zero`
    tables exactly once each: written and traced to a clean PASS row of that

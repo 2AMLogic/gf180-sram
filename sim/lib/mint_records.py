@@ -23,9 +23,10 @@ counterpart there: the Monte Carlo path (`mint_mc`) and its artifacts.
     `sim/<exp>/mc/yield-reports/<record-id>.{json,txt}` (`klt yield`, run
     from the reports directory with a report-relative samples path -- the
     invocation shape the #109/#160 provenance rules pin),
-    `sim/<exp>/mc/raw-logs/<record-id>/<corner-id>.log` + `summary.json`
-    (per-draw seed + value, or the reason a draw produced none),
     `sim/<exp>/mc/records/<record-id>.md`.
+  Each draw's seed, and the reason a draw produced no value, are in the
+  `mc-reduce` grading. That file is stored with the run (sim/README.md,
+  "Running a campaign") and is not committed.
   Inputs: the `deck_adapter.py mc-build` request and the `mc-reduce`
   --json-out grading.
 
@@ -71,7 +72,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402 (path-injected sibling import)
 import mint_corner_records as mcr  # noqa: E402
 from corner_matrix import corner_axes  # noqa: E402
-from mint_corner_records import klt_version, pdk_identity  # noqa: E402
+from mint_corner_records import klt_version, pdk_identity, stored_run_files  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
 REPO_ROOT = find_repo_root(Path(__file__))
@@ -339,7 +340,10 @@ def render_mc_record(summary: dict, json_report_text: str, text_report_text: str
         f"- Sample-set document: [`{summary['samples_path']}`](../samples/{summary['record_id']}.json)",
         f"- `klt yield` JSON report: [`{summary['json_report_path']}`](../yield-reports/{summary['record_id']}.json)",
         f"- `klt yield` text report: [`{summary['text_report_path']}`](../yield-reports/{summary['record_id']}.txt)",
-        f"- Per-sample raw logs: [`{summary['raw_logs_dir']}`](../raw-logs/{summary['record_id']})",
+        "- Per-draw seeds and error reasons: the `mc-reduce` grading, stored in the fleet artifact "
+        "store, not committed (issue #262) -- "
+        f"`manifests/artifacts/{summary['family']}-mc-{summary['record_id']}.manifest.json` "
+        "(manifests/README.md)",
         f"- Deterministic 27-corner records for the same claim: `sim/{summary['experiment']}/records/`",
         "",
         "## Reproduce",
@@ -406,6 +410,34 @@ def _check_infra_accounted(request: dict, reduced: dict) -> list[dict]:
         )
     return reduced["infra_failures"]
 
+
+def _check_draws(meta: dict, reduced: dict) -> None:
+    """Refuse a grading that lacks a draw the request declares, or a seed.
+
+    The record states the declared counts and names the stored grading for
+    every draw's seed, so both must hold for all three batches. A draw missing
+    from the request's own unit list is not a coverage error to the reducer.
+    """
+    problems = []
+    for cid in meta["corners"]:
+        batches = reduced["batches"].get(cid, {})
+        for kind, field in (("mm", "n_mismatch"), ("ctrl", "n_determinism_control"),
+                            ("nc", "n_negative_control")):
+            # An explicit null batch is malformed, not absent: it raises here.
+            batch = batches.get(kind, {"samples": [], "seed_labels": []})
+            indices = [i for i, _results, _errors in batch["samples"]]
+            declared = range(meta[field])
+            if indices != list(declared):
+                missing = sorted(set(declared) - set(indices))
+                problems.append(f"{cid} {kind}: {len(indices)} draw(s) where the request declares "
+                                f"{len(declared)} (missing sample indices: {missing[:5]})")
+            seeds = batch["seed_labels"]
+            if len(seeds) != len(indices) or not all(seeds):
+                problems.append(f"{cid} {kind}: {sum(map(bool, seeds))} seed(s) for {len(indices)} draw(s)")
+    if problems:
+        raise SystemExit("incomplete grading, nothing written: " + "; ".join(problems))
+
+
 def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str,
             record_id: str | None = None, repo_root: Path = REPO_ROOT,
             now: datetime | None = None, klt_bin: str | None = None) -> Path:
@@ -426,6 +458,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     # sample was NOT counted as an errored draw, or any failure in an mm/ctrl
     # batch (the measurement and its determinism anchors must be untouched).
     infra_accounted = _check_infra_accounted(request, reduced)
+    _check_draws(meta, reduced)
 
     exp_dir = deck_adapter.FAMILIES[family][0]
     key = reduced.get("key") or deck_adapter.MC_KEYS[family]
@@ -445,7 +478,6 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
 
     root = Path(repo_root)
     mc_dir = root / exp_dir / "mc"
-    logs_dir = mc_dir / "raw-logs" / rid
     samples_dir = mc_dir / "samples"
     reports_dir = mc_dir / "yield-reports"
     records_dir = mc_dir / "records"
@@ -457,8 +489,12 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     # One collision decision, before any artifact is written (#528). Any
     # existing artifact for this ID -- including a partial set left by an
     # earlier failed run -- means the ID is occupied: campaign evidence is
-    # append-only and a re-run takes a fresh ID (sim/README.md).
-    for path in (samples_path, json_report_path, text_report_path, record_path, logs_dir):
+    # append-only and a re-run takes a fresh ID (sim/README.md). So does a run
+    # already stored under it. Campaigns up to 2026-12-22 also wrote
+    # raw-logs/<id>/, so one on disk occupies its ID.
+    legacy_logs_dir = mc_dir / "raw-logs" / rid
+    for path in (samples_path, json_report_path, text_report_path, record_path, legacy_logs_dir,
+                 *stored_run_files(root, f"{family}-mc", rid)):
         if path.exists():
             _id_occupied(rid, path)
 
@@ -471,42 +507,25 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         staged.write_text(samples_text, encoding="utf-8")
         json_report, text_report = run_klt_yield(klt_bin_resolved, staged)
 
-    # Per-draw raw logs: sample index, the seed(s) that produced it, and its
-    # value -- or the reason it produced none (the pool's collect() format).
+    # The record's per-corner tallies: usable and errored draws of the
+    # mismatch batch and of the determinism control.
     per_corner_summary = []
-    raw_logs = {}
     for cid in meta["corners"]:
         batches = reduced["batches"].get(cid, {})
-        log_lines = []
         counts = {}
         det_values = set()
-        for kind, _sw in deck_adapter.MC_KINDS:
-            # An explicit null control batch is malformed, not absent: let it
-            # raise below, before anything is published.
-            batch = batches.get(kind)  # raises unless `batches` is a mapping
-            if batch is None and not (kind == "ctrl" and kind in batches):
+        for kind in ("mm", "ctrl"):
+            if kind not in batches:  # declared as zero draws (_check_draws)
                 continue
-            heading = {
-                "mm": f"=== corner {cid} -- mismatch samples (sw_stat_mismatch=1) ===",
-                "ctrl": f"=== corner {cid} -- determinism control (sw_stat_mismatch=0) ===",
-                "nc": f"=== corner {cid} -- negative control ({nc_description}) ===",
-            }[kind]
-            log_lines.append(heading)
             ok = errored = 0
-            for i, results, errors in batch["samples"]:
-                seed = batch["seed_labels"][i]
+            for _i, results, errors in batches[kind]["samples"]:
                 if errors or key not in results:
                     errored += 1
-                    reason = "; ".join(errors) if errors else f"no RESULT for {key}"
-                    log_lines.append(f"sample {i} seed={seed}: OPEN -- {reason}")
                 else:
                     ok += 1
                     if kind == "ctrl":
                         det_values.add(results[key])
-                    log_lines.append(f"sample {i} seed={seed}: RESULT: {key} = {results[key]!r}")
             counts[kind] = (ok, errored)
-            log_lines.append("")
-        raw_logs[logs_dir / f"{cid}.log"] = "\n".join(log_lines).rstrip("\n") + "\n"
 
         det_distinct = sorted(det_values)
         per_corner_summary.append({
@@ -517,8 +536,6 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
             "det_n_errored": counts.get("ctrl", (0, 0))[1],
             "det_distinct_values": det_distinct,
             "det_pinned": len(det_distinct) <= 1,
-            "nc_n_ok": counts.get("nc", (0, 0))[0],
-            "nc_n_errored": counts.get("nc", (0, 0))[1],
         })
 
     resolved_root = root.resolve()
@@ -531,7 +548,6 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         "experiment": Path(exp_dir).name,
         "family": family,
         "key": key,
-        "claim": MC_CLAIMS[family],
         "provenance": sample_doc["provenance"],
         "request_meta": {
             "corners": meta["corners"],
@@ -543,12 +559,10 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         "samples_path": relative_path(samples_path),
         "json_report_path": relative_path(json_report_path),
         "text_report_path": relative_path(text_report_path),
-        "raw_logs_dir": relative_path(logs_dir),
         "nc_infra_draws": [
             {"id": f.get("id"), "reason": f.get("reason")} for f in infra_accounted
         ],
         "klt_yield_exit_code": 0,  # run_klt_yield exits on any failure
-        "klt_version": klt_ver,
         "git_sha": sha,
         "timestamp": f"{now:%Y-%m-%dT%H:%M:%SZ}",
         "author": AUTHOR,
@@ -557,26 +571,23 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
                                    supersedes, f"{rid} ({MINT_SCRIPT})")
 
     # The yield reports now cover the requested corners. Only the writer
-    # that atomically reserves the ID may publish the artifacts (#528).
-    for d in (samples_dir, reports_dir, records_dir, logs_dir.parent):
+    # that atomically reserves the ID may publish the artifacts (#528):
+    # creating the samples file exclusively is the reservation, so a writer
+    # that loses the race stops here and overwrites nothing.
+    for d in (samples_dir, reports_dir, records_dir):
         d.mkdir(parents=True, exist_ok=True)
     try:
-        logs_dir.mkdir()
+        with samples_path.open("x", encoding="utf-8") as handle:
+            handle.write(samples_text)
     except FileExistsError:
-        _id_occupied(rid, logs_dir)
-    samples_path.write_text(samples_text, encoding="utf-8")
+        _id_occupied(rid, samples_path)
     json_report_path.write_text(json_report, encoding="utf-8")
     text_report_path.write_text(text_report, encoding="utf-8")
-    for path, log_text in raw_logs.items():
-        path.write_text(log_text, encoding="utf-8")
-    summary_path = logs_dir / "summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     record_path.write_text(record_text, encoding="utf-8")
 
     print(f"wrote {samples_path}")
     print(f"wrote {json_report_path}")
     print(f"wrote {text_report_path}")
-    print(f"wrote {summary_path}")
     print(f"wrote {record_path}")
     print(f"record-id: {rid}")
     return record_path

@@ -1,0 +1,87 @@
+# Steps entered by each form. Rejected forms exit 2 and call no tool.
+[] exit 0, 47 calls: 1. 2. 3. 4. 5. 5b. 5c. 5d. 5e. 5f. 6. 8. 9. 10. 11. 12.
+[--quick] exit 0, 35 calls: 1. 2. 3. 4. 5. 5b. 5c. 5d. 5e. 5f. skipped
+[--quik] exit 2, 0 calls: unknown flag usage
+[''] exit 2, 0 calls: unknown flag usage
+[--quick extra] exit 2, 0 calls: bad arguments usage
+[-h] exit 2, 0 calls: unknown flag usage
+
+# Every call of the full run
+=== 1. regenerate (determinism: the committed GDS must not change) ===
+  uv run --with klayout python3 layout/bitcell/generate.py
+  uv run --with klayout python3 layout/sram_256x32/generate.py
+  uv run --with klayout python3 layout/periphery/column/generate.py
+  uv run --with klayout python3 layout/sram_256x32/generate.py --rows 64 --cols 128 --top-name sram_64x128_array -o layout/sram_64x128/sram_64x128_array.gds
+  uv run --with klayout python3 layout/periphery/row/generate.py
+  uv run --with klayout python3 layout/periphery/control/generate.py
+  uv run --with klayout python3 layout/macro/generate.py
+  git diff --quiet HEAD -- layout/bitcell/sram_bitcell_6t.gds layout/sram_256x32/sram_256x32_array.gds layout/sram_64x128/sram_64x128_array.gds layout/periphery/column/precharge_slice.gds layout/periphery/column/io_slice.gds layout/periphery/column/column_band.gds layout/periphery/row/row_path.gds layout/periphery/control/sram_ctrl.gds layout/periphery/control/col_decode.gds layout/macro/sram_256x32.gds
+PASS: re-running the generators reproduced the committed GDS byte-for-byte
+=== 2. layout hygiene (klt precheck, 5 nm grid) ===
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/bitcell/sram_bitcell_6t.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/sram_256x32/sram_256x32_array.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/sram_64x128/sram_64x128_array.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/periphery/column/precharge_slice.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/periphery/column/io_slice.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/periphery/column/column_band.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/periphery/row/row_path.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/periphery/control/sram_ctrl.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/periphery/control/col_decode.gds
+  klt precheck --deck gf180mcu --grid-um 0.005 layout/macro/sram_256x32.gds
+=== 3. DRC: bitcell (klt drc --deck gf180mcu) ===
+  klt drc --deck gf180mcu layout/bitcell/sram_bitcell_6t.gds
+=== 4. DRC: 3x3 abutment tile (proves tiling adds no violation) ===
+  uv run --with klayout python3 layout/sram_256x32/generate.py --rows 3 --cols 3 -o $WORK/tile3x3.gds
+  klt drc --deck gf180mcu $WORK/tile3x3.gds
+=== 5. device extraction + LVS: bitcell vs design/netlist/bitcell_6t.spice ===
+  klt extract --deck gf180mcu layout/bitcell/sram_bitcell_6t.gds -o $WORK/bitcell.spice
+  klt lvs {"layout":{"netlist":"$WORK/bitcell.spice","top":"sram_bitcell_6t"},"reference":{"netlist":"$ROOT/design/netlist/bitcell_6t.spice","form":"subckt-call"}}
+=== 5b. DRC: column path -- both slices and the 32-slice bands (issue #205) ===
+  klt drc --deck gf180mcu layout/periphery/column/precharge_slice.gds
+  klt drc --deck gf180mcu layout/periphery/column/io_slice.gds
+  klt drc --deck gf180mcu layout/periphery/column/column_band.gds
+=== 5c. LVS (inline extraction): column slices vs design/netlist/{precharge,io}_slice.spice ===
+  klt lvs {"layout":{"file":"$ROOT/layout/periphery/column/precharge_slice.gds","deck":"gf180mcu","top":"precharge_slice"},"reference":{"netlist":"$ROOT/design/netlist/precharge_slice.spice","form":"subckt-call"},"options":{"flatten_reference":true}}
+  klt lvs {"layout":{"file":"$ROOT/layout/periphery/column/io_slice.gds","deck":"gf180mcu","top":"io_slice"},"reference":{"netlist":"$ROOT/design/netlist/io_slice.spice","form":"subckt-call"},"options":{"flatten_reference":true}}
+=== 5d. DRC + LVS (inline extraction): row decoder / wordline-driver strip vs design/netlist/row_path.spice (issue #204) ===
+  klt drc --deck gf180mcu layout/periphery/row/row_path.gds
+  klt lvs {"layout":{"file":"$ROOT/layout/periphery/row/row_path.gds","deck":"gf180mcu","top":"row_path"},"reference":{"netlist":"$ROOT/design/netlist/row_path.spice","form":"subckt-call"},"options":{"flatten_reference":true}}
+=== 5e. DRC + LVS (inline extraction): sram_ctrl and col_decode vs design/netlist/{sram_ctrl,col_decode}.spice (issue #246) ===
+  klt drc --deck gf180mcu layout/periphery/control/sram_ctrl.gds
+  klt lvs {"layout":{"file":"$ROOT/layout/periphery/control/sram_ctrl.gds","deck":"gf180mcu","top":"sram_ctrl"},"reference":{"netlist":"$ROOT/design/netlist/sram_ctrl.spice","form":"subckt-call"},"options":{"flatten_reference":true}}
+  klt drc --deck gf180mcu layout/periphery/control/col_decode.gds
+  klt lvs {"layout":{"file":"$ROOT/layout/periphery/control/col_decode.gds","deck":"gf180mcu","top":"col_decode"},"reference":{"netlist":"$ROOT/design/netlist/col_decode.spice","form":"subckt-call"},"options":{"flatten_reference":true}}
+=== 5f. macro pins: GDS labels vs the #198 pin list (issue #326) ===
+  uv run --with klayout python3 layout/macro/check_pins.py
+=== 6. DRC: full 256x32 array (~1 min) ===
+  klt drc --deck gf180mcu layout/sram_256x32/sram_256x32_array.gds
+=== 8. DRC: full 64x128 array (~1 min) ===
+  klt drc --deck gf180mcu layout/sram_64x128/sram_64x128_array.gds
+=== 9. device extraction + LVS: full 64x128 array vs design/netlist/sram_64x128_array.spice ===
+  klt extract --deck gf180mcu layout/sram_64x128/sram_64x128_array.gds -o $WORK/array64.spice
+  klt lvs {"layout":{"netlist":"$WORK/array64.spice","top":"sram_64x128_array"},"reference":{"netlist":"$ROOT/design/netlist/sram_64x128_array.spice","form":"subckt-call"},"options":{"flatten_reference":true}}
+=== 10. DRC: column bands abutted to the committed 64x128 array (bit-line seam, ~1 min) ===
+  uv run --with klayout python3 layout/periphery/column/generate.py --abut layout/sram_64x128/sram_64x128_array.gds -o $WORK/column_abut.gds
+  klt drc --deck gf180mcu $WORK/column_abut.gds
+=== 11. DRC: the macro, hierarchical top cell sram_256x32 (~1 min) ===
+  klt drc --deck gf180mcu layout/macro/sram_256x32.gds
+=== 12. LVS: the macro vs design/netlist/sram_256x32.spice, then a cut CLK wire as the negative control (issue #247; ~1 min) ===
+  uv run --with klayout python3 layout/macro/lvs_inputs.py $WORK --cut-net CLK
+  uvx --from klayout-tools==$MACRO_KLT --with klayout==0.30.14 klt lvs $WORK/lvs-macro-request.json --progress --format json
+  python3 layout/macro/lvs_verdict.py $WORK/lvs-macro-raw.json $WORK/lvs-macro-progress.log match macro LVS vs design/netlist/sram_256x32.spice --gds layout/macro/sram_256x32.gds --devices 4476 --pins 109
+  uvx --from klayout-tools==$MACRO_KLT --with klayout==0.30.14 klt lvs $WORK/lvs-macro-cut-request.json --progress --format json
+  python3 layout/macro/lvs_verdict.py $WORK/lvs-macro-cut-raw.json $WORK/lvs-macro-cut-progress.log mismatch negative control, CLK stub cut --refused CLK --devices 4476 --pins 109
+
+# The run when a regenerated GDS differs from HEAD
+=== 1. regenerate (determinism: the committed GDS must not change) ===
+  uv run --with klayout python3 layout/bitcell/generate.py
+  uv run --with klayout python3 layout/sram_256x32/generate.py
+  uv run --with klayout python3 layout/periphery/column/generate.py
+  uv run --with klayout python3 layout/sram_256x32/generate.py --rows 64 --cols 128 --top-name sram_64x128_array -o layout/sram_64x128/sram_64x128_array.gds
+  uv run --with klayout python3 layout/periphery/row/generate.py
+  uv run --with klayout python3 layout/periphery/control/generate.py
+  uv run --with klayout python3 layout/macro/generate.py
+  git diff --quiet HEAD -- layout/bitcell/sram_bitcell_6t.gds layout/sram_256x32/sram_256x32_array.gds layout/sram_64x128/sram_64x128_array.gds layout/periphery/column/precharge_slice.gds layout/periphery/column/io_slice.gds layout/periphery/column/column_band.gds layout/periphery/row/row_path.gds layout/periphery/control/sram_ctrl.gds layout/periphery/control/col_decode.gds layout/macro/sram_256x32.gds
+FAIL: regenerated GDS differs from the committed GDS
+  git diff --stat HEAD -- layout/bitcell/sram_bitcell_6t.gds layout/sram_256x32/sram_256x32_array.gds layout/sram_64x128/sram_64x128_array.gds layout/periphery/column/precharge_slice.gds layout/periphery/column/io_slice.gds layout/periphery/column/column_band.gds layout/periphery/row/row_path.gds layout/periphery/control/sram_ctrl.gds layout/periphery/control/col_decode.gds layout/macro/sram_256x32.gds
+exit 1

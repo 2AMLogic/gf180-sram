@@ -565,7 +565,9 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
     """The pulse sweep's per-corner minimum CLK high/low widths, joined to the
     ratified matrix by numeric axes at millivolt precision (#585): the rows
     must be exactly the matrix, each once, each map monotonic and consistent
-    with its stated minimum and floor marker. The lookup of :func:`_corner_ids`
+    with its stated minimum and floor marker at every recorded width: a map
+    recording both a PASS and a FAIL at one width fails whichever comes last
+    (#2639). The lookup of :func:`_corner_ids`
     is built once per table; it resolves every row and orders the missing-row
     report (#603). The
     rows are the record's ``Result`` table under its pulse header
@@ -596,17 +598,17 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
                     f"{where}: cannot read the {axis} width: {text!r} / {map_text!r}"
                 )
             width = int(mm.group(1))
-            verdicts = {
-                int(w): s for w, s in (point.split(":") for point in map_text.split())
-            }
-            if width not in verdicts or any(
-                (s == "P") != (w >= width) for w, s in verdicts.items()
+            verdicts = [
+                (int(w), s) for w, s in (point.split(":") for point in map_text.split())
+            ]
+            if not any(w == width and s == "P" for w, s in verdicts) or any(
+                (s == "P") != (w >= width) for w, s in verdicts
             ):
                 raise RecordError(
                     f"{where}: {axis} width {text!r} does not follow from its map {map_text!r}"
                 )
             at_floor = mm.group(2) is not None
-            if at_floor != (width == min(verdicts)):
+            if at_floor != (width == min(w for w, _ in verdicts)):
                 raise RecordError(
                     f"{where}: {axis} width {text!r} misstates the grid floor"
                 )

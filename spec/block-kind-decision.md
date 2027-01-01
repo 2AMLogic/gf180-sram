@@ -39,8 +39,8 @@ sub-block exists today.
 Two independent lines of evidence in what is actually ratified today, both
 pointing to `analog`:
 
-1. **`spec/bitcell-decision.md`** (Status: Decided, 2026-08-05) ratifies
-   Option 2: this repo draws a **custom bitcell and array** from scratch —
+1. **`spec/bitcell-decision.md`** (Decided 2026-08-05) records the decision
+   that this repo draws a **custom bitcell and array** from scratch —
    full-custom transistor-level layout (GDS) with the foundry
    `gf180mcu_fd_ip_sram` macro's Liberty corners and `018SRAM_cell1`
    topology used only as a reference/comparison dataset, not integrated or

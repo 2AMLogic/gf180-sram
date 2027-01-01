@@ -154,8 +154,8 @@ here, because it ignores `--deck-file`.
 ## Fill area inside the macro footprint (issue #861)
 
 [`spec/density-fill-decision.md`](../../spec/density-fill-decision.md)
-leaves global density closure to the chip integrator and states what the
-macro leaves available to them. The numbers come from
+leaves global density closure to the chip integrator. This section estimates
+the area the macro leaves open to fill. The numbers come from
 [`fill_area.py`](fill_area.py), recorded in
 [`fill-area-macro.json`](fill-area-macro.json), which binds the committed
 GDS's sha256 (`ac091fa9...`, the digest `drc-native-macro.json` records):
@@ -190,6 +190,9 @@ Not applied: the scripts' 26 um scribe-line margin, a die-edge margin that
 does not belong to the macro's boundary, and `fill_comp.rb`'s tile-border
 term. Not modelled: the fill pattern's pitch and cell size, whether an
 eligible region is wide enough for a whole fill cell, and DRC on fill shapes.
+
+In a trial, the PDK's fill script placed far less than these areas
+([results](../../spec/density-fill-decision.md#what-the-macro-contributes)).
 
 Two facts an integrator needs beside the areas. The macro draws none of the
 ten marker, fuse and pad layers those scripts clear wherever drawn, and the
@@ -418,62 +421,30 @@ scale; "The macro LVS pair" above describes the route used there.
 
 ## Provenance hygiene: one scrub path
 
-Every report `generate.sh` writes is written by exactly one piece of code --
-[`commit_report.py`](commit_report.py), called from `generate.sh` as
-`commit_report <raw-json> <out-json> [--set F=V] [--set-format F=TEMPLATE]
-[--drop F] [--print FMT]`. There is no second path, and that is the point.
-The one report in this directory *outside* that path is
-`drc-foundry-bitcell.json`, hand-maintained separately because it checks the
-foundry's macro rather than this repo's own layout -- see the table above and
-"The CI half, and what is grandfathered" below. For everything
-`generate.sh` mints, `commit_report.py` does three things to every report, in
-order:
+[`commit_report.py`](commit_report.py) writes every report that `generate.sh`
+mints, and the bit-line extraction in
+[`sim/pex/bitline-load/`](../../sim/pex/bitline-load/README.md). It keeps the
+generating host's paths out of committed evidence (#109, #340). In this order, it:
 
-1. **Drop, then rewrite the retained fields.** Each `--drop`ped top-level
-   field leaves the document *first* -- the 256 × 32 array, 64 × 128 array and
-   macro extractions all drop `devices` and `nets`, roughly 18 MB of unabridged
-   extraction JSON for the 256 × 32 array -- so the rewrite never walks a
-   bulk array only to throw it away (issue #651). The generating
-   checkout's root (`$ROOT`) and the run's scratch directory (`$WORK`) are
-   then stripped out of *every string in every field that remains* -- any
-   nesting depth, any field, including fields `klt` has not invented yet.
-   A `$ROOT`-rooted path becomes its repo-relative form
-   (`layout/periphery/row/row_path.gds`); a `$WORK`-rooted path collapses to
-   its basename (`row_path.spice`), because the scratch directory does not
-   survive the run and `netlist_sha256` / `provenance.input.content_hash` are
-   what actually pin that file's content. **No field is named anywhere in the
-   script**, so no field can be left off a list.
-2. **Check, with the tool's own linter.** The rewritten report is handed to
-   `klt env-provenance lint-envelope` *before* it is moved into place. A report
-   that still holds any absolute path is **not written** -- the run fails, with
-   the offending field named. Two fields are deliberate prose rather than paths
-   and are set explicitly with `--set`: the scratch abutted composite's `file`
-   (`drc-column-abut.json`, `drc-native-column-abut.json`) and the PDK-native
-   `deck` (`drc-native-column-*.json`, `drc-native-macro.json`). A third
-   form, `--set-format
-   F=TEMPLATE`, sets a field from a `str.format` template over the report's
-   other top-level fields -- applied after `--drop`, the rewrite and `--set`,
-   the same template `--print` applies -- so the array reports' `_note`s cite
-   the report's own `{device_count}`/`{net_count}` instead of hand-copied
-   numbers (issue #371), and `drc-native-macro.json`'s its own
-   `{violation_count}` and `{coverage_assertion[observed]}`. If `--set` and `--set-format` target the same field,
-   `--set-format` wins. The stages therefore run `--drop`, rewrite, `--set`,
-   `--set-format`: a dropped field is gone before any later stage can see it,
-   and a `--set` value is written after the rewrite, unscrubbed.
-3. **Re-dump** with `indent=2` and a trailing newline, then print the status
-   line (`--print` is a `str.format` template over the report's top-level
-   fields).
+1. **Drops** the top-level fields named with `--drop`. The array and macro
+   extractions drop `devices` and `nets`, about 18 MB for the 256 × 32 array.
+2. **Cuts the checkout root and the run's scratch directory out of every
+   string**, at any depth. A checkout path becomes repo-relative
+   (`layout/periphery/row/row_path.gds`). A scratch path keeps only what is below
+   the scratch directory (`row_path.spice`). That file does not survive the run.
+   `netlist_sha256` and `provenance.input.content_hash` identify its content.
+3. **Sets fields**: first `--set FIELD=VALUE`, then `--set-format FIELD=TEMPLATE`.
+   `--set` is for values that are not repository paths, such as the PDK deck in
+   the `drc-native-*` reports. A template is a `str.format` string over the
+   report's own fields, so a `_note` can quote the report's counts.
+4. **Checks** the result with `klt env-provenance lint-envelope`. If any absolute
+   path is left, the run fails, names the field and leaves the committed report
+   as it was.
+5. **Prints** the `--print` summary, also a template.
 
-Before issue #340 this was ten inline `python3 -c` blocks in `generate.sh`,
-each with its own hand-picked list of fields to rewrite. The lists drifted, as
-hand-maintained lists do, and the three reports named in the baseline below are
-what that drift left behind. `python3 layout/reports/test_commit_report.py`
-asserts the two properties that matter: that the rewrite reaches fields nobody
-listed, and that the guard refuses to commit a leak.
+`drc-foundry-bitcell.json` and `fill-area-macro.json` are not written this way.
 
-This implements issue #109's ratified rule -- repo-relative paths in committed
-evidence, and existing records never rewritten retroactively -- with one
-implementation instead of one per block.
+`python3 layout/reports/test_commit_report.py` tests these steps. It needs klt.
 
 ### The CI half, and what is grandfathered
 

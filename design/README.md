@@ -60,18 +60,11 @@ Cell ratio (pull-down/access) = 0.36/0.24 = 1.50 (> 1, for read stability).
 Pull-up ratio (access/pull-up) = 0.24/0.22 = 1.09 (> 1, for writability). `L`
 is drawn at both devices' model-default minimum (0.28 um) for density.
 
-**On the reference bitcell's sizing**: `spec/bitcell-decision.md` cites
-gf180mcu's own foundry-hardened SRAM IP (`gf180mcu_fd_ip_sram`) bitcell
-subcircuit `018SRAM_cell1` as the topology reference. Its SPICE body is a
-`*.SEEDPROM` black box in the shipped deck
-(`libs.ref/gf180mcu_fd_ip_sram/spice/gf180mcu_fd_ip_sram__sram64x8m8wm1.spice`,
-`.SUBCKT 018SRAM_cell1` / `** N=8 EP=0 IP=0 FDC=0` / `*.SEEDPROM` / `.ENDS`,
-no device lines) — the foundry does not disclose that macro's actual
-transistor sizing, only that it is an 8-device (`N=8`), 6T-family cell.
-There is therefore no real sizing to cite or reproduce from that source;
-this repo's sizing above is an independent first cut, consistent with
-`spec/bitcell-decision.md`'s own instruction to use the foundry IP as a
-topology reference, "not reimplement its exact topology verbatim."
+For comparison, `018SRAM_cell1` inside `gf180mcu_fd_ip_sram` uses larger
+5 V transistors. Its gate lengths differ, so using each device's W/L gives
+a cell ratio of 2.03 and a pull-up ratio of 0.78. We chose our sizes
+independently. The [bitcell decision](../spec/bitcell-decision.md) lists
+the foundry sizes and shows where to find them in the netlist.
 
 ## The array: `sram_256x32_array.sch`
 

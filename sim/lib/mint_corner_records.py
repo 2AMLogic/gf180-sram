@@ -176,6 +176,15 @@ def new_record_id(repo_root: Path = REPO_ROOT, *, now: datetime | None = None,
     return f"{stamp}-{git_sha or git_short_sha(repo_root)}"
 
 
+def stored_run_files(repo_root: Path, bench: str, record_id: str) -> list[Path]:
+    """The manifest and summary `scripts/store_artifacts.py` writes for one
+    stored run. Either file means the id is taken: a record minted under it
+    would name another run's bytes, and its own run could not be stored."""
+    stem = f"{bench}-{record_id}"
+    return [Path(repo_root) / "manifests" / "artifacts" / f"{stem}{suffix}"
+            for suffix in (".manifest.json", ".summary.md")]
+
+
 def pdk_identity() -> dict[str, str]:
     """Resolve the PDK by identity via sim/lib/pdk_env.sh (never a path).
 
