@@ -214,6 +214,32 @@ def deck_cells(record: Path, deck: str, cid: str) -> list[str]:
     return [cell.strip() for cell in row.strip().strip("|").split("|")]
 
 
+# The headings a record's per-deck summary table stands between.
+SUMMARY = ("### Decks and collection", "### Characterization conditions")
+
+
+def summary_rows(record: Path) -> dict[str, str]:
+    """The lines of a record's "Decks and collection" table by the deck each
+    names, as the record writes them and in its order -- split, like
+    `deck_cells`, from the record's own text, through neither the generator's
+    reader nor the checker's. A fixture that changes a deck's counts or
+    status takes the line it replaces from here and keeps the change itself
+    literal, so no test pins the elapsed minutes that end the line: no reader
+    uses them and every refresh of the records moves them (#2374). A deck
+    named by two rows has no one line to edit, and is refused."""
+    text = record.read_text()
+    start = text.index(SUMMARY[0])
+    rows: dict[str, str] = {}
+    for line in text[start : text.index(SUMMARY[1], start)].splitlines():
+        named = re.match(r"\| `([^`]+)` \|", line)
+        if not named:
+            continue
+        if named[1] in rows:
+            raise AssertionError(f"{record.name}: two summary rows name `{named[1]}`")
+        rows[named[1]] = line
+    return rows
+
+
 def q_values(record: Path, decks, cid: str, column: int) -> list[str]:
     """What a view states for `cid` from one column of a record's CLK-to-Q or
     transition decks, one value per load: the largest end of each cell."""
@@ -500,7 +526,7 @@ class Scratch(unittest.TestCase):
             ],
             (ARC_WEN, "#### `arc_a_r`"),
         )
-        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | pass 27 | 216 |"
+        summary = summary_rows(TIMING)["arc_wen"]
         return self.rewritten(
             mutated,
             [
@@ -636,6 +662,29 @@ def graded_fail() -> dict[str, set[tuple[int, int]]]:
         name = f"sram_256x32__{gl.liberty_corner(cid)}.lib"
         out[name] = {(int(high), int(low))} if "**FAIL**" in line else set()
     return out
+
+
+class SummaryRowsTest(Scratch):
+    """`summary_rows`, which the fixtures take a record's summary lines from
+    (#2374)."""
+
+    def test_the_rows_are_the_record_s_lines_by_deck_and_a_deck_named_twice_is_refused(self):
+        """The rows are the whole table under "Decks and collection", line
+        for line and in the record's order, each under the one deck it names.
+        A second row for a deck is refused, not chosen between: `rewritten`
+        would find the first exactly once and edit it, and leave the other
+        standing."""
+        for record in (TIMING, SLEW, D_ZERO, FIRST_TIMING):
+            with self.subTest(record.name):
+                rows = summary_rows(record)
+                self.assertIn("|\n" + "\n".join(rows.values()) + "\n\n", record.read_text())
+                for deck, row in rows.items():
+                    self.assertTrue(row.startswith(f"| `{deck}` | "), row)
+        row = summary_rows(SLEW)["clkq_slew_c20"]
+        again = row.replace("27 / 27 | pass 27", "26 / 27 | pass 26, not collected 1")
+        twice = self.rewritten(SLEW, [(row + "\n", row + "\n" + again + "\n")])
+        with self.assertRaisesRegex(AssertionError, "two summary rows name `clkq_slew_c20`"):
+            summary_rows(twice)
 
 
 class ClkPairTest(Scratch):
@@ -1320,7 +1369,7 @@ class GeneratorTest(Scratch):
             "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
             slew=self.rewritten(SLEW, [("the 90 % crossing of one bit's own edge minus that edge's 10 % crossing", "a 20-80 % transition")]),
         )
-        summary = "| `clkq_slew_c20` | Q transition, Q load 20 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 171 |"
+        summary = summary_rows(SLEW)["clkq_slew_c20"]
         self.assert_fails(
             TIMING,
             PULSE,
@@ -1400,14 +1449,7 @@ class GeneratorTest(Scratch):
             return result
 
         timing, slew = TIMING.read_text(), SLEW.read_text()
-        slew_summary = slew[
-            slew.index("### Decks and collection"):slew.index("### Characterization conditions")
-        ]
-        summary = [
-            line
-            for line in slew_summary.splitlines()
-            if line.startswith("| `clkq_slew_")
-        ]
+        summary = summary_rows(SLEW)
         transition = next(
             line for line in slew.splitlines() if line.startswith("- **Transition**")
         )
@@ -1418,7 +1460,9 @@ class GeneratorTest(Scratch):
         mixed.write_text(
             timing.replace(
                 "\n\nCorners measured per deck",
-                "\n" + "\n".join(summary) + "\n\nCorners measured per deck",
+                "\n"
+                + "\n".join(summary[deck] for deck in summary if deck in gl.SLEW_DECKS)
+                + "\n\nCorners measured per deck",
             )
             .replace("- **Loads**", transition + "\n- **Loads**")
             .replace("#### Exercised patterns", slew_tables + "#### Exercised patterns")
@@ -1436,7 +1480,7 @@ class GeneratorTest(Scratch):
 
         # Reusing the timing role's summary skips none of the transition
         # role's own checks on a record both roles select.
-        count = next(line for line in summary if line.startswith("| `clkq_slew_c20`"))
+        count = summary["clkq_slew_c20"]
         for old, new, expected in (
             (gl.SLEW_THRESHOLDS, "20 % and 80 % of VDD", "no longer states \"10 %"),
             (
@@ -1467,7 +1511,7 @@ class GeneratorTest(Scratch):
         complete_delay = timing[
             timing.index("#### `clkq_c20`"):timing.index("#### `clkq_c100`")
         ]
-        delay_summary = next(line for line in timing.splitlines() if line.startswith("| `clkq_c20` | CLK-to-Q"))
+        delay_summary = summary_rows(TIMING)["clkq_c20"]
         incomplete_summary = delay_summary.replace(
             "27 / 27 | pass 27", "24 / 27 | pass 24, not collected 3"
         )
@@ -1565,7 +1609,7 @@ class GeneratorTest(Scratch):
         self.n += 1
         cut = self.tmp / f"mutated-{self.n}-{SLEW.name}"
         cut.write_text(text[:a] + text[b:])
-        summary = "| `clkq_slew_c100` | Q transition, Q load 100 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 162 |"
+        summary = summary_rows(SLEW)["clkq_slew_c100"]
         cases = (
             (re.sub(r"27 / 27 \| pass 27 \| \d+ \|$", "0 / 27 | not run | 0 |", summary), "no `clkq_slew_c100` table in the record (not run)"),
             ("", "`clkq_slew_c100` is not in the record"),
@@ -2245,7 +2289,7 @@ class GeneratorTest(Scratch):
 
     def test_a_record_whose_shape_changed_fails_the_run(self):
         row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
-        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | pass 27 | 216 |"
+        summary = summary_rows(TIMING)["arc_wen"]
         cases = {
             "duplicated corner": (
                 [(row, row + "\n" + row)],
