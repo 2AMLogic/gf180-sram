@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Check the macro connections and report grading for the pin-capacitance bench."""
 
+import io
+import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -112,7 +115,7 @@ class PinCapGradeMatrixTest(unittest.TestCase):
         ]
 
     def test_shuffled_rows_keep_their_corner_ids_and_ratified_order(self):
-        graded = pincap.grade_matrix({"corners": self.rows[::-1]})
+        graded, _ = pincap.grade_matrix({"corners": self.rows[::-1]})
         ids = corner_ids()
         self.assertEqual(list(graded), ids)
         for expected_ff, cid in enumerate(ids, start=1):
@@ -124,6 +127,57 @@ class PinCapGradeMatrixTest(unittest.TestCase):
             pincap.grade_matrix({"corners": [*self.rows, self.rows[0]]})
 
 
+class PinCapCliTest(unittest.TestCase):
+    """`check-klt` and `record` on fixture reports: no simulator, no PDK."""
+
+    def run_cli(self, ref_ff):
+        """Both commands on a matrix whose one off-nominal reference sample is
+        `ref_ff`: (exit codes, output lines, record text or None)."""
+        rows = [measured_corner(pincap.DATA_PINS, *key) for key in matrix_keys()]
+        start, end, direction = pincap.DATA_WINDOWS["h0_f"]
+        samples = {m["name"]: m for m in rows[13]["measurements"]}
+        samples[pincap.meas_name("ref", end)]["value"] = (
+            samples[pincap.meas_name("ref", start)]["value"] + direction * ref_ff * rows[13]["supply_v"]["vvdd"] / 1000
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+
+            def report(name, corners):
+                path = tmp / name
+                path.write_text(json.dumps({"corners": corners}))
+                return str(path)
+
+            main = report("main.json", rows[::-1])
+            one = report("one.json", [measured_corner(pincap.DATA_PINS)])
+            wire = tmp / "wire.json"
+            nets = [{"net": p, "capacitance_ff": 1.0} for p in [*pincap.DATA_PINS, "CLK"]]
+            wire.write_text(json.dumps({"parasitics": {"nets": nets}}))
+            out = io.StringIO()
+            with patch.object(pincap, "HERE", tmp), redirect_stdout(out):
+                codes = [
+                    pincap.main(["check-klt", main]),
+                    pincap.main(["record", "--record-id", "test", "--report", main,
+                                 "--wire", str(wire), "--empty-array", one, "--solo", one]),
+                ]
+            record = tmp / "records" / "test.md"
+            return codes, out.getvalue().splitlines(), record.read_text() if record.exists() else None
+
+    def test_record_prints_the_nonzero_worst_error(self):
+        for ref_ff in (10.04, 9.96):
+            with self.subTest(ref_ff=ref_ff):
+                codes, _, record = self.run_cli(ref_ff)
+                self.assertEqual(codes, [0, 0])
+                self.assertIn("\nWorst error 0.400%; stated tolerance 0.5%. Met at all 27 corners.\n", record)
+
+    def test_over_tolerance_sample_fails_without_a_record(self):
+        codes, lines, record = self.run_cli(10.06)
+        self.assertEqual(codes, [1, 1])
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertRegex(line, r"^FAIL: ValueError: .*: the 10 fF reference reads 10\.0600 fF in h0_f$")
+        self.assertIsNone(record)
+
+
 class PinCapRecordTest(unittest.TestCase):
     def test_comparison_follows_solo_pins_in_order_then_clk(self):
         pins = ["D[3]", "A[1]"]
@@ -132,7 +186,7 @@ class PinCapRecordTest(unittest.TestCase):
         solo = pincap.grade_corner(measured_corner(pins, pin_ff=9), pins)
         wire = dict.fromkeys([*pincap.DATA_PINS, "CLK"], 0.0)
         with patch.object(pincap, "SOLO_PINS", pins):
-            record = pincap.record_text("test", {"tt_25c_3.30v": nominal}, wire, empty, solo, [])
+            record = pincap.record_text("test", {"tt_25c_3.30v": nominal}, 0.0, wire, empty, solo, [])
 
         comparison = record.split("### Array content and simultaneous switching", 1)[1].partition("\n##")[0]
         self.assertIn("`one bit toggling`: only `D[3]`, `A[1]` move.", comparison)
