@@ -137,8 +137,8 @@ or an unexplained missing crossing leaves the corner OPEN.
 
 **Collected**: [`records/20270101-060539-30e244e5.md`](records/20270101-060539-30e244e5.md)
 has all 54 rows (54 PASS, nominal devices). The smallest headroom is at least
-1.188 V, at `ss/2.970V/25C` on its 8 / 4 ns Liberty pair. Criterion 3 stays
-OPEN for device mismatch (next section). The
+1.188 V, at `ss/2.970V/25C` on its 8 / 4 ns Liberty pair. Device mismatch
+is the next section. The
 [earlier record](records/20261230-091500-a6e0c751.md) used a fixture with a
 shared high-side resistor and an added far-cell load. `check-klt` rejects its
 reports against the current decks. Offline tests:
@@ -176,20 +176,20 @@ and [worker evidence verification](https://github.com/2AMLogic/2am/issues/10621)
 
 ## Device mismatch under the delivered drive
 
-**Collection status: partial. No measured write fails, and planned draws are
-not yet measured.**
-[`records/20270101-174517-86b6af17.md`](records/20270101-174517-86b6af17.md) reduces
-the whole campaign so far. It includes the three earlier collections,
+**Collection status: complete. Every planned draw is measured and no write
+fails.**
+[`records/20270101-204746-71318898.md`](records/20270101-204746-71318898.md) reduces
+the whole campaign. It includes the four earlier collections,
 [`records/20270101-075146-157f4f2f.md`](records/20270101-075146-157f4f2f.md),
-[`records/20270101-103346-8504e8a7.md`](records/20270101-103346-8504e8a7.md) and
-[`records/20270101-135340-601d59b4.md`](records/20270101-135340-601d59b4.md).
+[`records/20270101-103346-8504e8a7.md`](records/20270101-103346-8504e8a7.md),
+[`records/20270101-135340-601d59b4.md`](records/20270101-135340-601d59b4.md) and
+[`records/20270101-174517-86b6af17.md`](records/20270101-174517-86b6af17.md).
 The counts for each corner and clock are kept in one place: the table in
 [section 3 of the clock-bound decision](../../spec/clock-pulse-bound-decision.md#3-the-wordline-pulse-at-the-minimum-high-width).
-Wherever controls are measured, the mismatch-off controls reproduce the
+In all six populations the mismatch-off controls reproduce the
 [nominal rows](records/20270101-060539-30e244e5.md) and every disabled-write
-control fails to write. The draws not yet measured use the same stage and
-seed, so a later collection adds their blocks and reduces them together with
-the stored ones.
+control fails to write. The five collections ran independently seeded blocks
+of one stage and seed, and the newest record reduces them together.
 The [54-row pulse record](records/20261230-050300-e6bbf31a.md) establishes
 readback and driver-input overlap at the two offered clocks.
 
