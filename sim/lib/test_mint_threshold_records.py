@@ -552,6 +552,25 @@ def test_gof_notes():
     (note,) = mt.gof_notes({"corners": [corner]})
     for needle in ("The 0.1 V level", "1/40", "unreliable", "between 0.1 V and 0.5 V"):
         check(f"gof note has {needle!r}", needle in note, note)
+    no_bracket = "the levels do not bracket the 50 % point"
+    for case, levels, expected in (
+        (
+            "tightest endpoints",
+            [dict(top, stimulus=0.6), dict(level, stimulus=0), top, dict(level, stimulus=-0.1)],
+            "the 50 % point lies between 0 V and 0.5 V",
+        ),
+        (
+            "zero upper endpoint",
+            [dict(level, stimulus=-0.1), dict(top, stimulus=0)],
+            "the 50 % point lies between -0.1 V and 0 V",
+        ),
+        ("missing lower endpoint", [dict(level, ci=[0.0, 0.5]), top], no_bracket),
+        ("missing upper endpoint", [level, dict(top, ci=[0.5, 1.0])], no_bracket),
+        ("equal endpoints", [level, dict(top, stimulus=0.1)], no_bracket),
+        ("inverted endpoints", [dict(level, stimulus=0.6), top], no_bracket),
+    ):
+        (note,) = mt.gof_notes({"corners": [dict(corner, levels=levels)]})
+        check(case, expected in note, note)
     corner["goodness_of_fit"]["p_value"] = 0.5
     check("good fit has no note", mt.gof_notes({"corners": [corner]}) == [])
 
