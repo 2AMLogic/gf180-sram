@@ -30,15 +30,18 @@ WL0 segment resistance x1.5 (``x1p5``); the extractor applies no process or
 temperature scaling to Poly2 R. 1.5 is an assumed sensitivity, not a
 PDK-characterized bound and not a corner (spec/wordline-rc-decision.md).
 """
-import json
 import os
 import sys
+from pathlib import Path
 
 import wl0_segments
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
-from klt_bench import base_request  # noqa: E402
+from klt_bench import base_request, write_deck_and_request  # noqa: E402
+
+TB_DIR = Path(HERE, "testbench")
+REQ_DIR = Path(HERE, "requests")
 
 RSCALE = 1.5
 W_FLOOR_NS = 2.0  # spec/write-pulse-width-decision.md
@@ -173,11 +176,8 @@ def request(tb: str) -> dict:
 PINS = {d: prepare(d) for d in ("wl_row_128", "wl_row_64")}
 for topo in ("row128", "centre", "row64"):
     for tag, label in (("x1", "extracted Poly2 R"), ("x1p5", f"extracted Poly2 R x{RSCALE}")):
-        name = f"{topo}_{tag}"
-        write(f"testbench/tb_wl_rc_{name}.klt.spice", body(topo, tag, label))
-        with open(os.path.join(HERE, "requests", f"wl_rc_{name}.json"), "w") as fh:
-            # the 90 % measurements are errors when the far end never gets there, so
-            # they stay in the request and report `error` for that measurement honestly
-            json.dump(request(f"tb_wl_rc_{name}.klt.spice"), fh, indent=2)
-            fh.write("\n")
+        deck = f"tb_wl_rc_{topo}_{tag}.klt.spice"
+        # the 90 % measurements are errors when the far end never gets there, so
+        # they stay in the request and report `error` for that measurement honestly
+        write_deck_and_request(TB_DIR, REQ_DIR, request(deck), body(topo, tag, label))
 print("wrote testbench bodies and requests")
