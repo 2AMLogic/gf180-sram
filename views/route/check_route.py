@@ -501,7 +501,7 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
     # -- measured, not graded: signal routing inside the outline -----------
     wire = Counter()
     vias = Counter()
-    nets_inside = set()
+    nets_inside = 0  # DEF net names are unique (parse_def), so one per net
     # low x, low y, high x, high y of what is counted; starts inverted
     reach = [outline[2], outline[3], outline[0], outline[1]]
 
@@ -509,6 +509,7 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
         reach[:] = min(reach[0], low[0]), min(reach[1], low[1]), max(reach[2], high[0]), max(reach[3], high[1])
 
     for net in design["nets"].values():
+        contributes = False
         for path in net["paths"]:
             points = path["points"]
             for at in range(1, len(points)):
@@ -517,17 +518,18 @@ def check(design: dict, macro: dict, *, instance: str, signal_pins: list[str]) -
                 part = _clip(points[at - 1], points[at], outline)
                 if part:
                     wire[path["layer"]] += abs(part[1][0] - part[0][0]) + abs(part[1][1] - part[0][1])
-                    nets_inside.add(net["name"])
+                    contributes = True
                     extend(*part)
             for x, y, via in path["vias"]:
                 if outline[0] < x < outline[2] and outline[1] < y < outline[3]:
                     vias[via] += 1
-                    nets_inside.add(net["name"])
+                    contributes = True
                     extend((x, y), (x, y))
+        nets_inside += contributes
     summary["signal_routing_inside_macro_outline"] = {
         "wire_um_by_layer": {layer: _um(length, dbu) for layer, length in sorted(wire.items())},
         "vias_by_name": dict(sorted(vias.items())),
-        "nets": len(nets_inside),
+        "nets": nets_inside,
         # how far in it goes, in the macro's own frame (the LEF's coordinates)
         "extent_in_macro_frame_um": [
             _um(value - origin, dbu) for value, origin in zip(reach, (ox, oy, ox, oy))
