@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dynamic energy per read/write access on the macro-smoke netlist (#329).
 
-    access_power.py gen-klt [--out ...] [--request-out ...]   # klt sim body + request
+    access_power.py gen-klt   # klt sim body + request
     access_power.py check-klt <klt-sim-report.json>
 
 `gen-klt` emits the *same* circuit and the *same* stimulus as
@@ -45,6 +45,7 @@ from klt_bench import (  # noqa: E402
     q_probes,
     read_word,
     report_label,
+    write_deck_and_request,
 )
 
 # The DUT include as this body needs it (one checked-in copy, not a second one here).
@@ -255,14 +256,12 @@ def check_klt(report):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    gk = sub.add_parser("gen-klt")
-    gk.add_argument("--out", default="sim/access-power/testbench/tb_access_power.klt.spice")
-    gk.add_argument("--request-out", default="sim/access-power/requests/access_power.json")
+    sub.add_parser("gen-klt")
     ck = sub.add_parser("check-klt")
     ck.add_argument("report")
     a = ap.parse_args()
     if a.cmd == "gen-klt":
-        Path(a.out).write_text(gen_klt())
-        Path(a.request_out).write_text(json.dumps(klt_request(), indent=2) + "\n")
+        here = Path(__file__).resolve().parent
+        write_deck_and_request(here / "testbench", here / "requests", klt_request(), gen_klt())
     else:
         sys.exit(check_klt(a.report))
