@@ -57,7 +57,7 @@ Write margin: the limiting corner across all 27, `ss_-40c_2.97v` (1.337620 V), i
 
 ### Read SNM -- Monte Carlo / yield detail
 
-Source: `sim/read-snm/mc/records/20261117-124156-3aa0490.md` (full record; raw per-sample logs, sample-set JSON, and the verbatim `klt yield` text report are linked from that file, not reproduced here).
+Source: `sim/read-snm/mc/records/20261117-124156-3aa0490.md` (full record; it links the sample-set JSON and has the verbatim `klt yield` text report and the location of the per-draw detail, not reproduced here).
 
 - **Record ID**: `20261117-124156-3aa0490`
 - **Kind**: Monte Carlo mismatch campaign + `klt yield` report (statistical evidence, klayout-tools `docs/design-evidence-tiers.md` item 6)
@@ -118,7 +118,7 @@ Deliberate defect: **known-bad variant: sw_stat_mismatch=20 (20x the PDK's per-i
 
 ### Hold SNM -- Monte Carlo / yield detail
 
-Source: `sim/hold-snm/mc/records/20261117-124200-3aa0490.md` (full record; raw per-sample logs, sample-set JSON, and the verbatim `klt yield` text report are linked from that file, not reproduced here).
+Source: `sim/hold-snm/mc/records/20261117-124200-3aa0490.md` (full record; it links the sample-set JSON and has the verbatim `klt yield` text report and the location of the per-draw detail, not reproduced here).
 
 - **Record ID**: `20261117-124200-3aa0490`
 - **Kind**: Monte Carlo mismatch campaign + `klt yield` report (statistical evidence, klayout-tools `docs/design-evidence-tiers.md` item 6)
@@ -179,7 +179,7 @@ Deliberate defect: **known-bad variant: sw_stat_mismatch=12 (12x the PDK's per-i
 
 ### Write margin -- Monte Carlo / yield detail
 
-Source: `sim/write-margin/mc/records/20261222-153210-bd8afa6f.md` (full record; raw per-sample logs, sample-set JSON, and the verbatim `klt yield` text report are linked from that file, not reproduced here).
+Source: `sim/write-margin/mc/records/20261222-153210-bd8afa6f.md` (full record; it links the sample-set JSON and has the verbatim `klt yield` text report and the location of the per-draw detail, not reproduced here).
 
 - **Record ID**: `20261222-153210-bd8afa6f`
 - **Kind**: Monte Carlo mismatch campaign + `klt yield` report (statistical evidence, klayout-tools `docs/design-evidence-tiers.md` item 6)

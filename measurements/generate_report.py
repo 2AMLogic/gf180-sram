@@ -271,9 +271,9 @@ def embed_mc_record(record: Path, lines: list[str]) -> str:
     body = "\n".join(demoted).strip("\n")
 
     return (
-        f"Source: `{record}` (full record; raw per-sample logs,"
-        f" sample-set JSON, and the verbatim `klt yield` text report are"
-        f" linked from that file, not reproduced here).\n\n{body}\n"
+        f"Source: `{record}` (full record; it links the sample-set JSON and"
+        f" has the verbatim `klt yield` text report and the location of the"
+        f" per-draw detail, not reproduced here).\n\n{body}\n"
     )
 
 

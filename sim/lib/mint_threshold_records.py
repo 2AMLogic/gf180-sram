@@ -10,9 +10,12 @@ this mints the evidence from a reduction whose `overall` is `recorded`:
 
     mc/samples/<id>[.<kind-suffix>].json   the `klt yield-threshold` records documents
     mc/yield-reports/<id>[...].json|txt    `klt yield-threshold` on each, verbatim
-    mc/raw-logs/<id>/<corner>.log          one line per draw: level, sample, seed, outcome
-    mc/raw-logs/<id>/summary.json          per-corner rollup and campaign metadata
     mc/records/<id>.md                     the append-only record
+
+Each draw's seed, and the reason a draw was excluded, are in the reduction.
+That file is stored with the run (sim/sa-offset/README.md) and is not committed.
+A reduction that lacks a declared draw, a seed or such a reason is refused, and
+so is a record id that any of these files, or a stored run, already uses.
 
 The fit is `klt yield-threshold`'s and nothing else is: a corner whose fit is
 degenerate is written with its `fit.status` as `klt` reports it, never with a
@@ -47,12 +50,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter as da  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
 from corner_matrix import corner_axes  # noqa: E402
-from mint_corner_records import git_short_sha, klt_version, new_record_id  # noqa: E402
+from mint_corner_records import git_short_sha, klt_version, new_record_id, stored_run_files  # noqa: E402
 
 REPO_ROOT = da.REPO_ROOT
 
 KIND_DOCS = (("mm", ""), ("nc", ".negative-control"), ("ctrl", ".determinism-control"))
-KIND_LABEL = {"mm": "mismatch", "nc": "negative control", "ctrl": "determinism control"}
 
 
 def run_yield_threshold(stem, yield_dir, klt="klt"):
@@ -321,11 +323,38 @@ def reproduce_commands(family, cids, levels, meta, klt_ver, supersedes=""):
     return "\n".join(lines)
 
 
+def check_draws(reduced):
+    """Refuse a reduction that lacks a draw its campaign declares, a draw's
+    seed, or the reason a draw was excluded: the record states the declared
+    counts and names the stored reduction for the other two."""
+    meta = reduced["provenance"]
+    declared = {"mm": meta["n_mismatch"], "ctrl": meta["n_determinism_control"], "nc": meta["n_negative_control"]}
+    problems = []
+    for c in reduced["corners"]:
+        for kind, n in declared.items():
+            where = f"{c['corner_id']} {kind}"
+            levels = c["kinds"].get(kind, {"levels": []})["levels"]
+            if [lv["level_index"] for lv in levels] != list(range(len(reduced["levels"]) if n > 0 else 0)):
+                problems.append(f"{where}: {len(levels)} of {len(reduced['levels'])} levels")
+            for level in levels:
+                at = f"{where} level {level['level_index']}"
+                draws = level["samples"]
+                if [d["index"] for d in draws] != list(range(n)):
+                    problems.append(f"{at}: sample indices are not those of the {n} declared draw(s)")
+                for d in draws:
+                    if d.get("seed") is None:
+                        problems.append(f"{at} sample {d['index']}: no seed")
+                    if d["outcome"] is None and not d.get("error"):
+                        problems.append(f"{at} sample {d['index']}: excluded without a reason")
+    if problems:
+        more = f" (and {len(problems) - 5} more)" if len(problems) > 5 else ""
+        raise SystemExit(f"incomplete reduction, nothing written: {'; '.join(problems[:5])}{more}")
+
+
 def mint(
     reduced,
     exp_dir,
     yield_dir,
-    raw_dir,
     records_dir,
     samples_dir,
     *,
@@ -344,6 +373,7 @@ def mint(
             f"refusing to mint from a reduction whose overall is {reduced.get('overall')!r}: "
             "resolve the coverage errors / infra failures first"
         )
+    check_draws(reduced)
     meta = reduced["provenance"]
     pdk = meta.get("pdk")
     if (
@@ -365,50 +395,38 @@ def mint(
     tb_rel, tb_sha, header = bench_deck(family, meta, repo_root)
     pdk_revision = f"open_pdks `{pdk['version']}`" if pdk["version"] else "open_pdks revision unverified"
     fam = tc.THRESHOLD_FAMILIES[family]
-    for d in (yield_dir, raw_dir, records_dir, samples_dir):
+    stems = [f"{record_id}{suffix}" for _kind, suffix in KIND_DOCS]
+    for path in (
+        records_dir / f"{record_id}.md",
+        *(samples_dir / f"{stem}.json" for stem in stems),
+        *(yield_dir / f"{stem}.{ext}" for stem in stems for ext in ("json", "txt")),
+        *stored_run_files(repo_root, f"{family}-mc", record_id),
+    ):
+        if path.exists():
+            _id_taken(record_id, path)
+    for d in (yield_dir, records_dir, samples_dir):
         d.mkdir(parents=True, exist_ok=True)
-    if (records_dir / f"{record_id}.md").exists():
-        raise SystemExit(f"record {record_id} already exists; records are append-only")
 
     reports, texts = {}, {}
-    for kind, suffix in KIND_DOCS:
+    for (kind, _suffix), stem in zip(KIND_DOCS, stems):
         doc = tc.records_document(reduced, kind)
-        stem = f"{record_id}{suffix}"
         samples_path = samples_dir / f"{stem}.json"
-        samples_path.write_text(json.dumps(doc, indent=1) + "\n")
+        # Creating the first document exclusively reserves the id: a mint that
+        # loses a race for it stops here and overwrites nothing.
+        try:
+            with samples_path.open("x") as handle:
+                handle.write(json.dumps(doc, indent=1) + "\n")
+        except FileExistsError:
+            _id_taken(record_id, samples_path)
         reports[kind], texts[kind] = run_yield_threshold(stem, yield_dir, klt)
 
-    # per-draw raw logs: one file per corner, one line per draw in sample order
-    switches = dict(tc.mismatch_switches(meta["nc_mismatch_scale"]))
-    for c in reduced["corners"]:
-        lines = []
-        for kind, _s in KIND_DOCS:
-            body = c["kinds"].get(kind)
-            if body is None:
-                continue
-            sw = switches[kind]
-            lines.append(f"=== corner {c['corner_id']} -- {KIND_LABEL[kind]} samples (sw_stat_mismatch={sw:g}) ===")
-            for level in body["levels"]:
-                for d in level["samples"]:
-                    tail = (
-                        f"RESULT: {reduced['key']} = {1 if d['outcome'] else 0}"
-                        if d["outcome"] is not None
-                        else f"RESULT-ERROR: {d['error']}"
-                    )
-                    lines.append(
-                        f"level {level['level_index']} stimulus={level['stimulus']:g} V "
-                        f"sample {d['index']} seed={d['seed']}: {tail}"
-                    )
-        (raw_dir / f"{c['corner_id']}.log").write_text("\n".join(lines) + "\n")
-
-    corners_out, rows, det_rows, nc_rows = [], [], [], []
+    rows, det_rows, nc_rows = [], [], []
     collected_by_id = {c["corner_id"]: c for c in reduced["corners"]}
     cids = list(fam["corners"]) + [cid for cid in collected_by_id if cid not in fam["corners"]]
     mm_rows, nc_rows_by_id = report_rows(reports["mm"]), report_rows(reports["nc"])
     for cid in cids:
         c = collected_by_id.get(cid)
         if c is None:
-            corners_out.append({"corner_id": cid, "collected": False})
             rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - | - | - |")
             det_rows.append(f"| `{cid}` | not collected | - | - | - |")
             nc_rows.append(f"| `{cid}` | not collected | - | - | - | - | - | - |")
@@ -420,30 +438,7 @@ def mint(
         mm_p = gof_p(mm_row)
         pattern, unanimous, n_levels = determinism(c)
         det_ok = n_levels > 0 and unanimous == n_levels
-        n_mm = sum(len(lv["samples"]) for lv in c["kinds"].get("mm", {}).get("levels", []))
         collected = c["kinds"].get("mm") is not None and mm_fit is not None
-        entry = {
-            "corner_id": cid,
-            "n_mismatch_draws": n_mm,
-            "n_fit": mm_n,
-            "n_errored": mm_err,
-            "fit": mm_fit,
-            "goodness_of_fit_p": mm_p,
-            "determinism_control": {
-                "pattern": pattern,
-                "unanimous_levels": unanimous,
-                "levels": n_levels,
-                "deterministic": det_ok,
-            },
-            "negative_control": {
-                "n_fit": nc_n,
-                "n_errored": nc_err,
-                "fit": nc_fit,
-                "verdict": verdict,
-                "sigma_ratio": ratio,
-            },
-        }
-        corners_out.append(entry)
         nc_status = nc_fit.get("status") if nc_fit else "not collected"
         if collected or nc_status == "ok":
             control_cell = control_text(verdict, ratio)
@@ -480,53 +475,9 @@ def mint(
         meta["n_determinism_control"],
         meta["n_negative_control"],
     )
-    summary = {
-        "record_id": record_id,
-        "experiment": Path(exp_dir).name,
-        "family": family,
-        "key": reduced["key"],
-        "quantity": fam["quantity"],
-        "provenance": {
-            "record_id": record_id,
-            "testbench": meta["testbench"],
-            "testbench_sha256": meta["testbench_sha256"],
-            "composed_deck_sha256": meta["composed_deck_sha256"],
-            "staged_inputs": meta.get("staged_inputs", []),
-            "seed": meta["base_seed"],
-            "seed_derivation": "sha256(base_seed:corner_id:kind-level_tag:sample_index), truncated to a positive 31-bit integer",
-            "levels": [lv["stimulus"] for lv in reduced["levels"]],
-            "n_mismatch": counts[0],
-            "n_determinism_control": counts[1],
-            "n_negative_control": counts[2],
-            "negative_control_description": f"known-bad variant: sw_stat_mismatch={nc_scale:g} "
-            f"({nc_scale:g}x the PDK's per-instance Vt/current-factor mismatch sigma)",
-            "corners": run_cids,
-            "spec_limits": "none: no ratified offset threshold exists; recorded, not graded",
-            "mismatch": {
-                "switch": "sw_stat_mismatch",
-                "model_file": "libs.tech/ngspice/sm141064.ngspice",
-                "mechanism": "delvto='mis_vth*sw_stat_mismatch' / mulu0='1-mis_k*sw_stat_mismatch' per nfet_03v3/pfet_03v3 instance",
-                "seeding": ".options seed=<derived>, one independent ngspice invocation per draw",
-            },
-            "pdk": {**pdk, "source": "executed corner.inc model path", "project_pin": tc.PDK_PIN},
-            "klt_version": klt_ver,
-            "git_sha": git_sha,
-            "engine_environment": "pinned run-directory .spiceinit staged per deck unit (issue #338; spec/environment-pin-decision.md)",
-            "spiceinit_sha256": meta["spiceinit_sha256"],
-        },
-        "request_meta": {
-            "corners": run_cids,
-            "levels": [lv["stimulus"] for lv in reduced["levels"]],
-            "nc_mismatch_scale": nc_scale,
-        },
-        "corners": corners_out,
-    }
-    summary["yield_threshold_status"] = {k: fit_status_line(reports[k]) for k in reports}
-    (raw_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-
     reproduce = reproduce_commands(family, run_cids, reduced["levels"], meta, klt_ver, supersedes)
     mc_rel = f"{exp_dir}/mc"
-    yts = summary["yield_threshold_status"]
+    yts = {kind: fit_status_line(report) for kind, report in reports.items()}
     record = (
         f"""# MC/threshold record `{record_id}`
 
@@ -599,7 +550,7 @@ The header comment of `{tb_rel}` (sha256 `{tb_sha}`), the deck this campaign ran
 - Records documents: [`{mc_rel}/samples/{record_id}.json`](../samples/{record_id}.json), [`{record_id}.negative-control.json`](../samples/{record_id}.negative-control.json), [`{record_id}.determinism-control.json`](../samples/{record_id}.determinism-control.json)
 - `klt yield-threshold` JSON reports: [`{mc_rel}/yield-reports/{record_id}.json`](../yield-reports/{record_id}.json), [`{record_id}.negative-control.json`](../yield-reports/{record_id}.negative-control.json), [`{record_id}.determinism-control.json`](../yield-reports/{record_id}.determinism-control.json)
 - `klt yield-threshold` text reports: [`{mc_rel}/yield-reports/{record_id}.txt`](../yield-reports/{record_id}.txt), [`{record_id}.negative-control.txt`](../yield-reports/{record_id}.negative-control.txt), [`{record_id}.determinism-control.txt`](../yield-reports/{record_id}.determinism-control.txt)
-- Per-draw raw logs: [`{mc_rel}/raw-logs/{record_id}`](../raw-logs/{record_id})
+- Per-draw seeds and error reasons: the reduction, stored in the fleet artifact store, not committed (issue #262) -- `manifests/artifacts/{family}-mc-{record_id}.manifest.json` (manifests/README.md)
 - Bench and campaign description: [`{exp_dir}/README.md`](../../README.md)
 
 ## Reproduce
@@ -634,7 +585,14 @@ Minted by `sim/lib/mint_threshold_records.py`; grading by `threshold_campaign.py
 """
     )
     (records_dir / f"{record_id}.md").write_text(record)
-    return record_id, summary
+    return record_id
+
+
+def _id_taken(record_id, path):
+    raise SystemExit(
+        f"{path} already exists: record id {record_id} is taken and records are append-only; "
+        "nothing written (mint under a fresh id)"
+    )
 
 
 def main(argv=None):
@@ -658,11 +616,10 @@ def main(argv=None):
     family = reduced["family"]
     exp_rel = tc.THRESHOLD_FAMILIES[family]["exp_dir"]
     exp_dir = REPO_ROOT / exp_rel
-    rid, _summary = mint(
+    rid = mint(
         reduced,
         exp_rel,
         exp_dir / "mc" / "yield-reports",
-        exp_dir / "mc" / "raw-logs" / record_id,
         exp_dir / "mc" / "records",
         exp_dir / "mc" / "samples",
         record_id=record_id,

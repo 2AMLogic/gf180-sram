@@ -591,19 +591,16 @@ sim/
         <record-id>.json         # `klt yield --format json` -- the machine-
                                  #   checkable artifact item 6 asks for
         <record-id>.txt          # the same report, `--format text`
-      raw-logs/
-        <record-id>/
-          <corner-id>.log        # one line per draw: sample index, the seed
-                                 #   that produced it, and its value (or the
-                                 #   reason it produced none)
-          summary.json           # per-corner rollup + full campaign metadata
       records/
         <record-id>.md           # append-only summary record, same field set
                                  #   as the corner records plus the MC rows
 ```
 
 `<record-id>` and the append-only rule are exactly as above: a re-run mints a
-new id and never edits an existing record.
+new id and never edits an existing record. Campaigns up to 2026-12-22 also have
+`raw-logs/<record-id>/`, with one line per draw and a `summary.json`. Later
+campaigns keep that detail in the artifact store (see "Running a campaign"),
+and their records name the manifest.
 
 The campaign's records carry their own conventions: the offset is a threshold that no draw
 shows directly, so a campaign is a sweep of stimulus levels rather than one value per
@@ -643,15 +640,23 @@ klt sim --batch-set /tmp/mc/read-snm/read-snm.json \
 # its request file's stem:
 python3 sim/lib/deck_adapter.py mc-reduce read-snm /tmp/mc/read-snm/read-snm.json \
   /tmp/mc/out/read-snm/report.json --outdir /tmp/mc/out/read-snm \
-  --json-out /tmp/mc/out/read-snm-reduced.json
+  --json-out /tmp/mc/out/read-snm/reduced.json
 
-# mint the record and its artifact set (sample-set document, both klt yield
-# reports, raw logs, record):
+# mint the record, the sample-set document and both klt yield reports:
 python3 sim/lib/mint_records.py mc read-snm \
   --request /tmp/mc/read-snm/read-snm.json \
-  --reduced /tmp/mc/out/read-snm-reduced.json \
+  --reduced /tmp/mc/out/read-snm/reduced.json \
   --klt /tmp/mc/venv/bin/klt --supersedes "<record-id> (<reason>)"
+
+# store the run under the name the record gives, <family>-mc. reduced.json
+# has every draw's seed, and the reason for each draw without a value:
+cp /tmp/mc/read-snm/read-snm.json /tmp/mc/out/read-snm/request.json
+python3 scripts/store_artifacts.py read-snm-mc <record-id> /tmp/mc/out/read-snm \
+  --skip-committed --note "what the run was"
 ```
+
+Commit the manifest and summary that the last command writes with the record
+(see [Stored evidence for new runs](#stored-evidence-for-new-runs)).
 
 `mint_records.py` rebuilds the sample-set document from `mc-reduce`'s
 measurement blocks and runs `klt yield` on it from inside the report
@@ -710,9 +715,9 @@ variation is *not* resampled: it is carried by the corner axis, which is what
 Seeding is reproducible end to end. The campaign takes one base `--seed`, and
 each individual draw's ngspice `.options seed=` value is
 `sha256(base_seed:corner_id:batch_kind:sample_index)` truncated to a positive
-31-bit integer — never Python's salted built-in `hash()`. Every seed is
-written into `raw-logs/<record-id>/<corner-id>.log` next to the value it
-produced, so any single draw can be re-run in isolation.
+31-bit integer — never Python's salted built-in `hash()`. The stored
+`reduced.json` lists every seed next to the value it produced, so any single
+draw can be re-run in isolation.
 
 ### Two controls, doing different jobs
 
@@ -777,8 +782,8 @@ extraction paths were changed so a failure is a value:
   indistinguishable from a genuine WTV of exactly 0.
 
 Only a draw with no measurable structure at all is still an open result, and
-the campaign counts those separately (`errored` in the report, `n_errored` in
-`summary.json`). **A record with a non-zero errored count states a yield
+the campaign counts those separately (`errored` in the report and in the
+record). **A record with a non-zero errored count states a yield
 conditioned on a measurable draw** — read the two numbers together.
 
 ### Earlier SNM values over-read (issue #213)
