@@ -15,6 +15,7 @@ record tree under `sim/<experiment>/mc/` from a reduction:
 
     mint_threshold_records.py --reduced <reduced.json> [--record-id ID]
                                [--klt-version V] [--klt KLT] [--submit-note TEXT]
+                               [--supersedes TEXT]
 
 The sense-amp offset (issue #856) is never observed directly: each draw only
 reports which way the latch decided at the differential it was given. So the
@@ -104,6 +105,12 @@ PROVENANCE_FIELDS = (
     "n_negative_control",
     "nc_mismatch_scale",
 )
+
+
+def testbench_rel(family):
+    """The repo-relative path of a family's testbench."""
+    fam = THRESHOLD_FAMILIES[family]
+    return f"{fam['exp_dir']}/testbench/{fam['testbench']}"
 
 
 def mismatch_switches(nc_mismatch_scale):
@@ -250,7 +257,7 @@ def build_request(
         "key": fam["key"],
         "stimulus_param": fam["stimulus_param"],
         "unit": fam["unit"],
-        "testbench": f"{fam['exp_dir']}/testbench/{tb_name}",
+        "testbench": testbench_rel(family),
         "testbench_sha256": digests["testbench_sha256"],
         "composed_deck_sha256": digests["composed_deck_sha256"],
         "base_seed": seed,

@@ -187,6 +187,7 @@ from record_markdown import (  # noqa: E402
     CAP_WIRE_SECTION,
     CLKQ_HEAD,
     EXERCISED_SECTION,
+    PULSE_MIN,
     PULSE_RECORD,
     PULSE_RECORD_LAYOUT,
     PULSE_REUSE_HEAD,
@@ -652,7 +653,6 @@ def resolve_records(
 _PULSE_CORNER = re.compile(
     r"^`(?P<process>\w+)/(?P<volt>\d+\.\d{3})V/(?P<temp>-?\d+)C`$"
 )
-_PULSE_MIN = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 _PULSE_MAP = re.compile(r"^(?:\d+:[PF] )*\d+:[PF]$")
 
 
@@ -695,7 +695,7 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
             ("high", row[1], row[2].strip("`")),
             ("low", row[3], row[4].strip("`")),
         ):
-            mm = _PULSE_MIN.match(text)
+            mm = PULSE_MIN.fullmatch(text)
             if not mm or not _PULSE_MAP.match(map_text):
                 raise RecordError(
                     f"{where}: cannot read the {axis} width: {text!r} / {map_text!r}"

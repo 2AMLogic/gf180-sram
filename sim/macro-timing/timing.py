@@ -1037,10 +1037,15 @@ def duplicate_note(n: int) -> str:
 DUPLICATE_KEY = "duplicate_rows"  # marks the stand-in for a corner a report carries repeatedly
 
 
-def duplicate_corner(n: int) -> dict:
-    """The record `merged` picks for a corner one report carries `n` times: no
-    copy may be graded, so it holds only the count and `ran` is false for it."""
-    return {DUPLICATE_KEY: n}
+def _selected_corner(rows: list[dict]) -> dict:
+    """Keep a measured row for grading. For an uncollected corner, retain only
+    the duplicate count or diagnostics so all-null measurements can be freed."""
+    if len(rows) > 1:
+        return {DUPLICATE_KEY: len(rows)}
+    row = rows[0]
+    if ran(row):
+        return row
+    return {key: row[key] for key in ("diagnostics", DUPLICATE_KEY) if key in row}
 
 
 def not_collected(corner) -> str:
@@ -1056,8 +1061,11 @@ def not_collected(corner) -> str:
 
 def _merge_report(path, decks: dict, ids_by_key: dict) -> None:
     """Keep the decoded report and its corner index local to this call so
-    unselected rows can be released before the next decode."""
-    rep = path if isinstance(path, dict) else json.loads(Path(path).read_text())
+    unselected rows can be released before the next decode. A report passed
+    as a dictionary has no path, so its source is named by its deck and its
+    one-based place among that deck's reports."""
+    in_memory = isinstance(path, dict)
+    rep = path if in_memory else json.loads(Path(path).read_text())
     m = re.search(r"tb_macro_timing_(\w+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a macro-timing deck: {rep.get('netlist')}")
@@ -1066,22 +1074,22 @@ def _merge_report(path, decks: dict, ids_by_key: dict) -> None:
     if name not in decks:
         decks[name] = (DECKS[name](), report_identity, [], {})
     _, first_identity, srcs, picked = decks[name]
+    src = f"in-memory {name} report {len(srcs) + 1}" if in_memory else str(path)
     if report_identity != first_identity:
         raise ValueError(
-            f"{path} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
+            f"{src} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
             f"({report_identity} vs {first_identity}): they measured different circuits and cannot merge"
         )
-    srcs.append(str(path))
+    srcs.append(src)
     index = index_corners(rep["corners"])
     for key, cid in ids_by_key.items():
         rows = index.get(key)
         if not rows:
             continue
-        c = duplicate_corner(len(rows)) if len(rows) > 1 else rows[0]
         prev = picked.get(cid)
         # Keep the latest attempt until a report supplies a value.
         if prev is None or not ran(prev[1]):
-            picked[cid] = (len(srcs) - 1, c)
+            picked[cid] = (len(srcs) - 1, _selected_corner(rows))
 
 
 def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
@@ -1089,14 +1097,16 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     srcs, picked)}`: the deck, the netlist identity its first report
     declares, the report paths in input order and, per ratified corner id,
     the report and corner it is read from (`picked[cid] == (report index,
-    corner)`, an index into `srcs`).
+    corner)`, an index into `srcs`). A report given as a decoded dictionary
+    is listed as `in-memory <deck> report <n>`, `n` counting that deck's
+    reports from one.
 
     Several reports of one deck -- a campaign and the follow-up that
     re-collected what the fleet lost -- grade as one table: a corner is read
     from the first report that has values for it, so a re-collected corner
     never duplicates its campaign row and a corner only the campaign carries
-    keeps its verdict. A corner no report has values for keeps the record of
-    the last report that carries one (the latest attempt's diagnostic).
+    keeps its verdict. A corner no report has values for keeps only the
+    diagnostic from the last report that carries it.
 
     Reports of one deck must declare the same netlist identity; a mismatch
     raises `ValueError` before any corner is selected, so `followup`,

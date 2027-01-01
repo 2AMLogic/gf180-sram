@@ -93,6 +93,7 @@ from klt_bench import (  # noqa: E402
     write_deck_and_request,
 )
 from record_markdown import (  # noqa: E402
+    PULSE_MIN,
     PULSE_RECORD,
     PULSE_RECORD_LAYOUT,
     RecordError,
@@ -185,8 +186,6 @@ TAIL = [
 
 PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
 
-# A record cell stating a minimum: the width, and the sweep's own floor marker.
-_MIN_CELL = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 RecordedPairs = dict[str, tuple[float, float] | None]
 
 
@@ -208,7 +207,7 @@ def recorded_pairs(load: str) -> RecordedPairs:
             raise RecordError(f"{where}: not a ratified corner, or listed twice")
         widths = []
         for axis, cell, grid in (("high", high, CLK_HIGH_GRID), ("low", low, CLK_LOW_GRID)):
-            m = _MIN_CELL.match(cell)
+            m = PULSE_MIN.fullmatch(cell)
             if m:
                 widths.append(float(m.group(1)))
             elif cell not in (OPEN, f">= {max(grid):g} ns"):

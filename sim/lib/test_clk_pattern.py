@@ -332,6 +332,7 @@ class GenKltTest(unittest.TestCase):
             "invalid high width": (with_first(first.replace("| 6 ns |", "| corrupt |")), "cannot read the high width"),
             "invalid low width": (with_first(first.replace("| 4 ns (grid floor) |", "| |")), "cannot read the low width"),
             "wrong sentinel": (with_first(first.replace("| 6 ns |", "| >= 10 ns |")), "cannot read the high width"),
+            "width then other text": (with_first(first.replace("| 6 ns |", "| 6 ns (OPEN) |")), "cannot read the high width"),
         }
         for name, (bad, error) in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:

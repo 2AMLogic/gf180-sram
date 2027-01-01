@@ -148,28 +148,6 @@ def blocks(count, block=None):
     return [min(block, count - start) for start in range(0, count, block)]
 
 
-def make_request(label, clock, pair, kind, count, seed, bench_dir, *, cards=None, block=0):
-    """`block` numbers an independently seeded part of a population. Block 0 is the unsplit request."""
-    if kind not in KINDS or type(count) is not int or count <= 0:
-        raise ValueError("expected mm, ctrl or nc and a positive sample count")
-    tag = wp.variant_tag(*pair)
-    req = wm.request(tag, pair, [label], observer_prefix="mcs")
-    req["netlist"] = str(Path(bench_dir) / deck_name(tag))
-    req["batch"] = {"job_ceiling_check": "split", "max_concurrent_jobs": 2}
-    # klt applies the declared parameter before the transient. The deck defaults
-    # to a disabled write, and the report measures the applied gate setting.
-    req["corners"]["units"][0]["params"] = {"wmwrite": int(kind != "nc")}
-    req["measurements"].append({"name": "write_enabled", "unit": "1",
-                                "spice": ".meas tran write_enabled FIND v(mc_enabled) AT=1n"})
-    injected = injections(devices() if cards is None else cards)
-    for item in injected:
-        probe = coefficient_probe(item["instance"], item["parameter"])
-        req["measurements"].append({"name": probe, "unit": "1", "spice": f".meas tran {probe} FIND v({probe}) AT=1n"})
-    req["monte_carlo"] = {"n": count, "seed": derive_seed(seed, label, kind, block, side=clock),
-                          "vary": "mismatch", "injected": injected, "injected_scale": int(kind != "ctrl")}
-    return tag, req
-
-
 def points_from_rows(rows):
     """Both clocks at the lowest published nominal margin, measured failures and two reference corners."""
     unresolved = sum(r["status"] == wm.OPEN for r in rows.values())
@@ -189,11 +167,35 @@ def request_stem(label, clock, kind, block=None):
     return f"{label.replace('/', '_')}_{clock}_{kind}" + ("" if block is None else f"_b{block:02d}")
 
 
-def population_requests(label, clock, pair, kind, count, seed, bench_dir, block, *, cards=None):
-    """The request of each block of one population, by stem."""
-    return {request_stem(label, clock, kind, None if block is None else index):
-            make_request(label, clock, pair, kind, size, seed, bench_dir, cards=cards, block=index)[1]
-            for index, size in enumerate(blocks(count, block))}
+def population_requests(label, clock, pair, kind, count, seed, bench_dir, block=None, *, cards=None):
+    """The request of each block of one population, by stem. Without `block` it is the one unsplit request.
+
+    The blocks share one bench and one measurement list. Each block has its own seed and its own
+    injection declarations, so changing one block's declarations leaves the identity of the others alone.
+    """
+    if kind not in KINDS or type(count) is not int or count <= 0:
+        raise ValueError("expected mm, ctrl or nc and a positive sample count")
+    if cards is None:
+        cards = devices()
+    tag = wp.variant_tag(*pair)
+    common = wm.request(tag, pair, [label], observer_prefix="mcs")
+    common["netlist"] = str(Path(bench_dir) / deck_name(tag))
+    common["batch"] = {"job_ceiling_check": "split", "max_concurrent_jobs": 2}
+    # klt applies the declared parameter before the transient. The deck defaults
+    # to a disabled write, and the report measures the applied gate setting.
+    common["corners"]["units"][0]["params"] = {"wmwrite": int(kind != "nc")}
+    common["measurements"].append({"name": "write_enabled", "unit": "1",
+                                   "spice": ".meas tran write_enabled FIND v(mc_enabled) AT=1n"})
+    for item in injections(cards):
+        probe = coefficient_probe(item["instance"], item["parameter"])
+        common["measurements"].append({"name": probe, "unit": "1",
+                                       "spice": f".meas tran {probe} FIND v({probe}) AT=1n"})
+    staged = {}
+    for index, size in enumerate(blocks(count, block)):
+        draws = {"n": size, "seed": derive_seed(seed, label, kind, index, side=clock), "vary": "mismatch",
+                 "injected": injections(cards), "injected_scale": int(kind != "ctrl")}
+        staged[request_stem(label, clock, kind, None if block is None else index)] = common | {"monte_carlo": draws}
+    return staged
 
 
 JOB_BLOCKS = 2  # A job solves its blocks one after another: two rounds of the slowest clock fit the job limit.
