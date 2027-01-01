@@ -43,6 +43,12 @@ from repo_root import find_repo_root  # noqa: E402
 REPO = find_repo_root(Path(__file__))
 SMOKE_BODY = REPO / "sim/macro-smoke/testbench/tb_macro_write_read.klt.spice"
 
+# The first timed read of the committed CLK-to-Q decks as the stubs below
+# expect it, stated here and not read from the module under test: three
+# opening cycles, the settling read at cycle 3, the five timed reads at
+# cycles 4 to 8. A grader that times any other cycle disagrees with them.
+FIRST_TIMED = 4
+
 
 def array_block(text: str) -> list[str]:
     lines = text.splitlines()
@@ -263,6 +269,21 @@ class StimulusTest(unittest.TestCase):
                 self.assertLessEqual(t["off"] if t["off"] is not None else 0, 8.0, "hold offsets must leave the next cycle's setup intact")
 
 
+    def test_clkq_decks_mark_their_timed_reads(self):
+        """#2373: a CLK-to-Q deck keeps the cycles its builder gave the timed
+        reads -- the five alternating reads behind the settling read, the
+        same on the delay and the transition deck at either load -- and it
+        times one edge per bit of each."""
+        for load_ff in (20, 100):
+            for slew in (False, True):
+                with self.subTest(load_ff=load_ff, slew=slew):
+                    dk = mt.deck_clkq(load_ff, slew=slew)
+                    self.assertEqual([o[0] for o in dk.ops[3:]], ["read P (untimed settle)"] + [f"timed read {i}" for i in range(5)])
+                    self.assertEqual(dk.timed, [FIRST_TIMED + i for i in range(5)])
+                    self.assertEqual([dk.ops[k][6] for k in dk.timed], [mt.DATA_T, mt.DATA_P, mt.DATA_T, mt.DATA_P, mt.DATA_T])
+                    self.assertEqual(mt.timed_edges(dk), 160)
+
+
 class FoldTest(unittest.TestCase):
     def test_setup_bracket(self):
         f = mt.fold({-1.0: "PASS", -0.75: "PASS", -0.5: "PASS", -0.25: "PASS", 0.0: "FAIL", 0.25: "FAIL"}, "setup")
@@ -434,8 +455,11 @@ class PulseReuseTest(unittest.TestCase):
 
 
 class GradeTest(unittest.TestCase):
-    def clkq_corner(self, delay_rise=4.0, delay_fall=4.5, drop=(), load_ff=20):
-        dk = mt.deck_clkq(load_ff)
+    def clkq_corner(self, delay_rise=4.0, delay_fall=4.5, drop=(), load_ff=20, dk=None, first_timed=FIRST_TIMED):
+        """A delay-deck stub at one corner: every sampled cycle reads its
+        word and every bit crosses 50 % of VDD once in each read from cycle
+        `first_timed` on. `dk` stands in for the committed deck."""
+        dk = dk or mt.deck_clkq(load_ff)
         vdd = 3.3
         clk = [((mt.edge(k) + mt.TRISE / 2) * 1e-9, "rise") for k in range(len(dk.ops))]
         values = {}
@@ -446,7 +470,7 @@ class GradeTest(unittest.TestCase):
             up = o[6] == mt.DATA_T
             for b in range(32):
                 values[f"q{b}_op{k}"] = vdd if up else 0.0
-                if k >= mt.TIMED_FIRST:
+                if k >= first_timed:
                     t = clk[k][0] + (delay_rise if up else delay_fall) * 1e-9
                     if (k, b) not in drop:
                         x.setdefault(f"q{b}_x", []).append((t, "rise" if up else "fall"))
@@ -469,7 +493,7 @@ class GradeTest(unittest.TestCase):
         dk, rep = self.clkq_corner()
         corner = rep["corners"][0]
         measurements = {m["name"]: m for m in corner["measurements"]}
-        t0 = measurements["clk_x"]["crossings"]["times"][mt.TIMED_FIRST]
+        t0 = measurements["clk_x"]["crossings"]["times"][FIRST_TIMED]
         q5 = measurements["q5_x"]["crossings"]
         q5["times"][0:0] = [t0 + 1e-9]
         q5["edges"][0:0] = ["rise"]
@@ -527,7 +551,7 @@ class GradeTest(unittest.TestCase):
                     if delay > 20:
                         clk[cycle + 1] += 0.5e-9
                     q = measurements["q3_x"]["crossings"]
-                    index = cycle - mt.TIMED_FIRST + 1
+                    index = cycle - FIRST_TIMED + 1
                     q["times"][index:index] = [clk[cycle] + delay * 1e-9, clk[cycle] + (delay + 0.2) * 1e-9]
                     q["edges"][index:index] = ["fall", "rise"]
                     measurements["q3_x"]["value"] += 2
@@ -552,7 +576,7 @@ class GradeTest(unittest.TestCase):
                 corner = rep["corners"][0]
                 measurements = {m["name"]: m for m in corner["measurements"]}
                 clk = measurements["clk_x"]["crossings"]
-                read = mt.TIMED_FIRST
+                read = FIRST_TIMED
                 t0 = clk["times"][read]
                 del clk["times"][read + 2:]
                 del clk["edges"][read + 2:]
@@ -571,7 +595,7 @@ class GradeTest(unittest.TestCase):
     def test_clkq_q_prefix_proves_a_missing_crossing_in_a_covered_read(self):
         for load_ff in (20, 100):
             with self.subTest(load_ff=load_ff):
-                read = mt.TIMED_FIRST
+                read = FIRST_TIMED
                 dk, rep = self.clkq_corner(drop={(read, 3)}, load_ff=load_ff)
                 corner = rep["corners"][0]
                 measurements = {m["name"]: m for m in corner["measurements"]}
@@ -615,7 +639,7 @@ class GradeTest(unittest.TestCase):
                         dk, rep = self.clkq_corner(load_ff=load_ff)
                         corner = rep["corners"][0]
                         measurements = {m["name"]: m for m in corner["measurements"]}
-                        t0 = measurements["clk_x"]["crossings"]["times"][mt.TIMED_FIRST]
+                        t0 = measurements["clk_x"]["crossings"]["times"][FIRST_TIMED]
                         measurements["q3_x"]["crossings"]["times"][0] = t0 + 10e-9
                         measurements["q3_op4"]["value"] = 0
                         measurements[f"q0_op{missing_op}"]["value"] = None
@@ -697,7 +721,7 @@ class GradeTest(unittest.TestCase):
         corner = rep["corners"][0]
         measurements = {m["name"]: m for m in corner["measurements"]}
         measurements["q3_x"]["crossings"]["level"] = 0.4 * corner["supply_v"]["vvdd"]
-        t0 = measurements["clk_x"]["crossings"]["times"][mt.TIMED_FIRST]
+        t0 = measurements["clk_x"]["crossings"]["times"][FIRST_TIMED]
         q5 = measurements["q5_x"]["crossings"]
         q5["times"][0:0] = [t0 + 1e-9]
         q5["edges"][0:0] = ["fall"]
@@ -708,13 +732,15 @@ class GradeTest(unittest.TestCase):
         self.assertIn("glitch cycle=4 Q[5]", stdout.getvalue())
         self.assertIn("invalid crossing levels: q3_x level", stdout.getvalue())
 
-    def slew_corner(self, load_ff=20, rise=(4.0, 0.5), fall=(4.5, 0.8), edge_of=None):
+    def slew_corner(self, load_ff=20, rise=(4.0, 0.5), fall=(4.5, 0.8), edge_of=None, dk=None, first_timed=FIRST_TIMED):
         """A transition-deck stub at one corner: every sampled cycle reads
         its word, and every timed bit's edge crosses 10 %, 50 % and 90 % of
         VDD in order -- `edge_of(k, b)` gives that edge's `(50 % delay,
         transition)` in ns, else the direction's `rise` / `fall` default, the
-        outer crossings straddling the 50 % one by half the transition."""
-        dk = mt.deck_clkq(load_ff, slew=True)
+        outer crossings straddling the 50 % one by half the transition. The
+        timed reads are the cycles from `first_timed` on, and `dk` stands in
+        for the committed deck."""
+        dk = dk or mt.deck_clkq(load_ff, slew=True)
         vdd = 3.3
         clk = [((mt.edge(k) + mt.TRISE / 2) * 1e-9, "rise") for k in range(len(dk.ops))]
         values, x = {}, {}
@@ -724,7 +750,7 @@ class GradeTest(unittest.TestCase):
             up = o[6] == mt.DATA_T
             for b in range(32):
                 values[f"q{b}_op{k}"] = vdd if up else 0.0
-                if k < mt.TIMED_FIRST:
+                if k < first_timed:
                     continue
                 delay, width = (edge_of or (lambda k, b: None))(k, b) or (rise if up else fall)
                 t0, edge = clk[k][0], "rise" if up else "fall"
@@ -829,7 +855,7 @@ class GradeTest(unittest.TestCase):
                         times[level][read] = times["q3_x"][read]
                         g = mt.grade_slew(corner, dk)
                         self.assertEqual((g["status"], g["arcs"], g["ambiguous"]), ("FAIL", 159, 1))
-                        self.assertEqual(g["ambiguities"][0][:2], (mt.TIMED_FIRST + read, 3))
+                        self.assertEqual(g["ambiguities"][0][:2], (FIRST_TIMED + read, 3))
 
                         # Losing the third threshold leaves the other four
                         # edges open, but the observed tie still proves one failure.
@@ -844,10 +870,10 @@ class GradeTest(unittest.TestCase):
         crossings, and never paired."""
         for defect in ("wrong-way", "doubled", "out-of-order"):
             with self.subTest(defect=defect):
-                dk, rep = self.slew_corner(edge_of=lambda k, b: (4.0, 0.9) if (k, b) == (mt.TIMED_FIRST, 3) else None)
+                dk, rep = self.slew_corner(edge_of=lambda k, b: (4.0, 0.9) if (k, b) == (FIRST_TIMED, 3) else None)
                 corner = rep["corners"][0]
                 measurements = {m["name"]: m for m in corner["measurements"]}
-                t0 = measurements["clk_x"]["crossings"]["times"][mt.TIMED_FIRST]
+                t0 = measurements["clk_x"]["crossings"]["times"][FIRST_TIMED]
                 series = measurements["q3_x10" if defect != "out-of-order" else "q3_x"]["crossings"]
                 if defect == "wrong-way":
                     series["times"][1:1] = [t0 + 4.5e-9]
@@ -860,11 +886,11 @@ class GradeTest(unittest.TestCase):
                 g = mt.grade_slew(corner, dk)
                 self.assertEqual(g["status"], "FAIL")
                 self.assertEqual((g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), (159, 1, 0, 0))
-                self.assertEqual(g["ambiguities"][0][:2], (mt.TIMED_FIRST, 3))
+                self.assertEqual(g["ambiguities"][0][:2], (FIRST_TIMED, 3))
                 self.assert_span(g["rise"], 0.5, 0.5)
                 with redirect_stdout(io.StringIO()) as stdout:
                     self.assertEqual(mt.check_klt(rep), 1)
-                self.assertIn(f"{dk.name} ambiguous cycle={mt.TIMED_FIRST} Q[3] crossings=", stdout.getvalue())
+                self.assertIn(f"{dk.name} ambiguous cycle={FIRST_TIMED} Q[3] crossings=", stdout.getvalue())
                 if defect == "wrong-way":
                     self.assertIn("10%fall@", stdout.getvalue())
                     self.assertIn("50%rise@", stdout.getvalue())
@@ -959,12 +985,104 @@ class GradeTest(unittest.TestCase):
                         dk, rep = corner_of()
                         corner = rep["corners"][0]
                         measurements = {m["name"]: m for m in corner["measurements"]}
-                        read = mt.TIMED_FIRST
+                        read = FIRST_TIMED
                         rise = measurements["clk_x"]["crossings"]["times"][read + (bound == "next rise")]
                         q = measurements["q3_x"]["crossings"]
                         q["times"].append(rise + step if inside else rise)
                         q["edges"].append("fall")
                         self.assertEqual(grade(corner, dk)["status"], "FAIL" if inside else "PASS")
+
+    def extra_settle_deck(self, load_ff, slew):
+        """`deck_clkq`'s own deck with one more settling read ahead of its
+        settling read: the builder's cycles, each read one cycle later than
+        in the committed deck."""
+        init_words = mt.Deck.init_words
+
+        def init_and_settle(dk):
+            init_words(dk)
+            mt._read(dk, "read T (extra settle)", mt.T_ADDR, mt.DATA_T)
+
+        with patch.object(mt.Deck, "init_words", init_and_settle):
+            return mt.deck_clkq(load_ff, slew=slew)
+
+    def test_edge_graders_time_the_reads_the_deck_marks(self):
+        """#2373: the timed reads are the cycles the deck builder recorded,
+        not a fixed offset into the cycle list. With one more settling read
+        in front, the five timed reads are cycles 5 to 9 and both graders
+        expect and time their 160 edges (an offset of 4 expects 192 and
+        reports the 32 of the second settling read missing). Every other
+        check stands: a wrong-way crossing fails the corner at its own cycle,
+        a bad word of either settling read fails the functional grade, a
+        truncated CLK series bounds the early reads under the full
+        denominator, and an uncollected corner's row names that denominator."""
+        first = FIRST_TIMED + 1
+        for load_ff in (20, 100):
+            for corner_of, slew, counted, proven in (
+                (self.clkq_corner, False, "arcs", "glitch"),
+                (self.slew_corner, True, "paired", "ambiguous"),
+            ):
+                deck = self.extra_settle_deck(load_ff, slew)
+
+                def graded(mutate=lambda measurements: None):
+                    dk, rep = corner_of(dk=deck, first_timed=first)
+                    corner = rep["corners"][0]
+                    mutate({m["name"]: m for m in corner["measurements"]})
+                    with patch.dict(mt.DECKS, {dk.name: lambda: dk}), redirect_stdout(io.StringIO()) as stdout:
+                        code = mt.check_klt(rep)
+                    g = mt.grade_deck(corner, dk)
+                    return g, code, stdout.getvalue(), (g["status"], g["arcs"], g[proven], g["missing"], g["unmeasured"])
+
+                with self.subTest(deck=deck.name, case="clean"):
+                    self.assertEqual(len(deck.ops), 10)
+                    self.assertEqual(deck.timed, [5, 6, 7, 8, 9])
+                    g, code, text, counts = graded()
+                    self.assertEqual((g["arcs_expected"], counts, code), (160, ("PASS", 160, 0, 0, 0), 0))
+                    self.assertEqual(text.count(f" {deck.name} PASS ({counted}=160/160 "), 27)
+
+                with self.subTest(deck=deck.name, case="wrong-way crossing"):
+                    def glitch(measurements):
+                        t0 = measurements["clk_x"]["crossings"]["times"][first]
+                        q = measurements["q3_x"]["crossings"]
+                        q["times"][1:1] = [t0 + 10e-9, t0 + 10.2e-9]
+                        q["edges"][1:1] = ["fall", "rise"]
+
+                    g, code, text, counts = graded(glitch)
+                    self.assertEqual((g["arcs_expected"], counts, code), (160, ("FAIL", 159, 1, 0, 0), 1))
+                    listed = g["ambiguities" if slew else "glitches"]
+                    self.assertEqual([edge[:2] for edge in listed], [(first, 3)])
+                    self.assertIn(f" {deck.name} {proven} cycle={first} Q[3] crossings=", text)
+
+                for settle in (3, 4):
+                    with self.subTest(deck=deck.name, case="bad settling word", cycle=settle):
+                        def undefined(measurements):
+                            measurements[f"q7_op{settle}"]["value"] = 1.6  # inside the middle band
+
+                        g, code, text, counts = graded(undefined)
+                        self.assertEqual(deck.ops[settle][0], ("read T (extra settle)", "read P (untimed settle)")[settle - 3])
+                        self.assertEqual((g["functional"]["words_bad"], counts, code), (1, ("FAIL", 160, 0, 0, 0), 1))
+                        self.assertIn(f" {deck.name} FAIL ({counted}=160/160 ", text)
+
+                with self.subTest(deck=deck.name, case="truncated clock"):
+                    def prefix(measurements):
+                        clk = measurements["clk_x"]["crossings"]
+                        del clk["times"][first + 2:]
+                        del clk["edges"][first + 2:]
+                        clk["truncated"] = True
+
+                    g, code, text, counts = graded(prefix)
+                    self.assertEqual((g["arcs_expected"], counts, code), (160, ("OPEN", 32, 0, 0, 128), 2))
+                    self.assertIn(f" {deck.name} OPEN ({counted}=32/160 ", text)
+                    self.assertIn("clk_x has 7 recorded rising edges, need a complete series of 10", text)
+
+                with self.subTest(deck=deck.name, case="uncollected row"):
+                    _, rep = corner_of(dk=deck, first_timed=first)
+                    rep["corners"][0] = lost(rep["corners"][0])
+                    with patch.dict(mt.DECKS, {deck.name: lambda: deck}):
+                        rows = [line for line in self.record_text(rep).splitlines() if line.startswith("| `") and line.endswith(" |")]
+                    cid = mt.corner_ids()[0]
+                    (open_row,) = [line for line in rows if line.startswith(f"| `{cid}` | not collected (lost_shard) | ")]
+                    self.assertIn(" | 0/160 | ", open_row)
+                    self.assertEqual(sum(" | 160/160 | " in line for line in rows), 26)
 
     def test_slew_bad_word_fails_even_with_paired_edges(self):
         dk, rep = self.slew_corner()

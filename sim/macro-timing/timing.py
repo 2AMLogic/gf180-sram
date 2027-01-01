@@ -224,17 +224,27 @@ def _write(dk, label, addr, data, late=None) -> int:
 def deck_clkq(load_ff: int, slew: bool = False) -> Deck:
     """The CLK-to-Q deck at a per-bit `Q` load, or (`slew`) the transition
     deck built on the same cycles: `levels` is the fractions of VDD each `Q`
-    bit's crossing series is collected at."""
+    bit's crossing series is collected at. `timed` is the cycles of the
+    timed reads, as the deck assigned them: the reads whose `Q` edges the
+    graders time. The settling read before them is sampled, never timed."""
     dk = Deck(f"clkq_slew_c{load_ff}" if slew else f"clkq_c{load_ff}")
     dk.qload = load_ff
     dk.levels = SLEW_LEVELS if slew else (0.5,)
     dk.init_words()
     addrs = [P_ADDR, T_ADDR]
     _read(dk, "read P (untimed settle)", P_ADDR, DATA_P)
+    dk.timed = []
     for i in range(CLKQ_READS):
         a = addrs[(i + 1) % 2]
-        _read(dk, f"timed read {i}", a, DATA_T if a == T_ADDR else DATA_P)
+        dk.timed.append(_read(dk, f"timed read {i}", a, DATA_T if a == T_ADDR else DATA_P))
     return dk
+
+
+def timed_edges(dk: Deck) -> int:
+    """The `Q` edges a CLK-to-Q deck times: one per bit of every timed read.
+    The denominator of a graded corner and of an uncollected one, whatever
+    part of the stimulus a report's CLK series bounds."""
+    return len(dk.timed) * 32
 
 
 def is_slew(name: str) -> bool:
@@ -653,7 +663,6 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
 # --- grading -------------------------------------------------------------------
 
 PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
-TIMED_FIRST = 4  # clkq: the first read whose Q transition is timed (cycle 4)
 _NS = 1e-9
 
 
@@ -699,15 +708,16 @@ def _admitted_crossings(corner, dk) -> tuple[dict, list[str]]:
     return crossings, invalid
 
 
-def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], float, dict]:
-    """The timed reads' windows `(t0, t1, window_end)` from the CLK rising
-    50 % series, with the transient stop `tstop` of the deck request: read
-    `k` opens at `times_clk[k]` and ends at the next recorded rising edge,
-    or for the last read of a complete series at the transient stop
-    (`window_end` is the lesser of that edge and the stop). An unexpected
-    edge count in a complete CLK series leaves the cycle numbering
-    ambiguous; a truncated prefix can bound early reads. A series that
-    bounds no read says why in `out["note"]`.
+def _read_windows(corner, dk, out) -> tuple[list[tuple[int, float, float, float]], float, dict]:
+    """The timed reads' windows `(k, t0, t1, window_end)` from the CLK rising
+    50 % series, with the transient stop `tstop` of the deck request: the
+    read of cycle `k` (one of `dk.timed`) opens at `times_clk[k]` and ends at
+    the next recorded rising edge, or for the last read of a complete series
+    at the transient stop (`window_end` is the lesser of that edge and the
+    stop). An unexpected edge count in a complete CLK series leaves the
+    cycle numbering ambiguous; a truncated prefix can bound early reads,
+    and a timed read it does not bound has no window. A series that bounds
+    no read says why in `out["note"]`.
 
     Return the windows, stop and admitted crossing rows for both edge
     graders. Diagnostics for excluded series join `out["note"]`."""
@@ -726,7 +736,7 @@ def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], fl
     tstop = transient_stop_ns(dk) * _NS
     if invalid:
         out["note"] = "; ".join(filter(None, (out.get("note"), "invalid crossing levels: " + ", ".join(invalid))))
-    windows = [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
+    windows = [(k, times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in dk.timed if k < len(next_edges)]
     return windows, tstop, crossings
 
 
@@ -803,7 +813,7 @@ def grade_clkq(corner, dk) -> dict:
         "fall": None,
         "rise_first": None,
         "fall_first": None,
-        "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
+        "arcs_expected": timed_edges(dk),
         "arcs": 0,
         "multi": 0,
         "missing": 0,
@@ -811,7 +821,7 @@ def grade_clkq(corner, dk) -> dict:
     }
     windows, tstop, crossings = _read_windows(corner, dk, out)
     q_mid = [_crossing_series(crossings.get(q_series(b, 0.5), {})) for b in range(32)]
-    for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
+    for k, t0, t1, window_end in windows:
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b, series in enumerate(q_mid):
             hits, covered = _window_hits(*series, t0, t1, window_end, tstop)
@@ -859,7 +869,7 @@ def grade_slew(corner, dk) -> dict:
         "fall": None,
         "rise_delay": None,
         "fall_delay": None,
-        "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
+        "arcs_expected": timed_edges(dk),
         "arcs": 0,
         "missing": 0,
         "ambiguities": [],
@@ -872,7 +882,7 @@ def grade_slew(corner, dk) -> dict:
             (k, b, [(f, e, round((t - t0) / _NS, 3)) for f, (hits, _covered) in zip(dk.levels, per_level) for t, e in hits])
         )
 
-    for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
+    for k, t0, t1, window_end in windows:
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b in range(32):
             per_level = [_window_hits(*series, t0, t1, window_end, tstop) for series in q_levels[b]]
@@ -1295,7 +1305,7 @@ def slew_table(dk: Deck, rows: dict, errs: dict) -> list[str]:
     edges' 50 % delays, the edge counts that keep a corner from a clean PASS, and the
     verdict. `min..max` runs over every paired bit and read; a corner with
     no paired edge prints `n/a` and its note."""
-    n = (len(dk.ops) - TIMED_FIRST) * 32
+    n = timed_edges(dk)
     out = ["| " + " | ".join(SLEW_HEAD) + " |", "|" + "---|" * len(SLEW_HEAD)]
     for cid, g in rows.items():
         if g is None:
@@ -1349,7 +1359,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         out.append("|" + "---|" * len(CLKQ_HEAD))
         for cid, g in rows.items():
             if g is None:
-                out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a | n/a | OPEN |")
+                out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | 0/{timed_edges(dk)} | 0 | 0 | n/a | n/a | OPEN |")
                 continue
             out.append(
                 f"| `{cid}` | {_words(g)} | {_cell(g['rise_first'], g['rise'])} | {_cell(g['fall_first'], g['fall'])}"
