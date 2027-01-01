@@ -191,11 +191,11 @@ def reduce_arm(request, report, base, arm, specs):
     if meta["composed_deck_sha256"] != hashlib.sha256(expected.encode()).hexdigest():
         raise ValueError(f"{arm}: request does not match the generated arm")
     planned = manifest(specs)
-    requested = [
-        {k: v for k, v in unit.items() if k != "corner_inc_sha256"}
-        for unit in meta["units"]
-    ]
-    if requested != planned:
+    # One projected unit at a time; `any` stops at the first difference.
+    if len(meta["units"]) != len(planned) or any(
+        {k: v for k, v in unit.items() if k != "corner_inc_sha256"} != want
+        for unit, want in zip(meta["units"], planned)
+    ):
         raise ValueError(f"{arm}: request differs from the planned mismatch-off grid")
     units = {}
     reduced = tc.reduce_report(FAMILY, request, report, outdir=base, evidence=units)

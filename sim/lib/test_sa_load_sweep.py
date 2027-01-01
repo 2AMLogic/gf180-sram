@@ -303,6 +303,25 @@ class LoadSweepTest(unittest.TestCase):
                     rejected.stderr,
                 )
 
+    def test_unplanned_unit_lists_are_rejected_before_reduction(self):
+        specs = sweep.corner_specs((sweep.NOMINAL,))
+        with TemporaryDirectory() as scratch:
+            request = sweep.build_arm(Path(scratch), "shipped", specs)
+            units = request["x_gf180_sram_adapter"]["units"]
+            for name, wrong in (
+                ("short", units[:-1]),
+                ("long", [*units, units[-1]]),
+                ("reordered", [units[1], units[0], *units[2:]]),
+            ):
+                request["x_gf180_sram_adapter"]["units"] = wrong
+                with (
+                    self.subTest(name),
+                    mock.patch.object(sweep.tc, "reduce_report") as reducer,
+                    self.assertRaisesRegex(ValueError, "planned mismatch-off grid"),
+                ):
+                    sweep.reduce_arm(request, {}, Path(scratch), "shipped", specs)
+                reducer.assert_not_called()
+
     def test_collect_keeps_what_replay_needs(self):
         with TemporaryDirectory() as scratch:
             root = Path(scratch)
