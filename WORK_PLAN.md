@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2027-01-01T04:03:07Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T04:48:01Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -16,7 +16,7 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against *(held)*
+- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
 
 ## Important
 
@@ -42,37 +42,26 @@ _None._
 
 Issues currently being built (`loom:building`).
 
+- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
 - **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners
-- **#2304**: Keep one position per expected pin in the macro socket generator
-- **#2305**: Index only requested artifact candidate sizes
-- **#2306**: Store both latch voltages together in the precharge polarity grader
-- **#2309**: Compute threshold note bracket endpoints once
-- **#2310**: Read macro LVS pins from the rendered reference stub
-- **#2313**: Use the shared Metal1 helper for column bit-line stubs
-- **#2314**: Reuse the graded reference error in pin-capacitance records
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#2331**: Read macro LVS pins from the rendered reference stub — closes #2310
-- **#2334**: Reuse the graded reference error in pin-capacitance records — closes #2314 *(under review)*
+_None._
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#2318**: Keep one macro socket position per expected pin — closes #2304
-- **#2321**: Use the shared Metal1 helper for column bit-line stubs — closes #2313
-- **#2325**: Compute threshold note bracket endpoints once — closes #2309
-- **#2327**: Index only requested artifact candidate sizes — closes #2305
-- **#2328**: Store sense-latch voltages and their differential together — closes #2306
+_None._
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against *(curated)* *(held)*
+- **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against *(curated)*
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(curated)* *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(curated)* *(held)*
 - **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners *(curated)*
@@ -108,7 +97,7 @@ Issues carrying `loom:curated`.
 - **#2097**: Draw the macro array half without temporary pin labels *(hermit)* *(held)*
 - **#2146**: Retire the silent skip for missing derived evidence inputs *(hermit)* *(held)*
 - **#2176**: Drop the unused KLT status field from delivered write-margin results *(hermit)* *(held)*
-- **#2224**: Reuse the SPICE body digest across write-margin populations *(hermit)*
+- **#2224**: Reuse the SPICE body digest across write-margin populations *(hermit)* *(held)*
 - **#2326**: Keep only voltage extrema and latch minima in the smoke read-path table *(hermit)*
 - **#2329**: Encode sense-amp archive logs one corner at a time *(hermit)*
 - **#2332**: Check read counts during the clock-pulse record replay *(hermit)*
@@ -117,6 +106,16 @@ Issues carrying `loom:curated`.
 - **#2337**: Reuse one clock-pattern corner map for validation, units and fold output *(hermit)*
 - **#2338**: Reuse the span accumulator for setup and hold envelopes *(hermit)*
 - **#2339**: Build only the needed axes in explicit simulation requests *(hermit)*
+- **#2341**: Write Monte Carlo requests directly into the temporary stage *(hermit)* *(held)*
+- **#2342**: Use the recorded failed clock pair directly in Liberty sweep selection *(hermit)*
+- **#2344**: Use the ratified axis lookup in the Liberty corner table reader *(hermit)*
+- **#2345**: Generate the Liberty capacitance test fixture once per class *(hermit)*
+- **#2346**: Emit write-margin observer nodes directly in Monte Carlo measurement cards *(hermit)*
+- **#2347**: Stop letting route-checker arguments switch off check groups *(hermit)*
+- **#2350**: Drop the whole-file line list from the shared LEF reader *(hermit)*
+- **#2351**: Append routed DEF paths directly to their net *(hermit)*
+- **#2352**: Require the negative-control knobs in the private Monte Carlo planner *(hermit)*
+- **#2353**: Release each macro timing report before decoding the next *(hermit)*
 
 ## Epics
 
@@ -130,11 +129,11 @@ _None._
 | Very important | 1 |
 | Important | 3 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 8 |
+| In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 2 |
-| Approved PRs awaiting merge | 5 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 4 |
-| Architect / Hermit proposals | 38 |
+| Architect / Hermit proposals | 48 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

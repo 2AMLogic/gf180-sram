@@ -11,6 +11,44 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2027-01-01
+
+- **PR #2349**: Refresh the SRAM roadmap for timing qualification and the Bronze release
+- **PR #2334**: Reuse the graded reference error in pin-capacitance records
+- **PR #2331**: Read macro LVS pins from the rendered reference stub
+- **PR #2330**: Validate coverage blocks as the iterator yields them
+- **PR #2328**: Store sense-latch voltages and their differential together
+- **PR #2327**: Index only requested artifact candidate sizes
+- **PR #2325**: Compute threshold note bracket endpoints once
+- **PR #2324**: Release Markdown text after checking each document
+- **PR #2323**: Compute sense-amp load sweep bounds in one pass
+- **PR #2322**: Reuse the shared deck and request writer in the write and pin-cap benches
+- **PR #2321**: Use the shared Metal1 helper for column bit-line stubs
+- **PR #2320**: test(ci): let StubToolCase supply the call-log path for the runner suites
+- **PR #2319**: Share the host LVS report step for the bitcell and 256 x 32 array
+- **PR #2318**: Keep one macro socket position per expected pin
+- **PR #2317**: views: derive the Liberty header's Q loads from CLKQ_LOADS_FF
+- **PR #2307**: Read wordline crossing status during scalar indexing
+- **PR #2301**: Share the supply rail geometry formulas across the periphery generators
+- **PR #2300**: sa-offset: compare request units without copying the manifest
+- **PR #2299**: Use one millivolt rounding rule for delivered write headroom
+- **PR #2298**: Run the successful OpenSTA stand-in scenario once
+- **PR #2297**: Flatten the q_clk sample in layout-load read-path rows
+- **PR #2296**: Draw periphery contacts directly from their grid range
+- **PR #2295**: macro-timing: keep only timing extrema for valid Q edges
+- **PR #2294**: Use the pinned grader's member-set digest in signoff regeneration
+- **PR #2293**: Count nets inside the macro outline without retaining their names
+- **PR #2287**: refactor: derive Liberty setup and hold arcs from shared modes
+- **PR #2284**: Bound periphery obstacle scans by the grid footprints
+- **PR #2283**: Stream sampled Q words into verdict-only graders
+- **PR #2277**: Remove the per-expansion move list from the periphery router
+- **PR #2276**: perf(sim): track output extrema during SNM crossing detection
+- **PR #2275**: Precompute eligible Via1 heights for the precharge seam
+- **PR #2272**: Bound the macro LEF label index by declared pins
+- **PR #2270**: Select write-margin table minima without temporary lists
+- **PR #2269**: Share the write-margin open_pdks revision lookup
+- **PR #2268**: Keep only replay result lines in sense-amp unit evidence
+
 ### 2026-12-31
 
 - **PR #2267**: Accumulate pin-check diagnostics during the GDS text scan
