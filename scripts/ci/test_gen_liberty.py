@@ -1671,6 +1671,18 @@ class GeneratorTest(Scratch):
                 )
         self.assert_fails(TIMING, PULSE, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD", slew=TIMING)
 
+    def test_constraint_sources_name_the_pin_they_constrain(self):
+        """A swapped CEN/WEN source can still trace to a clean bracket (#2366).
+        Read the measured pin directly from each source column."""
+        timing = cl.record_tables(TIMING.read_text())
+        d_zero = cl.record_tables(D_ZERO.read_text())
+        for pin, kind, when, arcs in gl.CONSTRAINT_ARCS:
+            for table, deck in arcs:
+                record = d_zero if deck == gl.D_ZERO_DECK else timing
+                column = record[deck]["head"][2 if kind == "setup" else 3]
+                with self.subTest(deck=deck, kind=kind, when=when, table=table):
+                    self.assertEqual(column.split()[0], pin)
+
     def test_only_the_exercised_polarity_carries_a_constraint(self):
         out = self.gen()
         lib = cl.parse_liberty(
