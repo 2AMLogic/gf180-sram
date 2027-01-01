@@ -517,32 +517,64 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(g["arcs"], g["arcs_expected"] - 1)
         self.assertEqual(g["missing"], 1)
 
-    def test_clkq_incomplete_crossing_series_are_open(self):
+    def assert_incomplete_series_are_open(self, corner_of, grade, names, flaw, counts):
+        """Each series in `names` leaves its corner OPEN when it is absent,
+        truncated or one edge short of its times, at both loads. One report
+        per load gives every such case a corner of its own and leaves the
+        other corners clean. The report's exit code cannot say which corner
+        earned it, so each case is graded directly and matched to the
+        checker's line for its own corner, and each clean corner to its own
+        PASS. `flaw` names the grade's count of proven failures beside
+        `missing`, and `counts` is the line's text for a corner's `timed` and
+        `unmeasured` edges."""
+        cases = [(name, defect) for name in names for defect in ("absent", "truncated", "unpaired")]
+        ids_by_key = klt_bench.matrix_key_ids()
         for load_ff in (20, 100):
-            for name in ("clk_x", "q3_x"):
-                for defect in ("absent", "truncated", "unpaired"):
-                    with self.subTest(load_ff=load_ff, name=name, defect=defect):
-                        dk, rep = self.clkq_corner(load_ff=load_ff)
-                        corner = rep["corners"][0]
-                        corner["measurements"] = list(corner["measurements"])
-                        measurement = next(m for m in corner["measurements"] if m["name"] == name)
-                        if defect == "absent":
-                            corner["measurements"].remove(measurement)
-                        elif defect == "truncated":
-                            measurement["crossings"]["truncated"] = True
-                        else:
-                            measurement["crossings"]["edges"].pop()
-                        g = mt.grade_clkq(corner, dk)
-                        self.assertEqual(g["status"], "OPEN")
-                        self.assertEqual(g["missing"], 0)
-                        self.assertLess(g["arcs"], g["arcs_expected"])
-                        with redirect_stdout(io.StringIO()) as stdout:
-                            self.assertEqual(mt.check_klt(rep), 2)
-                        unmeasured = g["arcs_expected"] if name == "clk_x" else mt.CLKQ_READS
-                        if defect == "truncated":
-                            unmeasured = 32 if name == "clk_x" else 1
-                        self.assertEqual(g["unmeasured"], unmeasured)
-                        self.assertIn(f"glitch=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
+            dk, rep = corner_of(load_ff=load_ff)
+            for corner, (name, defect) in zip(rep["corners"], cases):
+                measurement = next(m for m in corner["measurements"] if m["name"] == name)
+                if defect == "absent":
+                    corner["measurements"].remove(measurement)
+                elif defect == "truncated":
+                    measurement["crossings"]["truncated"] = True
+                else:
+                    measurement["crossings"]["edges"].pop()
+            with redirect_stdout(io.StringIO()) as stdout:
+                code = mt.check_klt(rep)
+            with self.subTest(load_ff=load_ff):
+                self.assertEqual(code, 2)
+            lines = stdout.getvalue().splitlines()
+            for i, corner in enumerate(rep["corners"]):
+                cid = ids_by_key[klt_bench.corner_key(corner)]
+                own = [line for line in lines if line.startswith(f"RESULT: {cid} {dk.name} ")]
+                if i >= len(cases):
+                    with self.subTest(load_ff=load_ff, corner=cid):
+                        self.assertEqual(len(own), 1, own)
+                        self.assertTrue(own[0].startswith(f"RESULT: {cid} {dk.name} PASS ("), own)
+                    continue
+                name, defect = cases[i]
+                with self.subTest(load_ff=load_ff, name=name, defect=defect):
+                    # CLK bounds every edge and a Q series its own bit's five;
+                    # a truncated series still covers all but the final read.
+                    whole, final = (160, 32) if name == "clk_x" else (5, 1)
+                    unmeasured = final if defect == "truncated" else whole
+                    g = grade(corner, dk)
+                    self.assertEqual(g["status"], "OPEN")
+                    self.assertEqual((g[flaw], g["missing"]), (0, 0))
+                    self.assertLess(g["arcs"], g["arcs_expected"])
+                    self.assertEqual(g["unmeasured"], unmeasured)
+                    line = f"RESULT: {cid} {dk.name} OPEN ({counts.format(timed=160 - unmeasured, unmeasured=unmeasured)}"
+                    self.assertEqual(len(own), 1, own)
+                    self.assertTrue(own[0].startswith(line), (own, line))
+
+    def test_clkq_incomplete_crossing_series_are_open(self):
+        self.assert_incomplete_series_are_open(
+            self.clkq_corner,
+            mt.grade_clkq,
+            ("clk_x", "q3_x"),
+            "glitch",
+            "arcs={timed}/160 multi_crossing=0 glitch=0 missing=0 unmeasured={unmeasured} words_bad=0",
+        )
 
     def test_clkq_late_glitches_fail_even_with_incomplete_evidence(self):
         for load_ff in (20, 100):
@@ -898,31 +930,13 @@ class GradeTest(unittest.TestCase):
                     self.assertIn("90%rise@", stdout.getvalue())
 
     def test_slew_incomplete_crossing_series_are_open(self):
-        for load_ff in (20, 100):
-            for name in ("clk_x", "q3_x10", "q3_x", "q3_x90"):
-                for defect in ("absent", "truncated", "unpaired"):
-                    with self.subTest(load_ff=load_ff, name=name, defect=defect):
-                        dk, rep = self.slew_corner(load_ff=load_ff)
-                        corner = rep["corners"][0]
-                        corner["measurements"] = list(corner["measurements"])
-                        measurement = next(m for m in corner["measurements"] if m["name"] == name)
-                        if defect == "absent":
-                            corner["measurements"].remove(measurement)
-                        elif defect == "truncated":
-                            measurement["crossings"]["truncated"] = True
-                        else:
-                            measurement["crossings"]["edges"].pop()
-                        g = mt.grade_slew(corner, dk)
-                        self.assertEqual(g["status"], "OPEN")
-                        self.assertEqual((g["ambiguous"], g["missing"]), (0, 0))
-                        self.assertLess(g["arcs"], g["arcs_expected"])
-                        with redirect_stdout(io.StringIO()) as stdout:
-                            self.assertEqual(mt.check_klt(rep), 2)
-                        unmeasured = 160 if name == "clk_x" else 5
-                        if defect == "truncated":
-                            unmeasured = 32 if name == "clk_x" else 1
-                        self.assertEqual(g["unmeasured"], unmeasured)
-                        self.assertIn(f"paired={160 - unmeasured}/160 ambiguous=0 missing=0 unmeasured={unmeasured}", stdout.getvalue())
+        self.assert_incomplete_series_are_open(
+            self.slew_corner,
+            mt.grade_slew,
+            ("clk_x", "q3_x10", "q3_x", "q3_x90"),
+            "ambiguous",
+            "paired={timed}/160 ambiguous=0 missing=0 unmeasured={unmeasured} words_bad=0",
+        )
 
     def test_slew_final_read_ends_at_the_request_stop(self):
         """#1086: the transition grader reads its crossings through the delay
