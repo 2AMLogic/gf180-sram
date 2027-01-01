@@ -847,6 +847,14 @@ class ReportRules(unittest.TestCase):
             report["corners"] = []
         return reports
 
+    def test_fold_refuses_a_repeated_or_foreign_report_by_its_path(self):
+        first, second = self.variant_reports()[:2]
+        with self.assertRaisesRegex(ValueError, r"report2\.json: not a write-margin variant, or repeated"):
+            fold_report(first, second, first)
+        second["netlist"]["path"] = second["netlist"]["path"].replace("wrmargin", "wrpulse")
+        with self.assertRaisesRegex(ValueError, r"report1\.json: not a write-margin variant, or repeated"):
+            fold_report(first, second)
+
     def test_fold_reads_each_shared_include_once_and_each_body_once(self):
         reports = self.variant_reports()
         with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=Path.read_bytes) as reads:

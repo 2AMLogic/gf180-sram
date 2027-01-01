@@ -1,6 +1,7 @@
 """Contracts for the delivered-drive Monte Carlo fixture. Synthetic grades are not evidence."""
 from __future__ import annotations
 
+import gc
 import hashlib
 import io
 import json
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import weakref
 from copy import deepcopy
 from decimal import Decimal
 from hashlib import sha256
@@ -585,6 +587,55 @@ class NominalEvidence(unittest.TestCase):
         self.assertCountEqual([call.args for call in timing.call_args_list], [pair for pair, _ in variants.values()])
         self.assertEqual(wm.counts(rows), {wm.PASS: 54, wm.FAIL: 0, wm.OPEN: 0})
 
+    def test_fold_releases_each_report_before_reading_the_next(self):
+        class Measurements(list):
+            """Weakly referenceable, unlike the list that json decodes."""
+
+        refs, alive = [], []
+        loads, read_bytes = json.loads, Path.read_bytes
+
+        def tracked(text, **kwargs):
+            report = loads(text, **kwargs)
+            # A request's corners are a mapping, and its units decode to a list.
+            if isinstance(report, dict) and isinstance(report.get("corners"), list):
+                for corner in report["corners"]:
+                    corner["measurements"] = Measurements(corner["measurements"])
+                    refs.append(weakref.ref(corner["measurements"]))
+            return report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for tag, (pair, _) in wp.variants(wp.offered()).items():
+                paths.append(Path(tmp) / f"{tag}.json")
+                paths[-1].write_text(json.dumps(nominal_report(pair, labels=None)))
+
+            def counted(source):
+                if source in paths:
+                    gc.collect()  # Reachability, not the timing of reference counts.
+                    alive.append(sum(ref() is not None for ref in refs))
+                return read_bytes(source)
+
+            with patch.object(json, "loads", tracked), patch.object(Path, "read_bytes", counted):
+                rows = wm.fold(paths)
+        self.assertEqual(len(refs), 54)
+        self.assertEqual(alive, [0] * len(paths))
+        self.assertEqual(wm.counts(rows), {wm.PASS: 54, wm.FAIL: 0, wm.OPEN: 0})
+
+    def test_rows_keep_offered_order_for_any_report_order_or_subset(self):
+        offered = wp.offered()
+        reports = {tag: nominal_report(pair, labels=None) for tag, (pair, _) in wp.variants(offered).items()}
+        rows = fold_report(*reports.values())
+        self.assertEqual(list(rows), [(label, src) for label, clocks in offered.items() for src, _ in clocks])
+        self.assertEqual(list(fold_report(*reversed(reports.values())).items()), list(rows.items()))
+        kept = list(reports)[::2]
+        expected = [
+            (key, row if wp.variant_tag(*row["pair"]) in kept
+             else {"pair": row["pair"], "status": wm.OPEN, "why": "not collected", "cases": {}})
+            for key, row in rows.items()
+        ]
+        self.assertEqual(list(fold_report(*(reports[tag] for tag in reversed(kept))).items()), expected)
+        self.assertEqual(wm.counts(dict(expected))[wm.OPEN], 31)
+
     def test_retained_nominal_uses_its_own_jobs_netlist_verification(self):
         report = resumed_report(sharded=True)
         env = report["environment"]
@@ -891,6 +942,17 @@ class FleetJobs(unittest.TestCase):
             path.write_bytes(path.read_bytes() + b"\n")
             with self.assertRaisesRegex(ValueError, "differs from the output the job recorded"):
                 wm.fold([path], batch_only=True)
+
+    def test_fold_digests_a_shared_job_output_once(self):
+        reports = {f"wrmargin_{tag}": in_job(nominal_report(pair, labels=None))
+                   for tag, (pair, _) in wp.variants(wp.offered()).items()}
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = list(collect(Path(tmp) / "g/s00", "rs-g-s00", reports).values())
+            with patch.object(wm, "tree_digest", wraps=wm.tree_digest) as digest:
+                rows = wm.fold(paths, batch_only=True)
+        self.assertEqual(len(paths), 8)
+        digest.assert_called_once()
+        self.assertEqual(wm.counts(rows), {wm.PASS: 54, wm.FAIL: 0, wm.OPEN: 0})
 
     def test_blocked_reduction_joins_the_blocks_of_collected_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
