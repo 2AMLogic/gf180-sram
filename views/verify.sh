@@ -17,7 +17,7 @@
 # (views/route/, issue #855). Run views/route/run.sh to regenerate the route.
 # The full macro's LEF is klt lef-abstract's output with the antenna areas
 # views/antenna.py measures on the GDS added to its signal pins (issue #1059,
-# spec/antenna-decision.md): klt writes neither, so the committed LEF is
+# spec/antenna-decision.md): the pinned klt writes none, so the committed LEF is
 # compared with the two-step result, not with klt's file alone. Step 4 makes
 # that comparison and the checks of the committed LEF from one measurement of
 # the GDS (issue #1723).
@@ -126,7 +126,7 @@ print(f"PASS: klt socket-check status=pass (outline + all {pins} pins)")
     -o "$WORK/$name.regen.lef" > "$WORK/$name.lef-abstract.json"
   echo "wrote $WORK/$name.regen.lef"
   require_abstract_verdicts "$WORK/$name.lef-abstract.json" "$name"
-  # klt lef-abstract writes no antenna statement (klayout-tools#11330), so
+  # The pinned klt lef-abstract writes no antenna statement (#2430), so
   # the macro's output is not the committed LEF until step 4 has added them.
   if [[ "$name" == "$MACRO" ]]; then
     return 0
