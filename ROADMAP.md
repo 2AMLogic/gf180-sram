@@ -16,7 +16,7 @@ For assignments after that read, see the [ready queue](https://github.com/2AMLog
 ## Now
 
 **Qualify far-cell writes at the clock settings offered to integrators.**
-The macro has demonstrated a 10 ns high, 10 ns low clock across all 27 corners
+The macro has demonstrated a 10 ns high, 6 ns low clock across all 27 corners
 at the layout-derived bit-line load. The minimum period is still unknown.
 At the two clock settings offered per corner (the shipped Liberty pair and
 the minimum high width with 10 ns low), pulse width and functional readback
