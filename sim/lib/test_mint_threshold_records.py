@@ -348,13 +348,7 @@ def test_mint_errored_draw():
         cid = "ss_125c_3.63v"
         for c in reduced["corners"]:
             if c["corner_id"] == cid:
-                c["kinds"]["mm"]["levels"][0]["samples"].append(
-                    dict(
-                        c["kinds"]["mm"]["levels"][0]["samples"][0],
-                        outcome=None,
-                        error="engine timed out",
-                    )
-                )
+                c["kinds"]["mm"]["levels"][0]["samples"][0].update(outcome=None, error="engine timed out")
         _mint(exp, reduced, klt)
         check(
             "errored draw is a record, not an outcome",
@@ -543,6 +537,113 @@ def test_mint_describes_the_bench_from_the_deck_that_ran():
         )
         check("nothing past the header is quoted", "not the header" not in record)
         check("no bench text of the minter's own", "Sense-amp" not in record and "wl_en" not in record)
+
+
+def _files(root):
+    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def test_mint_refuses_an_incomplete_reduction():
+    """The record states the declared draw counts and names the stored
+    reduction for every seed and exclusion reason, so a reduction that lacks
+    any of them mints nothing. `reduce` checks a request's unit list against
+    its report, not against the counts the request declares."""
+    with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, KLT_CALLS=str(Path(td) / "calls.txt")):
+        reduced, _request = _reduced_and_request(td)
+        klt = _stub_klt(td)
+        exp = Path(td) / "sim" / "sa-offset"
+        text, cid = json.dumps(reduced), "ss_125c_3.63v"
+
+        def exclude(draw, **error):
+            draw.pop("error")
+            draw.update(outcome=None, **error)
+
+        for kind in ("mm", "ctrl", "nc"):
+            for case, edit, needle in (
+                ("seed missing", lambda lv: lv["samples"][1].pop("seed"), "sample 1: no seed"),
+                ("seed null", lambda lv: lv["samples"][1].update(seed=None), "sample 1: no seed"),
+                ("reason missing", lambda lv: exclude(lv["samples"][1]), "sample 1: excluded without a reason"),
+                ("reason null", lambda lv: exclude(lv["samples"][1], error=None), "sample 1: excluded without a reason"),
+                ("reason empty", lambda lv: exclude(lv["samples"][1], error=""), "sample 1: excluded without a reason"),
+                ("first draw missing", lambda lv: lv["samples"].pop(0), "the 2 declared draw(s)"),
+                ("last draw missing", lambda lv: lv["samples"].pop(), "the 2 declared draw(s)"),
+                ("draw repeated", lambda lv: lv["samples"].append(lv["samples"][0]), "the 2 declared draw(s)"),
+            ):
+                bad = json.loads(text)
+                edit(bad["corners"][1]["kinds"][kind]["levels"][0])
+                _refuses_to_mint(f"{kind} {case}", exp, bad, klt, f"{cid} {kind} level 0", needle)
+            bad = json.loads(text)
+            bad["corners"][1]["kinds"][kind]["levels"].pop()
+            _refuses_to_mint(f"{kind} level missing", exp, bad, klt, f"{cid} {kind}: 1 of 2 levels")
+            bad = json.loads(text)
+            del bad["corners"][1]["kinds"][kind]
+            _refuses_to_mint(f"{kind} batch missing", exp, bad, klt, f"{cid} {kind}: 0 of 2 levels")
+        _mint(exp, json.loads(text), klt)
+        check("the unedited reduction mints", (exp / "mc/records/r.md").is_file())
+
+
+def _refuses_to_mint(case, exp, reduced, klt, *needles):
+    try:
+        _mint(exp, reduced, klt)
+        check(f"{case} refuses", False, "minted")
+    except SystemExit as e:
+        check(f"{case} is named", all(n in str(e) for n in needles), str(e))
+    check(f"{case} writes nothing", not exp.exists())
+    shutil.rmtree(exp, ignore_errors=True)  # one wrong mint must not refuse the next
+
+
+def test_mint_refuses_a_taken_id():
+    """Any one file of an earlier mint, or of a run already stored under the
+    id, takes it: the mint refuses and every byte in the tree stands. So does
+    a samples document that lands after the check."""
+    with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, KLT_CALLS=str(Path(td) / "calls.txt")):
+        reduced, _request = _reduced_and_request(td)
+        klt = _stub_klt(td)
+        tree = Path(td) / "tree"
+        deck = tree / reduced["provenance"]["testbench"]
+        deck.parent.mkdir(parents=True)
+        shutil.copyfile(mt.REPO_ROOT / reduced["provenance"]["testbench"], deck)
+        exp = tree / "sim" / "sa-offset"
+        stems = ["r" + suffix for _kind, suffix in mt.KIND_DOCS]
+        for taken in (
+            tree / "manifests/artifacts/sa-offset-mc-r.manifest.json",
+            tree / "manifests/artifacts/sa-offset-mc-r.summary.md",
+            exp / "mc/records/r.md",
+            *(exp / "mc/samples" / f"{s}.json" for s in stems),
+            *(exp / "mc/yield-reports" / f"{s}.{ext}" for s in stems for ext in ("json", "txt")),
+        ):
+            taken.parent.mkdir(parents=True, exist_ok=True)
+            taken.write_bytes(b"existing evidence\n")
+            before = _files(tree)
+            try:
+                _mint(exp, reduced, klt, repo_root=tree)
+                check(f"{taken.name} takes the id", False, "minted")
+            except SystemExit as e:
+                check(f"refusal names {taken.name}", f"{taken} already exists" in str(e), str(e))
+            check(f"{taken.name} alone: every byte stands", _files(tree) == before)
+            taken.unlink()
+
+        taken = exp / "mc/samples/r.json"
+        records_document = tc.records_document
+
+        def another_writer_lands(*args):
+            taken.write_bytes(b"another writer's evidence\n")
+            return records_document(*args)
+
+        before = _files(tree)
+        with patch.object(tc, "records_document", another_writer_lands):
+            try:
+                _mint(exp, reduced, klt, repo_root=tree)
+                check("lost race refuses", False, "minted")
+            except SystemExit as e:
+                check("lost race names the samples document", f"{taken} already exists" in str(e), str(e))
+        check(
+            "lost race leaves the other writer's file and adds nothing else",
+            _files(tree) == {**before, str(taken.relative_to(tree)): b"another writer's evidence\n"},
+        )
+        taken.unlink()
+        _mint(exp, reduced, klt, repo_root=tree)
+        check("the freed id mints", (exp / "mc/records/r.md").is_file())
 
 
 def test_mint_refuses_a_deck_variant():

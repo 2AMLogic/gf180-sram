@@ -72,7 +72,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter  # noqa: E402 (path-injected sibling import)
 import mint_corner_records as mcr  # noqa: E402
 from corner_matrix import corner_axes  # noqa: E402
-from mint_corner_records import klt_version, pdk_identity  # noqa: E402
+from mint_corner_records import klt_version, pdk_identity, stored_run_files  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
 REPO_ROOT = find_repo_root(Path(__file__))
@@ -410,6 +410,34 @@ def _check_infra_accounted(request: dict, reduced: dict) -> list[dict]:
         )
     return reduced["infra_failures"]
 
+
+def _check_draws(meta: dict, reduced: dict) -> None:
+    """Refuse a grading that lacks a draw the request declares, or a seed.
+
+    The record states the declared counts and names the stored grading for
+    every draw's seed, so both must hold for all three batches. A draw missing
+    from the request's own unit list is not a coverage error to the reducer.
+    """
+    problems = []
+    for cid in meta["corners"]:
+        batches = reduced["batches"].get(cid, {})
+        for kind, field in (("mm", "n_mismatch"), ("ctrl", "n_determinism_control"),
+                            ("nc", "n_negative_control")):
+            # An explicit null batch is malformed, not absent: it raises here.
+            batch = batches.get(kind, {"samples": [], "seed_labels": []})
+            indices = [i for i, _results, _errors in batch["samples"]]
+            declared = range(meta[field])
+            if indices != list(declared):
+                missing = sorted(set(declared) - set(indices))
+                problems.append(f"{cid} {kind}: {len(indices)} draw(s) where the request declares "
+                                f"{len(declared)} (missing sample indices: {missing[:5]})")
+            seeds = batch["seed_labels"]
+            if len(seeds) != len(indices) or not all(seeds):
+                problems.append(f"{cid} {kind}: {sum(map(bool, seeds))} seed(s) for {len(indices)} draw(s)")
+    if problems:
+        raise SystemExit("incomplete grading, nothing written: " + "; ".join(problems))
+
+
 def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str,
             record_id: str | None = None, repo_root: Path = REPO_ROOT,
             now: datetime | None = None, klt_bin: str | None = None) -> Path:
@@ -430,6 +458,7 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     # sample was NOT counted as an errored draw, or any failure in an mm/ctrl
     # batch (the measurement and its determinism anchors must be untouched).
     infra_accounted = _check_infra_accounted(request, reduced)
+    _check_draws(meta, reduced)
 
     exp_dir = deck_adapter.FAMILIES[family][0]
     key = reduced.get("key") or deck_adapter.MC_KEYS[family]
@@ -460,10 +489,12 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     # One collision decision, before any artifact is written (#528). Any
     # existing artifact for this ID -- including a partial set left by an
     # earlier failed run -- means the ID is occupied: campaign evidence is
-    # append-only and a re-run takes a fresh ID (sim/README.md). Campaigns up
-    # to 2026-12-22 also wrote raw-logs/<id>/, so one on disk occupies its ID.
+    # append-only and a re-run takes a fresh ID (sim/README.md). So does a run
+    # already stored under it. Campaigns up to 2026-12-22 also wrote
+    # raw-logs/<id>/, so one on disk occupies its ID.
     legacy_logs_dir = mc_dir / "raw-logs" / rid
-    for path in (samples_path, json_report_path, text_report_path, record_path, legacy_logs_dir):
+    for path in (samples_path, json_report_path, text_report_path, record_path, legacy_logs_dir,
+                 *stored_run_files(root, f"{family}-mc", rid)):
         if path.exists():
             _id_occupied(rid, path)
 
@@ -484,13 +515,10 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
         counts = {}
         det_values = set()
         for kind in ("mm", "ctrl"):
-            # An explicit null control batch is malformed, not absent: let it
-            # raise below, before anything is published.
-            batch = batches.get(kind)  # raises unless `batches` is a mapping
-            if batch is None and not (kind == "ctrl" and kind in batches):
+            if kind not in batches:  # declared as zero draws (_check_draws)
                 continue
             ok = errored = 0
-            for _i, results, errors in batch["samples"]:
+            for _i, results, errors in batches[kind]["samples"]:
                 if errors or key not in results:
                     errored += 1
                 else:

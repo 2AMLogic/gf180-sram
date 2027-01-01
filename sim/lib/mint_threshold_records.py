@@ -14,6 +14,8 @@ this mints the evidence from a reduction whose `overall` is `recorded`:
 
 Each draw's seed, and the reason a draw was excluded, are in the reduction.
 That file is stored with the run (sim/sa-offset/README.md) and is not committed.
+A reduction that lacks a declared draw, a seed or such a reason is refused, and
+so is a record id that any of these files, or a stored run, already uses.
 
 The fit is `klt yield-threshold`'s and nothing else is: a corner whose fit is
 degenerate is written with its `fit.status` as `klt` reports it, never with a
@@ -48,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deck_adapter as da  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
 from corner_matrix import corner_axes  # noqa: E402
-from mint_corner_records import git_short_sha, klt_version, new_record_id  # noqa: E402
+from mint_corner_records import git_short_sha, klt_version, new_record_id, stored_run_files  # noqa: E402
 
 REPO_ROOT = da.REPO_ROOT
 
@@ -321,6 +323,34 @@ def reproduce_commands(family, cids, levels, meta, klt_ver, supersedes=""):
     return "\n".join(lines)
 
 
+def check_draws(reduced):
+    """Refuse a reduction that lacks a draw its campaign declares, a draw's
+    seed, or the reason a draw was excluded: the record states the declared
+    counts and names the stored reduction for the other two."""
+    meta = reduced["provenance"]
+    declared = {"mm": meta["n_mismatch"], "ctrl": meta["n_determinism_control"], "nc": meta["n_negative_control"]}
+    problems = []
+    for c in reduced["corners"]:
+        for kind, n in declared.items():
+            where = f"{c['corner_id']} {kind}"
+            levels = c["kinds"].get(kind, {"levels": []})["levels"]
+            if [lv["level_index"] for lv in levels] != list(range(len(reduced["levels"]) if n > 0 else 0)):
+                problems.append(f"{where}: {len(levels)} of {len(reduced['levels'])} levels")
+            for level in levels:
+                at = f"{where} level {level['level_index']}"
+                draws = level["samples"]
+                if [d["index"] for d in draws] != list(range(n)):
+                    problems.append(f"{at}: sample indices are not those of the {n} declared draw(s)")
+                for d in draws:
+                    if d.get("seed") is None:
+                        problems.append(f"{at} sample {d['index']}: no seed")
+                    if d["outcome"] is None and not d.get("error"):
+                        problems.append(f"{at} sample {d['index']}: excluded without a reason")
+    if problems:
+        more = f" (and {len(problems) - 5} more)" if len(problems) > 5 else ""
+        raise SystemExit(f"incomplete reduction, nothing written: {'; '.join(problems[:5])}{more}")
+
+
 def mint(
     reduced,
     exp_dir,
@@ -343,6 +373,7 @@ def mint(
             f"refusing to mint from a reduction whose overall is {reduced.get('overall')!r}: "
             "resolve the coverage errors / infra failures first"
         )
+    check_draws(reduced)
     meta = reduced["provenance"]
     pdk = meta.get("pdk")
     if (
@@ -364,17 +395,29 @@ def mint(
     tb_rel, tb_sha, header = bench_deck(family, meta, repo_root)
     pdk_revision = f"open_pdks `{pdk['version']}`" if pdk["version"] else "open_pdks revision unverified"
     fam = tc.THRESHOLD_FAMILIES[family]
+    stems = [f"{record_id}{suffix}" for _kind, suffix in KIND_DOCS]
+    for path in (
+        records_dir / f"{record_id}.md",
+        *(samples_dir / f"{stem}.json" for stem in stems),
+        *(yield_dir / f"{stem}.{ext}" for stem in stems for ext in ("json", "txt")),
+        *stored_run_files(repo_root, f"{family}-mc", record_id),
+    ):
+        if path.exists():
+            _id_taken(record_id, path)
     for d in (yield_dir, records_dir, samples_dir):
         d.mkdir(parents=True, exist_ok=True)
-    if (records_dir / f"{record_id}.md").exists():
-        raise SystemExit(f"record {record_id} already exists; records are append-only")
 
     reports, texts = {}, {}
-    for kind, suffix in KIND_DOCS:
+    for (kind, _suffix), stem in zip(KIND_DOCS, stems):
         doc = tc.records_document(reduced, kind)
-        stem = f"{record_id}{suffix}"
         samples_path = samples_dir / f"{stem}.json"
-        samples_path.write_text(json.dumps(doc, indent=1) + "\n")
+        # Creating the first document exclusively reserves the id: a mint that
+        # loses a race for it stops here and overwrites nothing.
+        try:
+            with samples_path.open("x") as handle:
+                handle.write(json.dumps(doc, indent=1) + "\n")
+        except FileExistsError:
+            _id_taken(record_id, samples_path)
         reports[kind], texts[kind] = run_yield_threshold(stem, yield_dir, klt)
 
     rows, det_rows, nc_rows = [], [], []
@@ -543,6 +586,13 @@ Minted by `sim/lib/mint_threshold_records.py`; grading by `threshold_campaign.py
     )
     (records_dir / f"{record_id}.md").write_text(record)
     return record_id
+
+
+def _id_taken(record_id, path):
+    raise SystemExit(
+        f"{path} already exists: record id {record_id} is taken and records are append-only; "
+        "nothing written (mint under a fresh id)"
+    )
 
 
 def main(argv=None):

@@ -23,7 +23,9 @@ Covered:
     declares for the family (#806);
   * the mc CLI offers exactly the claimed families at argparse (#446);
   * a failing `klt --version` or `git rev-parse` refuses before anything is
-    written (#985).
+    written (#985);
+  * a grading that lacks a declared draw or a seed is refused before anything
+    is written, and so is a record ID that a stored run already uses.
 
 Run: `python3 sim/lib/test_mint_records.py` (in `npm test`).
 """
@@ -34,6 +36,7 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
 import sys
 import tempfile
@@ -53,20 +56,20 @@ STUB_PDK = {
 }
 
 
-def canned_yield_json(measurement_name: str = "stub_v@tt_25c_3.30v") -> str:
-    """The `klt yield` JSON the stub `klt` emits, naming one measurement."""
+def canned_yield_json(*measurement_names: str) -> str:
+    """The `klt yield` JSON the stub `klt` emits for the named measurements."""
     return json.dumps({
         "payload": {
             "status": "reported",
             "warnings": ["stub run-level warning"],
             "measurements": [{
-                "name": measurement_name, "unit": "V",
+                "name": name, "unit": "V",
                 "yield": {"empirical": {"confidence_interval": {"low": 0.98}}},
                 "capability": {"cpk": 4.0, "sigma_to_spec": 12.0},
                 "distribution": {"mean": 0.25, "stddev": 0.02},
                 "sample_size": {"verdict": "sufficient"},
                 "negative_control": {"verdict": "detected"},
-            }],
+            } for name in measurement_names],
         }
     })
 
@@ -242,8 +245,9 @@ def test_mc_default_record_id(tmp: Path) -> None:
 
 def test_mc_determinism_control(tmp: Path) -> None:
     """The control tally and distinct-value list cover the successful control
-    draws only; an absent or empty batch is zero draws, a null one refuses, as
-    does a corner whose batches are not an object."""
+    draws only; where the request declares no control draws, an absent or empty
+    batch is zero draws. A null one refuses, as does a corner whose batches are
+    not an object."""
     tmp.mkdir()
     family = "read-snm"
     cid = "tt_25c_3.30v"
@@ -265,6 +269,9 @@ def test_mc_determinism_control(tmp: Path) -> None:
             if ctrl is not None:
                 batches["ctrl"] = ctrl
             reduced.write_text(json.dumps(doc))
+            declared = json.loads(request.read_text())
+            declared["x_gf180_sram_adapter"]["n_determinism_control"] = n_ok + n_errored
+            request.write_text(json.dumps(declared))
             repo = tmp / case
             record = mint_records.mint_mc(family, request, reduced, supersedes="",
                                           record_id=rid, repo_root=repo, klt_bin=str(shim))
@@ -300,6 +307,92 @@ def test_mc_determinism_control(tmp: Path) -> None:
                 check(f"{case} corner batches refuse", False)
             leftovers = [p for p in repo.rglob("*") if p.is_file() or p.name == rid]
             check(f"{case} corner batches publish nothing", not leftovers, str(leftovers))
+
+
+def test_mc_incomplete_grading(tmp: Path) -> None:
+    """A grading that lacks a declared draw, or a draw's seed, in any batch is
+    refused before anything is written: the record would state the declared
+    counts and point at a seed that is not there."""
+    tmp.mkdir()
+    repo = tmp / "repo"
+
+    def refusal(family, request: dict, reduced: dict, shim: Path) -> str:
+        """The refusal text, or "" when the grading minted. Each call starts
+        from an empty tree, so one wrong mint cannot refuse the next."""
+        shutil.rmtree(repo, ignore_errors=True)
+        request_path, reduced_path = tmp / "request.json", tmp / "reduced.json"
+        request_path.write_text(json.dumps(request))
+        reduced_path.write_text(json.dumps(reduced))
+        try:
+            mint_records.mint_mc(family, request_path, reduced_path, supersedes="",
+                                 record_id="20270101-000001-abc0001", repo_root=repo, klt_bin=str(shim))
+        except SystemExit as exc:
+            return str(exc)
+        return ""
+
+    with patch.object(mint_records, "pdk_identity", lambda: dict(STUB_PDK)):
+        request_path, reduced_path, _seed = stub_mc_request(tmp)
+        request, text = json.loads(request_path.read_text()), reduced_path.read_text()
+        shim = install_stub_klt(tmp)
+        cid = "tt_25c_3.30v"
+        for kind in ("mm", "ctrl", "nc"):
+            for case, edit in [
+                ("first draw missing", lambda b: (b["samples"].pop(0), b["seed_labels"].pop(0))),
+                ("last draw missing", lambda b: (b["samples"].pop(), b["seed_labels"].pop())),
+                ("draw repeated", lambda b: (b["samples"].append(b["samples"][0]), b["seed_labels"].append("s"))),
+                ("index shifted", lambda b: b["samples"][-1].__setitem__(0, 7)),
+                ("seed missing", lambda b: b["seed_labels"].pop()),
+                ("seed null", lambda b: b["seed_labels"].__setitem__(0, None)),
+            ]:
+                reduced = json.loads(text)
+                edit(reduced["batches"][cid][kind])
+                said = refusal("read-snm", request, reduced, shim)
+                check(f"{kind} {case} is named", f"{cid} {kind}: " in said, said or "minted")
+                check(f"{kind} {case} writes nothing", not repo.exists())
+            reduced = json.loads(text)
+            del reduced["batches"][cid][kind]
+            said = refusal("read-snm", request, reduced, shim)
+            check(f"{kind} batch missing is named", f"{cid} {kind}: 0 draw(s)" in said, said or "minted")
+            check(f"{kind} batch missing writes nothing", not repo.exists())
+        reduced = json.loads(text)
+        del reduced["batches"][cid]
+        said = refusal("read-snm", request, reduced, shim)
+        check("corner missing is named", all(f"{cid} {k}: " in said for k in ("mm", "ctrl", "nc")), said or "minted")
+        check("corner missing writes nothing", not repo.exists())
+
+        # A draw missing from both the decks and the unit list: the reducer
+        # has nothing to compare it with and grades the rest as `recorded`.
+        family, key = "write-margin", deck_adapter.MC_KEYS["write-margin"]
+        full = deck_adapter.build_mc_request(family, tmp / "stage", ["tt:25:3.30", "ss:125:3.63"],
+                                             n=5, n_control=1, n_nc=1, seed=1, nc_mismatch_scale=20.0)
+        shim = install_stub_klt(tmp, json_output=canned_yield_json(
+            *(f"{key}@{c}" for c in full["x_gf180_sram_adapter"]["corners"])))
+        for dropped in (deck_adapter.mc_unit_id(cid, "mm", 1), None):
+            request = json.loads(json.dumps(full))
+            meta = request["x_gf180_sram_adapter"]
+            request["decks"] = [d for d in request["decks"] if d["id"] != dropped]
+            meta["units"] = [u for u in meta["units"] if u["id"] != dropped]
+            units = []
+            for unit in meta["units"]:
+                run_dir = tmp / "out" / unit["id"]
+                run_dir.mkdir(parents=True, exist_ok=True)
+                (run_dir / "stdout.bin").write_text(f"RESULT: {key} = 0.25\n")
+                (run_dir / "stderr.bin").write_text("")
+                units.append({"id": unit["id"], "status": "pass", "exit_code": 0, "timed_out": False,
+                              "stdout": f"{unit['id']}/stdout.bin", "stderr": f"{unit['id']}/stderr.bin",
+                              "missing_outputs": [], "deck_sha256": meta["composed_deck_sha256"]})
+            reduced = deck_adapter.reduce_mc_report(
+                family, request, {"mode": "decks", "status": "pass", "units": units}, outdir=tmp / "out")
+            check(f"reduction without {dropped} is recorded", reduced["overall"] == "recorded",
+                  str(reduced["coverage_errors"] + reduced["infra_failures"]))
+            said = refusal(family, request, reduced, shim)
+            if dropped:
+                check("draw missing from the request's units is named",
+                      f"{cid} mm: 4 draw(s) where the request declares 5 (missing sample indices: [1])" in said,
+                      said or "minted")
+                check("draw missing from the request's units writes nothing", not repo.exists())
+            else:
+                check("the same campaign with every draw mints", said == "" and repo.exists(), said)
 
 
 def test_mc_yield_failures(tmp: Path) -> None:
@@ -517,7 +610,7 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
 
     def snapshot() -> dict:
         return {str(p.relative_to(repo)): p.read_bytes()
-                for p in sorted((repo / "sim").rglob("*")) if p.is_file()
+                for p in sorted(repo.rglob("*")) if p.is_file()
                 and "testbench" not in p.parts}
 
     try:
@@ -541,19 +634,24 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
         check("reused ID leaves every byte of the first mint intact",
               snapshot() == before)
 
-        # Each artifact alone occupies its ID, even an empty raw-log directory
-        # of the kind campaigns up to 2026-12-22 wrote.
+        # Each artifact alone occupies its ID: so does either file of a run
+        # already stored under it, and even an empty raw-log directory of the
+        # kind campaigns up to 2026-12-22 wrote.
         mc = repo / "sim" / family / "mc"
+        stored = repo / "manifests" / "artifacts"
+        stored.mkdir(parents=True)
         cases = (
-            ("samples", ".json"),
-            ("yield-reports", ".json"),
-            ("yield-reports", ".txt"),
-            ("records", ".md"),
-            ("raw-logs", ""),
+            (mc / "samples", "", ".json"),
+            (mc / "yield-reports", "", ".json"),
+            (mc / "yield-reports", "", ".txt"),
+            (mc / "records", "", ".md"),
+            (mc / "raw-logs", "", ""),
+            (stored, f"{family}-mc-", ".manifest.json"),
+            (stored, f"{family}-mc-", ".summary.md"),
         )
-        for second, (directory, suffix) in enumerate(cases, start=2):
+        for second, (directory, prefix, suffix) in enumerate(cases, start=2):
             rid = f"20270101-0000{second:02d}-abc0001"
-            partial = mc / directory / f"{rid}{suffix}"
+            partial = directory / f"{prefix}{rid}{suffix}"
             if suffix:
                 partial.write_bytes(b"existing evidence\n")
             else:
@@ -563,22 +661,22 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
                 try:
                     mint(rid)
                 except SystemExit as exc:
-                    check(f"collision names {partial.name} in {directory}",
+                    check(f"collision names {partial.name} in {directory.name}",
                           f"record already exists: {partial} --" in str(exc), str(exc))
                 else:
-                    check(f"collision in {directory} refuses {rid}", False)
+                    check(f"collision in {directory.name} refuses {rid}", False)
                 probe.assert_not_called()
-            check(f"collision preserves {directory}/{partial.name}",
+            check(f"collision preserves {directory.name}/{partial.name}",
                   partial.exists() and snapshot() == before)
 
-        mint("20270101-000007-abc0001")
+        mint("20270101-000020-abc0001")
         check("fresh ID still succeeds",
-              (mc / "records" / "20270101-000007-abc0001.md").exists())
+              (mc / "records" / "20270101-000020-abc0001.md").exists())
 
         # Another writer takes the ID after this mint's collision check: the
         # samples file is created exclusively, so the mint stops there and
         # the other writer's bytes stand.
-        rid = "20270101-000008-abc0001"
+        rid = "20270101-000021-abc0001"
         taken = mc / "samples" / f"{rid}.json"
         render = mint_records.render_mc_record
 
@@ -645,6 +743,7 @@ def main() -> int:
         test_mc_default_key(tmp / "t5")
         test_mc_reused_id_preserves_evidence(tmp / "t4")
         test_mc_output_dir_follows_adapter(tmp / "t6")
+        test_mc_incomplete_grading(tmp / "incomplete")
         test_mc_yield_failures(tmp / "yield-failures")
         test_mc_identity_failures(tmp / "identity-failures")
         test_infra_accounted()
