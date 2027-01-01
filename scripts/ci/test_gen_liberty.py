@@ -278,15 +278,18 @@ except SystemExit:
 AREA = "413782.6612"
 
 
-def generate(
+def generator_args(
     out: Path, timing: Path, pulse: Path, slew: Path, d_zero: Path | None = None, cap: Path | None = None
-) -> subprocess.CompletedProcess:
-    """One run of the generator's CLI; `d_zero` overrides the committed
-    `arc_d_zero` record, which the generator reads when none is given."""
-    return subprocess.run(
+) -> list[str]:
+    """The generator's arguments for one run into `out`; `d_zero` and `cap`
+    override the committed `arc_d_zero` and pin-cap records, which the
+    generator reads when none is given. `Scratch.gen`, `Scratch.assert_fails`
+    and the checker tests' baseline pass them to `main` in process, through
+    `cli`: the generator is imported already, and an interpreter of its own
+    per mutated record would only import it again (#2407). The tests that run
+    the script itself, and every `--fresh` regeneration, still start one."""
+    return (
         [
-            sys.executable,
-            str(ROOT / "views/gen_liberty.py"),
             "--out-dir",
             str(out),
             "--timing-record",
@@ -297,9 +300,7 @@ def generate(
             str(slew),
         ]
         + ([] if d_zero is None else ["--d-zero-record", str(d_zero)])
-        + ([] if cap is None else ["--cap-record", str(cap)]),
-        capture_output=True,
-        text=True,
+        + ([] if cap is None else ["--cap-record", str(cap)])
     )
 
 
@@ -465,8 +466,8 @@ class Scratch(unittest.TestCase):
         cap: Path | None = None,
     ) -> Path:
         out = self.tmp / name
-        proc = generate(out, timing, pulse, slew, d_zero, cap)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        rc, said = cli(gl, *generator_args(out, timing, pulse, slew, d_zero, cap))
+        self.assertEqual(rc, 0, said)
         return out
 
     def assert_fails(
@@ -479,10 +480,10 @@ class Scratch(unittest.TestCase):
     ) -> None:
         self.n += 1
         out = self.tmp / f"must-fail-{self.n}"
-        proc = generate(out, timing, pulse, slew, d_zero)
-        self.assertEqual(proc.returncode, 1, proc.stdout)
+        rc, said = cli(gl, *generator_args(out, timing, pulse, slew, d_zero))
+        self.assertEqual(rc, 1, said)
         for word in words:
-            self.assertIn(word, proc.stdout)
+            self.assertIn(word, said)
         self.assertFalse(out.exists())
 
     def d_zero_without(
@@ -951,7 +952,15 @@ class GeneratorTest(Scratch):
                         self.assertEqual(header.count(cited), 1)
 
         unstated = self.rewritten(PULSE, [("20 fF lumped stand-in", "lumped stand-in")])
-        said = generate(self.tmp / "unstated", TIMING, unstated, SLEW)
+        said = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "views/gen_liberty.py"),
+                *generator_args(self.tmp / "unstated", TIMING, unstated, SLEW),
+            ],
+            capture_output=True,
+            text=True,
+        )
         self.assertNotEqual(said.returncode, 0)
         self.assertIn("does not state exactly one known bit-line load", said.stdout + said.stderr)
 
@@ -2815,12 +2824,9 @@ class CheckerTest(Scratch):
         cls._baseline_tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._baseline_tmp.cleanup)
         cls.baseline = Path(cls._baseline_tmp.name) / "out"
-        proc = generate(cls.baseline, TIMING, PULSE, SLEW)
-        if proc.returncode != 0:
-            raise AssertionError(
-                "the baseline generator failed: "
-                f"{proc.stdout.strip()} {proc.stderr.strip()}"
-            )
+        rc, said = cli(gl, *generator_args(cls.baseline, TIMING, PULSE, SLEW))
+        if rc != 0:
+            raise AssertionError(f"the baseline generator failed: {said.strip()}")
 
     def setUp(self):
         super().setUp()
