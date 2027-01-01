@@ -115,19 +115,19 @@ def emit_sym(cell, geometry):
         f"L 4 -40 {-half_h} -40 {half_h} {{}}",
         f"L 4 40 {-half_h} 40 {half_h} {{}}",
     ]
+    labels = []  # every pin box precedes the first pin label
     for num, name in enumerate(cell.ports, 1):
-        x, y, _ = pins[name]
+        x, y, side = pins[name]
         d = "in" if name in cell.ins else "out" if name in cell.outs else "inout"
         out.append(
             f"B 5 {x - 2} {y - 2} {x + 2} {y + 2} "
             f"{{name={name} dir={d} pinnumber={num}}}"
         )
-    for name in cell.ports:
-        x, y, side = pins[name]
         tx = x + 5 if side == "L" else x - 5 if side == "R" else x + 5
         ty = y + (0 if side in "LR" else (10 if side == "T" else -10))
         mir = 1 if side == "R" else 0
-        out.append(f"T {{{name}}} {tx} {ty} 0 {mir} 0.2 0.2 {{}}")
+        labels.append(f"T {{{name}}} {tx} {ty} 0 {mir} 0.2 0.2 {{}}")
+    out += labels
     out.append(f"T {{@name}} -38 {half_h + 45} 0 0 0.2 0.2 {{}}")
     out.append(f"T {{{cell.name}}} -38 {-half_h + 5} 0 0 0.2 0.2 {{}}")
     return "\n".join(out) + "\n"
