@@ -3,6 +3,7 @@
 
     mint_threshold_records.py --reduced <reduced.json>
                                  [--record-id ID] [--klt-version V]
+                                 [--supersedes TEXT]
 
 `threshold_campaign.py reduce` grades a deck report into per-draw outcomes;
 this mints the evidence from a reduction whose `overall` is `recorded`:
@@ -18,6 +19,11 @@ degenerate is written with its `fit.status` as `klt` reports it, never with a
 number this minter made up, and a corner with no collected draws is written as
 not collected. No estimate is pooled across corners and no threshold is
 declared: the offset is recorded, not graded (no ratified limit exists).
+
+The bench is described by the deck's own header comment, quoted verbatim, so
+a reduction is minted only from a tree whose deck is the one it ran: a deck
+whose sha256 is not the reduction's `testbench_sha256` is refused.
+`--supersedes` is written verbatim into the record's Supersedes field.
 """
 
 from __future__ import annotations
@@ -28,6 +34,7 @@ import json
 import math
 import subprocess
 import sys
+from itertools import takewhile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -227,6 +234,12 @@ def gof_notes(report):
     return notes
 
 
+def bench_header(deck_text):
+    """The deck's leading comment block, verbatim: its `*` lines up to the
+    first line that is not one."""
+    return "\n".join(takewhile(lambda line: line.startswith("*"), deck_text.splitlines()))
+
+
 def reproduce_commands(family, cids, levels, meta, klt_ver):
     """The campaign's commands: one batch-set member per process corner (a
     single request of the whole matrix does not fit the fleet's job ceiling
@@ -281,6 +294,8 @@ def mint(
     expected_klt_ver=None,
     klt="klt",
     submit_note="",
+    supersedes="",
+    repo_root=REPO_ROOT,
 ):
     if reduced.get("overall") != "recorded":
         raise SystemExit(
@@ -304,6 +319,20 @@ def mint(
             f"klt version mismatch: expected {expected_klt_ver!r}, but {klt!r} reports {klt_ver!r}; "
             "nothing written (select that version with --klt, or drop --klt-version to record this one)"
         )
+    # the record describes the bench by quoting the deck's own header, so the
+    # deck in this tree has to be the one the campaign ran
+    tb_rel = meta["testbench"]
+    tb_path = Path(repo_root) / tb_rel
+    deck = tb_path.read_bytes() if tb_path.is_file() else None
+    tb_sha = None if deck is None else da._sha256(deck)
+    if tb_sha != meta["testbench_sha256"]:
+        raise SystemExit(
+            f"{tb_rel} in this tree (sha256 {tb_sha}) is not the deck the campaign ran "
+            f"(sha256 {meta['testbench_sha256']}); nothing written (mint from a commit that has that deck)"
+        )
+    header = bench_header(deck.decode("utf-8"))
+    if not header:
+        raise SystemExit(f"{tb_rel} has no header comment to quote as the bench description; nothing written")
     pdk_revision = f"open_pdks `{pdk['version']}`" if pdk["version"] else "open_pdks revision unverified"
     family = reduced["family"]
     fam = tc.THRESHOLD_FAMILIES[family]
@@ -466,7 +495,6 @@ def mint(
     summary["yield_threshold_status"] = {k: fit_status_line(reports[k]) for k in reports}
     (raw_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
-    tb_rel = meta["testbench"]
     reproduce = reproduce_commands(family, run_cids, reduced["levels"], meta, klt_ver)
     mc_rel = f"{exp_dir}/mc"
     yts = summary["yield_threshold_status"]
@@ -488,7 +516,7 @@ def mint(
 - **Engine environment**: pinned run-directory .spiceinit staged per deck unit (issue #338; spec/environment-pin-decision.md); `.spiceinit` sha256 `{meta["spiceinit_sha256"]}`
 - **`klt yield-threshold` status**: mismatch `{yts["mm"]}`, negative control `{yts["nc"]}`, determinism control `{yts["ctrl"]}`
 - **Timestamp / author**: {timestamp} / {author}
-- **Supersedes**: (none; first record for this claim)
+- **Supersedes**: {supersedes or "(none -- first record for this claim)"}
 
 ## Per-corner result (verbatim from the `klt yield-threshold` JSON report)
 
@@ -524,11 +552,11 @@ Deliberate defect: **known-bad variant: sw_stat_mismatch={nc_scale:g} ({nc_scale
 
 ## Bench conditions
 
-- **DUT**: the committed `io_slice`, so the sense latch `XXsa` sees the loading it ships with on `mbl`/`mblb`: four `tg_mux` gates per line, the `wdrv` output devices and the `Q`-flop input. Column selects are off and the `bl*`/`blb*` pins sit at VDD, the state of the unselected columns during an access; the selected column's bit-line capacitance is **absent** (that load is issue #851's).
-- **Common mode**: `VDD - |s|/2` (the higher line at VDD).
-- **Control phase, as the committed control block gives it** (`design/netlist/sram_ctrl.spice`): `eqn = wl_en_n = ~wl_en` and `s_en = wl_en & delay(wl_en) & read`, so the latch pull-ups `XMPE1`/`XMPE2` are **on** before `s_en` rises and for the whole `s_en` window, releasing as `s_en` falls. The bench drives `s_en` 0 -> VDD at t = 0 and back to 0 at 2 ns, and `eqn` 0 V until 2 ns then VDD, with 100 ps linear edges from ideal sources.
-- **Strobe**: 2 ns, the smallest `rd_sen_width` in the committed control record `sim/macro-smoke/records/20261018-082301-37ba562.md` (2.04 ns), so the decision window is the shortest the shipped control gives at any corner.
-- **Sample**: the decision is read 50 ps before `s_en` falls (`mblb` high = decided high).
+The header comment of `{tb_rel}` (sha256 `{tb_sha}`), the deck this campaign ran, verbatim:
+
+```
+{header}
+```
 
 ## Limits
 
@@ -536,7 +564,6 @@ Deliberate defect: **known-bad variant: sw_stat_mismatch={nc_scale:g} ({nc_scale
 - The strobe edges are ideal 100 ps sources, not the `inv_x8` drivers and their wiring; the tail node starts from its operating-point voltage.
 - Schematic level, `io_slice` loading only; no wire RC, no layout parasitics, no systematic offset from layout asymmetry.
 - A probit fit assumes a normal CDF in the stimulus; read `gof p` beside every row.
-- #851's bit-line differential record was not on `main` at `{git_sha}`, so no differential is quoted beside `sigma`.
 
 ## Links
 
@@ -592,6 +619,7 @@ def main(argv=None):
         default="",
         help="paragraph for the Reproduce section on how the campaign was submitted (batch-set members, merges)",
     )
+    ap.add_argument("--supersedes", default="", help="record id (plus explanation) this run supersedes")
     args = ap.parse_args(argv)
 
     reduced = json.loads(Path(args.reduced).read_text())
@@ -615,6 +643,7 @@ def main(argv=None):
         expected_klt_ver=args.klt_version,
         klt=args.klt,
         submit_note=args.submit_note,
+        supersedes=args.supersedes,
     )
     print(f"minted {exp_rel}/mc/records/{rid}.md")
     return 0

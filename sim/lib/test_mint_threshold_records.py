@@ -9,6 +9,7 @@ Run: python3 sim/lib/test_mint_threshold_records.py   (or via `npm run test`)
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -267,6 +268,19 @@ def test_mint():
             check(f"record has {needle!r}", needle in record)
         # TMPDIR may be a symlink, so a leak could use either name of td.
         check("record has no absolute scratch path", not any(p in record for p in (str(td), str(Path(td).resolve()))))
+        deck = (mt.REPO_ROOT / reduced["provenance"]["testbench"]).read_bytes()
+        header = deck.decode().split(".include", 1)[0]
+        check(
+            "record quotes the committed deck's header verbatim",
+            header.startswith("* Sense-amp input-referred offset bench") and f"```\n{header}```" in record,
+        )
+        check("record has the deck's sha256", f"(sha256 `{hashlib.sha256(deck).hexdigest()}`)" in record)
+        check("record does not state the pre-#869 control phase", "eqn = wl_en_n" not in record)
+        check("record does not say #851's record is absent", "bit-line differential record" not in record)
+        check(
+            "record without --supersedes has the other writers' fallback",
+            "- **Supersedes**: (none -- first record for this claim)\n" in record,
+        )
         check("record has no {GOF_FLAG placeholder", "{GOF_FLAG" not in record)
         log = (mc / "raw-logs/20261221-000000-abc1234/tt_25c_3.30v.log").read_text()
         first = request["x_gf180_sram_adapter"]["units"][0]
@@ -503,6 +517,50 @@ def test_mint_refuses_another_klt_version():
         del os.environ["KLT_CALLS"]
 
 
+def test_mint_describes_the_bench_from_the_deck_that_ran():
+    """The bench description is the header of the deck in the tree, so a tree
+    whose deck is not the one the reduction ran mints nothing (#2421)."""
+    with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, KLT_CALLS=str(Path(td) / "calls.txt")):
+        reduced, _request = _reduced_and_request(td)
+        klt = _stub_klt(td)
+        ran = reduced["provenance"]["testbench_sha256"]
+        tree = Path(td) / "tree"
+        deck = tree / reduced["provenance"]["testbench"]
+        deck.parent.mkdir(parents=True)
+
+        def refused(case, run_reduction, needles):
+            exp = Path(td) / case / "sim" / "sa-offset"
+            try:
+                _mint(exp, run_reduction, klt, repo_root=tree)
+                check(f"{case} refuses", False, "minted")
+            except SystemExit as e:
+                check(f"{case} is named", all(n in str(e) for n in needles), str(e))
+            check(f"{case} writes nothing", not exp.exists())
+
+        def ran_deck(text):
+            deck.write_text(text)
+            sha = hashlib.sha256(text.encode()).hexdigest()
+            return dict(reduced, provenance=dict(reduced["provenance"], testbench_sha256=sha)), sha
+
+        refused("absent deck", reduced, ("sha256 None", ran))
+        _reduction, edited = ran_deck("* another bench\n.end\n")
+        refused("edited deck", reduced, (edited, ran))
+        headless, _sha = ran_deck(".include './corner.inc'\n* not a header\n")
+        refused("deck without a header", headless, ("no header comment",))
+
+        other, sha = ran_deck("* bench A\n*   eqn: held at `VDDC`\n.include './corner.inc'\n* not the header\n")
+        exp = Path(td) / "sim" / "sa-offset"
+        _mint(exp, other, klt, repo_root=tree)
+        record = (exp / "mc/records/r.md").read_text()
+        check(
+            "bench conditions are the tree deck's header and its sha256",
+            f"(sha256 `{sha}`), the deck this campaign ran, verbatim:\n\n"
+            "```\n* bench A\n*   eqn: held at `VDDC`\n```\n" in record,
+        )
+        check("nothing past the header is quoted", "not the header" not in record)
+        check("no bench text of the minter's own", "Sense-amp" not in record and "wl_en" not in record)
+
+
 def test_cli_mint_and_identity_refusals():
     """The CLI mints from `--reduced` alone, with one time and one sha in the
     record id and the record; a failing `klt --version` or `git rev-parse`
@@ -530,7 +588,8 @@ def test_cli_mint_and_identity_refusals():
                 check(f"failing {case} writes nothing", not root.exists())
 
             with patch.dict(os.environ, KLT_CALLS=str(Path(td) / "calls.txt")):
-                check("cli mints", mt.main(["--reduced", str(path), "--klt", str(klt)]) == 0)
+                supersedes = "20261221-195243-52c52c32 (latch pull-ups off in the strobe since #869)"
+                check("cli mints", mt.main(["--reduced", str(path), "--klt", str(klt), "--supersedes", supersedes]) == 0)
         (record,) = root.glob("sim/sa-offset/mc/records/*.md")
         rid = re.fullmatch(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-([0-9a-f]{7,})", record.stem)
         check("record id format", rid is not None, record.stem)
@@ -539,6 +598,7 @@ def test_cli_mint_and_identity_refusals():
             text = record.read_text()
             check("record timestamp is the id's", f": {y}-{mo}-{d}T{h}:{mi}:{s}Z / agent-builder" in text)
             check("record git sha is the id's", f"**git**: `{sha}`" in text)
+            check("record Supersedes line verbatim", f"- **Supersedes**: {supersedes}\n" in text)
 
 
 def test_gof_notes():

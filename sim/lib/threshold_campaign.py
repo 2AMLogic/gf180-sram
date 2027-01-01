@@ -15,6 +15,7 @@ record tree under `sim/<experiment>/mc/` from a reduction:
 
     mint_threshold_records.py --reduced <reduced.json> [--record-id ID]
                                [--klt-version V] [--klt KLT] [--submit-note TEXT]
+                               [--supersedes TEXT]
 
 The sense-amp offset (issue #856) is never observed directly: each draw only
 reports which way the latch decided at the differential it was given. So the

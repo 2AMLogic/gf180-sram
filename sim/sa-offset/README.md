@@ -130,7 +130,8 @@ python3 sim/lib/threshold_campaign.py reduce <scratch>/ff/ff.request.json <out>/
   --outdir <out>/ff --json-out <receipt>/ff.json      # and tt, ss
 python3 sim/lib/threshold_campaign.py merge <receipt>/ff.json <receipt>/tt.json <receipt>/ss.json \
   --json-out <receipt>/reduced.json
-python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json
+python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json \
+  [--supersedes "<record-id> (<reason>)"]
 ```
 
 `build` stages one deck per (corner, kind, level, draw) with the level in the
@@ -146,5 +147,11 @@ open_pdks revision unverified. Older reductions without this provenance must
 be regenerated from the run before minting.
 `merge` refuses members whose PDK identity, seed, draw counts or DUT differ, and
 the record shows every corner of the 9-corner matrix, collected or not.
+The record's bench conditions are the header comment of
+`testbench/tb_sa_offset.spice`, quoted verbatim with the deck's sha256, so the
+minter refuses a reduction whose `testbench_sha256` is not the deck in the
+tree: mint from a commit that has the deck the campaign ran. `--supersedes`
+is written verbatim into the record's Supersedes field; name the record on
+file that a new campaign replaces.
 `sim/lib/test_threshold_campaign.py` and `sim/lib/test_mint_threshold_records.py`
 cover both offline with stub reports.
