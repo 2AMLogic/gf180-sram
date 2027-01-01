@@ -3156,8 +3156,10 @@ class CheckerTest(GeneratedViews):
     def test_a_view_without_its_transition_tables_is_rejected(self):
         """A view that drops a `Q` transition table, states it as a scalar or
         changes its number fails the read: the transition is a required table
-        of the read-mode `Q` arc, held to the coverage report like any other."""
-        q = self.block("    bus (Q)", "    pg_pin (VDD)")
+        of the read-mode `Q` arc, held to the coverage report like any other.
+        A copy of the table quoted in a leading comment is not the table: the
+        faults are laid into `bus (Q)`, where the rule reads them."""
+        q = ("    bus (Q)", "    pg_pin (VDD)")
         rise = q_values(SLEW, gl.SLEW_DECKS, TT, RISE)
         edited = [str(Decimal(rise[0]) + Decimal("0.001")), rise[1]]
         group = (
@@ -3167,27 +3169,30 @@ class CheckerTest(GeneratedViews):
             f"          {values(rise)};\n"
             '        }\n'
         )
-        self.assertEqual(q.count(group), 1)
-        missing = self.text.replace(group, "", 1)
-        scalar = self.text.replace(group, group.replace("(clk_to_q)", "(scalar)"), 1)
-        changed = self.text.replace(group, group.replace(values(rise), values(edited)), 1)
-        for name, text in (("missing", missing), ("scalar", scalar), ("changed", changed)):
-            with self.subTest(name):
-                errors = self.errors_for(text)
-                self.assertTrue(errors, "the checker accepted the fault")
-                self.assertLessEqual(len(errors), 6, errors)
-        for message in (
+        self.text = "/* quoted for illustration:\n" + group + "*/\n" + self.text
+        fault = self.fault
+        fault(
+            "missing",
+            group,
+            "",
             "Q has no rising_edge timing carrying ['rise_transition']",
             "rise_transition of Q rising_edge ('!CEN & GWEN') is in the coverage report but not in the file",
-        ):
-            self.assertTrue(any(message in e for e in self.errors_for(missing)), message)
-        self.assertTrue(any("rise_transition (scalar) carries" in e for e in self.errors_for(scalar)))
-        self.assertTrue(
-            any(
-                f"rise_transition of Q rising_edge ('!CEN & GWEN') reads [{', '.join(edited)}], "
-                f"the coverage report says [{', '.join(rise)}]" in e
-                for e in self.errors_for(changed)
-            )
+            block=q,
+        )
+        fault(
+            "scalar",
+            group,
+            group.replace("(clk_to_q)", "(scalar)"),
+            "rise_transition (scalar) carries",
+            block=q,
+        )
+        fault(
+            "changed",
+            group,
+            group.replace(values(rise), values(edited)),
+            f"rise_transition of Q rising_edge ('!CEN & GWEN') reads [{', '.join(edited)}], "
+            f"the coverage report says [{', '.join(rise)}]",
+            block=q,
         )
         self.assertIn("Not in this file because it was not measured: max_capacitance", self.text)
         self.assertNotIn("rise_transition/fall_transition", self.text)
@@ -3683,24 +3688,6 @@ class CheckerTest(GeneratedViews):
             "fall_constraint of WEN hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
             block=WEN_BLOCK,
         )
-        fault(
-            "repeated library attribute",
-            "nom_voltage : 3.3;",
-            "nom_voltage : 9;\n  nom_voltage : 3.3;",
-            "library (sram_256x32__tt_025C_3v30) repeats nom_voltage",
-        )
-        fault(
-            "repeated table values",
-            A_READ_SETUP,
-            A_VALUES_TWICE,
-            "bus (A) / timing () / rise_constraint (scalar) repeats values",
-        )
-        fault(
-            "repeated voltage map",
-            "voltage_map (VDD, 3.3);",
-            "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
-            "library (sram_256x32__tt_025C_3v30) repeats voltage_map (VDD)",
-        )
 
     def repeated(self, text: str) -> list[str]:
         return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
@@ -3834,30 +3821,32 @@ class CheckerTest(GeneratedViews):
         self.assertIn("  voltage_map (VDD, 3.3);\n  voltage_map (VSS, 0);", self.text)
         self.assertEqual(self.repeated(self.text), [])
         a_table = f"{cell} / bus (A) / timing () / rise_constraint (scalar)"
-        vdd_twice = self.text.replace(
-            "voltage_map (VDD, 3.3);",
-            "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
-        )
-        issues = {
-            "nom_voltage": (
-                self.text.replace(
-                    "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
-                ),
+        issues = {}
+        for name, old, new, message in (
+            (
+                "nom_voltage",
+                "nom_voltage : 3.3;",
+                "nom_voltage : 9;\n  nom_voltage : 3.3;",
                 f"{lib} repeats nom_voltage",
             ),
-            "values": (
-                self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
-                f"{a_table} repeats values",
+            ("values", A_READ_SETUP, A_VALUES_TWICE, f"{a_table} repeats values"),
+            (
+                "VDD map",
+                "voltage_map (VDD, 3.3);",
+                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
+                f"{lib} repeats voltage_map (VDD)",
             ),
-            "VDD map": (vdd_twice, f"{lib} repeats voltage_map (VDD)"),
-        }
+        ):
+            self.assertEqual(self.text.count(old), 1, old)
+            issues[name] = (self.text.replace(old, new), message)
+        vdd_twice = issues["VDD map"][0]
         for name, (text, message) in (cases | issues).items():
             with self.subTest(name):
                 self.assertEqual(self.repeated(text), [message])
-                self.assertIn(f"{where}: {message}", self.errors_for(text))
-        for name, (text, message) in issues.items():
-            with self.subTest(name):
-                self.assertEqual(self.errors_for(text), [f"{where}: {message}"])
+                errors = self.errors_for(text)
+                self.assertIn(f"{where}: {message}", errors)
+                if name in issues:
+                    self.assertEqual(errors, [f"{where}: {message}"])
         self.assertEqual(
             self.repeated(vdd_twice.replace(A_READ_SETUP, A_VALUES_TWICE)),
             [f"{lib} repeats voltage_map (VDD)", f"{a_table} repeats values"],
@@ -3897,14 +3886,15 @@ class CheckerTest(GeneratedViews):
     def test_values_must_match_the_coverage_report_and_the_record(self):
         setup, hold = TT_D[SETUP:]
         changed = self.in_block(D_BLOCK, D_SETUP_END, d_setup_end(D_RISE_SETUP_OPEN))
+        errors = self.errors_for(changed)
         self.assertTrue(
             any(
                 f"rise_constraint of D setup_rising ('!CEN & !GWEN') reads [{D_RISE_SETUP_OPEN}], "
                 f"the coverage report says [{D_RISE_SETUP}]"
                 in e
-                for e in self.errors_for(changed)
+                for e in errors
             ),
-            self.errors_for(changed),
+            errors,
         )
         intact, moved = "[0.080] x [0.020, 0.100]", "[0.080, 0.020] x [0.100]"
         rule = "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge is indexed "
