@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# fixture-dir.sh — the stub probe shared by the two dispatch-contract
-# suites, test-generate-dispatch.sh and test-verify-dispatch.sh (issue
-# #755). Source it; it is not an entry point.
+# fixture-dir.sh — the stub probe of the dispatch-contract suite
+# test-generate-dispatch.sh (issue #755). Source it; it is not an entry
+# point.
 #
-# Both suites replace the tools their script calls (klt, uv, ...) with
+# The suite replaces the tools its script calls (klt, uv, ...) with
 # stubs on PATH. Those stubs must live somewhere the kernel will execute
 # them from: the default tmp dir may be a noexec mount, and a PATH lookup
 # silently skips a non-executable stub and falls through to the REAL tool
 # of the same name — a stubbed run that then reaches the real generator and
 # overwrites committed reports (issue #621).
 #
-# Each suite takes its fixture directory from scripts/ci/fixture_dir.py,
+# The suite takes its fixture directory from scripts/ci/fixture_dir.py,
 # the one search for an exec-capable directory (issue #2462), builds its
 # stubs there, and calls stubs_exec on it before it runs anything.
 
