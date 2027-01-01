@@ -428,6 +428,12 @@ def main() -> int:
         " results\" below."
     )
     lines.append("")
+    lines.append(
+        "Both access times start at a single bitcell's wordline. For the"
+        " macro's clock-to-`Q` delay through the decoder, sense amplifier"
+        " and output register, see [`sim/macro-timing/`](../sim/macro-timing/README.md)."
+    )
+    lines.append("")
     lines.append("| Measurement | Extreme value | Corner | Verdict | Source record |")
     lines.append("|---|---|---|---|---|")
     for row in worst:

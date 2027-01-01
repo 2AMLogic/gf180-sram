@@ -118,8 +118,8 @@ class PerCornerTableFollowsRecordClaimsTest(unittest.TestCase):
                 "Read SNM (V)",
                 "Hold SNM (V)",
                 "Write margin (V)",
-                "Read access time (s)",
-                "Write access time (s)",
+                "Single-bitcell read access time (s)",
+                "Single-bitcell write access time (s)",
                 "Read SNM (again) (V)",
             ],
         )

@@ -140,8 +140,8 @@ FAMILY_LABELS = {
     "read-snm": "Read SNM",
     "hold-snm": "Hold SNM",
     "write-margin": "Write margin",
-    "read-access": "Read access time",
-    "write-access": "Write access time",
+    "read-access": "Single-bitcell read access time",
+    "write-access": "Single-bitcell write access time",
 }
 
 RESULT_RE = re.compile(r"RESULT:\s*(\w+)\s*=\s*([-+0-9.eE]+)\s*;?")
@@ -465,6 +465,14 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
                 " write-driver drive that still flips the cell)"
             )
         lines.append(entry)
+    lines.append("")
+    lines.append(
+        "Both access times start when the wordline rises through 50% of VDD."
+        " Read timing stops when the bit lines differ by 3% of VDD, before"
+        " sensing. Write timing stops when the cell's storage node rises"
+        " through 50% of VDD. The Liberty views use the macro's"
+        " [clock-to-`Q` delay](../sim/macro-timing/README.md)."
+    )
     lines.append("")
     lines.append(
         "## Verdict rule (`spec/sram.md`, \"### Signoff definition\")"
