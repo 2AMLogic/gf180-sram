@@ -783,9 +783,6 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
     selected `pulse` row and the `layout`-load row pass (`sweep_point`)."""
     high, low = (pulse[a]["minimum_ns"] for a in ("high", "low"))
     row = pairs[cid]
-    failed = set() if row["passed"] else {row["stated"]}
-    if not row["common_passed"]:
-        failed.add(COMMON_PAIR)
 
     def stated(basis: str, pair: tuple[int, int]) -> dict:
         return {"basis": basis, "high": f"{pair[0]:.2f}", "low": f"{pair[1]:.2f}"}
@@ -794,6 +791,8 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
         return stated("stated_pair", (high, low))
     if row["common_passed"] and COMMON_PAIR[0] >= high and COMMON_PAIR[1] >= low:
         return stated("common_pair", COMMON_PAIR)
+    # `row` is the only pair the record grades at this corner (parse_pairs).
+    failed = None if row["passed"] else row["stated"]
 
     def passes(axis: str, width: int) -> bool:
         return all(f"{width}:P" in r[axis]["map"].split() for r in (pulse, layout))
@@ -804,7 +803,7 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
             ((HELD_NS, low), "low", low),
             ((high, HELD_NS), "high", high),
         )
-        if pair[0] >= high and pair[1] >= low and pair not in failed and passes(axis, width)
+        if pair[0] >= high and pair[1] >= low and pair != failed and passes(axis, width)
     ]
     if not points:
         raise RecordError(f"{cid}: no CLK pair recorded as passing applied together")
