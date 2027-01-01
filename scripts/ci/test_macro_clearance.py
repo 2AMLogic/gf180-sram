@@ -7,7 +7,7 @@ rectangle as raw recursive shapes. Only the anchor exemption needs connected
 polygons, so ``clear`` merges them there. Pinned here on synthetic layouts,
 with no PDK: a connected pair anchored on one rectangle is exempt as a whole,
 a disconnected obstruction still blocks, and coverage holds across two
-touching rectangles.
+touching rectangles. The seam bridge's candidate Via1 heights are pinned too.
 
 Loading ``layout/macro/generate.py`` needs ``klayout``; without it every test
 here is skipped:
@@ -77,6 +77,19 @@ class LocalPredicates(unittest.TestCase):
         self.assertTrue(gen.clear(m, gen.L_M3, LEFT))
         self.assertTrue(gen.clear(m, gen.L_M3, LEFT, anchors=ANCHOR))
         self.assertFalse(gen.covered(m, gen.L_M3, LEFT))
+
+
+@unittest.skipUnless(HAS_KLAYOUT, "klayout not installed (layout/macro/generate.py imports it)")
+class SeamViaHeights(unittest.TestCase):
+    def test_rail_exactly_half_a_micron_wide_keeps_every_candidate(self):
+        self.assertEqual(gen.seam_via_heights(0.0, 0.5), (0.25, 0.45, 0.05, 0.65, -0.15))
+
+    def test_wider_rail_keeps_candidates_on_the_inclusive_margin(self):
+        # 0.9 and 0.1 lie exactly 0.1 um inside the edges.
+        self.assertEqual(gen.seam_via_heights(0.0, 1.0), (0.5, 0.7, 0.3, 0.9, 0.1))
+
+    def test_wider_rail_drops_candidates_outside_the_margin_in_order(self):
+        self.assertEqual(gen.seam_via_heights(0.0, 0.8), (0.4, 0.6, 0.2))
 
 
 if __name__ == "__main__":
