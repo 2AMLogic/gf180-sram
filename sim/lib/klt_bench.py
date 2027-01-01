@@ -164,7 +164,7 @@ def corners_block() -> dict:
     axes as JSON numbers, so they are converted here, at the shared consumer
     boundary (each bench previously did the conversion itself)."""
     return {
-        "process": [{"name": p, "sections": [LIB_SECTION[p]]} for p in PROCESSES],
+        "process": [_process_descriptor(p) for p in PROCESSES],
         "supply_v": {"vvdd": [float(v) for v in VDDS]},
         "temperature_c": [int(t) for t in TEMPS],
     }
@@ -172,13 +172,17 @@ def corners_block() -> dict:
 
 def corner_units(keys) -> dict:
     """Serialize (process, numeric VDD, numeric temperature) keys as request units in caller order."""
-    processes = {p["name"]: p for p in corners_block()["process"]}
+    processes = {p: _process_descriptor(p) for p in PROCESSES}
     return {
         "units": [
             {"process": processes[p], "supply_v": {"vvdd": v}, "temperature_c": t}
             for p, v, t in keys
         ]
     }
+
+
+def _process_descriptor(name: str) -> dict:
+    return {"name": name, "sections": [LIB_SECTION[name]]}
 
 
 def base_request(
@@ -322,7 +326,9 @@ def measurement_values(
 
     By default only finite values are available. Names in `allow_nonfinite`
     also retain infinities and NaNs for callers that grade them as failures.
-    With `as_decimal`, retain the reported decimals for exact threshold checks.
+    With `as_decimal`, retain the reported decimals for exact threshold checks:
+    a value the JSON decoder already produced as a `Decimal` is kept as is, and
+    any other number is converted through its text.
     A dictionary passed as `not_reached` maps each unique name reported with
     that status to True if its row has an explicit null value, False otherwise.
     """
@@ -343,7 +349,12 @@ def measurement_values(
             vals[name] = None
             continue
         try:
-            value = Decimal(str(raw)) if as_decimal else float(raw)
+            if not as_decimal:
+                value = float(raw)
+            elif type(raw) is Decimal:
+                value = raw
+            else:
+                value = Decimal(str(raw))
             vals[name] = value if math.isfinite(value) or name in allow_nonfinite else None
         except (TypeError, ValueError, ArithmeticError):
             vals[name] = None

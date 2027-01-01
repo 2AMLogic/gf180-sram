@@ -22,9 +22,15 @@ def read_overlay(include_shas):
     return io.TextIOWrapper(io.BytesIO(raw)).read()  # Decodes as read_text() does.
 
 
-def expected_samples(request, overlay_text=None):
-    """Replay klt's draw generator for this single-PVT, mismatch-only request.
+SEED_FIELDS = ("sample_index", "seed", "mismatch_seed", "process_seed")
 
+
+def seed_replay(request, overlay_text=None):
+    """Replay klt's seeds for this single-PVT, mismatch-only request.
+
+    Returns a new seed row for each requested draw, and a function giving the complete
+    record klt publishes for one row. Only that function draws device coefficients.
+    The observer declarations are resolved here, once, whether or not any row is replayed.
     `overlay_text` is the observer include a caller has already read; without it the file is read here."""
     from klayout_tools import sim_injected
     from klayout_tools.sim_monte_carlo import derive_mc_seed
@@ -35,13 +41,26 @@ def expected_samples(request, overlay_text=None):
         overlay_text = (wm.TB_DIR / mc.OVERLAY).read_text()
     resolved = sim_injected.resolve(declarations, [overlay_text])
     proc = derive_mc_seed(spec["seed"], "process", 0, "fixed")
+    rows = []
     for index in range(spec["n"]):
         mismatch = derive_mc_seed(spec["seed"], "mismatch", 0, index)
-        draws = sim_injected.draw(resolved, mismatch, scale)
+        rows.append({"sample_index": index, "seed": derive_mc_seed(spec["seed"], "rndseed", proc, mismatch) or 1,
+                     "mismatch_seed": mismatch, "process_seed": proc})
+
+    def sample(row):
+        draws = sim_injected.draw(resolved, row["mismatch_seed"], scale)
         # These are the fields klt publishes in corners[].monte_carlo.injected.
         injected = [{k: v for k, v in draw.items() if k not in ("param", "scale")} for draw in draws]
-        yield {"sample_index": index, "seed": derive_mc_seed(spec["seed"], "rndseed", proc, mismatch) or 1,
-               "mismatch_seed": mismatch, "process_seed": proc, "injected": injected}
+        return {k: row[k] for k in SEED_FIELDS} | {"injected": injected}
+
+    return rows, sample
+
+
+def expected_samples(request, overlay_text=None):
+    """Every draw of the request as klt publishes it in corners[].monte_carlo."""
+    rows, sample = seed_replay(request, overlay_text)
+    for row in rows:
+        yield sample(row)
 
 
 def summarize(row, *, nominal=False):
@@ -93,10 +112,11 @@ def read_population(path, label, pair, tag, req, *, include_shas, overlay_text, 
     """Grade one returned request. `include_shas` is verify_netlist()'s per-invocation cache.
 
     `overlay_text` comes from the same read as that cache's observer digest.
-    `digests` is repo_script_job()'s cache of collected output digests."""
-    expected = list(expected_samples(req, overlay_text))
-    draws = [{**{k: v for k, v in sample.items() if k != "injected"},
-              "status": wm.OPEN, "why": "not collected"} for sample in expected]
+    `digests` is repo_script_job()'s cache of collected output digests.
+    Every requested draw keeps its seeds. Device coefficients are replayed only for a row that ran."""
+    draws, sample = seed_replay(req, overlay_text)
+    for draw in draws:
+        draw.update(status=wm.OPEN, why="not collected")
     if not path.exists():
         return population_record(draws, None)
 
@@ -115,19 +135,18 @@ def read_population(path, label, pair, tag, req, *, include_shas, overlay_text, 
 
     unit, = req["corners"]["units"]
     enabled = unit["params"]["wmwrite"]
-    remaining = {f"{label}/params:wmwrite={enabled}/mc{i}": i for i in range(len(expected))}
+    remaining = {f"{label}/params:wmwrite={enabled}/mc{i}": draw for i, draw in enumerate(draws)}
     windows = wm.timing(*pair)["windows"]
     for corner in report["corners"]:
         cid = corner.get("corner_id")
-        index = remaining.pop(cid, None)
-        if index is None:
+        result = remaining.pop(cid, None)
+        if result is None:
             raise ValueError(f"{path}: unexpected or repeated corner {cid}")
-        result = draws[index]
         if reason := wm.unrun_reason(corner):
             result["why"] = reason
             continue
         # Compare decimal readings with the exact JSON representation of klt's floats.
-        want = json.loads(json.dumps(expected[index]), parse_float=Decimal)
+        want = json.loads(json.dumps(sample(result)), parse_float=Decimal)
         if corner.get("monte_carlo") != want:
             raise ValueError(f"{path}: seed or injected device draw differs for {cid}")
         result["job_id"] = jobs[cid]
@@ -381,13 +400,15 @@ def main():
             verdicts, yield_report = {}, None
             if samples["measurements"]:
                 from mint_records import run_klt_yield
-                payload = json.dumps(samples, indent=2) + "\n"
-                (ready / "samples").mkdir()
-                (ready / "samples/samples.json").write_text(payload)
                 klt = shutil.which(args.klt)
                 if klt is None:
                     raise ValueError(f"cannot find klt yield executable {args.klt}")
-                json_report, text_report = run_klt_yield(str(Path(klt).resolve()), "samples.json", payload)
+                staged = Path(tmp) / "samples/samples.json"
+                staged.parent.mkdir()
+                staged.write_text(json.dumps(samples, indent=2) + "\n", encoding="utf-8")
+                json_report, text_report = run_klt_yield(str(Path(klt).resolve()), staged)
+                (ready / "samples").mkdir()
+                staged.rename(ready / "samples" / staged.name)
                 (ready / "yield-reports").mkdir()
                 (ready / "yield-reports/yield.json").write_text(json_report)
                 (ready / "yield-reports/yield.txt").write_text(text_report)
@@ -396,7 +417,9 @@ def main():
                             for m in yield_report["measurements"]}
             for point in draws["points"]:
                 point["negative_control_detected"] = verdicts.get(point["yield_measurement"])
-            (ready / "draws.json").write_text(json.dumps(draws, indent=2) + "\n")
+            with (ready / "draws.json").open("w") as handle:
+                json.dump(draws, handle, indent=2)
+                handle.write("\n")
             (ready / "summary.md").write_text("\n".join(summary(draws, yield_report)) + "\n")
             ready.rename(args.out)
     except (ValueError, OSError, KeyError, ImportError) as exc:

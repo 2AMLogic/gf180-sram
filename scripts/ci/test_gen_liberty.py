@@ -136,7 +136,8 @@ rule that must catch it:
   corner, and each, and each CLI, rejects a row whose Liberty name or
   voltage column leaves the rule and a table with an extra, duplicated or
   partner-less row; the checker still reports a coverage entry whose corner
-  id is not a corner (#690, #714);
+  id is not a corner (#690, #714); one read of the table asks the ratified
+  matrix once for the axes under each id and takes no id apart (#2344);
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
@@ -212,6 +213,32 @@ def deck_cells(record: Path, deck: str, cid: str) -> list[str]:
     table = text[text.index(f"#### `{deck}`") :]
     row = next(line for line in table.splitlines() if line.startswith(f"| `{cid}` |"))
     return [cell.strip() for cell in row.strip().strip("|").split("|")]
+
+
+# The headings a record's per-deck summary table stands between.
+SUMMARY = ("### Decks and collection", "### Characterization conditions")
+
+
+def summary_rows(record: Path) -> dict[str, str]:
+    """The lines of a record's "Decks and collection" table by the deck each
+    names, as the record writes them and in its order -- split, like
+    `deck_cells`, from the record's own text, through neither the generator's
+    reader nor the checker's. A fixture that changes a deck's counts or
+    status takes the line it replaces from here and keeps the change itself
+    literal, so no test pins the elapsed minutes that end the line: no reader
+    uses them and every refresh of the records moves them (#2374). A deck
+    named by two rows has no one line to edit, and is refused."""
+    text = record.read_text()
+    start = text.index(SUMMARY[0])
+    rows: dict[str, str] = {}
+    for line in text[start : text.index(SUMMARY[1], start)].splitlines():
+        named = re.match(r"\| `([^`]+)` \|", line)
+        if not named:
+            continue
+        if named[1] in rows:
+            raise AssertionError(f"{record.name}: two summary rows name `{named[1]}`")
+        rows[named[1]] = line
+    return rows
 
 
 def q_values(record: Path, decks, cid: str, column: int) -> list[str]:
@@ -500,7 +527,7 @@ class Scratch(unittest.TestCase):
             ],
             (ARC_WEN, "#### `arc_a_r`"),
         )
-        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | pass 27 | 216 |"
+        summary = summary_rows(TIMING)["arc_wen"]
         return self.rewritten(
             mutated,
             [
@@ -555,6 +582,7 @@ ARC_D_ZERO = ("#### `arc_d_zero`", "Raw pass/fail maps of `arc_d_zero`")
 D_ZERO_ROW = "| `tt_25c_3.30v` | complete | -0.50 < T_su <= -0.40 ns | +0.40 < T_h <= +0.50 ns |"
 D_FALL_SETUP, D_RISE_HOLD = "-0.40", "0.50"
 D_BLOCK, A_BLOCK = ("    bus (D)", "    bus (WEN)"), ("    bus (A)", "    pin (CEN)")
+CLK_BLOCK = ("    pin (CLK)", "    bus (D)")
 WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
 D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
 WEN_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        rise_constraint'
@@ -636,6 +664,29 @@ def graded_fail() -> dict[str, set[tuple[int, int]]]:
         name = f"sram_256x32__{gl.liberty_corner(cid)}.lib"
         out[name] = {(int(high), int(low))} if "**FAIL**" in line else set()
     return out
+
+
+class SummaryRowsTest(Scratch):
+    """`summary_rows`, which the fixtures take a record's summary lines from
+    (#2374)."""
+
+    def test_the_rows_are_the_record_s_lines_by_deck_and_a_deck_named_twice_is_refused(self):
+        """The rows are the whole table under "Decks and collection", line
+        for line and in the record's order, each under the one deck it names.
+        A second row for a deck is refused, not chosen between: `rewritten`
+        would find the first exactly once and edit it, and leave the other
+        standing."""
+        for record in (TIMING, SLEW, D_ZERO, FIRST_TIMING):
+            with self.subTest(record.name):
+                rows = summary_rows(record)
+                self.assertIn("|\n" + "\n".join(rows.values()) + "\n\n", record.read_text())
+                for deck, row in rows.items():
+                    self.assertTrue(row.startswith(f"| `{deck}` | "), row)
+        row = summary_rows(SLEW)["clkq_slew_c20"]
+        again = row.replace("27 / 27 | pass 27", "26 / 27 | pass 26, not collected 1")
+        twice = self.rewritten(SLEW, [(row + "\n", row + "\n" + again + "\n")])
+        with self.assertRaisesRegex(AssertionError, "two summary rows name `clkq_slew_c20`"):
+            summary_rows(twice)
 
 
 class ClkPairTest(Scratch):
@@ -742,6 +793,33 @@ class ClkPairTest(Scratch):
             gl.parse_pairs(record)
         with self.assertRaisesRegex(cl.LibertyError, "is not from"):
             cl.pair_record(record)
+
+    def test_a_sweep_point_graded_fail_is_not_written(self):
+        """A point of the sweep is passed over at a corner whose own stated
+        pair it is, once the pair record grades that pair FAIL there."""
+
+        def row(high: int, low: int) -> dict:
+            return {
+                axis: {
+                    "minimum_ns": width,
+                    "map": " ".join(f"{w}:{'P' if w >= width else 'F'}" for w in (4, 6, 8, 10)),
+                }
+                for axis, width in (("high", high), ("low", low))
+            }
+
+        def chosen(passed: bool, layout: dict) -> dict:
+            pairs = {"c": {"stated": (10, 6), "passed": passed, "common_passed": True}}
+            return gl.choose_pair("c", row(10, 6), layout, pairs)
+
+        self.assertEqual(
+            chosen(True, row(10, 6)), {"basis": "stated_pair", "high": "10.00", "low": "6.00"}
+        )
+        self.assertEqual(
+            chosen(False, row(10, 6)), {"basis": "sweep_point", "high": "10.00", "low": "10.00"}
+        )
+        # The layout-load sweep fails 10 ns high, so no other point is left.
+        with self.assertRaisesRegex(gl.RecordError, "^c: no CLK pair recorded as passing"):
+            chosen(False, row(12, 6))
 
 
 class GeneratorTest(Scratch):
@@ -1212,7 +1290,15 @@ class GeneratorTest(Scratch):
     def test_transition_override_is_cited_in_both_artifacts(self):
         """A changed measured value must trace to the selected record, even
         when the checker receives only the output directory."""
-        mutated = self.rewritten(SLEW, [("0.377..0.377", "0.377..0.400")])
+        cells = deck_cells(SLEW, "clkq_slew_c20", TT)
+        row = "| " + " | ".join(cells) + " |"
+        lo, hi = cells[RISE].split("..")
+        cells[RISE] = f"{lo}..{Decimal(hi) + Decimal('0.023')}"
+        mutated = self.rewritten(
+            SLEW,
+            [(row, "| " + " | ".join(cells) + " |")],
+            ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`"),
+        )
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             local = Path(directory) / "transition-record.md"
             shutil.copyfile(mutated, local)
@@ -1228,10 +1314,11 @@ class GeneratorTest(Scratch):
                         header = decoded_header((out / entry["file"]).read_text(encoding="ascii"))
                         self.assertIn(citation, header)
                         self.assertNotIn(gl.SLEW_RECORD, header)
-                    tt = next(e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v")
+                    tt = next(e for e in report["shipped"] if e["corner_id"] == TT)
                     rise = next(t for t in tt["tables"] if t["table"] == "rise_transition")
-                    self.assertEqual(rise["values"], ["0.400", "1.581"])
-                    self.assertIn('values ("0.400, 1.581");', (out / tt["file"]).read_text())
+                    expected = q_values(record, gl.SLEW_DECKS, TT, RISE)
+                    self.assertEqual(rise["values"], expected)
+                    self.assertIn(values(expected) + ";", (out / tt["file"]).read_text())
                     self.assertEqual(cli(cl, "--out-dir", out), (0, PASS_LINE.format(27, 0)))
                     self.assertEqual(
                         cli(cl, "--out-dir", out, "--fresh"),
@@ -1320,7 +1407,7 @@ class GeneratorTest(Scratch):
             "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
             slew=self.rewritten(SLEW, [("the 90 % crossing of one bit's own edge minus that edge's 10 % crossing", "a 20-80 % transition")]),
         )
-        summary = "| `clkq_slew_c20` | Q transition, Q load 20 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 171 |"
+        summary = summary_rows(SLEW)["clkq_slew_c20"]
         self.assert_fails(
             TIMING,
             PULSE,
@@ -1400,14 +1487,7 @@ class GeneratorTest(Scratch):
             return result
 
         timing, slew = TIMING.read_text(), SLEW.read_text()
-        slew_summary = slew[
-            slew.index("### Decks and collection"):slew.index("### Characterization conditions")
-        ]
-        summary = [
-            line
-            for line in slew_summary.splitlines()
-            if line.startswith("| `clkq_slew_")
-        ]
+        summary = summary_rows(SLEW)
         transition = next(
             line for line in slew.splitlines() if line.startswith("- **Transition**")
         )
@@ -1418,7 +1498,9 @@ class GeneratorTest(Scratch):
         mixed.write_text(
             timing.replace(
                 "\n\nCorners measured per deck",
-                "\n" + "\n".join(summary) + "\n\nCorners measured per deck",
+                "\n"
+                + "\n".join(summary[deck] for deck in summary if deck in gl.SLEW_DECKS)
+                + "\n\nCorners measured per deck",
             )
             .replace("- **Loads**", transition + "\n- **Loads**")
             .replace("#### Exercised patterns", slew_tables + "#### Exercised patterns")
@@ -1436,7 +1518,7 @@ class GeneratorTest(Scratch):
 
         # Reusing the timing role's summary skips none of the transition
         # role's own checks on a record both roles select.
-        count = next(line for line in summary if line.startswith("| `clkq_slew_c20`"))
+        count = summary["clkq_slew_c20"]
         for old, new, expected in (
             (gl.SLEW_THRESHOLDS, "20 % and 80 % of VDD", "no longer states \"10 %"),
             (
@@ -1467,7 +1549,7 @@ class GeneratorTest(Scratch):
         complete_delay = timing[
             timing.index("#### `clkq_c20`"):timing.index("#### `clkq_c100`")
         ]
-        delay_summary = next(line for line in timing.splitlines() if line.startswith("| `clkq_c20` | CLK-to-Q"))
+        delay_summary = summary_rows(TIMING)["clkq_c20"]
         incomplete_summary = delay_summary.replace(
             "27 / 27 | pass 27", "24 / 27 | pass 24, not collected 3"
         )
@@ -1565,7 +1647,7 @@ class GeneratorTest(Scratch):
         self.n += 1
         cut = self.tmp / f"mutated-{self.n}-{SLEW.name}"
         cut.write_text(text[:a] + text[b:])
-        summary = "| `clkq_slew_c100` | Q transition, Q load 100 fF per bit | 9 / 185 | 27 / 27 | pass 27 | 162 |"
+        summary = summary_rows(SLEW)["clkq_slew_c100"]
         cases = (
             (re.sub(r"27 / 27 \| pass 27 \| \d+ \|$", "0 / 27 | not run | 0 |", summary), "no `clkq_slew_c100` table in the record (not run)"),
             ("", "`clkq_slew_c100` is not in the record"),
@@ -1588,6 +1670,18 @@ class GeneratorTest(Scratch):
                     [f"{omitted['corner_id']}: omitted for clkq_slew_c100 as absent, but the reason is {other_reason!r}"],
                 )
         self.assert_fails(TIMING, PULSE, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD", slew=TIMING)
+
+    def test_constraint_sources_name_the_pin_they_constrain(self):
+        """A swapped CEN/WEN source can still trace to a clean bracket (#2366).
+        Read the measured pin directly from each source column."""
+        timing = cl.record_tables(TIMING.read_text())
+        d_zero = cl.record_tables(D_ZERO.read_text())
+        for pin, kind, when, arcs in gl.CONSTRAINT_ARCS:
+            for table, deck in arcs:
+                record = d_zero if deck == gl.D_ZERO_DECK else timing
+                column = record[deck]["head"][2 if kind == "setup" else 3]
+                with self.subTest(deck=deck, kind=kind, when=when, table=table):
+                    self.assertEqual(column.split()[0], pin)
 
     def test_only_the_exercised_polarity_carries_a_constraint(self):
         out = self.gen()
@@ -2245,7 +2339,7 @@ class GeneratorTest(Scratch):
 
     def test_a_record_whose_shape_changed_fails_the_run(self):
         row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
-        summary = "| `arc_wen` | WEN, write mode (per-bit) | 10 / 205 | 27 / 27 | pass 27 | 216 |"
+        summary = summary_rows(TIMING)["arc_wen"]
         cases = {
             "duplicated corner": (
                 [(row, row + "\n" + row)],
@@ -2552,6 +2646,28 @@ class CornerNameTest(Scratch):
             },
         )
 
+    def test_the_table_read_takes_each_row_s_axes_from_the_matrix(self):
+        """Accepting a row's id as a corner of the ratified matrix settles its
+        process, temperature and supply: the matrix owner holds the three
+        under that id. One read asks it once for that lookup and takes no
+        id apart again, and every row still carries the naming rule's name
+        and the matrix's own supply text (#2344)."""
+        with mock.patch.object(
+            lc, "corner_axes", wraps=lc.corner_axes
+        ) as matrix, mock.patch.object(
+            lc, "corner_parts", wraps=lc.corner_parts
+        ) as parsed:
+            table = lc.corner_table(ROOT / gl.INTERFACE_DECISION)
+        self.assertEqual(matrix.call_count, 1)
+        parsed.assert_not_called()
+        self.assertEqual(
+            {cid: (row["liberty"], row["volt"]) for cid, row in table.items()},
+            {
+                cid: (f"{process}_{lc.LIB_TEMP[temp]}_{vdd.replace('.', 'v')}", vdd)
+                for cid, (process, temp, vdd) in lc.corner_axes().items()
+            },
+        )
+
     def assert_table_rejected(self, table: Path, word: str) -> None:
         """The shared reader rejects `table` naming `word`, and each command's
         projection carries the same message in its own error class."""
@@ -2773,11 +2889,19 @@ class CheckerTest(Scratch):
         changes its number fails the read: the transition is a required table
         of the read-mode `Q` arc, held to the coverage report like any other."""
         q = self.block("    bus (Q)", "    pg_pin (VDD)")
-        group = '        rise_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.377, 1.581");\n        }\n'
+        rise = q_values(SLEW, gl.SLEW_DECKS, TT, RISE)
+        edited = [str(Decimal(rise[0]) + Decimal("0.001")), rise[1]]
+        group = (
+            '        rise_transition (clk_to_q) {\n'
+            '          index_1 ("0.080");\n'
+            '          index_2 ("0.020, 0.100");\n'
+            f"          {values(rise)};\n"
+            '        }\n'
+        )
         self.assertEqual(q.count(group), 1)
         missing = self.text.replace(group, "", 1)
-        scalar = self.text.replace("rise_transition (clk_to_q) {", "rise_transition (scalar) {", 1)
-        changed = self.text.replace('values ("0.377, 1.581");', 'values ("0.378, 1.581");', 1)
+        scalar = self.text.replace(group, group.replace("(clk_to_q)", "(scalar)"), 1)
+        changed = self.text.replace(group, group.replace(values(rise), values(edited)), 1)
         for name, text in (("missing", missing), ("scalar", scalar), ("changed", changed)):
             with self.subTest(name):
                 errors = self.errors_for(text)
@@ -2791,7 +2915,8 @@ class CheckerTest(Scratch):
         self.assertTrue(any("rise_transition (scalar) carries" in e for e in self.errors_for(scalar)))
         self.assertTrue(
             any(
-                "rise_transition of Q rising_edge ('!CEN & GWEN') reads [0.378, 1.581], the coverage report says [0.377, 1.581]" in e
+                f"rise_transition of Q rising_edge ('!CEN & GWEN') reads [{', '.join(edited)}], "
+                f"the coverage report says [{', '.join(rise)}]" in e
                 for e in self.errors_for(changed)
             )
         )
@@ -3104,202 +3229,204 @@ class CheckerTest(Scratch):
         self.assertEqual(text.count(old), 1, old)
         return self.text.replace(text, text.replace(old, new, 1))
 
+    def fault(
+        self,
+        name: str,
+        old: str,
+        new: str,
+        *messages: str,
+        block: tuple[str, str] | None = None,
+    ) -> None:
+        """Check one malformed view, once: the nominal file with `old`
+        replaced by `new` at its only occurrence -- in the whole file, or
+        inside one pin/bus `block`. The checker must reject it with at most
+        six diagnostics, and each of `messages` must be part of one of them."""
+        with self.subTest(name):
+            if block:
+                text = self.in_block(block, old, new)
+            else:
+                self.assertEqual(self.text.count(old), 1, old)
+                text = self.text.replace(old, new, 1)
+            errors = self.errors_for(text)
+            self.assertTrue(errors, "the checker accepted the fault")
+            self.assertLessEqual(len(errors), 6, errors)
+            for message in messages:
+                self.assertTrue(any(message in e for e in errors), (message, errors))
+
     def test_each_fault_is_caught_with_a_readable_report(self):
-        clk, wen = (
-            self.block("    pin (CLK)", "    bus (D)"),
-            self.block("    bus (WEN)", "    bus (Q)"),
+        """Faults that need only be rejected, in at most six diagnostics.
+        Those whose diagnostic is also pinned are declared once, in
+        `test_each_rule_names_itself`, and held to the same bound there."""
+        fault = self.fault
+        fault("missing semicolon", "nom_temperature : 25;", "nom_temperature : 25")
+        fault(
+            "unclosed group",
+            "      pg_type : primary_ground;\n    }\n  }\n}",
+            "      pg_type : primary_ground;\n  }\n}",
         )
-        faults = {
-            "missing semicolon": (
-                self.text,
-                "nom_temperature : 25;",
-                "nom_temperature : 25",
+        fault("non-ascii", "supply 3.30 V.", "supply 3.30 V \u2212 text.")
+        fault(
+            "library name",
+            "library (sram_256x32__tt_025C_3v30) {",
+            "library (sram_256x32__tt_025C_3v63) {",
+        )
+        fault("nom_temperature", "nom_temperature : 25;", "nom_temperature : 125;")
+        fault("voltage map", "voltage_map (VDD, 3.3);", "voltage_map (VDD, 0);")
+        fault(
+            "slew threshold",
+            "slew_upper_threshold_pct_rise : 90.000;",
+            "slew_upper_threshold_pct_rise : 50.000;",
+        )
+        fault(
+            "extra pin",
+            "    pg_pin (VDD) {",
+            "    pin (FOO) {\n      direction : input;\n    }\n    pg_pin (VDD) {",
+        )
+        fault(
+            "wrong direction",
+            "      bus_type : DATA_BUS;\n      direction : output;",
+            "      bus_type : DATA_BUS;\n      direction : input;",
+        )
+        fault(
+            "unknown timing type",
+            'timing_type : hold_rising;\n        when : "GWEN";',
+            'timing_type : recovery_rising;\n        when : "GWEN";',
+        )
+        fault("missing D hold type, when and table name", D_HOLD, "", block=D_BLOCK)
+        fault(
+            "related pin missing",
+            'related_pin : "CLK";\n        timing_type : min_pulse_width;',
+            'related_pin : "CLKK";\n        timing_type : min_pulse_width;',
+        )
+        fault(
+            "missing boundary between D setup tables",
+            D_SETUP_END,
+            "",
+            block=D_BLOCK,
+        )
+        fault(
+            "not a number",
+            A_READ_SETUP,
+            A_READ_SETUP.replace(
+                'fall_constraint (scalar) {\n          values ("0.00");',
+                'fall_constraint (scalar) {\n          values ("n/a");',
             ),
-            "unclosed group": (
-                self.text,
-                "      pg_type : primary_ground;\n    }\n  }\n}",
-                "      pg_type : primary_ground;\n  }\n}",
-            ),
-            "non-ascii": (self.text, "supply 3.30 V.", "supply 3.30 V \u2212 text."),
-            "library name": (
-                self.text,
-                "library (sram_256x32__tt_025C_3v30) {",
-                "library (sram_256x32__tt_025C_3v63) {",
-            ),
-            "nom_voltage": (self.text, "nom_voltage : 3.3;", "nom_voltage : 3.6;"),
-            "nom_temperature": (
-                self.text,
-                "nom_temperature : 25;",
-                "nom_temperature : 125;",
-            ),
-            "operating conditions": (
-                self.text,
-                "    temperature : 25;",
-                "    temperature : 125;",
-            ),
-            "voltage map": (
-                self.text,
-                "voltage_map (VDD, 3.3);",
-                "voltage_map (VDD, 0);",
-            ),
-            "slew threshold": (
-                self.text,
-                "slew_upper_threshold_pct_rise : 90.000;",
-                "slew_upper_threshold_pct_rise : 50.000;",
-            ),
-            "area": (self.text, f"area : {AREA};", "area : 1;"),
-            "missing bus": (self.text, wen, ""),
-            "extra pin": (
-                self.text,
-                "    pg_pin (VDD) {",
-                "    pin (FOO) {\n      direction : input;\n    }\n    pg_pin (VDD) {",
-            ),
-            "wrong direction": (
-                self.text,
-                "      bus_type : DATA_BUS;\n      direction : output;",
-                "      bus_type : DATA_BUS;\n      direction : input;",
-            ),
-            "clock not declared": (self.text, "      clock : true;\n", ""),
-            "unknown timing type": (
-                self.text,
-                'timing_type : hold_rising;\n        when : "GWEN";',
-                'timing_type : recovery_rising;\n        when : "GWEN";',
-            ),
-            "when names no pin": (
-                self.in_block(D_BLOCK, D_HOLD, D_HOLD.replace("!GWEN", "!WEN[0]")),
-                D_HOLD.replace("!GWEN", "!WEN[0]"),
-                "",
-            ),
-            "related pin missing": (
-                self.text,
-                'related_pin : "CLK";\n        timing_type : min_pulse_width;',
-                'related_pin : "CLKK";\n        timing_type : min_pulse_width;',
-            ),
-            "repeated table": (self.in_block(D_BLOCK, D_SETUP_END, TWICE), TWICE, ""),
-            "not a number": (
-                self.text,
-                A_READ_SETUP,
-                A_READ_SETUP.replace(
-                    'fall_constraint (scalar) {\n          values ("0.00");',
-                    'fall_constraint (scalar) {\n          values ("n/a");',
-                ),
-            ),
-            "table shape": (
-                self.text,
-                'index_2 ("0.020, 0.100");\n          ' + TT_CELL_RISE + ";",
-                'index_2 ("0.020, 0.100");\n          ' + values(TT_RISE[:1]) + ";",
-            ),
-            "unknown attribute": (
-                self.text,
-                "      clock : true;",
-                "      clock : true;\n      capacitance : 0.01;",
-            ),
-            "unexercised polarity added": (
-                self.in_block(WEN_BLOCK, WEN_HOLD, WEN_HOLD_ADDED),
-                WEN_HOLD_ADDED,
-                "",
-            ),
-            "repeated timing group": (
-                self.in_block(D_BLOCK, D_HOLD_GROUP, D_HOLD_GROUP * 2),
-                D_HOLD_GROUP * 2,
-                "",
-            ),
-            "missing clock pulse width": (
-                self.text,
-                clk,
-                clk.replace("        timing_type : min_pulse_width;\n", ""),
-            ),
-            "timing_sense on a check": (
-                self.text,
-                'timing_type : setup_rising;\n        when : "!CEN & GWEN";',
-                'timing_type : setup_rising;\n        timing_sense : positive_unate;\n        when : "!CEN & GWEN";',
-            ),
-            "repeated library attribute": (
-                self.text,
-                "nom_voltage : 3.3;",
-                "nom_voltage : 9;\n  nom_voltage : 3.3;",
-            ),
-            "repeated table values": (self.text, A_READ_SETUP, A_VALUES_TWICE),
-            "repeated voltage map": (
-                self.text,
-                "voltage_map (VDD, 3.3);",
-                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
-            ),
-        }
-        for name, (text, old, new) in faults.items():
-            with self.subTest(name):
-                self.assertEqual(text.count(old), 1)
-                errors = self.errors_for(text.replace(old, new, 1))
-                self.assertTrue(errors, "the checker accepted the fault")
-                self.assertLessEqual(len(errors), 6, errors)
+        )
+        fault(
+            "table shape",
+            'index_2 ("0.020, 0.100");\n          ' + TT_CELL_RISE + ";",
+            'index_2 ("0.020, 0.100");\n          ' + values(TT_RISE[:1]) + ";",
+        )
+        fault(
+            "unknown attribute",
+            "      clock : true;",
+            "      clock : true;\n      capacitance : 0.01;",
+        )
+        fault(
+            "missing WEN hold type, when and table name",
+            WEN_HOLD,
+            "",
+            block=WEN_BLOCK,
+        )
+        fault(
+            "missing clock pulse width",
+            "        timing_type : min_pulse_width;\n",
+            "",
+            block=CLK_BLOCK,
+        )
+        fault(
+            "timing_sense on a check",
+            'timing_type : setup_rising;\n        when : "!CEN & GWEN";',
+            'timing_type : setup_rising;\n        timing_sense : positive_unate;\n        when : "!CEN & GWEN";',
+        )
 
     def test_each_rule_names_itself(self):
-        def one(text: str, message: str) -> None:
-            errors = self.errors_for(text)
-            self.assertTrue(any(message in e for e in errors), (message, errors))
-
-        one(
-            self.text.replace("nom_voltage : 3.3;", "nom_voltage : 3.6;"),
+        """Faults whose diagnostic is pinned, each declared and checked once.
+        Besides being rejected in at most six diagnostics, one of them
+        states the rule the view broke."""
+        fault = self.fault
+        fault(
+            "nom_voltage",
+            "nom_voltage : 3.3;",
+            "nom_voltage : 3.6;",
             "nom_voltage is '3.6', expected 3.30",
         )
-        one(self.text.replace("      clock : true;\n", ""), "CLK is not declared clock")
-        one(
-            self.text.replace("    temperature : 25;", "    temperature : 125;"),
+        fault(
+            "clock not declared",
+            "      clock : true;\n",
+            "",
+            "CLK is not declared clock",
+        )
+        fault(
+            "operating conditions",
+            "    temperature : 25;",
+            "    temperature : 125;",
             "operating_conditions 'tt_025C_3v30' is not 25 C and 3.30 V",
         )
-        one(
-            self.text.replace(f"area : {AREA};", "area : 1;"),
+        fault(
+            "area",
+            f"area : {AREA};",
+            "area : 1;",
             f"cell area is '1', the coverage report says {AREA}",
         )
-        bad_when = D_HOLD.replace("!GWEN", "!WEN[0]")
-        one(
-            self.in_block(D_BLOCK, D_HOLD, bad_when),
+        fault(
+            "when names no pin",
+            D_HOLD,
+            D_HOLD.replace("!GWEN", "!WEN[0]"),
             "when '!CEN & !WEN[0]' is not a boolean expression over declared pins",
+            block=D_BLOCK,
         )
-        one(
-            self.in_block(D_BLOCK, D_SETUP_END, TWICE),
+        fault(
+            "repeated table",
+            D_SETUP_END,
+            TWICE,
             "D setup_rising timing carries tables ['rise_constraint', 'rise_constraint', 'fall_constraint']",
+            block=D_BLOCK,
         )
-        one(
-            self.in_block(D_BLOCK, D_HOLD_GROUP, D_HOLD_GROUP * 2),
+        fault(
+            "repeated timing group",
+            D_HOLD_GROUP,
+            D_HOLD_GROUP * 2,
             "D hold_rising timing repeats fall_constraint",
+            block=D_BLOCK,
         )
-        one(
-            self.in_block(D_BLOCK, D_HOLD_GROUP, ""),
+        fault(
+            "missing D hold timing group",
+            D_HOLD_GROUP,
+            "",
             "D has no hold_rising timing carrying []",
+            block=D_BLOCK,
         )
-        errors = self.errors_for(
-            self.text.replace(self.block("    bus (WEN)", "    bus (Q)"), "")
+        fault(
+            "missing bus",
+            self.block(*WEN_BLOCK),
+            "",
+            "pins differ from the ratified interface: missing ['WEN[0]'",
+            "WEN has no setup_rising timing",
         )
-        self.assertTrue(
-            any(
-                "pins differ from the ratified interface: missing ['WEN[0]'" in e
-                for e in errors
-            ),
-            errors,
-        )
-        self.assertTrue(
-            any("WEN has no setup_rising timing" in e for e in errors), errors
-        )
-        one(
-            self.in_block(WEN_BLOCK, WEN_HOLD, WEN_HOLD_ADDED),
+        fault(
+            "unexercised polarity added",
+            WEN_HOLD,
+            WEN_HOLD_ADDED,
             "fall_constraint of WEN hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
+            block=WEN_BLOCK,
         )
-        one(
-            self.text.replace(
-                "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
-            ),
+        fault(
+            "repeated library attribute",
+            "nom_voltage : 3.3;",
+            "nom_voltage : 9;\n  nom_voltage : 3.3;",
             "library (sram_256x32__tt_025C_3v30) repeats nom_voltage",
         )
-        one(
-            self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+        fault(
+            "repeated table values",
+            A_READ_SETUP,
+            A_VALUES_TWICE,
             "bus (A) / timing () / rise_constraint (scalar) repeats values",
         )
-        one(
-            self.text.replace(
-                "voltage_map (VDD, 3.3);",
-                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
-            ),
+        fault(
+            "repeated voltage map",
+            "voltage_map (VDD, 3.3);",
+            "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
             "library (sram_256x32__tt_025C_3v30) repeats voltage_map (VDD)",
         )
 
@@ -4153,7 +4280,17 @@ class OpenStaTest(Scratch):
         path = out / "one.json"
         path.write_text(json.dumps(report))
         said = io.StringIO()
-        with redirect_stdout(said):
+        # The checker hands OpenROAD each view by its resolved path, and the
+        # Docker `openroad` wrapper mounts $TMPDIR only under the name it is
+        # given. A symlinked TMPDIR is therefore passed on by its physical
+        # name, which puts the scratch views and the checker's own script
+        # both inside the container.
+        tmp = str(Path(tempfile.gettempdir()).resolve())
+        with (
+            mock.patch.dict("os.environ", TMPDIR=tmp),
+            mock.patch.object(tempfile, "tempdir", tmp),
+            redirect_stdout(said),
+        ):
             rc = st.main(
                 ["--lib-dir", str(out / gl.LIB_SUBDIR), "--coverage", str(path)]
             )

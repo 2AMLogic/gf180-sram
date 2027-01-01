@@ -219,19 +219,6 @@ CLKQ_LOAD_PF = {
     f"clkq_c{load_ff}": f"{load_ff / 1000:.3f}" for load_ff in CLKQ_LOADS_FF
 }
 SLEW_DECKS = tuple(f"clkq_slew_c{load_ff}" for load_ff in CLKQ_LOADS_FF)
-# The (signal, mode) each setup/hold deck measures, in deck order (#705); the
-# record's column titles for it are `record_markdown.arc_columns`'s (#1969).
-ARC_DECKS = {
-    "arc_a_r": ("A", "read"),
-    "arc_a_w": ("A", "write"),
-    "arc_cen_r": ("CEN", "read"),
-    "arc_cen_w": ("CEN", "write"),
-    "arc_gwen_r": ("GWEN", "read"),
-    "arc_gwen_w": ("GWEN", "write"),
-    "arc_d": ("D", "write"),
-    "arc_wen": ("WEN", "write"),
-}
-TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_DECKS)
 # The opposite data polarity of `arc_d` (issue #840): `D` setup of a falling
 # input and `D` hold of a rising one. It keeps its own record, rendered from
 # the same campaign's `arc_d_zero` report (#939), and is read from its own
@@ -298,30 +285,46 @@ SLEW_PAIRINGS = (
 )
 
 
-def _constraint_arcs() -> tuple:
+def _constraint_arcs() -> tuple[tuple, dict[str, list[str]]]:
+    """Derive each deck's expected record header from the pin its tables constrain."""
     rise = ("rise_constraint",)
     fall = ("fall_constraint",)
     both = rise + fall
-    # Each mode lists its source decks in table order, with setup then hold edges.
+    # Sources in table order: deck, record mode, setup edges, hold edges.
     modes = (
-        ("A", "!CEN & GWEN", (("arc_a_r", both, both),)),
-        ("A", "!CEN & !GWEN", (("arc_a_w", both, both),)),
-        ("CEN", "GWEN", (("arc_cen_r", fall, rise),)),
-        ("CEN", "!GWEN", (("arc_cen_w", fall, rise),)),
-        ("GWEN", "!CEN", (("arc_gwen_r", rise, fall), ("arc_gwen_w", fall, rise))),
-        ("D", "!CEN & !GWEN", (("arc_d", rise, fall), (D_ZERO_DECK, fall, rise))),
-        ("WEN", "!CEN & !GWEN", (("arc_wen", fall, rise),)),
+        ("A", "!CEN & GWEN", (("arc_a_r", "read", both, both),)),
+        ("A", "!CEN & !GWEN", (("arc_a_w", "write", both, both),)),
+        ("CEN", "GWEN", (("arc_cen_r", "read", fall, rise),)),
+        ("CEN", "!GWEN", (("arc_cen_w", "write", fall, rise),)),
+        ("GWEN", "!CEN", (
+            ("arc_gwen_r", "read", rise, fall),
+            ("arc_gwen_w", "write", fall, rise),
+        )),
+        ("D", "!CEN & !GWEN", (
+            ("arc_d", "write", rise, fall),
+            (D_ZERO_DECK, WRITE_ZERO, fall, rise),
+        )),
+        ("WEN", "!CEN & !GWEN", (("arc_wen", "write", fall, rise),)),
     )
     groups = []
+    heads = {}
     for pin, when, sources in modes:
-        setup = tuple((table, deck) for deck, edges, _ in sources for table in edges)
-        hold = tuple((table, deck) for deck, _, edges in sources for table in edges)
-        groups.append((pin, "setup", when, setup))
-        groups.append((pin, "hold", when, hold))
-    return tuple(groups)
+        setup, hold = [], []
+        for deck, mode, setup_edges, hold_edges in sources:
+            if deck in heads:
+                raise ValueError(f"duplicate constraint source: {deck}")
+            heads[deck] = ["Corner", "sweep", *arc_columns(pin, mode)]
+            setup.extend((table, deck) for table in setup_edges)
+            hold.extend((table, deck) for table in hold_edges)
+        groups.append((pin, "setup", when, tuple(setup)))
+        groups.append((pin, "hold", when, tuple(hold)))
+    return tuple(groups), heads
 
 
-CONSTRAINT_ARCS = _constraint_arcs()
+CONSTRAINT_ARCS, ARC_HEADS = _constraint_arcs()
+TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(
+    deck for deck in ARC_HEADS if deck != D_ZERO_DECK
+)
 SIGNAL_PINS = ("A", "CEN", "GWEN", "CLK", "D", "WEN", "Q")
 CLKQ_WHEN = "!CEN & GWEN"
 INPUT_SLEW_NS = "0.080"
@@ -552,12 +555,6 @@ def slew_result(row: list[str]) -> tuple[list[str], dict]:
     return edge_result(row, SLEW_HEAD, reasons, endpoint)
 
 
-def arc_head(deck: str) -> list[str]:
-    """The header of a setup/hold deck's per-corner table."""
-    arc = ("D", WRITE_ZERO) if deck == D_ZERO_DECK else ARC_DECKS[deck]
-    return ["Corner", "sweep", *arc_columns(*arc)]
-
-
 def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]]:
     """`([], {setup: {ns, record}, hold: {...}})` for a clean PASS row -- a
     complete sweep with two clean brackets -- else the row's own cells, each
@@ -565,7 +562,7 @@ def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]
     _, sweep, su, hold = row
     if sweep != "complete":
         return [f"sweep {sweep}"], {}
-    _, _, setup_title, hold_title = arc_head(deck)
+    _, _, setup_title, hold_title = ARC_HEADS[deck]
     reasons, values = [], {}
     for kind, marker, title, text in (
         ("setup", "su", setup_title, su),
@@ -783,9 +780,6 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
     selected `pulse` row and the `layout`-load row pass (`sweep_point`)."""
     high, low = (pulse[a]["minimum_ns"] for a in ("high", "low"))
     row = pairs[cid]
-    failed = set() if row["passed"] else {row["stated"]}
-    if not row["common_passed"]:
-        failed.add(COMMON_PAIR)
 
     def stated(basis: str, pair: tuple[int, int]) -> dict:
         return {"basis": basis, "high": f"{pair[0]:.2f}", "low": f"{pair[1]:.2f}"}
@@ -794,6 +788,8 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
         return stated("stated_pair", (high, low))
     if row["common_passed"] and COMMON_PAIR[0] >= high and COMMON_PAIR[1] >= low:
         return stated("common_pair", COMMON_PAIR)
+    # `row` is the only pair the record grades at this corner (parse_pairs).
+    failed = None if row["passed"] else row["stated"]
 
     def passes(axis: str, width: int) -> bool:
         return all(f"{width}:P" in r[axis]["map"].split() for r in (pulse, layout))
@@ -804,7 +800,7 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
             ((HELD_NS, low), "low", low),
             ((high, HELD_NS), "high", high),
         )
-        if pair[0] >= high and pair[1] >= low and pair not in failed and passes(axis, width)
+        if pair[0] >= high and pair[1] >= low and pair != failed and passes(axis, width)
     ]
     if not points:
         raise RecordError(f"{cid}: no CLK pair recorded as passing applied together")
@@ -886,7 +882,7 @@ def deck_tables(
     record's `sections` hold: the deck's first table, indexed by ratified
     corner under the column titles its kind is read with -- ``CLKQ_HEAD`` for
     a CLK-to-Q delay deck, ``SLEW_HEAD`` for a transition deck,
-    :func:`arc_head` for a setup/hold deck. A section of any other deck, such
+    ``ARC_HEADS`` for a setup/hold deck. A section of any other deck, such
     as the other kind's tables a source may also carry, is not read. Two
     sections naming one selected deck, and a CLK-to-Q heading of either
     family whose stated ``Q load`` is not the load its deck name ends in,
@@ -910,7 +906,7 @@ def deck_tables(
             if deck in CLKQ_LOAD_PF
             else SLEW_HEAD
             if deck in SLEW_DECKS
-            else arc_head(deck)
+            else ARC_HEADS[deck]
         )
         tables[deck] = index_rows(
             table_rows(body, f"{name}: {deck}"), head, f"{name}: {deck}"
@@ -962,7 +958,7 @@ def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
     if heading not in sections:
         raise RecordError(f"{record.name}: no {heading} section")
     label = f"{record.name}: {D_ZERO_DECK}"
-    rows = index_rows(table_rows(sections[heading], label), arc_head(D_ZERO_DECK), label)
+    rows = index_rows(table_rows(sections[heading], label), ARC_HEADS[D_ZERO_DECK], label)
     check_collection_counts(
         summary, D_ZERO_DECK, rows, label=f"{record.name}: {SUMMARY_SECTION}"
     )
@@ -1152,7 +1148,7 @@ def collect(
             row = tables[deck][cid]
             if deck in CLKQ_LOAD_PF:
                 reasons, cells = clkq_result(row)
-            elif deck in ARC_DECKS:
+            elif deck in ARC_HEADS:
                 reasons, cells = bracket_cells(row, deck)
             else:
                 reasons, cells = slew_result(row)

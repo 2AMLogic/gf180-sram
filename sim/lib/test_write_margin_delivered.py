@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from copy import deepcopy
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from unittest import mock
@@ -598,6 +599,17 @@ class CreditedRows(unittest.TestCase):
             path = Path(work) / "report.json"
             path.write_text(text)
             row = wm.fold([path])[corner_id, "liberty"]
+        self.assertEqual(row["status"], wm.OPEN)
+        self.assertIn("below the 1 mV publication resolution", row["why"])
+
+    def test_grade_reuses_the_decoded_decimal_below_the_publication_resolution(self):
+        report, _, _ = pass_report(corner_id="ff/3.300V/25C", vmin1d0="minimum")
+        # The same literal: headroom is 1e-31 V short of 1 mV.
+        text = json.dumps(report).replace('"minimum"', "0.9065000000000000000000000000001")
+        corner, = (c for c in json.loads(text, parse_float=Decimal)["corners"] if c["status"] == "pass")
+        decoded, = (m["value"] for m in corner["measurements"] if m["name"] == "vmin1d0")
+        row = wm.grade(corner, 6, 4)
+        self.assertIs(row["cases"]["1d0"]["vmin"], decoded)
         self.assertEqual(row["status"], wm.OPEN)
         self.assertIn("below the 1 mV publication resolution", row["why"])
 
