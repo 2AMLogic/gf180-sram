@@ -3972,7 +3972,7 @@ class CheckerTest(GeneratedViews):
         the ``Result`` section, supplies no row, so every pulse citation of
         every shipped view fails (#731, #882)."""
         missing = [
-            f"{s['corner_id']}: {t['pin']} {t['table']} cites the pulse row "
+            f"FAIL: {s['corner_id']}: {t['pin']} {t['table']} cites the pulse row "
             f"{t['record_corner'][0]!r}, which the pulse record does not have"
             for s in self.report["shipped"]
             for t in s["tables"]
@@ -4011,11 +4011,10 @@ class CheckerTest(GeneratedViews):
         }.items():
             with self.subTest(name):
                 record = self.rewritten(PULSE, [(old, new)])
-                self.assertEqual(diagnostics(self.out, TIMING, record), missing)
                 rc, said = cli(cl, "--out-dir", self.out, "--pulse-record", record)
                 self.assertEqual(
-                    (rc, said.splitlines()[-1]),
-                    (1, "FAIL: 54 Liberty view check(s) failed"),
+                    (rc, said.splitlines()),
+                    (1, [*missing, "FAIL: 54 Liberty view check(s) failed"]),
                 )
 
     def test_clkq_citations_follow_their_edge_even_when_both_measurements_match(self):
