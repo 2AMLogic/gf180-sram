@@ -23,8 +23,8 @@ Every number in this report traces to exactly one of the source records below --
 | Read SNM | 27-corner PVT | `sim/read-snm/records/20261117-122606-3aa0490.md` | `20261117-122606-3aa0490` | `3aa0490` | 2026-11-17T12:26:06Z |
 | Hold SNM | 27-corner PVT | `sim/hold-snm/records/20261117-122607-3aa0490.md` | `20261117-122607-3aa0490` | `3aa0490` | 2026-11-17T12:26:07Z |
 | Write margin (WTV) | 27-corner PVT | `sim/write-margin/records/20261222-140213-5fd05e0a.md` | `20261222-140213-5fd05e0a` | `5fd05e0a` | 2026-12-22T14:02:13Z |
-| Read access time (slowest) | 27-corner PVT | `sim/access-time/records/20261222-140213-5fd05e0a.md` | `20261222-140213-5fd05e0a` | `5fd05e0a` | 2026-12-22T14:02:13Z |
-| Write access time (slowest) | 27-corner PVT | `sim/access-time/records/20261222-140214-5fd05e0a.md` | `20261222-140214-5fd05e0a` | `5fd05e0a` | 2026-12-22T14:02:14Z |
+| Single-bitcell read access time (slowest) | 27-corner PVT | `sim/access-time/records/20261222-140213-5fd05e0a.md` | `20261222-140213-5fd05e0a` | `5fd05e0a` | 2026-12-22T14:02:13Z |
+| Single-bitcell write access time (slowest) | 27-corner PVT | `sim/access-time/records/20261222-140214-5fd05e0a.md` | `20261222-140214-5fd05e0a` | `5fd05e0a` | 2026-12-22T14:02:14Z |
 | Read SNM | Monte Carlo / yield (9-corner subset) | `sim/read-snm/mc/records/20261117-124156-3aa0490.md` | `20261117-124156-3aa0490` | `3aa0490` | 2026-11-17T12:41:56Z |
 | Hold SNM | Monte Carlo / yield (9-corner subset) | `sim/hold-snm/mc/records/20261117-124200-3aa0490.md` | `20261117-124200-3aa0490` | `3aa0490` | 2026-11-17T12:42:00Z |
 | Write margin | Monte Carlo / yield (9-corner subset) | `sim/write-margin/mc/records/20261222-153210-bd8afa6f.md` | `20261222-153210-bd8afa6f` | `bd8afa6f` | 2026-12-22T15:32:10Z |
@@ -33,13 +33,15 @@ Every number in this report traces to exactly one of the source records below --
 
 The extreme value across the full 27-corner matrix for each spec-row measurement -- the number a signoff review checks first. Full per-corner detail is in "Full 27-corner PVT results" below.
 
+Both access times start at a single bitcell's wordline. For the macro's clock-to-`Q` delay through the decoder, sense amplifier and output register, see [`sim/macro-timing/`](../sim/macro-timing/README.md).
+
 | Measurement | Extreme value | Corner | Verdict | Source record |
 |---|---|---|---|---|
 | Read SNM | 0.143420 V | `ff_125c_2.97v` | PASS | `sim/read-snm/records/20261117-122606-3aa0490.md` |
 | Hold SNM | 0.761125 V | `ff_125c_2.97v` | PASS | `sim/hold-snm/records/20261117-122607-3aa0490.md` |
 | Write margin (WTV) | 1.337620 V | `ss_-40c_2.97v` | PASS | `sim/write-margin/records/20261222-140213-5fd05e0a.md` |
-| Read access time (slowest) | 4.1715e-11 s | `ss_125c_2.97v` | RECORDED | `sim/access-time/records/20261222-140213-5fd05e0a.md` |
-| Write access time (slowest) | 1.0299e-10 s | `ss_125c_2.97v` | RECORDED | `sim/access-time/records/20261222-140214-5fd05e0a.md` |
+| Single-bitcell read access time (slowest) | 4.1715e-11 s | `ss_125c_2.97v` | RECORDED | `sim/access-time/records/20261222-140213-5fd05e0a.md` |
+| Single-bitcell write access time (slowest) | 1.0299e-10 s | `ss_125c_2.97v` | RECORDED | `sim/access-time/records/20261222-140214-5fd05e0a.md` |
 
 ## Monte Carlo / yield summary (9-corner subset)
 
@@ -254,8 +256,10 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 - Read SNM: `sim/read-snm/records/20261117-122606-3aa0490.md`
 - Hold SNM: `sim/hold-snm/records/20261117-122607-3aa0490.md`
 - Write margin: `sim/write-margin/records/20261222-140213-5fd05e0a.md` (margin is `write_trip_voltage_v` (WTV) directly -- the minimum write-driver drive that still flips the cell)
-- Read access time: `sim/access-time/records/20261222-140213-5fd05e0a.md`
-- Write access time: `sim/access-time/records/20261222-140214-5fd05e0a.md`
+- Single-bitcell read access time: `sim/access-time/records/20261222-140213-5fd05e0a.md`
+- Single-bitcell write access time: `sim/access-time/records/20261222-140214-5fd05e0a.md`
+
+Both access times start when the wordline rises through 50% of VDD. Read timing stops when the bit lines differ by 3% of VDD, before sensing. Write timing stops when the cell's storage node rises through 50% of VDD. The Liberty views use the macro's [clock-to-`Q` delay](../sim/macro-timing/README.md).
 
 #### Verdict rule (`spec/sram.md`, "### Signoff definition")
 
@@ -267,7 +271,7 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 
 #### Per-corner results
 
-| Corner | Read SNM (V) | Verdict | Hold SNM (V) | Verdict | Write margin (V) | Verdict | Read access time (s) | Verdict | Write access time (s) | Verdict | Row overall (SNM + margin + access times) |
+| Corner | Read SNM (V) | Verdict | Hold SNM (V) | Verdict | Write margin (V) | Verdict | Single-bitcell read access time (s) | Verdict | Single-bitcell write access time (s) | Verdict | Row overall (SNM + margin + access times) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | ff_-40c_2.97v | 0.264687 | PASS | 0.853046 | PASS | 1.540830 | PASS | 1.9204e-11 | RECORDED | 5.9428e-11 | RECORDED | PASS |
 | ff_-40c_3.30v | 0.262503 | PASS | 0.909126 | PASS | 1.788570 | PASS | 1.6226e-11 | RECORDED | 5.6868e-11 | RECORDED | PASS |
@@ -302,8 +306,8 @@ This document derives an explicit **per-corner, per-metric PASS/FAIL verdict** f
 - Read SNM: 27/27 PASS (min 0.143420 V)
 - Hold SNM: 27/27 PASS (min 0.761125 V)
 - Write margin: 27/27 PASS (min 1.337620 V)
-- Read access time: 27/27 RECORDED
-- Write access time: 27/27 RECORDED
+- Single-bitcell read access time: 27/27 RECORDED
+- Single-bitcell write access time: 27/27 RECORDED
 
 **Overall signoff (all 27 corner points, per `spec/sram.md`'s Signoff definition): PASS.**
 

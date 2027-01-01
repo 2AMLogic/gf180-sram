@@ -6,26 +6,35 @@ Layout for this repo is driven by
 `klayout-tools/docs/design-evidence-tiers.md`'s *Analog* column: "committed
 GDS/OASIS, reproducibly generated or with documented provenance").
 
-## Status (2026-08-16): real, device-level layout of the committed design
+## Status
 
-What is committed here is the **transistor-level 6T bitcell layout of
-`design/bitcell_6t.sch` and the 256 x 32 array built from it** — not a
-placeholder. The earlier placeholder box (PR #36, drawn before `design/`
-existed) is gone.
+Every block is drawn at transistor level and matches its netlist. T1 grades the
+macro. Sizes are the GDS bounding boxes.
 
-| | |
-|---|---|
-| Bitcell | `bitcell/sram_bitcell_6t.gds` — 6 transistors, 4.46 x 5.40 um |
-| Array | `sram_256x32/sram_256x32_array.gds` — 8,192 cells, 143.15 x 1382.40 um (0.1979 mm²): 142.72 um of tiled cells plus a 0.43 um wordline landing-pad strip at the left edge (issue #121) |
-| DRC | `klt drc --deck gf180mcu`: **clean, 0 violations** — bitcell, 3x3 abutment tile, and the full 256 x 32 array. The PDK's **own native** deck (all 547 FEOL+BEOL rules, run directly per `reports/sram-rule-survey.md` "B.4") is also **clean, 0 violations** on all three |
-| Devices | `klt extract --deck gf180mcu`: 6 devices in the bitcell, 49,152 (32,768 nfet + 16,384 pfet) in the array — exactly 6 x 8,192 |
-| LVS | Bitcell: `klt lvs` vs. `design/netlist/bitcell_6t.spice`: **`status: match`** — 6/6 devices, 7/7 nets. Array: `klt lvs` vs. `design/netlist/sram_256x32_array.spice`, using `options.flatten_reference` (klayout-tools#1085, closed 2026-08-17): **`status: match`** — 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins; the sole `mismatches[]` entry is a `severity: warning` `topology.flattened` disclosure, not a defect (see "Known tool gaps" #2 and `layout/reports/lvs-array.json`, issue #108) |
-| Column path (issue #205) | `periphery/column/` — `precharge_slice` (12 PMOS, 17.84 x 7.50 um) and `io_slice` (99 devices: 4:1 mux, sense amp, write driver, three flops; 17.84 x 58.50 um), each exactly four bitcell columns wide, plus a 32-slice band of each (570.88 um). `klt drc --deck gf180mcu`: **clean** on both slices, both bands, and on the bands abutted to the committed 64 x 128 array. The PDK's native deck (640 rule categories, `klt drc --engine klayout`): **clean** on both slices and on the abutted composite. `klt lvs` vs `design/netlist/{precharge,io}_slice.spice`: **`status: match`** — 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins (reference flattened, same `topology.flattened` disclosure as the array). See "The column path" |
-| Macro (issues #326, #247) | `macro/sram_256x32.gds` — every block above placed and wired into one top cell, 676.530 x 611.625 um, 3.6 um of it an empty margin inside the left and right edges (issue #867). `klt drc --deck gf180mcu`: **clean, 0 violations**. The PDK's native deck at the pinned revision (`klt drc --engine klayout`, 771 rule categories): **8 violations, every one a die-level density minimum; no geometry rule fires** (`reports/drc-native-macro.json`, issue #849). `klt extract`: 53,628 devices (34,830 nfet + 18,798 pfet). `klt lvs` vs. `design/netlist/sram_256x32.spice` with the bitcell kept hierarchical on both sides: **`status: match`**, 0 errors — 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the wiring of all 8,192 bitcell instances; a cut `CLK` wire answers `mismatch`. See "The macro" |
+| Block | GDS | Size (um) | Devices | DRC, LVS |
+|---|---|---|---|---|
+| **Macro** | `macro/sram_256x32.gds` | 676.530 x 611.625 | 53,628 | [DRC](reports/drc-macro.json), [LVS](reports/lvs-macro.json) |
+| Bitcell | `bitcell/sram_bitcell_6t.gds` | 4.46 x 5.40 | 6 | [DRC](reports/drc-bitcell.json), [LVS](reports/lvs-bitcell.json) |
+| 64 x 128 array | `sram_64x128/sram_64x128_array.gds` | 571.31 x 345.60 | 49,152 | [DRC](reports/drc-array-64x128.json), [LVS](reports/lvs-array-64x128.json) |
+| 256 x 32 array, not in the macro | `sram_256x32/sram_256x32_array.gds` | 143.15 x 1382.40 | 49,152 | [DRC](reports/drc-array.json), [LVS](reports/lvs-array.json) |
+| `precharge_slice` | `periphery/column/precharge_slice.gds` | 17.84 x 7.50 | 12 | [DRC](reports/drc-column-precharge-slice.json), [LVS](reports/lvs-column-precharge-slice.json) |
+| `io_slice` | `periphery/column/io_slice.gds` | 17.84 x 58.50 | 99 | [DRC](reports/drc-column-io-slice.json), [LVS](reports/lvs-column-io-slice.json) |
+| `row_path` | `periphery/row/row_path.gds` | 53.59 x 397.33 | 528 | [DRC](reports/drc-row-path.json), [LVS](reports/lvs-row-path.json) |
+| `sram_ctrl` | `periphery/control/sram_ctrl.gds` | 37.79 x 171.78 | 356 | [DRC](reports/drc-sram-ctrl.json), [LVS](reports/lvs-sram-ctrl.json) |
+| `col_decode` | `periphery/control/col_decode.gds` | 22.80 x 50.23 | 40 | [DRC](reports/drc-col-decode.json), [LVS](reports/lvs-col-decode.json) |
 
-Everything above is reproduced end-to-end by `./layout/verify.sh` (see
-"Reproducing and re-checking"). What is *not* claimed is in "What this does
-and does not prove".
+- **DRC**: 0 violations in every block on `klt`'s curated deck. The PDK's native
+  deck reports 8 on the macro, all die-level density minimums
+  ([report](reports/drc-native-macro.json)), and none on the bitcell, the
+  256 x 32 array or the column slices.
+- **LVS**: `status: match` with 0 errors in every block. The macro compare keeps
+  the bitcell as a black box ("The macro").
+- **Supply ERC**: clean on the macro ([report](reports/erc-macro-supply.json)).
+
+`./layout/verify.sh` regenerates every GDS and re-runs the curated DRC and the
+LVS. It does not run the native deck, the supply ERC, the macro extraction or
+the 256 x 32 array LVS. Those are re-minted by `./layout/reports/generate.sh`.
+"What this does and does not prove" has the limits.
 
 ## What's in this directory
 
@@ -198,7 +207,8 @@ why the pitch is not 0.62 or 0.60.
   `sa_latch` pull-ups (`eqn`): off during an access, on in idle (#869).
 * `d_in`, `wen_in`, `q_out` (#202 "Pin placement"): `Metal2` stubs at the
   bottom edge, at x = 2.745, 6.645 and 14.445 um within the slice (0.35 um
-  wide, 1.475 um deep; #202's ~1.12 x 5 um foundry-style macro pins are #206's).
+  wide, 1.475 um deep; #202's ~1.12 x 5 um foundry-style macro pins were not
+  adopted, the macro prolongs these stubs ("The macro")).
 * Everything lies inside `0 <= x <= 17.84`, and diffusion stays >= 0.6 um from
   the slice's left/right edge, so a slice keeps the Nwell overlap of PCOMP on
   its own and the first and last slice of a band need no end cap.
@@ -240,8 +250,9 @@ here too.
 **Scope.** The decoder strip only, for the center-fed 4:1 organization
 (`spec/wordline-rc-decision.md`, ratified by the operator's ruling on #228).
 Placing the 16 + 16 column slices, the second landing-pad strip and re-tiling
-the array are #206. The existing `sram_64x128/sram_64x128_array.gds` is
-**left-fed and unchanged**.
+the array were #206, closed 2026-12-06: the macro ("The macro") does all
+three, with clean DRC and a matching LVS. The existing
+`sram_64x128/sram_64x128_array.gds` is **left-fed and unchanged**.
 
 **Does `rowdrv` fit the 5.40 um row pitch? No.** Its 6 um PMOS / 3 um NMOS output
 stage plus the 2 um NAND2 make it **13.65 um rail to rail** (smallest channel
@@ -258,8 +269,8 @@ placement.
   array's row 0 goes at strip y = 48.750 so each track is at its row's landing-pad
   height), spanning the strip's full width and ending in a labelled
   0.70 um-wide `Metal3` pin stub (`max(WL_PAD_BAND, ...)`) at **both** edges (the strip sits between the two
-  halves). The array's landing pads are `Metal1`; joining them is assembly's
-  job (#206), as is any mirroring of the second half.
+  halves). The array's landing pads are `Metal1`; the macro joins them and
+  mirrors the left half ("The macro").
 * `aq2..aq7`, `aqb2..aqb7`, `wl_en`: `Metal2` stubs on the bottom edge.
 * `VDD`/`VSS`: `Metal2` straps (labelled) joined by two `Metal3` jumpers.
 
@@ -283,7 +294,8 @@ placement.
   is a schematic-level search on the extracted one-row ladder with an ideal
   driver input, not a timing claim for this strip; the rest of the decision
   record's validation matrix (predecoder slew and loading, integrated
-  read/control timing, the rearranged layout's DRC/LVS) is still not run.
+  read/control timing) is still not run. Its DRC/LVS/abutment item is met by
+  the assembled macro: DRC clean, LVS `match` ("The macro").
 * The strip is area-naive (single-finger devices, 0.65 um grid, three driver
   columns with the gaps between them): it is a correct drawing, not an
   optimized one.
@@ -301,7 +313,7 @@ drawn (the existing GDS are byte-for-byte unchanged).
 
 | cell | devices | nets | pins | size (um) |
 | --- | --- | --- | --- | --- |
-| `sram_ctrl` | 356 (178 n + 178 p): 10 `dff`, 51 `inv_dly`, 8 `inv`, 4 `inv_x8`, 2 `inv_x16`, 1 `inv_x4`, 3 `nand2`, 2 `nand3`, 2 `and2` | 171 | 35 | 37.78 x 171.78 |
+| `sram_ctrl` | 356 (178 n + 178 p): 10 `dff`, 51 `inv_dly`, 8 `inv`, 4 `inv_x8`, 2 `inv_x16`, 1 `inv_x4`, 3 `nand2`, 2 `nand3`, 2 `and2` | 171 | 34 | 37.79 x 171.78 |
 | `col_decode` | 40: 4 `nand3`, 12 `inv_x16` | 27 | 15 | 22.80 x 50.23 |
 
 New cell kinds for the placer: `dff` (the column path's `dff_chains` table
@@ -309,23 +321,22 @@ shifted to the cell's first column), `inv_dly` (two consecutive stages share
 supply diffusion, five columns per pair) and the tall single-finger
 `inv_x4/x8/x16` (`W` up to 16 um drawn as one transistor, as in the netlist).
 
-**Pin edges (provisional, recorded here for #247).** Pins are `Metal2` stubs to
-the cell edge, labelled on `Metal2`; `VDD` / `VSS` are labelled `Metal2` straps
-at the left of the cell.
+**Pin edges.** Pins are `Metal2` stubs to the cell edge, labelled on `Metal2`;
+`VDD` / `VSS` are labelled `Metal2` straps at the left of the cell.
 
 | cell | bottom edge | top edge |
 | --- | --- | --- |
 | `sram_ctrl` | `A0..A7`, `CEN`, `GWEN`, `CLK` (macro inputs); `clk_buf`, `wl_en`, `s_en`, `q_clk`, `wpn` (io-band buses sit below the array) | `aq0..aq7`, `aqb0..aqb7`, `wl_en` (row path, `col_decode`) |
 | `col_decode` | `aq0`, `aqb0`, `aq1`, `aqb1`, `wl_en` | `csel0..3`, `cseln0..3` |
 
-This is a choice made without a macro floorplan: assembly may need a different
-edge, and moving a pin is a one-line change in `SRAM_CTRL_PINS` / `COL_DECODE_PINS` in the generator.
+The macro assembles to these edges ("The macro"). Moving a pin is a one-line
+change in `SRAM_CTRL_PINS` / `COL_DECODE_PINS` in the generator.
 
 **Findings.**
 
 * `klt drc --deck gf180mcu`: 0 violations on both. `klt lvs` (inline extraction,
   `flatten_reference`, as for `row_path`): `status: match` on both -- `sram_ctrl`
-  356/356 devices, 171/171 nets, 35/35 pins; `col_decode` 40/40, 27/27, 15/15;
+  356/356 devices, 171/171 nets, 34/34 pins; `col_decode` 40/40, 27/27, 15/15;
   the only `mismatches[]` entries are the `topology.flattened` disclosure and the
   "no bjt on either side" note. The extracted netlist carries 102 devices at
   `L = 0.6 um` (51 stages x 2). Reports: `reports/{drc,extract,lvs}-sram-ctrl.json`
@@ -554,52 +565,23 @@ runs it.
 
 ### Scope: the storage-array core, matching `design/`
 
-Like the schematic side (see `design/README.md`), this is the bitcell-array
-**core**. Address decode, column mux, sense amps and write drivers — the rest
-of `spec/sram.md`'s 1RW pin list (`A`, `CEN`, `CLK`, `D`, `Q`, `GWEN`, `WEN`)
-— are periphery. The array's ports are the raw
-per-row/per-column pins the ratified organization implies and the committed
-netlist declares: `WL0..WL255`, `BL0..BL31`, `BLB0..BLB31`, `VDD`, `VSS`.
-Port-for-port, cell-for-cell, this layout is the same 256 x 32 / 1RW
-organization `spec/sram.md` ratifies and `design/sram_256x32_array.sch`
-captures.
+The two standalone arrays are bitcells only. Their ports are the raw rows and
+columns (`WL`, `BL`, `BLB`, `VDD`, `VSS`), as in `design/README.md`.
 
-The periphery architecture, macro floorplan and pin placement are fixed in
-[`spec/periphery-architecture.md`](../spec/periphery-architecture.md). Note it
-proposes a 4:1 column mux, i.e. a 64 x 128 physical array rather than the
-256 x 32 drawn here. The 64 x 128 re-tiling (571.31 x 345.60 um, `WL0..WL63`,
-same bitcell and landing-pad strip) is `sram_64x128/sram_64x128_array.gds`
-(issue #204), emitted by the same generator and checked by `verify.sh` steps 1,
-2, 8 and 9 (DRC clean; LVS against `design/netlist/sram_64x128_array.spice`) --
-committed evidence: `reports/drc-array-64x128.json`,
-`reports/extract-array-64x128.json` and `reports/lvs-array-64x128.json`
-(issue #327; the LVS input is a scratch extract of the committed GDS, see
-#285).
-The 256 x 32 pair is **kept** (issue #247's retire decision). The macro
-(#326) assembles the 64 x 128 halves and nothing in it instantiates
-`sram_256x32_array.gds`. Since issue #946 (2026-12-22, the ruling in
-[`spec/t1-verdict-scope-decision.md`](../spec/t1-verdict-scope-decision.md))
-the T1 signoff binds that macro: items 2, 3, 4 and 11 of
-`signoff/block-manifest.json` cite `macro/layout.signoff.json`,
-`reports/drc-macro.json`, `reports/lvs-macro.json` and
-`reports/erc-macro-supply.json` + `reports/lvs-macro.json` -- see "The
-macro" for what each rests on, and `signoff/README.md` rows 2, 3, 4 and 11
-for the disclosures the tier carries. Until then those four items cited the
-array core (`layout/layout.signoff.json`, `reports/drc-array.json`,
-`reports/lvs-array.json`, `reports/erc-array-supply.json`); those reports
-stay committed as dated evidence, cited by no T1 item, and `views/` still
-builds its array-core LEF abstract from the array GDS. It costs nothing to
-keep, being one more output of the same generator (`generate.py` with no
-arguments).
-Of the periphery, the **column path** (precharge, 4:1 mux, sense amp, write
-driver, input/`Q` flops) and the **row decode / wordline-driver strip** are
-drawn so far -- see "The column path" and "The row path" above; the control
-block and column decoder (#246) and the macro assembly and pins (#326) are drawn
-too -- see "Control block and column decoder" and "The macro".
+* `sram_64x128_array.gds` is the 4:1 organization
+  [`spec/periphery-architecture.md`](../spec/periphery-architecture.md) fixes.
+  The macro generator checks its two 64 x 64 halves against this file.
+* `sram_256x32_array.gds` is the earlier 1:1 tiling. Nothing in the macro
+  instantiates it. It is kept (#247) as one more output of the same generator,
+  and `views/` builds the array-core LEF from it.
+
+T1 items 2, 3, 4 and 11 grade the macro
+([ruling](../spec/t1-verdict-scope-decision.md)). The array reports they cited
+before 2026-12-22 stay committed as dated evidence.
 
 ## What this does and does not prove
 
-**Proves** (all reproducible via `./layout/verify.sh`):
+**Proves** (`./layout/verify.sh` reproduces each bullet unless it says otherwise):
 
 * The layout is DRC-clean **against the deck `klt` implements** — a curated
   subset of the gf180mcu DRM (width/space/enclosure across
@@ -612,32 +594,10 @@ too -- see "Control block and column decoder" and "The macro".
   drawn geometry.
 * The array tiles into the ratified organization with the right connectivity:
   49,152 devices, wordlines shared per row, bitline pairs shared per column,
-  single `VDD`/`VSS` nets.
-* Structural power delivery (T1 item 11, issues #124, #159 and #635): `klt erc`'s
-  supply read (`layout/sram_256x32/erc-supply-spec.json` →
-  `layout/reports/erc-array-supply.json`, pinned klt 0.8.0 `--findings-only
-  --omit-antenna-tables`; historical klt-0.6.0 baseline archived under
-  `layout/reports/pre-issue-635/` and unabridged ~30 MB full run pinned in
-  `layout/reports/erc-array-full.manifest.json`) proves each declared
-  supply (`VDD`, `VSS`) resolves to exactly **one** electrical island on the
-  pure metal-connectivity graph — zero `erc.unconnected_net`, zero
-  `erc.supply_short` — with a negative control proving the check computes.
-  The spec declares both ties in `ties[]`, and `erc.missing_tie` is computed
-  for each, with zero findings: `nwell_tie` (Nwell 21/0, tap = Comp AND
-  Nplus, net `VDD`) and `substrate_tie` (gf180mcu draws no p-well, so
-  `well_layer: null` + one `well_boxes` entry per row, tap = Comp AND Pplus,
-  net `VSS`). Both sit in `erc_coverage.checked` with `skipped` empty; the
-  substrate tie is graded `checked_by_well_assertion` — its well region is
-  the spec's own assertion (non-degenerate and falsifiable, but asserted, not
-  drawn). A negative control (issue #159: `nwell_tie` declared on `VSS`)
-  fires 256 `erc.missing_tie`, so the tie check can fail on this layout.
-  The citation is compound: the ERC report plus item 4's `lvs-array.json`
-  (`match`, `VDD`/`VSS` paired in `net_correspondence`), cited alongside it
-  rather than in place of a tie check. Result, limits and controls:
-  `layout/reports/README.md` § "Item 11". That is the array core's reading,
-  which T1 item 11 cited until issue #946; since then the item cites the
-  macro's own supply ERC, `reports/erc-macro-supply.json`, beside
-  `reports/lvs-macro.json` ("The macro" above, and the next bullet).
+  single `VDD`/`VSS` nets. Read from `reports/extract-array.json` and
+  `reports/lvs-array.json`, which `./layout/reports/generate.sh` mints;
+  `verify.sh` does not extract or compare the 256 x 32 array, only the
+  64 x 128 one (step 9).
 * Geometry is on a 5 nm grid and passes `klt precheck`'s hygiene battery.
 * The assembled macro (`macro/sram_256x32.gds`, top cell `sram_256x32`) is
   DRC-clean against the same curated deck -- `reports/drc-macro.json`,
@@ -649,10 +609,11 @@ too -- see "Control block and column decoder" and "The macro".
   both sides, reports `status: match`, 0 errors (`reports/lvs-macro.json`),
   and the same compare answers `mismatch` on a cut `CLK` wire (`verify.sh`
   step 12) -- see "The macro" for what it rests on. Its supply ERC
-  (`reports/erc-macro-supply.json`, `erc_status: clean`) proves each of
-  `VDD`/`VSS` is one labelled island on the metal graph and that every
-  N-well and every asserted substrate region holds a tap wired to its
-  supply, and fails on a cut strap or a supply short -- see "The macro".
+  (`./layout/reports/generate.sh --macro-erc`; `reports/erc-macro-supply.json`,
+  `erc_status: clean`) proves each of `VDD`/`VSS` is one labelled island on
+  the metal graph and that every N-well and every asserted substrate region
+  holds a tap wired to its supply, and fails on a cut strap or a supply short
+  -- see "The macro".
 
 **Does not prove**:
 
@@ -715,9 +676,12 @@ full-custom draw. The gap is understood, not mysterious:
    would be a worse trade.
 3. **Single-`Metal1` cross-couple**, which costs a wider centre pad.
 
-Macro-level comparison is *not* meaningful here: the foundry 64x8 macro
-(431.86 x 232.88 um for 512 bits) is periphery-dominated, and this array has
-no periphery at all.
+The macro-level comparison is made in
+[`spec/kb-scale-integration.md`](../spec/kb-scale-integration.md): 0.41 mm²
+for this macro against 0.59 mm² for the four foundry `256 x 8` macros that
+hold the same bits. The per-bitcell figure above does not predict it, because
+the foundry macro (431.86 x 232.88 um for 512 bits) is periphery-dominated,
+and so is this one.
 
 ## Known tool gaps (friction protocol)
 
@@ -805,11 +769,8 @@ klt drc --deck gf180mcu /tmp/abut.gds
 uv run --with klayout python3 layout/macro/generate.py
 uv run --with klayout python3 layout/macro/check_pins.py      # 107 signals + VDD/VSS
 klt drc --deck gf180mcu layout/macro/sram_256x32.gds          # ~1 min
-#    re-mint the committed DRC report with the engine pinned on both sides:
-uvx --from "klayout-tools==0.8.0" --with "klayout==0.30.12" \
-    klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds \
-    > layout/reports/drc-macro.json
-#    or the whole block -- DRC with the host klt, then extract and LVS (~5 min):
+#    re-mint the committed reports -- DRC with the klt on PATH, then extract,
+#    LVS and the supply ERC (~5 min). This is how drc-macro.json was made:
 ./layout/reports/generate.sh --macro
 #    macro LVS and its negative control (about a minute). lvs.sh runs klt itself,
 #    the released package in macro/klt-version -- the first with the native net
@@ -840,27 +801,7 @@ on first run — no repo-local Python environment to set up. Both generators
 write GDS with GDSII header timestamps disabled, so re-running leaves
 `git diff` empty (checked by step 1 of `verify.sh`).
 
-Expected results, as committed (2026-08-16):
-
-| Check | Result |
-|---|---|
-| `bitcell/generate.py` re-run | byte-identical to the committed GDS |
-| `sram_256x32/generate.py` re-run | byte-identical to the committed GDS |
-| `klt precheck` (both, `--grid-um 0.005`) | `status: pass` (offgrid, zero_area, cell_names, pin_labels_over_drawing) |
-| `klt drc --deck gf180mcu` (bitcell) | `status: clean`, 0 violations |
-| `klt drc --deck gf180mcu` (3x3 tile) | `status: clean`, 0 violations |
-| `klt drc --deck gf180mcu` (full array) | `status: clean`, 0 violations (~66 s) |
-| `klt extract` (bitcell) | 6 devices (4 nfet + 2 pfet), 7 nets, W/L per `design/netlist/bitcell_6t.spice` |
-| `klt extract` (full 256 x 32 array; not run by `verify.sh`) | 49,152 devices, 16,706 nets, 322 pins, as recorded in [`reports/extract-array.json`](reports/extract-array.json) |
-| `klt lvs` (bitcell vs. `design/netlist/bitcell_6t.spice`) | `status: match`, 0 mismatches |
-| `periphery/column/generate.py` re-run | byte-identical to the committed three GDS files (also across `PYTHONHASHSEED`) |
-| `klt drc --deck gf180mcu` (precharge_slice, io_slice, column_band) | `status: clean`, 0 violations |
-| `klt drc --deck gf180mcu` (bands abutted to a 64 x 128 array, scratch) | `status: clean`, 0 violations (~1 min) |
-| `klt drc --engine klayout` native deck (both slices, abutted composite) | `status: clean`, 0 violations, 640/640 rule categories |
-| `klt drc --engine klayout` native deck (assembled macro, pinned `gf180mcu.drc`; `generate.sh --macro --native`) | `status: violations`, 8 violations, all die-level density minimums, 771/771 rule categories (~40 s) |
-| `klt lvs` (precharge_slice / io_slice, reference flattened) | `status: match`; 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins; `mismatches[]` holds only warnings |
-| `klt stats` (bitcell) | `bbox_um: (0.0, 0.0) - (4.46, 5.4)`, 38 polygons |
-| `klt stats` (array) | `bbox_um: (0.0, 0.0) - (143.15, 1382.4)` |
+The expected verdicts are the committed reports "Status" links to.
 
 ## Tool / PDK versions
 
@@ -901,7 +842,7 @@ re-runs it on demand.
 
 If the schematic or netlist changes — a device resize, a topology change, a
 `--rows`/`--cols` change — this layout is **stale** until
-`layout/bitcell/generate.py`'s sizing constants are updated to match, both
+`layout/bitcell/generate.py`'s sizing constants are updated to match, the ten
 GDS files are regenerated, and `./layout/verify.sh` reports a clean DRC and
 an LVS `match` again. A resize that only changes `W` needs a constant edit
 (`W_PU`/`W_PD`/`W_PG`) plus a regenerate; a topology change needs real

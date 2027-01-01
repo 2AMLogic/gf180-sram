@@ -11,9 +11,13 @@ bundled checklist (see signoff/regenerate.sh for why the distribution
 identity matters) -- and requires byte-identical output. Any drift fails
 loudly:
 
-  - a cited artifact whose committed content changed (layout GDS, reference
-    netlist, PEX report, MC samples document, characterization report)
-    changes a pinned content_hash check from `met` to `stale_evidence`,
+  - a changed macro GDS, Monte Carlo samples document or file pinned by the
+    item 1, 9 or 10 wrappers turns that item from `met` to `unmet` /
+    `stale_evidence`,
+  - a `met` item cites a DRC, LVS, ERC or PEX report made from a different
+    input than the committed one (`input_verified: false`). The pinned
+    grader only notes that, so signoff_grader.py refuses the grade and names
+    the report (issue #2601),
   - a manifest edit changes rows or citations,
   - a grading-klt change (including its bundled checklist, pinned in the
     report's `source_doc_content_hash`) renders differently under the same
@@ -27,11 +31,20 @@ loudly:
     envelope (`coverage_contract.py`), so the byte-identical re-grade can
     no longer vouch for a block its own validator rejects.
 
-The fix for any of those is the same one-liner: ./signoff/regenerate.sh
-(then commit the refreshed report — that is the ceremony that keeps the
-mechanical verdict honest instead of hand-patched). For a malformed
-coverage block, re-mint the report through layout/reports/generate.sh
-first: the block must hold `{id, reason}` work records.
+Not caught here: an edit to design/netlist/sram_256x32.spice after the macro
+LVS ran (that report hashes a scratch copy of it), and a number edited inside
+a cited report that the graded report does not repeat. The corner records and
+the characterization report behind items 5 and 8 are kept fresh by
+check_evidence_format.py, not by this check.
+
+The fix is ./signoff/regenerate.sh (then commit the refreshed report — that
+is the ceremony that keeps the mechanical verdict honest instead of
+hand-patched), with two exceptions. A report made from a different input
+must be regenerated first (signoff/README.md "Updating the verdict"):
+regenerate.sh runs no DRC, LVS, ERC or PEX, and refuses to grade until the
+report is current. For a malformed coverage block, re-mint the report
+through layout/reports/generate.sh first: the block must hold `{id, reason}`
+work records.
 """
 
 from __future__ import annotations
