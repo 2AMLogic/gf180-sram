@@ -39,7 +39,9 @@ routed-net check uses as well (issue #875); ``views/check_lef.py`` imports
 ``parse_lef`` and ``LefError`` from it, and keeps its own checks. ``LefSyntax``
 below reads that module alone, with no klayout: floats by default, the
 written text as ``Decimal`` on request, and the OBS left out for a reader
-that grades only the pins.
+that grades only the pins. It splits the text into lines a batch at a time
+(issue #2350): the lines are ``str.splitlines()``'s wherever a batch ends,
+and a read that skips the OBS holds a few batches, not the file's lines.
 
 Each failing case changes one thing and leaves the rest consistent, so the
 one error reported is the rule's own.
@@ -50,9 +52,11 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import itertools
 import os
 import sys
 import tempfile
+import tracemalloc
 import unittest
 from contextlib import redirect_stdout
 from decimal import Decimal
@@ -236,6 +240,33 @@ def mutated(*replacements: tuple[str, str], text: str = LEF) -> str:
 # two Metal1 pieces as OBS besides.
 ANTENNA_LEF = mutated(*ANTENNA_PINS)
 ANTENNA_FULL_LEF = mutated(ANTENNA_OBS, *ANTENNA_PINS)
+
+# Every line ending ``str.splitlines()`` splits at, so every one a batch of
+# the reader's lines may end with (issue #2350).
+ENDINGS = ("\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
+
+
+def cut_at(text: str, marker: str, shift: int = 0, ending: str = "\n") -> str:
+    """``text`` behind one comment line long enough that the reader's first
+    batch of lines (issue #2350) is cut ``shift`` characters into ``marker``."""
+    pad = lef_syntax._BATCH_CHARS - text.index(marker) - shift
+    return "#" * (pad - len(ending)) + ending + text
+
+
+def peak_allocation(call, *args, **kwargs):
+    """``(bytes, result)``: the most ``call(*args, **kwargs)`` held at once
+    above what was held before it, and what it returned."""
+    started = not tracemalloc.is_tracing()
+    if started:
+        tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        before = tracemalloc.get_traced_memory()[0]
+        result = call(*args, **kwargs)
+        return tracemalloc.get_traced_memory()[1] - before, result
+    finally:
+        if started:
+            tracemalloc.stop()
 
 
 def vss_moved_to(y_dbu: int):
@@ -1003,6 +1034,62 @@ class LefSyntax(unittest.TestCase):
         for skip_obs in (False, True):
             self.assertEqual(lef_syntax.parse_lef(wrapped, skip_obs=skip_obs),
                              lef_syntax.parse_lef(LEF, skip_obs=skip_obs))
+
+    def test_batched_lines_are_the_lines_of_splitlines(self):
+        # the reader's first batch is cut before, inside and after each pair
+        # of endings: "\r\n" stays one ending, and nothing else ends a batch
+        size = lef_syntax._BATCH_CHARS
+        rest = "".join(sorted(set(map(chr, range(0x3000))) - set(ENDINGS)))
+        texts = ["", "no ending", "x" * (2 * size + 1), "\r" * (size - 1) + "\r\n\r\n\r", "a\r\n" * size]
+        for first, second in itertools.product(ENDINGS, repeat=2):
+            texts += ["h" * (size + offset) + first + second + rest + second + "t"
+                      for offset in range(-3, 2)]
+        for text in texts:
+            if list(lef_syntax._lines(text)) != text.splitlines():
+                self.fail(f"lines differ with {text[size - 4:size + 4]!r} around the cut of {len(text)} characters")
+
+    def test_a_statement_reads_the_same_across_a_batch_of_lines(self):
+        # the first batch is cut in a wrapped statement's comment, at the
+        # line break inside it, in a block's name and between two blocks, with
+        # each ending a file may be written with
+        wrapped = mutated(("POLYGON 3.0000 5.0000", "POLYGON  # first ; vertices\n  3.0000 5.0000"))
+        for ending in ("\n", "\r\n", "\r"):
+            text = wrapped.replace("\n", ending)
+            for marker, shifts in (("POLYGON  #", (0, 7, 15)), (f"{ending}  3.0000 5.0000", (0, 1, 2)),
+                                   ("PIN Q[0]", (2, 5)), (f"{ending}END tiny", (0, 1, 2))):
+                for shift in shifts:
+                    cut = cut_at(text, marker, shift, ending)
+                    with self.subTest(ending=ending, marker=marker, shift=shift):
+                        self.assertEqual(list(lef_syntax._lines(cut)), cut.splitlines())
+                        for number in (float, Decimal):
+                            for skip_obs in (False, True):
+                                self.assertEqual(lef_syntax.parse_lef(cut, number=number, skip_obs=skip_obs),
+                                                 lef_syntax.parse_lef(LEF, number=number, skip_obs=skip_obs))
+
+    def test_an_unfinished_last_statement_is_quoted_whole_across_a_batch(self):
+        for ending in ("\n", "\r\n", "\r"):
+            text = f"MACRO tiny{ending}  SIZE 20.0000  # width{ending}\tBY 30.0000   # height ;"
+            for marker, shift in (("SIZE", 2), (f"{ending}\tBY", 0), (f"{ending}\tBY", len(ending)), ("BY", 1)):
+                for skip_obs in (False, True):
+                    with self.subTest(ending=ending, marker=marker, shift=shift, skip_obs=skip_obs):
+                        with self.assertRaises(lef_syntax.LefError) as caught:
+                            lef_syntax.parse_lef(cut_at(text, marker, shift, ending), skip_obs=skip_obs)
+                        self.assertEqual(str(caught.exception), "unterminated statement 'SIZE 20.0000 BY 30.0000'")
+
+    def test_a_read_without_the_obstructions_holds_batches_not_the_files_lines(self):
+        # what the route check and the Liberty generator read: 48 batches of
+        # obstructions nobody keeps, and a CR-only file is batched like the
+        # rest. The read holds a batch, its lines and the list of them, about
+        # three batches in bytes; the lines of the whole text are near 100.
+        size = lef_syntax._BATCH_CHARS
+        shape = "        RECT 14.0000 6.0000 18.0000 6.5000 ;\n"
+        for ending in ("\n", "\r\n", "\r"):
+            text = mutated((shape, shape * (48 * size // len(shape)))).replace("\n", ending)
+            self.assertGreater(len(text), 48 * size)
+            with self.subTest(ending=ending):
+                peak, macros = peak_allocation(lef_syntax.parse_lef, text, number=Decimal, skip_obs=True)
+                self.assertEqual(macros, lef_syntax.parse_lef(LEF, number=Decimal, skip_obs=True))
+                self.assertLess(peak, 8 * size)
 
 
 if __name__ == "__main__":
