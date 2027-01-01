@@ -73,7 +73,7 @@ repo.
   ([sim/README.md](../sim/README.md), "Stored evidence for new runs").
 - [`../layout/reports/erc-array-full.manifest.json`](../layout/reports/erc-array-full.manifest.json)
   predates this directory: the unabridged array ERC report was stored by hand
-  the same way and is cited from the signoff manifest
+  the same way. No signoff item cites it
   ([layout/reports/README.md](../layout/reports/README.md), "Item 11").
 - `layout/reports/` is classified rather than wired in: its committed `klt`
   reports are the reduced graded records that CI's `klt signoff` job

@@ -72,11 +72,11 @@ def response(pair, request, seeds, *, missing=(), failures=()):
     """Batch draws on the requested clock, with the given missing and failed indices."""
     report = nominal_report(pair)
     env = report["environment"]
-    tag = wp.variant_tag(*pair)
-    deck = mc.deck_name(tag)
+    deck = mc.deck_name(wp.variant_tag(*pair))
     report["netlist"] = {"path": deck}
-    closure = [deck, mc.OVERLAY, wm.deck_name(tag), wp.DUT_COPY, wm.ROW_DUT]
-    env["netlist_closure"] = [{"path": n, "sha256": sha256((wm.TB_DIR / n).read_bytes()).hexdigest()} for n in closure]
+    # The nominal report has just hashed its deck, the macro netlist and the row; the two Monte Carlo files go first.
+    env["netlist_closure"][:0] = [{"path": n, "sha256": sha256((wm.TB_DIR / n).read_bytes()).hexdigest()}
+                                  for n in (deck, mc.OVERLAY)]
     env["netlist_sha256"] = env["netlist_closure"][0]["sha256"]
     env["request_identity"] = wm.request_identity(request)
     env["monte_carlo"] = {k: request["monte_carlo"][k] for k in ("seed", "n", "injected_scale", "vary")}
@@ -817,19 +817,18 @@ class FleetJobs(unittest.TestCase):
     def test_every_block_is_in_exactly_one_job_within_the_job_limits(self):
         plan = {"points": [[LABEL, CLOCK], [LABEL, "high"]], "seed": SEED, "block": 16,
                 "counts": {"mm": 200, "ctrl": 4, "nc": 100}}
-        jobs = [job.split() for job in mc.shards(plan)]
-        self.assertEqual(len(jobs), 40)
+        jobs = [job.split() for job in mc.shards(deepcopy(plan))]  # a copy, so `plan` stays the reference
         sizes = {kind: mc.blocks(count, 16) for kind, count in plan["counts"].items()}
-        seen = []
         for job in jobs:
             self.assertEqual(job[:5], [str(SEED), "200", "4", "100", "16"])
             parts = [part.split(":") for part in job[7:]]
             self.assertLessEqual(len(parts), mc.JOB_BLOCKS)
             self.assertLessEqual(sum(sizes[kind][int(index)] for kind, index in parts), 16)
-            seen += [(job[5], job[6], kind, int(index)) for kind, index in parts]
-        expected = [(label, clock, kind, index) for label, clock in plan["points"]
-                    for kind in mc.KINDS for index in range(len(sizes[kind]))]
-        self.assertEqual(sorted(seen), sorted(expected))
+        # The printed list is exact. A later collection submits only the lines naming its missing blocks, and
+        # the grader refuses a block collected twice, so a block must not move to another line.
+        lines = [*(f"mm:{i}" for i in range(12)), *(f"nc:{i}" for i in range(6)), "mm:12 ctrl:0", "nc:6"]
+        self.assertEqual([" ".join(job[5:]) for job in jobs],
+                         [f"{label} {clock} {line}" for label, clock in plan["points"] for line in lines])
         with self.assertRaisesRegex(ValueError, "--block"):
             mc.shards(plan | {"block": None})
 
@@ -841,9 +840,14 @@ class FleetJobs(unittest.TestCase):
                 (root / name).parent.mkdir(exist_ok=True)
                 (root / name).write_text(text)
             self.assertEqual(wm.tree_digest(root), "2f326b6db6bde98d5a97b70b2e1ec9801328ef190f49c817adf503a14a771f4d")
+            (root / "b/large.bin").write_bytes(bytes(range(256)) * 4096 + b"end")
+            with patch.object(Path, "read_bytes", side_effect=AssertionError("whole-file read")):
+                self.assertEqual(wm.tree_digest(root),
+                                 "1f390cc92f320e59f79d7dd02c1061a2ee31266cf76195059f6c732c2132631b")
             (root / "link").symlink_to("a.txt")
-            with self.assertRaisesRegex(ValueError, "symbolic link"):
-                wm.tree_digest(root)
+            with patch.object(Path, "open", side_effect=AssertionError("opened a file before rejecting links")):
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    wm.tree_digest(root)
 
     def test_a_local_parallel_report_is_fleet_evidence_only_inside_its_jobs_recorded_output(self):
         report = in_job(nominal_report((10, 6)))
