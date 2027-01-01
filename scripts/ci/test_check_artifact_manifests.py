@@ -90,6 +90,7 @@ class TrackedBlobsTests(unittest.TestCase):
             for rel in ("a-copy", "b-copy", "deleted", "parent/child", "now-directory",
                         "live-link", "dangling-link", "manifests/artifacts/excluded"):
                 r.track(rel, BLOB)
+            r.track("short", b"x")
             (r.root / "deleted").unlink()
             (r.root / "parent/child").unlink()
             (r.root / "parent").rmdir()
@@ -102,11 +103,19 @@ class TrackedBlobsTests(unittest.TestCase):
             (r.root / ".git/info/exclude").write_text("ignored\n")
             (r.root / "ignored").write_bytes(BLOB)
             (r.root / "untracked").write_bytes(BLOB)
+            (r.root / "untracked-short").write_bytes(b"xx")
 
-            self.assertEqual(list(chk.tracked_blobs(r.root).items()),
+            sizes = {0, len(BLOB)}
+            # Request their sizes too, so only the file-type check excludes them.
+            for rel in ("live-link", "dangling-link", "now-directory"):
+                sizes.add((r.root / rel).lstat().st_size)
+            self.assertEqual(list(chk.tracked_blobs(r.root, sizes).items()),
                              [(len(BLOB), ["a-copy", "b-copy"])])
-            self.assertEqual(list(chk.tracked_blobs(r.root, untracked=True).items()),
+            self.assertEqual(list(chk.tracked_blobs(r.root, sizes, untracked=True).items()),
                              [(0, ["parent"]), (len(BLOB), ["untracked", "a-copy", "b-copy"])])
+            for untracked in (False, True):
+                with self.subTest(untracked=untracked):
+                    self.assertEqual(chk.tracked_blobs(r.root, set(), untracked=untracked), {})
 
     def test_metadata_io_error_propagates(self):
         with tempfile.TemporaryDirectory() as t:
@@ -115,7 +124,7 @@ class TrackedBlobsTests(unittest.TestCase):
             error = OSError(errno.EIO, "I/O error")
             with mock.patch.object(Path, "lstat", side_effect=error):
                 with self.assertRaises(OSError) as raised:
-                    chk.tracked_blobs(r.root)
+                    chk.tracked_blobs(r.root, set())
             self.assertIs(raised.exception, error)
 
 

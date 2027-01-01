@@ -109,10 +109,9 @@ def manifest_problems(manifest) -> list[str]:
     return problems
 
 
-def tracked_blobs(repo: Path, untracked: bool = False) -> dict[int, list[str]]:
-    """{size: [path, ..]} of tracked regular files outside manifests/; with
-    `untracked`, also of files that could be committed next (untracked and
-    not git-ignored)."""
+def tracked_blobs(repo: Path, sizes: set[int], untracked: bool = False) -> dict[int, list[str]]:
+    """Index tracked regular files of the requested sizes outside the manifest
+    directory. With `untracked`, include non-ignored untracked files too."""
     which = ["--cached", "--others", "--exclude-standard"] if untracked else []
     try:
         out = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", *which],
@@ -137,7 +136,7 @@ def tracked_blobs(repo: Path, untracked: bool = False) -> dict[int, list[str]]:
             raise
         except ValueError:
             continue  # Path cannot be encoded on this filesystem.
-        if stat.S_ISREG(info.st_mode):
+        if stat.S_ISREG(info.st_mode) and info.st_size in sizes:
             by_size.setdefault(info.st_size, []).append(rel)
     return by_size
 
@@ -202,8 +201,9 @@ def check(repo: Path) -> int:
                 manifests += 1
                 valid.append((rel, manifest))
     if valid:
+        sizes = {entry["size"] for _, manifest in valid for entry in manifest["entries"]}
         try:
-            by_size = tracked_blobs(repo)
+            by_size = tracked_blobs(repo, sizes)
         except RuntimeError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2
