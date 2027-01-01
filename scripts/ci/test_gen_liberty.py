@@ -287,15 +287,18 @@ except SystemExit:
 AREA = "413782.6612"
 
 
-def generate(
+def generator_args(
     out: Path, timing: Path, pulse: Path, slew: Path, d_zero: Path | None = None, cap: Path | None = None
-) -> subprocess.CompletedProcess:
-    """One run of the generator's CLI; `d_zero` overrides the committed
-    `arc_d_zero` record, which the generator reads when none is given."""
-    return subprocess.run(
+) -> list[str]:
+    """The generator's arguments for one run into `out`; `d_zero` and `cap`
+    override the committed `arc_d_zero` and pin-cap records, which the
+    generator reads when none is given. `Scratch.gen`, `Scratch.assert_fails`
+    and the checker tests' baseline pass them to `main` in process, through
+    `cli`: the generator is imported already, and an interpreter of its own
+    per mutated record would only import it again (#2407). The tests that run
+    the script itself, and every `--fresh` regeneration, still start one."""
+    return (
         [
-            sys.executable,
-            str(ROOT / "views/gen_liberty.py"),
             "--out-dir",
             str(out),
             "--timing-record",
@@ -306,9 +309,7 @@ def generate(
             str(slew),
         ]
         + ([] if d_zero is None else ["--d-zero-record", str(d_zero)])
-        + ([] if cap is None else ["--cap-record", str(cap)]),
-        capture_output=True,
-        text=True,
+        + ([] if cap is None else ["--cap-record", str(cap)])
     )
 
 
@@ -474,8 +475,8 @@ class Scratch(unittest.TestCase):
         cap: Path | None = None,
     ) -> Path:
         out = self.tmp / name
-        proc = generate(out, timing, pulse, slew, d_zero, cap)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        rc, said = cli(gl, *generator_args(out, timing, pulse, slew, d_zero, cap))
+        self.assertEqual(rc, 0, said)
         return out
 
     def assert_fails(
@@ -488,10 +489,10 @@ class Scratch(unittest.TestCase):
     ) -> None:
         self.n += 1
         out = self.tmp / f"must-fail-{self.n}"
-        proc = generate(out, timing, pulse, slew, d_zero)
-        self.assertEqual(proc.returncode, 1, proc.stdout)
+        rc, said = cli(gl, *generator_args(out, timing, pulse, slew, d_zero))
+        self.assertEqual(rc, 1, said)
         for word in words:
-            self.assertIn(word, proc.stdout)
+            self.assertIn(word, said)
         self.assertFalse(out.exists())
 
     def d_zero_without(
@@ -530,11 +531,11 @@ class Scratch(unittest.TestCase):
             TIMING,
             [
                 (
-                    f"| `{cid}` | complete | -0.50 < T_su <= -0.40 ns | +0.50 < T_h <= +0.60 ns |",
+                    row_text(wen_cells(cid)),
                     f"| `{cid}` | not collected (lost_shard) | not collected | not collected |",
                 ),
             ],
-            (ARC_WEN, "#### `arc_a_r`"),
+            WEN_TABLE,
         )
         summary = summary_rows(TIMING)["arc_wen"]
         return self.rewritten(
@@ -584,6 +585,9 @@ def diagnostics(
 
 
 ARC_D, ARC_WEN = "#### `arc_d`", "#### `arc_wen`"
+# The timing record's `arc_wen` per-corner table, from the deck's heading to
+# its raw maps: where a fixture that changes one corner's row looks for it.
+WEN_TABLE = (ARC_WEN, "Raw pass/fail maps of `arc_wen`")
 # The `arc_d_zero` record's per-corner table (issue #840), and the row and
 # the two values `tt_25c_3.30v` takes from it: the closed ends of its falling
 # setup and rising hold brackets.
@@ -623,6 +627,35 @@ def d_zero_row(cid: str) -> str:
     return next(
         line for line in table.splitlines() if line.startswith(f"| `{cid}` |")
     )
+
+
+def row_text(cells: list[str]) -> str:
+    """One table row of a record, as the records write it from `cells`."""
+    return "| " + " | ".join(cells) + " |"
+
+
+def wen_cells(cid: str, record: Path = TIMING) -> list[str]:
+    """The cells of `cid`'s row in the `arc_wen` table of a timing record --
+    the committed one when none is given -- for a fixture that puts one fault
+    into that row. They are read through `deck_cells`, so a refresh of the
+    record (#1013) moves the fixture with its brackets: a copied row stopped
+    matching before its fault was applied (#2442). The sweep must be
+    complete, so that the fault is the row's only one."""
+    cells = deck_cells(record, "arc_wen", cid)
+    if cells[1] != "complete":
+        raise AssertionError(
+            f"{record.name}: the arc_wen sweep of {cid} is {cells[1]!r}, not complete"
+        )
+    return cells
+
+
+def setup_ends(cell: str) -> tuple[str, str]:
+    """The open and the closed end of a clean setup bracket cell, each as the
+    record writes it."""
+    ends = re.fullmatch(r"(\S+) < T_su <= (\S+) ns", cell)
+    if not ends:
+        raise AssertionError(f"{cell!r} is not a clean setup bracket")
+    return ends[1], ends[2]
 
 
 def d_zero_tables(entry: dict) -> list[dict]:
@@ -696,6 +729,39 @@ class SummaryRowsTest(Scratch):
         twice = self.rewritten(SLEW, [(row + "\n", row + "\n" + again + "\n")])
         with self.assertRaisesRegex(AssertionError, "two summary rows name `clkq_slew_c20`"):
             summary_rows(twice)
+
+
+class WenCellsTest(Scratch):
+    """`wen_cells` and `setup_ends`, which the fixtures that put one fault
+    into an `arc_wen` row take that row and its setup bracket from (#2442)."""
+
+    def test_the_cells_are_the_record_s_row_and_a_row_already_at_fault_is_refused(self):
+        """The cells rejoin to a line the record's `arc_wen` table has once,
+        and the setup cell is its two ends around the sweep's marker. A sweep
+        that is not complete and a setup cell that is not a clean bracket are
+        refused, not edited: the fixture's fault would not be the row's only
+        one."""
+        table = TIMING.read_text()
+        table = table[table.index(WEN_TABLE[0]) : table.index(WEN_TABLE[1])]
+        for cid in ("ff_-40c_2.97v", "ss_25c_3.30v"):
+            with self.subTest(cid):
+                cells = wen_cells(cid)
+                self.assertEqual(table.count(row_text(cells) + "\n"), 1)
+                self.assertEqual(" < T_su <= ".join(setup_ends(cells[2])) + " ns", cells[2])
+        with self.assertRaisesRegex(
+            AssertionError,
+            r"the arc_wen sweep of ss_25c_3\.30v is 'not collected \(lost_shard\)', not complete",
+        ):
+            wen_cells("ss_25c_3.30v", self.single_omission())
+        for cell in (
+            "not collected",
+            "-0.40 < T_h <= -0.30 ns",
+            "-0.40 < T_su <= -0.30 ns [unmeasured at +0.4]",
+        ):
+            with self.subTest(cell), self.assertRaisesRegex(
+                AssertionError, "is not a clean setup bracket"
+            ):
+                setup_ends(cell)
 
 
 class ClkPairTest(Scratch):
@@ -985,7 +1051,15 @@ class GeneratorTest(Scratch):
                         self.assertEqual(header.count(cited), 1)
 
         unstated = self.rewritten(PULSE, [("20 fF lumped stand-in", "lumped stand-in")])
-        said = generate(self.tmp / "unstated", TIMING, unstated, SLEW)
+        said = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "views/gen_liberty.py"),
+                *generator_args(self.tmp / "unstated", TIMING, unstated, SLEW),
+            ],
+            capture_output=True,
+            text=True,
+        )
         self.assertNotEqual(said.returncode, 0)
         self.assertIn("does not state exactly one known bit-line load", said.stdout + said.stderr)
 
@@ -2372,18 +2446,21 @@ class GeneratorTest(Scratch):
         ])
 
     def test_a_record_whose_shape_changed_fails_the_run(self):
-        row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
+        cid = "ff_-40c_2.97v"
+        corner, sweep, setup, hold = wen_cells(cid)
+        row = row_text([corner, sweep, setup, hold])
+        open_end, _ = setup_ends(setup)
         summary = summary_rows(TIMING)["arc_wen"]
         cases = {
             "duplicated corner": (
                 [(row, row + "\n" + row)],
-                (ARC_WEN, "#### `arc_a_r`"),
+                WEN_TABLE,
                 "appears twice",
             ),
             "missing corner": (
                 [(row + "\n", "")],
-                (ARC_WEN, "#### `arc_a_r`"),
-                "no row for ff_-40c_2.97v",
+                WEN_TABLE,
+                f"no row for {cid}",
             ),
             "renamed column": (
                 [
@@ -2392,12 +2469,12 @@ class GeneratorTest(Scratch):
                         "| Corner | sweep | WEN (write, per-bit): setup |",
                     )
                 ],
-                (ARC_WEN, "#### `arc_a_r`"),
+                WEN_TABLE,
                 "header is",
             ),
             "off-matrix corner": (
-                [(row, row.replace("`ff_-40c_2.97v`", "`ff_25c_3.99v`"))],
-                (ARC_WEN, "#### `arc_a_r`"),
+                [(row, row_text(["`ff_25c_3.99v`", sweep, setup, hold]))],
+                WEN_TABLE,
                 "not a ratified corner id",
             ),
             "summary disagrees": (
@@ -2406,8 +2483,15 @@ class GeneratorTest(Scratch):
                 "its table has 27 rows, 27 with values, 27 passing",
             ),
             "empty bracket": (
-                [(row, row.replace("<= -0.30 ns", "<= -0.40 ns"))],
-                (ARC_WEN, "#### `arc_a_r`"),
+                [
+                    (
+                        row,
+                        row_text(
+                            [corner, sweep, f"{open_end} < T_su <= {open_end} ns", hold]
+                        ),
+                    )
+                ],
+                WEN_TABLE,
                 "bracket is empty",
             ),
             "deck exercises another polarity": (
@@ -2437,7 +2521,7 @@ class GeneratorTest(Scratch):
             ),
             "cell count changed": (
                 [(row, row + " extra |")],
-                (ARC_WEN, "#### `arc_a_r`"),
+                WEN_TABLE,
                 "cells, header has",
             ),
             "deck section twice": (
@@ -2505,15 +2589,27 @@ class GeneratorTest(Scratch):
         )
 
     def test_a_bracket_of_the_other_sweep_is_not_a_clean_pass(self):
-        row = "| `ff_-40c_2.97v` | complete | -0.40 < T_su <= -0.30 ns | +0.30 < T_h <= +0.40 ns |"
+        cid = "ff_-40c_2.97v"
+        corner, sweep, setup, hold = wen_cells(cid)
+        open_end, closed_end = setup_ends(setup)
+        # The setup cell with `T_su` alone changed: the hold sweep's marker
+        # between the setup bracket's own two ends.
+        other = f"{open_end} < T_h <= {closed_end} ns"
         mutated = self.rewritten(
-            TIMING, [(row, row.replace("T_su", "T_h"))], (ARC_WEN, "#### `arc_a_r`")
+            TIMING,
+            [
+                (
+                    row_text([corner, sweep, setup, hold]),
+                    row_text([corner, sweep, other, hold]),
+                )
+            ],
+            WEN_TABLE,
         )
         report = coverage(self.gen(mutated))
-        self.assertEqual([o["corner_id"] for o in report["omitted"]], ["ff_-40c_2.97v"])
+        self.assertEqual([o["corner_id"] for o in report["omitted"]], [cid])
         self.assertEqual(
             report["omitted"][0]["missing"],
-            {"arc_wen": "WEN (write, per-bit): T_su -0.40 < T_h <= -0.30 ns"},
+            {"arc_wen": f"WEN (write, per-bit): T_su {other}"},
         )
         self.assertEqual(diagnostics(self.tmp / "out", mutated, PULSE), [])
 
@@ -2872,12 +2968,9 @@ class GeneratedViews(Scratch):
         cls._baseline_tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._baseline_tmp.cleanup)
         cls.baseline = Path(cls._baseline_tmp.name) / "out"
-        proc = generate(cls.baseline, TIMING, PULSE, SLEW)
-        if proc.returncode != 0:
-            raise AssertionError(
-                "the baseline generator failed: "
-                f"{proc.stdout.strip()} {proc.stderr.strip()}"
-            )
+        rc, said = cli(gl, *generator_args(cls.baseline, TIMING, PULSE, SLEW))
+        if rc != 0:
+            raise AssertionError(f"the baseline generator failed: {said.strip()}")
 
     def setUp(self):
         super().setUp()

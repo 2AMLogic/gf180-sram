@@ -279,127 +279,18 @@ sim/lib/deck_adapter.py reduce read-snm <klt-sim-report.json> \
 * `sim/lib/test_deck_adapter.py` (in `npm test`) covers this offline with stub
   reports. Stub results are contract checks, **not** physical evidence.
 
-**Corner grid, verified live (2026-11-14 one corner, 2026-11-15 the full
-matrix):** `sim/deck-parity/20261114-tt_25c_3.30v.md` and
-`sim/deck-parity/20261115-full-grid.md` are the parity receipts the operator
-ruling of 2026-11-14 authorised (the 2026-11-15 one under the Curator's
-delegation to schedule the follow-up corners): first `tt_25c_3.30v`, then all
-five families over **all 27 ratified corners** (one `klt sim --batch-set`,
-135 units), through `klt sim` deck mode on the batch fleet. Together they
-settle prerequisites 1 and 2 below for the deterministic corner grid.
+**Migration status.** All three prerequisites the receipts call "blockers" are met:
 
-**Monte Carlo, verified live (2026-11-15 two corners, 2026-11-16 the full
-matrix):** `sim/deck-parity/20261115-mc-2corner.md` is the **first live run
-of the MC deck-mode path** (3,040 units, unpinned environment);
-`sim/deck-parity/20261116-mc-9corner.md` completes the committed **9-corner
-matrix** for the three MC families (`read-snm`, `hold-snm`, `write-margin`)
--- 13,680 units in two phases (the first submit crashed mid-upload on the
-serial-upload gap `2AMLogic/klayout-tools#5880`; its 16 collected shards
-were reused after a byte-identical re-staging provenance check, and the 5
-never-submitted shards were re-submitted and collected). All 5,400 mismatch
-samples reproduce within the 30 uV gate (`write-margin` exact, worst SNM
-delta 6 uV), all 108 determinism-control samples reproduce the committed
-deterministic record **exactly** under the #346 `.spiceinit` pin, and the
-committed negative-control **errored sets** match on every
-(family, corner). The SNM negative-control *surviving values* diverge on a
-minority of known-bad draws; a committed local A/B attributes every such
-delta to the pin itself -- the committed MC campaign ran **unpinned** while
-the deterministic campaign ran with compatibility modes -- so which
-environment future campaigns standardize on is **decided** (operator
-ruling, 2026-11-17): the pinned `hs a` environment, recorded as
-[`spec/environment-pin-decision.md`](../spec/environment-pin-decision.md).
-The comparison was made mechanically, by `parity_compare.py mc` (since
-retired -- see `sim/deck-parity/README.md`, "Reproducing one"): it asserted
-deck bytes and per-unit seeds against the *returned* units (independently
-of `mc-reduce`'s own checks, as defense in depth) and compared per-sample
-arrays.
-
-1. *Executor capability* -- **met.** A `decks[]` request from this repo was
-   accepted and executed end to end: runner `klt 0.9.0` on AMI
-   `ami-09c14f55df4958cbd` (`c7i.4xlarge` spot, `us-east-1`), `ngspice 47`,
-   `runner_compatibility: match`, `runner_request_features: {required:
-   ["decks"], missing: [], status: "supported"}`. The `$PDK_ROOT/gf180mcuD/...`
-   includes in `corner.inc` resolved on the worker (`units[].host_resolved`),
-   so `build --pdk-dir` is not needed. Caveat: the worker publishes no PDK
-   stamp (`PDK_ROOT=/opt/pdk`, `variant: null`), so `pdk_stamp_comparison` and
-   `models_lib_comparison` come back `not_comparable` -- the measurement
-   agreement is the only evidence the worker resolved equivalent models.
-   (`2AMLogic/klayout-tools#4109` closed COMPLETED 2026-10-27, but its proof
-   run was a sky130 `matrix-batch` request, which did not establish this.)
-2. *Measurement parity receipt* -- **met for the full 27-corner deterministic
-   matrix (2026-11-15) and the full 9-corner MC matrix (2026-11-16).** At
-   every corner of the deterministic matrix, `write-margin`, `read-access`
-   and `write-access` reproduce the committed record value exactly (108/108
-   record metrics, zero delta), and `read-snm`/`hold-snm` differ against the
-   record only through the documented #213 extractor change (see "Earlier
-   SNM values over-read" below): with the pre-#213 extractor applied to the
-   fleet's own sweep data they match to <= 1 uV (read SNM) / <= 7 uV (hold
-   SNM) on the recorded metric -- no metric on any corner exceeded the 30 uV
-   gate the since-retired `parity_compare.py` enforced. The Monte Carlo
-   path is evidenced by `sim/deck-parity/20261115-mc-2corner.md` (first
-   live run, 2 corners, 3,040 units) and
-   `sim/deck-parity/20261116-mc-9corner.md` (the full
-   committed matrix, 13,680 units): all 5,400 committed mismatch samples
-   reproduce within the gate (`write-margin` exact, worst SNM delta 6 uV),
-   all determinism-control anchors reproduce the deterministic record
-   exactly under the #346 `.spiceinit` pin, and the committed
-   negative-control errored sets match on every (family, corner). The SNM
-   negative-control *surviving values* diverge on a minority of known-bad
-   draws under the pin; the 20261116 receipt attributes every such delta to
-   the pin by a committed local A/B (the committed MC campaign ran
-   unpinned) -- an evidence-environment question, not a transport gap.
-   `run_mc_campaign.py`'s pool is retired (cutover, below); the identity
-   functions the receipts asserted with live on in that module. The
-   mechanical comparison was `sim/lib/parity_compare.py` (corner and `mc`
-   modes), driven per family with the record bindings from `RECORD_CLAIMS`
-   in `render_signoff_table.py`; that comparator was retired after #230
-   and #272 closed and remains in git history at the receipt commits (see
-   `sim/deck-parity/README.md`, "Reproducing one").
-3. *Cutover* -- **done.** Retiring `run_corner_sweep.sh`/the MC pool,
-   switching the full-grid default to the deck-mode path, and rewriting the
-   cold-start section below were gated on "the full MC matrix has its own
-   receipt" (the 2026-11-16 receipt), on (a) the evidence-environment
-   decision -- **decided** (operator ruling, 2026-11-17): future campaigns,
-   deterministic and Monte Carlo, run under the pinned `hs a` environment,
-   recorded as
-   [`spec/environment-pin-decision.md`](../spec/environment-pin-decision.md)
-   (the 2026-09-21 MC sample-sets are annotated unpinned by
-   `sim/deck-parity/20261117-mc-unpinned-environment-annotation.md` and are
-   re-qualified under the pin via #272) -- and on (b) the operator
-   ruling's own final gate ("equivalent measurements and supported
-   execution are established"), evidenced by the four receipts above. The
-   retirement PR cites `sim/deck-parity/20261115-full-grid.md`,
-   `sim/deck-parity/20261116-mc-9corner.md` and the decision record.
-   Single-point probes stay local (see cold-start). The retired launcher's
-   committed records are untouched, append-only evidence; minting *new*
-   records (deterministic or MC) through the deck-mode path is future
-   work, and the MC re-qualification under the pin is #272's.
-
-The compat-mode history, measured rather than assumed: the committed 2026-08
-deterministic logs carry `Note: Compatibility modes selected: hs a`; the
-pre-#346 deck-mode fleet runs (2026-11-14/15) carried `Note: No compatibility
-mode selected!` -- ngspice reads compatibility mode from the executing
-host's `.spiceinit`, which deck mode did not transport. That cost a few
-microvolts on the two geometric SNM metrics and nothing on the three
-`RESULT:`-emitting families, quantified across the whole matrix by the
-2026-11-15 full-grid receipt (worst recorded-metric delta 1 uV read SNM /
-7 uV hold SNM, worst lobe 20 uV). Since #338/#346, deck mode **stages a
-pinned run-directory `.spiceinit`**, and the 2026-11-16 MC receipt confirms
-the deterministic anchors now reproduce **exactly** (0.0 V on all 108 ctrl
-samples). The same receipt shows the pin is not value-neutral everywhere:
-the committed *MC* campaign (2026-09-21) ran unpinned, so the pin moves the
-SNM negative-control surviving values off those records (attributed by a
-committed local A/B in that receipt) -- the two committed evidence families
-were taken under different ngspice environments; which one future campaigns
-standardize on is decided by
-[`spec/environment-pin-decision.md`](../spec/environment-pin-decision.md)
-(the pinned `hs a` environment).
-
-This is issue #338, and the section below is its fix: a run-directory
-`.spiceinit` staged onto every execution path. The request-level
-`options.ngspice_init` was considered and rejected -- `klt sim` silently
-drops it on the deck path (`2AMLogic/klayout-tools#5738`) -- so the staged
-input, not the option, is the pin.
+1. *Executor capability*: the batch fleet runs this repo's `decks[]` requests and
+   resolves their `$PDK_ROOT` includes on the worker, so `build --pdk-dir` is not
+   needed. The worker publishes no PDK stamp, so agreement with the committed
+   records is the only evidence that it resolved equivalent models.
+2. *Measurement parity*: shown for all 27 deterministic corners and the committed
+   9-corner Monte Carlo matrix. [`deck-parity/README.md`](deck-parity/README.md)
+   lists the receipts, their results and the retired comparator.
+3. *Cutover*: done. New records are minted by `sim/lib/mint_corner_records.py` and
+   `sim/lib/mint_records.py`, under the environment chosen in
+   [`spec/environment-pin-decision.md`](../spec/environment-pin-decision.md).
 
 ## The pinned ngspice environment (`.spiceinit`, issue #338)
 
