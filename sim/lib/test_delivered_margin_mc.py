@@ -423,43 +423,47 @@ class Evidence(unittest.TestCase):
                     self.assertEqual(bool(samples["measurements"]), anchored)
 
     def test_one_reduction_reads_each_include_once_and_still_checks_every_population(self):
+        def observer_entry(closure):
+            entry, = (e for e in closure if Path(e["path"]).name == mc.OVERLAY)
+            return entry
+
         points = [(LABEL, CLOCK), (LABEL, "high")]
-        pairs = [dict(wp.offered()[LABEL])[clock] for _, clock in points]
-        tags = [wp.variant_tag(*pair) for pair in pairs]
-        self.assertEqual(len(set(tags)), 2)
-        decks = {mc.deck_name(tag) for tag in tags}
-        includes = {wp.DUT_COPY, mc.OVERLAY, wm.ROW_DUT, *(wm.deck_name(tag) for tag in tags)}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             stage = root / "stage"
             mc.stage(stage, points, (2, 2, 2), SEED)
+            overlay = wp.TB_DIR / mc.OVERLAY
+            # CRLF endings tell the text view apart from the raw bytes the digest covers.
+            initial = overlay.read_bytes().replace(b"\n", b"\r\n")
+            initial_sha = hashlib.sha256(initial).hexdigest()
+            initial_text = overlay.read_text()
+
+            clocks = dict(wp.offered()[LABEL])
+            decks = set()
+            includes = {wp.DUT_COPY, mc.OVERLAY, wm.ROW_DUT}
             nominal = []
-            for pair, tag in zip(pairs, tags):
+            for label, clock in points:
+                pair = clocks[clock]
+                tag = wp.variant_tag(*pair)
+                decks.add(mc.deck_name(tag))
+                includes.add(wm.deck_name(tag))
                 nominal.append(root / f"{tag}.json")
                 nominal[-1].write_text(json.dumps(nominal_report(pair)))
-            for (label, clock), pair in zip(points, pairs):
                 for kind in mc.KINDS:
                     stem = mc.request_stem(label, clock, kind)
                     req = json.loads((stage / "requests" / f"{stem}.json").read_text())
+                    report = response(pair, req, self.seeds)
+                    closure = report["environment"]["netlist_closure"]
+                    observer_entry(closure)["sha256"] = initial_sha
                     path = root / "reports" / stem / "report.json"
                     path.parent.mkdir(parents=True)
-                    path.write_text(json.dumps(response(pair, req, self.seeds)))
-            last, saved = path, json.loads(path.read_text())
+                    path.write_text(json.dumps(report))
+            self.assertEqual(len(decks), 2)
+            last_path, last_report, pristine_closure = path, report, closure
 
             reads, replayed = [], []
             read_bytes, read_text = Path.read_bytes, Path.read_text
             fold = wm.fold
-            overlay = wp.TB_DIR / mc.OVERLAY
-            # CRLF endings tell the text view apart from the raw bytes the digest covers.
-            initial = read_bytes(overlay).replace(b"\n", b"\r\n")
-            initial_text = read_text(overlay)
-            for path in (root / "reports").glob("*/report.json"):
-                report = json.loads(path.read_text())
-                for entry in report["environment"]["netlist_closure"]:
-                    if Path(entry["path"]).name == mc.OVERLAY:
-                        entry["sha256"] = hashlib.sha256(initial).hexdigest()
-                path.write_text(json.dumps(report))
-            saved = json.loads(last.read_text())
 
             def observed(source):
                 """Count a testbench read; the observer is replaced after its first one."""
@@ -494,16 +498,16 @@ class Evidence(unittest.TestCase):
                     self.assertEqual(sorted(n for n in reads if n in includes), sorted(includes))
                     self.assertEqual(sum(n in decks for n in reads), len(points) * len(mc.KINDS))
                 for fault in ("stale", "missing", "duplicate"):
-                    report = deepcopy(saved)
-                    closure = report["environment"]["netlist_closure"]
-                    entry, = (e for e in closure if Path(e["path"]).name == mc.OVERLAY)
+                    closure = deepcopy(pristine_closure)
+                    last_report["environment"]["netlist_closure"] = closure
+                    entry = observer_entry(closure)
                     if fault == "stale":
                         entry["sha256"] = "stale"
                     elif fault == "missing":
                         closure.remove(entry)
                     else:
                         closure.append(dict(entry))
-                    last.write_text(json.dumps(report))
+                    last_path.write_text(json.dumps(last_report))
                     with self.subTest(fault=fault), \
                             self.assertRaisesRegex(ValueError, f"netlist closure entry for {mc.OVERLAY}"):
                         check.reduce_campaign(stage, root / "reports", nominal)
