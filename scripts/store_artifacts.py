@@ -222,8 +222,9 @@ def committed_copies(digests: dict[Path, tuple[str, int]], repo: Path) -> dict[P
     """{staged file: repo path holding the same bytes}, from each staged file's
     (sha256, size). Untracked files count: what a runner has just minted is
     about to be committed."""
+    sizes = {size for _, size in digests.values() if size > 0}
     try:
-        by_size = tracked_blobs(repo, untracked=True)
+        by_size = tracked_blobs(repo, sizes, untracked=True)
     except RuntimeError as exc:
         raise NotStored(f"cannot compare the staged files with the repo: {exc}") from exc
     cache: dict[str, str] = {}
