@@ -77,7 +77,7 @@ def wrapper(model, pdk_text):
 
 def overlay(model_path: Path) -> str:
     source = model_path.read_bytes()
-    pin = (wm.HERE.parent / "lib/pdk_pin.txt").read_text().strip()
+    pin = wm.pinned_open_pdks_revision()
     if hashlib.sha256(source).hexdigest() != wm.MODEL_SHA256[pin]["sm141064.spice"]:
         raise ValueError("mismatch wrappers require the pinned sm141064.spice")
     model_text = source.decode()
