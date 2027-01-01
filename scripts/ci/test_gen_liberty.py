@@ -744,6 +744,33 @@ class ClkPairTest(Scratch):
         with self.assertRaisesRegex(cl.LibertyError, "is not from"):
             cl.pair_record(record)
 
+    def test_a_sweep_point_graded_fail_is_not_written(self):
+        """A point of the sweep is passed over at a corner whose own stated
+        pair it is, once the pair record grades that pair FAIL there."""
+
+        def row(high: int, low: int) -> dict:
+            return {
+                axis: {
+                    "minimum_ns": width,
+                    "map": " ".join(f"{w}:{'P' if w >= width else 'F'}" for w in (4, 6, 8, 10)),
+                }
+                for axis, width in (("high", high), ("low", low))
+            }
+
+        def chosen(passed: bool, layout: dict) -> dict:
+            pairs = {"c": {"stated": (10, 6), "passed": passed, "common_passed": True}}
+            return gl.choose_pair("c", row(10, 6), layout, pairs)
+
+        self.assertEqual(
+            chosen(True, row(10, 6)), {"basis": "stated_pair", "high": "10.00", "low": "6.00"}
+        )
+        self.assertEqual(
+            chosen(False, row(10, 6)), {"basis": "sweep_point", "high": "10.00", "low": "10.00"}
+        )
+        # The layout-load sweep fails 10 ns high, so no other point is left.
+        with self.assertRaisesRegex(gl.RecordError, "^c: no CLK pair recorded as passing"):
+            chosen(False, row(12, 6))
+
 
 class GeneratorTest(Scratch):
     def test_committed_records_ship_every_corner_and_the_checker_passes(self):
