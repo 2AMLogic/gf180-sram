@@ -31,6 +31,8 @@ session was handed and prints the transcript of the corner it was pointed at.
   END marker fails both;
 * re-declaring a write-mode setup check on the other of A and D moves its
   Tcl command and its coverage key together;
+* each CEN scene sets GWEN in Tcl to match both its setup and hold coverage
+  keys (#2404);
 * the Tcl names no Liberty file: it reads ``$env(OPENROAD_LIBSTA_LIBERTY)``,
   the script is written once for all 27 corners, and scratch contains only
   the bench and script. Each session is handed its view's absolute path.
@@ -564,6 +566,24 @@ class WhereMeasured(unittest.TestCase):
 
 
 class SharedDeclaration(unittest.TestCase):
+    def test_cen_gwen_setting_matches_setup_and_hold_keys(self):
+        lines = sta.tcl_script(Path("/w"), Path("/t"), Path("/m")).splitlines()
+        checks_by_scene = {scene: checks for scene, _, checks in sta.SCENES}
+        for scene, analysis, when in (
+            ("cen-read", "unset_case_analysis CEN; set_case_analysis 1 GWEN", "GWEN"),
+            ("cen-write", "set_case_analysis 0 GWEN", "!GWEN"),
+        ):
+            with self.subTest(scene=scene):
+                begin = lines.index(f'puts "LIBSTA: BEGIN {scene}|0"')
+                self.assertEqual(lines[begin - 1], analysis)
+                self.assertEqual(
+                    [c.key for c in checks_by_scene[scene] if c.key],
+                    [
+                        ("CEN", "setup_rising", when, "fall_constraint"),
+                        ("CEN", "hold_rising", when, "rise_constraint"),
+                    ],
+                )
+
     def test_a_setup_pin_edit_moves_the_command_and_key_together(self):
         entry = COVERAGE["shipped"][0]
         output, values = transcript(entry), first_values(entry)
