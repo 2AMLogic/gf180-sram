@@ -115,12 +115,13 @@ rule that must catch it:
   role taking its decks from the delay role's text, and each distinct source
   once (#922);
 * the six characterization records are resolved once per run and cited as
-  they were selected (issue #940): a renamed pulse record and a scratch
-  ``arc_d_zero`` record are named in the coverage report and every Liberty
-  header by the path the generator read, inside the checkout relative to the
-  repository root and outside it absolute, and the checker's ``--fresh`` run
-  on the out-dir alone follows those citations for all six roles, an
-  explicit record flag still winning over the citation;
+  they were selected (issue #940): a renamed copy of each, the
+  ``arc_d_zero`` one of a scratch record, is named in the coverage report and
+  every Liberty header by the path the generator read and nowhere by the
+  committed record's, inside the checkout relative to the repository root and
+  outside it absolute, and the checker's ``--fresh`` run on the out-dir alone
+  follows those citations for all six roles, an explicit record flag still
+  winning over the citation;
 * the checker parses the delivered coverage report and selects the six
   records once per invocation (issue #964): validation parses the records
   both regenerations of a ``--fresh`` run are given, the roles are selected
@@ -184,6 +185,7 @@ import gen_liberty as gl  # noqa: E402
 import lef_syntax  # noqa: E402
 import liberty_corner as lc  # noqa: E402
 import record_markdown as rm  # noqa: E402
+from record_flags import RECORD_ROLES, record_flag  # noqa: E402
 
 TIMING = ROOT / gl.TIMING_RECORD
 FIRST_TIMING = ROOT / "sim/macro-timing/records/20261207-002231-6b85c777.md"
@@ -291,15 +293,15 @@ AREA = "413782.6612"
 
 
 def generator_args(
-    out: Path, timing: Path, pulse: Path, slew: Path, d_zero: Path | None = None, cap: Path | None = None
+    out: Path, timing: Path, pulse: Path, slew: Path, d_zero: Path | None = None
 ) -> list[str]:
-    """The generator's arguments for one run into `out`; `d_zero` and `cap`
-    override the committed `arc_d_zero` and pin-cap records, which the
-    generator reads when none is given. `Scratch.gen`, `Scratch.assert_fails`
-    and the checker tests' baseline pass them to `main` in process, through
-    `cli`: the generator is imported already, and an interpreter of its own
-    per mutated record would only import it again (#2407). The tests that run
-    the script itself, and every `--fresh` regeneration, still start one."""
+    """The generator's arguments for one run into `out`; `d_zero` overrides
+    the committed `arc_d_zero` record, which the generator reads when none is
+    given. `Scratch.gen`, `Scratch.assert_fails` and the checker tests'
+    baseline pass them to `main` in process, through `cli`: the generator is
+    imported already, and an interpreter of its own per mutated record would
+    only import it again (#2407). The tests that run the script itself, and
+    every `--fresh` regeneration, still start one."""
     return (
         [
             "--out-dir",
@@ -312,7 +314,6 @@ def generator_args(
             str(slew),
         ]
         + ([] if d_zero is None else ["--d-zero-record", str(d_zero)])
-        + ([] if cap is None else ["--cap-record", str(cap)])
     )
 
 
@@ -475,10 +476,9 @@ class Scratch(unittest.TestCase):
         slew: Path = SLEW,
         name: str = "out",
         d_zero: Path | None = None,
-        cap: Path | None = None,
     ) -> Path:
         out = self.tmp / name
-        rc, said = cli(gl, *generator_args(out, timing, pulse, slew, d_zero, cap))
+        rc, said = cli(gl, *generator_args(out, timing, pulse, slew, d_zero))
         self.assertEqual(rc, 0, said)
         return out
 
@@ -2102,53 +2102,90 @@ class GeneratorTest(Scratch):
     def test_selected_records_are_cited_in_both_artifacts(self):
         """The report retains all six non-ASCII record paths for --fresh.
         Each Liberty header cites the same paths in reversible ASCII,
-        including the supplemental D citation for an unmeasured corner.
+        including the pair record where the header explains the pair it
+        states and the supplemental D citation for an unmeasured corner, and
+        no view still names the committed record a selected one replaced.
         An explicit D override still takes precedence over the report.
         """
         cid = "ss_25c_3.30v"
         scratch = self.d_zero_without(cid, "open (precondition misses 1)")
+        # By record role: the committed record, which no view names once
+        # another is selected; the name the selected copy is given, where a
+        # literal percent escape must also survive decoding; and the header
+        # text around its citation, from the space before the path, so that a
+        # longer path ending in the expected one is not taken for it.
+        cited = {
+            "timing_record": (gl.TIMING_RECORD, "délai.md", " {} (issue #559: "),
+            "pulse_record": (gl.PULSE_RECORD, "pulsé%20.md", " {} (issue #328: "),
+            "slew_record": (gl.SLEW_RECORD, "montée.md", " {} (issue #838: "),
+            "d_zero_record": (gl.D_ZERO_RECORD, "données.md", " {} (issue #840: "),
+            "cap_record": (gl.CAP_RECORD, "capacité.md", "largest bit. Record: {}."),
+            "pair_record": (gl.PAIR_RECORD, "appariés.md", " {} (issue #1006: "),
+        }
+        self.assertCountEqual(cited, RECORD_ROLES)
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             for parent in (self.tmp, Path(directory)):
                 with self.subTest(parent=parent):
-                    # A literal percent escape must also survive decoding.
-                    selected = {}
-                    for role, source, filename in (
-                        ("timing", TIMING, "délai.md"),
-                        ("slew", SLEW, "montée.md"),
-                        ("pulse", PULSE, "pulsé%20.md"),
-                        ("d_zero", scratch, "données.md"),
-                        ("cap", CAP, "capacité.md"),
-                    ):
-                        selected[role] = parent / filename
-                        shutil.copyfile(source, selected[role])
-                    out = self.gen(**selected)
+                    selected = {
+                        role: parent / filename for role, (_, filename, _) in cited.items()
+                    }
+                    for role, path in selected.items():
+                        # Every role reads a copy of its committed record but
+                        # `arc_d_zero`, whose copy leaves `cid`'s sweep open.
+                        shutil.copyfile(
+                            scratch if role == "d_zero_record" else ROOT / cited[role][0], path
+                        )
+                    # Each is cited as it was selected: absolute outside the
+                    # checkout, relative to its root inside it.
+                    expected = {
+                        role: str(path if parent == self.tmp else path.relative_to(ROOT))
+                        for role, path in selected.items()
+                    }
+                    out = self.tmp / "out"
+                    rc, said = cli(
+                        gl,
+                        "--out-dir",
+                        out,
+                        *(
+                            arg
+                            for role, path in selected.items()
+                            for arg in (record_flag(role), path)
+                        ),
+                    )
+                    self.assertEqual(rc, 0, said)
                     report = coverage(out)
                     self.assertEqual(
                         (report["shipped_count"], report["omitted_count"]), (27, 0)
                     )
-                    for role, path in selected.items():
-                        expected = path if parent == self.tmp else path.relative_to(ROOT)
-                        self.assertEqual(report["sources"][f"{role}_record"], str(expected))
+                    self.assertEqual(
+                        {role: report["sources"][role] for role in cited}, expected
+                    )
                     entry = next(e for e in report["shipped"] if e["corner_id"] == cid)
                     self.assertEqual(d_zero_tables(entry), [])
                     self.assertEqual(len(entry["unmeasured"]), 2)
                     for e in report["shipped"]:
                         text = (out / e["file"]).read_text(encoding="ascii")
                         header = decoded_header(text)
-                        for role, issue in (
-                            ("timing_record", 559),
-                            ("slew_record", 838),
-                            ("pulse_record", 328),
-                            ("d_zero_record", 840),
-                        ):
-                            self.assertIn(
-                                f"{report['sources'][role]} (issue #{issue}:", header
-                            )
-                        self.assertNotIn(gl.PULSE_RECORD, text)
-                        self.assertNotIn(gl.D_ZERO_RECORD, text)
+                        for role, (default, _, around) in cited.items():
+                            self.assertIn(around.format(expected[role]), header)
+                            self.assertNotIn(default, text)
+                        # The pair record is cited once more, where the header
+                        # explains the pair it states: as grading the corner's
+                        # two minima PASS together, or as not doing so.
+                        self.assertEqual(
+                            sum(
+                                around.format(expected["pair_record"]) in header
+                                for around in (
+                                    "graded PASS applied together by {}.",
+                                    "low): {} does not grade them PASS applied together.",
+                                )
+                            ),
+                            1,
+                            header,
+                        )
                         if e["corner_id"] == cid:
                             self.assertIn(
-                                f"and rise (hold) brackets of {report['sources']['d_zero_record']} "
+                                f"and rise (hold) brackets of {expected['d_zero_record']} "
                                 "are not a clean measurement at this corner and are listed as "
                                 "unmeasured in the coverage report",
                                 header,
