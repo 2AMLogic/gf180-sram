@@ -81,9 +81,8 @@ Pins `VDD` and `VSS` (`INOUT`) are unchanged from `spec/sram.md`.
 Per-byte (`WEN[3:0]`) is the likelier consumer want for a RISC-V data port,
 so this was weighed rather than defaulted. Per-bit was chosen because:
 
-1. It follows the foundry model. `spec/bitcell-decision.md` describes
-   `WEN[7:0]` as "per-byte-lane write enable". The foundry word is one
-   byte, and the model applies all eight mask bits independently in
+1. It follows the foundry model. The foundry word is one byte, and the
+   model applies all eight bits of `WEN[7:0]` independently in
    `D & we` and `mem[A] & WEN`.
 2. It matches the write mechanism measured. `sim/write-margin/` drives one
    cell's bit-line pair against its wordline; the natural implementation is a
@@ -228,7 +227,6 @@ the views to generate and verify.
 ## References
 
 - [SRAM specification](sram.md) — ports and corner set.
-- [Bitcell decision](bitcell-decision.md) — foundry pin list. The per-bit
-  mask discussion above corrects its "per-byte-lane" description of `WEN`.
+- [Bitcell decision](bitcell-decision.md) — foundry macros and their pin list.
 - [Write pulse width](write-pulse-width-decision.md) — no independent timing target.
 - [Behavioural Verilog model](../views/sram_256x32.v) — implements this interface.
