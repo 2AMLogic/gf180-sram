@@ -841,9 +841,14 @@ class FleetJobs(unittest.TestCase):
                 (root / name).parent.mkdir(exist_ok=True)
                 (root / name).write_text(text)
             self.assertEqual(wm.tree_digest(root), "2f326b6db6bde98d5a97b70b2e1ec9801328ef190f49c817adf503a14a771f4d")
+            (root / "b/large.bin").write_bytes(bytes(range(256)) * 4096 + b"end")
+            with patch.object(Path, "read_bytes", side_effect=AssertionError("whole-file read")):
+                self.assertEqual(wm.tree_digest(root),
+                                 "1f390cc92f320e59f79d7dd02c1061a2ee31266cf76195059f6c732c2132631b")
             (root / "link").symlink_to("a.txt")
-            with self.assertRaisesRegex(ValueError, "symbolic link"):
-                wm.tree_digest(root)
+            with patch.object(Path, "open", side_effect=AssertionError("opened a file before rejecting links")):
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    wm.tree_digest(root)
 
     def test_a_local_parallel_report_is_fleet_evidence_only_inside_its_jobs_recorded_output(self):
         report = in_job(nominal_report((10, 6)))

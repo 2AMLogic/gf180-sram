@@ -405,13 +405,18 @@ def committed_request(deck: str) -> dict:
 def tree_digest(root: Path) -> str:
     """The fleet's content digest of a collected `repo-script` output directory:
     sha256sum's line for every regular file, in C-locale path order."""
-    files = sorted((path for path in root.rglob("*") if path.is_file() and not path.is_symlink()),
-                   key=lambda path: b"./" + path.relative_to(root).as_posix().encode())
+    files = sorted(
+        (b"./" + path.relative_to(root).as_posix().encode(), path)
+        for path in root.rglob("*") if path.is_file() and not path.is_symlink()
+    )
     if any(path.is_symlink() for path in root.rglob("*")):
         raise ValueError(f"{root}: a collected output holds a symbolic link")
-    lines = "".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  ./{path.relative_to(root).as_posix()}\n"
-                    for path in files)
-    return hashlib.sha256(lines.encode()).hexdigest()
+    tree = hashlib.sha256()
+    for name, path in files:
+        with path.open("rb") as src:
+            digest = hashlib.file_digest(src, "sha256").hexdigest()
+        tree.update(digest.encode() + b"  " + name + b"\n")
+    return tree.hexdigest()
 
 
 def collected_shard(path: Path) -> Path | None:
