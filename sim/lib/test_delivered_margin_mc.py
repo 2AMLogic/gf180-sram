@@ -159,6 +159,24 @@ class Campaign(unittest.TestCase):
                 seeds.add(spec["seed"])
         self.assertEqual(len(seeds), 6)
 
+    def test_extra_spice_whitespace_keeps_samples_on_the_mc_trials(self):
+        emit = wm.margin_measures
+
+        def spaced_measures(*args, **kwargs):
+            measures = emit(*args, **kwargs)
+            for measure in measures:
+                measure["spice"] = measure["spice"].replace("FIND ", "FIND  ")
+            return measures
+
+        with patch.object(wm, "margin_measures", spaced_measures):
+            _, req = mc.make_request(LABEL, CLOCK, (10, 6), "mm", 3, SEED, "../testbench")
+        probes = {m["name"]: m["spice"].split() for m in req["measurements"]}
+        for case in wm.CASES:
+            for j in range(len(wm.FLOORS)):
+                trial = f"{case.key}f{j}"
+                self.assertIn(f"v(mcs{trial})", probes[f"pre{trial}"])
+                self.assertIn(f"v(mcs{trial})", probes[f"end{trial}"])
+
     def test_explicit_stage_rejects_unknown_clocks_and_repeated_points(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "stage"

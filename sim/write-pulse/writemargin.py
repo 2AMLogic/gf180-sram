@@ -216,7 +216,7 @@ def split_cell() -> list[str]:
             *cell.rstrip("\n").split("\n"), ".ends"]
 
 
-def margin_measures(windows: dict[int, tuple[float, float]]) -> list[dict]:
+def margin_measures(windows: dict[int, tuple[float, float]], *, observer_prefix: str = "s") -> list[dict]:
     out = [{"name": "vdd_v", "unit": "V", "spice": ".meas tran vdd_v FIND v(VDD) AT=1n"}]
 
     def add(name: str, unit: str, text: str, **policy: str) -> None:
@@ -232,8 +232,10 @@ def margin_measures(windows: dict[int, tuple[float, float]]) -> list[dict]:
         for edge in ("rise", "fall"):
             add(f"far{edge}{key}", "s", f"WHEN v(d50_far{row})=0 {edge.upper()}=1 {span}", on_unreached="null")
         for j in range(len(FLOORS)):
-            add(f"pre{key}f{j}", "V", f"FIND v(s{key}f{j}) AT={start:g}n")
-            add(f"end{key}f{j}", "V", f"FIND v(s{key}f{j}) AT={end:g}n")
+            trial = f"{key}f{j}"
+            node = f"{observer_prefix}{trial}"
+            add(f"pre{trial}", "V", f"FIND v({node}) AT={start:g}n")
+            add(f"end{trial}", "V", f"FIND v({node}) AT={end:g}n")
     return out
 
 
@@ -241,11 +243,14 @@ def deck_name(tag: str) -> str:
     return f"tb_wrmargin_{tag}.klt.spice"
 
 
-def request(tag: str, pair: tuple[float, float], labels: list[str], *, tm: dict | None = None) -> dict:
+def request(
+    tag: str, pair: tuple[float, float], labels: list[str], *,
+    tm: dict | None = None, observer_prefix: str = "s",
+) -> dict:
     if tm is None:
         tm = timing(*pair)
     req = wp.readback_request(deck_name(tag), tm, labels)
-    req["measurements"].extend(margin_measures(tm["windows"]))
+    req["measurements"].extend(margin_measures(tm["windows"], observer_prefix=observer_prefix))
     req["options"]["ngspice_init"] = list(INIT_LINES)
     return req
 
