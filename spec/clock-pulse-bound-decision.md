@@ -580,14 +580,9 @@ would need runs that sweep both phases together until each corner fails.
 
 ## Relation to other decision records
 
-- `spec/area-clock-pulse-power-decision.md` carries the minimum clock pulse
-  as "not yet measured", dated `68654da` (2026-10-29). That was true as of
-  its own date; `sim/min-clock-pulse` has measured it since, on the current
-  netlist in `records/20261222-123251-f385d44c.md` and at the layout-derived
-  load in `records/20261226-022307-4771ff4c.md`. Its dated table is left as written
-  and its addenda point here. The row stays *recorded, no pass threshold*:
-  this record states what was swept, it does not turn the row into a Signoff
-  criterion.
+- `spec/area-clock-pulse-power-decision.md` points here for the minimum clock
+  pulse. The row stays *recorded, no pass threshold*: this record states what
+  was swept, it does not turn the row into a Signoff criterion.
 - The [macro interface](macro-interface-decision.md#what-has-been-measured)
   points here for the `CLK` widths and setup/hold bounds. Neither record
   ratifies a minimum cycle time or clock-to-`Q` target.
