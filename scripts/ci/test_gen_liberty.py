@@ -4250,7 +4250,17 @@ class OpenStaTest(Scratch):
         path = out / "one.json"
         path.write_text(json.dumps(report))
         said = io.StringIO()
-        with redirect_stdout(said):
+        # The checker hands OpenROAD each view by its resolved path, and the
+        # Docker `openroad` wrapper mounts $TMPDIR only under the name it is
+        # given. A symlinked TMPDIR is therefore passed on by its physical
+        # name, which puts the scratch views and the checker's own script
+        # both inside the container.
+        tmp = str(Path(tempfile.gettempdir()).resolve())
+        with (
+            mock.patch.dict("os.environ", TMPDIR=tmp),
+            mock.patch.object(tempfile, "tempdir", tmp),
+            redirect_stdout(said),
+        ):
             rc = st.main(
                 ["--lib-dir", str(out / gl.LIB_SUBDIR), "--coverage", str(path)]
             )
