@@ -57,7 +57,7 @@ argv = sys.argv[1:]
 
 
 def log(record):
-    with open(os.environ["PX_LOG"], "a") as handle:
+    with open(os.environ["STUB_CALL_LOG"], "a") as handle:
         handle.write(json.dumps(record) + "\\n")
 
 
@@ -161,7 +161,6 @@ class Scratch(StubToolCase):
 
     def env(self, fail=""):
         env = super().env()
-        env["PX_LOG"] = str(self.log)
         env["PX_FAIL"] = fail
         env["PX_PDK"] = PDK.rsplit("/gf180mcuD", 1)[0]
         env["PX_PEX_EXIT"] = "1"

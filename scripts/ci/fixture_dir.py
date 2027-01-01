@@ -98,6 +98,7 @@ class StubToolCase(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
         env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
         env["TMPDIR"] = str(self.tree.parent)
+        env["STUB_CALL_LOG"] = str(self.log)
         return env
 
     def run_runner(self, *args, env):

@@ -39,7 +39,7 @@ import sys
 
 tool = os.path.basename(sys.argv[0])
 argv = sys.argv[1:]
-with open(os.environ["KS_LOG"], "a") as log:
+with open(os.environ["STUB_CALL_LOG"], "a") as log:
     log.write(json.dumps({"tool": tool, "argv": argv}) + "\\n")
 
 fail = os.environ.get("KS_FAIL", "")
@@ -67,7 +67,7 @@ if script.endswith("store_artifacts.py"):
         sys.exit(10)
     if step == "store":
         staged = argv[3]
-        with open(os.environ["KS_LOG"], "a") as log:
+        with open(os.environ["STUB_CALL_LOG"], "a") as log:
             log.write(json.dumps({"staged": sorted(
                 os.path.relpath(os.path.join(d, f), staged)
                 for d, _, fs in os.walk(staged) for f in fs)}) + "\\n")
@@ -87,7 +87,6 @@ class Scratch(StubToolCase):
 
     def env(self, fail=""):
         env = super().env()
-        env["KS_LOG"] = str(self.log)
         env["KS_FAIL"] = fail
         return env
 
