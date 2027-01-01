@@ -1219,26 +1219,32 @@ def coverage_lines(names) -> list[str]:
 
 
 def envelope_lines(arc_decks) -> list[str]:
-    """Per arc sweep, the range over the corners of the bracket's bounds, from
-    the same folded rows the per-corner tables print. A corner whose sweep is
-    not a plain bracket is counted in `other`, never folded into the range."""
+    """Summarize each sweep from the folded rows in the per-corner tables.
+    Only complete corners count. Clean brackets set the ranges and the
+    remaining complete corners count as `other`."""
+
+    def signed_span(span) -> str:
+        return f"{_sz(span[0])} .. {_sz(span[1])}" if span else "n/a"
+
     rows = ["| Deck | Arc | Sweep | corners bracketed | closed end (ns) range | open end (ns) range | other (sentinel / OPEN / noted) |", "|---|---|---|---|---|---|---|"]
     for name, sweeps, corner_rows, _ in arc_decks:
         for key in sweeps:
-            closed, opened, other, n = [], [], 0, 0
+            sign = -1 if key[2] == "setup" else 1
+            closed = opened = None
+            complete = bracketed = 0
             for g in corner_rows.values():
                 if g is None or g["status"] != PASS:
                     continue
-                n += 1
+                complete += 1
                 f = g["folded"][key]
                 if f["kind"] == "bracket" and not f["note"]:
-                    sg = -1 if key[2] == "setup" else 1
-                    closed.append(sg * f["pass"])
-                    opened.append(sg * f["fail"])
-                else:
-                    other += 1
-            rng = lambda xs: f"{_sz(min(xs))} .. {_sz(max(xs))}" if xs else "n/a"
-            rows.append(f"| `{name}` | {ARC_TITLE[key[:2]]} | {key[2]} | {len(closed)} of {n} complete | {rng(closed)} | {rng(opened)} | {other} |")
+                    bracketed += 1
+                    closed = _widen(closed, sign * f["pass"])
+                    opened = _widen(opened, sign * f["fail"])
+            rows.append(
+                f"| `{name}` | {ARC_TITLE[key[:2]]} | {key[2]} | {bracketed} of {complete} complete"
+                f" | {signed_span(closed)} | {signed_span(opened)} | {complete - bracketed} |"
+            )
     return rows
 
 

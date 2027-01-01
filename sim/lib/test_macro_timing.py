@@ -1671,6 +1671,20 @@ class GradeTest(unittest.TestCase):
         sweeps = len({(t["sig"], t["mode"], t["kind"]) for t in mt.DECKS["arc_a_r"]().trials})
         self.assertEqual(calls, {"sweep_status": len(ids) - 1, "fold": (len(ids) - 1) * sweeps})
 
+    def test_envelope_ranges_signed_bounds_across_corners(self):
+        setup, hold = ("D", "write", "setup"), ("D", "write", "hold")
+        rows = {}
+        for cid, offset in enumerate((0.1, 0.0, 0.3)):
+            folded = {
+                setup: mt.fold({offset: mt.PASS, offset + 0.1: mt.FAIL}, "setup"),
+                hold: mt.fold({offset: mt.FAIL, offset + 0.1: mt.PASS}, "hold"),
+            }
+            rows[cid] = {"status": mt.PASS, "folded": folded}
+
+        lines = mt.envelope_lines([("arc_d", [setup, hold], rows, {})])
+        self.assertIn("| `arc_d` | D (write) | setup | 3 of 3 complete | -0.30 .. 0.00 | -0.40 .. -0.10 | 0 |", lines)
+        self.assertIn("| `arc_d` | D (write) | hold | 3 of 3 complete | +0.10 .. +0.40 | 0.00 .. +0.30 | 0 |", lines)
+
     def test_record_envelope_and_per_corner_table_read_one_folded_bracket(self):
         """A complete corner with a plain bracket is ranged by the envelope at
         the bounds its table row prints, a complete corner whose bracket
