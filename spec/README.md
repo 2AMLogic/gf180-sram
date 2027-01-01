@@ -172,7 +172,9 @@ Ratified spec and decision records for this block.
   two offered clocks per corner the far cell is written with at least 1.188 V
   of headroom for nominal devices (`sim/write-pulse`). Under device mismatch
   on the far cell, every measured draw at `ss/2.970V/25C` is written at both
-  clocks (200 of 200 and 200 of 200); four reference populations are
+  clocks (200 of 200 and 200 of 200). At `ss/2.970V/125C` a partial sample is
+  measured and all of it is written (56 and 104 of 200 requested). The rest
+  of the plan is
   OPEN. The cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
   are the input timing bound, with the unconstrained polarities and
   measurement limits listed. The timing views are not signoff-usable for the

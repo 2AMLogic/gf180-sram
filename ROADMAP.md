@@ -24,8 +24,10 @@ pass for all 54 cases. The far cell is written with at least 1.188 V of headroom
 at all 54 for nominal devices, under the delivered row drive and bit-line
 waveforms. With device mismatch sampled on the far cell at the limiting
 corner (`ss/2.970V/25C`), every measured draw is still written at both clock
-settings (200 of 200 and 200 of 200). #1006 stays open for the four
-reference populations at `tt/3.300V/25C` and `ss/2.970V/125C`.
+settings (200 of 200 and 200 of 200). At `ss/2.970V/125C` a partial sample is
+measured and all of it is written (56 and 104 of 200 requested draws at
+the two settings). #1006 stays open for the draws not yet measured there and
+for both populations at `tt/3.300V/25C`.
 [Clock bound and measurements](spec/clock-pulse-bound-decision.md) ·
 [Timing-bounds issue #1006](https://github.com/2AMLogic/gf180-sram/issues/1006)
 
