@@ -817,7 +817,7 @@ class FleetJobs(unittest.TestCase):
     def test_every_block_is_in_exactly_one_job_within_the_job_limits(self):
         plan = {"points": [[LABEL, CLOCK], [LABEL, "high"]], "seed": SEED, "block": 16,
                 "counts": {"mm": 200, "ctrl": 4, "nc": 100}}
-        jobs = [job.split() for job in mc.shards(plan)]
+        jobs = [job.split() for job in mc.shards(deepcopy(plan))]  # a copy, so `plan` stays the reference
         sizes = {kind: mc.blocks(count, 16) for kind, count in plan["counts"].items()}
         for job in jobs:
             self.assertEqual(job[:5], [str(SEED), "200", "4", "100", "16"])
