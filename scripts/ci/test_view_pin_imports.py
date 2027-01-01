@@ -142,11 +142,10 @@ class LibertyToolsNeedNoLayout(unittest.TestCase):
         self.assertEqual(ast.literal_eval(out), {"A": 8, "D": 32, "WEN": 32, "Q": 32})
 
 
+@unittest.skipUnless(
+    HAS_KLAYOUT, "klayout not installed (build_macro_descriptor reads the GDS with it)"
+)
 class SocketMacroDescriptor(unittest.TestCase):
-    @unittest.skipUnless(
-        HAS_KLAYOUT,
-        "klayout not installed (build_macro_descriptor reads the GDS with it)",
-    )
     def test_the_committed_descriptor_is_what_it_builds(self):
         built = gen_socket.build_macro_descriptor(
             str(ROOT / gen_socket.MACRO_GDS), str(ROOT / gen_socket.MACRO_MODEL)
@@ -155,6 +154,31 @@ class SocketMacroDescriptor(unittest.TestCase):
             (ROOT / "views" / "sram_256x32.socket.json").read_text(encoding="utf-8")
         )
         self.assertEqual(built, committed)
+
+    def test_label_counts_and_error_order(self):
+        top_name = gen_socket.MACRO_TOP
+        cases = (
+            ("GWEN", ["CLK", "CLK"], f"0 label(s) named GWEN in {top_name}, expected one"),
+            (None, ["CLK", "CLK"], f"3 label(s) named CLK in {top_name}, expected one"),
+            (None, [], f"label(s) in {top_name} that are not macro pins: ['EXTRA_A', 'EXTRA_Z']"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            gds = str(Path(tmp) / "labels.gds")
+            for missing, duplicates, message in cases:
+                with self.subTest(message=message):
+                    layout = kdb.Layout()
+                    top = layout.create_cell(top_name)
+                    labels = top.shapes(layout.layer(36, 10))
+                    for name in check_macro_pins.expected():
+                        if name != missing:
+                            labels.insert(kdb.Text(name, 0, 0))
+                    other_layer = top.shapes(layout.layer(42, 10))
+                    for x, name in enumerate(["EXTRA_Z", "EXTRA_A", "EXTRA_Z"] + duplicates):
+                        other_layer.insert(kdb.Text(name, x, 1))
+                    layout.write(gds)
+                    with self.assertRaises(SystemExit) as error:
+                        gen_socket.build_macro_descriptor(gds, str(ROOT / gen_socket.MACRO_MODEL))
+                    self.assertEqual(str(error.exception), f"{gds}: {message}")
 
 
 class NoPathLoadOfThePinChecker(unittest.TestCase):
