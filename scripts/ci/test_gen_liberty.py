@@ -252,8 +252,11 @@ def summary_rows(record: Path) -> dict[str, str]:
 
 def q_values(record: Path, decks, cid: str, column: int) -> list[str]:
     """What a view states for `cid` from one column of a record's CLK-to-Q or
-    transition decks, one value per load: the largest end of each cell."""
-    return [deck_cells(record, deck, cid)[column].split("..")[1] for deck in decks]
+    transition decks, one value per load: the largest end of each cell. A
+    transition cell is one span. A CLK-to-Q cell whose bits crossed twice
+    prints the first crossing's span in front of the last crossing's, and the
+    view states the last crossing's (`views/README.md`)."""
+    return [deck_cells(record, deck, cid)[column].rsplit("..", 1)[1] for deck in decks]
 
 
 def values(numbers: list[str]) -> str:
@@ -1283,6 +1286,40 @@ class GeneratorTest(Scratch):
         self.assertEqual(a.count('values ("0.75");'), 4)
         for lib in (out / gl.LIB_SUBDIR).glob("*.lib"):
             self.assertTrue(lib.read_text().isascii(), lib.name)
+
+    def test_a_twice_crossed_clkq_cell_states_its_last_crossing(self):
+        """A bit that crosses 50 % twice makes the record print the first
+        crossing's span in front of the last crossing's, each with its own
+        largest end. The generator writes the last crossing's, the checker
+        traces it, and this suite's own reading of the record (`q_values`) is
+        that same number at both loads -- neither the first crossing's end nor
+        the text between the two spans."""
+        twice = {
+            "clkq_c20": ("4.000..4.000 / 4.000..4.020", "4.020"),
+            "clkq_c100": ("4.500..4.500 / 4.500..4.530", "4.530"),
+        }
+        self.assertEqual(list(twice), list(gl.CLKQ_LOAD_PF))
+        multi = rm.CLKQ_HEAD.index("multi-crossing arcs")
+        edits = []
+        for deck, (cell, _last) in twice.items():
+            cells = deck_cells(TIMING, deck, TT)
+            row = "| " + " | ".join(cells) + " |"
+            cells[RISE], cells[multi] = cell, "1"
+            edits.append((row, "| " + " | ".join(cells) + " |"))
+        record = self.rewritten(TIMING, edits)
+        cited = [cell for cell, _last in twice.values()]
+        stated = [last for _cell, last in twice.values()]
+        self.assertEqual(q_values(record, gl.CLKQ_LOAD_PF, TT, RISE), stated)
+        self.assertEqual(q_values(record, gl.CLKQ_LOAD_PF, TT, FALL), TT_FALL)
+        out = self.gen(record)
+        tt = next(e for e in coverage(out)["shipped"] if e["corner_id"] == TT)
+        rise = next(t for t in tt["tables"] if t["table"] == "cell_rise")
+        self.assertEqual(
+            (rise["record"], rise["values"], rise["multi_crossing_arcs"]),
+            (cited, stated, [1, 1]),
+        )
+        self.assertIn(values(stated) + ";", (out / tt["file"]).read_text())
+        self.assertEqual(diagnostics(out, record, PULSE), [])
 
     def test_transition_tables_are_the_slowest_edge_of_the_transition_record(self):
         """`rise_transition` / `fall_transition` are the transition record's
@@ -2991,8 +3028,7 @@ class CheckerTest(GeneratedViews):
         self.assertTrue(traced(low)[0].startswith(f"{cid}: Q rise_transition writes {t['values'][0]}, but the conservative end of '{cell}' is "), traced(low))
         other = copy.deepcopy(self.entry)
         t = next(t for t in other["tables"] if t["table"] == "rise_transition")
-        delay = self.timing["clkq_c20"]["rows"][cid][cl.CLKQ_COLUMNS["cell_rise"]]
-        t["deck"][0], t["record"][0], t["values"][0] = "clkq_c20", delay, delay.split("..")[1]
+        t["deck"][0], t["record"][0], t["values"][0] = "clkq_c20", TT_C20_RISE, TT_RISE[0]
         self.assertEqual(traced(other), [f"{cid}: Q rise_transition requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF, got {t['deck']} at {t['index_2']}"])
         text = "| " + " | ".join(row) + " |"
         broken = self.rewritten(SLEW, [(text, text.replace("| 160/160 | 0 | 0 | 0 | PASS |", "| 157/160 | 3 | 0 | 0 | FAIL |"))], ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`"))
