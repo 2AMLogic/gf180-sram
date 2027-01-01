@@ -670,8 +670,28 @@ class LoadSweepTest(unittest.TestCase):
                 (0.2, 1.1, "high"),
             )
         ]
-        self.assertEqual(sweep.bounds(rows), ("-0.1", "0.2", "0.0", "0.05", 2))
+        self.assertEqual(sweep.bounds(iter(rows)), ("-0.1", "0.2", "0.0", "0.05", 2))
         self.assertEqual(sweep.bounds(rows[1:3]), (None, None, "0.0", "0.05", 2))
+
+    def test_equal_numeric_bounds_keep_their_spelling(self):
+        rows = [
+            sweep.Sample("tt", "arm", "0.1", 1.0, "high"),
+            sweep.Sample("tt", "arm", "0.10", -1.0, "low"),
+        ]
+        self.assertEqual(sweep.bounds(rows), ("0.10", "0.1", "0.10", "0.1", 0))
+
+    def test_bounds_reject_interleaved_decisions_or_signs(self):
+        for decisions, signs in (
+            (("high", "low"), (-1.0, 1.0)),
+            (("low", "high"), (1.0, -1.0)),
+        ):
+            with self.subTest(decisions=decisions, signs=signs):
+                rows = [
+                    sweep.Sample("tt", "arm", "0", signs[0], decisions[0]),
+                    sweep.Sample("tt", "arm", "1", signs[1], decisions[1]),
+                ]
+                with self.assertRaisesRegex(ValueError, "tt arm: multiple transitions"):
+                    sweep.bounds(iter(rows))
 
 
 if __name__ == "__main__":

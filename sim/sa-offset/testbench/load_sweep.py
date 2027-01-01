@@ -58,18 +58,31 @@ def bounds(rows):
     open. Interleaving signs or decisions cannot be summarized by one interval.
     """
 
-    def interval(lower, upper):
-        lo = next((r.imposed for r in reversed(rows) if lower(r)), None)
-        hi = next((r.imposed for r in rows if upper(r)), None)
+    first = None
+    last_low = first_high = None
+    balance_lo = balance_hi = None
+    unresolved = 0
+    for row in rows:
+        if first is None:
+            first = row
+        if row.decision == "low":
+            last_low = row.imposed
+        elif row.decision == "high" and first_high is None:
+            first_high = row.imposed
+        elif row.decision == "unresolved":
+            unresolved += 1
+
+        if row.differential < 0:
+            balance_lo = row.imposed
+        elif row.differential > 0 and balance_hi is None:
+            balance_hi = row.imposed
+
+    for lo, hi in ((last_low, first_high), (balance_lo, balance_hi)):
         if lo is not None and hi is not None and float(lo) > float(hi):
             raise ValueError(
-                f"{rows[0].corner} {rows[0].arm}: multiple transitions, inspect the samples"
+                f"{first.corner} {first.arm}: multiple transitions, inspect the samples"
             )
-        return lo, hi
-
-    resolved = interval(lambda r: r.decision == "low", lambda r: r.decision == "high")
-    analog = interval(lambda r: r.differential < 0, lambda r: r.differential > 0)
-    return (*resolved, *analog, sum(r.decision == "unresolved" for r in rows))
+    return last_low, first_high, balance_lo, balance_hi, unresolved
 
 
 def replace_card(deck, old, new):
@@ -396,7 +409,7 @@ def bounds_table(rows):
         )
     )
     for key, group in groupby(rows, key=lambda r: (r.corner, r.arm)):
-        writer.writerow((*key, *bounds(list(group))))
+        writer.writerow((*key, *bounds(group)))
     return buffer.getvalue()
 
 
