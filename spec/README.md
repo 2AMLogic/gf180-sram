@@ -13,8 +13,8 @@ a decision.
 | [`sram.md`](sram.md) | The ratified target covers a 256 × 32 SRAM with one read/write port, 27 PVT corners, deliverables and signoff | #2 |
 | [`bitcell-decision.md`](bitcell-decision.md) | Draw a custom 6T bitcell. The foundry supplies its bitcell only inside four fixed-size macros | #1 |
 | [`macro-interface-decision.md`](macro-interface-decision.md) | Pin widths and polarity, per-bit `WEN` masking, read latency, Liberty corner names and the cell name `sram_256x32` | #198, #847 |
-| [`periphery-architecture.md`](periphery-architecture.md) | 4:1 column mux, 64 × 128 physical array, decoder, sense amp, write driver, floorplan and pin placement. The wordline decision supersedes rows 1 and 4, the floorplan, the 4:1 consequences and the fallback list | #202 |
-| [`wordline-rc-decision.md`](wordline-rc-decision.md) | Drive each wordline from the centre as two 64-column halves. The header predates the operator's [ratification on PR #228](https://github.com/2AMLogic/gf180-sram/pull/228#issuecomment-6305444417) | #204 |
+| [`periphery-architecture.md`](periphery-architecture.md) | 4:1 column mux, 64 × 128 physical array, decoder, sense amp, write driver, floorplan and pin placement. The wordline decision moved the row decoder to the centre | #202 |
+| [`wordline-rc-decision.md`](wordline-rc-decision.md) | Drive each wordline from the centre as two 64-column halves | #204 |
 | [`write-pulse-width-decision.md`](write-pulse-width-decision.md) | Measure write margin with a fixed 2 ns pulse. There is no separate write timing target | #7 |
 | [`statistical-treatment-decision.md`](statistical-treatment-decision.md) | Read SNM, hold SNM and write margin require Monte Carlo evidence in addition to the 27 PVT corners | #20 |
 | [`target-yield-decision.md`](target-yield-decision.md) | No numeric yield target applies to read SNM, hold SNM or write margin | #90 |
