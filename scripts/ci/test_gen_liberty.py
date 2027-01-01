@@ -2112,8 +2112,11 @@ class GeneratorTest(Scratch):
                 )
                 self.assertNotIn("D carries both polarities", header)
                 self.assertEqual(report["sources"]["d_zero_record"], str(mutated.resolve()))
-                self.assertEqual(diagnostics(out, TIMING, PULSE, mutated), [])
-                self.assertEqual(fresh(out, TIMING, PULSE, d_zero=mutated), [])
+                selected = cl.select_records(
+                    out, cl.DeliveredFiles(), TIMING, PULSE, d_zero=mutated
+                )
+                cited = cl.select_records(out, cl.DeliveredFiles())
+                self.assertEqual(selected.records, cited.records)
                 self.assertEqual(
                     cli(cl, "--out-dir", out, "--fresh"),
                     (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH),
