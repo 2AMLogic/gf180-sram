@@ -135,69 +135,55 @@ wordline crossing. The pulse width is then unknown, but an independently
 measured wrong word or failed baseline write still yields FAIL. A KLT error
 or an unexplained missing crossing leaves the corner OPEN.
 
-**Before submitting the nominal grid**, check that the fleet's `sim` image
-runs a PyPI release of klt **0.10.17 or later**. Verify that a batch report
-for this fixture passes the section and closure checks above. The worker
-must capture `model_library_closure` and the client must preserve it on the
-producing job. The outer `environment.model_library_closure` can be null.
-For a single variant, inspect the rows that `check-klt` prints. Missing
-variants leave rows OPEN (exit 2 unless a measured row fails).
+**Collected**: [`records/20270101-060539-30e244e5.md`](records/20270101-060539-30e244e5.md)
+has all 54 rows (54 PASS, nominal devices). The smallest headroom is at least
+1.188 V, at `ss/2.970V/25C` on its 8 / 4 ns Liberty pair. Criterion 3 stays
+OPEN for device mismatch (next section). The
+[earlier record](records/20261230-091500-a6e0c751.md) used a fixture with a
+shared high-side resistor and an added far-cell load. `check-klt` rejects its
+reports against the current decks. Offline tests:
+`sim/lib/test_write_margin_delivered.py`.
+
+The grader needs a klt that reports each corner's process sections and model
+files: tag `v0.10.17` or later. The fleet's `sim` image had 0.10.9 on
+2027-01-01, and a `klt sim --backend batch` report from it
+[was refused](../../manifests/artifacts/write-pulse-20270101-041613-226b5583-probe.summary.md).
+The collection therefore ran `klt sim --backend local-parallel` inside
+`repo-script` batch jobs. [`fleet_nominal.sh`](fleet_nominal.sh) is the
+payload, and [`requirements-fleet.txt`](requirements-fleet.txt) pins the klt
+each job installs in its own venv. From a fleet worker, with this checkout's
+commit pushed:
 
 ```bash
 python3 sim/write-pulse/writemargin.py gen-klt
-PDK_ROOT=<pdk root> klt sim --batch-set sim/write-pulse/requests/wrmargin_*.json \
-  --backend batch --wait-for-capacity 600 -o <outdir> --format json
-python3 sim/write-pulse/writemargin.py check-klt <outdir>/*/report.json
+<2am>/infra/aws/repo-script-submit.py --source-dir . --issue 1006 \
+  --script sim/write-pulse/fleet_nominal.sh \
+  --requirements sim/write-pulse/requirements-fleet.txt \
+  --image-profile sim --needs tool:ngspice --needs pdk:gf180mcuD \
+  --shard "h06_l10" --shard "h06_l04" --shard "h08_l06 h08_l10" \
+  --shard "h04_l04 h04_l10 h08_l04 h10_l06" \
+  --output fleet-out --max-launch-attempts 2 --wait-for-capacity 600 --out <outdir>
+python3 sim/write-pulse/writemargin.py check-klt <outdir>/s*/files/fleet-out/*/report.json
 ```
 
-**Criterion 3 is OPEN, and the collection is blocked on the fleet's klt
-build.** The corrected fixture still needs its 54 nominal corner/clock
-results. Closure also requires Monte Carlo evidence for the far
-cell under the delivered drive, as described in
-[section 3 of the clock-pulse decision](../../spec/clock-pulse-bound-decision.md#3-the-wordline-pulse-at-the-minimum-high-width).
-The [historical record](records/20261230-091500-a6e0c751.md) reported 54 passes
-and 1.188 V from a fixture with a shared high-side resistor and an added
-far-cell load. `check-klt` rejects its reports against the current decks.
-Offline tests: `sim/lib/test_write_margin_delivered.py`.
-
-**[Batch probe, 2027-01-01](../../manifests/artifacts/write-pulse-20270101-041613-226b5583-probe.summary.md).**
-Both corners of `wrmargin_h04_l04` solved (`status: pass`, engine exit 0,
-322 s per unit). The other seven variants did not run. `check-klt`
-refused the report at the section comparison.
-
-```
-ERROR: tb_wrmargin_h04_l04.klt.spice: ff/3.300V/-40C: missing or mismatched
-       process_sections, request selects ['ff']
-```
-
-The worker reported `environment.remote.runner_klt_version` **0.10.9**.
-Both corners lacked `process_sections` and `process_section_lib_sha256`
-(`batch_process_sections_unconfirmed`). The job also reported
-`runner_model_library_closure_status: "unreported"`. These checks arrived
-with `76fb3dd6` (2026-12-30), after the historical run. The separate
-`batch_ngspice_init_unverified` warning concerns simulator acknowledgement.
-It can appear even when the worker records the pinned lines and matching
-digest required by the grader.
-
-The [`sim` image pin](https://github.com/2AMLogic/2am/blob/c4f72f1df03dc387db14d9a5a0f50998cd5ac88b/infra/aws/batch-image-pins.env#L39)
-was already **0.10.15**. Rebuilding at that pin would supply
-[both section fields](https://github.com/2AMLogic/klayout-tools/blob/v0.10.15/src/klayout_tools/sim_netlist_identity.py#L74-L88).
-Neither 0.10.15 nor tag `v0.10.16` reports the included model files.
-The [closure implementation](https://github.com/2AMLogic/klayout-tools/blob/v0.10.17/src/klayout_tools/sim_model_closure.py)
-first appeared in tag `v0.10.17`, which had yet to reach PyPI at probe time.
-
-Host policy keeps the grid on the fleet. Follow the
-[image rollout](https://github.com/2AMLogic/klayout-tools/issues/12319) and
-[worker evidence verification](https://github.com/2AMLogic/2am/issues/10621).
-The [proposed pre-dispatch check](https://github.com/2AMLogic/klayout-tools/issues/12406)
-would reject older workers before launch. Each producing job still has to
-report the expected `sm141064.spice` hash in `runner_model_library_closure`.
+A `local-parallel` report names no batch job. Store each shard's `run.json`
+with it: that file records the commit, image and instance, and a digest of the
+`fleet-out` tree the job produced. Once the `sim` image carries a capable klt,
+`klt sim --batch-set sim/write-pulse/requests/wrmargin_*.json --backend batch
+--wait-for-capacity 600` collects the same rows with the job ids in the
+reports. Follow the [image rollout](https://github.com/2AMLogic/klayout-tools/issues/12319)
+and [worker evidence verification](https://github.com/2AMLogic/2am/issues/10621).
 
 ## Device mismatch under the delivered drive
 
-**Collection status.** All 54 corrected nominal margin rows are OPEN. The
-mismatch campaign has yet to be submitted because its default plan and
-controls require verified nominal reports. The earlier
+**Collection status.** No draws have been collected. The
+[nominal rows](records/20270101-060539-30e244e5.md) identify the points the
+default plan selects: both clocks at `ss/2.970V/25C` (the limiting corner),
+`tt/3.300V/25C` and `ss/2.970V/125C`. `margin_mc.py stage --nominal` and
+`check_margin_mc.py` accept only `--backend batch` reports, each corner traced
+to its job, so they refuse the `local-parallel` nominal reports. The campaign
+needs a `sim` image with a capable klt and the nominal rows re-collected
+through it, or a reviewed extension of that check to `repo-script` jobs. The
 [54-row pulse record](records/20261230-050300-e6bbf31a.md) establishes
 readback and driver-input overlap at the two offered clocks.
 
