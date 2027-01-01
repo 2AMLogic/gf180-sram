@@ -97,23 +97,19 @@ for the same purpose.
 
 ## Item 3 (DRC clean): what this does and does not cover
 
-`klt drc --deck gf180mcu` is `klt`'s own curated Region-primitive deck (the
-`--engine curated` default) -- **not** a PDK-native KLayout `.lydrc`/`.drc`
-deck. `klt drc --engine klayout` (the PDK-native engine, issue #565 upstream)
-remains unavailable in the environment this issue ran in: there is no
-standalone `klayout` binary on `PATH`, and `--pdk gf180mcuD` resolves no
-native deck script for this PDK variant without an explicit `--deck-file`
-(same command layout/README.md flagged before this issue; still true today,
-verified by re-running it here). Issue #23's own acceptance criterion for
-item 3 asks specifically for the `klt drc --deck gf180mcu` report, which is
-what these files are -- but a caller reading "DRC clean" here should read it
-as "clean against `klt`'s curated deck," not "signed off against the
-foundry's own DRC-DSL rule deck." `drc-bitcell.json`'s and
-`drc-array.json`'s own `coverage.rules_skipped`/`deck_scope` fields enumerate
-exactly which rule families the curated deck does not model (implant
-spacing, density, antenna, latch-up, the DRM's `SramCore`-marker rules --
-see `layout/README.md` "What this does and does not prove" for the same
-list in prose).
+"DRC clean" in the `drc-*.json` reports here, the `drc-native-*.json` ones
+apart, means clean against `klt`'s own curated deck
+(`klt drc --deck gf180mcu`, the `--engine curated` default), not against the
+foundry's DRC deck. Each of those reports states what its run checked in its
+`coverage` block: `deck_scope` and `rules_skipped` in every report, and in the
+newer ones `unmodeled_rules`, which names the rules the curated deck does not
+model (744 in `drc-macro.json`, the DRM's `SramCore`-marker rules among them;
+`layout/README.md` "What this does and does not prove"). The runs against the
+PDK's own deck (`klt drc --engine klayout`) are the `drc-native-*.json`
+reports: the two column slices, their abutted composite and the assembled
+macro (next section). The bitcell and the 256 x 32 array were run against it
+by hand, with no committed report
+([`sram-rule-survey.md`](sram-rule-survey.md), "B.4").
 
 ## The macro against the PDK's native DRC deck (issue #849)
 

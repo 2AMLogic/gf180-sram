@@ -272,11 +272,9 @@ placement.
   279/279 nets, 79/79 pins; the only `mismatches[]` entries are the
   `topology.flattened` disclosure and the "no bjt on either side" note. Reports:
   `reports/{drc,extract,lvs}-row-path.json`.
-* **Not run: the PDK-native DRC deck.** This host has no `gf180mcuD`
-  `run_drc.py` (`~/.ciel/gf180mcuD/libs.tech/klayout/tech/drc` is absent), so
-  unlike the column path no native-deck result exists for the strip. The curated
-  deck models none of the implant rules, so implant and well spacing on this
-  strip is not checked by any deck run here.
+* The PDK-native DRC deck has not been run on the strip alone, but it has been
+  run on the macro that contains it, with no geometry violation
+  (`reports/drc-native-macro.json`; see "The macro").
 * Not claimed: physical fit with the array or the column bands, abutment or
   connectivity of the assembled floorplan, parasitics, timing, or any validation
   result. **The far-cell write-margin collection of `spec/wordline-rc-decision.md`
@@ -334,8 +332,9 @@ edge, and moving a pin is a one-line change in `SRAM_CTRL_PINS` / `COL_DECODE_PI
   "no bjt on either side" note. The extracted netlist carries 102 devices at
   `L = 0.6 um` (51 stages x 2). Reports: `reports/{drc,extract,lvs}-sram-ctrl.json`
   and `...-col-decode.json` (`reports/generate.sh --control`).
-* Not run: the PDK-native DRC deck (not installed on the generating host), so the
-  implant / well rules the curated deck does not model are unchecked here.
+* The PDK-native DRC deck has not been run on either block alone, but it has
+  been run on the macro that contains both, with no geometry violation
+  (`reports/drc-native-macro.json`; see "The macro").
 * **Not claimed:** timing, delay-chain calibration (the 35 / 6 / 6 / 4-stage
   chains are drawn to the netlist's device sizes only), wire RC, parasitics, or
   physical fit with the array, the bands or the row path. The blocks are
@@ -660,82 +659,32 @@ too -- see "Control block and column decoder" and "The macro".
 
 **Does not prove**:
 
-* **Sign-off DRC as a repeatable, committed check.** `klt`'s gf180mcu deck
-  (`klt drc --deck gf180mcu`, run and committed as evidence in
-  `layout/reports/` by issue #23) is explicitly a curated subset. It does
-  not model implant (`Nplus`/`Pplus`) rules, poly-to-COMP and
-  contact-to-poly spacing, density, antenna, latch-up, or the DRM's
-  `SramCore` (108/5) marker-scoped SRAM rules. The PDK's *own* native deck
-  **has** now been run against this cell (issue #103, `reports/sram-rule-
-  survey.md` "B.4": 547 rules, 21 violations found and fixed, now 0 on the
-  bitcell, the 3x3 abutment tile and the full 8,192-cell array) — so
-  "satisfied by construction"
-  is no longer the only claim. What is still missing is a *committed,
-  schema-carrying, CI-runnable* form of that run: it is a manual
-  `klayout -b -r` invocation because `klt drc --engine klayout` cannot
-  drive this PDK's deck ([klayout-tools#1302](https://github.com/2AMLogic/klayout-tools/issues/1302)),
-  so nothing in `layout/reports/` re-checks it automatically and a future
-  geometry change can silently regress it again. Issue #8's
-  [`layout/reports/sram-rule-survey.md`](reports/sram-rule-survey.md)
-  surveys exactly which rule families the `SramCore` marker relaxes (poly/
-  contact overlap and several Nwell/LVPWELL/COMP spacing rules -- **not**
-  implant, density, antenna, or latch-up, contrary to what this bullet's
-  wording might suggest), and runs both the curated deck and (directly,
-  bypassing a `klt` gap it found and filed --
-  [klayout-tools#1302](https://github.com/2AMLogic/klayout-tools/issues/1302))
-  the PDK's real native deck against the foundry's own hardened bitcell
-  macro for comparison. A standalone `klayout` binary is now present on
-  this host (unlike when this bullet was first written for issue #23), but
-  `klt drc --engine klayout` still cannot resolve or correctly drive
-  gf180mcu's native deck end-to-end -- see the survey's "B.2" for the full
-  chain of attempts and why.
-* **Electrical behaviour.** The ratified `sim/` PVT results (`sim/<experiment>/records/`)
-  still characterize the *schematic* only -- issue #23 produced one
-  real PEX-adjacent artifact (a parasitic-annotated bitcell extraction,
-  `sim/pex/`) but could not produce a per-corner schematic-vs-extracted
-  delta against the ratified testbenches themselves. Issue #95 closed
-  that for write/read access time (`klt pex`-native, `sim/pex/access-time/`)
-  and write margin (a by-hand extraction workflow, `sim/pex/write-margin/`)
-  as new, parallel evidence alongside (not replacing) the ratified
-  schematic records, and documented -- with evidence -- that no
-  PEX-compatible path exists for read/hold SNM given this layout's
-  monolithic (non-partitionable) bitcell geometry. See `sim/pex/README.md`
-  for the full per-measurement breakdown. `sim/pex/` was re-extracted
-  against the current (post-issue-#103) bitcell geometry by issue #106 —
-  `provenance.input.content_hash` now matches this committed GDS's
-  sha256, and no PASS/FAIL verdict moved from the pre-#103 records
-  (preserved, unedited, under `sim/pex/pre-issue-103/`); see
-  `sim/pex/README.md` "Freshness" for the full re-run record.
-* **The column path is a drawn, verified layout — not a characterised one.**
-  Geometry, DRC and netlist agreement are proven (see "The column path"); no
-  parasitic extraction, timing, or `sim/` result exists for it. Nothing here
-  shows the sense amp resolves the bit-line differential, that the write
-  driver wins against the bitcell, or that the 4:1 mux and flop timing meet
-  the cycle — those need `klt pex` of these cells against the ratified
-  testbenches, and the `io_slice` reference is compared *flattened* (the layout
-  is drawn flat per slice), so no per-subcircuit hierarchy is verified.
-* **A routed macro.** The control logic (`sram_ctrl`, `col_decode`, issue #246)
-  and the macro assembly (`macro/sram_256x32.gds`, issue #326) are now drawn, and
-  the row strip *is* placed against the array inside that macro, and the
-  macro is DRC-clean, pin-checked and -- since issue #247 -- LVS-matched to its
-  netlist (see "The macro" above), so its block-to-block connectivity is
-  verified; but nothing here is routed, and no LEF or Liberty view exists for
-  the macro itself. The LEF abstract
-  (`views/sram_256x32_array.lef`, issues #120/#182) is generated by the
-  released klt 0.6.0 and all 322 pins carry real drawn `PORT` geometry
-  (klayout-tools#1614 fixed; the wordlines reach Metal1 since issue #121), but
-  `klt place-and-route` has not been run against it, so it is not claimed
-  routable. No Liberty view exists yet either. See `views/README.md`'s
-  "Pin geometry" and "What this does and does not prove".
-* **Array-level LVS.** Achieved — see "Known tool gaps" #2. `klt extract`
-  itself stays flat-only (the layout side is always a single flat circuit),
-  but `klt lvs`'s `options.flatten_reference` (klayout-tools#1085, closed
-  2026-08-17) flattens the *hierarchical reference* netlist before comparing,
-  so the two sides pair up: `layout/reports/lvs-array.json` reports
-  `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins
-  matched. The remaining `mismatch_count: 1` entry is a `severity: warning`
-  `topology.flattened` disclosure of that flatten, not a real mismatch
-  (issue #108).
+* **Sign-off DRC.** `klt`'s gf180mcu deck is a curated subset:
+  `reports/drc-macro.json` checked 51 rules and lists 744 it does not model,
+  among them 38 of the PDK deck's 50 implant (`NP.*` / `PP.*`) categories and
+  its density, antenna and `SramCore` (108/5) marker rules. The PDK's own deck
+  has been run on the assembled macro (`reports/drc-native-macro.json`,
+  `reports/generate.sh --macro --native`): no geometry rule fires, and the 8
+  violations are die-level density minimums that the integrator closes
+  ([`spec/density-fill-decision.md`](../spec/density-fill-decision.md)).
+  Neither `verify.sh` nor CI re-runs the native deck, so re-mint that report
+  after a geometry change.
+* **Post-layout timing of the periphery or the whole macro.** Parasitic
+  extraction covers the bitcell (access time and write margin), the macro's
+  bit lines ([`sim/pex/README.md`](../sim/pex/README.md)) and one wordline row
+  ([`sim/wordline-rc/README.md`](../sim/wordline-rc/README.md)). The macro
+  simulations use the schematic netlist with a reduced array. With the
+  bit-line load taken from this layout, that netlist returns the expected
+  words at all 27 corners
+  ([record](../sim/macro-smoke/records/20261222-033529-7051582.md)). Read and
+  hold SNM have no post-layout path.
+* **Per-subcircuit hierarchy.** The periphery cells are drawn flat, so their
+  references are flattened before LVS.
+* **A routed macro in a chip, beyond one placement.** The macro has a LEF
+  abstract and 27 Liberty views ([`views/README.md`](../views/README.md)). One
+  instance has been placed and routed with no routing violations
+  ([`views/route/README.md`](../views/route/README.md)), which is one
+  placement at one corner.
 
 ## Area: measured against the foundry's own bitcell
 
@@ -942,7 +891,7 @@ Filed generically against `2AMLogic/klayout-tools` per `CLAUDE.md` (1–4 predat
 ```bash
 uv tool install git+https://github.com/2AMLogic/klayout-tools
 # or: pip install git+https://github.com/2AMLogic/klayout-tools
-klt --version   # 0.2.0 as of this writing
+klt --version
 ```
 
 `klt` runs fully headless via the pip `klayout` package's native `klayout.db`
@@ -1050,7 +999,7 @@ Expected results, as committed (2026-08-16):
 | `klt drc --deck gf180mcu` (full array) | `status: clean`, 0 violations (~66 s) |
 | `klt extract` (bitcell) | 6 devices (4 nfet + 2 pfet), 7 nets, W/L per `design/netlist/bitcell_6t.spice` |
 | `klt extract` (full 256 x 32 array; not run by `verify.sh`) | 49,152 devices, 16,706 nets, 322 pins, as recorded in [`reports/extract-array.json`](reports/extract-array.json) |
-| `klt lvs` (bitcell vs. rewritten reference) | `status: match`, 0 mismatches |
+| `klt lvs` (bitcell vs. `design/netlist/bitcell_6t.spice`) | `status: match`, 0 mismatches |
 | `periphery/column/generate.py` re-run | byte-identical to the committed three GDS files (also across `PYTHONHASHSEED`) |
 | `klt drc --deck gf180mcu` (precharge_slice, io_slice, column_band) | `status: clean`, 0 violations |
 | `klt drc --deck gf180mcu` (bands abutted to a 64 x 128 array, scratch) | `status: clean`, 0 violations (~1 min) |
@@ -1062,8 +1011,11 @@ Expected results, as committed (2026-08-16):
 
 ## Tool / PDK versions
 
-- `klt` 0.2.0 (KLayout module 0.30.10, reported by `klt lvs`'s
-  `environment.engine_version`)
+- `klt`: no single version. Each committed `klt` report records the build
+  that minted it in `provenance.klt_version`. The macro LVS runs the release
+  named in `layout/macro/klt-version` (`macro/lvs.sh`), and the pinned steps
+  of `layout/reports/generate.sh` run the release named in
+  `signoff/klt-version`. Everything else uses the `klt` on `PATH`.
 - `klayout` pip package, via `uv run --with klayout` (unpinned — see the
   note below)
 - Python 3.12+ for the generators (stdlib + `klayout` only)
@@ -1078,17 +1030,12 @@ Expected results, as committed (2026-08-16):
   confirmed byte-identical between `gf180mcuC` and `gf180mcuD` in that
   decision record) changed as a result of the re-pin.
 
-**Known gap, noted rather than fixed**: neither generator pins an exact
-`klayout` package version, so a future run could pick up a release with
-different default behaviour. The sibling `gf180-bandgap`'s
-`layout/bandgap_top/generate.py` has the same property; this repo follows that
-existing convention rather than diverging unilaterally. Pinning is a
-reasonable follow-up, not this issue's scope. `klt` itself is installed the
-same unpinned way (`uv tool install git+https://github.com/2AMLogic/klayout-tools`,
-"Install `klt`" below) — a real instance of this gap already surfaced as
-[gf180-sram#75](https://github.com/2AMLogic/gf180-sram/issues/75) (see "Known
-tool gaps" #1), where an upstream extractor behavior change landed between two
-installs without changing the reported `klt --version`.
+**Known gap, noted rather than fixed**: `verify.sh` pins neither `klayout`
+nor `klt`. It runs the generators under `uv run --with klayout` and its checks
+with the `klt` on `PATH`, so its result depends on the releases installed, as
+[gf180-sram#75](https://github.com/2AMLogic/gf180-sram/issues/75) showed
+("Known tool gaps" #1). The exception is step 12, the macro LVS, which
+`macro/lvs.sh` runs at the release in `macro/klt-version`.
 
 ## Freshness / staleness (per `design-evidence-tiers.md`)
 
