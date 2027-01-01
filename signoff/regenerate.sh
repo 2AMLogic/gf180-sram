@@ -32,7 +32,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 # 0. The grading venv (the pinned registry wheel, which also brings the
 #    `klayout` module the layout generators need). Created first because
-#    step 1b regenerates the array and macro GDS with it.
+#    step 1 takes the set digest from it and step 1b regenerates the array and
+#    macro GDS with it.
 python3 -m venv "$WORK/venv"
 "$WORK/venv/bin/pip" install --quiet "klayout-tools==$KLT_VERSION"
 
@@ -40,15 +41,16 @@ python3 -m venv "$WORK/venv"
 #    and 10 cite these wrappers; each pin is a pure derivation from the file
 #    or file set the wrapper names, so refreshing is mechanical). A wrapper
 #    names either one `source` file (item 8) or an anchored
-#    `provenance.input.paths` set (items 1, 9, 10), whose combined digest is
-#    klt's input_set_digest: sha256 over "<hex>  <path>\n" lines sorted
-#    bytewise by path. The block manifest picks the refreshed hash up in
-#    step 1c.
-python3 - <<'EOF'
-import hashlib
+#    `provenance.input.paths` set (items 1, 9, 10), whose combined digest
+#    comes from the pinned wheel's own input_set_digest, the function its
+#    grader checks the pin with. The block manifest picks the refreshed hash
+#    up in step 1c.
+"$WORK/venv/bin/python" - <<'EOF'
 import json
 import pathlib
 import sys
+
+from klayout_tools.signoff import input_set_digest
 
 sys.path.insert(0, "scripts")  # cwd is the repo root
 from check_artifact_manifests import sha256_of
@@ -68,14 +70,10 @@ for item, wrapper in wrappers.items():
     if "paths" in input_block:
         for member in input_block["paths"]:
             member["content_hash"] = f"sha256:{sha256_of(pathlib.Path(member['path']))}"
-        lines = "".join(
-            f"{m['content_hash'].removeprefix('sha256:')}  {m['path']}\n"
-            for m in sorted(input_block["paths"], key=lambda m: m["path"].encode())
-        )
-        digest = hashlib.sha256(lines.encode()).hexdigest()
+        digest = input_set_digest((m["path"], m["content_hash"]) for m in input_block["paths"])
     else:
-        digest = sha256_of(pathlib.Path(doc["source"]))
-    input_block["content_hash"] = f"sha256:{digest}"
+        digest = f"sha256:{sha256_of(pathlib.Path(doc['source']))}"
+    input_block["content_hash"] = digest
     path.write_text(json.dumps(doc, indent=2) + "\n")
 EOF
 
