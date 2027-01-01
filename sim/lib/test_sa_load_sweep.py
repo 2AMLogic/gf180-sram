@@ -465,6 +465,36 @@ class LoadSweepTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "already exists"):
                 sweep.collect(root / "stage", root / "out", kept)
 
+    def test_collect_keeps_each_corner_in_its_own_log(self):
+        def files(folder):
+            return sorted(
+                p.relative_to(folder) for p in folder.rglob("*") if p.is_file()
+            )
+
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            fabricate_run(NINE, root / "stage", root / "out")
+            kept = root / "kept"
+            sweep.collect(root / "stage", root / "out", kept)
+            # The two shared files, then a report and nine logs per arm.
+            self.assertEqual(files(kept), files(NINE))
+            self.assertEqual(len(files(kept)), 2 + len(sweep.ARMS) * (1 + 9))
+            for rel in files(NINE):
+                with self.subTest(file=rel.as_posix()):
+                    expected = (NINE / rel).read_text()
+                    if rel.suffix == ".log":
+                        rows = log_rows(NINE, rel.parent.name, rel.stem)
+                        self.assertEqual(len(rows), 43)
+                        self.assertEqual({row["corner"] for row in rows}, {rel.stem})
+                        # The fabricated run executes each canonical include,
+                        # so only that hash differs from the retained record.
+                        for row in rows:
+                            canonical = row["canonical_corner_inc_sha256"]
+                            self.assertNotEqual(row["corner_inc_sha256"], canonical)
+                            row["corner_inc_sha256"] = canonical
+                        expected = "".join(json.dumps(row) + "\n" for row in rows)
+                    self.assertEqual((kept / rel).read_text(), expected)
+
     def test_collect_refuses_a_pin_matching_only_the_expanded_include(self):
         with TemporaryDirectory() as scratch:
             root = Path(scratch)

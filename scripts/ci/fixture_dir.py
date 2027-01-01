@@ -86,6 +86,11 @@ class StubToolCase(unittest.TestCase):
 
         self.log = self.tree.parent / "calls.log"
         self.log.write_text("")
+        # Checked before any stub runs: a ":" in the directory splits its PATH entry.
+        path = self.env()["PATH"]
+        for name in names:
+            self.assertEqual(shutil.which(name, path=path), str(self.bin / name),
+                             f"a PATH lookup of {name} does not reach its stub")
         # Some stubs reject "probe" after logging it. The log proves which tool ran.
         subprocess.run([str(self.bin / "klt"), "probe"], env=self.env(), capture_output=True,
                        check=False)
@@ -113,6 +118,12 @@ class StubToolCase(unittest.TestCase):
 
     def calls(self):
         return [rec for rec in self.records() if "tool" in rec]
+
+    def assert_no_scratch_path(self, text, msg):
+        """``text`` holds neither the tree's path as created nor its physical
+        path; the two differ when TMPDIR is a symlink."""
+        for tree in {self.tree, self.tree.resolve()}:
+            self.assertNotIn(str(tree), text, msg)
 
     def under_sim(self):
         return sorted(p.relative_to(self.tree).as_posix()

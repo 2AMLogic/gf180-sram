@@ -657,17 +657,6 @@ TIMED_FIRST = 4  # clkq: the first read whose Q transition is timed (cycle 4)
 _NS = 1e-9
 
 
-def deck_of(report) -> tuple[str, dict]:
-    """(deck name, the report) from a report; the report dict if it was a
-    path. Names the deck without constructing it: `merged` builds one Deck
-    per deck name, however many reports name it."""
-    rep = report if isinstance(report, dict) else json.loads(Path(report).read_text())
-    m = re.search(r"tb_macro_timing_(\w+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
-    if not m:
-        raise ValueError(f"report is not a macro-timing deck: {rep.get('netlist')}")
-    return m.group(1), rep
-
-
 def _crossing_series(measurement) -> tuple[list[float], list[str], bool]:
     """Return the report's own crossing times and edges, parallel and not to
     be modified, and whether KLT returned the full series."""
@@ -1060,6 +1049,35 @@ def not_collected(corner) -> str:
     return f"not collected ({codes})" if codes else "not collected"
 
 
+def _merge_report(path, decks: dict, ids_by_key: dict) -> None:
+    """Keep the decoded report and its corner index local to this call so
+    unselected rows can be released before the next decode."""
+    rep = path if isinstance(path, dict) else json.loads(Path(path).read_text())
+    m = re.search(r"tb_macro_timing_(\w+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
+    if not m:
+        raise ValueError(f"report is not a macro-timing deck: {rep.get('netlist')}")
+    name = m.group(1)
+    report_identity = (rep.get("environment") or {}).get("netlist_identity")
+    if name not in decks:
+        decks[name] = (DECKS[name](), report_identity, [], {})
+    _, first_identity, srcs, picked = decks[name]
+    if report_identity != first_identity:
+        raise ValueError(
+            f"{path} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
+            f"({report_identity} vs {first_identity}): they measured different circuits and cannot merge"
+        )
+    srcs.append(str(path))
+    index = index_corners(rep["corners"])
+    for key, cid in ids_by_key.items():
+        rows = index.get(key)
+        if not rows:
+            continue
+        prev = picked.get(cid)
+        # Keep the latest attempt until a report supplies a value.
+        if prev is None or not ran(prev[1]):
+            picked[cid] = (len(srcs) - 1, _selected_corner(rows))
+
+
 def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     """The decks of `paths` in first-seen order as `{name: (dk, ident,
     srcs, picked)}`: the deck, the netlist identity its first report
@@ -1083,26 +1101,7 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     decks: dict[str, tuple[Deck, str | None, list[str], dict]] = {}
     ids_by_key = matrix_key_ids()
     for path in paths:
-        name, rep = deck_of(path)
-        report_identity = (rep.get("environment") or {}).get("netlist_identity")
-        if name not in decks:
-            decks[name] = (DECKS[name](), report_identity, [], {})
-        _, first_identity, srcs, picked = decks[name]
-        if report_identity != first_identity:
-            raise ValueError(
-                f"{path} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
-                f"({report_identity} vs {first_identity}): they measured different circuits and cannot merge"
-            )
-        srcs.append(str(path))
-        index = index_corners(rep["corners"])
-        for key, cid in ids_by_key.items():
-            rows = index.get(key)
-            if not rows:
-                continue
-            prev = picked.get(cid)
-            # Keep the latest attempt until a report supplies a value.
-            if prev is None or not ran(prev[1]):
-                picked[cid] = (len(srcs) - 1, _selected_corner(rows))
+        _merge_report(path, decks, ids_by_key)
     return decks
 
 
