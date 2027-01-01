@@ -71,14 +71,12 @@ same pairs fail there is not known.
 
 ## Grading
 
-`check-klt <report>...` grades each report per corner with the shared OPS
-walker (`klt_bench.ops_words` rolled up by `grade_ops_words`, the
-`sim/min-clock-pulse` rule, over the one probe index per corner that the
-`wl_en` widths are also read from): a bit
-is defined within 20 % of a rail, a corner passes only if every sampled word
-matches and no bit is undefined, and a corner `klt sim` did not measure is
-OPEN, never FAIL. On a pair variant the wordline pulse is graded too: a
-`wl_en` width under 2 ns is FAIL, and a passing corner missing a width is OPEN.
+`check-klt <report>...` grades each corner with `klt_bench.grade_ops_corner`,
+the same grader as `sim/min-clock-pulse`. It uses the same probe index for
+the Q words and the `wl_en` widths. A bit is defined within 20 % of a rail.
+A corner passes only if every sampled word matches and no bit is undefined.
+A corner `klt sim` did not measure is OPEN. On a pair variant, a `wl_en`
+width under 2 ns is FAIL, and a passing corner missing a width is OPEN.
 `idle` is graded against its own ops table. A report that
 repeats a `corner_id` is refused (exit 1, no RESULT line), as in `pulse.py`.
 A report's load is its deck's `_blload` suffix, and RESULT lines name the

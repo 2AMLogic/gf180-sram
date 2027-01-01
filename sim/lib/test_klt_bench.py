@@ -476,9 +476,8 @@ class GradeOpsCornerTest(unittest.TestCase):
         self.assertEqual(self.verdict(probes), {"status": "PASS", "words_bad": 0, "unmeasured_bits": 0, "undefined_bits": 0})
 
     def test_is_one_reconstruction_rolled_up_by_grade_ops_words(self):
-        """The `(corner, ops)` entry point the pulse and timing graders call
-        is `ops_words` once, then the shared rollup (#890): never a second
-        walk of the corner's probes for the verdict."""
+        """The streaming verdict decodes each sampled word once and agrees
+        with a rollup of the diagnostic rows."""
         cases = [
             ("pass", both_words()),
             ("fail", rail_probes(1, WORDS[0]) + rail_probes(2, WORDS[1] ^ 1)),
@@ -491,6 +490,17 @@ class GradeOpsCornerTest(unittest.TestCase):
                     v = klt_bench.grade_ops_corner(corner(probes), OPS)
                 self.assertEqual(decode.call_count, len(WORDS))
                 self.assertEqual(v, klt_bench.grade_ops_words(klt_bench.ops_words(corner(probes), OPS)))
+
+    def test_rollup_decodes_rows_on_demand_from_supplied_index(self):
+        rollup = klt_bench.grade_ops_words
+        with patch.object(klt_bench, "_decode_word", wraps=klt_bench._decode_word) as decode:
+            def consume(rows):
+                decode.assert_not_called()
+                return rollup(rows)
+
+            with patch.object(klt_bench, "grade_ops_words", side_effect=consume):
+                verdict = klt_bench.grade_ops_corner(corner(both_words()), OPS, vals={})
+        self.assertEqual(verdict, {"status": "OPEN", "words_bad": 0, "unmeasured_bits": 64, "undefined_bits": 0})
 
 
 class OpsWordsTest(unittest.TestCase):
