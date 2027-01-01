@@ -176,22 +176,18 @@ and [worker evidence verification](https://github.com/2AMLogic/2am/issues/10621)
 
 ## Device mismatch under the delivered drive
 
-**Collection status: partial. Two of six populations are complete and two
-are partly measured.**
+**Collection status: partial. No measured write fails, and planned draws are
+not yet measured.**
 [`records/20270101-103346-8504e8a7.md`](records/20270101-103346-8504e8a7.md) reduces
-the whole campaign. It includes the first collection,
-[`records/20270101-075146-157f4f2f.md`](records/20270101-075146-157f4f2f.md), which has both
-offered clocks at `ss/2.970V/25C`, the corner with the lowest nominal
-headroom. Every measured mismatch draw is written: 200 of 200 at the 8 / 4 ns
-Liberty pair and 200 of 200 at 8 / 10 ns, with at least 1.114 V of
-headroom. The mismatch-off controls reproduce the
+the whole campaign so far. It includes the first collection,
+[`records/20270101-075146-157f4f2f.md`](records/20270101-075146-157f4f2f.md).
+The counts for each corner and clock are kept in one place: the table in
+[section 3 of the clock-bound decision](../../spec/clock-pulse-bound-decision.md#3-the-wordline-pulse-at-the-minimum-high-width).
+Wherever controls are measured, the mismatch-off controls reproduce the
 [nominal rows](records/20270101-060539-30e244e5.md) and every disabled-write
-control fails to write. At `ss/2.970V/125C` the sample is partial:
-56 of the 200 requested draws are measured at the 10 / 6 ns Liberty pair and
-104 of 200 at 8 / 10 ns. All of them are written, with at least 1.262 V.
-The rest of those two populations and both populations at `tt/3.300V/25C`
-have no draws. They use the same stage and seed, so a later
-collection adds their blocks and reduces them together with the stored ones.
+control fails to write. The draws not yet measured use the same stage and
+seed, so a later collection adds their blocks and reduces them together with
+the stored ones.
 The [54-row pulse record](records/20261230-050300-e6bbf31a.md) establishes
 readback and driver-input overlap at the two offered clocks.
 
