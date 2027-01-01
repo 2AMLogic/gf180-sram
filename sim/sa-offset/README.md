@@ -15,7 +15,7 @@ nothing here adds one.
 | `mc/records/<record-id>.md` | append-only record: per-corner fitted offset mean and sigma with intervals, the controls, the bench conditions and the limits |
 | `mc/samples/<record-id>*.json` | the `klt yield-threshold` records documents: every draw as `(stimulus, outcome)` |
 | `mc/yield-reports/<record-id>*.{json,txt}` | `klt yield-threshold` on each, verbatim |
-| `mc/raw-logs/<record-id>/` | one line per draw: level, sample index, seed, outcome |
+| `mc/raw-logs/<record-id>/` | the 2026-12-21 campaign only: one line per draw with its level, sample index, seed and outcome. A later campaign stores its reduction instead (see "Running a campaign") |
 | `testbench/load_sweep.py` | four mismatch-off arms comparing the Q-flop load with and without the selected bit line: `build`, `read`, `collect` and `replay` |
 | `records/` | deterministic load-sweep measurements and replay commands |
 | `corners/<record-id>/` | per-level samples, klt reports, executed input hashes and per-corner logs of ngspice result lines for each arm (and the first record's pilot) |
@@ -132,7 +132,15 @@ python3 sim/lib/threshold_campaign.py merge <receipt>/ff.json <receipt>/tt.json 
   --json-out <receipt>/reduced.json
 python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json \
   [--supersedes "<record-id> (<reason>)"]
+# store the run under the name the record gives, sa-offset-mc. reduced.json
+# has every draw's seed, and the reason for each excluded draw:
+cp <receipt>/reduced.json <scratch>/*/*.request.json <out>/
+python3 scripts/store_artifacts.py sa-offset-mc <record-id> <out> \
+  --skip-committed --note "what the run was"
 ```
+
+Commit the manifest and summary that the last command writes with the record
+([`manifests/README.md`](../../manifests/README.md)).
 
 `build` stages one deck per (corner, kind, level, draw) with the level in the
 unit's `corner.inc` and seeds from `run_mc_campaign.derive_seed`; `reduce`

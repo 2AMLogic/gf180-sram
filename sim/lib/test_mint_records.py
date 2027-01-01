@@ -12,10 +12,10 @@ evidence: nothing here ran ngspice.
 
 Covered:
   * mc minting rebuilds the sample-set document from the reducer's
-    measurements, writes per-draw raw logs (seed + value, or the OPEN
-    reason), summary.json, and renders the record from the `klt yield`
-    report a stub `klt` emits (KLT/--klt injectable, so CI needs no real
-    klt and no PDK: pdk_identity is stubbed too);
+    measurements and renders the record from the `klt yield` report a stub
+    `klt` emits (KLT/--klt injectable, so CI needs no real klt and no PDK:
+    pdk_identity is stubbed too). It writes nothing under `mc/raw-logs/`,
+    which git ignores: the record names the stored run's manifest instead;
   * the minter's measurement default is the adapter's key table: a grading
     without a `key` mints every claimed family's artifacts under its
     `deck_adapter.MC_KEYS` default (#710);
@@ -143,7 +143,7 @@ def install_stub_klt(tmp: Path, measurement_name: str = "stub_v@tt_25c_3.30v",
 
 def test_mc_mint(tmp: Path) -> None:
     family = "read-snm"
-    cid = "tt_25c_3.30v"
+    rid = "20270101-000001-abc0001"
     tb = tmp / "repo3" / "sim" / family / "testbench" / deck_adapter.FAMILIES[family][1]
     tb.parent.mkdir(parents=True)
     tb.write_text("* stub\n")
@@ -156,7 +156,7 @@ def test_mc_mint(tmp: Path) -> None:
         record = mint_records.mint_mc(
             family, request_path, reduced_path,
             supersedes="20260921-124232-cf5e975 (unpinned environment, #272 re-qualification)",
-            record_id="20270101-000001-abc0001", repo_root=tmp / "repo3",
+            record_id=rid, repo_root=tmp / "repo3",
             now=mint_records.datetime(2027, 1, 1, tzinfo=mint_records.timezone.utc),
             klt_bin=str(shim),
         )
@@ -165,7 +165,7 @@ def test_mc_mint(tmp: Path) -> None:
         os.environ.pop("KLT", None)
 
     mc = tmp / "repo3" / "sim" / family / "mc"
-    sample_doc = json.loads((mc / "samples" / "20270101-000001-abc0001.json").read_text())
+    sample_doc = json.loads((mc / "samples" / f"{rid}.json").read_text())
     check("sample doc keeps the reducer's measurements verbatim",
           sample_doc["measurements"] == json.loads(reduced_path.read_text())["measurements"])
     prov = sample_doc["provenance"]
@@ -174,18 +174,20 @@ def test_mc_mint(tmp: Path) -> None:
     check("sample doc discloses the pinned engine environment",
           "environment-pin-decision" in prov["engine_environment"])
 
-    raw = (mc / "raw-logs" / "20270101-000001-abc0001" / f"{cid}.log").read_text()
-    check("raw log records the seed and value of every draw",
-          "sample 0 seed=s1: RESULT: stub_v = 0.25" in raw)
-    check("raw log records the OPEN reason, not a coerced value",
-          "sample 1 seed=s2: OPEN -- RESULT-ERROR: not bistable" in raw)
-    summary = json.loads((mc / "raw-logs" / "20270101-000001-abc0001" / "summary.json").read_text())
-    check("summary tallies errored draws per corner",
-          summary["corners"][0]["mm_n_ok"] == 1 and summary["corners"][0]["mm_n_errored"] == 1)
-    check("determinism control collapses to a distinct-value list",
-          summary["corners"][0]["det_distinct_values"] == [0.249999])
+    minted = sorted(str(p.relative_to(mc)) for p in mc.rglob("*") if p.is_file())
+    check("the mint writes the sample set, both yield reports and the record, and no raw logs",
+          minted == [f"records/{rid}.md", f"samples/{rid}.json",
+                     f"yield-reports/{rid}.json", f"yield-reports/{rid}.txt"]
+          and not (mc / "raw-logs").exists(), str(minted))
 
     text = record.read_text()
+    check("record links nothing under the git-ignored raw-logs tree", "raw-logs" not in text)
+    check("record names the stored run's manifest for the per-draw seeds and error reasons",
+          f"`manifests/artifacts/{family}-mc-{rid}.manifest.json`" in text)
+    targets = re.findall(r"\]\(([^)]+)\)", text)
+    check("every link in the record resolves to a file the mint wrote",
+          len(targets) == 3 and all((record.parent / target).is_file() for target in targets),
+          str(targets))
     check("record carries the yield table row from the report",
           "| `tt_25c_3.30v` | 1 | 1 | 0.25 | 0.02 | 0.98 | 4 | 12 | sufficient | detected |" in text)
     check("record determinism-control row",
@@ -230,10 +232,8 @@ def test_mc_default_record_id(tmp: Path) -> None:
     check("default ID uses the supplied UTC time and Git SHA", record.stem == rid, record.stem)
     mc = tmp / "sim" / "read-snm" / "mc"
     sample = json.loads((mc / "samples" / f"{record.stem}.json").read_text())["provenance"]
-    summary = json.loads((mc / "raw-logs" / record.stem / "summary.json").read_text())
-    check("sample and summary record the default ID", sample["record_id"] == summary["record_id"] == rid)
-    check("sample and summary record the ID's SHA", sample["git_sha"] == summary["git_sha"] == "aaaaaaa")
-    check("summary records the ID's UTC time", summary["timestamp"] == "2027-01-01T00:00:00Z")
+    check("sample records the default ID", sample["record_id"] == rid)
+    check("sample records the ID's SHA", sample["git_sha"] == "aaaaaaa")
     text = record.read_text()
     check("Markdown records the default ID, SHA and UTC time",
           f"**Record ID**: `{rid}`" in text and "**git**: `aaaaaaa`" in text
@@ -268,12 +268,6 @@ def test_mc_determinism_control(tmp: Path) -> None:
             repo = tmp / case
             record = mint_records.mint_mc(family, request, reduced, supersedes="",
                                           record_id=rid, repo_root=repo, klt_bin=str(shim))
-            summary = json.loads((repo / "sim" / family / "mc" / "raw-logs" / rid
-                                  / "summary.json").read_text())["corners"][0]
-            got = [summary[k] for k in
-                   ("det_n_ok", "det_n_errored", "det_distinct_values", "det_pinned")]
-            want = [n_ok, n_errored, distinct, len(distinct) <= 1]
-            check(f"{case} control summary", got == want, str(got))
             row = (f"| `{cid}` | {n_ok} | {n_errored} | "
                    f"{', '.join(map(repr, distinct))}")
             line = [ln for ln in record.read_text().splitlines() if ln.startswith(row)
@@ -370,8 +364,8 @@ def test_mc_default_key(tmp: Path) -> None:
     """The minter's measurement default is the adapter's key table
     (deck_adapter.MC_KEYS), never a mode lookup (#710): a grading that
     carries no `key` mints every artifact of every claimed family under
-    that family's adapter default -- the sample-set provenance, the
-    per-draw raw logs, summary.json and the record's yield rows."""
+    that family's adapter default -- the sample-set provenance and the
+    record's yield and determinism-control rows."""
     saved = mint_records.pdk_identity
     mint_records.pdk_identity = lambda: dict(STUB_PDK)
     try:
@@ -394,14 +388,14 @@ def test_mc_default_key(tmp: Path) -> None:
             prov = json.loads((mc / "samples" / f"{rid}.json").read_text())["provenance"]
             check(f"{family} sample doc provenance key is the adapter default", prov["key"] == default_key,
                   prov["key"])
-            raw = (mc / "raw-logs" / rid / f"{cid}.log").read_text()
-            check(f"{family} raw log names the adapter default key",
-                  f"sample 0 seed=s1: RESULT: {default_key} = 0.25" in raw, raw[:200])
-            summary = json.loads((mc / "raw-logs" / rid / "summary.json").read_text())
-            check(f"{family} summary key is the adapter default", summary["key"] == default_key, summary["key"])
+            text = record.read_text()
             check(f"{family} record yield row is keyed by the adapter default",
                   f"| `{cid}` | 1 | 1 | 0.25 | 0.02 | 0.98 | 4 | 12 | sufficient | detected |"
-                  in record.read_text())
+                  in text)
+            # The stub grading names its draws by the default key alone, so a
+            # tally under any other key would count every draw as errored.
+            check(f"{family} record control row tallies draws under the adapter default",
+                  f"| `{cid}` | 1 | 0 | 0.249999 | PINNED |" in text)
     finally:
         mint_records.pdk_identity = saved
 
@@ -411,8 +405,8 @@ def test_mc_output_dir_follows_adapter(tmp: Path) -> None:
     `deck_adapter.FAMILIES` declares for the family (#806) -- the table
     `mc-build` stages the testbench from, never a second copy of the
     directory name. A moved directory moves the artifacts with it; the
-    summary keeps the bare experiment name and the Reproduce block's
-    `mc-build` command keeps the family key."""
+    record keeps the bare experiment name, and its Reproduce block's
+    `mc-build` command and its manifest name keep the family key."""
     family = "read-snm"
     cid = "tt_25c_3.30v"
     moved = "sim/moved-snm"
@@ -436,14 +430,12 @@ def test_mc_output_dir_follows_adapter(tmp: Path) -> None:
               record == mc / "records" / f"{rid}.md", str(record))
         check("sample doc lands under the adapter's experiment path",
               (mc / "samples" / f"{rid}.json").is_file())
-        check("raw logs land under the adapter's experiment path",
-              (mc / "raw-logs" / rid / f"{cid}.log").is_file())
+        check("yield reports land under the adapter's experiment path",
+              all((mc / "yield-reports" / f"{rid}.{ext}").is_file() for ext in ("json", "txt")))
         check("nothing is minted under the family key", not (repo / "sim" / family).exists())
-        summary = json.loads((mc / "raw-logs" / rid / "summary.json").read_text())
-        check("summary keeps the bare experiment name", summary["experiment"] == "moved-snm",
-              summary["experiment"])
-        check("summary keeps the family key", summary["family"] == family, summary["family"])
         text = record.read_text()
+        check("manifest name keeps the family key",
+              f"`manifests/artifacts/{family}-mc-{rid}.manifest.json`" in text)
         check("Reproduce mc-build names the family key",
               f"deck_adapter.py mc-build {family} \\" in text)
         check("deterministic-records link names the bare experiment name",
@@ -531,7 +523,7 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
     try:
         mint("20270101-000001-abc0001")
         before = snapshot()
-        check("first mint wrote artifacts", len(before) >= 5, str(len(before)))
+        check("first mint wrote artifacts", len(before) == 4, str(sorted(before)))
 
         # Same request shape, different measurement (0.25 -> 0.50).
         red = json.loads(reduced_path.read_text())
@@ -549,7 +541,8 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
         check("reused ID leaves every byte of the first mint intact",
               snapshot() == before)
 
-        # Each artifact alone occupies its ID, even an empty raw-log directory.
+        # Each artifact alone occupies its ID, even an empty raw-log directory
+        # of the kind campaigns up to 2026-12-22 wrote.
         mc = repo / "sim" / family / "mc"
         cases = (
             ("samples", ".json"),
@@ -564,7 +557,7 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
             if suffix:
                 partial.write_bytes(b"existing evidence\n")
             else:
-                partial.mkdir()
+                partial.mkdir(parents=True)
             before = snapshot()
             with patch.object(mint_records, "run_klt_yield", wraps=mint_records.run_klt_yield) as probe:
                 try:
@@ -581,6 +574,29 @@ def test_mc_reused_id_preserves_evidence(tmp: Path) -> None:
         mint("20270101-000007-abc0001")
         check("fresh ID still succeeds",
               (mc / "records" / "20270101-000007-abc0001.md").exists())
+
+        # Another writer takes the ID after this mint's collision check: the
+        # samples file is created exclusively, so the mint stops there and
+        # the other writer's bytes stand.
+        rid = "20270101-000008-abc0001"
+        taken = mc / "samples" / f"{rid}.json"
+        render = mint_records.render_mc_record
+
+        def render_while_another_writer_lands(*args, **kwargs):
+            taken.write_bytes(b"another writer's evidence\n")
+            return render(*args, **kwargs)
+
+        before = snapshot()
+        with patch.object(mint_records, "render_mc_record", render_while_another_writer_lands):
+            try:
+                mint(rid)
+            except SystemExit as exc:
+                check("lost race names the samples file",
+                      f"record already exists: {taken} --" in str(exc), str(exc))
+            else:
+                check("lost race refuses", False, "minted")
+        check("lost race leaves the other writer's file and adds nothing else",
+              snapshot() == {**before, str(taken.relative_to(repo)): b"another writer's evidence\n"})
     finally:
         mint_records.pdk_identity = saved
 

@@ -142,7 +142,6 @@ def _mint(exp, reduced, klt, record_id="r", **kw):
         reduced,
         "sim/sa-offset",
         mc / "yield-reports",
-        mc / "raw-logs" / record_id,
         mc / "records",
         mc / "samples",
         record_id=record_id,
@@ -160,8 +159,8 @@ def _mint_canned(td, reduced, reports, record_id="r"):
         return reports[kind], f"text report for {stem}"
 
     with patch.object(mt, "run_yield_threshold", canned):
-        _rid, summary = _mint(exp, reduced, _stub_klt(td), record_id)
-    return (exp / "mc" / "records" / f"{record_id}.md").read_text(), summary
+        _mint(exp, reduced, _stub_klt(td), record_id)
+    return (exp / "mc" / "records" / f"{record_id}.md").read_text()
 
 
 def test_helpers():
@@ -204,13 +203,13 @@ def test_helpers():
 
 def test_mint():
     with tempfile.TemporaryDirectory() as td:
-        reduced, request = _reduced_and_request(td)
+        reduced, _request = _reduced_and_request(td)
         check("reduction recorded", reduced["overall"] == "recorded")
         klt = _stub_klt(td)
         os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
         Path(os.environ["KLT_CALLS"]).write_text("")
         exp = Path(td).resolve() / "sim" / "sa-offset"
-        rid, _summary = _mint(
+        rid = _mint(
             exp,
             reduced,
             klt,
@@ -222,18 +221,19 @@ def test_mint():
         )
         check("mint returns id", rid == "20261221-000000-abc1234")
         mc = exp / "mc"
-        for name in (
-            "samples/20261221-000000-abc1234.json",
-            "samples/20261221-000000-abc1234.negative-control.json",
-            "samples/20261221-000000-abc1234.determinism-control.json",
-            "yield-reports/20261221-000000-abc1234.json",
-            "yield-reports/20261221-000000-abc1234.negative-control.txt",
-            "yield-reports/20261221-000000-abc1234.determinism-control.txt",
-            "raw-logs/20261221-000000-abc1234/tt_25c_3.30v.log",
-            "raw-logs/20261221-000000-abc1234/summary.json",
-            "records/20261221-000000-abc1234.md",
-        ):
-            check(f"minted {name}", (mc / name).is_file())
+        stems = [rid + suffix for _kind, suffix in mt.KIND_DOCS]
+        minted = sorted(str(p.relative_to(mc)) for p in mc.rglob("*") if p.is_file())
+        check(
+            "mint writes the records documents, their reports and the record, and no raw logs",
+            minted
+            == sorted(
+                [f"samples/{s}.json" for s in stems]
+                + [f"yield-reports/{s}.{ext}" for s in stems for ext in ("json", "txt")]
+                + [f"records/{rid}.md"]
+            )
+            and not (mc / "raw-logs").exists(),
+            str(minted),
+        )
         doc = json.loads((mc / "samples/20261221-000000-abc1234.json").read_text())
         check(
             "samples doc is the records document",
@@ -267,8 +267,24 @@ def test_mint():
             "text report for ../samples/20261221-000000-abc1234.negative-control.json",
             "text report for ../samples/20261221-000000-abc1234.determinism-control.json",
             "corners below 0.01 are examined below.",
+            "2 of 9 planned corner points collected",
+            "| `ff_25c_3.30v` | not collected | - | - | - | - | - | - | - | - |",
+            "- **PDK**: `gf180mcuD`, open_pdks revision unverified (executed model path;",
+            "- **Seed**: `20261221` (base).",
+            "at 2 levels (0.2, 0.35 V)",
+            "- **`klt yield-threshold` status**: mismatch `no limits declared, ok at 2/2 corners`,",
+            "`manifests/artifacts/sa-offset-mc-20261221-000000-abc1234.manifest.json`",
         ):
             check(f"record has {needle!r}", needle in record)
+        check("record links nothing under the git-ignored raw-logs tree", "raw-logs" not in record)
+        targets = re.findall(r"\]\(([^)]+)\)", record)
+        check(
+            "every link in the record but its README's resolves to a file the mint wrote",
+            targets.count("../../README.md") == 1
+            and len(targets) == 10
+            and all((mc / "records" / t).is_file() for t in targets if t != "../../README.md"),
+            str(targets),
+        )
         # TMPDIR may be a symlink, so a leak could use either name of td.
         check("record has no absolute scratch path", not any(p in record for p in (str(td), str(Path(td).resolve()))))
         deck = (mt.REPO_ROOT / reduced["provenance"]["testbench"]).read_bytes()
@@ -285,42 +301,6 @@ def test_mint():
             "- **Supersedes**: (none -- first record for this claim)\n" in record and "--supersedes" not in record,
         )
         check("record has no {GOF_FLAG placeholder", "{GOF_FLAG" not in record)
-        log = (mc / "raw-logs/20261221-000000-abc1234/tt_25c_3.30v.log").read_text()
-        first = request["x_gf180_sram_adapter"]["units"][0]
-        check(
-            "raw log line",
-            f"level 0 stimulus=0.2 V sample 0 seed={first['seed']}: RESULT: sa_decided_high = 0" in log,
-            log[:400],
-        )
-        ss_log = (mc / "raw-logs/20261221-000000-abc1234/ss_125c_3.63v.log").read_text()
-        check(
-            "raw log error line",
-            "RESULT-ERROR: unresolved" in ss_log and "RESULT-ERROR" not in log,
-        )
-        check("raw log kinds", log.count("=== corner") == 3)
-        s = json.loads((mc / "raw-logs/20261221-000000-abc1234/summary.json").read_text())
-        by_id = {c["corner_id"]: c for c in s["corners"]}
-        check(
-            "summary lists the intended matrix",
-            len(by_id) == 9 and by_id["ff_25c_3.30v"] == {"corner_id": "ff_25c_3.30v", "collected": False},
-        )
-        tt = by_id["tt_25c_3.30v"]
-        check(
-            "summary fit",
-            tt["fit"]["mu"] == 0.25 and tt["negative_control"]["verdict"] == "detected (sigma)",
-        )
-        check(
-            "summary pdk",
-            s["provenance"]["pdk"]["variant"] == "gf180mcuD"
-            and s["provenance"]["pdk"]["version"] is None
-            and "revision unverified" in record
-            and s["provenance"]["seed"] == 20261221,
-        )
-        check("summary levels", s["provenance"]["levels"] == [0.20, 0.35])
-        check(
-            "summary yield status",
-            s["yield_threshold_status"]["mm"] == "no limits declared, ok at 2/2 corners",
-        )
         try:
             _mint(exp, reduced, klt, "20261221-000000-abc1234")
             check("refuse to re-mint an id", False, "accepted")
@@ -338,7 +318,6 @@ def test_mint():
                     older,
                     "sim/sa-offset",
                     dest / "reports",
-                    dest / "raw",
                     dest / "records",
                     dest / "samples",
                     record_id="x",
@@ -428,26 +407,10 @@ def test_mint_selects_one_report_row_per_corner():
                 {"name": tt, "n_samples": 99, "excluded": {"errored": 9}, "fit": _fit(0.25, 0.27)},
             ]
         }
-        record, summary = _mint_canned(td, reduced, {"mm": mm, "nc": nc, "ctrl": {"corners": []}})
-        by_id = {c["corner_id"]: c for c in summary["corners"]}
-        check(
-            "first nominal row supplies fit, counts and p",
-            by_id[tt]["fit"]["mu"] == 0.25 and by_id[tt]["n_fit"] == 10 and by_id[tt]["n_errored"] == 1
-            and by_id[tt]["goodness_of_fit_p"] == 0 and by_id[tt]["goodness_of_fit_p"] is not None,
-        )
-        check(
-            "first negative-control row",
-            by_id[tt]["negative_control"]["fit"]["sigma"] == 0.09 and by_id[tt]["negative_control"]["n_fit"] == 10,
-        )
-        check(
-            "present row with an empty fit is collected",
-            by_id[ss]["fit"] == {} and by_id[ss]["n_fit"] == 4 and by_id[ss]["goodness_of_fit_p"] is None,
-        )
-        check(
-            "absent negative-control row",
-            by_id[ss]["negative_control"]
-            == {"n_fit": None, "n_errored": None, "fit": None, "verdict": "no fit", "sigma_ratio": None},
-        )
+        record = _mint_canned(td, reduced, {"mm": mm, "nc": nc, "ctrl": {"corners": []}})
+        # In order: the first nominal row's fit, counts and zero p-value; a
+        # present row with an empty fit; the first negative-control row; an
+        # absent negative-control row.
         for needle in (
             f"| `{tt}` | 10 | 1 | 0.25 | [0.24, 0.26] | 0.03 | [0.024, 0.0375] | ok | 0 | detected (sigma x3.00) |",
             f"| `{ss}` | 4 | 0 | - | - | - | - | None | - | no fit |",
@@ -456,12 +419,12 @@ def test_mint_selects_one_report_row_per_corner():
         ):
             check(f"record has {needle!r}", needle in record)
         mm["corners"].pop()
-        record, summary = _mint_canned(td, reduced, {"mm": mm, "nc": nc, "ctrl": {"corners": []}}, record_id="r2")
-        absent = {c["corner_id"]: c for c in summary["corners"]}[ss]
+        record = _mint_canned(td, reduced, {"mm": mm, "nc": nc, "ctrl": {"corners": []}}, record_id="r2")
+        ss_rows = [line for line in record.splitlines() if line.startswith(f"| `{ss}` |")]
         check(
             "absent nominal row is not collected",
-            f"| `{ss}` | not collected |" in record and absent["fit"] is None and absent["n_fit"] is None,
-            f"{next(l for l in record.splitlines() if l.startswith(f'| `{ss}` |'))} {absent['fit']!r} {absent['n_fit']!r}",
+            f"| `{ss}` | not collected | - | - | - | - | - | - | - | - |" in ss_rows,
+            str(ss_rows),
         )
 
 
@@ -471,14 +434,13 @@ def test_mint_replays_only_the_corners_that_ran():
         os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
         reduced["corners"] = reduced["corners"][:1]
         exp = Path(td) / "sim" / "sa-offset"
-        _rid, summary = _mint(exp, reduced, _stub_klt(td))
-        ran = ["tt_25c_3.30v"]
-        check("provenance corners", summary["provenance"]["corners"] == ran, summary["provenance"]["corners"])
-        check("request corners", summary["request_meta"]["corners"] == ran)
+        _mint(exp, reduced, _stub_klt(td))
         record = (exp / "mc/records/r.md").read_text()
         script = record.split("## Reproduce", 1)[1].split("```bash\n", 1)[1].split("```", 1)[0]
         commands = script.replace("\\\n", " ").splitlines()
         builds = [c.split()[2:] for c in commands if " build " in c]
+        corners = [argv[i + 1] for argv in builds for i, arg in enumerate(argv) if arg == "--corner"]
+        check("replay names only the corner that ran", corners == ["tt:25:3.30"], str(corners))
         rebuilt = []
         for i, argv in enumerate(builds):
             argv = [a.replace("<scratch>", str(Path(td) / f"replay{i}")) for a in argv]
@@ -500,7 +462,6 @@ def test_mint_refuses_another_klt_version():
                 reduced,
                 "sim/sa-offset",
                 dest / "reports",
-                dest / "raw",
                 dest / "records",
                 dest / "samples",
                 record_id="r",
