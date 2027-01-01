@@ -136,7 +136,7 @@ run was re-collected for either change:
 | Change | What moved in each `_blload` deck |
 |---|---|
 | #1058 (PR #1683) | The `.include` card: `./sram_256x32.noarray.spice` became `../../macro-smoke/testbench/sram_256x32.noarray.spice`. The shared DUT has the same sha256 as the bench-local copy. |
-| #1098 | The banner's DUT sentence (three comment lines, replacing two) now names the card's own operand, `../../macro-smoke/testbench/sram_256x32.noarray.spice`. It used to name `design/netlist/sram_256x32.spice` as the include, and then the bare basename, which also identifies the pre-#1058 bench-local copy. No executable card changed. |
+| #1098 | The banner's DUT sentence (three comment lines, replacing one) now names the card's own operand, `../../macro-smoke/testbench/sram_256x32.noarray.spice`. It used to name `design/netlist/sram_256x32.spice` as the include, and then the bare basename, which also identifies the pre-#1058 bench-local copy. No executable card changed. |
 
 | Record | Result |
 |---|---|
