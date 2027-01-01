@@ -18,6 +18,7 @@ Run: python3 sim/lib/test_macro_timing.py   (or via `npm run test`)
 from __future__ import annotations
 
 import copy
+import gc
 import hashlib
 import io
 import json
@@ -26,6 +27,7 @@ import re
 import sys
 import tempfile
 import unittest
+import weakref
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -1961,6 +1963,33 @@ class FollowupTest(unittest.TestCase):
         row_of = {klt_bench.corner_key(c): c for c in campaign["corners"]}
         self.assertEqual(picked[ids[1]][1], row_of[klt_bench.matrix_keys()[1]])
         self.assertEqual(decks["clkq_c20"][2], [str(paths[2])])
+
+    def test_merge_releases_discarded_rows_before_the_next_decode(self):
+        class TrackedDict(dict):
+            pass
+
+        cid = mt.corner_ids()[0]
+        dk, rep = deck_stub("arc_d", keep={cid})
+        loads = json.loads
+        reports, rows = [], []
+
+        def decode(text):
+            if len(rows) == 2:
+                # The first report supplied the measurement. The second added nothing.
+                gc.collect()
+                self.assertIsNotNone(rows[0]())
+                self.assertIsNone(rows[1]())
+                self.assertTrue(all(report() is None for report in reports))
+            report = loads(text, object_hook=TrackedDict)
+            reports.append(weakref.ref(report))
+            rows.append(weakref.ref(report["corners"][0]))
+            return report
+
+        with tempfile.TemporaryDirectory() as td, patch.object(mt.json, "loads", decode):
+            paths = write_reps([rep] * 3, td)
+            _, _, _, picked = mt.merged(paths)[dk.name]
+        self.assertEqual(len(rows), 3)
+        self.assertIs(picked[cid][1], rows[0]())
 
     def test_committed_followup_requests_are_the_campaigns_open_pairs(self):
         base = REPO / "sim/macro-timing/corners/20261207-002231-6b85c777"
