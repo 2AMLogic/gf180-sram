@@ -613,10 +613,11 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
             # contact columns
             cols: dict[int, dict] = {}
             for p in ch:
+                n = n_contacts(p.dev.w)
                 for col, net in ((p.cl, p.nl), (p.cr, p.nr)):
                     e = cols.setdefault(col, {"net": net, "n": 0})
                     assert e["net"] == net
-                    e["n"] = max(e["n"], n_contacts(p.dev.w))
+                    e["n"] = max(e["n"], n)
             for p in ch:
                 w = p.dev.w
                 assert min(abs(p.dev.l - L_GATE), abs(p.dev.l - L_LONG)) < 1e-9, \
@@ -631,11 +632,14 @@ def layout_strip(ctx: Ctx, strip: Strip, devmap: dict[str, Dev], jrb: int, jfloo
                 by_col[p.cg][side] = (p, round(yb, 3), round(yt, 3), pad)
             for col, e in cols.items():
                 net, nrows = e["net"], e["n"]
-                rows = [j0 + i for i in range(nrows)] if side == "A" else [j0 - i for i in range(nrows)]
+                step = 1 if side == "A" else -1
+                rows = range(j0, j0 + step * nrows, step)  # rail side first
+                if not rows:
+                    raise ValueError(f"{strip.name}: no contact row fits column {col} ({net})")
                 for r in rows:
                     ctx.box(L_CONTACT, X(col) - HCO, Y(r) - HCO, X(col) + HCO, Y(r) + HCO)
                     ctx.router.noviablock.add((col, r))
-                lo, hi = min(rows), max(rows)
+                lo, hi = (rows[0], rows[-1]) if side == "A" else (rows[-1], rows[0])
                 if net in ("VDD", "VSS"):
                     assert net == sup, f"{net} contact in a {kind} row (strip {strip.name})"
                     if side == "A":
