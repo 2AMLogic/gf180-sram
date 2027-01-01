@@ -1,6 +1,6 @@
 # Grandfathered host-path leaks in committed evidence reports (issue #340).
 #
-# scripts/ci/check_provenance_hygiene.py runs `klt env-provenance scan` over
+# scripts/ci/check-provenance-hygiene.sh runs `klt env-provenance scan` over
 # the tracked JSON reports under layout/reports/ and views/reports/ and fails
 # on any finding that is not listed here. The entries below are the leaks that
 # were already committed when the check landed. They are NOT allowed because
