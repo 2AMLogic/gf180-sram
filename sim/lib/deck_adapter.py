@@ -723,7 +723,7 @@ def _parse_corner(spec):
     return tuple(parts)
 
 
-def _plan_mc(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale=1.0, nc_vdd=None):
+def _plan_mc(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scale, nc_vdd):
     """`(corner ids, manifest)` from one planning pass over `corner_specs`.
 
     The ids are every requested corner's base id in caller order, recorded
@@ -735,6 +735,10 @@ def _plan_mc(family, corner_specs, *, n, n_control, n_nc, seed, nc_mismatch_scal
     inputs even when the caller edits its list while the units are staged
     (#758). An id is always the requested corner's own, never one derived
     from an `nc_vdd` override, because it keys the seeds.
+
+    Both negative-control knobs are required (#2352): a defaulted
+    `nc_mismatch_scale` would stage the `nc` units at the `mm` switch, a
+    negative control that passes. The public defaults live on the callers.
     """
     mode_kind, _datafile, _label = mc_mode(family)
     counts = {"mm": n, "ctrl": n_control, "nc": n_nc}
