@@ -68,10 +68,10 @@ sim/
 
 - **`<record-id>`** = `<YYYYMMDD>-<HHMMSS>-<short-git-sha>`, minted fresh on
   every sweep invocation; a re-run never edits an existing record, it mints
-  a new one. Which launcher swept a record is stated in the record itself
-  (the `klt sim` deck-mode records carry a `Run` field naming the job).
-  Nothing under `corners/`, `netlist-snapshots/`, or `records/` is ever
-  edited or deleted after being committed (see "Append-only rule" below).
+  a new one. Where a record has a `Run` field, that field says how its
+  simulations were run. Nothing under `corners/`, `netlist-snapshots/`, or
+  `records/` is ever edited or deleted after being committed (see
+  "Append-only rule" below).
 - **`<corner-id>`** = `<process>_<temp>c_<supply>v`, e.g. `ff_-40c_2.97v`,
   `tt_25c_3.30v`, `ss_125c_3.63v` -- one per point in the ratified 27-corner
   matrix below.
@@ -608,16 +608,11 @@ requires substituting that token yourself first, e.g.
 
 ## Summary record format
 
-Each `records/<record-id>.md` (every committed one was auto-generated: by
-the retired `run_corner_sweep.sh` before the #230 cutover, since by
-`sim/lib/mint_corner_records.py` from a graded `klt sim` deck-mode run,
-whose records carry a `Run` field naming the job; a future re-run mints a
-new record the same way) carries:
+Each `records/<record-id>.md` carries:
 
 - **Record ID** -- matches the filename and the corresponding
   `netlist-snapshots/`/`corners/` subdirectory.
-- **Claim** -- the `spec/sram.md` row this record substantiates (passed as
-  this script's 4th argument).
+- **Claim** -- the `spec/sram.md` row this record substantiates.
 - **Netlist provenance** -- `schematic` for every record here. `layout/`
   now exists (issue #22) and a bitcell parasitic extraction has been
   produced (`sim/pex/`, issue #23); issue #95 closed T1 item 7 (post-layout
