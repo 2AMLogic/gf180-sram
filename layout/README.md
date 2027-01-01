@@ -724,167 +724,23 @@ no periphery at all.
 
 ## Known tool gaps (friction protocol)
 
-Filed generically against `2AMLogic/klayout-tools` per `CLAUDE.md` (1–4 predate the column path; 5–7 are from issue #205; 8 is from the macro LVS, issue #247):
+Drawing and checking this layout turned up eight gaps in `klt`. They were filed
+generically against `2AMLogic/klayout-tools`, per `CLAUDE.md`, and every issue
+below is now closed. The issues hold the history. This table says what each gap
+means for the commands here today, on klt 0.8.0 (the release in
+`signoff/klt-version`) unless a row names another release. Other files cite the
+numbers, so do not renumber the rows.
 
-1. **No tap/tie layer in the gf180mcu extraction deck — filed, and since
-   fixed upstream, but the fix changed what this repo's compare needs to
-   do.** The deck originally declared `tap=None`, so drawn well/substrate
-   ties could not be recognised: every extracted NMOS body landed on a
-   synthesized global substrate net and every PMOS body on an anonymous
-   `Nwell` net, regardless of what the layout drew. Filed as
-   [klayout-tools#1084](https://github.com/2AMLogic/klayout-tools/issues/1084)
-   (related, already-closed precedent for sky130: klayout-tools#490);
-   upstream fixed it in
-   [klayout-tools#1113](https://github.com/2AMLogic/klayout-tools/pull/1113)
-   ("derive gf180mcu well/substrate tap from Nplus/Pplus implants"), merged
-   2026-08-17. Installed `klt` builds after that PR now fold this cell's
-   drawn ties straight into the `VDD`/`VSS` nets they physically contact —
-   the same nets the schematic reference already uses — so no bulk-terminal
-   substitution is needed for a match today (`nets: layout=7 reference=7
-   matched=7`). Because `klt` is installed unpinned
-   (`uv tool install git+https://github.com/2AMLogic/klayout-tools`, see
-   "Tool / PDK versions"), two hosts can report the *same* `klt --version`
-   string (`0.2.0`) while running different behavior depending on when each
-   installed it relative to #1113 — this is what happened in
-   [gf180-sram#75](https://github.com/2AMLogic/gf180-sram/issues/75), where a
-   hardcoded bulk-net rewrite of the reference broke a match that was
-   already clean. The rewrite script that came out of that
-   (`layout/lvs_reference.py`) was a no-op on current builds and was removed
-   (gf180-sram#185): the bitcell LVS now compares against
-   `design/netlist/bitcell_6t.spice` unmodified, verified on the CI-pinned
-   `klayout-tools==0.8.0`. If the bulk-net naming ever regresses, that
-   compare fails loudly.
-2. **`klt extract` is flat-only**, by design ("Flat (not hierarchical)
-   extraction, deliberately") — still true today, and not what closed this
-   gap. The committed array GDS *is* hierarchical (one bitcell cell, one
-   `CellInstArray`) and the committed reference netlist is too (one
-   `.subckt bitcell_6t` + 8,192 calls); extraction alone flattens only the
-   layout side to 49,152 top-level devices, leaving the reference
-   hierarchical, so `klt lvs` used to be unable to pair the two sides at all
-   (`topology: circuit could not be matched to a counterpart`, both sides).
-   Filed as
-   [klayout-tools#1085](https://github.com/2AMLogic/klayout-tools/issues/1085);
-   **closed 2026-08-17**, landing `options.flatten_reference` /
-   `options.flatten_layout` on `klt lvs`. The fix is on the *compare* side,
-   not the extraction side: `klt extract` still only ever produces a flat
-   layout-side netlist, but `options.flatten_reference: true` now flattens
-   the *reference*'s hierarchy in-process (collapsing every subcircuit-call
-   instance in place) before comparing, so the already-flat layout side gets
-   a directly comparable counterpart. Re-run against this repo's committed
-   array GDS/netlist (`layout/reports/generate.sh`, issue #108):
-   `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins
-   matched — `layout/reports/lvs-array.json`'s only remaining `mismatches[]`
-   entry is the expected `severity: warning`, `category: topology.flattened`
-   disclosure of that flatten, not a real defect. Array-level LVS is
-   therefore achievable today via `options.flatten_reference`; it was a
-   missing compare-side option, not a fundamentally unsolvable
-   flat-vs-hierarchical mismatch. (At macro scale the flat compare does not
-   finish at all -- that is #8 below.) (Historical caveat: the original `klt 0.2.0`
-   mint of `layout/reports/lvs-array.json` predates klayout-tools#1205's
-   `options` echo in the response JSON, so that earlier artifact did not
-   literally carry an `options.flatten_reference: true` field — the flatten
-   was visible only via the `topology.flattened` disclosure entry described
-   above and the fully-matched device/net/pin counts. The currently
-   committed report, re-minted with `klt 0.5.0` per its `provenance` block,
-   echoes the full `options` object and does literally carry
-   `flatten_reference: true`.)
-3. **No bitcell/array generator, and no grid placement in `gen-compose`** (the
-   finding PR #36 recorded): `klt gen`'s generators are generic matched-device
-   analog primitives, and `gen-compose`'s placement strategies are `row` and
-   `explicit` only, so a 256 x 32 tiling would need 8,192 explicit entries.
-   Filed then as
-   [klayout-tools#1053](https://github.com/2AMLogic/klayout-tools/issues/1053)
-   — **closed as completed upstream since**, though the `klt 0.2.0` build used
-   here still documents `"grid"` as "spike-scoped for a later phase". Worth
-   revisiting on the next `klt` upgrade; the bespoke `klayout.db` generator
-   here (the pattern the sibling `gf180-bandgap`'s
-   `layout/bandgap_top/generate.py` establishes) remains the working approach
-   in the meantime.
-4. **`klt drc --engine klayout` silently runs zero rules against a PDK-native
-   deck that needs `-rd` variables beyond `input`/`report`** (found running
-   issue #8's foundry-bitcell native-DRC comparison). gf180mcu's native deck
-   is assembled from Ruby fragments that gate every rule behind `$feol`/
-   `$beol`/`$metal_top`/`$metal_level`/`$mim_option` globals; `klt`'s
-   `--engine klayout` subprocess only ever sets `-rd input=`/`-rd report=`,
-   so those globals default to false/unset and the deck completes
-   "successfully" having checked nothing -- `status: clean, violation_count:
-   0`, indistinguishable from a real clean pass. Filed as
-   [klayout-tools#1302](https://github.com/2AMLogic/klayout-tools/issues/1302).
-   `layout/reports/sram-rule-survey.md` "B.2" got a real answer by invoking
-   `klayout -b -r` directly with the full variable set, bypassing `klt` for
-   that one step.
-
-5. **Pre-extracted `klt lvs` never raises `net.supply_fragmented`; a split
-   supply is dozens of anonymous errors** (found by the column path, issue
-   #205). Three unstrapped `VDD` rails in one cell extract as `VDD VDD$1
-   VDD$2` with no warning, and `klt lvs` on that netlist reported 70 errors
-   (`device.unmatched`, `net.merged`, `net.split` with layout names `\$13`…)
-   and no supply finding; the finding exists (klayout-tools#2078) but only on
-   the inline `layout.file` + `deck` form. Filed as
-   [klayout-tools#3920](https://github.com/2AMLogic/klayout-tools/issues/3920).
-   The column-path checks therefore use the inline form
-   (`layout/verify.sh` 5c, `layout/reports/generate.sh` step 0), which also
-   turns `body_verification` from `unchecked` to `verified`; the bitcell and
-   array LVS above still use the extracted-netlist form.
-6. **No netlist → placed/routed layout verb** (third instance of
-   klayout-tools#346 / #1116, both closed as spikes). The column path needed a
-   bespoke ~1,100-line `klayout.db` generator — shared-diffusion chains,
-   rails/ties/wells/implants, a DRC-safe-by-construction multi-terminal grid
-   router, port stubs at externally dictated x — because `klt gen`'s
-   generators are uniform arrays and `gen-compose` cannot route nets of three
-   or more terminals. Filed as
-   [klayout-tools#3922](https://github.com/2AMLogic/klayout-tools/issues/3922)
-   with the capability list and two pitfalls (the curated deck models neither
-   the wide-metal nor the narrow-line end-of-line rules the pitch had to
-   respect; see also the open klayout-tools#3796 and #2351).
-7. **`klt drc --engine klayout` now works for gf180mcu, but only with the
-   deck script built by hand.** Item 4's silent-zero-rules failure is closed
-   (klayout-tools#1302): `--deck-file` + repeated `--deck-var` +
-   `--expect-rule-categories 640` drives the PDK's native deck and fails if it
-   runs fewer rule tables. `--pdk gf180mcuD` alone still answers "no PDK-native
-   klayout DRC deck script found", because the deck is produced by the PDK's
-   `run_drc.py --macro_gen` (which needs the `docopt` and `klayout` packages
-   and a `--path` that exists but is unused). `layout/reports/generate.sh
-   --column-path --native` does those steps. Not re-filed: it continues
-   klayout-tools#1302 / #3816, not a new gap. At the pinned revision
-   (`f6eeac7d`) the PDK ships a runnable `gf180mcu.drc` instead, which loads
-   `rule_decks/*.rb` beside it, so there is no deck to build:
-   `layout/reports/generate.sh --macro --native` drives it directly through
-   `--deck-file` (issue #849), while `--column-path --native` still expects
-   the earlier `run_drc.py` tree and stops under the pin.
-
-8. **A GDS-start compare of a large regular array is not a one-flag request**
-   (found by the macro LVS, issue #247, in three trips upstream). A flat
-   compare of ~50k devices in thousands of identical cells never finished
-   here: about 100 minutes of CPU across earlier runs, no verdict.
-   [klayout-tools#5310](https://github.com/2AMLogic/klayout-tools/issues/5310)
-   named the cause (the comparer cannot tell identical cells apart by their
-   neighbourhood) and the route -- abstract the repeated cell on the layout
-   side, keep a pin-only stub of it on the reference side --
-   [klayout-tools#5322](https://github.com/2AMLogic/klayout-tools/issues/5322)
-   found that route did not work from a GDS (the keep-list flattened the stub
-   away, in-cell labels became top-level pins, and `hints.same_nets` could
-   not name an unnamed layout net) and landed the fixes in #5326, #7674 and
-   #9136. What that still left to the caller -- a scratch copy of the GDS
-   with the leaf's pin texts restored, a second extraction to name the
-   `hints.same_nets` pairs, pairs rebuilt on every run -- was filed as
-   [klayout-tools#9144](https://github.com/2AMLogic/klayout-tools/issues/9144)
-   and closed by #9145 (`layout.abstract_cell_pins`), #9146
-   (`options.derive_net_anchors`), #9179 (its tear tolerance) and #9194
-   (`pin.open`). The macro LVS adopted that route in issue #665: the committed
-   GDS compared as it is, one request and one extraction a verdict, both
-   compares in ~20 s each. Three things the adoption turned up are filed:
-   no tagged release carried those changes, so `macro/klt-revision` stayed on
-   a commit until v0.10.1 did (qualified in issue #835)
-   ([klayout-tools#9927](https://github.com/2AMLogic/klayout-tools/issues/9927));
-   with `anchor_top_level_pins` on, an open top-level pin is reported only
-   as a refused pin anchor whose text blames a permuted bus and advises
-   turning anchoring off -- the `pin.open` diagnosis appears only with
-   anchoring off
-   ([klayout-tools#9928](https://github.com/2AMLogic/klayout-tools/issues/9928));
-   and `abstracted_cells[].resolution_source` reads `in_cell_labels` for
-   pins the request declared
-   ([klayout-tools#9929](https://github.com/2AMLogic/klayout-tools/issues/9929)).
+| # | Gap | Upstream | Today |
+|---|---|---|---|
+| 1 | The extraction deck did not recognise drawn well and substrate ties, so transistor bodies landed on nets the schematic does not have | [#1084](https://github.com/2AMLogic/klayout-tools/issues/1084) | Fixed. Ties extract as `VDD` and `VSS`, and the bitcell LVS uses `design/netlist/bitcell_6t.spice` unmodified. This repo's workaround, a rewrite of the reference's body nets, broke the match on fixed builds ([gf180-sram#75](https://github.com/2AMLogic/gf180-sram/issues/75)) and was removed in gf180-sram#185 |
+| 2 | Extraction flattens the array to 49,152 devices while its netlist keeps 8,192 bitcell calls, and `klt lvs` could not pair the two | [#1085](https://github.com/2AMLogic/klayout-tools/issues/1085) | Fixed by `options.flatten_reference`, which the array LVS sets. Each report discloses it as a `topology.flattened` warning, which is not a defect |
+| 3 | `klt gen-compose` could not place a grid | [#1053](https://github.com/2AMLogic/klayout-tools/issues/1053) | Fixed by `placement.strategy: "array"`. The array keeps its own generator, which also draws the wordline landing pads and supply straps |
+| 4 | `klt drc --engine klayout` could run none of a native deck's rules and report `clean` | [#1302](https://github.com/2AMLogic/klayout-tools/issues/1302) | `klt` now warns when a deck's variables are not supplied. `reports/generate.sh` passes them, and `--expect-rule-categories` fails a run that loads the wrong number of rules |
+| 5 | A supply split into unconnected rails showed up only as dozens of unnamed LVS errors when the layout was extracted first | [#3920](https://github.com/2AMLogic/klayout-tools/issues/3920) | `klt extract` now warns and names the label. The periphery blocks still extract inside the LVS request, which reports `net.supply_fragmented` and also verifies the body ties |
+| 6 | No command turned a transistor-level netlist into a placed and routed layout | [#3922](https://github.com/2AMLogic/klayout-tools/issues/3922) | `klt layout-plan execute` ([#3970](https://github.com/2AMLogic/klayout-tools/issues/3970)) now sizes the devices from a netlist, then places, routes and writes the GDS. It has not been tried on these blocks, so `periphery/` keeps its own generators |
+| 7 | `--pdk gf180mcuD` did not find the PDK's native DRC deck | [#3816](https://github.com/2AMLogic/klayout-tools/issues/3816) | klt 0.9.0 and later find it at the pinned PDK revision. The pinned 0.8.0 does not, so `reports/generate.sh --macro --native` passes `--deck-file`. `--column-path --native` needs the `run_drc.py` of an earlier PDK revision and stops under the pin (gf180-sram#1430) |
+| 8 | A flat LVS of the 53,628-device macro never finished | [#5310](https://github.com/2AMLogic/klayout-tools/issues/5310), [#5322](https://github.com/2AMLogic/klayout-tools/issues/5322), [#9144](https://github.com/2AMLogic/klayout-tools/issues/9144) | Solved by a different route, not a faster flat compare. Since klt 0.10.1, one `klt lvs` request can keep the bitcell as a black box on both sides. `macro/lvs.sh` does that at the release in `macro/klt-version`. See "The macro" |
 
 ## Install `klt`
 
