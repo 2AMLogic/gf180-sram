@@ -969,18 +969,23 @@ def pulse_axis(row: list[str], axis: str) -> tuple[str, str]:
 
 def pulse_axis_is_clean(width_cell: str, map_text: str) -> bool:
     """Whether a pulse row's axis states a width its own pass/fail map bears
-    out: every swept width below it failed, it and every width above passed,
-    and the grid-floor marker is there exactly when the width is the smallest
-    swept one."""
+    out: the smallest width the map records passing is the stated one, no
+    recorded failure lies at or above it, and the grid-floor marker is there
+    exactly when the map records no failure. Every recorded verdict is read
+    on its own (#2639): a map recording both a PASS and a FAIL at one width
+    is not clean whichever comes last."""
     m = _WIDTH.fullmatch(width_cell)
     if not m or not _PULSE_MAP.fullmatch(map_text):
         return False
-    verdicts = {int(w): s for w, s in (point.split(":") for point in map_text.split())}
     width = int(m.group(1))
+    points = [point.split(":") for point in map_text.split()]
+    passed = [int(w) for w, s in points if s == "P"]
+    failed = [int(w) for w, s in points if s == "F"]
     return (
-        width in verdicts
-        and all((s == "P") == (w >= width) for w, s in verdicts.items())
-        and (m.group(2) is not None) == (width == min(verdicts))
+        bool(passed)
+        and min(passed) == width
+        and all(w < width for w in failed)
+        and (m.group(2) is not None) == (not failed)
     )
 
 
