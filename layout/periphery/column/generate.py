@@ -212,9 +212,8 @@ def add_bl_stub(ctx: Ctx, net: str, x: float, jl: int, edge_y: float, toward: st
     lo, hi = sorted((y - HWIRE, edge_y))
     stub = (x - 0.5 * STUB_W, lo, x + 0.5 * STUB_W, hi)
     jog = (min(x - 0.5 * STUB_W, xc - HPAD), y - HPAD, max(x + 0.5 * STUB_W, xc + HPAD), y + HPAD)
-    for r in (stub, jog):
-        ctx.box(L_METAL1, *r)
-        ctx.router.add_obstacle(M1, r, net, M1_WIDE_SPACE)
+    for rect in (stub, jog):
+        ctx.metal1(rect, net, M1_WIDE_SPACE)
     ctx.term(net, [(M1, c, jl)])
     ctx.labels.append((L_METAL1_LBL, net, x, 0.5 * (lo + hi) if abs(hi - lo) > 0.4 else y))
 
