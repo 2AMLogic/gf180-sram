@@ -854,6 +854,31 @@ def test_mc_corners_metadata_from_plan():
               f"{type(planned)} {str(planned[:1])}")
 
 
+def test_mc_planner_requires_nc_knobs():
+    """The private planner has no default for either negative-control knob
+    (#2352): a call that omits one fails instead of staging the `nc` units
+    at the `mm` switch. The defaults on `mc_plan` stay, and resolve to the
+    same manifest as passing them."""
+    counts = dict(n=1, n_control=1, n_nc=1, seed=1)
+    knobs = dict(nc_mismatch_scale=4.0, nc_vdd="2.50")
+    for omitted in knobs:
+        given = {k: v for k, v in knobs.items() if k != omitted}
+        try:
+            da._plan_mc("write-margin", MC_CORNERS, **counts, **given)
+        except TypeError as exc:
+            check(f"_plan_mc without {omitted} names it", omitted in str(exc), str(exc))
+        else:
+            check(f"_plan_mc without {omitted} refuses", False, "accepted")
+    _cids, manifest = da._plan_mc("write-margin", MC_CORNERS, **counts, **knobs)
+    switches = {m["kind"]: m["sw_stat_mismatch"] for m in manifest}
+    check("planner switches: mm and ctrl verbatim from MC_KINDS, nc the caller's scale",
+          [(k, type(v), v) for k, v in switches.items()] == [("mm", int, 1), ("ctrl", int, 0), ("nc", float, 4.0)],
+          str(switches))
+    check("mc_plan defaults are nc_mismatch_scale=1.0, nc_vdd=None",
+          da.mc_plan("write-margin", MC_CORNERS, **counts)
+          == da._plan_mc("write-margin", MC_CORNERS, **counts, nc_mismatch_scale=1.0, nc_vdd=None)[1])
+
+
 def test_mc_staged_dut_read_once():
     """The MC pool stages from the same one-read snapshot (#691): a scratch
     DUT edit made the moment the first sample unit is staged reaches no
