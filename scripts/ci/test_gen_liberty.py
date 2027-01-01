@@ -584,12 +584,34 @@ def diagnostics(
 
 
 ARC_D, ARC_WEN = "#### `arc_d`", "#### `arc_wen`"
-# The `arc_d_zero` record's per-corner table (issue #840), and the row and
-# the two values `tt_25c_3.30v` takes from it: the closed ends of its falling
-# setup and rising hold brackets.
+# The `arc_d_zero` record's per-corner table (issue #840).
 ARC_D_ZERO = ("#### `arc_d_zero`", "Raw pass/fail maps of `arc_d_zero`")
-D_ZERO_ROW = "| `tt_25c_3.30v` | complete | -0.50 < T_su <= -0.40 ns | +0.40 < T_h <= +0.50 ns |"
-D_FALL_SETUP, D_RISE_HOLD = "-0.40", "0.50"
+# In a setup/hold row the setup bracket is the third cell and the hold
+# bracket the fourth, after the corner id and the sweep status.
+SETUP, HOLD = 2, 3
+
+
+def bracket_ends(cell: str) -> tuple[str, str]:
+    """The open and the closed end of one setup or hold bracket, each as a
+    view states a number: the record's two decimals, without its plus sign."""
+    return re.fullmatch(
+        r"\+?(-?\d+\.\d\d) < T_(?:su|h) <= \+?(-?\d+\.\d\d) ns", cell
+    ).groups()
+
+
+# `tt_25c_3.30v`'s `arc_d` and `arc_d_zero` rows and what its view states
+# from them, read from the records so the `D` fixtures follow a re-measurement
+# instead of pinning one collection's numbers (#2468): `arc_d` gives the
+# rising setup and the falling hold, `arc_d_zero` the falling setup and the
+# rising hold. Each table states the closed end of its own bracket -- the four
+# are read one by one, since nothing holds two of them equal -- and the rising
+# setup's open end is the number an edited view states in its place.
+TT_D = deck_cells(TIMING, "arc_d", TT)
+TT_D_ZERO = deck_cells(D_ZERO, "arc_d_zero", TT)
+D_RISE_SETUP_OPEN, D_RISE_SETUP = bracket_ends(TT_D[SETUP])
+D_FALL_HOLD = bracket_ends(TT_D[HOLD])[1]
+D_FALL_SETUP = bracket_ends(TT_D_ZERO[SETUP])[1]
+D_RISE_HOLD = bracket_ends(TT_D_ZERO[HOLD])[1]
 D_BLOCK, A_BLOCK = ("    bus (D)", "    bus (WEN)"), ("    bus (A)", "    pin (CEN)")
 CLK_BLOCK = ("    pin (CLK)", "    bus (D)")
 WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
@@ -601,18 +623,29 @@ WEN_HOLD_ADDED = WEN_HOLD.replace(
     "rise_constraint",
     'fall_constraint (scalar) {\n          values ("9.99");\n        }\n        rise_constraint',
 )
-# The end of `D`'s rising setup table, where its falling one begins.
-D_SETUP_END = 'values ("-0.40");\n        }\n        fall_constraint (scalar) {'
+
+
+def d_setup_end(ns: str) -> str:
+    """The end of `D`'s rising setup table stating `ns`, where its falling
+    one begins: the one place in the `D` block where a `fall_constraint`
+    follows a table, so the text selects that table whatever the other three
+    state."""
+    return values([ns]) + ";\n        }\n        fall_constraint (scalar) {"
+
+
+D_SETUP_END = d_setup_end(D_RISE_SETUP)
 TWICE = D_SETUP_END.replace(
-    'values ("-0.40");\n        }',
-    'values ("-0.40");\n        }\n        rise_constraint (scalar) {\n          values ("-0.40");\n        }',
+    "}",
+    "}\n        rise_constraint (scalar) {\n          " + values([D_RISE_SETUP]) + ";\n        }",
 )
 D_HOLD_GROUP = (
     '      timing () {\n        related_pin : "CLK";\n        '
     + D_HOLD
-    + ' (scalar) {\n          values ("0.50");\n        }\n        rise_constraint (scalar) {\n          values ("'
-    + D_RISE_HOLD
-    + '");\n        }\n      }\n'
+    + " (scalar) {\n          "
+    + values([D_FALL_HOLD])
+    + ";\n        }\n        rise_constraint (scalar) {\n          "
+    + values([D_RISE_HOLD])
+    + ";\n        }\n      }\n"
 )
 
 
@@ -1261,12 +1294,12 @@ class GeneratorTest(Scratch):
         d = text[text.index("    bus (D)") : text.index("    bus (WEN)")]
         self.assertEqual(d.count("values ("), 4)
         self.assertIn(
-            'when : "!CEN & !GWEN";\n        rise_constraint (scalar) {\n          values ("-0.40");\n        }\n'
+            f'when : "!CEN & !GWEN";\n        rise_constraint (scalar) {{\n          values ("{D_RISE_SETUP}");\n        }}\n'
             f'        fall_constraint (scalar) {{\n          values ("{D_FALL_SETUP}");',
             d,
         )
         self.assertIn(
-            'when : "!CEN & !GWEN";\n        fall_constraint (scalar) {\n          values ("0.50");\n        }\n'
+            f'when : "!CEN & !GWEN";\n        fall_constraint (scalar) {{\n          values ("{D_FALL_HOLD}");\n        }}\n'
             f'        rise_constraint (scalar) {{\n          values ("{D_RISE_HOLD}");',
             d,
         )
@@ -1860,7 +1893,6 @@ class GeneratorTest(Scratch):
         entry = next(
             e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v"
         )
-        self.assertEqual(d_zero_row("tt_25c_3.30v"), D_ZERO_ROW)
         self.assertEqual(
             [t["values"] for t in d_zero_tables(entry)],
             [[D_FALL_SETUP], [D_RISE_HOLD]],
@@ -2295,12 +2327,13 @@ class GeneratorTest(Scratch):
 
     def test_a_noted_bracket_is_not_a_clean_pass(self):
         cid = "ff_25c_3.63v"
+        setup = deck_cells(TIMING, "arc_d", cid)[SETUP]
         mutated = self.rewritten(
             TIMING,
             [
                 (
-                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns |",
-                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns [unmeasured at +0.4] |",
+                    f"| `{cid}` | complete | {setup} |",
+                    f"| `{cid}` | complete | {setup} [unmeasured at +0.4] |",
                 )
             ],
             (ARC_D, ARC_WEN),
@@ -2310,7 +2343,7 @@ class GeneratorTest(Scratch):
         self.assertEqual([o["corner_id"] for o in report["omitted"]], [cid])
         self.assertEqual(
             report["omitted"][0]["missing"],
-            {"arc_d": "D (write): T_su -0.40 < T_su <= -0.30 ns [unmeasured at +0.4]"},
+            {"arc_d": f"D (write): T_su {setup} [unmeasured at +0.4]"},
         )
         self.assertEqual(diagnostics(out, mutated, PULSE), [])
 
@@ -3068,15 +3101,15 @@ class CheckerTest(GeneratedViews):
         report = copy.deepcopy(self.report)
         entry = next(s for s in report["shipped"] if s["corner_id"] == "tt_25c_3.30v")
         entry["tables"] = [t for t in entry["tables"] if t not in (fall, rise)]
-        text = self.text.replace(
-            f'        fall_constraint (scalar) {{\n          values ("{D_FALL_SETUP}");\n        }}\n      }}',
-            "      }",
-            1,
-        ).replace(
-            f'        rise_constraint (scalar) {{\n          values ("{D_RISE_HOLD}");\n        }}\n      }}\n    }}\n    bus (WEN)',
-            "      }\n    }\n    bus (WEN)",
-            1,
-        )
+        # Each of the two is the last table of its `D` timing group, and is
+        # taken out of the `D` block alone: the same table with the same
+        # number under another pin stays in the file.
+        d = without = self.block(*D_BLOCK)
+        for t in (fall, rise):
+            last = f'        {t["table"]} (scalar) {{\n          {values(t["values"])};\n        }}\n      }}'
+            self.assertEqual(without.count(last), 1, last)
+            without = without.replace(last, "      }")
+        text = self.text.replace(d, without)
         self.assertEqual(self.errors_for(text, entry), [])
         self.path.write_text(text)
         (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(report))
@@ -3104,7 +3137,7 @@ class CheckerTest(GeneratedViews):
             }
             for t in (fall, rise)
         ]
-        clean = [c.strip() for c in D_ZERO_ROW.strip("|").split("|")][1:]
+        clean = TT_D_ZERO[1:]
         self.assertEqual(
             unmeasured({**self.entry, "unmeasured": listed}),
             [
@@ -3662,10 +3695,12 @@ class CheckerTest(GeneratedViews):
                 )
 
     def test_values_must_match_the_coverage_report_and_the_record(self):
-        changed = self.text.replace('values ("-0.40");', 'values ("-0.50");', 1)
+        setup, hold = TT_D[SETUP:]
+        changed = self.in_block(D_BLOCK, D_SETUP_END, d_setup_end(D_RISE_SETUP_OPEN))
         self.assertTrue(
             any(
-                "rise_constraint of D setup_rising ('!CEN & !GWEN') reads [-0.50], the coverage report says [-0.40]"
+                f"rise_constraint of D setup_rising ('!CEN & !GWEN') reads [{D_RISE_SETUP_OPEN}], "
+                f"the coverage report says [{D_RISE_SETUP}]"
                 in e
                 for e in self.errors_for(changed)
             ),
@@ -3698,33 +3733,39 @@ class CheckerTest(GeneratedViews):
             for t in entry["tables"]
             if t["pin"] == "D" and t["table"] == "rise_constraint"
         )
-        table["values"] = ["-0.50"]
+        table["values"] = [D_RISE_SETUP_OPEN]
         self.assertEqual(self.errors_for(changed, entry), [])
         self.assertEqual(
             cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
-                "tt_25c_3.30v: D rise_constraint writes -0.50, but the conservative end of '-0.50 < T_su <= -0.40 ns' is -0.40"
+                f"tt_25c_3.30v: D rise_constraint writes {D_RISE_SETUP_OPEN}, "
+                f"but the conservative end of {setup!r} is {D_RISE_SETUP}"
             ],
         )
-        table["values"], table["record"] = ["-0.40"], ["-0.40 < T_su <= -0.30 ns"]
+        # A cell the row does not hold: the setup bracket after its own, which
+        # opens where that one closes.
+        opened, closed = Decimal(D_RISE_SETUP_OPEN), Decimal(D_RISE_SETUP)
+        later = f"{closed:+.2f} < T_su <= {closed + closed - opened:+.2f} ns"
+        table["values"], table["record"] = [D_RISE_SETUP], [later]
         self.assertEqual(
             cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
-                "tt_25c_3.30v: D rise_constraint cites '-0.40 < T_su <= -0.30 ns', which is not one cell of its arc_d row"
+                f"tt_25c_3.30v: D rise_constraint cites {later!r}, which is not one cell of its arc_d row"
             ],
         )
-        table["values"], table["record"] = ["0.50"], ["+0.40 < T_h <= +0.50 ns"]
+        # The row's own hold cell, with the number a view would state for it.
+        table["values"], table["record"] = [D_FALL_HOLD], [hold]
         self.assertEqual(
             cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
-                "tt_25c_3.30v: D rise_constraint is a setup arc written from '+0.40 < T_h <= +0.50 ns'"
+                f"tt_25c_3.30v: D rise_constraint is a setup arc written from {hold!r}"
             ],
         )
         table["deck"] = ["arc_a_r"]
         self.assertEqual(
             cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
             [
-                "tt_25c_3.30v: D rise_constraint cites '+0.40 < T_h <= +0.50 ns', which is not one cell of its arc_a_r row"
+                f"tt_25c_3.30v: D rise_constraint cites {hold!r}, which is not one cell of its arc_a_r row"
             ],
         )
         table["deck"] = ["arc_zz"]
@@ -3912,22 +3953,25 @@ class CheckerTest(GeneratedViews):
                     diagnostics(self.out, timing, PULSE),
                 )
 
-    def test_shipped_corner_whose_record_row_is_not_clean(self):
-        cid = "ff_25c_3.63v"
+    def open_sweep(self, cid: str) -> tuple[Path, list[str]]:
+        """The timing record with `cid`'s `arc_d` sweep open where `complete`
+        stood, and that row's cells after the corner id: its two brackets as
+        the record measured them, behind a status that is not a clean PASS."""
+        setup, hold = deck_cells(TIMING, "arc_d", cid)[SETUP:]
+        opened = "open (precondition misses 1)"
         mutated = self.rewritten(
             TIMING,
-            [
-                (
-                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns |",
-                    f"| `{cid}` | open (precondition misses 1) | -0.40 < T_su <= -0.30 ns |",
-                )
-            ],
+            [(f"| `{cid}` | complete | {setup} |", f"| `{cid}` | {opened} | {setup} |")],
             (ARC_D, ARC_WEN),
         )
+        return mutated, [opened, setup, hold]
+
+    def test_shipped_corner_whose_record_row_is_not_clean(self):
+        cid = "ff_25c_3.63v"
+        mutated, cells = self.open_sweep(cid)
         errors = diagnostics(self.out, mutated, PULSE)
         self.assertIn(
-            f"{cid}: shipped although its arc_d row is not a clean PASS: ['open (precondition misses 1)', '-0.40 < T_su <= -0.30 ns', "
-            "'+0.30 < T_h <= +0.40 ns']",
+            f"{cid}: shipped although its arc_d row is not a clean PASS: {cells}",
             errors,
         )
         self.assertTrue(all(e.startswith(cid) for e in errors), errors)
@@ -3945,17 +3989,7 @@ class CheckerTest(GeneratedViews):
             asked.append((id(table), row[0]))
             return classifier(table, row)
 
-        cid = "ff_25c_3.63v"
-        mutated = self.rewritten(
-            TIMING,
-            [
-                (
-                    f"| `{cid}` | complete | -0.40 < T_su <= -0.30 ns |",
-                    f"| `{cid}` | open (precondition misses 1) | -0.40 < T_su <= -0.30 ns |",
-                )
-            ],
-            (ARC_D, ARC_WEN),
-        )
+        mutated, _cells = self.open_sweep("ff_25c_3.63v")
         with mock.patch.object(cl, "row_is_clean", counted):
             for timing in (TIMING, mutated):
                 with self.subTest(timing.name):
@@ -3977,17 +4011,18 @@ class CheckerTest(GeneratedViews):
         self.assertEqual(check(self.report), [])
         report = copy.deepcopy(self.report)
         first = report["shipped"].pop(0)
+        # The omitted corner's own `arc_d` row, as the diagnostics quote it.
+        row = deck_cells(TIMING, "arc_d", first["corner_id"])
         report["omitted"].append(
             {
                 **first,
                 "missing": {
-                    "arc_d": "sweep complete | D (write): T_su -0.40 < T_su <= -0.30 ns"
+                    "arc_d": f"sweep complete | D (write): T_su {row[SETUP]}"
                 },
             }
         )
 
         errors = check(report)
-        row = "['`ff_-40c_2.97v`', 'complete', '-0.40 < T_su <= -0.30 ns', '+0.30 < T_h <= +0.40 ns']"
         self.assertEqual(
             [e for e in errors if "omitted" in e],
             [
@@ -4421,20 +4456,24 @@ class OpenStaTest(Scratch):
             said,
         )
         # The rising-`D` hold table of `arc_d_zero` (issue #840) is one of the
-        # numbers OpenSTA must use in write mode: 0.80 ns at this corner,
-        # beside `arc_d`'s 0.70 ns for a falling `D`.
+        # numbers OpenSTA must use in write mode, beside `arc_d`'s table for a
+        # falling `D`: the closed end of this corner's hold bracket, read from
+        # the record, and in the edited view a number 0.10 ns after it.
         d = text[text.index("    bus (D)") : text.index("    bus (WEN)")]
-        rising_hold = 'rise_constraint (scalar) {\n          values ("0.80");'
-        self.assertEqual(d.count(rising_hold), 1)
-        lib.write_text(
-            text.replace(d, d.replace(rising_hold, rising_hold.replace("0.80", "0.90")))
+        hold = bracket_ends(deck_cells(D_ZERO, "arc_d_zero", SLOW)[HOLD])[1]
+        later = str(Decimal(hold) + Decimal("0.10"))
+        rising_hold, edited = (
+            f"rise_constraint (scalar) {{\n          {values([ns])};" for ns in (hold, later)
         )
+        self.assertEqual(d.count(rising_hold), 1)
+        lib.write_text(text.replace(d, d.replace(rising_hold, edited)))
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1)
         self.assertEqual(
             [line for line in said.splitlines() if "where measured" in line],
             [
-                "FAIL: ss_125C_2v97: write: D hold rise, where measured: OpenSTA used 0.9000, the view states 0.80"
+                "FAIL: ss_125C_2v97: write: D hold rise, where measured: "
+                f"OpenSTA used {Decimal(later):.4f}, the view states {hold}"
             ],
         )
         lib.write_text(
