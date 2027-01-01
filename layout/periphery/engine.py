@@ -262,10 +262,14 @@ class Router:
     def add_obstacle(self, layer: int, rect, net: str, spacing: float) -> None:
         hp = LAYER_HALF[layer]
         x0, y0, x1, y1 = rect
-        c_lo = int(math.floor((x0 - spacing - hp - 1.0 - X0) / G))
-        c_hi = int(math.ceil((x1 + spacing + hp + 1.0 - X0) / G))
-        r_lo = int(math.floor((y0 - spacing - hp - 1.0) / G))
-        r_hi = int(math.ceil((y1 + spacing + hp + 1.0) / G))
+        # A wire extends one pitch right or up from its anchor. Include that
+        # reach when looking for anchors left of or below the rectangle.
+        lower_margin = spacing + max(hp, G + HWIRE)
+        upper_margin = spacing + max(hp, HWIRE)
+        c_lo = math.floor((x0 - lower_margin - X0) / G)
+        c_hi = math.ceil((x1 + upper_margin - X0) / G)
+        r_lo = math.floor((y0 - lower_margin) / G)
+        r_hi = math.ceil((y1 + upper_margin) / G)
         for c in range(max(0, c_lo), min(self.ncols - 1, c_hi) + 1):
             for r in range(max(self.rlo, r_lo), min(self.rhi, r_hi) + 1):
                 node = (layer, c, r)
