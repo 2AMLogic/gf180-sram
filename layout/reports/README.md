@@ -325,8 +325,8 @@ LVS pair" below says what each rests on. `lvs-array.json` and
 `drc-array-64x128.json`, `extract-array-64x128.json` and
 `lvs-array-64x128.json` are minted by `generate.sh --array64` under the
 pinned released `klayout-tools==0.8.0` with `klayout==0.30.12` -- the engine
-pinned on both sides (layout/README.md "Reproducing and re-checking"), never
-the host `klt` (signoff/README.md). The trio carries the pinned release's report shapes:
+pinned on both sides, never the host `klt` (signoff/README.md). The trio
+carries the pinned release's report shapes:
 `schema_version` 3 (DRC), 4 (extract) and 2 (LVS). The DRC and extract
 reports pin the committed GDS directly via `provenance.input.content_hash`;
 the extract report's `devices[]`/`nets[]` bulk arrays are omitted exactly as
