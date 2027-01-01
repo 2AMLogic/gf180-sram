@@ -285,6 +285,80 @@ def reduce_campaign(stage, reports, nominal_reports):
     return {"campaign": plan, "nominal_report_sha256": nominal_hashes, "points": points}, {"measurements": measurements}
 
 
+KIND_NAMES = {"mm": "mismatch", "ctrl": "mismatch off", "nc": "write disabled"}
+
+
+def limiting_cases(draw):
+    """The cases that set a passing draw's headroom, or the ones that kept it from passing."""
+    cases = draw.get("cases", {})
+    if "headroom_mv" in draw:
+        return [key for key, case in cases.items() if case["headroom_mv"] == draw["headroom_mv"]]
+    return [key for key, case in cases.items() if case["status"] != wm.PASS]
+
+
+def summary(draws, yield_report=None):
+    """Markdown tables of the reduction: coverage, `klt yield` figures, and every collected draw."""
+    reported = {m["name"]: m for m in (yield_report or {}).get("measurements", [])}
+    points = draws["points"]
+    out = ["| Corner | Clock | CLK high / low (ns) | Population | Requested | PASS | FAIL | OPEN (not measured) | "
+           "Headroom >= min / median / max (V) |", "|---|---|---|---|---|---|---|---|---|"]
+    for point in points:
+        high, low = point["high_low_ns"]
+        for kind, population in point["populations"].items():
+            counts = population["counts"]
+            values = sorted(d["headroom_mv"] for d in population["draws"] if "headroom_mv" in d)
+            spread = "-"
+            if values:
+                median = (values[(len(values) - 1) // 2] + values[len(values) // 2]) / 2000
+                spread = f"{values[0] / 1000:.3f} / {median:.4f} / {values[-1] / 1000:.3f}"
+            out.append(f"| `{point['corner']}` | {point['clock']} | {high:g} / {low:g} | {KIND_NAMES[kind]} | "
+                       f"{len(population['draws'])} | {counts[wm.PASS]} | {counts[wm.FAIL]} | {counts[wm.OPEN]} | {spread} |")
+
+    out += ["", "| Corner | Clock | Mismatch-off controls match nominal | Disabled write fails | `klt yield` measurement | "
+            "Degradation detected |", "|---|---|---|---|---|---|"]
+    for point in points:
+        name = point["yield_measurement"]
+        out.append(f"| `{point['corner']}` | {point['clock']} | {'yes' if point['controls_match_nominal'] else 'no'} | "
+                   f"{'yes' if point['disabled_write_failed'] else 'no'} | "
+                   f"{f'`{name}`' if name else 'none: ' + point['yield_unavailable_reason']} | "
+                   f"{ {True: 'yes', False: 'no', None: '-'}[point.get('negative_control_detected')] } |")
+
+    if reported:
+        out += ["", "| `klt yield` measurement | N | Failed | Not measured | Mean (V) | Std dev (V) | Min (V) | "
+                "Empirical yield | 95 % interval (Clopper-Pearson) | Cpk (95 % interval) | Sigma to limit | "
+                "Sample size | Disabled-write control: N, yield, verdict |", "|" + "---|" * 13]
+        for name, m in reported.items():
+            dist, cap, control = m.get("distribution") or {}, m.get("capability") or {}, m["negative_control"]
+            empirical = m["yield"]["empirical"]
+            interval = empirical["confidence_interval"]
+
+            def number(value, digits=4):
+                return "-" if value is None else f"{value:.{digits}f}"
+
+            cpk = number(cap.get("cpk"), 2)
+            if cap.get("cpk_confidence_interval"):
+                cpk += f" ({number(cap['cpk_confidence_interval']['low'], 2)} to {number(cap['cpk_confidence_interval']['high'], 2)})"
+            out.append(f"| `{name}` | {m['n']} | {m['failed_unmeasurable']} | {m['errored']} | {number(dist.get('mean'))} | "
+                       f"{number(dist.get('stddev'))} | {number(dist.get('min'), 3)} | {number(empirical['estimate'])} | "
+                       f"{number(interval['low'])} to {number(interval['high'])} | {cpk} | "
+                       f"{number(cap.get('sigma_to_spec'), 1)} | {m['sample_size']['verdict']} | "
+                       f"{control['n']}, {number(control['yield']['empirical']['estimate'])}, {control['verdict']} |")
+
+    out += ["", "| Corner | Clock | Population | Block | Sample | klt seed | Mismatch seed | Verdict | Headroom >= (V) | "
+            "Limiting or failed writes | Macro readback | Job |", "|" + "---|" * 12]
+    for point in points:
+        for kind, population in point["populations"].items():
+            for draw in population["draws"]:
+                if "job_id" not in draw:
+                    continue
+                headroom = f"{draw['headroom_mv'] / 1000:.3f}" if "headroom_mv" in draw else "-"
+                out.append(f"| `{point['corner']}` | {point['clock']} | {KIND_NAMES[kind]} | {draw.get('block', '-')} | "
+                           f"{draw['sample_index']} | {draw['seed']} | {draw['mismatch_seed']} | {draw['status']} | "
+                           f"{headroom} | {', '.join(limiting_cases(draw)) or '-'} | {draw.get('readback_status') or '-'} | "
+                           f"`{draw['job_id'][-20:]}` |")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("stage", type=Path)
@@ -301,7 +375,7 @@ def main():
         with TemporaryDirectory(dir=args.out.parent) as tmp:
             ready = Path(tmp) / "results"
             ready.mkdir()
-            verdicts = {}
+            verdicts, yield_report = {}, None
             if samples["measurements"]:
                 from mint_records import run_klt_yield
                 payload = json.dumps(samples, indent=2) + "\n"
@@ -314,11 +388,13 @@ def main():
                 (ready / "yield-reports").mkdir()
                 (ready / "yield-reports/yield.json").write_text(json_report)
                 (ready / "yield-reports/yield.txt").write_text(text_report)
+                yield_report = json.loads(json_report)
                 verdicts = {m["name"]: m["negative_control"]["degradation_detected"]
-                            for m in json.loads(json_report)["measurements"]}
+                            for m in yield_report["measurements"]}
             for point in draws["points"]:
                 point["negative_control_detected"] = verdicts.get(point["yield_measurement"])
             (ready / "draws.json").write_text(json.dumps(draws, indent=2) + "\n")
+            (ready / "summary.md").write_text("\n".join(summary(draws, yield_report)) + "\n")
             ready.rename(args.out)
     except (ValueError, OSError, KeyError, ImportError) as exc:
         ap.exit(1, f"{exc}\n")

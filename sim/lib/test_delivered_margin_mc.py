@@ -787,6 +787,22 @@ class FleetJobs(unittest.TestCase):
                 self.assertEqual({d["job_id"] for d in point["populations"]["nc"]["draws"]}, {"rs-g1-s01"})
                 self.assertEqual(len(samples["measurements"]), 1)
 
+                point["negative_control_detected"] = True
+                lines = check.summary(draws)
+                headroom = mm["draws"][0]["headroom_mv"] / 1000
+                self.assertIn(f"| `{LABEL}` | liberty | 10 / 6 | mismatch | 3 | 1 | 1 | 1 | "
+                              f"{headroom:.3f} / {headroom:.4f} / {headroom:.3f} |", lines)
+                self.assertIn(f"| `{LABEL}` | liberty | 10 / 6 | write disabled | 2 | 0 | 2 | 0 | - |", lines)
+                self.assertIn(f"| `{LABEL}` | liberty | yes | yes | `far_cell_positive_headroom@{LABEL}/liberty` | yes |", lines)
+                rows = [line.split(" | ") for line in lines if line.endswith("-s00` |") or line.endswith("-s01` |")]
+                # One row per collected draw: the uncollected block has none.
+                self.assertEqual([(row[2], row[3], row[4], row[7]) for row in rows],
+                                 [("mismatch", "0", "0", wm.PASS), ("mismatch", "0", "1", wm.FAIL),
+                                  ("mismatch off", "0", "0", wm.PASS), ("mismatch off", "0", "1", wm.PASS),
+                                  ("write disabled", "0", "0", wm.FAIL), ("write disabled", "0", "1", wm.FAIL)])
+                self.assertEqual(rows[1][8:10], ["-", "1d0"])
+                self.assertEqual(rows[0][8], f"{headroom:.3f}")
+
                 # The last block returns from a later group. A second copy of a block is refused.
                 collect(reports / "g2/s00", "rs-g2-s00", {f"{stem}_mm_b01": answer(f"{stem}_mm_b01")})
                 draws, _ = check.reduce_campaign(stage, reports, [nominal])
