@@ -3937,8 +3937,10 @@ class CheckerTest(GeneratedViews):
             self.assertEqual(len(asked), 2)
 
     def test_coverage_faults(self):
-        errors = diagnostics(self.out, TIMING, PULSE)
-        self.assertEqual(errors, [])
+        def check(report: dict) -> list[str]:
+            return cl.check_coverage(report, self.out / gl.LIB_SUBDIR, self.timing, self.slew)
+
+        self.assertEqual(check(self.report), [])
         report = copy.deepcopy(self.report)
         first = report["shipped"].pop(0)
         report["omitted"].append(
@@ -3950,13 +3952,7 @@ class CheckerTest(GeneratedViews):
             }
         )
 
-        def write():
-            (self.out / gl.COVERAGE_REPORT).write_text(
-                json.dumps(report, indent=2) + "\n"
-            )
-
-        write()
-        errors = diagnostics(self.out, TIMING, PULSE)
+        errors = check(report)
         row = "['`ff_-40c_2.97v`', 'complete', '-0.40 < T_su <= -0.30 ns', '+0.30 < T_h <= +0.40 ns']"
         self.assertEqual(
             [e for e in errors if "omitted" in e],
@@ -3968,33 +3964,29 @@ class CheckerTest(GeneratedViews):
         report["omitted"][-1]["missing"] = {
             "arc_d": "sweep complete | D (write): T_su invented"
         }
-        write()
         self.assertEqual(
-            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
+            [e for e in check(report) if "omitted" in e],
             [
                 f"{first['corner_id']}: omitted for arc_d with 'D (write): T_su invented', which is not a cell of its own row {row}",
                 f"{first['corner_id']}: omitted for arc_d although its row is a clean PASS: {row}",
             ],
         )
         report["omitted"][-1]["missing"] = {"arc_q": "sweep complete"}
-        write()
         self.assertEqual(
-            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
+            [e for e in check(report) if "omitted" in e],
             [
                 f"{first['corner_id']}: omitted for arc_q as absent, but the reason is 'sweep complete'"
             ],
         )
         report["omitted"][-1]["missing"] = {"arc_d": "sweep complete"}
-        write()
         self.assertEqual(
-            [e for e in diagnostics(self.out, TIMING, PULSE) if "omitted" in e],
+            [e for e in check(report) if "omitted" in e],
             [
                 f"{first['corner_id']}: omitted for arc_d although its row is a clean PASS: {row}"
             ],
         )
         report["shipped"].insert(0, copy.deepcopy(report["shipped"][0]))
-        write()
-        errors = diagnostics(self.out, TIMING, PULSE)
+        errors = check(report)
         self.assertIn("coverage is not every ratified corner exactly once", errors)
         self.assertTrue(
             any(
@@ -4003,12 +3995,15 @@ class CheckerTest(GeneratedViews):
             ),
             errors,
         )
+        # The full validator must preserve every coverage error in order.
+        (self.out / gl.COVERAGE_REPORT).write_text(json.dumps(report, indent=2) + "\n")
+        self.assertEqual(diagnostics(self.out, TIMING, PULSE), errors)
+
         report = copy.deepcopy(self.report)
         gone = report["shipped"].pop(0)
         (self.out / gone["file"]).unlink()
         report["omitted"].append({k: v for k, v in gone.items() if k != "tables"})
-        write()
-        errors = diagnostics(self.out, TIMING, PULSE)
+        errors = check(report)
         self.assertTrue(any("omitted without a reason" in e for e in errors), errors)
         (self.out / gl.LIB_SUBDIR / "sram_256x32__zz_000C_0v00.lib").write_text(
             self.text
@@ -4016,7 +4011,7 @@ class CheckerTest(GeneratedViews):
         self.assertTrue(
             any(
                 "liberty/ holds 27 files, the coverage report ships 26" in e
-                for e in diagnostics(self.out, TIMING, PULSE)
+                for e in check(report)
             )
         )
 
