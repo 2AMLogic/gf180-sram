@@ -24,7 +24,7 @@ prints the directory on stdout and exits 0, or prints that error on stderr,
 nothing on stdout, and exits 1. A wrong argument count exits 2.
 
 This file is a helper, not a suite, so its name must stay outside the
-``test_*.py`` glob of scripts/ci/run_python_tests.py.
+``test_*.py`` glob of ``npm test``.
 """
 
 from __future__ import annotations

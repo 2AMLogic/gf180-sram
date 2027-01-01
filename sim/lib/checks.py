@@ -8,8 +8,7 @@ namespace runs, in definition order, and the failures recorded by `check()`
 are reported under the script's name. A script whose tests take arguments
 calls them itself and ends with `report(globals())`.
 
-`scripts/ci/run_python_tests.py` only runs `test_*.py`, so this module is not
-a test of its own.
+`npm test` only runs `test_*.py`, so this module is not a test of its own.
 """
 
 from __future__ import annotations
