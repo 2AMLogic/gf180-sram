@@ -70,11 +70,14 @@ def population_record(draws, report_sha256):
 
 
 def find_report(reports, stem):
-    """A `klt sim --batch-set` member's report, or the one collected `repo-script` output that holds the stem."""
+    """A `klt sim --batch-set` member's report, or the one finished `repo-script` job output that holds the stem.
+
+    The partial output of an interrupted, timed-out or failed job is passed over: its block is not collected."""
     direct = reports / stem / "report.json"
     if direct.exists():
         return direct
-    found = [path for path in reports.rglob(f"{stem}/report.json") if "files" in path.relative_to(reports).parts]
+    found = [path for path in reports.rglob(f"{stem}/report.json")
+             if "files" in path.relative_to(reports).parts and wm.job_finished(path)]
     if len(found) > 1:
         raise ValueError(f"{stem}: collected more than once: {', '.join(map(str, sorted(found)))}")
     return found[0] if found else direct

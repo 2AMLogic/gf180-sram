@@ -414,6 +414,19 @@ def tree_digest(root: Path) -> str:
     return hashlib.sha256(lines.encode()).hexdigest()
 
 
+def collected_shard(path: Path) -> Path | None:
+    """The collected job directory whose `files/` holds this path, if any."""
+    return next((parent.parent for parent in path.parents
+                 if parent.name == "files" and (parent.parent / "run.json").is_file()), None)
+
+
+def job_finished(report_path: Path) -> bool:
+    """Whether the collected job around this report ran to its end."""
+    shard = collected_shard(Path(report_path).resolve())
+    status = shard / "status.json" if shard else None
+    return bool(status and status.is_file() and json.loads(status.read_text()).get("state") == "done")
+
+
 def repo_script_job(report_path: Path, digests: dict[Path, str] | None = None) -> str | None:
     """The `repo-script` fleet job whose collected output holds this report.
 
@@ -424,14 +437,16 @@ def repo_script_job(report_path: Path, digests: dict[Path, str] | None = None) -
     digest. Returns None outside such a collection. `digests` caches one digest
     per output tree."""
     path = Path(report_path).resolve()
-    shard = next((parent.parent for parent in path.parents
-                  if parent.name == "files" and (parent.parent / "run.json").is_file()), None)
+    shard = collected_shard(path)
     if shard is None:
         return None
     where = f"{shard}/run.json"
     run = json.loads((shard / "run.json").read_text())
     status = json.loads((shard / "status.json").read_text())
     job = status.get("job_id")
+    if status.get("state") != "done":
+        # An interrupted, timed-out or failed job is run again from scratch.
+        raise ValueError(f"{where}: the job ended {status.get('state')!r}, so its partial output is not evidence")
     if (run.get("kind") != "repo-script" or status.get("tool") != "repo-script"
             or not isinstance(job, str) or not job.endswith(f"-{run.get('shard')}")):
         raise ValueError(f"{where}: not the record of one repo-script job")

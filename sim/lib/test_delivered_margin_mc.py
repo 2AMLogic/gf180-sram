@@ -640,17 +640,20 @@ def in_job(report):
     return report
 
 
-def collect(shard, job, reports, *, status="new"):
-    """A `repo-script` job as `repo-script-submit.py` collects it, with `run.json`'s digest of the output."""
+def collect(shard, job, reports, *, status="new", state="done"):
+    """A `repo-script` job as `repo-script-submit.py` collects it, with `run.json`'s digest of the output.
+
+    A report of None is the empty file an interrupted solve leaves behind."""
     for stem, report in reports.items():
         path = shard / "files/fleet-out" / stem / "report.json"
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps(report))
+        path.write_text("" if report is None else json.dumps(report))
     entry = {"status": status, "input_sha256": None, "sha256": wm.tree_digest(shard / "files/fleet-out")}
     (shard / "run.json").write_text(json.dumps({
         "kind": "repo-script", "commit": "0" * 40, "image_id": "ami-0", "shard": shard.name,
         "outputs": {"found": ["fleet-out"], "missing": [], "provenance": {"fleet-out": entry}}}))
-    (shard / "status.json").write_text(json.dumps({"job_id": job, "tool": "repo-script", "state": "done"}))
+    tool = "repo-script" if state == "done" else ""
+    (shard / "status.json").write_text(json.dumps({"job_id": job, "tool": tool, "state": state}))
     return {stem: shard / "files/fleet-out" / stem / "report.json" for stem in reports}
 
 
@@ -786,6 +789,14 @@ class FleetJobs(unittest.TestCase):
                 self.assertTrue(point["controls_match_nominal"] and point["disabled_write_failed"])
                 self.assertEqual({d["job_id"] for d in point["populations"]["nc"]["draws"]}, {"rs-g1-s01"})
                 self.assertEqual(len(samples["measurements"]), 1)
+
+                # A Spot-interrupted job leaves an empty report. Its block stays uncollected.
+                cut, = collect(reports / "g0/s00", "rs-g0-s00", {f"{stem}_mm_b01": None}, state="interrupted").values()
+                self.assertFalse(wm.job_finished(cut))
+                with self.assertRaisesRegex(ValueError, "ended 'interrupted'"):
+                    wm.repo_script_job(cut)
+                again, _ = check.reduce_campaign(stage, reports, [nominal])
+                self.assertEqual(again, draws)
 
                 point["negative_control_detected"] = True
                 lines = check.summary(draws)
