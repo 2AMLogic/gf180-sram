@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import sys
@@ -22,6 +23,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import deck_adapter as da  # noqa: E402
 import mint_threshold_records as mt  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
 from checks import check, run  # noqa: E402
@@ -85,7 +87,7 @@ with open(os.environ["KLT_CALLS"], "a") as fh:
     return klt
 
 
-def _reduced_and_request(td):
+def _reduced_and_request(td, **kw):
     request = tc.build_request(
         "sa-offset",
         Path(td) / "stage",
@@ -96,6 +98,7 @@ def _reduced_and_request(td):
         n_nc=2,
         nc_mismatch_scale=3.0,
         seed=20261221,
+        **kw,
     )
     units = request["x_gf180_sram_adapter"]["units"]
     outdir = Path(td) / "out"
@@ -279,7 +282,7 @@ def test_mint():
         check("record does not say #851's record is absent", "bit-line differential record" not in record)
         check(
             "record without --supersedes has the other writers' fallback",
-            "- **Supersedes**: (none -- first record for this claim)\n" in record,
+            "- **Supersedes**: (none -- first record for this claim)\n" in record and "--supersedes" not in record,
         )
         check("record has no {GOF_FLAG placeholder", "{GOF_FLAG" not in record)
         log = (mc / "raw-logs/20261221-000000-abc1234/tt_25c_3.30v.log").read_text()
@@ -537,10 +540,12 @@ def test_mint_describes_the_bench_from_the_deck_that_ran():
                 check(f"{case} is named", all(n in str(e) for n in needles), str(e))
             check(f"{case} writes nothing", not exp.exists())
 
-        def ran_deck(text):
-            deck.write_text(text)
+        def ran_deck(text, path=deck, **provenance):
+            path.write_text(text)
             sha = hashlib.sha256(text.encode()).hexdigest()
-            return dict(reduced, provenance=dict(reduced["provenance"], testbench_sha256=sha)), sha
+            composed = hashlib.sha256(da.compose_deck(text).encode()).hexdigest()
+            pins = {"testbench_sha256": sha, "composed_deck_sha256": composed, **provenance}
+            return dict(reduced, provenance=dict(reduced["provenance"], **pins)), sha
 
         refused("absent deck", reduced, ("sha256 None", ran))
         _reduction, edited = ran_deck("* another bench\n.end\n")
@@ -548,7 +553,25 @@ def test_mint_describes_the_bench_from_the_deck_that_ran():
         headless, _sha = ran_deck(".include './corner.inc'\n* not a header\n")
         refused("deck without a header", headless, ("no header comment",))
 
-        other, sha = ran_deck("* bench A\n*   eqn: held at `VDDC`\n.include './corner.inc'\n* not the header\n")
+        # the reduction's own path is never read: each of these names a deck
+        # whose two hashes it carries, outside the family's testbench
+        elsewhere = Path(td) / "elsewhere.spice"
+        for case, named in (
+            ("absolute testbench path", str(elsewhere)),
+            ("escaping testbench path", "../elsewhere.spice"),
+            ("absolute path of the tree's own deck", str(deck)),
+        ):
+            other, _sha = ran_deck("* eqn = wl_en_n\n.end\n", elsewhere, testbench=named)
+            shutil.copyfile(elsewhere, deck)
+            refused(case, other, (named, reduced["provenance"]["testbench"]))
+        linked, _sha = ran_deck("* eqn = wl_en_n\n.end\n", elsewhere)
+        deck.unlink()
+        deck.symlink_to(elsewhere)
+        refused("testbench linked from outside the tree", linked, ("outside this tree", str(elsewhere.resolve())))
+        deck.unlink()
+
+        source = ".include './corner.inc'\n.include '@@REPO_ROOT@@/design/netlist/io_slice.spice'\n"
+        other, sha = ran_deck(f"* bench A\n*   eqn: held at `VDDC`\n{source}* not the header\n")
         exp = Path(td) / "sim" / "sa-offset"
         _mint(exp, other, klt, repo_root=tree)
         record = (exp / "mc/records/r.md").read_text()
@@ -559,6 +582,34 @@ def test_mint_describes_the_bench_from_the_deck_that_ran():
         )
         check("nothing past the header is quoted", "not the header" not in record)
         check("no bench text of the minter's own", "Sense-amp" not in record and "wl_en" not in record)
+
+
+def test_mint_refuses_a_deck_variant():
+    """A `deck_variant` keeps the source's hash but runs another circuit, which
+    the source's header does not describe (#2421)."""
+
+    def select_column_0(deck):
+        selected = deck.replace("VCS0 csel0 0 DC 0\n", "VCS0 csel0 0 DC VDDC\n")
+        check("variant changes a card the header describes", selected != deck)
+        return selected
+
+    with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, KLT_CALLS=str(Path(td) / "calls.txt")):
+        reduced, _request = _reduced_and_request(td, deck_variant=select_column_0)
+        provenance = reduced["provenance"]
+        committed = (mt.REPO_ROOT / provenance["testbench"]).read_bytes()
+        check(
+            "variant run is recorded under the committed deck's source hash",
+            reduced["overall"] == "recorded"
+            and provenance["testbench_sha256"] == hashlib.sha256(committed).hexdigest(),
+        )
+        exp = Path(td) / "sim" / "sa-offset"
+        try:
+            _mint(exp, reduced, _stub_klt(td))
+            check("deck variant refuses", False, "minted")
+        except SystemExit as e:
+            composed = hashlib.sha256(da.compose_deck(committed.decode()).encode()).hexdigest()
+            check("deck variant names both hashes", composed in str(e) and provenance["composed_deck_sha256"] in str(e), str(e))
+        check("deck variant writes nothing", not exp.exists())
 
 
 def test_cli_mint_and_identity_refusals():
@@ -588,7 +639,7 @@ def test_cli_mint_and_identity_refusals():
                 check(f"failing {case} writes nothing", not root.exists())
 
             with patch.dict(os.environ, KLT_CALLS=str(Path(td) / "calls.txt")):
-                supersedes = "20261221-195243-52c52c32 (latch pull-ups off in the strobe since #869)"
+                supersedes = "20261221-195243-52c52c32 (the latch's pull-ups are off in the strobe since #869)"
                 check("cli mints", mt.main(["--reduced", str(path), "--klt", str(klt), "--supersedes", supersedes]) == 0)
         (record,) = root.glob("sim/sa-offset/mc/records/*.md")
         rid = re.fullmatch(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-([0-9a-f]{7,})", record.stem)
@@ -599,6 +650,9 @@ def test_cli_mint_and_identity_refusals():
             check("record timestamp is the id's", f": {y}-{mo}-{d}T{h}:{mi}:{s}Z / agent-builder" in text)
             check("record git sha is the id's", f"**git**: `{sha}`" in text)
             check("record Supersedes line verbatim", f"- **Supersedes**: {supersedes}\n" in text)
+            script = text.split("```bash\n", 1)[1].split("```", 1)[0].replace("\\\n", " ")
+            argv = shlex.split(script.splitlines()[-1])
+            check("replayed mint supersedes the same record", argv[-2:] == ["--supersedes", supersedes], argv)
 
 
 def test_gof_notes():

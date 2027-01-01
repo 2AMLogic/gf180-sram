@@ -21,9 +21,13 @@ not collected. No estimate is pooled across corners and no threshold is
 declared: the offset is recorded, not graded (no ratified limit exists).
 
 The bench is described by the deck's own header comment, quoted verbatim, so
-a reduction is minted only from a tree whose deck is the one it ran: a deck
-whose sha256 is not the reduction's `testbench_sha256` is refused.
-`--supersedes` is written verbatim into the record's Supersedes field.
+a reduction is minted only from a tree whose deck is the one it ran. The deck
+is the family's testbench in this tree, and a reduction that names another path
+is refused. Its sha256 must be the reduction's `testbench_sha256`, and that of
+its composed form the `composed_deck_sha256`: a run of a modified deck
+(`build_request`'s `deck_variant`) is refused too.
+`--supersedes` is written verbatim into the record's Supersedes field and
+repeated in its Reproduce command.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ import argparse
 import datetime as dt
 import json
 import math
+import shlex
 import subprocess
 import sys
 from itertools import takewhile
@@ -240,7 +245,43 @@ def bench_header(deck_text):
     return "\n".join(takewhile(lambda line: line.startswith("*"), deck_text.splitlines()))
 
 
-def reproduce_commands(family, cids, levels, meta, klt_ver):
+def bench_deck(family, meta, repo_root):
+    """`(path, sha256, header)` of the deck a campaign ran, read from this tree.
+
+    The record describes the bench by quoting the deck's own header, so the
+    family's testbench under `repo_root` has to be the source the campaign
+    composed (`testbench_sha256`) and compose to the bytes its units ran
+    (`composed_deck_sha256`): a `deck_variant` keeps the first and changes the
+    second. The path is the family's, never the reduction's own. Raises
+    `SystemExit` otherwise.
+    """
+    rel = tc.testbench_rel(family)
+    if meta["testbench"] != rel:
+        raise SystemExit(f"the reduction's testbench {meta['testbench']!r} is not {family}'s ({rel}); nothing written")
+    path = (Path(repo_root) / rel).resolve()
+    if not path.is_relative_to(Path(repo_root).resolve()):
+        raise SystemExit(f"{rel} resolves outside this tree ({path}); nothing written")
+    deck = path.read_bytes() if path.is_file() else None
+    sha = None if deck is None else da._sha256(deck)
+    if sha != meta["testbench_sha256"]:
+        raise SystemExit(
+            f"{rel} in this tree (sha256 {sha}) is not the deck the campaign ran "
+            f"(sha256 {meta['testbench_sha256']}); nothing written (mint from a commit that has that deck)"
+        )
+    text = deck.decode("utf-8")
+    composed_sha = da._sha256(da.compose_deck(text).encode("utf-8"))
+    if composed_sha != meta["composed_deck_sha256"]:
+        raise SystemExit(
+            f"{rel} composes to sha256 {composed_sha}, but the units ran sha256 {meta['composed_deck_sha256']}: "
+            "a modified deck, which this header does not describe; nothing written"
+        )
+    header = bench_header(text)
+    if not header:
+        raise SystemExit(f"{rel} has no header comment to quote as the bench description; nothing written")
+    return rel, sha, header
+
+
+def reproduce_commands(family, cids, levels, meta, klt_ver, supersedes=""):
     """The campaign's commands: one batch-set member per process corner (a
     single request of the whole matrix does not fit the fleet's job ceiling
     at the sizes this campaign runs), reduced per member, merged, minted."""
@@ -275,6 +316,7 @@ def reproduce_commands(family, cids, levels, meta, klt_ver):
     lines.append(f"python3 sim/lib/threshold_campaign.py merge {reductions} --json-out <receipt>/reduced.json")
     lines.append(
         f'python3 sim/lib/mint_threshold_records.py --reduced <receipt>/reduced.json --klt-version "{klt_ver}"'
+        + (f" \\\n  --supersedes {shlex.quote(supersedes)}" if supersedes else "")
     )
     return "\n".join(lines)
 
@@ -319,22 +361,9 @@ def mint(
             f"klt version mismatch: expected {expected_klt_ver!r}, but {klt!r} reports {klt_ver!r}; "
             "nothing written (select that version with --klt, or drop --klt-version to record this one)"
         )
-    # the record describes the bench by quoting the deck's own header, so the
-    # deck in this tree has to be the one the campaign ran
-    tb_rel = meta["testbench"]
-    tb_path = Path(repo_root) / tb_rel
-    deck = tb_path.read_bytes() if tb_path.is_file() else None
-    tb_sha = None if deck is None else da._sha256(deck)
-    if tb_sha != meta["testbench_sha256"]:
-        raise SystemExit(
-            f"{tb_rel} in this tree (sha256 {tb_sha}) is not the deck the campaign ran "
-            f"(sha256 {meta['testbench_sha256']}); nothing written (mint from a commit that has that deck)"
-        )
-    header = bench_header(deck.decode("utf-8"))
-    if not header:
-        raise SystemExit(f"{tb_rel} has no header comment to quote as the bench description; nothing written")
-    pdk_revision = f"open_pdks `{pdk['version']}`" if pdk["version"] else "open_pdks revision unverified"
     family = reduced["family"]
+    tb_rel, tb_sha, header = bench_deck(family, meta, repo_root)
+    pdk_revision = f"open_pdks `{pdk['version']}`" if pdk["version"] else "open_pdks revision unverified"
     fam = tc.THRESHOLD_FAMILIES[family]
     for d in (yield_dir, raw_dir, records_dir, samples_dir):
         d.mkdir(parents=True, exist_ok=True)
@@ -495,7 +524,7 @@ def mint(
     summary["yield_threshold_status"] = {k: fit_status_line(reports[k]) for k in reports}
     (raw_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
-    reproduce = reproduce_commands(family, run_cids, reduced["levels"], meta, klt_ver)
+    reproduce = reproduce_commands(family, run_cids, reduced["levels"], meta, klt_ver, supersedes)
     mc_rel = f"{exp_dir}/mc"
     yts = summary["yield_threshold_status"]
     record = (

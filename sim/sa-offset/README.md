@@ -150,8 +150,11 @@ the record shows every corner of the 9-corner matrix, collected or not.
 The record's bench conditions are the header comment of
 `testbench/tb_sa_offset.spice`, quoted verbatim with the deck's sha256, so the
 minter refuses a reduction whose `testbench_sha256` is not the deck in the
-tree: mint from a commit that has the deck the campaign ran. `--supersedes`
-is written verbatim into the record's Supersedes field; name the record on
-file that a new campaign replaces.
+tree: mint from a commit that has the deck the campaign ran. It also refuses
+one that names another testbench path, or whose `composed_deck_sha256` is not
+what that deck composes to: every `load_sweep.py` arm but `shipped` runs a
+modified deck, which the header does not describe. `--supersedes` is written
+verbatim into the record's Supersedes field and repeated in its Reproduce
+command; name the record on file that a new campaign replaces.
 `sim/lib/test_threshold_campaign.py` and `sim/lib/test_mint_threshold_records.py`
 cover both offline with stub reports.

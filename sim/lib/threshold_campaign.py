@@ -107,6 +107,12 @@ PROVENANCE_FIELDS = (
 )
 
 
+def testbench_rel(family):
+    """The repo-relative path of a family's testbench."""
+    fam = THRESHOLD_FAMILIES[family]
+    return f"{fam['exp_dir']}/testbench/{fam['testbench']}"
+
+
 def mismatch_switches(nc_mismatch_scale):
     """`(kind, sw_stat_mismatch)` pairs: `deck_adapter.MC_KINDS` in its batch
     order, the fixed switches as floats and `nc` at the caller's scale."""
@@ -251,7 +257,7 @@ def build_request(
         "key": fam["key"],
         "stimulus_param": fam["stimulus_param"],
         "unit": fam["unit"],
-        "testbench": f"{fam['exp_dir']}/testbench/{tb_name}",
+        "testbench": testbench_rel(family),
         "testbench_sha256": digests["testbench_sha256"],
         "composed_deck_sha256": digests["composed_deck_sha256"],
         "base_seed": seed,
