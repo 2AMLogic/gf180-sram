@@ -719,7 +719,12 @@ thresholds, which the header sets) and two `Q` loads (20 and 100 fF per
 bit) were measured, so `cell_rise`, `cell_fall`, `rise_transition` and
 `fall_transition` are one-row, two-column tables and every constraint is a
 scalar. The header comment of each file says so and the checker holds the
-files to it. The transitions are measured, not modelled from the delays:
+files to it. The generator keeps that ramp once (`INPUT_RAMP_NS`) and writes
+the header's ramp and slew, the tables' slew index and the coverage report's
+`input_slew_ns` from it, and it is the ramp every record must state;
+`scripts/ci/test_gen_liberty.py` holds each header's slew to the records'
+ramp and to the index of its file's `Q` tables (#2410). The transitions are
+measured, not modelled from the delays:
 #838 collected every `Q` bit's 10 % and 90 % crossing series on the CLK-to-Q
 deck's own circuit, stimulus and load, and the 50 % crossings collected in
 the same runs give the delay record's CLK-to-Q numbers at every corner.
