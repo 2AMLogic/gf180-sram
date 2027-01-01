@@ -5,7 +5,7 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T23:49:06Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T04:03:07Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -24,12 +24,13 @@ _None._
 
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(held)*
+- **#2336**: Cut a tagged release with layout renders and signoff files (Bronze requirement) *(held)*
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#2259**: Declare each Liberty constraint mode and its source decks once
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -41,40 +42,31 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#2248**: Stream Q-word rows in verdict-only simulation graders
-- **#2250**: Count smoke latch crossing classes without storing them per bit-read
-- **#2251**: Share the open_pdks revision lookup across write-margin verification and MC overlay generation
-- **#2252**: Require a shared observer read for delivered-write population grading
-- **#2254**: Count threshold reduction outcomes in one pass
-- **#2255**: Remove the per-expansion move list from the periphery router
-- **#2256**: Share coefficient names between observer wiring and Monte Carlo probes
-- **#2258**: Precompute eligible Via1 heights for the precharge seam
-- **#2260**: Select write-margin table minima without three temporary lists per row
-- **#2261**: Keep only replay result lines in sense-amp unit evidence
-- **#2262**: Bound static obstacle scans by the grid footprints
-- **#2263**: Compute SNM rail tolerance during crossing detection
-- **#2265**: Bound the macro LEF label index by declared pins
+- **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners
+- **#2304**: Keep one position per expected pin in the macro socket generator
+- **#2305**: Index only requested artifact candidate sizes
+- **#2306**: Store both latch voltages together in the precharge polarity grader
+- **#2309**: Compute threshold note bracket endpoints once
+- **#2310**: Read macro LVS pins from the rendered reference stub
+- **#2313**: Use the shared Metal1 helper for column bit-line stubs
+- **#2314**: Reuse the graded reference error in pin-capacitance records
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#2270**: Select write-margin table minima without temporary lists
-- **#2272**: Bound the macro LEF label index by declared pins
-- **#2273**: Share coefficient names between observer wiring and Monte Carlo probes
-- **#2275**: Precompute eligible Via1 heights for the precharge seam
-- **#2276**: perf(sim): track output extrema during SNM crossing detection
-- **#2277**: Remove the per-expansion move list from the periphery router
-- **#2278**: Count smoke latch crossings without storing a class per bit-read
+- **#2331**: Read macro LVS pins from the rendered reference stub — closes #2310
+- **#2334**: Reuse the graded reference error in pin-capacitance records — closes #2314 *(under review)*
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#2268**: Keep only replay result lines in sense-amp unit evidence — closes #2261
-- **#2269**: Share the write-margin open_pdks revision lookup — closes #2251
-- **#2271**: Count threshold reduction outcomes in one pass — closes #2254
-- **#2274**: fix: require a shared observer read for population grading — closes #2252
+- **#2318**: Keep one macro socket position per expected pin — closes #2304
+- **#2321**: Use the shared Metal1 helper for column bit-line stubs — closes #2313
+- **#2325**: Compute threshold note bracket endpoints once — closes #2309
+- **#2327**: Index only requested artifact candidate sizes — closes #2305
+- **#2328**: Store sense-latch voltages and their differential together — closes #2306
 
 ## Proposed
 
@@ -116,10 +108,15 @@ Issues carrying `loom:curated`.
 - **#2097**: Draw the macro array half without temporary pin labels *(hermit)* *(held)*
 - **#2146**: Retire the silent skip for missing derived evidence inputs *(hermit)* *(held)*
 - **#2176**: Drop the unused KLT status field from delivered write-margin results *(hermit)* *(held)*
-- **#2224**: Reuse the SPICE body digest across write-margin populations *(hermit)* *(held)*
-- **#2279**: Count nets inside the macro outline without retaining their names *(hermit)*
-- **#2280**: Keep only timing extrema for valid Q edges *(hermit)*
-- **#2281**: Draw periphery contacts directly from their grid range *(hermit)*
+- **#2224**: Reuse the SPICE body digest across write-margin populations *(hermit)*
+- **#2326**: Keep only voltage extrema and latch minima in the smoke read-path table *(hermit)*
+- **#2329**: Encode sense-amp archive logs one corner at a time *(hermit)*
+- **#2332**: Check read counts during the clock-pulse record replay *(hermit)*
+- **#2333**: Emit periphery symbol pin boxes and labels in one port traversal *(hermit)*
+- **#2335**: Build access-time PEX paths from one testbench-relative prefix *(hermit)*
+- **#2337**: Reuse one clock-pattern corner map for validation, units and fold output *(hermit)*
+- **#2338**: Reuse the span accumulator for setup and hold envelopes *(hermit)*
+- **#2339**: Build only the needed axes in explicit simulation requests *(hermit)*
 
 ## Epics
 
@@ -128,16 +125,16 @@ _None._
 ## Backlog Balance
 
 | Bucket | Count |
-|------|-------|
+|------|------|
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 2 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 13 |
+| Important | 3 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 8 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 7 |
-| Approved PRs awaiting merge | 4 |
+| PRs awaiting review | 2 |
+| Approved PRs awaiting merge | 5 |
 | Curated | 4 |
-| Architect / Hermit proposals | 33 |
+| Architect / Hermit proposals | 38 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
